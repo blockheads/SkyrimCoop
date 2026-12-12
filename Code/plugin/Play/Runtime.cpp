@@ -5,11 +5,12 @@
 #include <LoadGameEvents.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
-#include <adapters/Animation/PlayerAnimation.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Players/PlayerCopies.h>
 #include <atomic>
+#include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
@@ -19,8 +20,8 @@ namespace Coop::Runtime
 {
 namespace
 {
-Native::PlayerCopies s_players;
-Native::PlayerAnimation s_animation(s_players, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose});
+Native::ActorCopies s_actors(&DecideActorMode);
+Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose});
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
@@ -70,28 +71,28 @@ void Changed(uint32_t aActor, uint32_t aBase)
 
 bool SuppressAi(const Actor* apActor)
 {
-    return !AllowEngineActivity(s_players.Owns(apActor), Activity::Ai);
+    return s_actors.Mode(apActor) != ActorMode::Local;
 }
 
 bool SuppressDamage(const Actor* apActor)
 {
-    return !AllowEngineActivity(s_players.Owns(apActor), Activity::Damage);
+    return s_actors.Mode(apActor) != ActorMode::Local;
 }
 
 bool UpdateCopy(Actor* apActor)
 {
-    if (!SuppressAi(apActor))
-        return false;
-    Native::Upkeep(*apActor);
-    return true;
+    const auto mode = s_actors.Mode(apActor);
+    if (mode == ActorMode::Copy)
+        Native::Upkeep(*apActor);
+    return mode != ActorMode::Local;
 }
 
 bool ChoosePackage(Actor* apActor)
 {
-    if (!SuppressAi(apActor))
-        return false;
-    Native::KeepIdlePackage(*apActor);
-    return true;
+    const auto mode = s_actors.Mode(apActor);
+    if (mode == ActorMode::Copy)
+        Native::KeepIdlePackage(*apActor);
+    return mode != ActorMode::Local;
 }
 
 void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
@@ -104,16 +105,20 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 void ConnectHooks()
 {
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetActorCallbacks({.combat = &SuppressAi,
-                              .damage = &SuppressDamage,
-                              .update = &UpdateCopy,
-                              .package = &ChoosePackage,
-                              .move = [](Actor* apActor, float aDelta) { return s_players.Step(apActor, aDelta); }});
+    Hooks::SetActorCallbacks(
+        {.level = [](const Actor* apActor) { return s_actors.Level(apActor); },
+         .combat = &SuppressAi,
+         .damage = &SuppressDamage,
+         .update = &UpdateCopy,
+         .package = &ChoosePackage,
+         .move = [](Actor* apActor, float aDelta) { return s_actors.Step(apActor, aDelta); },
+         .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
+         .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); }});
     Hooks::SetGraphCallbacks(
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
                       void* apScratch) { return s_animation.Update(apGraph, apData, apScratch); },
-         .step = &Native::PlayerAnimation::Step,
-         .match = &Native::PlayerAnimation::Match,
+         .step = &Native::ActorAnimation::Step,
+         .match = &Native::ActorAnimation::Match,
          .scene = [](BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep,
                      Engine::SignatureOf<63050>* apReal) { s_animation.Scene(apClip, aContext, aStep, apReal); },
          .event = [](BShkbAnimationGraph* apGraph,
@@ -123,7 +128,7 @@ void ConnectHooks()
                     const BSFixedString* apEvent) { s_animation.Load(apActor, apManager, aSlot, apEvent); },
          .forget = [](const void* apManager) { s_animation.Forget(apManager); },
          .restoreWalk = &GraphInternalState::RestoreWalk,
-         .clone = &Native::PlayerAnimation::Clone});
+         .clone = &Native::ActorAnimation::Clone});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -135,7 +140,7 @@ bool Ready()
 
 GamePorts Ports()
 {
-    return {.inventory = s_inventory, .copies = &s_players, .movement = &s_players, .animation = &s_animation};
+    return {.inventory = s_inventory, .copies = &s_actors, .movement = &s_actors, .animation = &s_animation};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

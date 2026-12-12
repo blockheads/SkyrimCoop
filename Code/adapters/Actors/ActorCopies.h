@@ -3,9 +3,11 @@
 #include <copy/CopyPort.h>
 #include <memory>
 #include <movement/MovementPort.h>
+#include <mutex>
 
 struct Actor;
 struct TESNPC;
+struct TESObjectREFR;
 
 namespace Coop::Native
 {
@@ -30,21 +32,32 @@ struct CopyGraph
 
 // Only the frame thread resolves handles or mutates this registry. Jobs see a pointer
 // for equality only, paired with its form number and a value copy of the movement target.
-class PlayerCopies final : public CopyPort, public MovementPort
+class ActorCopies final : public CopyPort, public MovementPort
 {
   public:
+    using ChooseMode = ActorMode (*)(bool, bool, bool);
+    explicit ActorCopies(ChooseMode aChooseMode) : m_chooseMode(aChooseMode)
+    {
+    }
+    [[nodiscard]] uint16_t Level(const Actor* apActor) const;
+    [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
+    [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
+    void FinishedLoading(uint32_t aHandle);
+
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
+    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() const override;
+    void BeginGuest() override;
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
     bool Clear(bool aReplaced) override;
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
-    void Create(WorldId aWorld, ActorLife aBody, const Appearance& aLooks) override;
+    void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState) override;
-    [[nodiscard]] std::optional<Location> ReadLocation() const override;
+    [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
@@ -60,11 +73,13 @@ class PlayerCopies final : public CopyPort, public MovementPort
         const Actor* identity{};
         uint32_t form{};
         std::optional<Location> goal;
+        uint16_t level{};
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Entry
     {
         [[nodiscard]] Reference Resolve() const;
+        CopyKind kind{};
         Body body;
         ActorKey key;
         uint32_t handle{};
@@ -79,9 +94,25 @@ class PlayerCopies final : public CopyPort, public MovementPort
 
     [[nodiscard]] static bool Remove(const Entry& aEntry);
     void Publish();
+    void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
+    void ServiceModels(std::vector<RegistrationChange>& aChanges);
+    void UpdateModel(Actor& aActor);
+    void ReleaseGuest(bool aReplaced);
     void Refresh(Entry& aEntry, Actor& aActor);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
-    std::atomic<std::shared_ptr<const std::vector<Body>>> m_jobs;
+    struct JobView
+    {
+        bool guest{};
+        std::vector<Body> actors;
+        [[nodiscard]] const Body* Find(const Actor* apActor) const;
+    };
+    ChooseMode m_chooseMode;
+    bool m_guest{};
+    std::atomic<std::shared_ptr<const JobView>> m_jobs;
+    std::map<uint32_t, ActorKey> m_missing;
+    std::mutex m_modelLock;
+    std::set<uint32_t> m_refused;
+    std::set<uint32_t> m_finished;
     std::map<SubjectId, Entry> m_entries;
     uint64_t m_generation{};
 };

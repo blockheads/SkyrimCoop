@@ -1,15 +1,26 @@
 #include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/References.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Actors.h>
+#include <QueuedReference.h>
 
 namespace Hooks
 {
 namespace
 {
 ActorCallbacks s_callbacks{};
+
+struct ReadLevel : Detour<37334>
+{
+    static uint16_t Hook(const Actor* apActor)
+    {
+        const auto level = s_callbacks.level ? s_callbacks.level(apActor) : 0;
+        return level ? static_cast<uint16_t>(level) : Real(apActor);
+    }
+};
 
 struct UpdateAI : Detour<37347>
 {
@@ -59,7 +70,35 @@ struct DoDamage : Detour<37335>
     }
 };
 
+struct LoadModel : Detour<19727>
+{
+    static NiAVObject* Hook(TESObjectREFR* apReference, bool aBackground)
+    {
+        if (s_callbacks.refuseModel && s_callbacks.refuseModel(apReference))
+            return nullptr;
+        return Real(apReference, aBackground);
+    }
+};
+
+template <uint32_t Id> struct CompleteModel : Detour<Id>
+{
+    static uint64_t Hook(QueuedReference* apJob)
+    {
+        const auto handle = apJob->refHandle;
+        const auto result = Detour<Id>::Real(apJob);
+        if (s_callbacks.loaded)
+            s_callbacks.loaded(handle);
+        return result;
+    }
+};
+
 Initializer s_actors([] {
+    Install<LoadModel>();
+    Install<CompleteModel<13022>>();
+    Install<CompleteModel<13023>>();
+    LockOrder::IgnoreFrames(EntryOf<CompleteModel<13022>>());
+    LockOrder::IgnoreFrames(EntryOf<CompleteModel<13023>>());
+    Install<ReadLevel>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
     Install<StartCombat>();

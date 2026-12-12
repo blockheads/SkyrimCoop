@@ -1,0 +1,117 @@
+#include <copy/rules/Population.h>
+#include <fake/PlaybackGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t kOrgnar = 0x13486;
+constexpr uint32_t kSummon = 0xff001122;
+constexpr SubjectId kInnkeeper{kOrgnar};
+
+struct Inn : PlaybackGames
+{
+    void Scan()
+    {
+        now += 160;
+        Frames(12);
+    }
+    Inn()
+    {
+        homeActors.population = std::vector<NpcObservation>{{kOrgnar, 22, Dressed({})}};
+        home.locations[22] = {hall, 55, 20, 12};
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(Inn, "The host's innkeeper keeps the guest's placed reference and follows the host's movement",
+                 "[copies][guest-own-npc][req:general/same-on-every-game:R3][req:features/animation:R4]")
+{
+    awayActors.population = std::vector<NpcObservation>{{0x732, 78, Dressed({})}};
+    Scan();
+    REQUIRE(awayActors.guest);
+    CHECK_FALSE(homeActors.guest);
+    REQUIRE(awayActors.actors.contains(kInnkeeper));
+    const auto& npc = awayActors.actors.at(kInnkeeper);
+    CHECK(npc.key.form == kOrgnar);
+    CHECK(awayActors.created.at(kInnkeeper) == CopyKind::Placed);
+    CHECK(away.positions.at(kInnkeeper).x == 55);
+    CHECK_FALSE(homeActors.actors.contains(kInnkeeper));
+    CHECK_FALSE(host.Actors().Status()->actors.contains(SubjectId{0x732}));
+    REQUIRE(home.sources.size() == 2);
+    CHECK(home.sources.back().body == npc.key.body);
+    CHECK(home.sources.back().handle == 22);
+    CHECK(away.sources.size() == 1);
+    home.locations[22].x = 505;
+    Scan();
+    CHECK(away.positions.at(kInnkeeper).x == 505);
+}
+
+TEST_CASE_METHOD(Inn, "A temporary actor has its own local form and disappears with its host reference",
+                 "[copies][guest-own-npc][req:general/same-on-every-game:R1]")
+{
+    const auto id = NpcSubject(kSummon);
+    homeActors.population->push_back({kSummon, 23, Dressed({})});
+    home.locations[23] = {hall, 99, 4, 1};
+    Scan();
+    REQUIRE(awayActors.actors.contains(id));
+    const auto key = awayActors.actors.at(id).key;
+    CHECK(awayActors.created.at(id) == CopyKind::Created);
+    CHECK(key.form != kSummon);
+    CHECK(away.positions.at(id).x == 99);
+    homeActors.population->pop_back();
+    Scan();
+    CHECK_FALSE(awayActors.actors.contains(id));
+    CHECK_FALSE(guest.Movement().Current(id));
+    CHECK(awayActors.actors.contains(kInnkeeper));
+}
+
+TEST_CASE_METHOD(Inn, "An unavailable process list and a rebuilding model preserve the same actor",
+                 "[copies][lifetime][req:general/same-on-every-game:R1]")
+{
+    Scan();
+    const auto old = awayActors.actors.at(kInnkeeper).key;
+    homeActors.population.reset();
+    Scan();
+    CHECK(awayActors.actors.at(kInnkeeper).key == old);
+    homeActors.population = std::vector<NpcObservation>{{kOrgnar, 22, {}}};
+    Scan();
+    CHECK(awayActors.actors.at(kInnkeeper).key == old);
+    auto next = Dressed({});
+    next.looks.name = "New name";
+    homeActors.population->front().actor = next;
+    Scan();
+    CHECK(awayActors.actors.at(kInnkeeper).key.body == old.body);
+    CHECK(awayActors.actors.at(kInnkeeper).looks.name == "New name");
+}
+
+TEST_CASE_METHOD(Inn, "A replacement at the same form gets a new life before old packets can reach it",
+                 "[copies][lifetime][req:general/once:R3]")
+{
+    Scan();
+    const auto old = awayActors.actors.at(kInnkeeper).key;
+    homeActors.population->front().handle = 45;
+    home.locations[45] = {hall, 321, 5, 8};
+    Scan();
+    const auto current = awayActors.actors.at(kInnkeeper).key;
+    CHECK(current.body != old.body);
+    CHECK(current.form == old.form);
+    CHECK(current.registration != old.registration);
+    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
+    Scan();
+    CHECK(away.positions.at(kInnkeeper).x == 321);
+}
+
+TEST_CASE_METHOD(Inn, "A placed reference still loading uses the newest host announcement once it arrives",
+                 "[copies][guest-own-npc][req:general/same-on-every-game:R2]")
+{
+    awayActors.unavailable.insert(kOrgnar);
+    Scan();
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    homeActors.population->front().actor->looks.name = "After load";
+    Scan();
+    awayActors.unavailable.clear();
+    Scan();
+    REQUIRE(awayActors.actors.contains(kInnkeeper));
+    CHECK(awayActors.actors.at(kInnkeeper).looks.name == "After load");
+}

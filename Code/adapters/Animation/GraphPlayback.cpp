@@ -11,9 +11,9 @@
 #include <Havok/hkbBehaviorGraph.h>
 #include <Misc/BSFixedString.h>
 #include <ScopedSet.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Animation/GraphPicks.h>
-#include <adapters/Animation/PlayerAnimation.h>
 #include <utility>
 
 namespace Coop::Native
@@ -22,7 +22,7 @@ namespace
 {
 struct OwnerStep
 {
-    const PlayerAnimation& source;
+    const ActorAnimation& source;
     GraphRecorder& recorder;
     BShkbAnimationGraph& graph;
     const void* manager{};
@@ -212,7 +212,7 @@ class SkyrimGraph final : public GraphTarget
 };
 } // namespace
 
-char PlayerAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const
+char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const
 {
     const auto channel = Find(apGraph);
     if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph)
@@ -239,8 +239,8 @@ char PlayerAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData
     return target.Present();
 }
 
-void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,
-                           Engine::SignatureOf<58329>* apReal)
+void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,
+                          Engine::SignatureOf<58329>* apReal)
 {
     // 58329 is also called by sub-behaviours. Only the outer graph takes the owner's real step.
     if (!s_owner || s_owner->recorded || s_owner->graph.behaviorGraph != apGraph)
@@ -265,7 +265,7 @@ void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext,
     owner->recorder.EndUpdate(std::move(picks));
 }
 
-bool PlayerAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const
+bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const
 {
     if (!apGraph || !apEvent || !apGraph->behaviorGraph || apGraph == s_replaying)
         return false;
@@ -279,13 +279,13 @@ bool PlayerAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* a
     return false;
 }
 
-void PlayerAnimation::Generate(BShkbAnimationGraph* apGraph) const
+void ActorAnimation::Generate(BShkbAnimationGraph* apGraph) const
 {
     if (const auto channel = Find(apGraph); channel && channel->recorder)
         channel->recorder->Generate();
 }
 
-void PlayerAnimation::Clone(hkbEventsFromRangeModifier* apClone, const hkbEventsFromRangeModifier* apTemplate)
+void ActorAnimation::Clone(hkbEventsFromRangeModifier* apClone, const hkbEventsFromRangeModifier* apTemplate)
 {
     // 59723 otherwise leaves these fields uninitialized. Range events must see the same template values.
     if (apClone && apTemplate)

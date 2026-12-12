@@ -15,6 +15,14 @@ struct ActorKey
     bool operator==(const ActorKey&) const = default;
 };
 
+// The player has no reference handle here. NPC handles are local to the host's current save.
+struct ActorSource
+{
+    ActorLife body;
+    uint32_t form{};
+    uint32_t handle{};
+};
+
 struct GraphTime
 {
     ActorKey actor;

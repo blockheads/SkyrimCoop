@@ -1,0 +1,75 @@
+#include <copy/rules/Population.h>
+
+namespace Coop
+{
+SubjectId NpcSubject(uint32_t aForm)
+{
+    if (!aForm || aForm == 0x14)
+        return {};
+    return aForm < 0xff000000 ? SubjectId{aForm} : SubjectId{(1ULL << 63) | aForm};
+}
+
+CopyKind KindOf(const ActorRecord& aRecord)
+{
+    if (aRecord.player)
+        return CopyKind::Player;
+    return aRecord.actor.body.actor < SubjectId{0xff000000} ? CopyKind::Placed : CopyKind::Created;
+}
+
+ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered)
+{
+    if (aRegistered)
+        return ActorMode::Copy;
+    return aGuest && !aPlayer ? ActorMode::Hidden : ActorMode::Local;
+}
+
+namespace
+{
+ActorLife NextLife(const CopyView& aView, SubjectId aId, const Resident* apPrevious)
+{
+    uint32_t life = apPrevious ? static_cast<uint32_t>(apPrevious->source.body.life) + 1 : 1;
+    while (life && aView.retired.contains({aId, LifeId{life}}))
+        ++life;
+    return {aId, LifeId{life}};
+}
+
+bool SameLife(const Resident& aPrevious, const NpcObservation& aSeen)
+{
+    if (aPrevious.source.handle && aPrevious.source.handle != aSeen.handle)
+        return false;
+    return !aPrevious.report.state.dead || !aSeen.actor || aSeen.actor->state.dead;
+}
+} // namespace
+
+Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Resident>& aPrevious,
+                         std::span<const NpcObservation> aSeen)
+{
+    Census result;
+    for (const auto& seen : aSeen)
+    {
+        const auto id = NpcSubject(seen.form);
+        if (id == SubjectId{} || !seen.handle || result.present.contains(id))
+            continue;
+        const auto it = aPrevious.find(id);
+        const auto* before = it == aPrevious.end() ? nullptr : &it->second;
+        const bool keep = before && SameLife(*before, seen);
+        if (!keep && !seen.actor)
+            continue;
+        const auto body = keep ? before->source.body : NextLife(aView, id, before);
+        if (body.life == LifeId{})
+            continue;
+        auto report = seen.actor ? *seen.actor : before->report;
+        report.body = body;
+        if (!keep || before->report != report)
+            result.changed.push_back(report);
+        result.present.emplace(id, Resident{{body, seen.form, seen.handle}, std::move(report)});
+    }
+    for (const auto& [id, previous] : aPrevious)
+    {
+        const auto current = result.present.find(id);
+        if (current == result.present.end() || current->second.source.body != previous.source.body)
+            result.retired.push_back(previous.source.body);
+    }
+    return result;
+}
+} // namespace Coop

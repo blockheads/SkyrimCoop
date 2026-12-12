@@ -5,7 +5,7 @@
 #include <Memory.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
-#include <adapters/Players/Appearance.h>
+#include <adapters/Actors/Appearance.h>
 #include <algorithm>
 
 namespace Coop::Native

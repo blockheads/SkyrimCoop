@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <limits>
 using namespace Coop;
@@ -73,4 +74,32 @@ TEST_CASE("Only well formed face data reaches a player's copies", "[copies][copy
     report.looks.tints.clear();
     report.looks.face.sliders[0] = std::numeric_limits<float>::infinity();
     CHECK_FALSE(accepts());
+}
+
+TEST_CASE("Only unannounced NPCs on a guest lose AI and 3D", "[copies][guest-own-npc]")
+{
+    CHECK(DecideActorMode(false, false, false) == ActorMode::Local);
+    CHECK(DecideActorMode(true, true, false) == ActorMode::Local);
+    CHECK(DecideActorMode(true, false, false) == ActorMode::Hidden);
+    CHECK(DecideActorMode(true, false, true) == ActorMode::Copy);
+    CHECK(DecideActorMode(false, false, true) == ActorMode::Copy);
+}
+
+TEST_CASE("The host never emits the player or a duplicate from the process list", "[copies][discovery]")
+{
+    CopyView view;
+    view.retired.emplace(SubjectId{40}, LifeId{1});
+    const std::vector<NpcObservation> seen{{0x14, 1, ActorReport{}}, {0, 5, ActorReport{}}, {40, 2, ActorReport{}},
+                                           {40, 2, ActorReport{}},   {41, 3, {}},           {42, 0, ActorReport{}}};
+    auto first = ComparePopulation(view, {}, seen);
+    REQUIRE(first.changed.size() == 1);
+    CHECK(first.changed.front().body == ActorLife{SubjectId{40}, LifeId{2}});
+    const auto again = ComparePopulation(view, first.present, seen);
+    CHECK(again.changed.empty());
+    CHECK(again.retired.empty());
+    first.present.at(SubjectId{40}).report.state.dead = true;
+    const auto respawn = ComparePopulation(view, first.present, seen);
+    REQUIRE(respawn.retired.size() == 1);
+    REQUIRE(respawn.changed.size() == 1);
+    CHECK(respawn.changed.front().body.life == LifeId{3});
 }

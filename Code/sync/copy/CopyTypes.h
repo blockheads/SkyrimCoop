@@ -16,6 +16,27 @@ struct ActorRole
     bool alive{true};
 };
 
+enum class ActorMode : uint8_t
+{
+    Local,
+    Hidden,
+    Copy
+};
+
+enum class CopyKind : uint8_t
+{
+    Player,
+    Placed,
+    Created
+};
+
+struct NpcObservation
+{
+    uint32_t form{};
+    uint32_t handle{};
+    std::optional<ActorReport> actor;
+};
+
 struct Tracking
 {
     std::array<std::optional<ActorLife>, 6> slots{};

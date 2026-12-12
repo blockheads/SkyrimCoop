@@ -22,12 +22,19 @@ NativeActor* FakeCopies::Resolve(const PlaybackActor& aActor, BuildStep aCall)
     return &it->second;
 }
 
-void FakeCopies::Create(WorldId aWorld, ActorLife aBody, const Appearance& aLooks)
+void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)
 {
     calls.push_back(BuildStep::Create);
     if (refuse == BuildStep::Create)
         return;
-    NativeActor actor{{aWorld, aBody, nextForm++, ++registration, 1, 1}, hasProcess};
+    created[aBody.actor] = aKind;
+    const auto form = aKind == CopyKind::Placed ? static_cast<uint32_t>(aBody.actor) : nextForm++;
+    if (aKind == CopyKind::Placed && unavailable.contains(form))
+    {
+        missing[form] = {aWorld, aBody};
+        return;
+    }
+    NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
     actors.emplace(aBody.actor, actor);
 }

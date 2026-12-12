@@ -6,11 +6,13 @@
 #include <ProcAddress.h>
 #include <RTTI.h>
 #include <TestHarness/CommandServer.h>
+#include <TestHarness/ConsoleOutput.h>
 #include <TestHarness/ControlFiles.h>
 #include <TestHarness/GaitWatch.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Session.h>
 #include <TestHarness/TestHarness.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -179,6 +181,20 @@ Json Command(const Json& aRequest)
     const auto command = aRequest.value("cmd", "");
     if (command == "status")
         return Status();
+    if (command == "console")
+    {
+        const auto line = aRequest.value("line", "");
+        if (line.empty())
+            return Error("expected a console line");
+        const auto ticket = ConsoleOutput::Expect(line, aRequest.value("target", 0u));
+        EngineCalls::RunConsoleCommand(line);
+        return {{"ok", true}, {"ticket", ticket}};
+    }
+    if (command == "console_result")
+    {
+        const auto output = ConsoleOutput::Take(aRequest.value("ticket", uint64_t{}));
+        return {{"ok", true}, {"ran", output.has_value()}, {"output", output ? Json(*output) : Json::array()}};
+    }
     if (command == "disconnect")
     {
         Play::Disconnect();
@@ -195,6 +211,8 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "population")
+        return Population();
     if (command == "gait")
     {
         if (aRequest.value("reset", false))
@@ -245,6 +263,7 @@ CommandServer::Reply Dispatch(const std::string& aLine)
 void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITask)(void*))
 {
     s_files.Configure(acPluginDirectory);
+    ConsoleOutput::Connect();
     EngineCalls::SetUITaskQueue(apAddUITask);
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
 }

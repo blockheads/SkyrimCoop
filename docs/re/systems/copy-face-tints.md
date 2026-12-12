@@ -4,7 +4,7 @@ Playtest 2026-11-08: players' copies had black faces after loading into a new ar
 
 ## Material check in the rewrite (2026-12-12)
 
-[FacePaint](../../../Code/adapters/Players/FacePaint.cpp) checks both the shader property and the material
+[FacePaint](../../../Code/adapters/Actors/FacePaint.cpp) checks both the shader property and the material
 before reading or assigning the tint texture. CommonLibSSE-NG's `BSLightingShaderMaterialFacegen` has
 `tintTexture` at +0xA0. An ordinary lighting material ends there. In the local 1.7.104 executable, Address
 Library 254749 resolves to RVA 0x1B400B8 and the vtable's RTTI type descriptor names

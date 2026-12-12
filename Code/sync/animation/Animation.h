@@ -19,7 +19,7 @@ class Animation
     [[nodiscard]] std::vector<GraphTime> Played() const;
 
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors);
-    void Capture(GameLoop, ActorLife aLocal, uint64_t aNow);
+    void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
     void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner);
     void BetweenFrames(GameLoop);
     void Shutdown(GameLoop);

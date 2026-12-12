@@ -98,13 +98,13 @@ actor visible. A retired life cannot start a new action. If Skyrim accepts an eq
 later, the next frame checks the actor again without issuing the command twice. A replacement model or
 a new report can start a fresh attempt.
 
-[PlayerCopies](../Code/adapters/Players/PlayerCopies.cpp) reads the local character and resolves each
+[ActorCopies](../Code/adapters/Actors/ActorCopies.cpp) reads the local character and resolves each
 other player's temporary actor by handle, identity and form number. The game publishes the copy's
 registration separately from the model and graph. A head can acquire its material later. A lost handle
 clears the registration so the next actor can take its place. Appearance changes install a fresh private
 NPC base because a background head build can still read the old one. The wire carries typed face fields
 and visible equipment. Inventory accounting uses the separate stack records. A resolved
-[reference](../Code/adapters/Players/Reference.h) keeps the actor alive during a native call. The
+[reference](../Code/adapters/Actors/Reference.h) keeps the actor alive during a native call. The
 [hook callbacks](../Code/plugin/Play/Runtime.cpp) use the same activity rule as the serial view,
 including while a new copy is still being built.
 
@@ -117,24 +117,31 @@ previous driver's sample after a handoff. The receiver keeps the writer's origin
 onto the local playback timeline for each actor and writer. A handoff preserves the pose. The new
 writer supplies its own timestamps. After loading a save, a restored pose has no running clock.
 
-The [movement adapter](../Code/adapters/Players/Movement.cpp) places a copy after a cell change or
+The [movement adapter](../Code/adapters/Actors/Movement.cpp) places a copy after a cell change or
 large jump. A registered actor can return to a loaded cell before its model exists. For nearby grounded
 movement the adapter publishes every active goal together. A controller omitted from this frame stops
 following its previous goal. The job reads one immutable snapshot and steps the controller even at rest. A displacement below half a game unit becomes a zero step so
 nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
 the other game's model and physics body did.
 
-**Current native boundary.** [Runtime](../Code/plugin/Play/Runtime.cpp) supplies inventory, player copies
-and movement. The native capture path reads the local player. A guest still runs its own NPCs. The
-[animation port](../Code/sync/animation/AnimationPort.h) has a fake implementation and no Skyrim
-implementation yet. The [movement check](design/testing.md#copies-and-movement) cannot establish that a
-copy plays the owner's gait.
+[Population](../Code/sync/copy/rules/Population.cpp) compares the host's high-process references
+to its last observation. A known handle with a missing model stays in the roster. A replacement
+takes a new life. A guest adopts an existing placed reference or creates a temporary actor for a
+host spawn. Only the latter is deleted when it leaves. The guest holds its other residents out of
+AI and model loading. [The native registry](../Code/adapters/Actors/Population.cpp) takes a handle
+before either completion callback releases its job, then checks the current owner between frames.
+
+Movement and [animation](../Code/adapters/Animation/ActorAnimation.cpp) consume the same list of
+sources. Actor jobs look up a sorted immutable snapshot. Graph jobs look up the graph address,
+then verify the actor, form and manager lifetime. A point carries props and a full set of variables.
+Subsequent events and steps can carry exact word edits relative to the previous owner input.
+The [live carry](design/testing.md#native-player-animation) measures actual foot movement.
 
 [Replay](../Code/sync/animation/rules/Replay.cpp) checks the next operation and update. Events wait for
 their update's playback time. A gap requests current state from the owner. If the graph is temporarily
 unavailable, the owner keeps the request until it can capture the state. Other games install that state
-without replaying the missing events. [ClipQueue](../Code/sync/animation/ClipQueue.cpp) keeps the
-requester's lock and callback alive after its actor is gone. The [lifetime cases](../Code/tests/games/clip_lifetime_flows.cpp)
+without replaying the missing events. [ClipQueue](../Code/sync/animation/ClipQueue.cpp) serializes loads per slot. The
+[native reader](../Code/adapters/Animation/ClipFiles.cpp) retains the callback and lock through the final unlock. The [lifetime cases](../Code/tests/games/clip_lifetime_flows.cpp)
 include a worker holding the lock and a callback that runs before the queue operation returns.
 
 The [graph playback tests](../Code/tests/games/graph_playback_flows.cpp) check timing with differing
@@ -246,5 +253,5 @@ Keep the production decisions in the code used by `GameTests`. Fakes supply obse
 operations. They must allow reentry, refusal and stale results. Keep tests under `Code/tests/` and use the
 [offline rewrite checks](design/testing.md#handler-rewrite) for each milestone. The harness currently connects
 already loaded games on one machine for placed pickups. The player DLL has no admission path yet. Steam admission, native save transfer,
-actor presentation, riding and paired animations still need their production connections. Prove those
+riding and paired animations still need their production connections. Prove those
 reference paths before splitting work across features.

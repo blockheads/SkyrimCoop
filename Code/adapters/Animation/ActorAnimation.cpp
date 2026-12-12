@@ -1,0 +1,173 @@
+#include <Havok/BShkbAnimationGraph.h>
+#include <Misc/BSFixedString.h>
+#include <PlayerCharacter.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Animation/ActorAnimation.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <algorithm>
+#include <iterator>
+
+namespace Coop::Native
+{
+namespace
+{
+constexpr auto byAddress = [](const auto& aChannel) { return aChannel->binding.graph->address; };
+constexpr auto bySubject = [](const auto& aChannel) { return aChannel->binding.key.body.actor; };
+} // namespace
+
+std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(const BShkbAnimationGraph* apGraph) const
+{
+    if (!apGraph || !apGraph->holder || apGraph->holder->formType != Actor::Type)
+        return {};
+    const auto view = m_channels.load();
+    if (!view)
+        return {};
+    const auto& rows = view->byGraph;
+    const auto it = std::ranges::lower_bound(rows, apGraph, std::less<const void*>{}, byAddress);
+    if (it == rows.end())
+        return {};
+    const auto& [key, holder, graph] = (*it)->binding;
+    if (graph->address != apGraph || holder != apGraph->holder || key.form != apGraph->holder->formID ||
+        graph->retired.load())
+        return {};
+    return *it;
+}
+
+std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(WorldId aWorld, ActorLife aBody) const
+{
+    const auto view = m_channels.load();
+    if (!view)
+        return {};
+    const auto& rows = view->byActor;
+    const auto it = std::ranges::lower_bound(rows, aBody.actor, {}, bySubject);
+    if (it == rows.end())
+        return {};
+    const auto& binding = (*it)->binding;
+    if (binding.key.world != aWorld || binding.key.body != aBody || binding.graph->retired.load())
+        return {};
+    return *it;
+}
+
+std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, const ActorSource& aSource,
+                                                                uint64_t aNow)
+{
+    const auto body = aSource.body;
+    if (body.actor == SubjectId{} || body.life == LifeId{})
+        return {};
+    const Reference ref(aSource);
+    auto* actor = ref.Get();
+    const auto* model = actor ? actor->GetNiNode() : nullptr;
+    const void* manager{};
+    // Graph zero is third person even when the owner's camera is in first person.
+    const auto* graph = model ? actor->GraphKey(0, &manager) : nullptr;
+    if (!graph)
+        return {};
+    auto owner = Find(aWorld, body);
+    if (!owner || !owner->recorder || owner->binding.graph->address != graph || owner->model != model ||
+        owner->binding.graph->manager != manager || owner->binding.holder != actor)
+    {
+        const auto generation = ++m_generation;
+        const ActorKey key{aWorld, body, actor->formID, generation, generation, generation};
+        owner = std::make_shared<Channel>(CopyGraph{key, actor, std::make_shared<GraphLifetime>(manager, graph)});
+        owner->model = model;
+        owner->recorder = std::make_unique<GraphRecorder>(key);
+    }
+    owner->tick.store(aNow);
+    return owner;
+}
+
+std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<const ActorSource> aSources,
+                                                    uint64_t aNow)
+{
+    auto view = std::make_shared<View>();
+    std::vector<GraphRecording> result;
+    if (InWorld())
+        for (const auto& source : aSources)
+            if (auto owner = Record(aWorld, source, aNow))
+            {
+                auto batch = owner->recorder->Drain();
+                result.insert(result.end(), std::make_move_iterator(batch.begin()),
+                              std::make_move_iterator(batch.end()));
+                view->byGraph.push_back(std::move(owner));
+            }
+    for (const auto& binding : m_copies.Graphs())
+    {
+        const auto& key = binding.key;
+        auto channel = Find(key.world, key.body);
+        if (!channel || channel->recorder || channel->binding.key != key)
+            channel = std::make_shared<Channel>(binding);
+        view->byGraph.push_back(std::move(channel));
+    }
+    view->byActor = view->byGraph;
+    std::ranges::sort(view->byGraph, std::less<const void*>{}, byAddress);
+    std::ranges::sort(view->byActor, {}, bySubject);
+    m_channels.store(std::move(view));
+    return result;
+}
+
+std::optional<NativeGraph> ActorAnimation::ObserveGraph(WorldId aWorld, ActorLife aBody) const
+{
+    if (const auto channel = Find(aWorld, aBody))
+        return NativeGraph{channel->binding.key, channel->project.load()};
+    return {};
+}
+
+void ActorAnimation::RequestPoint(const ActorKey& aActor)
+{
+    const auto channel = Find(aActor.world, aActor.body);
+    if (channel && channel->binding.key == aActor && channel->recorder)
+        channel->recorder->RequestPoint();
+}
+
+void ActorAnimation::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
+{
+    const auto& key = aActor.Key();
+    const auto channel = Find(key.world, key.body);
+    if (channel && channel->binding.key == key && !channel->recorder)
+        channel->replay.store(std::move(aJob));
+}
+
+void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot, const BSFixedString* apEvent)
+{
+    if (!apEvent || !apEvent->data || !*apEvent->data || (aSlot != 3 && aSlot != 4 && aSlot != 47))
+        return;
+    if (apActor)
+    {
+        if (m_copies.Mode(apActor) != ActorMode::Local)
+            return;
+        apManager = apActor->GraphManagerKey();
+    }
+    if (!apManager)
+        return;
+    const ClipSet clip{static_cast<uint8_t>(aSlot), apEvent->data};
+    {
+        const std::lock_guard guard(m_lock);
+        m_held[apManager][clip.slot] = clip.event;
+    }
+    if (const auto view = m_channels.load())
+        for (const auto& channel : view->byGraph)
+            if (channel->recorder && channel->binding.graph->manager == apManager &&
+                !channel->binding.graph->retired.load())
+                channel->recorder->Load(clip);
+}
+
+void ActorAnimation::Forget(const void* apManager)
+{
+    if (const auto view = m_channels.load())
+        for (const auto& channel : view->byGraph)
+            if (channel->binding.graph->manager == apManager)
+                channel->binding.graph->retired.store(true);
+    const std::lock_guard guard(m_lock);
+    m_held.erase(apManager);
+}
+
+std::vector<ClipSet> ActorAnimation::Held(const void* apManager) const
+{
+    const std::lock_guard guard(m_lock);
+    std::vector<ClipSet> result;
+    if (const auto it = m_held.find(apManager); it != m_held.end())
+        for (const auto& [slot, event] : it->second)
+            result.push_back({slot, event});
+    return result;
+}
+} // namespace Coop::Native

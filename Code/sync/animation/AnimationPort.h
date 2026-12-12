@@ -1,6 +1,7 @@
 #pragma once
 #include <animation/GraphExchange.h>
 #include <memory>
+#include <span>
 
 namespace Coop
 {
@@ -9,7 +10,8 @@ struct AnimationPort
     virtual ~AnimationPort() = default;
     [[nodiscard]] virtual std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const = 0;
     virtual void RequestPoint(const ActorKey& aActor) = 0;
-    virtual std::vector<GraphRecording> Collect(WorldId aWorld, ActorLife aPlayer, uint64_t aNow) = 0;
+    virtual std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources,
+                                                uint64_t aNow) = 0;
     virtual void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) = 0;
 
     // The adapter owns the file reader, its lock and its callback. Zero means refused.

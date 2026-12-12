@@ -18,12 +18,12 @@ bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>
     return true;
 }
 
-void Animation::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
+void Animation::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
-    for (const auto& recording : m_pPort->Collect(world, aLocal, aNow))
+    for (const auto& recording : m_pPort->Collect(world, aSources, aNow))
     {
         const auto& key = recording.key;
         const auto graph = m_pPort->ObserveGraph(world, key.body);

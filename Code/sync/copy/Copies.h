@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <copy/CopyPort.h>
+#include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
@@ -43,11 +44,16 @@ class Copies
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void Capture(GameLoop, uint64_t aNow);
+    [[nodiscard]] std::span<const ActorSource> Sources(GameLoop) const
+    {
+        return m_sources;
+    }
     void Update(GameLoop);
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained);
     void Publish(GameLoop);
 
   private:
+    void Discover();
     void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
 
     struct Result
@@ -68,6 +74,9 @@ class Copies
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
     std::vector<Result> m_results;
     std::optional<ActorReport> m_report;
+    std::map<SubjectId, Resident> m_residents;
+    std::vector<ActorSource> m_sources;
+    bool m_started{};
     uint64_t m_nextRead{};
     bool m_dirty{};
 };

@@ -30,7 +30,7 @@ class Motion
         return m_clock.Tick();
     }
 
-    void Capture(GameLoop, ActorLife aLocal, uint64_t aNow);
+    void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
     void SendSamples(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
@@ -49,6 +49,6 @@ class Motion
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
     std::map<SubjectId, Track> m_tracks;
-    std::optional<MovementReport> m_sent;
+    std::map<SubjectId, std::optional<MovementReport>> m_sent;
 };
 } // namespace Coop

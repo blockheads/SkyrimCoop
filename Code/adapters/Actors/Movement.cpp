@@ -1,15 +1,16 @@
 #include <AI/AIProcess.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
+#include <Forms/TESRace.h>
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Players/PlayerCopies.h>
-#include <adapters/Players/Reference.h>
 #include <algorithm>
 #include <cmath>
 
@@ -47,14 +48,18 @@ NiPoint3 Point(const Location& aTarget)
 }
 } // namespace
 
-std::optional<Location> PlayerCopies::ReadLocation() const
+std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) const
 {
     if (!InWorld())
         return {};
-    return Position(*PlayerCharacter::Get());
+    const Reference ref(aSource);
+    auto* actor = ref.Get();
+    if (!actor || !actor->parentCell || !actor->GetNiNode())
+        return {};
+    return Position(*actor);
 }
 
-std::optional<Controller> PlayerCopies::ObserveController(WorldId aWorld, ActorLife aBody) const
+std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLife aBody) const
 {
     const auto it = m_entries.find(aBody.actor);
     if (it == m_entries.end() || it->second.key.world != aWorld || it->second.key.body != aBody)
@@ -66,7 +71,7 @@ std::optional<Controller> PlayerCopies::ObserveController(WorldId aWorld, ActorL
     return {};
 }
 
-void PlayerCopies::Place(const ActorKey& aKey, const Location& aPlace)
+void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
 {
     auto* entry = Find(aKey);
     if (!entry)
@@ -95,7 +100,7 @@ void PlayerCopies::Place(const ActorKey& aKey, const Location& aPlace)
     actor->SetPosition(Point(aPlace), true);
 }
 
-void PlayerCopies::SetDriveTargets(std::span<const Controller> aTargets)
+void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
 {
     bool changed{};
     for (auto& [id, entry] : m_entries)
@@ -123,15 +128,14 @@ void PlayerCopies::SetDriveTargets(std::span<const Controller> aTargets)
 }
 
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.
-bool PlayerCopies::Step(Actor* apActor, float aDelta) const
+bool ActorCopies::Step(Actor* apActor, float aDelta) const
 {
     const auto jobs = m_jobs.load();
     if (!jobs)
         return false;
-    for (const auto& body : *jobs)
+    if (const auto* entry = jobs->Find(apActor))
     {
-        if (!body.Matches(apActor))
-            continue;
+        const auto& body = *entry;
         if (!body.goal || aDelta <= 0)
             return true;
         const auto& goal = *body.goal;
@@ -178,7 +182,7 @@ void KeepIdlePackage(Actor& aActor)
 }
 
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
-// a player copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
+// a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
 void Upkeep(Actor& aActor)
 {
     ENGINE_FUNCTION(voice, 37752);
@@ -190,8 +194,20 @@ void Upkeep(Actor& aActor)
     aActor.UpdateSoundCallback(false);
     if (!aActor.IsDead())
         aActor.StartDeferredKill();
-    if (aActor.currentProcess && aActor.currentProcess->processLevel == 0)
+    else if (ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeDying && aActor.LiesInRagdoll() &&
+             !aActor.IsInKillMove())
+    {
+        ENGINE_FUNCTION(life, 37612);
+        life(&aActor, ActorState::kLifeDead);
+    }
+    if (auto* process = aActor.currentProcess; process && process->processLevel == 0)
+    {
         protectedFlags(&aActor);
+        ENGINE_FUNCTION(lips, 39373);
+        ENGINE_FUNCTION(sync, 39377);
+        if (auto* data = lips(process); data && aActor.race && !(aActor.race->raceFlags & TESRace::kFaceGenHead))
+            sync(process, data, &aActor);
+    }
     else if (aActor.baseForm)
         attachment(&aActor);
 }

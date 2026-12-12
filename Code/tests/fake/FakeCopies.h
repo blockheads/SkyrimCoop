@@ -9,6 +9,19 @@ namespace Coop::Tests
 struct FakeCopies final : CopyPort
 {
     std::optional<ActorReport> player;
+    std::optional<std::vector<NpcObservation>> population;
+    bool guest{};
+    std::map<SubjectId, CopyKind> created;
+    std::set<uint32_t> unavailable;
+    std::map<uint32_t, ActorKey> missing;
+    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() const override
+    {
+        return population;
+    }
+    void BeginGuest() override
+    {
+        guest = true;
+    }
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override
@@ -17,6 +30,12 @@ struct FakeCopies final : CopyPort
     }
     std::vector<RegistrationChange> Changes() override
     {
+        std::erase_if(missing, [this](const auto& aRow) {
+            if (unavailable.contains(aRow.first))
+                return false;
+            changes.push_back({aRow.second, {}});
+            return true;
+        });
         for (const auto& [id, actor] : actors)
         {
             auto& previous = m_hands[id];
@@ -30,6 +49,7 @@ struct FakeCopies final : CopyPort
     }
     bool Clear(bool) override
     {
+        guest = false;
         m_hands.clear();
         actors.clear();
         return true;
@@ -42,7 +62,7 @@ struct FakeCopies final : CopyPort
     std::optional<BuildStep> refuse;
 
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
-    void Create(WorldId aWorld, ActorLife aBody, const Appearance& aLooks) override;
+    void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;

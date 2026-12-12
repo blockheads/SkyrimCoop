@@ -9,7 +9,8 @@
 namespace Coop
 {
 Copies::Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort)
-    : m_session(aSession), m_pPort(apPort), m_view{aSession.World(), aSession.Local(), aHost, aLocal}
+    : m_session(aSession), m_pPort(apPort), m_view{aSession.World(), aSession.Local(), aHost, aLocal},
+      m_sources{{aLocal}}
 {
 }
 
@@ -46,6 +47,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
         m_view.local = *body;
+        m_sources.front().body = *body;
         m_dirty = true;
     }
     if (const auto* record = MessageAs<NotifyActorRecord>(aNotice))
@@ -81,6 +83,13 @@ void Copies::Capture(GameLoop, uint64_t aNow)
     if (!m_session.AcceptingInput() || aNow < m_nextRead)
         return;
     m_nextRead = aNow + 100;
+    if (m_view.here == m_view.host)
+        Discover();
+    else if (!m_started)
+    {
+        m_pPort->BeginGuest();
+        m_started = true;
+    }
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
@@ -90,6 +99,30 @@ void Copies::Capture(GameLoop, uint64_t aNow)
         m_report = std::move(player);
         Report(*m_report);
     }
+}
+
+void Copies::Discover()
+{
+    const auto seen = m_pPort->ReadNpcs();
+    if (!seen)
+        return;
+    if (!m_started)
+    {
+        // A restored actor can be announced before the first native scan. Bind its existing life.
+        for (const auto& [id, row] : m_view.actors)
+            if (!row.record.player)
+                m_residents.emplace(id, Resident{{row.record.actor.body}, row.record.actor});
+        m_started = true;
+    }
+    auto census = ComparePopulation(m_view, m_residents, *seen);
+    for (const auto& body : census.retired)
+        RetireNpc(body);
+    for (auto& report : census.changed)
+        Report(std::move(report));
+    m_residents = std::move(census.present);
+    m_sources.resize(1);
+    for (const auto& [id, npc] : m_residents)
+        m_sources.push_back(npc.source);
 }
 
 void Copies::Update(GameLoop)
@@ -170,7 +203,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
     auto seen = m_pPort->Observe(m_view.world, aBody.actor);
     const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen);
     if (step == BuildStep::Create && apTarget)
-        m_pPort->Create(m_view.world, aBody, apTarget->looks);
+        m_pPort->Create(m_view.world, aBody, KindOf(m_view.actors.at(aBody.actor).record), apTarget->looks);
     else if (step == BuildStep::Retire && seen)
         m_pPort->Retire(PlaybackActor(seen->key));
     else if (seen && apTarget)

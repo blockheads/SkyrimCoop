@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Components/TESContainer.h>
 #include <DefaultObjectManager.h>
 #include <EquipManager.h>
 #include <ExtraData/ExtraContainerChanges.h>
@@ -7,9 +8,9 @@
 #include <Forms/TESObjectWEAP.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
-#include <adapters/Players/Outfit.h>
-#include <adapters/Players/PlayerCopies.h>
-#include <adapters/Players/Reference.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Outfit.h>
+#include <adapters/Actors/Reference.h>
 #include <algorithm>
 
 namespace Coop::Native
@@ -47,7 +48,7 @@ bool BothSlots(const TESForm* apItem)
     return slot && covers(slot, slots.leftEquipSlot) && covers(slot, slots.rightEquipSlot);
 }
 
-// A copy has an empty private base container. Keep one sample of each visible item.
+// An adopted NPC may already carry the item in its base container.
 // Never retain a stack pointer across AddObjectToContainer or an equip call.
 void PutOn(Actor& aActor, TESForm& aItem, TESForm* apSlot, int aRequired = 1)
 {
@@ -56,13 +57,15 @@ void PutOn(Actor& aActor, TESForm& aItem, TESForm* apSlot, int aRequired = 1)
     if (!manager)
         return;
     const auto* changes = aActor.FindContainerChanges();
-    int present = 0;
+    auto* container = aActor.GetContainer();
+    int64_t present = container ? container->GetItemCount(&aItem) : 0;
     if (changes && changes->entries)
         for (const auto* row : *changes->entries)
-            if (row && row->form == &aItem && row->count > 0)
-                present = row->count;
+            if (row && row->form == &aItem)
+                present += row->count;
     if (present < aRequired)
-        aActor.AddObjectToContainer(static_cast<TESBoundObject*>(&aItem), nullptr, aRequired - present, nullptr);
+        aActor.AddObjectToContainer(static_cast<TESBoundObject*>(&aItem), nullptr,
+                                    static_cast<int32_t>(aRequired - std::max<int64_t>(0, present)), nullptr);
     if (!aActor.IsDeleted())
         equip(manager, &aActor, &aItem, nullptr, 1, apSlot, false, true, false, true);
 }
@@ -131,12 +134,19 @@ Hands HeldItems(const Actor& aActor)
 ActorCondition Condition(const Actor& aActor)
 {
     ActorCondition state;
+    state.level = aActor.GetLevel();
+    state.health = aActor.GetActorValue(24);
+    state.magicka = aActor.GetActorValue(25);
+    state.stamina = aActor.GetActorValue(26);
+    state.alpha =
+        aActor.currentProcess && aActor.currentProcess->middleProcess ? aActor.currentProcess->GetAlpha() : 1.f;
+    state.dead = aActor.IsDead();
     state.drawn = aActor.actorState.IsWeaponDrawn();
     state.sneaking = aActor.actorState.IsSneaking();
     return state;
 }
 
-void PlayerCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
+void ActorCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
 {
     const auto ref = Resolve(aActor.Key());
     auto* actor = ref.Get();
@@ -153,7 +163,7 @@ void PlayerCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>
                 PutOn(*actor, *base, nullptr);
 }
 
-void PlayerCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
+void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
     const auto ref = Resolve(aActor.Key());
     auto* actor = ref.Get();
@@ -188,11 +198,28 @@ void PlayerCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
     }
 }
 
-void PlayerCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
+void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
 {
-    const auto ref = Resolve(aActor.Key());
+    auto* entry = Find(aActor.Key());
+    if (!entry)
+        return;
+    const auto ref = entry->Resolve();
     if (auto* actor = ref.Get())
     {
+        if (aState.level && aState.level <= UINT16_MAX && entry->body.level != aState.level)
+        {
+            entry->body.level = static_cast<uint16_t>(aState.level);
+            Publish();
+        }
+        if (auto* process = actor->currentProcess;
+            process && process->middleProcess && process->GetAlpha() != aState.alpha)
+        {
+            process->SetAlpha(aState.alpha);
+            actor->UpdateAlpha();
+        }
+        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 24, aState.health);
+        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 25, aState.magicka);
+        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 26, aState.stamina);
         actor->actorState.SetSneakingFlag(aState.sneaking);
         if (actor->actorState.IsWeaponDrawn() != aState.drawn)
             actor->ShowWeaponDrawn(aState.drawn);

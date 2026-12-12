@@ -1,8 +1,8 @@
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/hkEventContext.h>
 #include <ScopedSet.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphPicks.h>
-#include <adapters/Animation/PlayerAnimation.h>
 
 namespace Coop::Native
 {
@@ -60,8 +60,8 @@ struct RecordedScene final : BSSynchronizedClipGenerator::Scene
 };
 } // namespace
 
-void PlayerAnimation::Match(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep,
-                            Engine::SignatureOf<59583>* apReal)
+void ActorAnimation::Match(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep,
+                           Engine::SignatureOf<59583>* apReal)
 {
     const auto* context = static_cast<const hkEventContext*>(apContext);
     if (!context || !context->character || context->character != g_picks.character)
@@ -77,8 +77,8 @@ void PlayerAnimation::Match(hkbPoseMatchingGenerator* apNode, void* apContext, f
         g_picks.record->push_back({apNode->id, apNode->currentMatch});
 }
 
-void PlayerAnimation::Scene(BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep,
-                            Engine::SignatureOf<63050>* apReal) const
+void ActorAnimation::Scene(BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep,
+                           Engine::SignatureOf<63050>* apReal) const
 {
     const bool selected = aContext.character && aContext.character == g_picks.character;
     if (selected && g_picks.replay)

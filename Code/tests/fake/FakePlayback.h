@@ -16,9 +16,15 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     }
     FakeCopies& copies;
     std::optional<Location> player;
-    [[nodiscard]] std::optional<Location> ReadLocation() const override
+    std::map<uint32_t, Location> locations;
+    std::vector<ActorSource> sources;
+    [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override
     {
-        return player;
+        if (!aSource.handle)
+            return player;
+        if (const auto it = locations.find(aSource.handle); it != locations.end())
+            return it->second;
+        return {};
     }
     std::map<SubjectId, ActorKey> local;
     std::map<SubjectId, Location> positions;
@@ -79,8 +85,9 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     bool deferGraph{};
     std::weak_ptr<GraphJob> scheduled;
     std::unique_ptr<GraphRecorder> recorder;
-    std::vector<GraphRecording> Collect(WorldId, ActorLife, uint64_t) override
+    std::vector<GraphRecording> Collect(WorldId, std::span<const ActorSource> aSources, uint64_t) override
     {
+        sources.assign(aSources.begin(), aSources.end());
         return recorder ? recorder->Drain() : std::exchange(recordings, {});
     }
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;

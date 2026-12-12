@@ -18,6 +18,7 @@ from .scenarios import (
     party_items,
     pickup,
     physics,
+    population,
     session,
     story,
     travel,
@@ -82,6 +83,7 @@ JOURNEY_FLOWS = frozenset({
 
 def register_flows(registry):
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
+    registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
     registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded")  # hand-written: the local harness exposes activation and native item counts
     from .scenarios import party_aggro
     registry.add("party-aggro-host-first", ["aggro", "combat"], party_aggro.late_damage, doc="After the host attacks first, the enemy can switch to the guest dealing more damage.")

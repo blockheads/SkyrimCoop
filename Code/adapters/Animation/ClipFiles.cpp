@@ -6,8 +6,8 @@
 #include <Misc/BSFixedString.h>
 #include <Misc/MiddleProcess.h>
 #include <NoCopyMove.h>
-#include <adapters/Animation/PlayerAnimation.h>
-#include <adapters/Players/Reference.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <utility>
 
 namespace Coop::Native
@@ -85,19 +85,19 @@ struct ClipReader
 };
 } // namespace
 
-struct PlayerAnimation::Files
+struct ActorAnimation::Files
 {
     uint64_t next{};
     std::map<uint64_t, std::unique_ptr<ClipReader>> pending;
     std::map<uint64_t, std::pair<ActorKey, std::unique_ptr<FileSet>>> movement;
 };
 
-PlayerAnimation::PlayerAnimation(PlayerCopies& aCopies, EngineGraphCalls aEngine)
+ActorAnimation::ActorAnimation(ActorCopies& aCopies, EngineGraphCalls aEngine)
     : m_copies(aCopies), m_engine(aEngine), m_files(std::make_unique<Files>())
 {
 }
 
-PlayerAnimation::~PlayerAnimation()
+ActorAnimation::~ActorAnimation()
 {
     // A hot unload checks Reap first. At process exit the engine and its allocators
     // may have gone away. Never run a file callback destructor against a dead engine.
@@ -105,7 +105,7 @@ PlayerAnimation::~PlayerAnimation()
         (void)m_files.release(); // NOLINT(bugprone-unused-return-value): OS reclamation only at process exit
 }
 
-uint64_t PlayerAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
+uint64_t ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
     const auto ref = m_copies.Resolve(aActor);
     auto* actor = ref.Get();
@@ -131,7 +131,7 @@ uint64_t PlayerAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aCli
     return 0;
 }
 
-std::optional<uint64_t> PlayerAnimation::PollClips(uint64_t aRequest)
+std::optional<uint64_t> ActorAnimation::PollClips(uint64_t aRequest)
 {
     const auto it = m_files->pending.find(aRequest);
     if (it == m_files->pending.end() || it->second->detached)
@@ -141,7 +141,7 @@ std::optional<uint64_t> PlayerAnimation::PollClips(uint64_t aRequest)
     return aRequest;
 }
 
-ClipStatus PlayerAnimation::Clips() const
+ClipStatus ActorAnimation::Clips() const
 {
     const uint64_t now = GetTickCount64();
     ClipStatus status{m_files->pending.size()};
@@ -153,7 +153,7 @@ ClipStatus PlayerAnimation::Clips() const
     return status;
 }
 
-bool PlayerAnimation::ReapAndCheckIdle()
+bool ActorAnimation::ReapAndCheckIdle()
 {
     std::erase_if(m_files->pending, [](const auto& aRow) { return aRow.second->detached && aRow.second->Finished(); });
     std::erase_if(m_files->movement, [this](const auto& aRow) {
@@ -164,7 +164,7 @@ bool PlayerAnimation::ReapAndCheckIdle()
     return m_files->pending.empty();
 }
 
-bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet)
+bool ActorAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet)
 {
     const auto ref = m_copies.Resolve(aActor);
     auto* actor = ref.Get();
@@ -201,7 +201,7 @@ bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ui
     return true;
 }
 
-void PlayerAnimation::ReleaseClips(uint64_t aSet)
+void ActorAnimation::ReleaseClips(uint64_t aSet)
 {
     const auto it = m_files->pending.find(aSet);
     if (it == m_files->pending.end())
@@ -212,7 +212,7 @@ void PlayerAnimation::ReleaseClips(uint64_t aSet)
         it->second->detached = true;
 }
 
-void PlayerAnimation::StopAnimation()
+void ActorAnimation::StopAnimation()
 {
     m_channels.store(nullptr);
     // No wait. The loader can need another frame and still owns both addresses.

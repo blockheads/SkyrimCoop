@@ -7,53 +7,77 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TES.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Appearance.h>
+#include <adapters/Actors/FacePaint.h>
+#include <adapters/Actors/Outfit.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Players/Appearance.h>
-#include <adapters/Players/FacePaint.h>
-#include <adapters/Players/Outfit.h>
-#include <adapters/Players/PlayerCopies.h>
-#include <adapters/Players/Reference.h>
 #include <algorithm>
 
 namespace Coop::Native
 {
-bool PlayerCopies::Body::Matches(const Actor* apActor) const
+bool ActorCopies::Body::Matches(const Actor* apActor) const
 {
     return apActor && identity == apActor && (!form || form == apActor->formID);
 }
 
-bool PlayerCopies::Owns(const Actor* apActor) const
+const ActorCopies::Body* ActorCopies::JobView::Find(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.load();
-    return jobs && std::ranges::any_of(*jobs, [apActor](const Body& aBody) { return aBody.Matches(apActor); });
+    const auto it = std::ranges::lower_bound(actors, apActor, std::less<const Actor*>{}, &Body::identity);
+    return it != actors.end() && it->Matches(apActor) ? &*it : nullptr;
 }
 
-void PlayerCopies::Publish()
+uint16_t ActorCopies::Level(const Actor* apActor) const
 {
-    auto jobs = std::make_shared<std::vector<Body>>();
+    const auto jobs = m_jobs.load();
+    const auto* body = jobs ? jobs->Find(apActor) : nullptr;
+    return body ? body->level : 0;
+}
+
+bool ActorCopies::Owns(const Actor* apActor) const
+{
+    const auto jobs = m_jobs.load();
+    return jobs && jobs->Find(apActor);
+}
+
+ActorMode ActorCopies::Mode(const Actor* apActor) const
+{
+    if (!apActor)
+        return ActorMode::Local;
+    const auto jobs = m_jobs.load();
+    return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
+}
+
+void ActorCopies::Publish()
+{
+    auto jobs = std::make_shared<JobView>();
+    jobs->guest = m_guest;
+    jobs->actors.reserve(m_entries.size());
     for (const auto& [id, entry] : m_entries)
-        jobs->push_back(entry.body);
+        jobs->actors.push_back(entry.body);
+    std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
     m_jobs.store(std::move(jobs));
 }
 
-PlayerCopies::Entry* PlayerCopies::Find(const ActorKey& aKey)
+ActorCopies::Entry* ActorCopies::Find(const ActorKey& aKey)
 {
     const auto it = m_entries.find(aKey.body.actor);
     return it != m_entries.end() && it->second.key == aKey ? &it->second : nullptr;
 }
 
-Reference PlayerCopies::Entry::Resolve() const
+Reference ActorCopies::Entry::Resolve() const
 {
     return {handle, body.identity, key.form};
 }
 
-Reference PlayerCopies::Resolve(const ActorKey& aKey)
+Reference ActorCopies::Resolve(const ActorKey& aKey)
 {
     const auto* entry = Find(aKey);
     return entry ? entry->Resolve() : Reference{};
 }
 
-std::optional<ActorReport> PlayerCopies::ReadPlayer() const
+std::optional<ActorReport> ActorCopies::ReadPlayer() const
 {
     if (!InWorld())
         return {};
@@ -66,7 +90,7 @@ std::optional<ActorReport> PlayerCopies::ReadPlayer() const
     return ActorReport{{}, std::move(looks), Clothing(*player), HeldItems(*player), Condition(*player)};
 }
 
-std::vector<CopyGraph> PlayerCopies::Graphs() const
+std::vector<CopyGraph> ActorCopies::Graphs() const
 {
     std::vector<CopyGraph> result;
     for (const auto& [id, entry] : m_entries)
@@ -75,7 +99,7 @@ std::vector<CopyGraph> PlayerCopies::Graphs() const
     return result;
 }
 
-void PlayerCopies::Refresh(Entry& aEntry, Actor& aActor)
+void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
 {
     const auto* model = aActor.GetNiNode();
     const void* manager{};
@@ -100,9 +124,10 @@ void PlayerCopies::Refresh(Entry& aEntry, Actor& aActor)
     aEntry.process = aActor.currentProcess && aActor.currentProcess->middleProcess;
 }
 
-std::vector<RegistrationChange> PlayerCopies::Changes()
+std::vector<RegistrationChange> ActorCopies::Changes()
 {
     std::vector<RegistrationChange> result;
+    ServiceModels(result);
     for (auto it = m_entries.begin(); it != m_entries.end();)
     {
         auto& entry = it->second;
@@ -133,7 +158,7 @@ std::vector<RegistrationChange> PlayerCopies::Changes()
     return result;
 }
 
-std::optional<NativeActor> PlayerCopies::Observe(WorldId aWorld, SubjectId aId) const
+std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) const
 {
     const auto it = m_entries.find(aId);
     if (it == m_entries.end() || it->second.key.world != aWorld)
@@ -144,18 +169,20 @@ std::optional<NativeActor> PlayerCopies::Observe(WorldId aWorld, SubjectId aId) 
     auto* npc = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
     if (!npc)
         return {};
-    auto looks = ReadLooks(*npc);
+    auto looks = entry.kind == CopyKind::Player ? ReadLooks(*npc) : NpcLooks(*npc);
     if (!entry.painted.empty() && IsPainted(actor))
         looks.tints = entry.painted;
     return NativeActor{entry.key,        entry.process,     std::move(looks),
                        Clothing(*actor), HeldItems(*actor), Condition(*actor)};
 }
 
-void PlayerCopies::Create(WorldId aWorld, ActorLife aBody, const Appearance& aLooks)
+void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)
 {
     if (m_entries.contains(aBody.actor) || !InWorld() || !ModManager::Get())
         return;
-    auto* npc = CreateBase(aLooks);
+    if (aKind == CopyKind::Placed)
+        return Adopt(aWorld, aBody, aLooks);
+    auto* npc = aKind == CopyKind::Player ? CreateBase(aLooks) : Cast<TESNPC>(TESForm::GetById(aLooks.base));
     if (!npc)
         return;
     ENGINE_FUNCTION(construct, 40245);
@@ -164,6 +191,7 @@ void PlayerCopies::Create(WorldId aWorld, ActorLife aBody, const Appearance& aLo
     actor->SetSkipSaveFlag(true);
     // Spawn can run actor jobs synchronously, before its handle has been returned.
     auto& entry = m_entries[aBody.actor];
+    entry.kind = aKind;
     entry.base = npc;
     entry.body.identity = actor;
     Publish();
@@ -204,7 +232,7 @@ void PlayerCopies::Create(WorldId aWorld, ActorLife aBody, const Appearance& aLo
     Publish();
 }
 
-void PlayerCopies::Retire(const PlaybackActor& aActor)
+void ActorCopies::Retire(const PlaybackActor& aActor)
 {
     const auto& key = aActor.Key();
     const auto* entry = Find(key);
@@ -212,14 +240,17 @@ void PlayerCopies::Retire(const PlaybackActor& aActor)
         return;
     if (!Remove(*entry))
         return;
+    const auto ref = entry->Resolve();
     m_entries.erase(key.body.actor);
     Publish();
+    if (auto* actor = ref.Get())
+        UpdateModel(*actor);
 }
 
-bool PlayerCopies::Remove(const Entry& aEntry)
+bool ActorCopies::Remove(const Entry& aEntry)
 {
     const auto ref = aEntry.Resolve();
-    if (auto* actor = ref.Get(); actor && actor->IsTemporary())
+    if (auto* actor = ref.Get(); actor && aEntry.kind != CopyKind::Placed && actor->IsTemporary())
     {
         actor->DisableImpl();
         return actor->IsDeleted() || actor->SetDelete(true);
@@ -227,8 +258,9 @@ bool PlayerCopies::Remove(const Entry& aEntry)
     return true;
 }
 
-bool PlayerCopies::Clear(bool aReplaced)
+bool ActorCopies::Clear(bool aReplaced)
 {
+    ReleaseGuest(aReplaced);
     if (aReplaced)
         m_entries.clear();
     else
@@ -237,14 +269,14 @@ bool PlayerCopies::Clear(bool aReplaced)
     return m_entries.empty();
 }
 
-void PlayerCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
+void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
         return;
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
-    if (!actor || actor->baseForm != entry->base || !entry->base->IsTemporary())
+    if (!actor || entry->kind != CopyKind::Player || actor->baseForm != entry->base || !entry->base->IsTemporary())
         return;
 
     // QueuedHead may still be reading the previous NPC. Install a new private base,
@@ -264,7 +296,7 @@ void PlayerCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& 
         actor->DoReset3D(true);
 }
 
-void PlayerCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints)
+void ActorCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)

@@ -35,21 +35,26 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
-void Motion::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
+void Motion::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return;
-    const auto place = m_pPort->ReadLocation();
-    if (!place)
-        return;
-    const auto report = RecordMovement(aLocal, m_session.Local(), Current(aLocal.actor), m_sent, *place, aNow);
-    if (!report)
-        return;
-    m_sent = report;
-    if (report->edit)
-        Change({*report->edit, report->sample});
-    else
-        Sample(m_session.World(), report->sample);
+    for (const auto& source : aSources)
+    {
+        const auto place = m_pPort->ReadLocation(source);
+        if (!place)
+            continue;
+        const auto id = source.body.actor;
+        auto& last = m_sent[id];
+        const auto report = RecordMovement(source.body, m_session.Local(), Current(id), last, *place, aNow);
+        if (!report)
+            continue;
+        last = report;
+        if (report->edit)
+            Change({*report->edit, report->sample});
+        else
+            Sample(m_session.World(), report->sample);
+    }
 }
 
 void Motion::SendSamples(GameLoop)
@@ -73,6 +78,8 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
         m_tracks.erase(retired->actor);
+        if (const auto* last = Find(m_sent, retired->actor); last && *last && (*last)->sample.body == *retired)
+            m_sent.erase(retired->actor);
         m_clock.Retire(retired->actor);
     }
     if (const auto* state = MessageAs<NotifyMotionState>(aNotice))

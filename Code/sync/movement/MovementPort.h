@@ -7,7 +7,7 @@ namespace Coop
 struct MovementPort
 {
     virtual ~MovementPort() = default;
-    [[nodiscard]] virtual std::optional<Location> ReadLocation() const = 0;
+    [[nodiscard]] virtual std::optional<Location> ReadLocation(const ActorSource& aSource) const = 0;
     [[nodiscard]] virtual std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const = 0;
     virtual void Place(const ActorKey& aKey, const Location& aPlace) = 0;
     // Replace the full set each frame. A missing controller stops following its previous goal.

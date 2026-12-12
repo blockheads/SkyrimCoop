@@ -12,7 +12,7 @@
 #include <NetImmerse/NiTriBasedGeom.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
-#include <adapters/Players/FacePaint.h>
+#include <adapters/Actors/FacePaint.h>
 
 namespace Coop::Native
 {

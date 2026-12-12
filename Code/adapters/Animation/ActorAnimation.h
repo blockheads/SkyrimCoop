@@ -1,8 +1,8 @@
 #pragma once
 #include <Functions/Havok.h>
 #include <NoCopyMove.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ClipStatus.h>
-#include <adapters/Players/PlayerCopies.h>
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
 #include <map>
@@ -23,15 +23,15 @@ struct EngineGraphCalls
     uint64_t (*generate)(BShkbAnimationGraph*, char);
 };
 
-class PlayerAnimation final : public AnimationPort
+class ActorAnimation final : public AnimationPort
 {
   public:
-    PlayerAnimation(PlayerCopies& aCopies, EngineGraphCalls aEngine);
-    ~PlayerAnimation() override;
-    NO_COPY_MOVE(PlayerAnimation);
+    ActorAnimation(ActorCopies& aCopies, EngineGraphCalls aEngine);
+    ~ActorAnimation() override;
+    NO_COPY_MOVE(ActorAnimation);
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     void RequestPoint(const ActorKey& aActor) override;
-    std::vector<GraphRecording> Collect(WorldId aWorld, ActorLife aPlayer, uint64_t aNow) override;
+    std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
 
     char Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const;
@@ -69,13 +69,18 @@ class PlayerAnimation final : public AnimationPort
         std::atomic<bool> active;
         std::atomic<std::weak_ptr<GraphJob>> replay;
     };
-    using View = std::vector<std::shared_ptr<Channel>>;
+    struct View
+    {
+        std::vector<std::shared_ptr<Channel>> byGraph;
+        std::vector<std::shared_ptr<Channel>> byActor;
+    };
+    [[nodiscard]] std::shared_ptr<Channel> Record(WorldId aWorld, const ActorSource& aSource, uint64_t aNow);
     [[nodiscard]] std::shared_ptr<Channel> Find(const BShkbAnimationGraph* apGraph) const;
     [[nodiscard]] std::shared_ptr<Channel> Find(WorldId aWorld, ActorLife aBody) const;
     [[nodiscard]] std::vector<ClipSet> Held(const void* apManager) const;
     struct Files;
 
-    PlayerCopies& m_copies;
+    ActorCopies& m_copies;
     EngineGraphCalls m_engine;
     uint64_t m_generation{};
     std::atomic<std::shared_ptr<const View>> m_channels;

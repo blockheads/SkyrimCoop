@@ -166,7 +166,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);
-        m_live->animation.Capture(loop, m_live->copies.View(loop).local, aNow);
+        m_live->animation.Capture(loop, m_live->copies.Sources(loop), aNow);
         m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
             m_live->animation.Play(loop, aActor, aOwner);
         });
@@ -204,7 +204,7 @@ void Game::BetweenFrames()
         }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
-        m_live->motion.Capture(loop, m_live->copies.Status()->local, m_now);
+        m_live->motion.Capture(loop, m_live->copies.Sources(loop), m_now);
         m_live->kills.BetweenFrames(loop, m_live->clock);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
