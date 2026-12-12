@@ -199,7 +199,7 @@ void DetachObjects()
     s_clips.Clear();
 }
 
-void ConnectObjects(Native::ActorCopies& aActors, Native::Simulation& aBodies)
+void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
 {
     s_copies = &aActors;
     Hooks::SetObjectCallbacks({
@@ -222,7 +222,7 @@ void ConnectObjects(Native::ActorCopies& aActors, Native::Simulation& aBodies)
         .contact = &Contact,
         .hit = &Hit,
     });
-    static auto& bodies = aBodies;
+    static const auto& bodies = aBodies;
     Hooks::SetReferenceCallbacks({
         .changed =
             [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {

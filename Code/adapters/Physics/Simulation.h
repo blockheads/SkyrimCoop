@@ -91,7 +91,7 @@ class Simulation final : public BodyPort
     static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
     ActorCopies& m_copies;
     bool (*m_canAct)();
-    std::atomic<bool> m_enabled{};
+    std::atomic<bool> m_enabled;
     WorkerView<Jobs> m_jobs;
     std::shared_ptr<Jobs> m_next;
     std::map<BodyId, Model> m_scene;

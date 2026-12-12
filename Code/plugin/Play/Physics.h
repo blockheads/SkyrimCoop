@@ -3,5 +3,5 @@
 
 namespace Coop::Runtime
 {
-void ConnectPhysics(Native::Simulation& aSimulation);
+void ConnectPhysics(const Native::Simulation& aSimulation);
 } // namespace Coop::Runtime

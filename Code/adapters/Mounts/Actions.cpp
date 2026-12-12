@@ -180,7 +180,7 @@ void Riding::DismountSummon(uint32_t aHorseHandle)
     if (!m_state)
         return;
     const auto links = Links(m_state->world);
-    for (bool passengers : {true, false})
+    for (const bool passengers : {true, false})
         for (const auto& id : links)
         {
             const auto link = m_state->Find(id);

@@ -21,7 +21,7 @@ namespace Runtime
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectItems();
-void ConnectObjects(Native::ActorCopies& aActors, Native::Simulation& aBodies);
+void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
 void DetachObjects();
 [[nodiscard]] WorldPort& ObjectPort(Native::ActorCopies& aActors);
 void ConnectTime();

@@ -1,7 +1,7 @@
 #include <AI/AIProcess.h>
 #include <Forms/TESObjectCELL.h>
-#include <Forms/TESTopic.h>
 #include <Forms/TESQuest.h>
+#include <Forms/TESTopic.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -222,12 +222,17 @@ bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bo
         return true;
     const auto actor = Identify(apActor, *roster);
     const bool player = std::ranges::any_of(roster->players, [&](const auto& aRow) { return aRow.second == actor; });
-    const auto press = m_decide.talk(input->CanAct(), roster->local == roster->host, aForced, player,
-                                     actor.actor != SubjectId{});
+    const auto press =
+        m_decide.talk(input->CanAct(), roster->local == roster->host, aForced, player, actor.actor != SubjectId{});
     aQueued = press == TalkPress::Force;
     if (press != TalkPress::Consume)
         input->Vote({press == TalkPress::Force ? DialogueAction::Force : DialogueAction::Talk,
-                     roster->player, actor, {}, 0, 0, Id(apInfo)});
+                     roster->player,
+                     actor,
+                     {},
+                     0,
+                     0,
+                     Id(apInfo)});
     return true;
 }
 
@@ -281,7 +286,8 @@ uint64_t Conversations::Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* ap
             m_begun.compare_exchange_strong(begun, nullptr);
         }
     }
-    if (!speaker.Get() || !target || *apHandle != target->speaker.handle || speaker.Get()->formID != target->speaker.form)
+    if (!speaker.Get() || !target || *apHandle != target->speaker.handle ||
+        speaker.Get()->formID != target->speaker.form)
         return apReal(apInfo, aStage, apHandle, aAny);
     const Reference player(target->player);
     DialogueContext context{target->cause, speaker.Get(), player.Get(), aStage};
@@ -313,7 +319,7 @@ uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<3
     const auto target = m_target.load();
     if (!target || !apManager || apManager->speaker != target->speaker.handle)
         return apReal(apManager);
-    auto build = std::make_shared<BuildResult>();
+    const auto build = std::make_shared<BuildResult>();
     build->number = ++m_nextBuild;
     std::vector<uint32_t> calls;
     const auto result = [&] {
@@ -378,13 +384,15 @@ void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const Di
                 continue;
             const DialogueContext context{{target->cause.conversation, target->cause.speaker, player, body, id, 0,
                                            Id(topic->ownerQuest), target->cause.step, true},
-                                          apSpeaker, actor.Get()};
+                                          apSpeaker,
+                                          actor.Get()};
             const ScopedSet<const DialogueContext*> scope(s_context, &context);
             auto* info = topic->LineFor(apSpeaker, actor.Get());
             if (auto* option = info ? aManager.BuildOption(topic, info) : nullptr)
             {
                 const char* text = option->topicText.AsAscii();
-                m_lines.push_back({player, {id, info->formID, Id(option->parentQuest), text ? text : "", option->neverSaid}});
+                m_lines.push_back(
+                    {player, {id, info->formID, Id(option->parentQuest), text ? text : "", option->neverSaid}});
                 MenuTopicManager::Destroy(option);
             }
         }
@@ -396,27 +404,35 @@ DialogueReading Conversations::Read(ActorLife aSpeaker)
     const auto roster = m_roster.Read();
     const auto speaker = Resolve(aSpeaker);
     auto* manager = MenuTopicManager::Get();
-    if (!roster || !SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess ||
-        speaker.Get()->IsDead() || speaker.Get()->IsInCombat() || manager->shutMenu)
+    if (!roster || !SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess || speaker.Get()->IsDead() ||
+        speaker.Get()->IsInCombat() || manager->shutMenu)
         return {};
     if (m_build.load() != m_judged || m_candidates != roster->players)
         Judge(*manager, speaker.Get(), *roster);
     if (m_shown && m_judged && m_lines.empty() && manager->Options().empty())
         return {};
     const auto* info = manager->currentTopicInfo;
-    return {true, manager->rootTopicInfo != nullptr, manager->forceGoodbye, m_judged && m_judged->continued,
-            m_shown.load(), manager->canSkip, Id(info), m_response.load(), m_lines, m_judged ? m_judged->number : 0};
+    return {true,
+            manager->rootTopicInfo != nullptr,
+            manager->forceGoodbye,
+            m_judged && m_judged->continued,
+            m_shown.load(),
+            manager->canSkip,
+            Id(info),
+            m_response.load(),
+            m_lines,
+            m_judged ? m_judged->number : 0};
 }
 
 bool Conversations::Say(const LineCause& aCause)
 {
     auto* manager = MenuTopicManager::Get();
     const auto speaker = Resolve(aCause.speaker);
-    if (!SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess || !manager->dialogueList ||
-        !m_judged || m_build.load() != m_judged)
+    if (!SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess || !manager->dialogueList || !m_judged ||
+        m_build.load() != m_judged)
         return false;
     auto options = manager->Options();
-    auto chosen = std::ranges::find_if(options, [&](const auto* apOption) {
+    const auto chosen = std::ranges::find_if(options, [&](const auto* apOption) {
         return Id(apOption->parentTopic) == aCause.topic && Id(apOption->parentTopicInfo) == aCause.info;
     });
     const auto index = static_cast<uint32_t>(chosen - options.begin());

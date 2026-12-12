@@ -4,9 +4,9 @@
 
 namespace Coop::Runtime
 {
-void ConnectPhysics(Native::Simulation& aSimulation)
+void ConnectPhysics(const Native::Simulation& aSimulation)
 {
-    static auto& bodies = aSimulation;
+    static const auto& bodies = aSimulation;
     Hooks::SetPhysicsCallbacks({
         .motion = [](const SetMotionTypeFunctor* aFunctor) { bodies.Motion(aFunctor); },
         .interaction = [](const void* aListener, const InteractionEvent* aEvent,

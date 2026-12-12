@@ -22,7 +22,7 @@ bool Active(const ActiveEffect* apEffect)
     return apEffect && !(apEffect->uiFlags & 0x40000);
 }
 
-ActiveEffect* FindCommand(Actor& aCaster, Command aCommand)
+ActiveEffect* FindCommand(const Actor& aCaster, Command aCommand)
 {
     const auto* middle = aCaster.currentProcess ? aCaster.currentProcess->middleProcess : nullptr;
     if (middle)

@@ -214,7 +214,7 @@ float Conversations::LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40
     const auto display = m_display.load();
     if (m_decide.freeLook(input && input->CanAct(), target->cause.conversation,
                           display ? display->turn.conversation : ActionId{}))
-        return (std::numeric_limits<float>::max)();
+        return std::numeric_limits<float>::max();
     return apReal(apPlayer);
 }
 

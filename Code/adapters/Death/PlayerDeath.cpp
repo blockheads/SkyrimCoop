@@ -29,8 +29,11 @@ void PlayerDeath::HoldReload(bool aHold)
     POINTER_SKYRIMSE(Setting, reload, 371051);
     if (aHold)
         m_reloadTime = std::exchange(reload->data, std::bit_cast<uint32_t>(1e9f));
-    else
-        reload->data = *std::exchange(m_reloadTime, std::nullopt);
+    else if (m_reloadTime)
+    {
+        reload->data = *m_reloadTime;
+        m_reloadTime.reset();
+    }
 }
 
 std::optional<DeathObservation> PlayerDeath::Observe() const

@@ -20,7 +20,7 @@ struct DialogueContext
     LineCause line;
     Actor* speaker{};
     Actor* character{}; // Can already be gone when the end fragment runs.
-    int32_t stage{-1}; // 25616 start (0) or end (1), -1 during judgement.
+    int32_t stage{-1};  // 25616 start (0) or end (1), -1 during judgement.
 };
 [[nodiscard]] const DialogueContext* ActiveLine() noexcept;
 
@@ -33,7 +33,8 @@ class Conversations final : public DialoguePort
     {
     }
     void Detach();
-    [[nodiscard]] bool Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) override;
+    [[nodiscard]] bool Bind(const CopyView& aActors, std::span<const ActorSource> aSources,
+                            ActorLife aSpeaking) override;
     void Reset(bool aReplaced) override;
     [[nodiscard]] std::optional<float> Distance(ActorLife aSpeaker, ActorLife aPlayer) override;
     void Face(const LineCause& aCause) override;
@@ -59,7 +60,8 @@ class Conversations final : public DialoguePort
     bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued);
     static bool Starting();
     float LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40498>* apReal) const;
-    uint64_t Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny, Engine::SignatureOf<25616>* apReal);
+    uint64_t Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny,
+                   Engine::SignatureOf<25616>* apReal);
     uint64_t Build(MenuTopicManager* apManager, Engine::SignatureOf<35287>* apReal);
     static void Topic(TESTopic* apTopic);
     bool HoldList();
@@ -103,9 +105,9 @@ class Conversations final : public DialoguePort
     std::atomic<std::shared_ptr<const Target>> m_target, m_begun;
     std::atomic<std::shared_ptr<const DialogueDisplay>> m_display;
     std::atomic<std::shared_ptr<const BuildResult>> m_build;
-    std::atomic<uint32_t> m_response{};
-    std::atomic<uint64_t> m_nextBuild{};
-    std::atomic<bool> m_shown{}, m_mirror{}, m_closing{};
+    std::atomic<uint32_t> m_response;
+    std::atomic<uint64_t> m_nextBuild;
+    std::atomic<bool> m_shown, m_mirror, m_closing;
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;
     std::vector<LineForPlayer> m_lines;

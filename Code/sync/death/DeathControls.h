@@ -10,7 +10,7 @@ namespace Coop
 class DeathControls
 {
   public:
-    std::atomic<bool> ash{};
+    std::atomic<bool> ash;
     void Killed(ActorLife aKiller);
     [[nodiscard]] ActorLife Killer() const;
     void Take(uint32_t aEnabled, uint32_t aMask);

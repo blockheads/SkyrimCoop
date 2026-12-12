@@ -64,7 +64,7 @@ Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
-Native::Conversations s_dialogue(s_actors, []() -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
+Native::Conversations s_dialogue(s_actors, [] -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
                                  {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness});
 bool CanAct()
 {

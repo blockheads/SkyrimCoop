@@ -61,7 +61,7 @@ Json Viewer(Actor* apSpeaker)
     if (apSpeaker && apSpeaker->currentProcess && apSpeaker->GetNiNode())
     {
         ENGINE_FUNCTION(angle, 40498);
-        viewer["look_limited"] = angle(player) != (std::numeric_limits<float>::max)();
+        viewer["look_limited"] = angle(player) != std::numeric_limits<float>::max();
         const auto& s = apSpeaker->position;
         viewer["speaker"] = {s.x, s.y, s.z};
     }
@@ -86,8 +86,10 @@ Json DialogueStatus(uint64_t aFrame)
         const auto* text = option->topicText.AsAscii();
         if (index >= 0 && static_cast<size_t>(index) == options.size())
             cursor = Id(option->parentTopic);
-        options.push_back({{"topic", Id(option->parentTopic)}, {"text", text ? text : ""},
-                           {"info", Id(option->parentTopicInfo)}, {"quest", Id(option->parentQuest)}});
+        options.push_back({{"topic", Id(option->parentTopic)},
+                           {"text", text ? text : ""},
+                           {"info", Id(option->parentTopicInfo)},
+                           {"quest", Id(option->parentQuest)}});
     }
     ENGINE_FUNCTION(talking, 37266);
     const Coop::Native::Reference speaker(manager->speaker);
@@ -106,18 +108,32 @@ Json DialogueStatus(uint64_t aFrame)
             {"last_info", Id(manager->lastTopicInfo)},
             {"picked", Selection(manager->selectedResponseNode ? manager->selectedResponseNode->data : nullptr)},
             {"last_selected", Selection(manager->lastSelectedDialogue)},
-            {"flags", {{"force_goodbye", manager->forceGoodbye}, {"shut_menu", manager->shutMenu},
-                       {"can_skip", manager->canSkip}, {"menu_open", manager->menuOpen},
-                       {"advance_in_progress", manager->advanceInProgress}, {"line_skipped", manager->lineSkipped}}},
+            {"flags",
+             {{"force_goodbye", manager->forceGoodbye},
+              {"shut_menu", manager->shutMenu},
+              {"can_skip", manager->canSkip},
+              {"menu_open", manager->menuOpen},
+              {"advance_in_progress", manager->advanceInProgress},
+              {"line_skipped", manager->lineSkipped}}},
             {"options", options},
-            {"swf", {{"state", Number(movie, "_root.DialogueMenu_mc.eMenuState")},
-                     {"allow_progress", Number(movie, "_root.DialogueMenu_mc.bAllowProgress")},
-                     {"selected", Number(movie, "_root.DialogueMenu_mc.TopicList.selectedIndex")},
-                     {"cursor", cursor}, {"cursor_index", index}}},
-            {"shared", {{"speaker", current.speaker.actor}, {"life", current.speaker.life},
-                        {"id", current.turn.conversation}, {"step", current.turn.step}, {"list", current.turn.list},
-                        {"response", current.turn.response}, {"forced", current.forced}, {"target", current.target},
-                        {"participants", current.participants}, {"highlight", current.highlight}, {"picked", current.picked}}}};
+            {"swf",
+             {{"state", Number(movie, "_root.DialogueMenu_mc.eMenuState")},
+              {"allow_progress", Number(movie, "_root.DialogueMenu_mc.bAllowProgress")},
+              {"selected", Number(movie, "_root.DialogueMenu_mc.TopicList.selectedIndex")},
+              {"cursor", cursor},
+              {"cursor_index", index}}},
+            {"shared",
+             {{"speaker", current.speaker.actor},
+              {"life", current.speaker.life},
+              {"id", current.turn.conversation},
+              {"step", current.turn.step},
+              {"list", current.turn.list},
+              {"response", current.turn.response},
+              {"forced", current.forced},
+              {"target", current.target},
+              {"participants", current.participants},
+              {"highlight", current.highlight},
+              {"picked", current.picked}}}};
 }
 
 void ObserveDialogue()
@@ -136,14 +152,15 @@ void ObserveDialogue()
         Json rows = Json::array();
         for (const auto& row : read.at("options"))
             rows.push_back({row.at("topic"), row.at("info"), row.at("text")});
-        state = {{"menu", true}, {"speaker", read.at("shared").at("speaker")}, {"shown", swf.at("state") == 1},
-                 {"options", rows}, {"cursor", swf.at("cursor_index")}, {"info", read.at("current_info")}};
+        state = {{"menu", true},    {"speaker", read.at("shared").at("speaker")}, {"shown", swf.at("state") == 1},
+                 {"options", rows}, {"cursor", swf.at("cursor_index")},           {"info", read.at("current_info")}};
     }
     if (state == s_last)
         return;
     s_last = open ? state : Json{};
-    state["t"] = std::chrono::duration_cast<std::chrono::microseconds>(
-                     std::chrono::system_clock::now().time_since_epoch()).count();
+    state["t"] =
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch())
+            .count();
     if (s_changes.size() == 4096)
         s_changes.erase(s_changes.begin());
     s_changes.push_back(std::move(state));
