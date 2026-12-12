@@ -124,7 +124,7 @@ TEST_CASE_METHOD(FightGames, "A moving guest earns Sneak use near an unaware wit
     CHECK(home.stealth.sneakUse == 0.f);
 }
 
-TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's whole witness list", "[stealth][eye]")
+TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's whole witness list", "[stealth][eye][req:features/stealth:R2]")
 {
     JoinThird();
     auto& senses = home.stealth;
@@ -146,7 +146,7 @@ TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's 
     CHECK(senses.scans[third.actor] == 1);
 }
 
-TEST_CASE("Light still changes after a guest's movement stream closes at rest", "[stealth][movement]")
+TEST_CASE("Light still changes after a guest's movement stream closes at rest", "[stealth][movement][req:features/stealth:R1]")
 {
     FightGames games(true);
     auto& guest = games.guest;
@@ -174,7 +174,7 @@ TEST_CASE("Light still changes after a guest's movement stream closes at rest", 
     CHECK(received.at(second.actor).movementNoise == .5f);
 }
 
-TEST_CASE("The host sees a moving guest enter light before the reliable repair", "[stealth][movement]")
+TEST_CASE("The host sees a moving guest enter light before the reliable repair", "[stealth][movement][req:features/stealth:R1]")
 {
     FightGames games(true);
     auto& guest = games.guest;
