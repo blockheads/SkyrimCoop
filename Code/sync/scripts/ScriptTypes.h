@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 #include <vector>
+#include <world/ObjectTypes.h>
 
 namespace Coop
 {
@@ -58,6 +59,7 @@ struct ScriptView
     std::vector<ScriptMember> party;
     std::shared_ptr<const ScriptBalances> balances;
     std::map<uint32_t, ActorLife> targets;
+    [[nodiscard]] bool DeliverEquipment(uint32_t aWearer) const;
     [[nodiscard]] const ScriptMember* Directed(const ScriptCause& aCause, std::span<const ScriptRange> aRanges) const;
 };
 
@@ -113,6 +115,18 @@ enum class NativeTask : uint8_t
     ParentCell,
     WorldSpace,
     Dress
+};
+
+// Skyrim.esm. Add-on quests are identified by their installed records.
+inline constexpr uint32_t kVampireQuest = 0xeafd5, kWerewolfQuest = 0x2ba16, kCureQuest = 0x5c625;
+
+// Names are borrowed only for the synchronous script call.
+struct ScriptMethod
+{
+    std::string_view type, name;
+    [[nodiscard]] bool Equipment() const;
+    [[nodiscard]] bool Helper() const;
+    [[nodiscard]] BodyAction Vampire() const;
 };
 
 struct ShapeChange

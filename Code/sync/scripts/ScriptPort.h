@@ -9,7 +9,7 @@ namespace Coop
 struct ScriptPort
 {
     virtual ~ScriptPort() = default;
-    [[nodiscard]] virtual std::vector<uint32_t> PersonalQuests() const = 0;
+    [[nodiscard]] virtual std::vector<uint32_t> PersonalQuests(bool (*aMatch)(std::string_view)) const = 0;
     [[nodiscard]] virtual bool Invoke(BodyAction aAction) = 0;
     virtual void ReopenCure() = 0;
     // The frame thread supplies a stable reference for a published registration.

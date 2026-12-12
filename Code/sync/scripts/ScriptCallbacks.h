@@ -82,7 +82,6 @@ class ScriptCallbacks
     std::vector<ScriptAction> m_pending;
 };
 
-class WorldInput;
 class SceneCallbacks;
 struct QueuedMove;
 struct GuestMove;
@@ -91,12 +90,13 @@ struct ScriptGate
     virtual ~ScriptGate() = default;
     virtual void ScriptMove(const QueuedMove& aMove, bool aParty) = 0;
     virtual void MoveGuest(const GuestMove& aMove) = 0;
+    [[nodiscard]] virtual bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer) = 0;
+    [[nodiscard]] virtual bool HideMarker(MarkerStack aStack, uint32_t aForm) = 0;
     virtual void MoveNpc(const NpcMove& aMove) = 0;
     virtual void CastWeather(const WeatherSpell& aSpell) = 0;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
     std::atomic<std::shared_ptr<SceneCallbacks>> screens;
-    std::atomic<std::shared_ptr<WorldInput>> objects;
     virtual void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) = 0;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> ActiveScripts() const
     {

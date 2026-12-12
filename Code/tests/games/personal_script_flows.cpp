@@ -161,7 +161,7 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     vm->Query(1, {}, 0xffff000cf02c, args);
     vm->Start(1, 2);
     games.Frame();
-    CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, VampireAction("VampireFeed")));
+    CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, ScriptMethod{{}, "VampireFeed"}.Vampire()));
     vm->End(2);
     Deliver(BodyAction::Feed);
     CHECK_FALSE(guest.Has(secondPower));
@@ -175,7 +175,7 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
         host.Hunger();
     }
     SECTION("A human host remains human") {}
-    REQUIRE(vm->InvokeBody({world}, VampireAction("VampireCure")));
+    REQUIRE(vm->InvokeBody({world}, ScriptMethod{{}, "VampireCure"}.Vampire()));
     host.Run(BodyAction::Cure);
     Deliver(BodyAction::Cure);
     CHECK(games.away.copies.player->looks.race == khajiit);

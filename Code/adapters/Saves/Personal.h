@@ -12,6 +12,8 @@ namespace Coop::Native
 // Bind the matching Personal rules once. Skyrim can change the effect list inside a cast or dispel.
 struct PersonalChecks
 {
+    std::optional<VampireState> (&hunger)(int32_t, uint32_t, float, float);
+    Personal::FeedClock (&feeding)(const VampireState&, float);
     bool (&running)(float, float, bool);
     bool (&canCarry)(uint32_t, uint32_t, uint32_t);
     bool (&finishCast)(uint32_t, uint32_t);
@@ -24,7 +26,8 @@ struct PersonalChecks
 [[nodiscard]] std::array<uint32_t, 3> HeldMagic(const PlayerCharacter& aPlayer);
 [[nodiscard]] bool SelectMagic(PlayerCharacter& aPlayer, uint32_t aSlot, uint32_t aForm);
 [[nodiscard]] bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites);
-[[nodiscard]] bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState);
+[[nodiscard]] bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState,
+                                  const PersonalChecks& aChecks);
 [[nodiscard]] bool RestoreEffects(PlayerCharacter& aPlayer, std::span<const uint32_t> aCasts,
                                   const std::map<uint32_t, std::map<uint8_t, float>>& aElapsed,
                                   const PersonalChecks& aChecks);

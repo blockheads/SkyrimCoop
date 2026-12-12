@@ -1,6 +1,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <algorithm>
 #include <scripts/Scripts.h>
+#include <scripts/rules/Body.h>
 #include <scripts/rules/Orders.h>
 #include <scripts/rules/Sight.h>
 #include <utility>
@@ -39,7 +40,7 @@ Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort
           ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}}))
 {
     if (m_port)
-        for (auto quest : m_port->PersonalQuests())
+        for (auto quest : m_port->PersonalQuests(BodyRecord))
             m_input->StartedQuest(quest, true);
 }
 

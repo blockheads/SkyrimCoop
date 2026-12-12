@@ -4,7 +4,9 @@
 
 namespace Coop::Native
 {
+struct PersonalChecks;
+
 // Called alongside the personal GLOB records, outside VM callbacks.
-[[nodiscard]] std::optional<VampireState> ReadVampire(bool aExpected);
-[[nodiscard]] bool RestoreVampire(const VampireState& aState);
+[[nodiscard]] std::optional<VampireState> ReadVampire(const PersonalChecks& aChecks, bool aExpected);
+[[nodiscard]] bool RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState);
 } // namespace Coop::Native

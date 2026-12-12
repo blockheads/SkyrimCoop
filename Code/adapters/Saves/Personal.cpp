@@ -247,7 +247,7 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     if (!counters)
         return {};
     state.counters = std::move(*counters);
-    const auto vampire = ReadVampire(state.counters.contains(0xed06d) && state.counters.at(0xed06d) > 0);
+    const auto vampire = ReadVampire(aChecks, state.counters.contains(0xed06d) && state.counters.at(0xed06d) > 0);
     if (!vampire)
         return {};
     state.vampire = *vampire;
@@ -313,9 +313,9 @@ bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> 
     return true;
 }
 
-bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState)
+bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState, const PersonalChecks& aChecks)
 {
-    if (!Available(aPlayer) || !RestoreCounters(aState.counters) || !RestoreVampire(aState.vampire))
+    if (!Available(aPlayer) || !RestoreCounters(aState.counters) || !RestoreVampire(aChecks, aState.vampire))
         return false;
     for (const auto& [type, bytes] : aState.globals)
         if (!FormState::LoadGlobal(type, bytes))

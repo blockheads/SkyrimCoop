@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <core/Posted.h>
+#include <functional>
 #include <memory>
 #include <quests/rules/Story.h>
 #include <scripts/ScriptTypes.h>
@@ -14,15 +15,13 @@ struct JournalChanges
     std::vector<JournalNotice> notices;
 };
 
-class ScriptCallbacks;
-
 // One loaded world. Callers can hold the story manager's lock. Never resolve a handle or enter Skyrim here.
 class QuestInput
 {
   public:
     explicit QuestInput(bool aHost) : host(aHost) {}
     const bool host;
-    std::shared_ptr<const ScriptCallbacks> scripts; // Bound once, before publication.
+    std::function<bool(uint32_t)> personalQuest; // Bound once, before publication.
     Posted<std::pair<ActorLife, ObservedStory>> deeds;
     void Changed(uint32_t aQuest);
     void Watch(std::set<uint32_t> aForms);

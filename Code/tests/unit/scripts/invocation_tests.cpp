@@ -612,11 +612,11 @@ TEST_CASE("Equipping a scripted item runs for the real wearer, never the other g
           "[scripts][req:party/each-players-own:R9]")
 {
     auto view = Party();
-    CHECK_FALSE(DeliverEquipment(view, copy));
-    CHECK(DeliverEquipment(view, 0x13486));
+    CHECK_FALSE(view.DeliverEquipment(copy));
+    CHECK(view.DeliverEquipment(0x13486));
     view.local = guest;
-    CHECK_FALSE(DeliverEquipment(view, 0x13486));
-    CHECK(DeliverEquipment(view, 0x14));
+    CHECK_FALSE(view.DeliverEquipment(0x13486));
+    CHECK(view.DeliverEquipment(0x14));
     ScriptCallbacks vm(view);
     for (const auto name : {"OnEquipped", "OnUnequipped"})
     {
@@ -652,9 +652,9 @@ TEST_CASE("A body quest's return race belongs to the player who began that chang
 TEST_CASE("A body helper may start without claiming an existing journal quest or the engine's wrappers",
           "[scripts][system-quests][req:party/each-players-own:R9]")
 {
-    CHECK_FALSE(BodyMethod("Quest"));
-    CHECK_FALSE(BodyMethod("ReferenceAlias"));
-    CHECK(BodyMethod("CharacterEffects"));
+    CHECK_FALSE(ScriptMethod{"Quest", "SetStage"}.Helper());
+    CHECK_FALSE(ScriptMethod{"ReferenceAlias", "GetReference"}.Helper());
+    CHECK(ScriptMethod{"CharacterEffects", "Apply"}.Helper());
     CHECK(BodyRecord("DLC1PlayerVampireQuest"));
     CHECK_FALSE(BodyRecord("VC01"));
     CHECK_FALSE(BodyRecord("C00"));

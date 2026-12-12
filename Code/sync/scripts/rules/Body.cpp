@@ -41,32 +41,32 @@ uint32_t ShapeChange::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent,
     return aRequested;
 }
 
-bool EquipmentEvent(std::string_view aName)
+bool ScriptMethod::Equipment() const
 {
-    return Named(aName, "OnEquipped") || Named(aName, "OnUnequipped");
+    return Named(name, "OnEquipped") || Named(name, "OnUnequipped");
 }
 
-bool DeliverEquipment(const ScriptView& aView, uint32_t aWearer)
+bool ScriptView::DeliverEquipment(uint32_t aWearer) const
 {
-    if (const auto* player = ScriptPlayer(aView, aWearer))
-        return player->player == aView.local;
-    return aView.local == aView.host;
+    if (const auto* player = ScriptPlayer(*this, aWearer))
+        return player->player == local;
+    return local == host;
 }
 
-bool BodyMethod(std::string_view aType)
+bool ScriptMethod::Helper() const
 {
     // Base script wrappers include Quest.SetStage and Quest.GetStage on unrelated story quests.
-    return !aType.empty() && !Named(aType, "Quest") && !Named(aType, "Form") && !Named(aType, "Alias") &&
-           !Named(aType, "ReferenceAlias") && !Named(aType, "LocationAlias");
+    return !type.empty() && !Named(type, "Quest") && !Named(type, "Form") && !Named(type, "Alias") &&
+           !Named(type, "ReferenceAlias") && !Named(type, "LocationAlias");
 }
 
-BodyAction VampireAction(std::string_view aName)
+BodyAction ScriptMethod::Vampire() const
 {
-    if (Named(aName, "VampireFeed"))
+    if (Named(name, "VampireFeed"))
         return BodyAction::Feed;
-    if (Named(aName, "VampireChange"))
+    if (Named(name, "VampireChange"))
         return BodyAction::Change;
-    if (Named(aName, "VampireCure"))
+    if (Named(name, "VampireCure"))
         return BodyAction::Cure;
     return BodyAction::None;
 }

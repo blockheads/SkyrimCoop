@@ -15,7 +15,7 @@ struct FakeScripts final : ScriptPort
     };
     std::vector<uint32_t> installed;
     std::vector<BodyAction> actions;
-    std::vector<uint32_t> PersonalQuests() const override
+    std::vector<uint32_t> PersonalQuests(bool (*)(std::string_view)) const override
     {
         return installed;
     }

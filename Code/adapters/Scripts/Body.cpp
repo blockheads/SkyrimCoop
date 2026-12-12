@@ -3,11 +3,10 @@
 #include <PlayerCharacter.h>
 #include <TES.h>
 #include <TimeManager.h>
+#include <adapters/Saves/Personal.h>
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <cmath>
-#include <join/rules/Personal.h>
-#include <scripts/rules/Body.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -98,7 +97,7 @@ struct Vampire
 };
 } // namespace
 
-std::optional<VampireState> ReadVampire(bool aExpected)
+std::optional<VampireState> ReadVampire(const PersonalChecks& aChecks, bool aExpected)
 {
     Vampire quest;
     if (!quest.object && !aExpected)
@@ -108,10 +107,10 @@ std::optional<VampireState> ReadVampire(bool aExpected)
     auto* race = quest.race->GetObject();
     const auto handle = race ? race->GetHandle() : 0;
     const auto id = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
-    return Personal::Hunger(quest.status->data.i, id, quest.day, quest.last->data.f);
+    return aChecks.hunger(quest.status->data.i, id, quest.day, quest.last->data.f);
 }
 
-bool RestoreVampire(const VampireState& aState)
+bool RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState)
 {
     Vampire quest;
     if (!quest.object)
@@ -122,7 +121,7 @@ bool RestoreVampire(const VampireState& aState)
     if (aState.cureRace && (!race || race->IsDeleted() || race->formType != FormType::Race))
         return false;
     // No reset or replay of VampireChange. The selected base and learned spells are already installed.
-    const auto clock = Personal::Feeding(aState, quest.day);
+    const auto clock = aChecks.feeding(aState, quest.day);
     quest.status->Set(static_cast<int32_t>(aState.stage));
     quest.last->Set(clock.last);
     quest.timer->Set(aState.days);
@@ -135,17 +134,17 @@ bool RestoreVampire(const VampireState& aState)
     else
         quest.race->Clear();
     // One registration per handle. Do not race two asynchronously dispatched unregister/register calls.
-    return clock.interval ? quest.Queue("RegisterForUpdateGameTime", false, clock.interval)
-                          : quest.Queue("UnregisterForUpdateGameTime");
+    return clock.interval > 0.f ? quest.Queue("RegisterForUpdateGameTime", false, clock.interval)
+                                : quest.Queue("UnregisterForUpdateGameTime");
 }
 
-std::vector<uint32_t> Dispatch::PersonalQuests() const
+std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(std::string_view)) const
 {
     std::vector<uint32_t> result;
     if (const auto* data = ModManager::Get())
         for (const auto* quest : data->quests)
             if (quest && !quest->IsDeleted() && !quest->IsTemporary())
-                if (const auto* id = quest->idName.AsAscii(); id && BodyRecord(id))
+                if (const auto* id = quest->idName.AsAscii(); id && aMatch(id))
                     result.push_back(quest->formID);
     return result;
 }

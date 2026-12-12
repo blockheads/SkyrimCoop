@@ -29,11 +29,8 @@
 #endif
 #include <new>
 #include <scripts/DirectTypes.h>
-#include <scripts/rules/Body.h>
 #include <utility>
 #include <vector>
-#include <world/WorldInput.h>
-#include <world/rules/Console.h>
 #include <Values/WorldVisual.h>
 
 namespace Coop::Native
@@ -468,18 +465,19 @@ BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript:
     const auto calls = Active();
     if (!calls)
         return original();
+    const ScriptMethod method{Text(apFunction->GetObjectTypeName()), Text(apFunction->GetName())};
     if (!top->pPrevious)
     {
-        if (EquipmentEvent(Text(apFunction->GetName())))
+        if (method.Equipment())
         {
             ScriptArguments args(*top, apFunction->GetParamCount());
-            if (!DeliverEquipment(*calls->View(), args.FirstForm()))
+            if (!calls->View()->DeliverEquipment(args.FirstForm()))
                 return Empty(*stack);
         }
         return original();
     }
     const auto quest = Form(&top->self);
-    if (!quest || quest == kPlayer || quest >= 0xff000000 || !BodyMethod(Text(apFunction->GetObjectTypeName())))
+    if (!quest || quest == kPlayer || quest >= 0xff000000 || !method.Helper())
         return original();
     const auto caller = HandleOf(&top->pPrevious->self);
     if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
@@ -494,7 +492,7 @@ BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript:
                 calls->StartedQuest(quest, true);
         return original();
     }
-    const auto action = VampireAction(Text(apFunction->GetName()));
+    const auto action = method.Vampire();
     if (action == BodyAction::None || apFunction->GetReturnType().type != BSScript::Variable::kEmpty ||
         apFunction->GetParamCount() != (action == BodyAction::Feed ? 0U : 1U))
         return original();
@@ -646,22 +644,21 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host &&
         BSScript::IsFormHandle(caller) && BSScript::FormIdOfHandle(caller) == kVampireQuest)
     {
-        const auto world = input->objects.load();
         const MarkerStack waiting{stack->stackId, Key(stack)};
-        if (world && input->CanAct())
+        if (input->CanAct())
         {
             if (kind.place && self == kPlayer && frame.FirstForm() == kScriptMarker && frame.Number(1) == 1 &&
                 !frame.Flag(2) && !frame.Flag(3))
             {
                 reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
-                if (!world->PlaceMarker(waiting, plan.cause.line.character))
+                if (!input->PlaceMarker(waiting, plan.cause.line.character))
                 {
                     BSScript::Variable none;
                     apVm->ReturnToStack(waiting.number, waiting.instance, none);
                 }
                 return BSScript::CallResult::kInProgress;
             }
-            if (kind.disable && world->HideMarker(waiting, self))
+            if (kind.disable && input->HideMarker(waiting, self))
                 return Empty(*stack);
         }
     }

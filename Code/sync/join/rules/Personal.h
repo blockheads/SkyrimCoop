@@ -7,10 +7,6 @@
 
 namespace Coop::Personal
 {
-struct FeedClock
-{
-    float last{}, interval{};
-};
 [[nodiscard]] std::optional<VampireState> Hunger(int32_t aStage, uint32_t aRace, float aDay, float aLast);
 [[nodiscard]] FeedClock Feeding(const VampireState& aVampire, float aDay);
 

@@ -53,7 +53,7 @@ std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optio
         return LocalScript(*View(), aEvent.name);
     }
     // The wearer is available only after the VM packs the event's arguments.
-    if ((aEvent.handle >> 32) == 0xffff && EquipmentEvent(aEvent.name))
+    if ((aEvent.handle >> 32) == 0xffff && ScriptMethod{{}, aEvent.name}.Equipment())
         return ScriptCause{View()->world};
     return DeliverScript(*View(), aEvent, aParent, timer);
 }
@@ -73,7 +73,7 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
     if (!aParent)
         aParent = TakeTimer(aSelf, UpdateFor(aName));
     const bool local = BodyQuest(aSelf) || Named(aName, "OnPlayerLoadGame") ||
-                       (EquipmentEvent(aName) && !aArguments.empty() && aArguments.front() == 0x14);
+                       (ScriptMethod{{}, aName}.Equipment() && !aArguments.empty() && aArguments.front() == 0x14);
     const auto cause = local ? LocalScript(*view, aName)
                              : MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
     std::lock_guard lock(m_lock);

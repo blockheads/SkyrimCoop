@@ -39,6 +39,11 @@ struct PersonalCondition
 
 namespace Personal
 {
+struct FeedClock
+{
+    float last{}, interval{};
+};
+
 // Slots 0 and 1 are the held spells, 2 is the selected shout or power. Zero clears the slot.
 struct Selection
 {

@@ -4,6 +4,8 @@
 
 namespace Coop
 {
+inline constexpr uint32_t kScriptMarker = 0x3b;
+
 enum class WorldOp : uint8_t
 {
     Place,
