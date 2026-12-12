@@ -36,6 +36,7 @@ std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuesti
         else
         {
             it->used = m_now;
+            it->usedSinceCheck = true;
             answer.Include(it->answer);
         }
     }
@@ -48,19 +49,22 @@ bool SightCallbacks::Wait(uintptr_t aStack, uint32_t aId, SightQuestion aQuestio
     if (m_closed)
         return false;
     m_stacks.push_back({aStack, aId, aQuestion});
+    m_waiting = true;
     return true;
 }
 
 void SightCallbacks::End(uintptr_t aStack)
 {
+    if (!Waiting())
+        return;
     std::lock_guard lock(m_lock);
     std::erase_if(m_stacks, [&](const Stack& stack) { return stack.address == aStack; });
+    m_waiting = !m_stacks.empty();
 }
 
 bool SightCallbacks::Waiting() const
 {
-    std::lock_guard lock(m_lock);
-    return !m_stacks.empty();
+    return m_waiting.load();
 }
 
 void SightCallbacks::Report(PlayerId aSender, const ActorFacts& aPlayer, const SightReport& aReply)
@@ -88,24 +92,27 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
             work.results.push_back({stack.id, *answer});
         return answer.has_value();
     });
-    std::erase_if(m_cameras, [&](Camera& camera) {
+    m_waiting = !m_stacks.empty();
+    std::erase_if(m_cameras, [&](const Camera& camera) {
         const auto& check = camera.check;
         const auto member = std::ranges::find(aView.party, camera.player, &ScriptMember::player);
         if (member == aView.party.end() || member->body != check.viewer || !member->alive ||
             !SightQuestion{check.target}.Current(aView))
             return true;
-        if (aNow > camera.used && aNow - camera.used > 2000)
-            return !camera.requested || aNow - camera.used > 10000;
-        if (camera.check.ticket == ActionId{} || AskAgain(aNow, camera.sent, camera.requested))
-        {
-            if (!camera.requested)
-                camera.check.ticket = ActionId{++m_next};
-            camera.requested = true;
-            camera.sent = aNow;
-            work.requests.push_back({camera.player, camera.check});
-        }
-        return false;
+        return camera.check.ticket != ActionId{} && aNow > camera.used && aNow - camera.used > 10000;
     });
+    for (auto& camera : m_cameras)
+    {
+        if (!camera.usedSinceCheck ||
+            (camera.check.ticket != ActionId{} && !AskAgain(aNow, camera.sent, camera.requested)))
+            continue;
+        if (!camera.requested)
+            camera.check.ticket = ActionId{++m_next};
+        camera.requested = true;
+        camera.usedSinceCheck = false;
+        camera.sent = aNow;
+        work.requests.push_back({camera.player, camera.check});
+    }
     if (m_cameras.empty())
         std::erase_if(m_paused, [&](const Paused& p) { return aNow > p.used && aNow - p.used > 10000; });
     return work;
@@ -119,6 +126,7 @@ std::vector<SightResult> SightCallbacks::Close()
     for (const auto& stack : m_stacks)
         results.push_back({stack.id, false});
     m_stacks.clear();
+    m_waiting = false;
     return results;
 }
 

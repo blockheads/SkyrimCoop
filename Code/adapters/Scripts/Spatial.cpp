@@ -129,15 +129,19 @@ bool Dispatch::Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, 
     const bool subject = player && apSubject == player;
     const bool first = player && question.firstReference && apFirst == player;
     const bool second = player && question.secondReference && apSecond == player;
-    if (!subject && !first && !second)
-        return apReal(apSubject, apFirst, apSecond, apResult);
-
-    if (question.test == SpatialTest::Sight && subject && apFirst && !first)
+    const auto* viewer = question.test == SpatialTest::Sight && apSubject
+                             ? SpatialQuestion::Player(read->view, apSubject->formID)
+                             : nullptr;
+    if (viewer && apFirst && !first)
     {
+        if (viewer->copy && (apSubject->formType != Actor::Type ||
+                             m_actors.Key(static_cast<Actor*>(apSubject)) != viewer->copy))
+            return apReal(apSubject, apFirst, apSecond, apResult);
         auto* target = static_cast<TESObjectREFR*>(apFirst);
-        const SightQuestion sight{SightQuestion::Target(read->view, target->formID), read->only};
+        const SightQuestion sight{SightQuestion::Target(read->view, target->formID),
+                                  subject ? read->only : viewer->body};
         double local{};
-        const auto* own = SpatialQuestion::Player(read->view, player->formID);
+        const auto* own = SpatialQuestion::Player(read->view, 0x14);
         if (own && sight.Asks(*own))
             apReal(apSubject, apFirst, apSecond, &local);
         const auto answer = read->calls.sight.Read(read->view, sight, local != 0.);
@@ -146,6 +150,8 @@ bool Dispatch::Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, 
         return true;
     }
 
+    if (!subject && !first && !second)
+        return apReal(apSubject, apFirst, apSecond, apResult);
     *apResult = Measure(m_actors, read->view, read->only, question.test, [&](Actor* actor) {
         auto* source = subject ? actor : apSubject;
         auto* argument = first ? actor : apFirst;

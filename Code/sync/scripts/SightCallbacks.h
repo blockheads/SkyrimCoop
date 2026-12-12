@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <mutex>
 #include <party/ActivityTypes.h>
 #include <scripts/SpatialTypes.h>
@@ -43,7 +44,7 @@ class SightCallbacks
         SightCheck check;
         std::optional<bool> answer;
         uint64_t sent{}, used{};
-        bool requested{};
+        bool requested{}, usedSinceCheck{true};
     };
     struct Stack
     {
@@ -59,6 +60,7 @@ class SightCallbacks
     };
     [[nodiscard]] std::optional<bool> Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
     mutable std::mutex m_lock;
+    std::atomic<bool> m_waiting{};
     std::vector<Camera> m_cameras;
     std::vector<Stack> m_stacks;
     std::vector<Paused> m_paused;
