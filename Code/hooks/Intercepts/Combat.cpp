@@ -79,8 +79,11 @@ struct Skill : Detour<40488>
 {
     static void Hook(PlayerCharacter* apPlayer, int32_t aSkill, float aExperience, TESForm* apObject, uint32_t aAction)
     {
-        if (!s_combat.ignoreSkill || !s_combat.ignoreSkill())
-            Real(apPlayer, aSkill, aExperience, apObject, aAction);
+        if (s_combat.ignoreSkill && s_combat.ignoreSkill())
+            return;
+        Real(apPlayer, aSkill, aExperience, apObject, aAction);
+        if (s_combat.skillUsed)
+            s_combat.skillUsed(aSkill, aExperience);
     }
 };
 

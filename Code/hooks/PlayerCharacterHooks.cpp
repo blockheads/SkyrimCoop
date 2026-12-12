@@ -1,14 +1,12 @@
 #include <PlayerCharacter.h>
 
 #include <Events.h>
-#include <core/PlayerProgressEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <travel/RemoveWaypointEvent.h>
 #include <core/DifficultyChangeEvent.h>
 
 #include <core/World.h>
 
-#include <Forms/ActorValueInfo.h>
 #include <TES.h>
 #include <References.h>
 
@@ -23,17 +21,6 @@
 
 namespace
 {
-// PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
-struct AddSkillExperience : Hooks::Detour<40488>
-{
-    static void Hook(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
-    {
-        Real(apThis, aSkill, aExperience, apAdvanceObject, aAdvanceAction);
-        if (aExperience > 0.f && aSkill >= ActorValueInfo::kOneHanded && aSkill <= ActorValueInfo::kEnchanting)
-            World::Post(PlayerProgressEvent{});
-    }
-};
-
 // The map menu places the player's marker (MapMenu::PlaceMarker 53113, then the terrain pick 53114).
 struct PlaceWaypoint : Hooks::Detour<40535>
 {
@@ -90,7 +77,6 @@ Hooks::Initializer s_playerCharacterHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        Hooks::Install<AddSkillExperience>();
         Hooks::Install<PlaceWaypoint>();
         Hooks::Install<ClearWaypoint>();
         Hooks::Install<SetGameDifficulty>();

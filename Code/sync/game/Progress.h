@@ -10,7 +10,7 @@ class Game;
 class Progress
 {
   public:
-    void Start(WorldId aWorld, Character aSelected, uint64_t aRevision);
+    void Start(WorldId aWorld, Character aSelected, ProgressStamp aRevision);
     [[nodiscard]] bool Active() const
     {
         return m_last.has_value();
@@ -23,7 +23,8 @@ class Progress
     std::optional<Character> m_last;
     // A bag-only checkpoint can include a newer personal state than the sheet sent to the host.
     std::optional<CharacterSheet> m_reported;
-    uint64_t m_handled{};
+    ProgressStamp m_handled;
+    std::optional<uint64_t> m_lastSkillRead;
     ProgressFile m_file{};
     std::optional<uint64_t> m_unavailable;
 };

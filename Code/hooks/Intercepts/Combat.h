@@ -17,6 +17,7 @@ struct CombatCallbacks
     void (*health)(Actor*, Actor*, float);
     bool (*ignoreAttack)(Actor*, Actor*);
     bool (*ignoreSkill)();
+    void (*skillUsed)(int32_t, float);
     void* (*swing)(void*, Engine::SignatureOf<38628>*);
     bool (*together)(Actor*, TESObjectREFR*);
     bool (*sweep)(void*);

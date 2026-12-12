@@ -788,3 +788,42 @@ TEST_CASE_METHOD(TransportGames, "A vanished host cannot hold a guest waiting fo
     visitor.Frame(now);
     CHECK(guest.Closed());
 }
+
+TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the guest file and the host without a menu",
+                 "[records][progress][transport][req:party/each-players-own:R1][req:party/each-players-own:R5]")
+{
+    const CharacterDirectory disk;
+    auto& native = visitor.native;
+    native.disk = &disk.files;
+    Connect();
+    const auto id = guest.Playing()->Items().Status()->player;
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    REQUIRE(visitor.files.sheet);
+    auto& sneak = visitor.files.sheet->skills[9];
+    sneak = {20, 0.25f, 70, 1};
+    ++native.skillUses;
+    Step();
+    CHECK(native.writes == 2);
+    const auto reads = native.progressReads;
+    for (int i = 0; i < 40; ++i)
+    {
+        sneak.experience += 0.125f;
+        ++native.skillUses;
+        Step();
+    }
+    CHECK(native.progressReads == reads);
+    now += 5000;
+    Until([&] {
+        const auto saved = host.Playing()->PlayingCharacter(id);
+        return saved && saved->sheet && saved->sheet->skills[9] == sneak;
+    });
+    const auto stored = disk.files.Load(visitor.account);
+    REQUIRE(stored.size() == 1);
+    CHECK(stored.front().sheet->skills[9] == sneak);
+    CHECK(native.writes == 3);
+    CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == owner->sheet);
+    now += 10000;
+    Step();
+    CHECK(native.progressReads == reads + 1);
+}

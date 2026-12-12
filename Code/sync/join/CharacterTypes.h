@@ -4,6 +4,12 @@
 
 namespace Coop
 {
+struct ProgressStamp
+{
+    uint64_t events{}, skillUses{};
+    bool operator==(const ProgressStamp&) const = default;
+};
+
 struct ShoutLists
 {
     std::vector<uint32_t> party, character, learnedWords;

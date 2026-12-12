@@ -1,4 +1,5 @@
 #include <Events.h>
+#include <Forms/ActorValueInfo.h>
 #include <Functions/Progress.h>
 #include <Interface/MenuOpenCloseEvent.h>
 #include <Interface/UI.h>
@@ -12,7 +13,7 @@ namespace Coop::Native
 namespace
 {
 // Events can run on engine threads and inside mutations. Only the revision crosses into the next frame.
-std::atomic<uint64_t> s_revision;
+std::atomic<uint64_t> s_revision, s_skillUses;
 std::atomic<bool> s_watching;
 void (*s_bagClosed)();
 
@@ -117,6 +118,17 @@ void SignalProgress() noexcept
 {
     if (s_watching)
         ++s_revision;
+}
+
+void SkillUsed(int32_t aSkill, float aExperience) noexcept
+{
+    if (s_watching && aExperience > 0 && aSkill >= ActorValueInfo::kOneHanded && aSkill <= ActorValueInfo::kEnchanting)
+        ++s_skillUses;
+}
+
+uint64_t SkillUses() noexcept
+{
+    return s_skillUses.load();
 }
 
 uint64_t ProgressRevision() noexcept

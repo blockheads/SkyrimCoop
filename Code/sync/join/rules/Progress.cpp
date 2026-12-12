@@ -19,10 +19,14 @@ std::string_view ProgressNotice(ProgressResult aResult) noexcept
     return {};
 }
 
-ProgressWork NextProgress(uint64_t aHandled, uint64_t aRevision, bool aHosting, ProgressFile aFile,
-                          ProgressBoundary aBoundary)
+ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
+                          ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead)
 {
-    if (aRevision != aHandled || aBoundary != ProgressBoundary::Playing)
+    // Sneak can award XP every frame. Keep the last use pending even if practice stops before the next read.
+    constexpr uint64_t practiceMs = 5000;
+    const bool practice = aRevision.skillUses != aHandled.skillUses &&
+                          (!aLastSkillRead || aNow < *aLastSkillRead || aNow - *aLastSkillRead >= practiceMs);
+    if (practice || aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
         return aHosting ? ProgressWork::ReadHost : ProgressWork::ReadGuest;
     if (aHosting || aFile == ProgressFile::Saved)
         return ProgressWork::Idle;

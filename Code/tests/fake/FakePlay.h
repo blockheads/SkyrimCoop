@@ -28,7 +28,7 @@ struct FakePlay final : PlayPort, ProgressPort
     PartyArchive& archive = files.observations.Archive();
     SavePublication access;
     std::shared_ptr<GameInput> input;
-    uint64_t revision{};
+    uint64_t revision{}, skillUses{};
     int progressReads{}, writes{}, checks{};
     const LocalCharacters* disk{};
     std::optional<Character> stored;
@@ -121,9 +121,9 @@ struct FakePlay final : PlayPort, ProgressPort
     {
         return *this;
     }
-    uint64_t ProgressRevision() override
+    ProgressStamp ProgressRevision() override
     {
-        return revision;
+        return {revision, skillUses};
     }
     std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting) override
     {

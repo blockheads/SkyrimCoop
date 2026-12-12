@@ -22,13 +22,13 @@ TEST_CASE("A guest checkpoints the installed character once, even without a shee
           "[join][progress][req:features/session:R2]")
 {
     const auto player = Player();
-    CHECK(NextProgress(7, 7, true, ProgressFile::New) == ProgressWork::Idle);
-    CHECK(NextProgress(7, 7, false, ProgressFile::New) == ProgressWork::ReadGuest);
+    CHECK(NextProgress({7}, {7}, true, ProgressFile::New) == ProgressWork::Idle);
+    CHECK(NextProgress({7}, {7}, false, ProgressFile::New) == ProgressWork::ReadGuest);
     const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::New);
     REQUIRE(plan);
     CHECK(plan->store);
     CHECK_FALSE(plan->report);
-    CHECK(NextProgress(7, 7, false, ProgressFile::Saved) == ProgressWork::Idle);
+    CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved) == ProgressWork::Idle);
 }
 
 TEST_CASE("A burst needs one read and events during that read stay pending",
@@ -37,7 +37,7 @@ TEST_CASE("A burst needs one read and events during that read stay pending",
     const auto last = Player();
     const auto saved = ProgressFile::Saved;
     constexpr uint64_t sampled = 10;
-    REQUIRE(NextProgress(7, sampled, false, saved) == ProgressWork::ReadGuest);
+    REQUIRE(NextProgress({7}, {sampled}, false, saved) == ProgressWork::ReadGuest);
     auto busy = last;
     busy.sheet.reset();
     CHECK_FALSE(DecideProgress(last, *last.sheet, busy, false, saved));
@@ -49,8 +49,8 @@ TEST_CASE("A burst needs one read and events during that read stay pending",
     REQUIRE(unchanged);
     CHECK_FALSE(unchanged->report);
     CHECK_FALSE(unchanged->store);
-    CHECK(NextProgress(sampled, sampled, false, saved) == ProgressWork::Idle);
-    CHECK(NextProgress(sampled, 11, false, saved) == ProgressWork::ReadGuest);
+    CHECK(NextProgress({sampled}, {sampled}, false, saved) == ProgressWork::Idle);
+    CHECK(NextProgress({sampled}, {11}, false, saved) == ProgressWork::ReadGuest);
 }
 
 TEST_CASE("A changed sheet or replacement life needs a report and only the guest writes to disk",
@@ -154,13 +154,13 @@ TEST_CASE("A local inventory or alive-state change can require only a guest file
 TEST_CASE("A failed guest write retries the captured record without another native read or report",
           "[join][progress][req:features/session:R2]")
 {
-    CHECK(NextProgress(5, 5, false, ProgressFile::Retry) == ProgressWork::RetryStore);
-    CHECK(NextProgress(5, 5, false, ProgressFile::Failed) == ProgressWork::Failed);
+    CHECK(NextProgress({5}, {5}, false, ProgressFile::Retry) == ProgressWork::RetryStore);
+    CHECK(NextProgress({5}, {5}, false, ProgressFile::Failed) == ProgressWork::Failed);
     const auto last = Player();
     for (const auto file : {ProgressFile::Retry, ProgressFile::Failed})
     {
-        CHECK(NextProgress(5, 6, false, file) == ProgressWork::ReadGuest);
-        CHECK(NextProgress(5, 5, false, file, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
+        CHECK(NextProgress({5}, {6}, false, file) == ProgressWork::ReadGuest);
+        CHECK(NextProgress({5}, {5}, false, file, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
         const auto plan = DecideProgress(last, *last.sheet, last, false, file);
         REQUIRE(plan);
         CHECK(plan->store);
@@ -176,7 +176,7 @@ TEST_CASE("A failed progress read waits before retrying unless the player saves 
     CHECK(CanReadProgress(Playing, 5250, 5000));
     CHECK(CanReadProgress(Exit, 5001, 5000));
     CHECK(CanReadProgress(Save, 5001, 5000));
-    CHECK(NextProgress(7, 7, false, ProgressFile::Failed, Exit) == ProgressWork::ReadGuest);
+    CHECK(NextProgress({7}, {7}, false, ProgressFile::Failed, Exit) == ProgressWork::ReadGuest);
 }
 
 TEST_CASE("Saves and exit compare personal state even without a progress event",
@@ -216,13 +216,13 @@ TEST_CASE("Saves and exit compare personal state even without a progress event",
     CHECK_FALSE(playing->report);
     CHECK_FALSE(playing->store);
 
-    CHECK(NextProgress(7, 7, true, saved, ProgressBoundary::Save) == ProgressWork::ReadHost);
+    CHECK(NextProgress({7}, {7}, true, saved, ProgressBoundary::Save) == ProgressWork::ReadHost);
     const auto save = DecideProgress(last, *last.sheet, read, true, saved, ProgressBoundary::Save);
     REQUIRE(save);
     CHECK(save->report);
     CHECK_FALSE(save->store);
 
-    CHECK(NextProgress(7, 7, false, saved, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
+    CHECK(NextProgress({7}, {7}, false, saved, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
     const auto plan = DecideProgress(last, *last.sheet, read, false, saved, ProgressBoundary::Exit);
     REQUIRE(plan);
     CHECK(plan->report);
@@ -253,4 +253,18 @@ TEST_CASE("A bag checkpoint can have a newer view than the host's last sheet",
     REQUIRE(oldView);
     CHECK(oldView->store);
     CHECK_FALSE(oldView->report);
+}
+
+TEST_CASE("A burst of practice has a trailing read without delaying levels or exit",
+          "[join][progress][req:party/each-players-own:R5]")
+{
+    using enum ProgressBoundary;
+    const auto saved = ProgressFile::Saved;
+    const ProgressStamp seen{1, 4};
+    CHECK(NextProgress(seen, {1, 5}, false, saved) == ProgressWork::ReadGuest);
+    CHECK(NextProgress(seen, {1, 9}, false, saved, Playing, 5999, 1000) == ProgressWork::Idle);
+    CHECK(NextProgress(seen, {1, 9}, false, saved, Playing, 6000, 1000) == ProgressWork::ReadGuest);
+    CHECK(NextProgress(seen, seen, false, saved, Playing, 6000, 1000) == ProgressWork::Idle);
+    CHECK(NextProgress(seen, {2, 5}, true, saved, Playing, 1001, 1000) == ProgressWork::ReadHost);
+    CHECK(NextProgress(seen, {1, 5}, false, saved, Exit, 1001, 1000) == ProgressWork::ReadGuest);
 }

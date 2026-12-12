@@ -4,7 +4,7 @@
 
 namespace Coop
 {
-void Progress::Start(WorldId aWorld, Character aSelected, uint64_t aRevision)
+void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevision)
 {
     *this = {};
     m_world = aWorld;
@@ -19,7 +19,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (!m_last || !m_last->sheet || aGame.World() != m_world)
         return Unavailable;
     const auto revision = aPort.ProgressRevision();
-    switch (NextProgress(m_handled, revision, aHosting, m_file, aBoundary))
+    switch (NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead))
     {
     case ProgressWork::Idle:
         // One fallback read even when a refused award raised no progress event. If this
@@ -54,6 +54,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     }
 
     m_unavailable.reset();
+    if (revision.skillUses != m_handled.skillUses)
+        m_lastSkillRead = aNow;
     m_handled = revision;
     const bool report = plan->report || aGame.NeedsRewardSheet();
     if (report)
