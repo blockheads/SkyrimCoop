@@ -149,14 +149,17 @@ class SkyrimGraph final : public GraphTarget
         AnimationObjects::Hold(*m_graph.holder, {aProp.form, aProp.drawn});
     }
 
-    bool SendEvent(const ActorKey&, uint16_t aEvent, const GraphVariables& aVariables) override
+    GraphEvent SendEvent(const ActorKey&, uint16_t aEvent, const GraphVariables& aVariables) override
     {
         const auto* name = EventName(m_graph, aEvent);
         if (!name || !Write(aVariables))
-            return false;
+            return GraphEvent::Missing;
+        const auto event = name->Is("Ragdoll")      ? GraphEvent::Ragdoll
+                           : name->Is("GetUpBegin") ? GraphEvent::GetUpBegin
+                                                    : GraphEvent::Sent;
         // Refusal by the graph is a valid outcome of replaying this input.
         m_calls.event(&m_graph, name);
-        return true;
+        return event;
     }
 
     bool StepGraph(const ActorKey&, const GraphInput& aStep) override
@@ -301,8 +304,7 @@ bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* ap
 
 void ActorAnimation::Generate(BShkbAnimationGraph* apGraph) const
 {
-    if (const auto channel = Find(apGraph);
-        channel && channel->recorder && !m_engine.paired(channel->binding.key))
+    if (const auto channel = Find(apGraph); channel && channel->recorder && !m_engine.paired(channel->binding.key))
         channel->recorder->Generate();
 }
 

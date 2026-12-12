@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Functions/Actor.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Misc/BSFixedString.h>
 #include <PlayerCharacter.h>
@@ -168,6 +169,26 @@ void ActorAnimation::ResumeNative(WorldId aWorld, ActorLife aBody)
     // A worker may still own the previous channel. Never let that worker reactivate the new one.
     if (const auto channel = Find(aWorld, aBody); channel && !channel->recorder)
         channel->reset = true;
+}
+
+void ActorAnimation::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent)
+{
+    const auto& key = aActor.Key();
+    const auto graph = Registration(key.world, key.body, 0);
+    const auto ref = m_copies.Resolve(key);
+    auto* actor = ref.Get();
+    if (!actor || !graph || graph->key != key || !graph->Matches(actor) || !actor->currentProcess ||
+        actor->IsDead() || actor->IsInKillMove() ||
+        !NeedsBodyChange(aEvent, actor->actorState.GetKnockState()))
+        return;
+    if (aEvent == GraphEvent::Ragdoll)
+        actor->currentProcess->KnockExplosion(actor, &actor->position, 0.f);
+    else
+    {
+        // Its graph already got the input. BeginGetUp must not send another action.
+        ENGINE_FUNCTION(beginGetUp, 40150);
+        beginGetUp(actor, false);
+    }
 }
 
 void ActorAnimation::PresentAt(const PlaybackActor& aActor, uint64_t aTick)

@@ -91,3 +91,15 @@ TEST_CASE("A closed recording cannot restart until the next generation", "[anima
     ++point.next.stream.generation;
     CHECK(AcceptPoint(&last, point));
 }
+
+TEST_CASE("A graph step starts only the missing half of a knock or get-up", "[animation][knock]")
+{
+    for (uint8_t state = 0; state < 8; ++state)
+    {
+        CHECK(NeedsBodyChange(GraphEvent::Ragdoll, state) == (state == 0));
+        CHECK(NeedsBodyChange(GraphEvent::GetUpBegin, state) == (state >= 1 && state <= 4));
+        CHECK_FALSE(NeedsBodyChange(GraphEvent::Sent, state));
+    }
+    CHECK(NodeChoice({{5, 1}, {9, 0}}, 9, 1) == 0);
+    CHECK(NodeChoice({{5, 1}}, 9, -1) == -1);
+}

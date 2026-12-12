@@ -57,6 +57,7 @@ class Animation
     std::map<SubjectId, StreamPosition> m_refresh;
     std::map<SubjectId, Stream> m_streams;
     std::vector<ActorLife> m_paired;
+    std::vector<std::pair<ActorKey, GraphEvent>> m_bodyEvents;
     ClipQueue m_clips;
 };
 } // namespace Coop

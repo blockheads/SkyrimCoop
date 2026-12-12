@@ -130,10 +130,19 @@ void FakePlayback::Hold(const ActorKey& aActor, GraphProp aProp)
         held.push_back(aProp);
 }
 
-bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)
+void FakePlayback::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent)
+{
+    auto& state = knock[aActor.Key().body.actor];
+    if (!NeedsBodyChange(aEvent, state))
+        return;
+    bodyChanges.push_back(aEvent);
+    state = aEvent == GraphEvent::Ragdoll ? 2 : 5;
+}
+
+GraphEvent FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)
 {
     if (!Live(aActor))
-        return false;
+        return GraphEvent::Missing;
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
     if (onInput)
@@ -141,7 +150,8 @@ bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const Grap
     if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
         copies.delivered[link->second.form].push_back(aEvent);
     graphs.at(aActor.body.actor).variables = aVariables;
-    return true;
+    const auto name = eventNames.find(aEvent);
+    return name == eventNames.end() ? GraphEvent::Sent : name->second;
 }
 
 bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)

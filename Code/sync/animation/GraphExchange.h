@@ -13,7 +13,8 @@ struct GraphTarget
     [[nodiscard]] virtual std::vector<GraphProp> Props(const ActorKey& aActor) const = 0;
     virtual void Unload(const ActorKey& aActor, uint32_t aForm) = 0;
     virtual void Hold(const ActorKey& aActor, GraphProp aProp) = 0;
-    [[nodiscard]] virtual bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) = 0;
+    [[nodiscard]] virtual GraphEvent SendEvent(const ActorKey& aActor, uint16_t aEvent,
+                                               const GraphVariables& aVariables) = 0;
     [[nodiscard]] virtual bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) = 0;
     [[nodiscard]] virtual bool Generate(const ActorKey& aActor, uint64_t aTick) = 0;
 };
@@ -37,11 +38,16 @@ class GraphJob
     {
         return m_result.load(std::memory_order_acquire);
     }
+    [[nodiscard]] GraphEvent BodyEvent() const
+    {
+        return Result() == GraphResult::Applied ? m_bodyEvent : GraphEvent::Missing;
+    }
     const ActorKey actor;
     const uint64_t tick;
 
   private:
-    [[nodiscard]] bool Apply(GraphTarget& aTarget) const;
+    [[nodiscard]] bool Apply(GraphTarget& aTarget);
+    GraphEvent m_bodyEvent{}; // Published by the release store of the job result.
     std::optional<GraphPoint> m_point;
     std::vector<GraphInput> m_inputs;
     std::atomic<GraphResult> m_result{GraphResult::Waiting};

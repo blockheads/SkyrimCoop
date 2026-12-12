@@ -15,6 +15,21 @@ bool ValidClip(const ClipSet& aClip)
 }
 } // namespace
 
+bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock)
+{
+    if (aEvent == GraphEvent::Ragdoll)
+        return aKnock == 0;
+    return aEvent == GraphEvent::GetUpBegin && aKnock >= 1 && aKnock <= 4;
+}
+
+int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t aFallback)
+{
+    for (const auto& pick : aPicks)
+        if (pick.node == aNode)
+            return pick.value;
+    return aFallback;
+}
+
 bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody)
 {
     return apActor && apActor->owner == aSender && apActor->body == aBody;

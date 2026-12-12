@@ -20,7 +20,7 @@ GraphResult GraphJob::Execute(const ActorKey& aKey, GraphTarget& aTarget)
     return result;
 }
 
-bool GraphJob::Apply(GraphTarget& aTarget) const
+bool GraphJob::Apply(GraphTarget& aTarget)
 {
     if (m_point)
     {
@@ -36,10 +36,14 @@ bool GraphJob::Apply(GraphTarget& aTarget) const
     {
         switch (input.kind)
         {
-        case GraphOperation::Event:
-            if (!aTarget.SendEvent(actor, input.event, input.variables))
+        case GraphOperation::Event: {
+            const auto event = aTarget.SendEvent(actor, input.event, input.variables);
+            if (event == GraphEvent::Missing)
                 return false;
+            if (event != GraphEvent::Sent)
+                m_bodyEvent = event;
             break;
+        }
         case GraphOperation::Update:
             if (!aTarget.StepGraph(actor, input))
                 return false;

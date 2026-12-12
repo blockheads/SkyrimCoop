@@ -5,9 +5,9 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ClipStatus.h>
 #include <animation/AnimationPort.h>
+#include <animation/ClipExchange.h>
 #include <animation/GraphExchange.h>
 #include <animation/PoseExchange.h>
-#include <animation/ClipExchange.h>
 
 struct BShkbAnimationGraph;
 struct BSAnimationUpdateData;
@@ -37,6 +37,7 @@ class ActorAnimation final : public AnimationPort
     void RequestPoint(const ActorKey& aActor) override;
     std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
     void ResumeNative(WorldId aWorld, ActorLife aBody) override;
+    void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) override;
     void PresentAt(const PlaybackActor& aActor, uint64_t aTick) override;
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
 

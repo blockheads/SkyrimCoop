@@ -138,7 +138,12 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     void Unload(const ActorKey& aActor, uint32_t aForm) override;
     void Hold(const ActorKey& aActor, GraphProp aProp) override;
     bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
-    [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
+    std::map<uint16_t, GraphEvent> eventNames;
+    std::map<SubjectId, uint8_t> knock;
+    std::vector<GraphEvent> bodyChanges;
+    void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) override;
+    [[nodiscard]] GraphEvent SendEvent(const ActorKey& aActor, uint16_t aEvent,
+                                       const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
     [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;

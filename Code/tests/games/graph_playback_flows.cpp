@@ -712,3 +712,70 @@ TEST_CASE_METHOD(PlaybackGames, "The player record drives sneak through both tra
     CHECK(away.restores.size() == 1);
     CHECK(away.events.empty());
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A replayed knock leads its first body sample and gets up on the same stream",
+                 "[animation][knock][req:features/animation:R3][req:features/animation:E13][req:features/physics:E8]")
+{
+    away.eventNames = {{40, GraphEvent::Ragdoll}, {41, GraphEvent::GetUpBegin}};
+    const bool physicsFirst = GENERATE(true, false);
+    auto& knock = away.knock[guard.actor];
+    auto point = Loop();
+    Point(point);
+    int32_t child = -1;
+    away.onInput = [&](ActorLife, const GraphInput& aInput) {
+        if (aInput.kind == GraphOperation::Update)
+            child = NodeChoice(aInput.picks, 36, 0); // Local ragdoll favours face up.
+    };
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        if (attempt)
+        {
+            point = Loop(2, now - 100);
+            Point(point);
+        }
+        if (physicsFirst)
+            knock = 2;
+        const auto tick = now - 80;
+        home.Emit(source, {point.next, {Event(40), StepAt(tick)}});
+        Frames(2);
+        REQUIRE_FALSE(away.events.empty());
+        REQUIRE(away.events.back().first == 40);
+        CHECK(knock == 2);
+        CHECK(guest.Graphs().Played().size() == 1);
+        auto cursor = point.next;
+        cursor.operation += 2;
+        ++cursor.update;
+        auto getUp = StepAt(tick + 125);
+        getUp.picks = {{17, 0}, {36, 1}};
+        home.Emit(source, {cursor, {StepAt(tick + 100), Event(41), getUp, {GraphOperation::Generate}}});
+        now += 150;
+        Frames(3);
+        CHECK(knock == 5);
+        CHECK(child == 1);
+        CHECK(away.restores.size() == static_cast<size_t>(attempt + 1));
+        REQUIRE(guest.Graphs().Played().size() == 1);
+        CHECK(guest.Graphs().Played().front().tick == getUp.tick);
+        knock = 0; // 42880 completes the get-up.
+    }
+    CHECK(std::ranges::count(away.bodyChanges, GraphEvent::Ragdoll) == (physicsFirst ? 0 : 2));
+    CHECK(std::ranges::count(away.bodyChanges, GraphEvent::GetUpBegin) == 2);
+    CHECK(away.resumed.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A worker's ragdoll event cannot knock down the next model",
+                 "[animation][knock][lifetime][req:general/once:R3]")
+{
+    away.eventNames[40] = GraphEvent::Ragdoll;
+    Point(Loop());
+    away.deferGraph = true;
+    home.Emit(source, {Loop().next, {Event(40), StepAt(920)}});
+    Frames(3);
+    const auto job = away.scheduled.lock();
+    REQUIRE(job);
+    const auto key = awayActors.actors.at(guard.actor).key;
+    REQUIRE(job->Execute(key, away) == GraphResult::Applied);
+    awayActors.Rebuild(guard.actor);
+    guest.Actors().Changed(key);
+    Frames(4);
+    CHECK(away.bodyChanges.empty());
+}

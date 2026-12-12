@@ -223,6 +223,8 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
                 return Interrupt(*stream);
             if (job->Result() != GraphResult::Applied)
                 return;
+            if (const auto event = job->BodyEvent(); event != GraphEvent::Missing)
+                m_bodyEvents.emplace_back(key, event);
             stream->installed = key;
             stream->played = job->tick;
             stream->retryAfter = 0;
@@ -332,6 +334,13 @@ void Animation::BetweenFrames(GameLoop, std::span<const ActorLife> aPaired)
                 m_pPort->RequestPoint(owner->key);
         }
     m_paired.assign(aPaired.begin(), aPaired.end());
+    // 39895 can itself send a graph event. Never enter it under the worker's graph lock.
+    for (const auto& [key, event] : m_bodyEvents)
+        if (const auto* stream = Find(m_streams, key.body.actor);
+            stream && stream->installed == key && m_session.AcceptingInput() &&
+            CanBind(key, m_pPort->ObserveGraph(key.world, key.body)))
+            m_pPort->FollowBodyEvent(PlaybackActor(key), event);
+    m_bodyEvents.clear();
     m_clips.BetweenFrames(*m_pPort);
 }
 

@@ -16,6 +16,7 @@ struct AnimationPort
     virtual void ResumeNative(WorldId aWorld, ActorLife aBody) = 0;
     // Writer time advances even on frames without a graph job.
     virtual void PresentAt(const PlaybackActor& aActor, uint64_t aTick) = 0;
+    virtual void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) = 0;
     virtual void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) = 0;
 
     // The adapter owns the file reader, its lock and its callback. Zero means refused.

@@ -10,10 +10,7 @@ thread_local GraphPicks g_picks{};
 
 int32_t GraphPicks::Read(uint16_t aNode, int32_t aDefault) const
 {
-    for (const auto& pick : *replay)
-        if (pick.node == aNode)
-            return pick.value;
-    return aDefault;
+    return NodeChoice(*replay, aNode, aDefault);
 }
 
 namespace
