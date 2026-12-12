@@ -1,0 +1,162 @@
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <join/rules/Personal.h>
+#include <join/rules/PortableForm.h>
+#include <utility>
+
+namespace Coop::Personal
+{
+namespace
+{
+bool PluginForm(uint32_t aForm)
+{
+    return aForm && aForm < 0xff000000;
+}
+
+bool Portable(const StackKey& aStack)
+{
+    constexpr ItemId limit{0xff000000};
+    return aStack.WellFormed() && aStack.base < limit && aStack.owner < limit && aStack.enchantment < limit &&
+           aStack.poison < limit &&
+           std::ranges::all_of(aStack.effects, [](const StackEffect& aEffect) { return aEffect.effect < limit; });
+}
+
+bool PortableFavorite(const Favorite& aItem)
+{
+    return Portable(aItem.stack) && aItem.key >= -1 && aItem.key < 8;
+}
+
+bool PortableEffect(const TimedEffect& aEffect)
+{
+    return PluginForm(aEffect.spell) && aEffect.index != UINT8_MAX && Running(aEffect.elapsed, aEffect.duration, false);
+}
+
+bool PortableCooldown(const std::pair<const uint32_t, float>& aPower)
+{
+    return PluginForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
+}
+
+bool ValidDamage(float aDamage)
+{
+    return std::isfinite(aDamage) && aDamage <= 0;
+}
+} // namespace
+
+bool Running(float aElapsed, float aDuration, bool aDispelled)
+{
+    return !aDispelled && std::isfinite(aDuration) && aElapsed >= 0 && aElapsed < aDuration;
+}
+
+bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery)
+{
+    // 34404 can leave the instant caster busy on a missed aimed or location cast.
+    constexpr uint32_t summon = 18, concentration = 2, aimed = 2, location = 4;
+    return aArchetype != summon && aCastType != concentration && aDelivery != aimed && aDelivery != location;
+}
+
+bool FinishCast(uint32_t aCast, uint32_t aCurrent)
+{
+    return PluginForm(aCast) && aCurrent == aCast;
+}
+
+std::optional<PersonalState> Capture(PersonalState aSeen)
+{
+    std::erase_if(aSeen.favorites, std::not_fn(PortableFavorite));
+    std::erase_if(aSeen.effects, std::not_fn(PortableEffect));
+    std::erase_if(aSeen.cooldowns, std::not_fn(PortableCooldown));
+    for (auto* slot : {&aSeen.leftSpell, &aSeen.rightSpell, &aSeen.voice})
+        if (!PluginForm(*slot))
+            *slot = 0;
+    if (!Valid(aSeen))
+        return {};
+    return aSeen;
+}
+
+bool Valid(const PersonalState& aState)
+{
+    if (aState.favorites.size() > UINT16_MAX || aState.effects.size() > UINT16_MAX ||
+        aState.cooldowns.size() > UINT16_MAX || !std::ranges::all_of(aState.damage, ValidDamage))
+        return false;
+    if (!std::ranges::all_of(aState.favorites, PortableFavorite) ||
+        !std::ranges::all_of(aState.effects, PortableEffect) ||
+        !std::ranges::all_of(aState.cooldowns, PortableCooldown))
+        return false;
+    for (const auto form : {aState.leftSpell, aState.rightSpell, aState.voice})
+        if (form && !PluginForm(form))
+            return false;
+    for (const auto& [type, bytes] : aState.globals)
+    {
+        std::vector<uint32_t> forms;
+        if (!PortableForm::InspectGlobal(type, bytes, forms))
+            return false;
+    }
+    return true;
+}
+
+PersonalState Advance(PersonalState aState, float aPlayedSeconds)
+{
+    if (!std::isfinite(aPlayedSeconds) || aPlayedSeconds <= 0)
+        return aState;
+    for (auto& effect : aState.effects)
+        effect.elapsed += aPlayedSeconds;
+    std::erase_if(aState.effects, [](const TimedEffect& aEffect) { return aEffect.elapsed >= aEffect.duration; });
+    for (auto& [spell, seconds] : aState.cooldowns)
+        seconds -= aPlayedSeconds;
+    std::erase_if(aState.cooldowns, [](const auto& aPower) { return aPower.second <= 0; });
+    return aState;
+}
+
+std::optional<Restore> Plan(const PersonalState& aState, const Bag& aBag, const std::array<uint32_t, 3>& aHeld)
+{
+    if (!Valid(aState))
+        return {};
+    Restore plan;
+    const std::array wanted{aState.leftSpell, aState.rightSpell, aState.voice};
+    for (uint32_t slot = 0; slot < wanted.size(); ++slot)
+        if (aHeld[slot] && aHeld[slot] != wanted[slot])
+            plan.selections.push_back({slot, 0});
+    for (uint32_t slot = 0; slot < wanted.size(); ++slot)
+        if (wanted[slot] && aHeld[slot] != wanted[slot])
+            plan.selections.push_back({slot, wanted[slot]});
+
+    for (const auto& item : aState.favorites)
+        if (const auto found = aBag.find(item.stack); found != aBag.end() && found->second > 0)
+            plan.favorites.push_back(item);
+
+    // One cast creates every effect of that spell. Preserve the character's first-cast order.
+    for (const auto& effect : aState.effects)
+    {
+        auto& elapsed = plan.elapsed[effect.spell];
+        if (elapsed.empty())
+            plan.casts.push_back(effect.spell);
+        elapsed.emplace(effect.index, effect.elapsed);
+    }
+    return plan;
+}
+
+std::optional<float> Resume(const std::map<uint8_t, float>& aElapsed, uint8_t aIndex, float aDuration)
+{
+    const auto found = aElapsed.find(aIndex);
+    if (found == aElapsed.end() || !Running(found->second, aDuration, false))
+        return {};
+    return found->second;
+}
+
+std::optional<Adjustments> AfterEffects(const PersonalState& aState, const std::array<float, 3>& aDamage,
+                                        bool aFirstPerson)
+{
+    Adjustments result;
+    for (size_t i = 0; i < aDamage.size(); ++i)
+    {
+        if (!ValidDamage(aState.damage[i]) || !std::isfinite(aDamage[i]))
+            return {};
+        result.damage[i] = aState.damage[i] - aDamage[i];
+        if (!std::isfinite(result.damage[i]))
+            return {};
+    }
+    if (aFirstPerson != aState.firstPerson)
+        result.firstPerson = aState.firstPerson;
+    return result;
+}
+} // namespace Coop::Personal
