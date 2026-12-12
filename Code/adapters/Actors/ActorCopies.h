@@ -53,7 +53,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
     void BeginGuest() override;
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
-    bool Clear(bool aReplaced) override;
+    bool Clear(CopyCleanup aCleanup) override;
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     void Retire(const PlaybackActor& aActor) override;
@@ -108,7 +108,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::vector<Tints::Entry> painted;
     };
 
-    [[nodiscard]] static bool Remove(Entry& aEntry);
+    [[nodiscard]] static bool Remove(Entry& aEntry, CopyCleanup aCleanup = CopyCleanup::Leave);
     void Publish();
     void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);

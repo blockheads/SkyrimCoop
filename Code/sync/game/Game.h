@@ -152,10 +152,10 @@ class Game
     void Update(bool aFrozen = false);
     void UpdateAt(uint64_t aNow, bool aFrozen = false);
     void BetweenFrames();
-    // Invalidate from the load notification. Only the frame boundary may release native objects.
-    void WorldReplaced()
+    // A disconnect in a native load cannot touch either world's references.
+    void AbandonWorld()
     {
-        m_discardNative = true;
+        m_cleanup = CopyCleanup::Forget;
     }
     [[nodiscard]] bool ReleaseWorld();
 
@@ -232,6 +232,6 @@ class Game
     Posted<FilePickup> m_files;
     uint64_t m_now{};
     bool m_running{};
-    bool m_discardNative{};
+    CopyCleanup m_cleanup{CopyCleanup::Leave};
 };
 } // namespace Coop

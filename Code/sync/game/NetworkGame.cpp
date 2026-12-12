@@ -219,7 +219,7 @@ void NetworkGame::Close(JoinFailure aFailure)
     Fail(std::move(aFailure));
     const bool replaced = m_input->replaced.exchange(true);
     if (m_game && (replaced || m_game->Loading() == LoadResult::Reverting))
-        m_game->WorldReplaced();
+        m_game->AbandonWorld();
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);
     m_line->link->Flush();
     m_line.reset();

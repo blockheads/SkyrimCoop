@@ -91,7 +91,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
 
     LeaveWorld(aNext, guests);
     Adopt(std::move(next));
-    WorldReplaced();
+    m_cleanup = CopyCleanup::RetireSurvivors;
     if (guests.empty() || !m_live->host)
         return true;
 

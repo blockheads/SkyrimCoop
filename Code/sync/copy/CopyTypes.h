@@ -23,6 +23,14 @@ enum class ActorMode : uint8_t
     Copy
 };
 
+// Only a completed load has a new world in which a fileless actor can be verified.
+enum class CopyCleanup : uint8_t
+{
+    Leave,
+    RetireSurvivors,
+    Forget
+};
+
 enum class CopyKind : uint8_t
 {
     Player,

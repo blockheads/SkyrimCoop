@@ -142,7 +142,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     m_now = aNow;
     if (const auto loaded = m_load.Complete(m_live->session))
     {
-        WorldReplaced();
+        m_cleanup = CopyCleanup::RetireSurvivors;
         if (m_live->host)
             ReplaceHost(*m_live->host, *loaded);
         else
@@ -203,12 +203,12 @@ void Game::Notice(const NotifyMessage& aNotice)
 
 bool Game::ReleaseWorld()
 {
-    // The ports outlive a load. Old handles must never resolve against the replacement world.
-    if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_discardNative))
+    // Old Havok bodies cannot be released through the new world's handles.
+    if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
         return false;
-    if (m_ports.copies && !m_ports.copies->Clear(m_discardNative))
+    if (m_ports.copies && !m_ports.copies->Clear(m_cleanup))
         return false;
-    m_discardNative = false;
+    m_cleanup = CopyCleanup::Leave;
     return true;
 }
 
@@ -217,7 +217,7 @@ void Game::BetweenFrames()
     if (m_running)
         return;
     m_running = true;
-    if (m_discardNative && !ReleaseWorld())
+    if (m_cleanup != CopyCleanup::Leave && !ReleaseWorld())
     {
         m_running = false;
         return;

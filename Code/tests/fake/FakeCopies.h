@@ -55,7 +55,7 @@ struct FakeCopies final : CopyPort
         }
         return std::exchange(changes, {});
     }
-    bool Clear(bool aReplaced) override;
+    bool Clear(CopyCleanup aCleanup) override;
     std::multiset<SubjectId> deleted;
     uint64_t registration{};
     uint32_t nextForm{0xFF000012};

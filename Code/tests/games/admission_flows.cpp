@@ -558,3 +558,19 @@ TEST_CASE_METHOD(AdmissionGames, "After an ordinary reload both games rebuild pl
     CHECK(away.spawned.size() == 1);
     CHECK(home.spawned.size() == (reused ? 2 : 1));
 }
+
+TEST_CASE_METHOD(AdmissionGames, "An interrupted world replacement cannot retire a live actor through old handles",
+                 "[transport][load][copies][req:features/session:R3]")
+{
+    home.player = Dressed({});
+    away.player = Dressed({});
+    Connect();
+    Until([&] { return guest.InParty() && home.actors.size() == 1; });
+    const auto visitor = home.actors.begin()->second.key;
+    REQUIRE(host.HoldHost());
+    host.Close();
+    Until([&] { return host.Closed() && guest.Closed(); });
+    CHECK(home.actors.empty());
+    CHECK(home.deleted.empty());
+    CHECK(home.spawned.at(visitor.form) == visitor.registration);
+}

@@ -275,25 +275,34 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
         UpdateModel(*actor);
 }
 
-bool ActorCopies::Remove(Entry& aEntry)
+bool ActorCopies::Remove(Entry& aEntry, CopyCleanup aCleanup)
 {
+    if (aEntry.kind == CopyKind::Placed || aCleanup == CopyCleanup::Forget)
+        return true;
     const auto ref = aEntry.Resolve();
     auto* actor = ref.Get();
-    if (!actor || aEntry.kind == CopyKind::Placed || DeleteSpawned(*actor))
+    if (!actor)
+        return true;
+    // A skipped actor can stay alive through 35566. Re-resolve the original handle,
+    // address and form, then check its base and our spawn marker before deleting it.
+    if (aCleanup == CopyCleanup::RetireSurvivors &&
+        (actor->baseForm != aEntry.base || actor->inGameFormFlags != 0xFFFF))
+        return true;
+    if (DeleteSpawned(*actor))
         return true;
     if (!std::exchange(aEntry.warned, true))
         spdlog::warn("Could not retire actor {:08X}", aEntry.key.form);
     return false;
 }
 
-bool ActorCopies::Clear(bool aReplaced)
+bool ActorCopies::Clear(CopyCleanup aCleanup)
 {
     ClearOverlaps();
-    if (aReplaced)
-        m_entries.clear();
-    ReleaseGuest(aReplaced);
-    if (!aReplaced)
-        std::erase_if(m_entries, [](auto& aRow) { return Remove(aRow.second); });
+    const bool replaced = aCleanup != CopyCleanup::Leave;
+    if (replaced)
+        DetachJobs();
+    ReleaseGuest(replaced);
+    std::erase_if(m_entries, [aCleanup](auto& aRow) { return Remove(aRow.second, aCleanup); });
     if (m_entries.empty())
         m_jobs.Reset();
     else

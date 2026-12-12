@@ -54,13 +54,13 @@ void FakeCopies::Remove(const NativeActor& aActor)
     }
 }
 
-bool FakeCopies::Clear(bool aReplaced)
+bool FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
     missing.clear();
     changes.clear();
     m_hands.clear();
-    if (!aReplaced)
+    if (aCleanup != CopyCleanup::Forget)
         for (const auto& [id, actor] : actors)
             Remove(actor);
     actors.clear();
