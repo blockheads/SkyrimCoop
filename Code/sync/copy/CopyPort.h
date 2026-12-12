@@ -19,6 +19,8 @@ struct CopyPort
     [[nodiscard]] virtual bool Deleting() const = 0;
     [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;
     virtual void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) = 0;
+    // Release only the model held for this registration. False if it changed during setup.
+    [[nodiscard]] virtual bool Reveal(const PlaybackActor& aActor) = 0;
     virtual void Retire(const PlaybackActor& aActor) = 0;
     virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) = 0;
     virtual void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) = 0;

@@ -245,6 +245,14 @@ void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
     const auto* model = aActor.GetNiNode();
     const void* manager{};
     const auto* graph = model ? aActor.GraphKey(0, &manager) : nullptr;
+    // 38054 skips off-screen poses unless forced. A turn of the camera can expose one immediately.
+    if (model && !(aActor.flags2 & Actor::kForceAnimGraphUpdate))
+    {
+        aActor.flags2 |= Actor::kForceAnimGraphUpdate;
+        aEntry.forcedPose = true;
+    }
+    if (aEntry.waiting || model != aEntry.model)
+        aEntry.Hold(aActor);
     if (model != aEntry.model)
     {
         aEntry.model = model;
@@ -401,6 +409,8 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
             spdlog::warn("Could not retire actor {:08X}", key.form);
         return;
     }
+    if (entry->kind == CopyKind::Placed)
+        entry->Release();
     const auto ref = entry->Resolve();
     m_entries.erase(key.body.actor);
     RefreshOverlaps();
@@ -446,8 +456,10 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     if (replaced)
         DetachJobs();
     ReleaseGuest(replaced);
-    for (const auto& [id, entry] : m_entries)
+    for (auto& [id, entry] : m_entries)
     {
+        if (!replaced)
+            entry.Release();
         if (entry.kind == CopyKind::Placed)
             continue;
         if (!replaced && entry.perks)

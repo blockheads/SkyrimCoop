@@ -28,6 +28,7 @@ class Motion
     void Sample(WorldId aWorld, const ActorSample& aSample);
     [[nodiscard]] std::optional<Location> Displayed(GameLoop, ActorLife aBody) const;
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;
+    [[nodiscard]] bool Positioned(const ActorKey& aKey) const;
     [[nodiscard]] uint64_t Playback() const
     {
         return m_clock.Tick();
@@ -53,6 +54,8 @@ class Motion
         bool jump{};
         Correction correction{};
         std::optional<Location> predicted{};
+        std::optional<ActorKey> landed{};
+        bool attached{};
         [[nodiscard]] Location Target(uint64_t aTick) const;
         void Append(const ActorSample& aPoint, uint64_t aTick);
     };

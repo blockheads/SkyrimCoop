@@ -48,6 +48,18 @@ const MotionState* Motion::Current(SubjectId aId) const
     return track ? &track->state : nullptr;
 }
 
+bool Motion::Positioned(const ActorKey& aKey) const
+{
+    if (!m_pPort)
+        return true;
+    const auto* track = Find(m_tracks, aKey.body.actor);
+    if (!track || track->state.latest.body != aKey.body)
+        return false;
+    return track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
+           (track->state.writer == m_session.Local() && !track->jump) ||
+           (!track->jump && track->landed == aKey);
+}
+
 void Motion::Change(const MotionEdit& aEdit)
 {
     m_session.Send(MessageFrom<RequestMotionEdit>(aEdit));
@@ -303,6 +315,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
     for (auto& [id, track] : m_tracks)
     {
         const auto& latest = track.state.latest;
+        track.attached = aDriving == latest.body || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
+                         (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end());
         // Keep the native approach. A grant inherits the host's pre-mount position.
         if (aDriving == latest.body)
         {
@@ -311,8 +325,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             continue;
         }
         // A playing pair owns both marks until the blow hands placement to the fall.
-        if (m_ragdolls.contains(id) || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
-            (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end()))
+        if (m_ragdolls.contains(id) || track.attached)
             continue;
         const auto* row = Find(aActors.actors, id);
         if (row && row->record.actor.body == latest.body && row->record.actor.state.dead)
@@ -322,8 +335,14 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                     track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
             continue;
         }
-        const auto target = track.Target(m_clock.Tick());
         const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
+        if (seen && seen->key.model && track.state.writer != aActors.here && track.landed != seen->key)
+        {
+            // A rebuild starts at the live path, never at a guess made for its old controller.
+            track.jump = true;
+            track.correction = {};
+        }
+        const auto target = track.Target(m_clock.Tick());
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
         if (!seen)
             continue;
@@ -343,7 +362,10 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
             if (after && after->key == seen->key && Reached(after->place, target))
+            {
+                track.landed = after->key;
                 track.jump = false;
+            }
         }
     }
     m_pPort->SetDriveTargets(targets);

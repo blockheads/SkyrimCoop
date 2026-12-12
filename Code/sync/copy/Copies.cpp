@@ -1,4 +1,5 @@
 #include <Messages/CopyMessages.h>
+#include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <copy/Copies.h>
 #include <copy/rules/Representation.h>
@@ -43,6 +44,16 @@ void Copies::Publish(GameLoop)
 
 void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (const auto* point = MessageAs<NotifyGraphPoint>(aNotice))
+        m_poses[point->next.stream.body.actor] = {point->next.stream, point->tick};
+    // On a late join the live stream may arrive while the host is requesting a fresh point.
+    if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
+        m_poses.try_emplace(run->first.stream.body.actor, Pose{run->first.stream});
+    if (const auto* gap = MessageAs<NotifyGraphGap>(aNotice))
+        m_poses[gap->body.actor] = {*gap, 0};
+    if (const auto* end = MessageAs<NotifyGraphEnd>(aNotice))
+        if (const auto* pose = Find(m_poses, end->body.actor); pose && pose->stream == *end)
+            m_poses.erase(end->body.actor);
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
         if (m_view.here != m_view.host && m_population == Population::Waiting)
@@ -71,6 +82,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
             m_retiring.emplace_back(*body, row->binding);
         m_view.actors.erase(body->actor);
         m_pending.erase(body->actor);
+        m_unseen.erase(body->actor);
+        m_poses.erase(body->actor);
         m_dirty = true;
     }
 }
@@ -156,6 +169,8 @@ void Copies::Update(GameLoop)
         const bool ready = CanRender(next);
         if (row->binding != binding || row->ready != ready)
         {
+            if (binding && binding->model && binding != row->binding)
+                m_unseen.insert(result.body.actor);
             row->binding = binding;
             row->ready = ready;
             m_dirty = true;
@@ -183,6 +198,8 @@ void Copies::Update(GameLoop)
             // An empty replacement from the native registry confirms loss of its handle.
             if (row->binding != change.replacement)
             {
+                if (change.replacement && change.replacement->model)
+                    m_unseen.insert(key.body.actor);
                 row->binding = change.replacement;
                 row->ready = false;
                 m_dirty = true;
@@ -222,6 +239,32 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
         m_pPort->BeginGuest();
         m_population = Population::Active;
     }
+}
+
+void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
+                    const std::function<bool(const ActorKey&)>& aPositioned)
+{
+    // A model ready for its graph may still need its first state write. Re-read once
+    // the other prerequisites hold, including changes made during this frame's writes.
+    std::erase_if(m_unseen, [&](SubjectId id) {
+        const auto* row = Find(m_view.actors, id);
+        if (!row || !row->binding || !row->binding->model)
+            return true;
+        if (!row->ready || m_pending.contains(id))
+            return false;
+        const auto& key = *row->binding;
+        std::optional<uint64_t> point;
+        if (const auto* pose = Find(m_poses, id);
+            pose && pose->stream.body == key.body && !row->record.actor.state.dead)
+            point = pose->tick;
+        if (!ReadyToShow(key, aPositioned(key), point, aPlayed))
+            return false;
+        const auto seen = m_pPort->Observe(m_view.world, id);
+        const auto& target = row->record.actor;
+        const auto next = DecideBuild(m_view.world, key.body, &target, row->binding, seen);
+        return seen && seen->key == key && DressedForDisplay(next, seen->state, target.state) &&
+               m_pPort->Reveal(PlaybackActor(key));
+    });
 }
 
 void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding)

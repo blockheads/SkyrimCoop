@@ -1,11 +1,15 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <span>
 
 namespace Coop
 {
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget);
 [[nodiscard]] bool CanRender(BuildStep aStep);
+[[nodiscard]] bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget);
+[[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
+                               std::span<const GraphTime> aPlayed);
 [[nodiscard]] bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired);
 [[nodiscard]] LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive,
                                   bool aRetired);

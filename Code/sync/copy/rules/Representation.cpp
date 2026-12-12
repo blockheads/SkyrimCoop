@@ -70,6 +70,24 @@ bool CanRender(BuildStep aStep)
     return aStep == BuildStep::Ready || aStep == BuildStep::State;
 }
 
+bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget)
+{
+    // Pools settle independently and gaze comes from a different reader.
+    return CanRender(aNext) && aSeen.alpha == aTarget.alpha && aSeen.drawn == aTarget.drawn &&
+           aSeen.sneaking == aTarget.sneaking;
+}
+
+bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
+                 std::span<const GraphTime> aPlayed)
+{
+    if (!aKey.model || !aPositioned)
+        return false;
+    // A graph job may still be queued on the worker, or belong to the previous model.
+    return !aPoint || std::ranges::any_of(aPlayed, [&](const GraphTime& aPose) {
+        return aPose.actor == aKey && aPose.tick >= *aPoint;
+    });
+}
+
 bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired)
 {
     return !apCurrent && !aRetired && aBody.actor != SubjectId{} && aBody.life != LifeId{};

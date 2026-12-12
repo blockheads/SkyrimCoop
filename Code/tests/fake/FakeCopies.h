@@ -43,6 +43,7 @@ struct FakeCopies final : CopyPort
     }
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
+    std::map<SubjectId, ActorKey> visible;
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override
     {
         return player;
@@ -78,6 +79,7 @@ struct FakeCopies final : CopyPort
 
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor) override;
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;

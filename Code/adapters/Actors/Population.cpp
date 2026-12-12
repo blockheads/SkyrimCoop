@@ -167,11 +167,23 @@ bool ActorCopies::RefuseModel(TESObjectREFR* apReference)
 void ActorCopies::FinishedLoading(uint32_t aHandle)
 {
     const auto jobs = m_jobs.Read();
-    if (jobs && jobs->guest)
+    if (!jobs)
+        return;
+    if (jobs->guest)
     {
         const std::lock_guard guard(m_modelLock);
         m_finished.insert(aHandle);
     }
+    // 13022/13023 run on the main thread after attachment. Cover the render before
+    // the next Changes() assigns a new model generation. Never hold a loader lock here.
+    if (jobs->actors.empty())
+        return;
+    const Reference ref(aHandle);
+    auto* actor = ref.Get();
+    const auto* body = actor ? jobs->Find(actor) : nullptr;
+    if (auto* entry = body ? Find(body->key) : nullptr;
+        entry && entry->handle == aHandle && actor->GetNiNode() != entry->model)
+        entry->Hold(*actor);
 }
 
 void ActorCopies::UpdateModel(Actor& aActor)

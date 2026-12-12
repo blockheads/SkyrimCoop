@@ -57,6 +57,7 @@ void FakeCopies::Remove(const ActorKey& key)
 void FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
+    visible.clear();
     missing.clear();
     changes.clear();
     m_hands.clear();
@@ -81,11 +82,22 @@ bool FakeCopies::FinishRetirements()
         [](const ActorKey&) {});
 }
 
+bool FakeCopies::Reveal(const PlaybackActor& aActor)
+{
+    const auto& key = aActor.Key();
+    const auto it = actors.find(key.body.actor);
+    if (it == actors.end() || it->second.key != key || !key.model)
+        return false;
+    visible[key.body.actor] = key;
+    return true;
+}
+
 void FakeCopies::Retire(const PlaybackActor& aActor)
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
         Remove(actor->key);
+        visible.erase(aActor.Key().body.actor);
         actors.erase(aActor.Key().body.actor);
     }
 }
@@ -93,6 +105,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor)
 void FakeCopies::Rebuild(SubjectId aId)
 {
     auto& actor = actors.at(aId);
+    visible.erase(aId);
     ++actor.key.model;
     ++actor.key.graph;
     actor.looks.tints.clear();

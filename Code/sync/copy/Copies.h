@@ -1,12 +1,15 @@
 #pragma once
+#include <Values/GraphPlayback.h>
 #include <atomic>
 #include <copy/CopyPort.h>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
+#include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -56,6 +59,12 @@ class Copies
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
                        std::span<const ActorLife> aCasters = {});
     void Publish(GameLoop);
+    [[nodiscard]] bool WaitingToShow(GameLoop) const
+    {
+        return !m_unseen.empty();
+    }
+    void Reveal(GameLoop, std::span<const GraphTime> aPlayed,
+                const std::function<bool(const ActorKey&)>& aPositioned);
 
   private:
     void Discover(const Looks& aLooks);
@@ -74,6 +83,14 @@ class Copies
     std::atomic<std::shared_ptr<const CopyView>> m_published{std::make_shared<const CopyView>(m_view)};
     Posted<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
+    // Only new models wait. An ordinary outfit or value change never hides a live actor.
+    std::set<SubjectId> m_unseen;
+    struct Pose
+    {
+        GraphStreamId stream;
+        uint64_t tick{};
+    };
+    std::map<SubjectId, Pose> m_poses;
     // A step names the write awaiting readback. An empty entry requests fresh work.
     std::map<SubjectId, std::optional<BuildStep>> m_pending;
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;

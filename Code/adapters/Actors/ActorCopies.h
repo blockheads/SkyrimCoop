@@ -91,6 +91,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool FinishRetirements(uint64_t aNowMs);
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor) override;
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
@@ -181,6 +182,12 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool material{};
         bool warned{};
         bool placed{};
+        bool forcedPose{};
+        bool waiting{};
+        const void* hiddenRoot{};
+        void Hold(Actor& aActor);
+        void Show(Actor& aActor);
+        void Release();
         Hands hands;
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
