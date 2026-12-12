@@ -4,6 +4,7 @@
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
 #include <Play/Runtime.h>
+#include <Play/SaveGate.h>
 #include <Play/Storage.h>
 #include <PlayerCharacter.h>
 #include <ProcAddress.h>
@@ -127,6 +128,19 @@ Json ReloadStatus()
     return {{"generation", generation()}, {"error", error()}};
 }
 
+Json SaveRefusals()
+{
+    using enum Coop::SaveFailure;
+    const auto counts = [](Coop::SaveFailure aReason) {
+        const auto seen = Coop::Runtime::SaveRefusalCounts(aReason);
+        return Json{{"total", seen.total}, {"autosaves", seen.autosaves}};
+    };
+    return {{"guest_save", counts(GuestSave)},        {"guest_load", counts(GuestLoad)},
+            {"unsettled", counts(NotReady)},          {"busy", counts(Busy)},
+            {"native_failure", counts(NativeFailed)}, {"record_failure", counts(RecordFailed)},
+            {"missing_record", counts(MissingRecord)}};
+}
+
 Json Status()
 {
     const auto now = std::chrono::system_clock::now().time_since_epoch();
@@ -143,6 +157,7 @@ Json Status()
               {"port", s_session.port},
               {"error", s_session.error},
               {"transfer", Play::Installed()},
+              {"save_refusals", SaveRefusals()},
               {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
             {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},

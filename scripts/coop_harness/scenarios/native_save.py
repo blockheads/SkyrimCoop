@@ -170,6 +170,12 @@ def run(ctx):
         ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
         restored = wait_world(ctx, world)
         arrival.healthy(ctx)
+        for who in PLAYERS:
+            status = ctx.player_command(who, {"cmd": "status"})
+            counts = status["session"]["save_refusals"]
+            log(f"[{who}] save requests refused since startup: {counts}")
+            if who == "guest" and not all(counts[kind]["total"] for kind in ("guest_save", "guest_load")):
+                raise ctx.failure("Guest save and load refusals were not both observed")
         expect_counts(ctx, saved)
         expect_counts(ctx, records, archive=True)
         unused(ctx, blocked)
