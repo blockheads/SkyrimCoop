@@ -45,8 +45,8 @@ class HostFollowers
     void Departing(const TravelSignal& aSignal);
     void Landed(ActionId aTrip, const Destination& aPlace);
     // True when the party archive needs fresh bytes.
-    [[nodiscard]] bool BetweenFrames(GameLoop, std::span<const ActorSource> aSources, std::span<Leader> aParty,
-                                     uint64_t aNow);
+    [[nodiscard]] bool BetweenFrames(GameLoop, std::span<const ActorSource> aSources,
+                                     std::span<const ActorSource> aTeammates, std::span<Leader> aParty, uint64_t aNow);
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
@@ -91,7 +91,8 @@ class HostFollowers
     std::map<PlayerId, uint64_t> m_numbers;
     std::optional<TravelSignal> m_departure;
     Trip m_trip;
-    uint64_t m_nextRead{};
+    std::vector<Leader> m_party;
+    std::vector<ActorSource> m_teammates;
     bool m_changed{};
 };
 } // namespace Coop

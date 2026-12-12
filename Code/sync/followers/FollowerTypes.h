@@ -43,6 +43,9 @@ struct Leader
     uint32_t handle{};
     bool sneaking{};
     Destination place;
+    uint64_t registration{};
+    bool ready{};
+    bool operator==(const Leader&) const = default;
 };
 
 struct Companion

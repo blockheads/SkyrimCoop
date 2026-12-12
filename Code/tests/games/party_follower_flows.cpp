@@ -19,6 +19,23 @@ FollowerEvent Order(const Companion& aMember, FollowerWrite aWhat, PlayerId aPla
 {
     return {aMember.ref.form, aMember.ref.handle, aWhat, {ActionId{1}, aMember.body, aPlayer, aBody}};
 }
+
+void Procedure(Game& aGame, const Companion& aNpc)
+{
+    aGame.FollowerChanged({aNpc.ref.form, aNpc.ref.handle, FollowerWrite::StartProcedure, {}, aNpc.package});
+}
+
+Companion& StableHorse(RideGames& aGames)
+{
+    auto& horse = aGames.home.followers.Horse(711, bay);
+    auto report = Dressed(bay);
+    report.state.mountOwner = 0x777;
+    aGames.home.actors.population =
+        std::vector<NpcObservation>{{711, horse.ref.handle, report}, {712, 713, Dressed(grey)}};
+    aGames.now += 200;
+    aGames.Frame(8);
+    return horse;
+}
 } // namespace
 
 TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyrim's refusal of a second follower",
@@ -26,7 +43,7 @@ TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyri
 {
     auto& npc = home.followers.Add(kPlaced, guard);
     npc.teammate = false;
-    home.followers.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    Procedure(host, home.followers.Add(kCreated, {NpcSubject(kCreated), LifeId{1}}));
     home.menu.reading.lines = {{ana, {10, 11, 12, "Follow me."}}, {ben, {10, 13, 12, "Follow me."}}};
     guest.Ask();
     Frame();
@@ -129,7 +146,10 @@ TEST_CASE_METHOD(TravelGames, "The guest's final destination carries only those 
     auto& waiting = ai.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
     waiting.place = inn;
     waiting.waiting = true;
-    ai.Add(101, {}).place = cave; // already placed by vanilla
+    Procedure(host, waiting);
+    auto& landed = ai.Add(101, {});
+    landed.place = cave; // already placed by vanilla
+    Procedure(host, landed);
     ai.Horse(102, {}).place = inn;
     ai.scene.lastHorse = 102;
     host.FollowerChanged(Order(active, FollowerWrite::Recruit, cy, thirdTraveler));
@@ -168,6 +188,8 @@ TEST_CASE_METHOD(TravelGames, "A load door cannot drag a newly waiting follower 
     auto& ai = home.followers;
     auto& firstNpc = ai.Add(kPlaced, {});
     auto& secondNpc = ai.Add(kCreated, {});
+    Procedure(host, firstNpc);
+    Procedure(host, secondNpc);
     away.native.loading = true;
     away.native.queue = QueuedMove{jail, 0, true};
     Frames(12);
@@ -207,6 +229,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
     CHECK(npc.target == static_cast<uint32_t>(ben));
     Frames(70);
     REQUIRE(ai.restarts.size() == 3);
+    const auto reads = ai.reads;
     npc.target = 0; // Skyrim idles after catching up.
     for (int i = 0; i < 30; ++i)
     {
@@ -214,6 +237,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
         Frames();
     }
     CHECK(ai.restarts.size() == 3);
+    CHECK(ai.reads == reads);
 }
 
 TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one keep their character across a reload",
@@ -244,6 +268,7 @@ TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one 
     ++replacement.ref.handle;
     replacement.target = 0;
     followers.scene.actors[kCreated] = replacement;
+    homeActors.population = std::vector<NpcObservation>{{kCreated, replacement.ref.handle, Dressed({}), true}};
     now += 250;
     Frame(8);
     REQUIRE(followers.targets.size() == 2);
@@ -254,8 +279,7 @@ TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one 
 TEST_CASE_METHOD(RideGames, "Only a confirmed driver adds an owned horse to the fast travel list",
                  "[followers][mounts][req:features/mounts:R4]")
 {
-    auto& ai = home.followers;
-    ai.Horse(711, bay);
+    StableHorse(*this);
     Drive(benGame);
     JoinSeat(cyGame);
     const auto record = host.SavePoint();
@@ -269,7 +293,9 @@ TEST_CASE_METHOD(TravelGames, "An unavailable destination ends its companion mov
                  "[travel][followers][req:features/followers:R4]")
 {
     auto& ai = home.followers;
-    ai.Add(kPlaced, {}).place = inn;
+    auto& npc = ai.Add(kPlaced, {});
+    npc.place = inn;
+    Procedure(host, npc);
     ai.loaded = false;
     away.native.queue = QueuedMove{jail, 0, true};
     Frames(20);
@@ -290,20 +316,16 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     auto& home = games.home;
     auto& buyer = games.benGame;
     auto& ai = home.followers;
-    auto& horse = ai.Horse(711, bay);
+    auto& horse = StableHorse(games);
     horse.place = inn;
     horse.owned = false;
-    auto report = Dressed(bay);
-    report.state.mountOwner = 0x777;
-    host.Actors().Report(report);
-    games.Frame(8);
     REQUIRE(buyer.actors.actors.at(bay.actor).state.mountOwner == 0x777);
 
     // The stable fragment runs in Skyrim. Feed its two observable writes through the production paths.
     host.HostItems()->Charge(ben, kGold, 1000, {Operation::WorldScript});
     horse.owned = true;
-    report.state.mountOwner = 0xdb1; // PlayerFaction
-    host.Actors().Report(report);
+    home.actors.population->front().actor->state.mountOwner = 0xdb1; // PlayerFaction
+    games.now += 200;
     games.Frame(12);
     // Gold is rounded down for each of the three players.
     for (const auto id : {ana, ben, cy})
@@ -348,7 +370,7 @@ TEST_CASE("A stolen horse is never recalled and a horse last ridden by two playe
 {
     RideGames games{inn};
     auto& ai = games.home.followers;
-    auto& horse = ai.Horse(711, bay);
+    auto& horse = StableHorse(games);
     horse.place = inn;
     horse.owned = false;
     games.Drive(games.benGame);

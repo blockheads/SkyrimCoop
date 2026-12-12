@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <followers/FollowerPort.h>
 #include <set>
 
@@ -38,14 +39,24 @@ struct FakeFollowers final : FollowerPort
             aPlayer.handle = aLocal ? 14 : static_cast<uint32_t>(aPlayer.player);
         aPlayer.sneaking = sneaking.contains(aPlayer.player);
     }
-    CompanionScene Read(std::span<const ActorSource> aSources, std::span<const uint32_t>) const override
+    CompanionScene Read(std::span<const ActorSource> aSources, std::span<const uint32_t> aWatch) const override
     {
         ++reads;
-        auto result = scene;
-        for (const auto& source : aSources)
-            if (const auto actor = result.actors.find(source.form);
-                actor != result.actors.end() && actor->second.ref.handle == source.handle)
-                actor->second.body = source.body;
+        CompanionScene result;
+        result.lastHorse = scene.lastHorse;
+        for (const auto& [form, actor] : scene.actors)
+        {
+            if (form != scene.lastHorse && std::ranges::find(aWatch, form) == aWatch.end())
+                continue;
+            const auto source = std::ranges::find(aSources, form, &ActorSource::form);
+            if (source == aSources.end())
+                result.actors[form] = actor;
+            else if (source->handle == actor.ref.handle)
+            {
+                result.actors[form] = actor;
+                result.actors[form].body = source->body;
+            }
+        }
         return result;
     }
     void Activate(const CompanionRef& aTarget, uint32_t aPlayer) override

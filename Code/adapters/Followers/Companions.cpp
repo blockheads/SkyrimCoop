@@ -2,7 +2,6 @@
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
-#include <Forms/TESQuest.h>
 #include <Forms/TESWorldSpace.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
@@ -20,7 +19,6 @@ namespace Coop::Native
 namespace
 {
 constexpr uint32_t kWaiting = 95;
-constexpr uint32_t kDialogueFollower = 0x750ba;
 
 Destination Here(const Actor& aActor)
 {
@@ -116,23 +114,17 @@ CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span
             }
         }
     };
-    // Include teammates managed outside DialogueFollower. The two aliases also find an unloaded original.
-    for (const auto& source : aSources)
-    {
-        if (!source.handle)
-            continue;
-        const Reference ref(source);
-        auto* actor = ref.Get();
-        if (actor && ((actor->flags1 & Actor::kPlayerTeammate) || actor->IsMount() ||
-                      std::ranges::find(aWatch, source.form) != aWatch.end()))
-            read(actor, source.body);
-    }
     for (const auto form : aWatch)
-        if (!scene.actors.contains(form))
+    {
+        const auto source = std::ranges::find(aSources, form, &ActorSource::form);
+        if (source != aSources.end() && source->handle)
+        {
+            const Reference ref(*source);
+            read(ref.Get(), source->body);
+        }
+        else
             read(Cast<Actor>(TESForm::GetById(form)));
-    if (auto* quest = Cast<TESQuest>(TESForm::GetById(kDialogueFollower)))
-        for (const uint32_t alias : {0u, 1u})
-            read(Cast<Actor>(quest->GetAliasedRef(alias)));
+    }
     ENGINE_FUNCTION(lastHorse, 41076);
     uint32_t handle{};
     lastHorse(player, &handle);

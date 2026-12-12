@@ -182,7 +182,10 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
     {
         const auto* actor = Find(aScene.actors, form);
         if (!actor)
+        {
+            member.retry = {};
             continue;
+        }
         const auto* leader = actor->waiting ? nullptr : FollowWhom(aParty, member.prefers, m_host, actor->place);
         if (actor->body != ActorLife{})
             visible[actor->body.actor] = {actor->body, leader ? leader->body : ActorLife{}, true, actor->waiting};
@@ -210,28 +213,50 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
     Send(std::move(visible));
 }
 
-bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSources, std::span<Leader> aParty,
-                                  uint64_t aNow)
+bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSources,
+                                  std::span<const ActorSource> aTeammates, std::span<Leader> aParty, uint64_t aNow)
 {
-    if (!m_port || (aNow < m_nextRead && m_events.empty() && m_presses.empty() && m_rides.empty() && !m_departure &&
-                    !m_trip.landed))
+    if (!m_port)
         return false;
-    m_nextRead = aNow + 200;
+    const auto due = [aNow](const auto& aRow) {
+        const auto& retry = aRow.second.retry;
+        return retry.remaining && retry.due <= aNow;
+    };
+    if (m_events.empty() && m_presses.empty() && m_rides.empty() && !m_departure && !m_trip.landed &&
+        std::ranges::equal(m_party, aParty) && std::ranges::equal(m_teammates, aTeammates) &&
+        std::ranges::none_of(m_members, due))
+        return false;
+
+    // Compare the serial roster before adding native handles and positions for this pick.
+    m_party.assign(aParty.begin(), aParty.end());
+    m_teammates.assign(aTeammates.begin(), aTeammates.end());
     for (auto& player : aParty)
         if (player.alive)
             m_port->Locate(player, player.player == m_host);
     std::vector<uint32_t> watch;
-    watch.reserve(m_members.size() + m_events.size() + m_horses.size() + m_presses.size());
+    watch.reserve(m_members.size() + m_events.size() + m_horses.size() + m_presses.size() +
+                  m_trip.members.size() + m_rides.size() + aTeammates.size());
+    for (const auto& source : aTeammates)
+        watch.push_back(source.form);
     for (const auto& [form, member] : m_members)
         watch.push_back(form);
     for (const auto& event : m_events)
         watch.push_back(event.form);
     for (const auto& [player, horse] : m_horses)
         watch.push_back(horse.form);
+    for (const auto& [form, member] : m_trip.members)
+        watch.push_back(form);
+    const auto include = [&](ActorLife aBody) {
+        const auto source = std::ranges::find(aSources, aBody, &ActorSource::body);
+        if (source != aSources.end() && source->handle)
+            watch.push_back(source->form);
+    };
     for (const auto& request : m_presses)
-        for (const auto& source : aSources)
-            if (source.body == request.press.target)
-                watch.push_back(source.form);
+        include(request.press.target);
+    for (const auto& [driver, horse] : m_rides)
+        include(horse);
+    std::ranges::sort(watch);
+    watch.erase(std::unique(watch.begin(), watch.end()), watch.end());
     const auto scene = m_port->Read(aSources, watch);
     Observe(scene, aParty);
     Orders(scene, aParty);
