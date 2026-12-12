@@ -116,6 +116,7 @@
     {"NotifyGraphSyncPoint",
      "459120a340b36002733402555000006760000077700000898000005741010004769b81bbdfc105fee101008444040018"},
     {"NotifyHandCast", "870101912023050400"}, {"NotifyHarvest", "82912001a340010101"},
+    {"NotifyHealUse", "98010101019120a340b36000008840d5a001"},
     {"NotifyHealthChangeBroadcast", "079120000010408b010300"},
     {"NotifyHolderContents",
      "740101010201ff030202000000a03fa340b360bbfffeffffffffffff0102733501010000c8409540000000544191befcffffffffffff01819"
@@ -130,7 +131,7 @@
      "05441efc103ffe10300008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41d58205e5a2050000b24187e305998306a9a306c5"
      "bcf9ffffffffffff017500733237dd8307eda30700"},
     {"NotifyItemDropped", "359120a340b360"}, {"NotifyKillCredit", "7701010101"}, {"NotifyLockCaught", "8e9120"},
-    {"NotifyLockCrime", "339120"}, {"NotifyMapChange", "9323415c0c18000000a8400000c8400000e840"},
+    {"NotifyLockCrime", "339120"}, {"NotifyMapChange", "938f020100005040000088400000a84002e7c00165860a08"},
     {"NotifyMeleeStagger", "389120a34000005040"}, {"NotifyMount", "0e9120a340"},
     {"NotifyMountRefused", "489120a340"}, {"NotifyNpcSpeech", "7901010102733100"},
     {"NotifyObjectChanges",
@@ -220,7 +221,8 @@
      "9a50acbc50a9fe60bb1860cbfd9f3ffffffffffff0100004942e3e60cf5860d85a7010200005d42c7f8f1ffffffffffff01b7d8f1ffffffff"
      "ffff0100006942ebe70efd870f00007542e1b7f0ffffffffffff01d197f0ffffffffffff0100808042d1a810e3c8100080864285891195a91"
      "1a7c911c996eeffffffffffff016a00733732d9a912ebc912"},
-    {"NotifyWeatherChange", "179120a340"}, {"ObjectStateRequest", "48019120a340027333027334d5a001"},
+    {"NotifyWeatherChange", "179120a340"}, {"NotifyWorldVisual", "970101912001020266c102548306000000c84015"},
+    {"ObjectStateRequest", "48019120a340027333027334d5a001"},
     {"PartySummonRequest", "399120a340b360c580011500600600d8018000000441"},
     {"PartyTravelRequest", "30010101912001a3400100005040000088400000a8400000c8400000e8400a0000003441"},
     {"PickUpRequest", "2e9120a340b360"}, {"PlayerDeathRequest", "2b9120a3408b010300"}, {"PlayerLevelRequest", "129120"},
@@ -282,6 +284,7 @@
     {"RequestExposure", "7c0101efdfffff0fddbfffff0f00005040c58001"}, {"RequestFight", "6c01011147810202040202040400"},
     {"RequestFollowerPress", "7b010101019120"}, {"RequestGraphEnd", "6601019120"},
     {"RequestHandCast", "740101912023050400"},
+    {"RequestHealUse", "81010101019120a340b36000008840d5a001"},
     {"RequestHolder",
      "6a010101019120050cf81f10100000008840d5a001e7c001899ffeffffffffffff01027338010100001441aa400000008241dfddfbfffffff"
      "fffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca41c5bcf9"
@@ -292,6 +295,7 @@
     {"RequestPlayerFall", "6e01010101"}, {"RequestReportSight", "7e0101010101912002"},
     {"RequestScreenAnswer", "80019120"},
     {"RequestScriptAction", "79010101010101019120a340b360"},
+    {"RequestSkillPractice", "820101010211000010403300008840"},
     {"RequestSpellFlight", "7501019120a340b360c58001d5a001e7c001f7e001000004410000144100002441000034410000444100005441e"
                            "f01819efcffffffffffff010000824100008a412a"},
     {"RequestSpellLanding",

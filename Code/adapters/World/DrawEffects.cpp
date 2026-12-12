@@ -31,7 +31,7 @@ std::optional<VisualCue> ReadVisual(BSTempEffect* apEffect, bool aSubmitting)
     {
         POINTER_SKYRIMSE(void, camera, 190289);
         const void* table{};
-        std::memcpy(&table, effect->pController, sizeof(table));
+        std::memcpy(&table, static_cast<const void*>(effect->pController), sizeof(table));
         if (table && table == camera.Get())
         {
             cue.camera = true;
