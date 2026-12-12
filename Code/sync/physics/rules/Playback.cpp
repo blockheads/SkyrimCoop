@@ -1,0 +1,168 @@
+#include <algorithm>
+#include <cmath>
+#include <physics/rules/Playback.h>
+
+namespace Coop
+{
+namespace
+{
+float Squared(BodyVector aVector)
+{
+    return aVector.x * aVector.x + aVector.y * aVector.y + aVector.z * aVector.z;
+}
+
+BodyVector Difference(BodyVector aLeft, BodyVector aRight)
+{
+    return {aLeft.x - aRight.x, aLeft.y - aRight.y, aLeft.z - aRight.z};
+}
+
+float Dot(BodyRotation aLeft, BodyRotation aRight)
+{
+    return aLeft.x * aRight.x + aLeft.y * aRight.y + aLeft.z * aRight.z + aLeft.w * aRight.w;
+}
+
+BodyVector Blend(BodyVector a, BodyVector b, float t)
+{
+    return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
+}
+
+BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
+{
+    const float sign = Dot(a, b) < 0 ? -1.f : 1.f;
+    const BodyRotation q{std::lerp(a.x, sign * b.x, t), std::lerp(a.y, sign * b.y, t),
+                         std::lerp(a.z, sign * b.z, t), std::lerp(a.w, sign * b.w, t)};
+    const float length = std::sqrt(Dot(q, q));
+    return {q.x / length, q.y / length, q.z / length, q.w / length};
+}
+
+BodyVector Turn(BodyRotation a, BodyRotation b, float aSeconds)
+{
+    // b * inverse(a), in world space. q and -q describe the same facing.
+    const BodyVector axis{b.x * a.w - b.w * a.x - b.y * a.z + b.z * a.y,
+                          b.y * a.w - b.w * a.y - b.z * a.x + b.x * a.z,
+                          b.z * a.w - b.w * a.z - b.x * a.y + b.y * a.x};
+    const float sine = std::sqrt(Squared(axis));
+    if (sine < 1e-6f)
+        return {};
+    const float cosine = Dot(a, b);
+    const float speed = std::copysign(2 * std::atan2(sine, std::abs(cosine)) / (aSeconds * sine), cosine);
+    return {axis.x * speed, axis.y * speed, axis.z * speed};
+}
+} // namespace
+
+bool SamePose(const BodySample& aLeft, const BodySample& aRight, float aDistance, float aAngle)
+{
+    if (aLeft.id != aRight.id || aLeft.phase != aRight.phase || aLeft.root.cell != aRight.root.cell ||
+        aLeft.parts.size() != aRight.parts.size())
+        return false;
+    const float cosine = std::cos(aAngle * 0.5f);
+    for (size_t i = 0; i < aLeft.parts.size(); ++i)
+    {
+        const auto& a = aLeft.parts[i];
+        const auto& b = aRight.parts[i];
+        if (Squared(Difference(a.position, b.position)) > aDistance * aDistance ||
+            std::abs(Dot(a.rotation, b.rotation)) < cosine)
+            return false;
+    }
+    return true;
+}
+
+bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept
+{
+    return aDynamic && aSpeed < 2.f && aTurnSpeed < 0.1f;
+}
+
+bool QuietBody(const BodySample& aAnchor, const BodySample& aNow)
+{
+    // Measure cumulative drift from the last different pose, never just two adjoining frames.
+    return aNow.tick >= aAnchor.tick && aNow.tick - aAnchor.tick >= 1000 && SamePose(aAnchor, aNow);
+}
+
+bool SendBody(const BodySample& aLast, const BodySample& aNow)
+{
+    if (aNow.tick <= aLast.tick)
+        return false;
+    const auto elapsed = aNow.tick - aLast.tick;
+    if (elapsed >= 250)
+        return true;
+    if (elapsed < 16)
+        return false;
+    if (elapsed >= 45 && !SamePose(aLast, aNow, 0.05f, 0.002f))
+        return true;
+    for (size_t i = 0; i < std::min(aLast.parts.size(), aNow.parts.size()); ++i)
+        if (Squared(Difference(aLast.parts[i].linear, aNow.parts[i].linear)) >= 30.f * 30.f)
+            return true;
+    return false;
+}
+
+BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aTick)
+{
+    if (aTick >= aNext.tick || aFirst.tick >= aNext.tick)
+        return aNext;
+    if (aTick <= aFirst.tick || aFirst.id != aNext.id || aFirst.parts.size() != aNext.parts.size())
+        return aFirst;
+    const float t = static_cast<float>(aTick - aFirst.tick) / static_cast<float>(aNext.tick - aFirst.tick);
+    auto result = aFirst;
+    result.tick = aTick;
+    for (size_t i = 0; i < result.parts.size(); ++i)
+    {
+        const auto& a = aFirst.parts[i];
+        const auto& b = aNext.parts[i];
+        result.parts[i] = {Blend(a.position, b.position, t), Blend(a.rotation, b.rotation, t),
+                           Blend(a.linear, b.linear, t), Blend(a.angular, b.angular, t)};
+    }
+    return result;
+}
+
+KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
+{
+    if (aSeen == BodyPhase::Standing && (aGoal == BodyPhase::Down || aGoal == BodyPhase::Rising) && !aIssued)
+        return KnockStep::Knock;
+    if (aSeen == BodyPhase::Down)
+    {
+        if (aGoal == BodyPhase::Down)
+            return KnockStep::Hold;
+        if (aGoal == BodyPhase::Rising || aGoal == BodyPhase::Standing)
+            return KnockStep::Rise;
+    }
+    return {};
+}
+
+BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst, bool aRest, bool aPlaced,
+                      uint64_t aElapsed)
+{
+    const auto& seen = aSeen.sample;
+    if (seen.parts.empty() || seen.root.cell != aGoal.root.cell || seen.parts.size() != aGoal.parts.size() ||
+        aSeen.held)
+        return {};
+    const bool near = SamePose(seen, aGoal, 1.f, 0.05f);
+    if (!aRest)
+        return aFirst && !SamePose(seen, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
+
+    // A place clears contacts. Give clutter a collide step before sleeping it. A dead
+    // ragdoll needs its entire pose and sleep in one step, before powered joints pull.
+    if (aPlaced)
+        return aSeen.awake && aElapsed < 2000 ? BodyWrite::Sleep : BodyWrite::None;
+    if (near && !aSeen.awake)
+        return {};
+    if (!near && aElapsed < 300 && SamePose(seen, aGoal, 64.f, 4.f))
+        return BodyWrite::Steer;
+    if (seen.phase == BodyPhase::Dead)
+        return BodyWrite::PlaceAsleep;
+    return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
+}
+
+std::vector<RigidPose> SteerGroup(const BodySample& aSeen, const BodySample& aGoal, float aFrame)
+{
+    // Never coast through the newest point. A long step must not carry us past it.
+    const float seconds = std::clamp(1.5f * aFrame, 0.05f, 0.5f);
+    auto result = aGoal.parts;
+    for (size_t i = 0; i < std::min(result.size(), aSeen.parts.size()); ++i)
+    {
+        const auto gap = Difference(result[i].position, aSeen.parts[i].position);
+        result[i].linear = {gap.x / seconds, gap.y / seconds, gap.z / seconds};
+        result[i].angular = Turn(aSeen.parts[i].rotation, result[i].rotation, seconds);
+    }
+    return result;
+}
+} // namespace Coop

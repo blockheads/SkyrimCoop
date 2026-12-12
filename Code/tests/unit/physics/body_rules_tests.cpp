@@ -1,0 +1,140 @@
+#include <catch2/catch.hpp>
+#include <limits>
+#include <physics/rules/Authority.h>
+#include <physics/rules/BodyGroups.h>
+#include <physics/rules/Playback.h>
+
+using namespace Coop;
+namespace
+{
+constexpr PlayerId host{1}, guest{2};
+constexpr ActorLife hand{SubjectId{9}, LifeId{1}};
+constexpr SubjectId cell{17};
+const BodySample plate{{SubjectId{0xAB}}, ActionId{4}, 700, BodyPhase::Loose, {cell}, {{{1, 2, 3}}}};
+const BodySample corpse{{SubjectId{80}, LifeId{3}}, ActionId{6}, 800, BodyPhase::Dead,
+                        {cell}, {{{11, 12, 13}}, {{23, 24, 25}}}};
+} // namespace
+
+TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[physics][mover]")
+{
+    BodyFacts facts{host, guest, true, false, true, {}, false, 1};
+    BodyTrack moving{plate, host};
+    BodyEdit edit{BodyChange::Spread, hand, plate, corpse.id, corpse.action};
+    CHECK_FALSE(DecideBody(facts, &moving, edit));
+    moving.resting = true;
+    CHECK(DecideBody(facts, &moving, edit));
+    facts.sourceMoving = false;
+    CHECK_FALSE(DecideBody(facts, &moving, edit));
+    moving.resting = false;
+    edit.change = BodyChange::Touch;
+    CHECK(DecideBody(facts, &moving, edit));
+    LooseItem held{plate.id.subject, {}, true, Grip{host, plate.action}};
+    facts.item = &held;
+    CHECK_FALSE(DecideBody(facts, &moving, edit));
+    held.grip.reset();
+    held.present = false;
+    CHECK_FALSE(DecideBody(facts, &moving, edit));
+    facts.item = nullptr;
+    edit.change = BodyChange::Rest;
+    CHECK_FALSE(DecideBody(facts, &moving, edit));
+    ++edit.sample.tick;
+    CHECK_FALSE(AcceptBodySample(&moving, guest, edit.sample));
+    CHECK(AcceptBodySample(&moving, host, edit.sample));
+    facts.sender = host;
+    const auto rest = DecideBody(facts, &moving, edit);
+    REQUIRE(rest);
+    ++edit.sample.tick;
+    CHECK_FALSE(AcceptBodySample(&*rest, host, edit.sample));
+    edit.sample.parts.push_back({});
+    CHECK_FALSE(AcceptBodySample(&moving, host, edit.sample));
+    edit.sample.parts[0].linear.x = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(ValidBody(edit.sample));
+    edit.sample = plate;
+    edit.sample.parts[0].rotation.w = 0;
+    CHECK_FALSE(ValidBody(edit.sample));
+    CHECK_FALSE(PlacedBody(SubjectId{0xFF123456}));
+}
+
+TEST_CASE("A dead life can be dragged exclusively, released in flight, then handed back", "[physics][corpse-drag]")
+{
+    BodyFacts facts{host, guest, true, false, false, host, true};
+    const BodyTrack fall{corpse, host};
+    BodyEdit edit{BodyChange::Drag, hand, corpse};
+    const auto held = DecideBody(facts, &fall, edit);
+    REQUIRE(held);
+    CHECK(held->dragger == hand);
+    CHECK_FALSE(DecideBody(facts, &*held, edit));
+    facts.handBusy = true;
+    CHECK_FALSE(DecideBody(facts, &fall, edit));
+    edit.change = BodyChange::Rest;
+    CHECK_FALSE(DecideBody(facts, &*held, edit));
+    edit.change = BodyChange::Release;
+    const auto flight = DecideBody(facts, &*held, edit);
+    REQUIRE(flight);
+    CHECK_FALSE(flight->resting);
+    CHECK(flight->writer == guest);
+    edit.change = BodyChange::Rest;
+    const auto rest = DecideBody(facts, &*flight, edit);
+    REQUIRE(rest);
+    CHECK(rest->writer == host);
+    facts.dead = false;
+    CHECK_FALSE(DecideBody(facts, &*flight, edit));
+}
+
+TEST_CASE("A bounce, a slow slide or one moving bone keeps a body in flight", "[physics][corpse-rest]")
+{
+    auto last = corpse;
+    last.tick += 999;
+    CHECK_FALSE(QuietBody(corpse, last));
+    ++last.tick;
+    last.parts.back().rotation.w = -1;
+    CHECK(QuietBody(corpse, last));
+    last.parts.back().position.z += 0.6f;
+    CHECK_FALSE(QuietBody(corpse, last));
+    auto turn = corpse;
+    turn.parts[1].rotation = {1, 0, 0, 0};
+    turn.tick += 100;
+    CHECK_FALSE(QuietBody(corpse, turn));
+    CHECK(BodyAt(corpse, turn, turn.tick + 1000) == turn);
+    const auto mid = BodyAt(corpse, turn, turn.tick - 50);
+    CHECK(mid.parts[1].rotation.x == Approx(0.70710678));
+    CHECK(ValidBody(mid));
+    CHECK(SteerGroup(corpse, turn, 0.2f)[1].angular.x == Approx(10.471976));
+}
+
+TEST_CASE("Place once for rest, preserving the collision step and the get-up event", "[physics][rising]")
+{
+    BodyRead seen{plate, 1, true};
+    seen.sample.parts.front().position.x += 4;
+    CHECK(FollowGroup(seen, plate, true, true, false, 0) == BodyWrite::Steer);
+    CHECK(FollowGroup(seen, plate, false, true, false, 500) == BodyWrite::Place);
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::Sleep);
+    CHECK(FollowGroup(seen, plate, false, true, true, 2200) == BodyWrite::None);
+    seen.sample = corpse;
+    CHECK(FollowGroup(seen, corpse, false, true, false, 0) == BodyWrite::PlaceAsleep);
+    seen.held = true;
+    CHECK(FollowGroup(seen, corpse, false, true, false, 0) == BodyWrite::None);
+    CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, false) == KnockStep::Knock);
+    CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, true) == KnockStep::None);
+    CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Down, true) == KnockStep::Hold);
+    CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Standing, true) == KnockStep::Rise);
+}
+
+TEST_CASE("Shared collision groups stay together and preserve the native filter", "[physics]")
+{
+    using namespace Coop::BodyGroups;
+    MovingGroups groups;
+    const auto bone = groups.Take(23);
+    CHECK(groups.Take(23) == bone);
+    const auto other = groups.Take(0);
+    constexpr uint32_t played = uint32_t{kPlayed} << 16;
+    CHECK(Decide(played, 4) == Meet::kPass);
+    CHECK(Decide(played, 32) == Meet::kEngine);
+    CHECK(Decide(played, uint32_t{other} << 16) == Meet::kCollide);
+    CHECK(Decide(uint32_t{bone} << 16, uint32_t{bone} << 16) == Meet::kEngine);
+    groups.Give(bone);
+    groups.Give(other);
+    CHECK(groups.InUse() == 1);
+    groups.Give(bone);
+    CHECK(groups.InUse() == 0);
+}

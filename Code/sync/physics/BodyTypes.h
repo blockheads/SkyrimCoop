@@ -1,0 +1,56 @@
+#pragma once
+#include <Values/BodyMotion.h>
+#include <map>
+
+namespace Coop
+{
+struct BodyRead
+{
+    BodySample sample;
+    uint64_t model{};
+    bool awake{};
+    bool touched{};
+    bool held{};
+    bool changed{};
+    bool nodeBehind{};
+    std::vector<BodyId> contacts;
+};
+
+struct BodyScene
+{
+    std::map<BodyId, BodyRead> reads;
+    std::vector<BodySetting> settings;
+};
+
+enum class BodyGroup : uint8_t
+{
+    Original,
+    Moving,
+    Played
+};
+enum class BodyWrite : uint8_t
+{
+    None,
+    Steer,
+    Place,
+    Sleep,
+    PlaceAsleep
+};
+enum class KnockStep : uint8_t
+{
+    None,
+    Knock,
+    Hold,
+    Rise
+};
+struct BodyCommand
+{
+    BodyId id;
+    BodyGroup group{};
+    KnockStep knock{};
+    bool release{};
+    bool followNode{};
+    BodyWrite write{};
+    std::vector<RigidPose> parts;
+};
+} // namespace Coop
