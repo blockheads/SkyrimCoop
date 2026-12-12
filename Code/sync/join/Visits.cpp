@@ -328,9 +328,9 @@ void Visits::AdvanceBackground(uint64_t aNow, const std::function<bool(PlayerId)
             send.recipients.push_back(seat);
             continue;
         }
-        auto chunk = send.stream.Piece(seat.offset, true);
+        const auto chunk = send.stream.Piece(seat.offset, true);
         seat.offset += chunk.Data.size();
-        m_out.SendTo(seat.player, std::move(chunk));
+        m_out.SendTo(seat.player, chunk);
         if (seat.offset < send.stream.Data.size())
             send.recipients.push_back(seat);
         break;

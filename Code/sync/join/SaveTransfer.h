@@ -41,7 +41,7 @@ struct Image
 // None when the save is too large.
 [[nodiscard]] std::shared_ptr<const Image> MakeImage(const SaveFiles& acFiles) noexcept;
 
-enum class Purpose
+enum class Purpose : uint8_t
 {
     Load,
     Background

@@ -327,7 +327,7 @@ struct Reports
         WriteFile(originals / "slot.skse", *coSave);
     }
 
-    fs::path Part(uint64_t aNumber, bool aHost = true) const
+    [[nodiscard]] fs::path Part(uint64_t aNumber, bool aHost = true) const
     {
         const Coop::ReportNotice problem{Coop::ActionId{aNumber}, "Ada", "door", 500};
         const Coop::ReportJob job{Coop::WorldId{23}, aHost ? "Ada" : "Ria", aHost, problem};
@@ -338,7 +338,7 @@ struct Reports
         return part;
     }
 
-    fs::path Copy(const fs::path& aPart) const
+    [[nodiscard]] fs::path Copy(const fs::path& aPart) const
     {
         std::string path;
         std::ifstream link(aPart / "save.txt");

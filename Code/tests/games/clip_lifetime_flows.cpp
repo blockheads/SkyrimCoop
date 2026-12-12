@@ -1,4 +1,5 @@
 #include <Animation/GraphReference.h>
+#include <ScopedSet.h>
 #include <animation/ClipExchange.h>
 #include <fake/PlaybackGames.h>
 #include <latch>
@@ -374,12 +375,7 @@ TEST_CASE("A graph lookup releases every returned reference after the last locke
         ++calls;
         CHECK(apGraph == &graph);
         CHECK(graph.releases == 0);
-        struct Unlock
-        {
-            bool& held;
-            ~Unlock() { held = false; }
-        } unlock{graph.locked};
-        graph.locked = true;
+        const ScopedSet locked(graph.locked, true);
         return success;
     };
     const bool result = WithGraphReference<Graph>(get, work);

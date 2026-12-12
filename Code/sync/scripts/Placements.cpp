@@ -122,10 +122,10 @@ void Scripts::FinishRequests(const CopyView& aView, std::span<const ActorSource>
         if (!reply && it->call.action == PlacementAction::Keep)
         {
             // TryPlacement has checked the owner's current life and the deadline even for a late Keep.
-            if (it->offered->marker)
+            if (const auto& offer = it->offered; offer && offer->marker)
             {
                 auto& issued = m_markers[it->sender];
-                issued.emplace(it->call.ticket, *it->offered);
+                issued.emplace(it->call.ticket, *offer);
                 if (issued.size() > kMaxPlacements)
                     issued.erase(issued.begin());
             }

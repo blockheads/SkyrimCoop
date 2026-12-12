@@ -8,7 +8,7 @@
 namespace Coop::Tests
 {
 // Count a specific request on Ben's connection while delivering every packet to the host.
-inline unsigned DeliverGuestRequests(Game& aGuest, Game& aHost, RequestOpcode aType, bool aReliable)
+inline unsigned DeliverGuestRequests(Game& aGuest, const Game& aHost, RequestOpcode aType, bool aReliable)
 {
     unsigned count{};
     for (auto& packet : aGuest.Outgoing())

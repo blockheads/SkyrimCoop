@@ -160,7 +160,7 @@ TEST_CASE_METHOD(CrimeGames, "Only an exact host withdrawal can price a theft re
     request(3, {item, -1});
     request(4, {item, INT32_MIN});
     request(5, {forged, 7});
-    request(6, {item, 1}, {false, static_cast<HolderReason>(255)});
+    request(6, {item, 1}, {false, static_cast<HolderReason>(3)}); // No removal reason is assigned to 3.
     Frame();
     CHECK(home.law.thefts.empty());
     CHECK(home.holders.writes == 0);
