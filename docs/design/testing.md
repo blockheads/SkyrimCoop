@@ -176,6 +176,21 @@ The inn's host reported 19–20 process checks per frame, taking 6–9 µs per f
 reads. These are upper bounds on time inside callbacks. They cannot measure contention on other threads.
 Neither run logged a live lock overlap or critical error. The latter recorded four host lock order
 inversions after ENet startup, including paths through model completion and AI during normal forwarding.
+The complete `051846-duo` host log has seven reports before ENet starts and these four later reports.
+All four reverse stacks lead through the harness's boot command `CenterOnCell`. The guest has eight
+before and zero after. Both orders below are Skyrim SE 1.7.104 RVAs. The hook names identify where our
+frames occur after removing the lock tracker itself.
+
+| Later order | Earlier reverse order | Later call | Earlier call |
+|---|---|---|---|
+| 17014d → 10587a6 | 1b5bfa → 17e87d | CompleteModel forwards | CenterOnCell |
+| 187a10 → 3d85c7 | 3d9288 → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+| 187a10 → 167487 | 17294b → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+| 187a10 → 3d863f | 3d9288 → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+
+The engine acquires both locks in each direction. Our boot caller and intercepts are on the stacks.
+No adapter holding a lock across a callback appears in either direction. These are observed orders
+at different times. Revisit any simultaneous overlap, stall or new caller.
 See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
 
 #### Next native checks

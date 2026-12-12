@@ -13,6 +13,7 @@
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Population.h>
+#include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
 #include <TestHarness/TestHarness.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -182,6 +183,14 @@ Json Command(const Json& aRequest)
     if (!aRequest.is_object())
         return Error("expected a JSON object");
     const auto command = aRequest.value("cmd", "");
+#if COOP_PROFILER
+    if (command == "perf")
+        return Profiling::Perf(aRequest.value("window_ms", int64_t{60000}));
+    if (command == "sample")
+        return Profiling::Sample(s_files.Directory(), aRequest);
+    if (command == "sample_result")
+        return Profiling::SampleResult();
+#endif
     if (command == "status")
         return Status();
     if (command == "console")
@@ -295,6 +304,9 @@ void Update()
 
 void Poll()
 {
+#if COOP_PROFILER
+    Profiling::Frame();
+#endif
     if (!s_frames++)
         s_firstFrame = Clock::now();
     Play::BetweenFrames();
@@ -330,6 +342,9 @@ bool Shutdown()
     if (!Play::Finish())
         return false;
     s_commands.Stop();
+#if COOP_PROFILER
+    Profiling::StopSampler();
+#endif
     EngineCalls::EndConsolePauses();
     return true;
 }
