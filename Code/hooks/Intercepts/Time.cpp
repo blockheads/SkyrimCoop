@@ -13,6 +13,7 @@ TimeCallbacks s_callbacks{};
 
 struct Calendar : Detour<36291>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(TimeData* apTime, float aSeconds)
     {
         if (!s_callbacks.skip || !s_callbacks.skip(*apTime, aSeconds))
@@ -62,6 +63,7 @@ struct Force : Detour<26243>
 
 struct SkyUpdate : Detour<26231>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(Sky* apSky)
     {
         if (s_callbacks.updating)

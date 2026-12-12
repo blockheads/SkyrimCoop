@@ -52,6 +52,7 @@ uintptr_t PlayerModel(PlayerCharacter* apPlayer)
 
 struct UpdatePlayer : Detour<36581>
 {
+    static constexpr bool kRecorded = false;
     static uint64_t Hook(void* apMain)
     {
         if (s_callbacks.model)
@@ -92,24 +93,32 @@ struct MapMessages : Detour<53102>
 };
 
 Initializer s_menus([] {
+    if constexpr (!SkyrimRuntime::LiveMenusVerified)
+        return;
     const HookGate gate(__FILE__);
+    const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> process(82082);
-    if (auto* site = process.Get(); site && CallTarget(site + 0x682))
-        SwapCall(site + 0x682, s_find, &OnStack);
+    if (auto* site = process.Get();
+        site && CallTarget(site + SkyrimRuntime::MenuStackCall) == image + SkyrimRuntime::MenuStackTarget)
+        SwapCall(site + SkyrimRuntime::MenuStackCall, s_find, &OnStack);
+    else
+        return; // No live menu support without the stack check.
     ModeCall<51049>(SkyrimRuntime::BookModeCall);
-    ModeCall<51538>(0xE);
-    ModeCall<52518>(0x3F);
+    ModeCall<51538>(SkyrimRuntime::FavoritesModeCall);
+    ModeCall<52518>(SkyrimRuntime::StatsModeCall);
 
     const VersionDbPtr<uint8_t> player(36581);
     constexpr uint8_t model[]{0xff, 0x90, 0x80, 0x03, 0, 0}; // call [rax+380h]
-    if (auto* site = player.Get(); site && !std::memcmp(site + 0x7A, model, sizeof(model)))
+    constexpr auto modelCall = SkyrimRuntime::PlayerModelCall;
+    if (auto* site = player.Get(); site && !std::memcmp(site + modelCall, model, sizeof(model)))
     {
-        Nop(site + 0x7A, sizeof(model));
-        PutCall(site + 0x7A, &PlayerModel);
+        Nop(site + modelCall, sizeof(model));
+        PutCall(site + modelCall, &PlayerModel);
     }
     const VersionDbPtr<uint8_t> map(53112);
-    if (auto* site = map.Get(); site && CallTarget(site + 0xC2))
-        SwapCall(site + 0xC2, s_freeze, &Freeze);
+    if (auto* site = map.Get();
+        site && CallTarget(site + SkyrimRuntime::LocalMapFreezeCall) == image + SkyrimRuntime::LocalMapFreezeTarget)
+        SwapCall(site + SkyrimRuntime::LocalMapFreezeCall, s_freeze, &Freeze);
     Install<LocalMap>();
     Install<MapMessages>();
     Install<UpdatePlayer>();

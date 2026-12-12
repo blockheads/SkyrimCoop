@@ -33,6 +33,15 @@ inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 
 
 // Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
 inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
+// Live menu call sites and expected targets, read on Steam 1.7.104 only.
+inline constexpr bool LiveMenusVerified = Version == std::array{1, 7, 104, 0};
+inline constexpr ptrdiff_t MenuStackCall = 0x682; // 82082
+inline constexpr uintptr_t MenuStackTarget = 0x116BA60;
+inline constexpr ptrdiff_t FavoritesModeCall = 0xE; // 51538 calls 35406
+inline constexpr ptrdiff_t StatsModeCall = 0x3F; // 52518 calls 35406
+inline constexpr ptrdiff_t PlayerModelCall = 0x7A; // 36581 calls virtual Get3D
+inline constexpr ptrdiff_t LocalMapFreezeCall = 0xC2; // 53112
+inline constexpr uintptr_t LocalMapFreezeTarget = 0xCE3AB0;
 
 // Presentation patch sites, Steam 1.7.104. Recheck these when targeting another runtime.
 inline constexpr size_t RendererWindowStyle = 0x175; // Renderer::Init (77226)
