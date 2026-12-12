@@ -38,8 +38,12 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
         if (edit.place)
             m_places[edit.place->reference] = *edit.place;
         else
+        {
+            // A local repeat can still supersede another pick. Compare in host receipt order only.
+            if (m_pin == edit)
+                continue;
             m_pin = edit;
-        // Even a repeated pick can supersede a concurrent pick visible on another game.
+        }
         const auto page = edit.place ? MapPage{false, {}, {*edit.place}} : MapPage{true, edit.pin, {}};
         m_out.Broadcast(MessageFrom<NotifyMapChange>(page), m_host);
     }

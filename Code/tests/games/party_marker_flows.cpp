@@ -61,6 +61,34 @@ TEST_CASE_METHOD(TravelGames, "One custom marker follows the last ordered edit, 
     CHECK_FALSE(other.map.pin);
 }
 
+TEST_CASE_METHOD(TravelGames, "A repeated party pin needs one transfer per guest until the pin actually changes",
+                 "[party-markers][req:party/the-partys:R9]")
+{
+    Session received(world, ben, ana);
+    const auto send = [&](std::optional<MapPoint> pin) {
+        Pick(home, pin);
+        for (int i = 0; i < 4; ++i)
+        {
+            now += 16;
+            home.Frame(now);
+            for (auto& packet : host.Outgoing())
+                if (packet.destination == ben)
+                    received.Bind(ana).Receive(std::move(packet.bytes));
+        }
+        unsigned pages{};
+        for (const auto& delivery : received.Drain())
+            if (delivery.notice && MessageAs<NotifyMapChange>(*delivery.notice))
+                ++pages;
+        return pages;
+    };
+    CHECK(send(west) == 1);
+    CHECK(send(west) == 0);
+    CHECK(send(east) == 1);
+    CHECK(send(west) == 1);
+    CHECK(send({}) == 1);
+    CHECK(send({}) == 0);
+}
+
 TEST_CASE_METHOD(TravelGames, "A refused set or removal restores the last ordered party pin",
                  "[shared][party-markers][req:party/the-partys:R9]")
 {
