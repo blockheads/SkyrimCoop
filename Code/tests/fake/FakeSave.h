@@ -62,10 +62,10 @@ struct FakeSave final : SavePort, CharacterPort
     {
         return *this;
     }
-    std::optional<PersonalState> ReadPersonal() override
-    {
-        return sheet ? sheet->personal : inheritedSheet.personal;
-    }
+    std::map<uint32_t, std::vector<uint32_t>> archetypes;
+    uint32_t instant{};
+    bool missImmediateCast{};
+    std::optional<PersonalState> ReadPersonal() override;
     std::optional<CharacterSheet> ReadTalents(CharacterSheet aSeen) override
     {
         auto current = sheet ? *sheet : inheritedSheet;

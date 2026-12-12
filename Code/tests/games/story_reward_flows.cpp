@@ -463,6 +463,8 @@ TEST_CASE_METHOD(RewardGames, "A returning character gets story spells granted a
     REQUIRE(bytes);
     const auto saved = ReadRecords(*bytes);
     REQUIRE(saved);
+    for (size_t length = 0; length < bytes->size(); ++length)
+        REQUIRE_FALSE(ReadRecords(std::string_view(*bytes).substr(0, length)));
     RewardGames reopened;
     reopened.Start(&*saved);
     reopened.away.profile.lastWorld = saved->story;

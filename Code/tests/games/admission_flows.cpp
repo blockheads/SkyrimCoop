@@ -2,8 +2,10 @@
 #include <fake/SaveGames.h>
 #include <game/NetworkGame.h>
 #include <join/CharacterMenu.h>
+#include <join/Installation.h>
 #include <join/rules/Compatibility.h>
 #include <join/rules/Picker.h>
+#include <party/rules/Ownership.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -587,4 +589,192 @@ TEST_CASE_METHOD(AdmissionGames, "An interrupted world replacement cannot retire
         CHECK(home.spawned.at(visitor.form) == 101);
     else
         CHECK(home.spawned.empty());
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and condition after rewind and reconnect",
+                 "[transport][join][load][records][req:features/session:R3][req:party/each-players-own:R2]"
+                 "[req:party/each-players-own:R3][req:party/each-players-own:R6]")
+{
+    const auto port = host.Host(world, local);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    reader.inheritedSheet.personal.leftSpell = 51;
+    reader.inheritedSheet.personal.voice = 53;
+    reader.inheritedSheet.personal.training = 5;
+    reader.afterEffects.damage = {-2, 0, 0};
+    carried.bag[StackKey{boots}] = 1;
+    carried.sheet->spells = {52};
+    carried.sheet->personal.rightSpell = 52;
+    Select();
+    Until([&] { return guest.InParty(); });
+    REQUIRE(reader.sheet);
+    CHECK(reader.HeldMagic() == std::array<uint32_t, 3>{0, 52, 0});
+
+    StackKey potion{kBrewed};
+    potion.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}}};
+    there.bag[potion] = 2;
+    guest.Playing()->Items().StackChanged(kBrewed);
+    auto& own = reader.sheet->personal;
+    own.training = 3;
+    own.firstPerson = true;
+    own.damage = {-40, -5, -1};
+    own.favorites = {{StackKey{boots}, 3}};
+    own.cooldowns = {{25, 40}};
+    constexpr uint32_t blessing = 0xfb99a, familiar = 0x640b6;
+    reader.archetypes[familiar] = {18};
+    own.effects = {{blessing, 0, 30, 1440}, {familiar, 0, 5, 60}};
+    const auto expected = ReadCharacter(reader).sheet;
+    REQUIRE(expected);
+    CHECK(expected->personal.effects == std::vector<TimedEffect>{{blessing, 0, 30, 1440}});
+    constexpr PlayerId friendId{2};
+    auto& game = *host.Playing();
+    const auto player = game.PlayingCharacter(friendId);
+    REQUIRE(player);
+    guest.Playing()->ReportCharacter(guestId, player->body, *expected);
+    Until([&] {
+        return game.PlayingCharacter(friendId)->sheet == expected &&
+               game.HostItems()->CountStack(friendId, potion) == 2;
+    });
+    const auto saved = game.SavePoint();
+    REQUIRE(saved);
+    const auto owner = game.PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    auto changed = *expected;
+    ++changed.level;
+    changed.personal = {};
+    guest.Playing()->ReportCharacter(guestId, player->body, changed);
+    Until([&] { return game.PlayingCharacter(friendId)->sheet == changed; });
+    REQUIRE(host.HoldHost());
+    REQUIRE(host.ResumeHost(nextWorld, *owner, &*saved));
+    Until([&] { return reader.loads == 2 && guest.InParty(); });
+
+    const auto check = [&] {
+        CHECK(ReadCharacter(reader).sheet == expected);
+        CHECK(reader.HeldMagic() == std::array<uint32_t, 3>{0, 52, 0});
+        CHECK(reader.favorites == expected->personal.favorites);
+        CHECK(reader.casts == std::vector<uint32_t>{blessing});
+        CHECK(reader.instant == 0);
+        CHECK(reader.deltas.damage[0] == -38);
+        CHECK(reader.deltas.firstPerson == true);
+        CHECK(there.bag.at(potion) == 2);
+        CHECK_FALSE(here.bag.contains(potion));
+        CHECK(game.PlayingCharacter(PlayerId{1})->sheet == owner->sheet);
+    };
+    check();
+    guest.Close();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    there.bag.clear();
+    reader.sheet.reset();
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    CHECK(guest.Offer()->records.front().level == expected->level);
+    REQUIRE(guest.Choose({nextWorld, guest.Offer()->records.front()}));
+    Until([&] { return guest.InParty(); });
+    CHECK(reader.loads == 3);
+    check();
+
+    // Even a recast that produces no active effect must release the instant caster.
+    reader.missImmediateCast = true;
+    REQUIRE(host.ResumeHost(rewindWorld, *owner, &*saved));
+    Until([&] { return reader.loads == 4 && guest.InParty(); });
+    CHECK(reader.instant == 0);
+    CHECK(reader.casts == std::vector<uint32_t>{blessing});
+    REQUIRE(reader.sheet);
+    CHECK(reader.sheet->personal.effects.empty());
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A cancelled connection and a stale dial cannot replace a playing guest",
+                 "[transport][join][req:features/session:R2][req:features/session:R6]")
+{
+    const auto port = host.Host(world, local);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    if (GENERATE(true, false))
+        Until([&] { return guest.Offer().has_value(); });
+    guest.Close();
+    REQUIRE(guest.Closed());
+    REQUIRE(guest.Connect(port));
+    REQUIRE_FALSE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    Select();
+    Until([&] { return guest.InParty(); });
+    const auto before = guest.Callbacks();
+    CHECK_FALSE(guest.Connect(port));
+    Step();
+    CHECK(guest.Callbacks() == before);
+    CHECK(guest.InParty());
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 2);
+    CHECK(writer.saves == 1);
+    guest.Close();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    host.Close();
+    Until([&] { return guest.Closed(); });
+    CHECK(guest.Reason() == JoinReason::Unreachable);
+    CHECK_FALSE(guest.Problem().empty());
+    CHECK(reader.loads == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A guest sees why the host cannot save and joins when the pause ends",
+                 "[transport][join][req:features/session:R6]")
+{
+    writer.available = false;
+    Connect();
+    Until([&] { return guest.Playing() && host.Playing()->Saving() == SaveResult::Busy; });
+    now += 60000;
+    Step();
+    REQUIRE(guest.Playing());
+    const auto panel = DescribeJoin({.room = RoomState::Connected,
+                                     .hasGame = true,
+                                     .entry = guest.Playing()->Entry().phase,
+                                     .loading = guest.Playing()->Loading()});
+    CHECK(panel.state == JoinState::ReceivingWorld);
+    CHECK(panel.message.contains("host's game to save"));
+    CHECK(writer.saves == 0);
+    CHECK(reader.loads == 0);
+    if (GENERATE(false, true))
+    {
+        host.Close();
+        Until([&] { return guest.Closed(); });
+        CHECK(guest.Reason() == JoinReason::LostConnection);
+        CHECK_FALSE(guest.Problem().empty());
+        CHECK(reader.loads == 0);
+        return;
+    }
+    writer.available = true;
+    Until([&] { return guest.InParty(); });
+    CHECK(writer.saves == 1);
+    CHECK(reader.loads == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A retained outfit wears the bound sword on the left and leaves its twin loose",
+                 "[transport][join][party-items][req:party/the-partys:R4]")
+{
+    const StackKey sword{ItemId{0x12eb7}};
+    auto quest = sword;
+    quest.alias = AliasId(0x39645, 30);
+    local.bag = here.bag = {{quest, 1}};
+    auto worn = quest;
+    worn.wornLeft = true;
+    carried.bag = {{sword, 1}, {worn, 1}};
+    WorldSave saved;
+    saved.key = {rewindWorld, ActionId{1}};
+    saved.story = carried.lastWorld;
+    saved.characters = {carried};
+    const auto port = host.Host(world, local, &saved);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({world, guest.Offer()->records.front()}));
+    Until([&] { return guest.InParty(); });
+    CHECK(reader.inherited.at(quest) == 1);
+    CHECK(there.bag.at(worn) == 1);
+    CHECK(there.bag.at(sword) == 1);
+    CHECK(there.CountStack(quest) == 0);
+    CHECK(here.bag.at(quest) == 1);
+    CHECK_FALSE(here.bag.contains(worn));
 }

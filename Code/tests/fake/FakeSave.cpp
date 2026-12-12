@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <fake/FakeSave.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Personal.h>
 #include <random>
 
 namespace Coop::Tests
@@ -149,15 +150,31 @@ bool FakeSave::SetKnowledge(const KnowledgeChanges& aChanges)
     return true;
 }
 
+std::optional<PersonalState> FakeSave::ReadPersonal()
+{
+    auto seen = sheet ? sheet->personal : inheritedSheet.personal;
+    // As in the engine, check the entire spell, including effects which have already ended.
+    std::erase_if(seen.effects, [&](const TimedEffect& aEffect) {
+        const auto it = archetypes.find(aEffect.spell);
+        return it != archetypes.end() &&
+               std::ranges::any_of(it->second, [](uint32_t aType) { return !Personal::CanCarry(aType, 1, 0); });
+    });
+    return seen;
+}
+
 std::array<uint32_t, 3> FakeSave::HeldMagic()
 {
     calls.emplace_back("hands");
-    return {inheritedSheet.personal.leftSpell, inheritedSheet.personal.rightSpell, inheritedSheet.personal.voice};
+    const auto& own = sheet ? sheet->personal : inheritedSheet.personal;
+    return {own.leftSpell, own.rightSpell, own.voice};
 }
 
 bool FakeSave::SelectMagic(const Personal::Selection& aSelection)
 {
     calls.emplace_back("select");
+    auto& own = sheet->personal;
+    const std::array slots{&own.leftSpell, &own.rightSpell, &own.voice};
+    *slots.at(aSelection.slot) = aSelection.form;
     selections.push_back(aSelection);
     return true;
 }
@@ -181,7 +198,15 @@ bool FakeSave::Effects(const Personal::Restore& aPlan)
 {
     calls.emplace_back("effects");
     casts = aPlan.casts;
-    return !refusePersonal;
+    if (refusePersonal || (instant && !casts.empty()))
+        return false;
+    for (const auto spell : casts)
+    {
+        instant = spell;
+        if (Personal::FinishCast(spell, instant))
+            instant = 0;
+    }
+    return true;
 }
 
 std::optional<PersonalCondition> FakeSave::Condition()
@@ -193,7 +218,20 @@ std::optional<PersonalCondition> FakeSave::Condition()
 bool FakeSave::Finish(const PersonalState& aState, const Personal::Adjustments& aDeltas)
 {
     calls.emplace_back("finish");
-    sheet->personal = aState;
+    auto& own = sheet->personal;
+    own.favorites = favorites;
+    own.counters = inheritedSheet.personal.counters;
+    own.globals = aState.globals;
+    own.training = aState.training;
+    own.cooldowns = aState.cooldowns;
+    own.effects.clear();
+    if (!missImmediateCast)
+        for (const auto& effect : aState.effects)
+            if (std::ranges::find(casts, effect.spell) != casts.end())
+                own.effects.push_back(effect);
+    for (size_t i = 0; i < own.damage.size(); ++i)
+        own.damage[i] = afterEffects.damage[i] + aDeltas.damage[i];
+    own.firstPerson = aDeltas.firstPerson.value_or(afterEffects.firstPerson);
     deltas = aDeltas;
     return true;
 }

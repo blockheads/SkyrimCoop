@@ -437,6 +437,7 @@ TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portab
         const auto work = DecideProgress(*admitted, *admitted->sheet, current, false, state);
         REQUIRE(work);
         REQUIRE(work->store);
+        CHECK(current.lastWorld == host.Story());
         REQUIRE(disk.files.Store(current));
         const LocalCharacters reopened(disk.directory);
         CHECK(reopened.Load(current.account) == std::vector<Character>{current});
