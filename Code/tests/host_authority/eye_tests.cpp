@@ -8,6 +8,7 @@ using namespace Coop::Tests;
 TEST_CASE("Eye readings are private, change driven, and cleared once when the guest unloads", "[HostAuthority][Eye]")
 {
     Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
     REQUIRE(session.Admit(ben));
     REQUIRE(session.Admit(cy));
     HostStealth host(session);
