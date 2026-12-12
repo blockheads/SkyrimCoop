@@ -1,0 +1,17 @@
+time	op	id	rva	item
+2026-12-12T15:17:33Z	read	40417	0x7415a0	{"name": "PlayerCharacter::StopSleepWait"}
+2026-12-12T15:17:33Z	read	40485	0x749560	{"name": "PlayerCharacter::WaitStep"}
+2026-12-12T15:17:33Z	read	52486	0x974e00	{"name": "SleepWaitMenu::ProcessMessage"}
+2026-12-12T15:17:33Z	read	68245	0xce3970	{"name": "BSTimer::SetGlobalTimeMultiplier"}
+2026-12-12T15:17:42Z	read	36581	0x659ea0	{"name": "Main::UpdatePlayer"}
+2026-12-12T15:17:42Z	read	51538	0x92cd50	{"name": "FavoritesMenu::CanProcess"}
+2026-12-12T15:17:42Z	read	52518	0x978370	{"name": "StatsMenu::CanProcess"}
+2026-12-12T15:17:42Z	read	53112	0x99e640	{"name": "MapMenu::SetLocalMap"}
+2026-12-12T15:17:42Z	read	524025	0x9752a0	{"name": "SleepWaitMenu::OK"}
+2026-12-12T15:17:57Z	read	36291	0x645d60	{"name": "Calendar::Update"}
+2026-12-12T15:17:57Z	read	52510	0x976a50	{"name": "StatsMenu::ProcessMessage"}
+2026-12-12T15:17:57Z	read	82082	0x1169d20	{"name": "UI::ProcessMessages"}
+2026-12-12T15:18:23Z	read	40414	0x741370	{"name": "PlayerCharacter::StartSleep"}
+2026-12-12T15:18:23Z	read	40415	0x7414c0	{"name": "PlayerCharacter::StartWait"}
+2026-12-12T15:18:23Z	read	40416	0x741580	{"name": "PlayerCharacter::InterruptSleepWait"}
+2026-12-12T15:18:23Z	read	52489	0x975370	{"name": "SleepWaitMenu::Cancel"}

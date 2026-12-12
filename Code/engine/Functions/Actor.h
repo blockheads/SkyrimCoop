@@ -203,6 +203,9 @@ ENGINE_SIGNATURE(40245, Actor*(Actor*));
 ENGINE_SIGNATURE(40246, Actor*(Actor*, uint8_t aUnk)); // BSTask::sub_40246
 ENGINE_SIGNATURE(40255, void(Actor*, bool)); // Actor::DoReset3D
 ENGINE_SIGNATURE(40412, uintptr_t(void*)); // PlayerCharacter::dtor_impl
+ENGINE_SIGNATURE(40414, void(PlayerCharacter*, int32_t)); // PlayerCharacter::StartSleep
+ENGINE_SIGNATURE(40415, bool(PlayerCharacter*, int32_t)); // PlayerCharacter::StartWait
+ENGINE_SIGNATURE(40416, uint64_t(PlayerCharacter*)); // PlayerCharacter::InterruptSleepWait
 ENGINE_SIGNATURE(40417, uint64_t(PlayerCharacter*, bool)); // PlayerCharacter::StopSleepWait
 ENGINE_SIGNATURE(40437, bool(PlayerCharacter*, const char*, TESObjectCELL*)); // PlayerCharacter::CenterOnCell_Impl
 ENGINE_SIGNATURE(40438, uintptr_t(PlayerCharacter*)); // PlayerCharacter::ProcessQueuedTravel
