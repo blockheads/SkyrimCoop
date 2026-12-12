@@ -121,8 +121,12 @@ struct RideGames
             for (auto* guest : guests)
                 guest->game.UpdateAt(now);
             host.BetweenFrames();
+            home.actors.Render();
             for (auto* guest : guests)
+            {
                 guest->game.BetweenFrames();
+                guest->actors.Render();
+            }
             ++now;
         }
     }

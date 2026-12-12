@@ -305,7 +305,10 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     report.state.mountOwner = 0xdb1; // PlayerFaction
     host.Actors().Report(report);
     games.Frame(12);
-    CHECK(host.HostItems()->QuantityFor(ben, kGold, {Operation::WorldScript}) == 500);
+    // Gold is rounded down for each of the three players.
+    for (const auto id : {ana, ben, cy})
+        CHECK(host.HostItems()->CountStack(id, goldStack) == 167);
+    CHECK(host.HostItems()->QuantityFor(ben, kGold, {Operation::WorldScript}) == 501);
     REQUIRE(buyer.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
     CHECK(games.cyGame.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
 
