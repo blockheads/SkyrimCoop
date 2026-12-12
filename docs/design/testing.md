@@ -302,6 +302,30 @@ world ID, the native players and the host's records, plus model and graph readin
   Its registration was gone but its live handle remained. Check both the save's change
   forms and the original reference on every reload.
 
+#### Session checks to run at final integration
+
+The last passing `native-save` run is `20261212-075928-duo`, before the surviving actor
+check was added. Runs `083836` and `084343` reached Skyrim's corrupt-save message after
+the reload. Replaying the host and guest files separately in `084753` reproduced it on
+both games. [The VM queue reader](../re/systems/deletion-queue.md) found a queued delete
+naming the omitted player in each failed file. The guard and the new visit scenarios
+below have **no live result yet**. Run these together on the final build and keep the
+DLL hash and packet and engine logs with each result.
+
+| Scenario | Native evidence still needed |
+| --- | --- |
+| `native-save` | Reload twice with the guest away from the host. Verify both positions, character values, the old handles, private base counts and the guest NPC's advancing graph. Check the next capture for pending deletes. |
+| `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
+| `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
+| `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
+| Copies after transfer | With only the exclusion bit set, activate a copy, leave the cell and return, then let exterior cells unload. Check visibility, live handles, private bases and cleanup after interrupted loads. |
+
+The fake models delayed collection, stale handles, an interrupted load and restoration of a
+private backup. It cannot establish when Skyrim processes its VM queue with a menu open or
+whether a cell change keeps an actor alive. A process loss during transfer, Steam relay
+closure, guest preference restoration and checking the two character sources after a
+restart also need native coverage. Local ENet runs cannot prove the two-account Steam path.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
