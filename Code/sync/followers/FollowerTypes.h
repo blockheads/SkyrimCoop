@@ -1,0 +1,79 @@
+#pragma once
+#include <Values/Followers.h>
+#include <Values/Travel.h>
+#include <Values/WorldSave.h>
+#include <core/ActorTypes.h>
+#include <dialogue/DialogueTypes.h>
+#include <map>
+#include <optional>
+
+namespace Coop
+{
+struct CompanionRef
+{
+    uint32_t form{}, base{}, handle{};
+    bool operator==(const CompanionRef&) const = default;
+};
+
+// A callback reports a completed Skyrim write, never a request to become a teammate.
+enum class FollowerWrite : uint8_t
+{
+    Recruit,
+    Dismiss,
+    Wait,
+    Follow,
+    StartProcedure
+};
+
+struct FollowerEvent
+{
+    uint32_t form{}, handle{};
+    FollowerWrite write{};
+    LineCause cause;
+    uint32_t package{};
+    WorldId world{};
+};
+
+struct Leader
+{
+    PlayerId player{};
+    CharacterId character{};
+    ActorLife body;
+    bool alive{};
+    uint32_t handle{};
+    bool sneaking{};
+    Destination place;
+};
+
+struct Companion
+{
+    CompanionRef ref;
+    ActorLife body; // empty while out of the host's population
+    bool teammate{}, waiting{}, dead{}, disabled{}, commanded{};
+    bool mount{}, ridden{}, owned{};
+    uint32_t package{}, target{};
+    bool follow{}, combat{}, favor{};
+    Destination place;
+};
+
+struct CompanionScene
+{
+    std::map<uint32_t, Companion> actors;
+    uint32_t lastHorse{};
+};
+
+struct FollowTarget
+{
+    CompanionRef follower;
+    uint32_t leader{};
+    bool sneaking{};
+    bool operator==(const FollowTarget&) const = default;
+};
+using FollowTargets = std::map<uint32_t, FollowTarget>;
+
+struct FollowerRequest
+{
+    PlayerId sender{};
+    FollowerPress press;
+};
+} // namespace Coop

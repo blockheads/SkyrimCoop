@@ -91,7 +91,7 @@ void Travel::Order(const Journey& aTrip)
     CancelFollow();
     m_warned.reset();
     m_departure = TravelSignal{aTrip.trip, aTrip.target, aTrip.fast, step == OrderStep::Lead,
-                               GridCell(aTrip.target.place).value_or(TravelCell{})};
+                               GridCell(aTrip.target.place).value_or(TravelCell{}), aTrip.order == TravelOrder::Recall};
     if (step == OrderStep::Follow)
         m_move = Landing{aTrip};
     else if (ours)

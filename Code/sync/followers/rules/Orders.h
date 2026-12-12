@@ -1,0 +1,18 @@
+#pragma once
+#include <followers/FollowerTypes.h>
+#include <party/ActivityTypes.h>
+#include <span>
+
+namespace Coop
+{
+[[nodiscard]] bool IsFollower(const Companion& aActor);
+[[nodiscard]] const Leader* FollowWhom(std::span<const Leader> aParty, CharacterId aPreferred, PlayerId aHost,
+                                       const Destination& aFrom);
+[[nodiscard]] CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor,
+                                      std::span<const Leader> aParty);
+[[nodiscard]] bool RequestActivation(uint32_t aBase, bool aDead, bool aRecruited);
+[[nodiscard]] bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer,
+                               ActorFacts aTarget, PlayerId aHost);
+[[nodiscard]] bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired);
+[[nodiscard]] bool BringAlong(const Companion& aActor, bool aHorse, const Destination& aArrival);
+} // namespace Coop

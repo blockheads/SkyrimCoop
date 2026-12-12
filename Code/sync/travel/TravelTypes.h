@@ -42,6 +42,7 @@ struct TravelSignal
     bool fast{};
     bool leading{};
     TravelCell grid;
+    bool personal{};
 };
 
 struct ReturnTrip
