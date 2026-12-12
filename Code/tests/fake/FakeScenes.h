@@ -19,7 +19,7 @@ struct FakeScenes final : ScenePort
         return view;
     }
 
-    bool Play(const ScreenEffect& aEffect, const ActorKey*) override
+    bool Play(const ScreenEffect& aEffect, const SceneTarget*) override
     {
         played.push_back(aEffect);
         switch (aEffect.op)

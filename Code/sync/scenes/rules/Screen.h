@@ -1,0 +1,16 @@
+#pragma once
+#include <scenes/SceneTypes.h>
+
+namespace Coop
+{
+// No player denotes a story moment on every screen.
+[[nodiscard]] PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal);
+[[nodiscard]] bool ValidScreenEffect(const ScreenEffect& aEffect);
+[[nodiscard]] bool ValidBox(const ScriptBox& aBox);
+[[nodiscard]] bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer);
+[[nodiscard]] bool Lasting(ScreenOp aOp);
+[[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);
+[[nodiscard]] ScreenChange JoinScene(ScreenChange aActive);
+[[nodiscard]] std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const ScreenLayers& aAfter,
+                                                     const ScreenEffect& aCall);
+} // namespace Coop

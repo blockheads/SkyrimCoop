@@ -15,7 +15,7 @@ const SceneSource lever{{world, {.player = ben, .character = second}}, 500};
 const ScreenEffect take{.op = ScreenOp::Controls, .flags = walk | fight};
 const ScreenEffect give{.op = ScreenOp::Controls, .release = true, .flags = walk | fight};
 const ScreenEffect notice{.op = ScreenOp::Notice, .text = "The ground shakes"};
-const ScriptBox box{"Offer the sword?", {{"Yes"}, {""}, {"No"}}};
+const ScriptBox box{"Offer the sword?", {{"Yes"}, {" "}, {"No"}}};
 
 struct SceneGames
 {

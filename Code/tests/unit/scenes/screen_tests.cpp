@@ -30,7 +30,7 @@ TEST_CASE("A story stage keeps the doer and shares its screen across subsequent 
 
 TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions", "[messages]")
 {
-    const ScreenQuestion question{ActionId{5}, host, {"Test", {{"Yes"}, {""}, {"No"}}}};
+    const ScreenQuestion question{ActionId{5}, host, {"Test", {{"Yes"}, {" "}, {"No"}}}};
     CHECK_FALSE(AcceptAnswer(question, guest, {question.id, 2}));
     CHECK_FALSE(AcceptAnswer(question, host, {ActionId{3}, 2}));
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, 1}));

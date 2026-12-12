@@ -209,6 +209,8 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
         return {};
     auto cause = aParent.value_or(ScriptCause{aView.world});
     cause.personal = false;
+    if (!cause.story && (Named(aEvent.name, "OnInit") || Named(aEvent.name, "OnGameReload")))
+        cause.setup = true;
     return cause;
 }
 
@@ -219,7 +221,12 @@ ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aPare
     if (const auto* owner = Owner(aView, aSelf))
         return For(aView, owner, true);
     if (const auto* actor = ScriptPlayer(aView, aArgument))
-        return For(aView, actor, false);
+    {
+        auto result = For(aView, actor, false);
+        result.story = aParent && aParent->story;
+        result.setup = aParent && aParent->setup;
+        return result;
+    }
     return aParent.value_or(ScriptCause{aView.world});
 }
 
@@ -309,7 +316,11 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     aCause = CurrentDeed(aView, aCause);
     NativePlan plan{aCall.kind.task, aCause};
     if (plan.task == NativeTask::Story)
+    {
         plan.cause.personal = false;
+        plan.cause.story = true;
+        plan.cause.setup = false;
+    }
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
     // 54759 keys both directions by NPC base. A copy has a temporary base.

@@ -1,0 +1,67 @@
+#pragma once
+#include <Values/Screen.h>
+#include <scripts/ScriptTypes.h>
+
+namespace Coop
+{
+// The calling script's object identifies a hold across waits and separate fragments.
+// It is meaningful only on the VM that made the call.
+struct SceneSource
+{
+    ScriptCause cause;
+    uint64_t owner{};
+};
+
+struct WaitingStack
+{
+    uint32_t number{};
+    uintptr_t instance{};
+    bool operator==(const WaitingStack&) const = default;
+};
+
+struct ScreenView
+{
+    uint32_t enabled{};
+    bool first{}, driven{};
+    uint32_t target{};
+};
+
+// The five ControlMap groups, plus the two independent camera locks, activation and the journal.
+namespace Control
+{
+inline constexpr uint32_t move = 0x401, fight = 0x40, look = 2, sneak = 0x80, menus = 0x100, scriptPov = 0x1000,
+                          beastPov = 0x2000, activate = 0x4000, journal = 0x8000;
+inline constexpr uint32_t all = move | fight | look | sneak | menus | scriptPov | beastPov | activate | journal;
+} // namespace Control
+
+struct ScreenCall
+{
+    SceneSource source;
+    ScreenEffect effect;
+    std::optional<ScriptBox> box;
+    WaitingStack stack;
+};
+
+struct ScreenReply
+{
+    WaitingStack stack;
+    int32_t button{-1};
+};
+
+struct SceneTarget
+{
+    std::optional<ActorKey> copy;
+    std::optional<ActorSource> source;
+    uint32_t restore{};
+    bool operator==(const SceneTarget&) const = default;
+};
+
+struct TakenScreen
+{
+    uint32_t controls{};
+    std::optional<bool> first;
+    bool driven{};
+};
+
+using ScreenLayers = std::vector<ScreenChange>;
+} // namespace Coop

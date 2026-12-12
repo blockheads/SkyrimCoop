@@ -20,6 +20,7 @@ struct ScriptCause
     LineCause line;
     int32_t stage{-1};
     bool personal{}, timer{}, departed{}, quiet{};
+    bool story{}, setup{};
 };
 
 struct ScriptMember
