@@ -64,3 +64,32 @@ time	op	id	rva	item
 2026-12-12T14:36:02Z	comment	35570	0x6165ec	{"addr":"0x1406165ec","comment":"StoreChangesOnUnload also removes a change if vfunc 0D refused the live reference."}
 2026-12-12T14:36:02Z	comment	35576	0x616d31	{"addr":"0x140616d31","comment":"Change-map admission tests form flags +10 bit 14, distinct from reference save rejection at +18 bit 7."}
 2026-12-12T14:36:02Z	comment	19504	0x2ddd9b	{"addr":"0x1402ddd9b","comment":"Temporary actor base destruction is gated by IsLeveled. Ordinary factory NPCs do not get this cleanup."}
+2026-12-12T15:11:17Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Run"}
+2026-12-12T15:11:17Z	read	56117	0xa42e80	{"name":"SkyrimScript::DeleteFunctor::SaveImpl"}
+2026-12-12T15:11:17Z	read	56118	0xa42ed0	{"name":"SkyrimScript::DeleteFunctor::LoadImpl"}
+2026-12-12T15:11:17Z	read	56278	0xa506d0	{"name":"SkyrimScript::DeleteFunctor::GetType"}
+2026-12-12T15:11:17Z	read	53418	0x9b2680	{"name":"SkyrimScript::DelayFunctor::SaveImpl"}
+2026-12-12T15:11:17Z	read	53419	0x9b2780	{"name":"SkyrimScript::DelayFunctor::CreateAndLoad"}
+2026-12-12T15:11:17Z	read	53831	0x9d1ad0	{"name":"SkyrimScript::SaveReferenceHandle"}
+2026-12-12T15:11:17Z	read	53832	0x9d1b80	{"name":"SkyrimScript::LoadReferenceHandle"}
+2026-12-12T15:11:17Z	read	54067	0x9e7bb0	{"name":"SkyrimVM::SaveFunctorQueue"}
+2026-12-12T15:11:17Z	read	54068	0x9e7d00	{"name":"SkyrimVM::LoadFunctorQueue"}
+2026-12-12T15:11:17Z	read	53929	0x9d8520	{"name":"SkyrimVM::ProcessPostRenderQueue"}
+2026-12-12T15:11:17Z	read	54018	0x9e1c00	{"name":"SkyrimVM::LoadGame"}
+2026-12-12T15:11:17Z	read	54049	0x9e5840	{"name":"SkyrimVM::LoadState"}
+2026-12-12T15:11:17Z	read	35600	0x618970	{"name":"Thread::LoadGame_HookTarget"}
+2026-12-12T15:11:17Z	read	54041	0x9e4760	{"name":"SkyrimVM::SaveState"}
+2026-12-12T15:11:17Z	read	54069	0x9e7df0	{"name":"SkyrimVM::RunFunctorQueue"}
+2026-12-12T15:11:17Z	read	37730	0x6a0e40	{"name":"Character::CanRespawn"}
+2026-12-12T15:11:17Z	read	53955	0x9dae10	{"name":"SkyrimVM::QueuePostRenderCall"}
+2026-12-12T15:11:17Z	read	54051	0x9e6290	{"name":"SkyrimVM::LoadStrings"}
+2026-12-12T15:11:17Z	comment	37730	0x6a0e6d	{"addr":"0x1406a0e6d","comment":"CanRespawn rejects the kRefPermanentlyDeleted flag used on omitted co-op copies."}
+2026-12-12T15:11:17Z	comment	56278	0xa506d0	{"addr":"0x140a506d0","comment":"Serialized delay functor type 5 identifies DeleteFunctor."}
+2026-12-12T15:11:17Z	comment	56117	0xa42ea0	{"addr":"0x140a42ea0","comment":"Write the DeleteFunctor handle as a RefID, independently of the target change form."}
+2026-12-12T15:11:17Z	comment	56118	0xa42ef0	{"addr":"0x140a42ef0","comment":"Load the queued DeleteFunctor target. A missing nonzero form is fatal."}
+2026-12-12T15:11:17Z	comment	53832	0x9d1bc3	{"addr":"0x1409d1bc3","comment":"Decoded null target is legal for a delay functor."}
+2026-12-12T15:11:17Z	comment	53832	0x9d1bcf	{"addr":"0x1409d1bcf","comment":"Nonzero target did not resolve. Return false, including a temporary actor omitted from change forms."}
+2026-12-12T15:11:17Z	comment	54049	0x9e5b2a	{"addr":"0x1409e5b2a","comment":"A VM failure skips the SKSE hook at +0x9e5b3b."}
+2026-12-12T15:11:17Z	comment	54049	0x9e59c0	{"addr":"0x1409e59c0","comment":"Propagate the corrupt-save flag to the load caller."}
+2026-12-12T15:11:17Z	comment	53929	0x9d85a6	{"addr":"0x1409d85a6","comment":"May skip this render. Waiting one frame cannot guarantee DeleteFunctor completion."}
+2026-12-12T15:11:17Z	comment	54069	0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
