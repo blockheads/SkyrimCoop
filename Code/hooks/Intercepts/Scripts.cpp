@@ -35,6 +35,17 @@ struct CallQuery : Detour<104943>
     }
 };
 
+struct DestroyQuery : Detour<105032>
+{
+    static constexpr bool kRecorded = false;
+    static void* Hook(void* apQuery, uint32_t aFlags)
+    {
+        if (const auto* calls = s_calls.load())
+            calls->discard(apQuery);
+        return Real(apQuery, aFlags);
+    }
+};
+
 struct StartStack : Detour<104848>
 {
     static constexpr bool kRecorded = false;
@@ -123,6 +134,7 @@ struct CheckItem : Detour<29924>
 Initializer s_install([] {
     Install<SendEvent>();
     Install<CallQuery>();
+    Install<DestroyQuery>();
     Install<StartStack>();
     Install<EndStack>();
     Install<CallNative>();

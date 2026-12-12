@@ -10,6 +10,7 @@ struct ScriptCalls
 {
     void (*event)(void*, uint64_t, const BSFixedString&, void*, const void*, Engine::SignatureOf<104800>*);
     void (*query)(void*, const BSScript::Variable*, const BSScript::Arguments*);
+    void (*discard)(const void*);
     void (*start)(const void*, BSScript::Stack*);
     void (*end)(BSScript::Stack*);
     BSScript::CallResult (*native)(BSScript::IFunction*, BSScript::Stack**, void*, BSScript::IVirtualMachine*, bool,

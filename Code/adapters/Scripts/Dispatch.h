@@ -28,6 +28,7 @@ class Dispatch final : public ScriptPort
     void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
                Engine::SignatureOf<104800>* apReal);
     void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs);
+    void Discard(const void* apQuery);
     void Start(const void* apQuery, BSScript::Stack* apStack);
     void End(BSScript::Stack* apStack);
     bool Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, BSScript::Variable* apRight);

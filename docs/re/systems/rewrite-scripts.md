@@ -11,6 +11,11 @@
 * RawFuncCallQuery 104943 copies self at 0x1414c6619. The arguments' count and data come from
   +0x18 and +8 at 0x1414c667c and 0x1414c6683. This is where the activating copy in OnActivate
   can identify the doer after the native press scope ends.
+* A query can die before a stack receives it. CommonLibSSE-NG RawFuncCallQuery slot 0
+  (252599, 0x141b29828) points to 105032. At 0x1414c8a29 it saves the deletion flags,
+  destroys the arguments at 0x1414c8a32 and tests bit 0 at 0x1414c8a84 before freeing 0x50
+  bytes at 0x1414c8a92. Retire the pending query before the destructor. A stack already owns
+  its own copy by then.
 * 104848 takes the stack and the query smart pointer. At 0x1414b9987 and 0x1414b9994 they go into
   the same message. Associate them before the push at 0x1414b99b7. A false result still goes through
   the overflow path at 0x1414b9a44 and 0x1414b9aea returns the original result. Keep the cause until

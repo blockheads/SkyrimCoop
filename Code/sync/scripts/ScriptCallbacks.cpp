@@ -61,6 +61,12 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
     m_queries.insert_or_assign(aQuery, cause);
 }
 
+void ScriptCallbacks::Discard(uintptr_t aQuery)
+{
+    std::lock_guard lock(m_lock);
+    m_queries.erase(aQuery);
+}
+
 void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
 {
     std::lock_guard lock(m_lock);

@@ -256,6 +256,13 @@ void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSSc
     calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms);
 }
 
+void Dispatch::Discard(const void* apQuery)
+{
+    if (const auto input = m_input())
+        if (const auto calls = input->scripts.load())
+            calls->Discard(Key(apQuery));
+}
+
 void Dispatch::Start(const void* apQuery, BSScript::Stack* apStack)
 {
     if (const auto calls = Active(); calls && apStack)

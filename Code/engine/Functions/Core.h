@@ -203,6 +203,7 @@ ENGINE_SIGNATURE(104480, void*(BSScript::Stack*)); // Stack::Dtor
 ENGINE_SIGNATURE(104483, uint32_t(BSScript::Stack*, BSScript::StackFrame*)); // VMArgList::GetOffset
 ENGINE_SIGNATURE(104484, BSScript::Variable*(BSScript::Stack*, BSScript::StackFrame*, uint32_t aIndex, uint32_t aPageHint)); // Stack::GetStackFrameVariable
 ENGINE_SIGNATURE(104943, void*(void*, int32_t, void*, const BSFixedString*, const BSScript::Variable*, const BSScript::Arguments*));
+ENGINE_SIGNATURE(105032, void*(void*, uint32_t)); // RawFuncCallQuery scalar deleting destructor
 ENGINE_SIGNATURE(106385, void(ShadowSceneNode*, void* apPortalGraph)); // ShadowSceneNode::SetPortalGraph
 ENGINE_SIGNATURE(109353, void*(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest)); // BSWin32SaveDataSystemUtility__WriteSaveFile
 ENGINE_SIGNATURE(442672, void(const char*));

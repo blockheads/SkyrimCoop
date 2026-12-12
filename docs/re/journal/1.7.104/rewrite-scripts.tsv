@@ -29,3 +29,5 @@ time	op	id	rva	item
 2026-12-12T17:04:27Z	read	53987	0x9de4c0	{"name":"SkyrimVM::ProcessQuestStageEvent"}
 2026-12-12T17:04:27Z	read	54076	0x9e8690	{"name":"SkyrimVM__InventoryEventFilter::Func0_54076"}
 2026-12-12T17:04:27Z	read	55747	0xa32e90	{"name":"papyrus::Spell::Cast"}
+2026-12-12T17:22:23Z	read	252599	0x1b29828	{"name":"BSScript::Internal::RawFuncCallQuery::vtable[0]"}
+2026-12-12T17:22:28Z	read	105032	0x14c8a10	{"name":"BSScript::Internal::RawFuncCallQuery::scalar deleting destructor"}

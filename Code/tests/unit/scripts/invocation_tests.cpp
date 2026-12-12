@@ -62,6 +62,20 @@ TEST_CASE("The guest copy pulling the lever is PlayerRef only inside its invocat
     CHECK(vm.Native(31, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == next.party.back().body);
 }
 
+TEST_CASE("Discarding a query removes only work which has not yet reached its stack",
+          "[scripts][req:party/who-the-player-is:R2]")
+{
+    ScriptCallbacks vm(Party());
+    vm.Query(10, {}, lever, std::array{copy});
+    vm.Discard(10);
+    vm.Start(10, 100);
+    CHECK_FALSE(vm.Stack(100));
+    vm.Query(10, {}, lever, std::array{copy});
+    vm.Start(10, 100);
+    vm.Discard(10);
+    CHECK(vm.SamePlayer(100, copy, 0x14));
+}
+
 TEST_CASE("A missing doer releases the world task without handing over a personal cost",
           "[scripts][req:party/who-the-player-is:R2][req:party/which-player:R3]")
 {
