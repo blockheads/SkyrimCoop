@@ -10,13 +10,21 @@ namespace GuestScripts
 {
 struct DelayFunctor;
 }
+struct Actor;
+struct BSFixedString;
 struct ItemFilter;
 struct SetMotionTypeFunctor;
 struct TESObjectREFR;
 
 ENGINE_SIGNATURE(54076, bool(const ItemFilter*, uint64_t)); // SkyrimVM__InventoryEventFilter__MatchesFilter
+ENGINE_SIGNATURE(54680, Actor*(BSScript::IVirtualMachine*, uint32_t aStack, const Actor*)); // Actor.GetCombatTarget
+ENGINE_SIGNATURE(54945, bool(BSScript::IVirtualMachine*, uint32_t aStack, const Actor*)); // Actor.IsInCombat
 ENGINE_SIGNATURE(55744, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::CastFunctor::operator()
 ENGINE_SIGNATURE(56095, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::AddItemFunctor::Func1_56095
 ENGINE_SIGNATURE(56101, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::MoveToFunctor::Func1_56101
 ENGINE_SIGNATURE(56154, bool(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*)); // ObjectReference.Delete
+ENGINE_SIGNATURE(56166, int32_t(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*, const BSFixedString&)); // ObjectReference.GetAnimationVariableInt
+ENGINE_SIGNATURE(56177, uint32_t(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*)); // ObjectReference.GetOpenState
+ENGINE_SIGNATURE(56215, void(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*, TESObjectREFR* apTransferTo, bool aKeepOwnership, bool aRemoveQuestItems)); // ObjectReference.RemoveAllItems
+ENGINE_SIGNATURE(56219, bool(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*, TESObjectREFR* apTarget)); // ObjectReference.Reset
 ENGINE_SIGNATURE(56332, void*(SetMotionTypeFunctor*, void*)); // SkyrimScript::SetMotionTypeFunctor::Run

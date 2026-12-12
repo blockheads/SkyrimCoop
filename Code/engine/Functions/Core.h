@@ -162,7 +162,7 @@ ENGINE_SIGNATURE(54425, void(void*, void* apSink));
 ENGINE_SIGNATURE(54522, void(void*, void* apSink));
 ENGINE_SIGNATURE(54655, void(void*, uint32_t, Actor*, TESForm*)); // papyrus::Actor::AttachAshPile
 ENGINE_SIGNATURE(54661, void(void*, uint32_t, Actor*, TESForm*, bool, bool)); // papyrus::Actor::EquipItem
-ENGINE_SIGNATURE(54735, uint64_t(void* apVm, uint32_t aStackId, Actor* apActor)); // papyrus::Actor::RemoveFromAllFactions
+ENGINE_SIGNATURE(54735, void(BSScript::IVirtualMachine*, uint32_t aStack, Actor*)); // papyrus::Actor::RemoveFromAllFactions
 ENGINE_SIGNATURE(55490, void()); // papyrus::Game::QuitToMainMenu
 ENGINE_SIGNATURE(55576, void(void*, uint32_t, void*, bool, bool, bool)); // papyrus::Game::SetInChargen
 ENGINE_SIGNATURE(55580, void()); // papyrus::Game::ShowRaceMenu

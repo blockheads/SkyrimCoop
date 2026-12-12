@@ -68,8 +68,9 @@
 #include <Functions/Havok.h>
 #include <Functions/Magic.h>
 #include <Functions/Misc.h>
+#include <Functions/Papyrus.h>
 #include <Functions/References.h>
-#include <Misc/PapyrusNatives.h>
+
 namespace
 {
 // Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
@@ -213,14 +214,16 @@ GameList<ActiveEffect>* Actor::GetActiveEffects() noexcept
 
 bool Actor::IsInCombat() const noexcept
 {
-    PAPYRUS_FUNCTION(bool, Actor, IsInCombat);
-    return s_pIsInCombat(this);
+    ENGINE_FUNCTION(isInCombat, 54945);
+    auto* vm = GameVM::Get();
+    return vm && vm->virtualMachine && isInCombat(vm->virtualMachine, 0, this);
 }
 
 Actor* Actor::GetCombatTarget() const noexcept
 {
-    PAPYRUS_FUNCTION(Actor*, Actor, GetCombatTarget);
-    return s_pGetCombatTarget(this);
+    ENGINE_FUNCTION(getCombatTarget, 54680);
+    auto* vm = GameVM::Get();
+    return vm && vm->virtualMachine ? getCombatTarget(vm->virtualMachine, 0, this) : nullptr;
 }
 
 bool Actor::AddSpell(SpellItem* apSpell) noexcept
@@ -402,9 +405,10 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
 
 void Actor::RemoveFromAllFactions() noexcept
 {
-    PAPYRUS_FUNCTION(void, Actor, RemoveFromAllFactions);
-
-    s_pRemoveFromAllFactions(this);
+    ENGINE_FUNCTION(removeFromAllFactions, 54735);
+    auto* vm = GameVM::Get();
+    if (vm && vm->virtualMachine)
+        removeFromAllFactions(vm->virtualMachine, 0, this);
 }
 
 bool Actor::PutOnMount(Actor* apMount) noexcept
@@ -676,11 +680,11 @@ bool Actor::PerformPlainly(BGSAction* apAction) noexcept
 
 void Actor::Reset() noexcept
 {
-    using ObjectReference = TESObjectREFR;
-
-    PAPYRUS_FUNCTION(void, ObjectReference, Reset, int, TESObjectREFR*);
-
-    s_pReset(this, 0, nullptr);
+    // 56219 queues ResetFunctor with one optional target reference.
+    ENGINE_FUNCTION(reset, 56219);
+    auto* vm = GameVM::Get();
+    if (vm && vm->virtualMachine)
+        reset(vm->virtualMachine, 0, this, nullptr);
 }
 
 void Actor::Respawn() noexcept

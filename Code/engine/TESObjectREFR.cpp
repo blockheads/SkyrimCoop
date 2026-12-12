@@ -9,7 +9,7 @@
 #include <References.h>
 #include <ExtraData/ExtraOwnership.h>
 
-#include <Misc/PapyrusNatives.h>
+#include <Misc/GameVM.h>
 #include <Functions/Papyrus.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
@@ -331,11 +331,9 @@ Lock* TESObjectREFR::CreateLock() noexcept
 
 TESObjectREFR::OpenState TESObjectREFR::GetOpenState() noexcept
 {
-    using ObjectReference = TESObjectREFR;
-
-    PAPYRUS_FUNCTION(TESObjectREFR::OpenState, ObjectReference, GetOpenState);
-
-    return s_pGetOpenState(this);
+    ENGINE_FUNCTION(getOpenState, 56177);
+    auto* vm = GameVM::Get();
+    return vm && vm->virtualMachine ? static_cast<OpenState>(getOpenState(vm->virtualMachine, 0, this)) : kNone;
 }
 
 ExtraContainerChanges::Data* TESObjectREFR::GetContainerChanges() const noexcept
@@ -347,11 +345,10 @@ ExtraContainerChanges::Data* TESObjectREFR::GetContainerChanges() const noexcept
 
 void TESObjectREFR::RemoveAllItems() noexcept
 {
-    using ObjectReference = TESObjectREFR;
-
-    PAPYRUS_FUNCTION(void, ObjectReference, RemoveAllItems, TESObjectREFR*, bool, bool);
-
-    s_pRemoveAllItems(this, nullptr, false, true);
+    ENGINE_FUNCTION(removeAllItems, 56215);
+    auto* vm = GameVM::Get();
+    if (vm && vm->virtualMachine)
+        removeAllItems(vm->virtualMachine, 0, this, nullptr, false, true);
 }
 
 TESContainer* TESObjectREFR::GetContainer() const noexcept
@@ -450,11 +447,11 @@ void TESObjectREFR::EnableImpl() noexcept
 
 uint32_t TESObjectREFR::GetAnimationVariableInt(BSFixedString* apVariableName) noexcept
 {
-    using ObjectReference = TESObjectREFR;
-
-    PAPYRUS_FUNCTION(uint32_t, ObjectReference, GetAnimationVariableInt, BSFixedString*);
-
-    return s_pGetAnimationVariableInt(this, apVariableName);
+    ENGINE_FUNCTION(getAnimationVariableInt, 56166);
+    auto* vm = GameVM::Get();
+    if (!vm || !vm->virtualMachine || !apVariableName)
+        return 0;
+    return static_cast<uint32_t>(getAnimationVariableInt(vm->virtualMachine, 0, this, *apVariableName));
 }
 
 bool TESObjectREFR::SendAnimationEvent(BSFixedString* apEventName) noexcept

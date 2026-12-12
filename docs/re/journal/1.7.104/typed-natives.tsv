@@ -1,0 +1,24 @@
+time	op	id	rva	item
+2026-12-12T11:04:05Z	read	54680	0xa00720	{"name": "papyrus::Actor::GetCombatTarget"}
+2026-12-12T11:04:08Z	read	54735	0xa01ab0	{"name": "papyrus::Actor::RemoveFromAllFactions"}
+2026-12-12T11:04:08Z	read	54945	0xa0d6d0	{"name": "papyrus::Actor::IsInCombat"}
+2026-12-12T11:04:08Z	read	56166	0xa45960	{"name": "papyrus::ObjectReference::GetAnimationVariableInt"}
+2026-12-12T11:04:08Z	read	56177	0xa45d60	{"name": "papyrus::ObjectReference::GetOpenState"}
+2026-12-12T11:04:08Z	read	56215	0xa480d0	{"name": "papyrus::ObjectReference::RemoveAllItems"}
+2026-12-12T11:04:08Z	read	56219	0xa484c0	{"name": "papyrus::ObjectReference::Reset"}
+2026-12-12T11:04:19Z	read	14288	0x1da110	{"name": "BGSOpenCloseForm::GetOpenState"}
+2026-12-12T11:04:19Z	read	37670	0x69d120	{"name": "Character::sub_37670"}
+2026-12-12T11:04:19Z	read	441567	0x239e60	{"name": "InventoryChanges::RemoveAllItems"}
+2026-12-12T11:04:41Z	read	54784	0xa03c00	{"name": "papyrus__Actor__RegisterFuncs"}
+2026-12-12T11:04:46Z	read	56246	0xa4a610	{"name": "sub_140A4A610"}
+2026-12-12T11:04:51Z	read	54819	0xa0b3b0	{"name": "sub_140A0B3B0"}
+2026-12-12T11:04:51Z	read	54821	0xa0b4c0	{"name": "sub_140A0B4C0"}
+2026-12-12T11:04:51Z	read	56373	0xa53bb0	{"name": "sub_140A53BB0"}
+2026-12-12T11:04:51Z	read	56383	0xa542c0	{"name": "sub_140A542C0"}
+2026-12-12T11:05:33Z	read	55047	0xa0e930	{"name": "sub_140A0E930"}
+2026-12-12T11:05:33Z	read	55055	0xa0ee30	{"name": "sub_140A0EE30"}
+2026-12-12T11:05:33Z	read	55056	0xa0eef0	{"name": "sub_140A0EEF0"}
+2026-12-12T11:05:33Z	read	56577	0xa58400	{"name": "sub_140A58400"}
+2026-12-12T11:05:33Z	read	56563	0xa57610	{"name": "sub_140A57610"}
+2026-12-12T11:05:33Z	read	56611	0xa5ad20	{"name": "sub_140A5AD20"}
+2026-12-12T11:05:33Z	read	56593	0xa59450	{"name": "sub_140A59450"}
