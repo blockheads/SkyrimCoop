@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -95,5 +98,76 @@ public:
 
 private:
     std::map<uint32_t, Before> m_saved;
+};
+
+// Jitter ignores subpixel reversals and teleports. Travel still needs the raw step to catch a copy
+// crossing the screen in several consecutive jumps.
+struct JitterPath
+{
+    using Point = std::array<float, 3>;
+    Point first{}, last{}, step{};
+    float path{}, biggest{};
+    uint32_t reversals{};
+    bool started{};
+
+    float Add(Point aPoint)
+    {
+        if (!started)
+        {
+            first = last = aPoint;
+            started = true;
+            return 0;
+        }
+        Point delta{};
+        float dot = 0;
+        for (size_t i = 0; i < 3; ++i)
+        {
+            delta[i] = aPoint[i] - last[i];
+            dot += delta[i] * step[i];
+        }
+        last = aPoint;
+        const float length = std::hypot(delta[0], delta[1], delta[2]);
+        if (length > 200.f)
+        {
+            step = {};
+            return length;
+        }
+        if (length > 0.02f && dot < 0 && std::hypot(step[0], step[1], step[2]) > 0.02f)
+            ++reversals;
+        path += length;
+        biggest = std::max(biggest, length);
+        step = delta;
+        return length;
+    }
+
+    [[nodiscard]] float Net() const
+    {
+        return std::hypot(last[0] - first[0], last[1] - first[1], last[2] - first[2]);
+    }
+};
+
+struct StandingTravel
+{
+    uint32_t lastFrame{}, racing{}, warps{}, sweep{}, cell{}, changes{}, cellFrames{};
+
+    void Observe(uint32_t aFrame, uint32_t aCell, float aStep, bool aStanding)
+    {
+        if (lastFrame + 1 != aFrame)
+            racing = 0;
+        lastFrame = aFrame;
+        racing = aStanding && aStep > 32.f ? racing + 1 : 0;
+        if (racing == 1)
+            ++warps;
+        sweep = std::max(sweep, racing);
+        if (!aCell)
+            return;
+        if (cell && cell != aCell)
+        {
+            ++changes;
+            cellFrames = 0;
+        }
+        cell = aCell;
+        ++cellFrames;
+    }
 };
 } // namespace TestHarness

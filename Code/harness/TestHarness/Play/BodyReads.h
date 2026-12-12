@@ -51,7 +51,7 @@ Json Trace(const Json& aRequest);
 void PollTrace(const Coop::Motion* apMotion);
 void StopTrace();
 Json Jitter(const Json& aRequest);
-void PollJitter();
+void PollJitter(const Coop::Motion* apMotion);
 void StopJitter();
 Json Terrain(std::string_view aCommand, const Json& aRequest);
 void PollTerrain();
