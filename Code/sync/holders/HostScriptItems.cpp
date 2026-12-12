@@ -1,5 +1,7 @@
+#include <Messages/PartyToolsMessages.h>
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
+#include <tools/rules/Chat.h>
 
 namespace Coop
 {
@@ -43,18 +45,44 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
     const bool otherPlayer = apRole && apRole->player;
     if (otherPlayer && (!apOther || apRole->body != other || apRole->owner == action.player))
         return finish();
-    // Both a menu reader and a late placed reference can obstruct the host queue. Bound
-    // each stretch without progress. Completed parts have already changed both ledgers.
-    const auto wait = [&](uint64_t aLimit) {
-        if (!aMove.waitingSince)
-            aMove.waitingSince = aNow;
-        if (aNow - *aMove.waitingSince < aLimit)
-            return HolderResult{true};
-        m_pPort->Exhausted(ProviderWork::ScriptTransfer, other.actor);
+    const auto refused = [&] {
+        auto item = m_pPort->ItemName(action.item);
+        if (item.empty())
+            item = "item " + std::to_string(static_cast<uint64_t>(action.item));
+        const auto text = ChatText("Could not finish moving " + item + ". The container was unavailable.");
+        m_out.SendTo(action.player, MessageFrom<NotifyChatLine>({{}, text}));
         return finish();
     };
-    constexpr uint64_t readerLimit = 30000;
-    constexpr uint64_t referenceLimit = 2000;
+    // Ordinary item menu readers cover a single UI pass. A GiftMenu holds its list
+    // across frames and cannot rebuild, so request its close before trying again.
+    enum class Block { Reader, Missing };
+    const auto wait = [&](Block aBlock) {
+        if (!aMove.waitingSince)
+        {
+            aMove.waitingSince = aNow;
+            if (aBlock == Block::Reader)
+                m_pPort->CloseGift();
+        }
+        const auto limit = aBlock == Block::Missing ? 2000u : 30000u;
+        if (aNow - *aMove.waitingSince >= limit)
+        {
+            m_pPort->Exhausted(ProviderWork::ScriptTransfer, other.actor);
+            return refused();
+        }
+        // Preserve script order and both sides of an exchange. Only the adjacent,
+        // independent chest can make progress while the original target is absent.
+        if (aBlock == Block::Missing && m_pending.size() > 1)
+        {
+            auto& next = m_pending[1];
+            const auto* menu = std::get_if<HolderRequest>(&next.request);
+            if (menu && IndependentChest(action, next.sender, *menu))
+            {
+                std::swap(m_pending.front(), next);
+                return HolderResult{};
+            }
+        }
+        return HolderResult{true};
+    };
     std::optional<HolderTarget> target;
     HolderRead before;
     if (!otherPlayer && action.operation != ScriptOp::Add)
@@ -65,11 +93,11 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         const bool placed = other.life == LifeId{} && !aMove.handle;
         auto read = placed ? m_pPort->PrepareDeposit(*target) : m_pPort->Read(*target);
         if (!read)
-            return wait(readerLimit);
+            return wait(Block::Reader);
         if (placed && !read->handle)
-            return wait(referenceLimit);
+            return wait(Block::Missing);
         if (!read->handle || (aMove.handle && read->handle != aMove.handle))
-            return finish();
+            return refused();
         aMove.handle = target->handle = read->handle;
         before = std::move(*read);
     }
@@ -88,7 +116,7 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         const HolderEdit edit{amount.item, held ? *held : 0, -amount.delta};
         auto after = m_pPort->Change(*target, edit);
         if (!after)
-            return wait(readerLimit);
+            return wait(Block::Reader);
         amount.delta = ObservedMove(edit, before, *after);
         if (after->handle == target->handle)
             Remember(*target, std::move(*after));

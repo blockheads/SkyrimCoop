@@ -25,6 +25,8 @@ class Containers final : public HolderPort
     void EarnSpeech(float aExperience) override;
     void Exhausted(ProviderWork aWork, SubjectId aProvider) override;
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
+    void CloseGift() override;
+    [[nodiscard]] std::string ItemName(ItemId aItem) override;
     void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
     std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override;

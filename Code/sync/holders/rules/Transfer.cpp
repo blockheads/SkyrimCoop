@@ -4,6 +4,13 @@
 
 namespace Coop
 {
+bool IndependentChest(const ScriptAction& aBlocked, PlayerId aSender, const HolderRequest& aNext)
+{
+    return aBlocked.target.life == LifeId{} && aBlocked.player != aSender && !aNext.barter &&
+           aNext.holder.life == LifeId{} && aNext.holder.object != SubjectId{} &&
+           aNext.holder.object != aBlocked.target.actor;
+}
+
 namespace
 {
 int32_t Count(const Bag& aBag, const StackKey& aItem)

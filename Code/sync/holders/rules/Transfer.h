@@ -39,6 +39,8 @@ struct HolderTransfer
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag);
+// Only these two orders have disjoint participants, chests and payments.
+[[nodiscard]] bool IndependentChest(const ScriptAction& aBlocked, PlayerId aSender, const HolderRequest& aNext);
 // Pin the original quantities. A reader wait can introduce new stock or a different personal stack.
 [[nodiscard]] std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther);
 [[nodiscard]] bool CanMoveScriptStack(ScriptOp aOperation, const Amount& aPart, const Bag& aPlayer, const Bag& aOther);

@@ -1,5 +1,6 @@
 #pragma once
 #include <holders/HolderTypes.h>
+#include <string>
 #include <string_view>
 
 namespace Coop
@@ -14,6 +15,8 @@ enum class ProviderWork : uint8_t
 struct HolderPort
 {
     virtual ~HolderPort() = default;
+    virtual void CloseGift() = 0;
+    [[nodiscard]] virtual std::string ItemName(ItemId aItem) = 0;
     virtual void Notify(std::string_view aMessage) = 0;
     virtual void EarnSpeech(float aExperience) = 0;
     virtual void Exhausted(ProviderWork aWork, SubjectId aProvider) = 0;

@@ -20,6 +20,22 @@ std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
 } // namespace
 
+void Containers::CloseGift()
+{
+    auto* ui = UI::Get();
+    auto* queue = UIMessageQueue::Get();
+    if (ui && queue && ui->GetMenuOpen("GiftMenu"))
+        queue->AddMessage("GiftMenu", UIMessage::kForceHide, nullptr);
+}
+
+std::string Containers::ItemName(ItemId aItem)
+{
+    if (auto* base = TESForm::GetById(static_cast<uint32_t>(aItem)))
+        if (const auto* name = base->GetName())
+            return name;
+    return {};
+}
+
 void Containers::Notify(std::string_view aMessage)
 {
     Utils::ShowHudMessage(std::string(aMessage));

@@ -42,6 +42,15 @@ struct FakeHolders final : HolderPort
     }
     std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
+    bool gift{};
+    void CloseGift() override
+    {
+        gift = false;
+    }
+    std::string ItemName(ItemId aItem) override
+    {
+        return aItem == kGold ? "Gold" : "";
+    }
     void Notify(std::string_view aMessage) override
     {
         notices.emplace_back(aMessage);
@@ -57,6 +66,8 @@ struct FakeHolders final : HolderPort
     }
     std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override
     {
+        if (gift)
+            return {};
         if (!reading && aTarget.form == untouched && objects.contains(untouched) &&
             (!aTarget.handle || objects.at(untouched).handle == aTarget.handle))
             untouched = 0;
