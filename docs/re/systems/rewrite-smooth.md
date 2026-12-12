@@ -16,7 +16,8 @@ The first frame waits for a usable outfit, a controller landing, visible state a
 the graph job for this binding. The timestamp stops advancing at the first completed job. An ended
 stream releases the pose wait. After 1 s of elapsed game-loop time the same model is shown even if
 one prerequisite failed. The warning names the form and first outstanding condition. Later updates
-can still repair it. A placed corpse can arrive in the save without a walking grant. The global
+can still repair it. A rebuild after a timeout starts a new hold for the replacement model.
+This can flicker for up to another second. Check for it on the first live pass. A placed corpse can arrive in the save without a walking grant. The global
 loading screen and the first draw before a placed actor is registered are separate concerns.
 
 [38054 and 40335](actor-movement.md) distinguish a culled skeleton from a stopped graph.
@@ -42,6 +43,14 @@ airborne and noncolliding actors, and walkers within 2048 units horizontally of 
 player use the 16 ms interval. Other walkers use 50 ms. No walk sample is needed for a reliable
 rest. The 2048-unit radius is a starting choice, half a grid cell. No extra cells are loaded.
 An NPC outside both host process lists remains outside this census.
+
+The clock measures sample lateness at receipt. The time between sends is never added to the
+delay. A 50 ms walker alone therefore adds no delay to 16 ms actors. The 60 ms base margin
+covers a normal 50 ms interval. A genuinely late packet from either tier can set the shared
+frame maximum for three seconds. The maximum delay target is 400 ms. A handover installs the
+new writer and last authoritative pose immediately. When the receiver has already displayed
+the inherited position for over 100 ms, its next late stride catches up using the same bounded
+correction as a missing opening stride. A disconnect still places the final accepted pose.
 
 For a central guest-in-Whiterun check, take two host `population` samples while the guest stands
 in the market. Divide the differences in `sent_motion.samples` and `sent_motion.bytes` by the

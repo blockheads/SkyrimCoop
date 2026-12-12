@@ -76,7 +76,7 @@ TEST_CASE_METHOD(PlaybackGames,
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new writer together",
-                 "[copy-step][req:general/once:R4]")
+                 "[copy-step][req:general/once:R4][req:general/close-enough:R4]")
 {
     auto sample = Start();
     sample.tick = 950;
@@ -103,9 +103,32 @@ TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new wri
     REQUIRE(packet.size() == 1);
     CHECK_FALSE(packet.front().reliable);
     host.Bind(ben).Receive(packet.front().bytes);
-    now = 1160;
+    const bool missedOpening = GENERATE(false, true);
+    now = missedOpening ? 1160 : 1060;
     Frames(2);
-    CHECK(host.Movement().Playback() > 950);
+    REQUIRE(host.Movement().Playback() > 950);
+    REQUIRE(host.Movement().Current(guard.actor)->latest == moving);
+    if (missedOpening)
+    {
+        // The new writer is authoritative immediately. The host has already displayed the
+        // inherited pose for over 100 ms, so the first late stride must not warp it.
+        float previous = home.positions.at(guard.actor).x;
+        CHECK(previous == sample.place.x);
+        for (int i = 0; i < 26; ++i)
+        {
+            now += 17;
+            moving.tick += 17;
+            moving.place.x += 17;
+            guest.Movement().Sample(world, moving);
+            Frame();
+            const auto x = home.positions.at(guard.actor).x;
+            CHECK(x > previous);
+            CHECK(x - previous < 28.f);
+            previous = x;
+        }
+        Frames(2);
+        CHECK(host.Movement().Current(guard.actor)->latest == moving);
+    }
     CHECK(home.positions.at(guard.actor).x == Approx(static_cast<float>(host.Movement().Playback() - 900)));
     host.Leave(ben);
     host.Bind(ben).Receive(std::move(packet.front().bytes));
