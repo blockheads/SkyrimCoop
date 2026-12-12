@@ -80,11 +80,13 @@ struct FakeCopies final : CopyPort
         for (const auto& [id, actor] : actors)
         {
             auto& previous = m_outfits[id];
-            if (previous.hands != actor.hands || previous.worn != actor.inventory ||
-                previous.drawn != actor.state.drawn || previous.changing != actor.weaponChanging)
+            // Only the process slots and weapon flags are sampled. Tests post a registration
+            // change when an equip or outfit reset ends, including clothing without a hand change.
+            if (previous.hands != actor.hands || previous.drawn != actor.state.drawn ||
+                previous.changing != actor.weaponChanging)
             {
                 changes.push_back({actor.key, actor.key});
-                previous = {actor.hands, actor.inventory, actor.state.drawn, actor.weaponChanging};
+                previous = {actor.hands, actor.state.drawn, actor.weaponChanging};
             }
         }
         return std::exchange(changes, {});
@@ -123,7 +125,6 @@ struct FakeCopies final : CopyPort
     struct Outfit
     {
         Hands hands;
-        std::vector<Garment> worn;
         bool drawn{}, changing{};
     };
     mutable std::map<SubjectId, Outfit> m_outfits;

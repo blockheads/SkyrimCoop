@@ -432,6 +432,10 @@ TEST_CASE_METHOD(ActorGames, "An outfit reset repairs only the missing clothing 
     SECTION("Only the helmet is stripped, with no hand event")
     {
         copy.inventory.pop_back();
+        // ResetWornToOutfit has stripped the flags but has not returned to the hook.
+        Settle();
+        CHECK(home.calls.empty());
+        REQUIRE(copy.inventory.size() == 1);
         // ResetWornToOutfit and an equip event can both report this registration.
         home.changes.push_back({key, key});
         home.changes.push_back({key, key});
