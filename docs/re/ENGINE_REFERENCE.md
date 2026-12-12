@@ -29,7 +29,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 14608 | `0x1e5680` | `Character::sub_14608` | meh | hook → `ForcedChange` | `Real (Detour)` | [References.cpp:50](../../Code/hooks/Intercepts/References.cpp#L50) |  |
 | 16059 | `0x22da70` | `InventoryChanges::RemoveItem` | IDA CL | hook → `RemoveFromChanges` | `Real (Detour)` | [Holders.cpp:83](../../Code/hooks/Intercepts/Holders.cpp#L83) |  |
 | 16120 | `0x23b240` | `?` | IDA | hook → `Seize` | `Real (Detour)` | [Crime.cpp:205](../../Code/hooks/Intercepts/Crime.cpp#L205) |  |
-| 16128 | `0x23c0b0` | `InventoryChanges__AddLeveledEntries` | IDA | hook → `AddLeveledEntries` | `Real (Detour)` | [Holders.cpp:159](../../Code/hooks/Intercepts/Holders.cpp#L159) |  |
+| 16128 | `0x23c0b0` | `InventoryChanges__AddLeveledEntries` | IDA | hook → `AddLeveledEntries` | `Real (Detour)` | [Holders.cpp:160](../../Code/hooks/Intercepts/Holders.cpp#L160) |  |
 | 16129 | `0x23c380` | `InventoryChanges::InitLeveledItems` | CL meh | hook → `InitLeveledItems` | `Real (Detour)` | [Holders.cpp:145](../../Code/hooks/Intercepts/Holders.cpp#L145) |  |
 | 19384 | `0x2d64b0` | `BSFadeNode__IsFadedIn` | IDA meh | hook → `IsFadedIn` | `Real (Detour)` | [Objects.cpp:138](../../Code/hooks/Intercepts/Objects.cpp#L138) |  |
 | 19512 | `0x2df840` | `TESObjectREFR::AddLockChange` | IDA CL meh | hook → `LockChange` | `Real (Detour)` | [Objects.cpp:81](../../Code/hooks/Intercepts/Objects.cpp#L81) |  |
@@ -139,14 +139,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36991 | `0x669920` | `BSTaskPool_HandleTask` | meh | hook → `Dispatch` | `Real (Detour)` | [Pairs.cpp:199](../../Code/hooks/Intercepts/Pairs.cpp#L199) |  |
 | 36993 | `0x66bfc0` | `TaskQueueInterface::Push` | IDA | hook → `Push` | `Real (Detour)` | [Pairs.cpp:157](../../Code/hooks/Intercepts/Pairs.cpp#L157) |  |
 | 37011 | `0x66cfa0` | `?` | - | hook → `KillStatistics` | `Real (Detour)` | [Combat.cpp:54](../../Code/hooks/Intercepts/Combat.cpp#L54) | **undocumented** |
-| 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (Detour)` | [Holders.cpp:168](../../Code/hooks/Intercepts/Holders.cpp#L168) |  |
+| 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (Detour)` | [Holders.cpp:170](../../Code/hooks/Intercepts/Holders.cpp#L170) |  |
 | 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | hook → `StartDialogue` | `Real (Detour)` | [Dialogue.cpp:44](../../Code/hooks/Intercepts/Dialogue.cpp#L44) |  |
 | 37229 | `0x674030` | `Actor::CanBeKilledBy` | IDA meh | hook → `CanBeKilledBy` | `Real (Detour)` | [Combat.cpp:18](../../Code/hooks/Intercepts/Combat.cpp#L18) |  |
 | 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `ReadScene` | `Real (Detour)` | [Actors.cpp:36](../../Code/hooks/Intercepts/Actors.cpp#L36) |  |
 | 37316 | `0x6779c0` | `Actor::QueueKill` | IDA meh | hook → `QueueKill` | `Real (Detour)` | [Pairs.cpp:141](../../Code/hooks/Intercepts/Pairs.cpp#L141) |  |
 | 37320 | `0x677c90` | `Actor::DropHeldItemsOnDeath` | IDA | hook → `DropHands` | `Real (Detour)` | [Death.cpp:18](../../Code/hooks/Intercepts/Death.cpp#L18) |  |
 | 37321 | `0x678560` | `Actor::Resurrect` | IDA meh | hook → `Resurrect` | `Real (Detour)` | [Actors.cpp:147](../../Code/hooks/Intercepts/Actors.cpp#L147) |  |
-| 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `ResetInventory` | `Real (Detour)` | [Holders.cpp:181](../../Code/hooks/Intercepts/Holders.cpp#L181) |  |
+| 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `ResetInventory` | `Real (Detour)` | [Holders.cpp:184](../../Code/hooks/Intercepts/Holders.cpp#L184) |  |
 | 37334 | `0x6797a0` | `Actor::GetLevel` | CL SKSE meh | hook → `ReadLevel` | `Real (Detour)` | [Actors.cpp:26](../../Code/hooks/Intercepts/Actors.cpp#L26) |  |
 | 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `Damage` | `Real (Detour)` | [Combat.cpp:26](../../Code/hooks/Intercepts/Combat.cpp#L26) |  |
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | hook → `UpdateAI` | `Real (Detour)` | [Actors.cpp:65](../../Code/hooks/Intercepts/Actors.cpp#L65) |  |
@@ -163,7 +163,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37428 | `0x684100` | `Character::sub_37428` | meh | hook → `Werewolf` | `Real (Detour)` | [Crime.cpp:68](../../Code/hooks/Intercepts/Crime.cpp#L68) |  |
 | 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | hook → `CanTalk` | `Real (Detour)` | [Dialogue.cpp:23](../../Code/hooks/Intercepts/Dialogue.cpp#L23) |  |
 | 37509 | `0x68a650` | `Actor::DoTrap1` | IDA meh | hook → `TrapHit` | `Real (Detour)` | [Objects.cpp:178](../../Code/hooks/Intercepts/Objects.cpp#L178) |  |
-| 37511 | `0x68a930` | `TESObjectREFR::PayGoldToContainer` | IDA meh | hook → `PayToContainer` | `Real (Detour)` | [Holders.cpp:246](../../Code/hooks/Intercepts/Holders.cpp#L246) |  |
+| 37511 | `0x68a930` | `TESObjectREFR::PayGoldToContainer` | IDA meh | hook → `PayToContainer` | `Real (Detour)` | [Holders.cpp:249](../../Code/hooks/Intercepts/Holders.cpp#L249) |  |
 | 37534 | `0x68c170` | `Actor__ShouldAttack` | IDA meh | hook → `ShouldAttack` | `Real (Detour)` | [Combat.cpp:232](../../Code/hooks/Intercepts/Combat.cpp#L232) |  |
 | 37537 | `0x68c9d0` | `Actor::IsHostileToActor` | IDA CL SKSE meh | hook → `Hostile` | `Real (Detour)` | [Combat.cpp:203](../../Code/hooks/Intercepts/Combat.cpp#L203) |  |
 | 37541 | `0x68cc00` | `Actor::UpdateInDialogue` | IDA meh | hook → `UpdateDialogue` | `Real (Detour)` | [Dialogue.cpp:181](../../Code/hooks/Intercepts/Dialogue.cpp#L181) |  |
@@ -199,12 +199,12 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38628 | `0x6cd850` | `Actor::CalculateCurrentHitTargetForWeaponSwing` | IDA PL meh | hook → `Swing` | `Real (Detour)` | [Combat.cpp:96](../../Code/hooks/Intercepts/Combat.cpp#L96) |  |
 | 38820 | `0x6d98f0` | `Character::FinishReanimate` | IDA meh | hook → `FinishReanimate` | `Real (Detour)` | [Actors.cpp:157](../../Code/hooks/Intercepts/Actors.cpp#L157) |  |
 | 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | hook → `UnequipAll` | `Real (Detour)` | [Holders.cpp:135](../../Code/hooks/Intercepts/Holders.cpp#L135) |  |
-| 38928 | `0x6de5c0` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:325](../../Code/hooks/Intercepts/Holders.cpp#L325) | **undocumented** |
-| 38929 | `0x6de920` | `?` | IDA | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:326](../../Code/hooks/Intercepts/Holders.cpp#L326) |  |
-| 38930 | `0x6dec80` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:327](../../Code/hooks/Intercepts/Holders.cpp#L327) | **undocumented** |
-| 38933 | `0x6df010` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:328](../../Code/hooks/Intercepts/Holders.cpp#L328) | **undocumented** |
-| 38934 | `0x6df300` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:329](../../Code/hooks/Intercepts/Holders.cpp#L329) | **undocumented** |
-| 38935 | `0x6df550` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:330](../../Code/hooks/Intercepts/Holders.cpp#L330) | **undocumented** |
+| 38928 | `0x6de5c0` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:328](../../Code/hooks/Intercepts/Holders.cpp#L328) | **undocumented** |
+| 38929 | `0x6de920` | `?` | IDA | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:329](../../Code/hooks/Intercepts/Holders.cpp#L329) |  |
+| 38930 | `0x6dec80` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:330](../../Code/hooks/Intercepts/Holders.cpp#L330) | **undocumented** |
+| 38933 | `0x6df010` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:331](../../Code/hooks/Intercepts/Holders.cpp#L331) | **undocumented** |
+| 38934 | `0x6df300` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:332](../../Code/hooks/Intercepts/Holders.cpp#L332) | **undocumented** |
+| 38935 | `0x6df550` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:333](../../Code/hooks/Intercepts/Holders.cpp#L333) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `PerformAction` | `Real (Detour)` | [Pairs.cpp:27](../../Code/hooks/Intercepts/Pairs.cpp#L27) | **undocumented** |
 | 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (Detour)` | [Actors.cpp:118](../../Code/hooks/Intercepts/Actors.cpp#L118) | **undocumented** |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | hook → `DialogueTarget` | `Real (Detour)` | [Dialogue.cpp:192](../../Code/hooks/Intercepts/Dialogue.cpp#L192) |  |
@@ -240,9 +240,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 42704 | `0x7c3fc0` | `ActorKnowledge__SetDetectionState` | IDA meh | hook → `InstallState` | `Real (Detour)` | [Stealth.cpp:20](../../Code/hooks/Intercepts/Stealth.cpp#L20) |  |
 | 42705 | `0x7c4030` | `ActorKnowledge__SetDetectionStateKeepQueued` | IDA meh | hook → `KeepQueued` | `Real (Detour)` | [Stealth.cpp:31](../../Code/hooks/Intercepts/Stealth.cpp#L31) |  |
 | 42828 | `0x7cccc0` | `HitFrameHandler::Handle` | IDA meh | hook → `HitFrame` | `Real (Detour)` | [Pairs.cpp:43](../../Code/hooks/Intercepts/Pairs.cpp#L43) |  |
-| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:83](../../Code/hooks/Intercepts/Graphs.cpp#L83) | **undocumented** |
-| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:94](../../Code/hooks/Intercepts/Graphs.cpp#L94) |  |
-| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:104](../../Code/hooks/Intercepts/Graphs.cpp#L104) |  |
+| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:94](../../Code/hooks/Intercepts/Graphs.cpp#L94) | **undocumented** |
+| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:105](../../Code/hooks/Intercepts/Graphs.cpp#L105) |  |
+| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:115](../../Code/hooks/Intercepts/Graphs.cpp#L115) |  |
 | 44108 | `0x7f9300` | `Projectile::Launch` | CL meh | hook → `Launch` | `Real (Detour)` | [Magic.cpp:212](../../Code/hooks/Intercepts/Magic.cpp#L212) |  |
 | 44204 | `0x8009c0` | `Projectile::Func190_44204` | IDA meh | hook → `Impact` | `Real (Detour)` | [Combat.cpp:131](../../Code/hooks/Intercepts/Combat.cpp#L131) |  |
 | 44703 | `0x818570` | `CombatGroup__Update` | IDA | hook → `UpdateGroup` | `Real (Detour)` | [Combat.cpp:171](../../Code/hooks/Intercepts/Combat.cpp#L171) |  |
@@ -251,15 +251,15 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 46877 | `0x852450` | `CombatManager__GetLowestStealthPointsOf` | IDA meh | hook → `Lowest` | `Real (Detour)` | [Stealth.cpp:64](../../Code/hooks/Intercepts/Stealth.cpp#L64) |  |
 | 47191 | `0x862040` | `CombatTargetSelectorStandard::SelectTarget` | IDA meh | hook → `SelectTarget` | `Real (Detour)` | [Combat.cpp:191](../../Code/hooks/Intercepts/Combat.cpp#L191) |  |
 | 47297 | `0x867ca0` | `Actor::IsInAttackCone` | IDA meh | hook → `InCone` | `Real (Detour)` | [Combat.cpp:104](../../Code/hooks/Intercepts/Combat.cpp#L104) |  |
-| 50945 | `0x900580` | `BarterMenu::ProcessMessage` | IDA meh | hook → `BarterMessages` | `Real (Detour)` | [Holders.cpp:264](../../Code/hooks/Intercepts/Holders.cpp#L264) |  |
-| 50951 | `0x9014e0` | `BarterMenu__ItemSelect` | IDA | hook → `BarterSelect` | `Real (Detour)` | [Holders.cpp:255](../../Code/hooks/Intercepts/Holders.cpp#L255) |  |
+| 50945 | `0x900580` | `BarterMenu::ProcessMessage` | IDA meh | hook → `BarterMessages` | `Real (Detour)` | [Holders.cpp:267](../../Code/hooks/Intercepts/Holders.cpp#L267) |  |
+| 50951 | `0x9014e0` | `BarterMenu__ItemSelect` | IDA | hook → `BarterSelect` | `Real (Detour)` | [Holders.cpp:258](../../Code/hooks/Intercepts/Holders.cpp#L258) |  |
 | 51110 | `0x90f1e0` | `ConsoleLog::VPrint` | IDA CL SKSE PL meh | hook → `Print` | `Real (Detour)` | [TestConsole.cpp:16](../../Code/hooks/Intercepts/TestConsole.cpp#L16) |  |
-| 51126 | `0x90ff70` | `ContainerMenu::ProcessMessage` | IDA meh | hook → `ContainerMessages` | `Real (Detour)` | [Holders.cpp:227](../../Code/hooks/Intercepts/Holders.cpp#L227) |  |
+| 51126 | `0x90ff70` | `ContainerMenu::ProcessMessage` | IDA meh | hook → `ContainerMessages` | `Real (Detour)` | [Holders.cpp:230](../../Code/hooks/Intercepts/Holders.cpp#L230) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | hook → `OpenInventory` | `Real (Detour)` | [Followers.cpp:81](../../Code/hooks/Intercepts/Followers.cpp#L81) |  |
-| 51141 | `0x9120d0` | `ContainerMenu__TransferItem` | IDA meh | hook → `TransferItem` | `Real (Detour)` | [Holders.cpp:236](../../Code/hooks/Intercepts/Holders.cpp#L236) |  |
+| 51141 | `0x9120d0` | `ContainerMenu__TransferItem` | IDA meh | hook → `TransferItem` | `Real (Detour)` | [Holders.cpp:239](../../Code/hooks/Intercepts/Holders.cpp#L239) |  |
 | 51508 | `0x92ab30` | `?` | - | hook → `Skip` | `Real (Detour)` | [Dialogue.cpp:152](../../Code/hooks/Intercepts/Dialogue.cpp#L152) | **undocumented** |
 | 51509 | `0x92ab70` | `?` | IDA | hook → `Pick` | `Real (Detour)` | [Dialogue.cpp:143](../../Code/hooks/Intercepts/Dialogue.cpp#L143) |  |
-| 51848 | `0x942b80` | `InventoryMenu::sub_51848` | IDA meh | hook → `InventoryMessages` | `Real (Detour)` | [Holders.cpp:273](../../Code/hooks/Intercepts/Holders.cpp#L273) |  |
+| 51848 | `0x942b80` | `InventoryMenu::sub_51848` | IDA meh | hook → `InventoryMessages` | `Real (Detour)` | [Holders.cpp:276](../../Code/hooks/Intercepts/Holders.cpp#L276) |  |
 | 51959 | `0x94dc60` | `LockpickingMenu::OpenMenu` | CL meh | hook → `OpenLock` | `Real (Detour)` | [Crime.cpp:216](../../Code/hooks/Intercepts/Crime.cpp#L216) |  |
 | 51968 | `0x94f0c0` | `LockpickingMenu::Unlock` | IDA meh | hook → `Unlock` | `Real (Detour)` | [Objects.cpp:70](../../Code/hooks/Intercepts/Objects.cpp#L70) |  |
 | 51981 | `0x950420` | `LockpickingMenu::CheckLockpickCrime` | IDA meh | hook → `LockCrime` | `Real (Detour)` | [Crime.cpp:226](../../Code/hooks/Intercepts/Crime.cpp#L226) |  |
@@ -302,20 +302,20 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | hook → `Moved` | `Real (Detour)` | [References.cpp:74](../../Code/hooks/Intercepts/References.cpp#L74) |  |
 | 58291 | `0xac6fb0` | `hkbRagdollDriver::driveToPose` | IDA meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:77](../../Code/hooks/Intercepts/Physics.cpp#L77) |  |
 | 58292 | `0xac8590` | `hkbRagdollDriver::sub_58292` | meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:78](../../Code/hooks/Intercepts/Physics.cpp#L78) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:25](../../Code/hooks/Intercepts/Graphs.cpp#L25) |  |
-| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:126](../../Code/hooks/Intercepts/Graphs.cpp#L126) |  |
-| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:35](../../Code/hooks/Intercepts/Graphs.cpp#L35) |  |
-| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:140](../../Code/hooks/Intercepts/Graphs.cpp#L140) |  |
-| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:45](../../Code/hooks/Intercepts/Graphs.cpp#L45) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:31](../../Code/hooks/Intercepts/Graphs.cpp#L31) |  |
+| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:137](../../Code/hooks/Intercepts/Graphs.cpp#L137) |  |
+| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:41](../../Code/hooks/Intercepts/Graphs.cpp#L41) |  |
+| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:151](../../Code/hooks/Intercepts/Graphs.cpp#L151) |  |
+| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:51](../../Code/hooks/Intercepts/Graphs.cpp#L51) |  |
 | 63092 | `0xbb2470` | `BSRagdollContactListenerModifier::contactPointCallback` | IDA meh | hook → `ContactPoint` | `Real (Detour)` | [Pairs.cpp:117](../../Code/hooks/Intercepts/Pairs.cpp#L117) |  |
-| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:116](../../Code/hooks/Intercepts/Graphs.cpp#L116) |  |
+| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:127](../../Code/hooks/Intercepts/Graphs.cpp#L127) |  |
 | 63358 | `0xbc0680` | `BSAnimationGraphManager::Update` | IDA PL meh | hook → `ManagerUpdate` | `Real (Detour)` | [Mounts.cpp:134](../../Code/hooks/Intercepts/Mounts.cpp#L134) |  |
 | 63365 | `0xbc0e70` | `BSAnimationGraphManager__AttachSyncedManager` | IDA meh | hook → `AttachManager` | `Real (Detour)` | [Mounts.cpp:110](../../Code/hooks/Intercepts/Mounts.cpp#L110) |  |
 | 63367 | `0xbc0fc0` | `BSAnimationGraphManager__DetachSyncedManager` | IDA meh | hook → `DetachManager` | `Real (Detour)` | [Mounts.cpp:122](../../Code/hooks/Intercepts/Mounts.cpp#L122) |  |
 | 63562 | `0xbca840` | `BShkbAnimationGraph::UpdateRagdollPrePhysics` | IDA PL meh | hook → `PrePhysics` | `Real (Detour)` | [RagdollWatch.cpp:68](../../Code/harness/TestHarness/RagdollWatch.cpp#L68) |  |
-| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:55](../../Code/hooks/Intercepts/Graphs.cpp#L55) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:13](../../Code/hooks/Intercepts/Graphs.cpp#L13) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:69](../../Code/hooks/Intercepts/Graphs.cpp#L69) |  |
+| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:61](../../Code/hooks/Intercepts/Graphs.cpp#L61) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:19](../../Code/hooks/Intercepts/Graphs.cpp#L19) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:75](../../Code/hooks/Intercepts/Graphs.cpp#L75) |  |
 | 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:12](../../Code/hooks/Intercepts/FrameGuards.cpp#L12) |  |
 | 68115 | `0xcde250` | `MemoryManager::Allocate` | CL SKSE PL meh | hook → `FormAllocate` | `Real (Detour)` | [Memory.cpp:13](../../Code/hooks/Intercepts/Memory.cpp#L13) |  |
 | 68116 | `0xcde4a0` | `MemoryManager::Reallocate` | CL PL meh | hook → `FormReallocate` | `Real (Detour)` | [Memory.cpp:33](../../Code/hooks/Intercepts/Memory.cpp#L33) |  |
@@ -334,8 +334,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:86](../../Code/hooks/Intercepts/Pairs.cpp#L86) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:94](../../Code/hooks/Intercepts/Actors.cpp#L94) |  |
 | 79133 | `0x1098180` | `bhkCharProxyController::objectInteractionCallback` | IDA meh | hook → `Interaction` | `Real (Detour)` | [Physics.cpp:30](../../Code/hooks/Intercepts/Physics.cpp#L30) |  |
-| 82082 | `0x1169d20` | `ProcessEventQueue_HookTarget_Enter` | SKSE | hook → `UiMessages` | `Real (Detour)` | [Holders.cpp:299](../../Code/hooks/Intercepts/Holders.cpp#L299) |  |
-| 82083 | `0x116aa10` | `?` | - | hook → `UiMovies` | `Real (Detour)` | [Holders.cpp:310](../../Code/hooks/Intercepts/Holders.cpp#L310) | **undocumented** |
+| 82082 | `0x1169d20` | `ProcessEventQueue_HookTarget_Enter` | SKSE | hook → `UiMessages` | `Real (Detour)` | [Holders.cpp:302](../../Code/hooks/Intercepts/Holders.cpp#L302) |  |
+| 82083 | `0x116aa10` | `?` | - | hook → `UiMovies` | `Real (Detour)` | [Holders.cpp:313](../../Code/hooks/Intercepts/Holders.cpp#L313) | **undocumented** |
 | 104480 | `0x149e350` | `Stack::Dtor` | CL meh | hook → `EndStack` | `Real (Detour)` | [Scripts.cpp:60](../../Code/hooks/Intercepts/Scripts.cpp#L60) |  |
 | 104651 | `0x14a9c10` | `NativeFunctionBase::Call` | CL SKSE meh | hook → `CallNative` | `Real (Detour)` | [Scripts.cpp:71](../../Code/hooks/Intercepts/Scripts.cpp#L71) |  |
 | 104800 | `0x14b3800` | `BSScript::Internal::VirtualMachine::SendEvent` | IDA | hook → `SendEvent` | `Real (Detour)` | [Scripts.cpp:14](../../Code/hooks/Intercepts/Scripts.cpp#L14) |  |
@@ -344,7 +344,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 105032 | `0x14c8a10` | `?` | - | hook → `DestroyQuery` | `Real (Detour)` | [Scripts.cpp:38](../../Code/hooks/Intercepts/Scripts.cpp#L38) | **undocumented** |
 | 105220 | `0x14d5f10` | `?` | - | hook → `Compare` | `Real (Detour)` | [Scripts.cpp:95](../../Code/hooks/Intercepts/Scripts.cpp#L95) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `CallMethod` | `Real (Detour)` | [Scripts.cpp:83](../../Code/hooks/Intercepts/Scripts.cpp#L83) |  |
-| 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetOutfit` | `Real (Detour)` | [Holders.cpp:190](../../Code/hooks/Intercepts/Holders.cpp#L190) |  |
+| 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetOutfit` | `Real (Detour)` | [Holders.cpp:193](../../Code/hooks/Intercepts/Holders.cpp#L193) |  |
 | 441582 | `0x343d00` | `Script::CompileAndRun_Impl` | IDA | hook → `CompileLine` | `Real (Detour)` | [TestConsole.cpp:39](../../Code/hooks/Intercepts/TestConsole.cpp#L39) |  |
 | 442580 | `0x627de0` | `LoadGame_HookTarget_Enter` | IDA SKSE | hook → `RunLoad` | `Real (Detour)` | [Loading.cpp:13](../../Code/hooks/Intercepts/Loading.cpp#L13) |  |
 | 442673 | `0x90a2d0` | `Console::RunQueuedCommands` | IDA | hook → `RunQueued` | `Real (Detour)` | [TestConsole.cpp:26](../../Code/hooks/Intercepts/TestConsole.cpp#L26) |  |
@@ -408,7 +408,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 39731 | `0x71cb30` | `coop_AssignMiddleCallback` | IDA | call | `assign` | [ClipFiles.cpp:58](../../Code/adapters/Animation/ClipFiles.cpp#L58) |  |
 | 39731 | `0x71cb30` | `coop_AssignMiddleCallback` | IDA | call | `assign` | [ClipFiles.cpp:63](../../Code/adapters/Animation/ClipFiles.cpp#L63) |  |
 | 40055 | `0x72a2c0` | `?` | - | call | `keep` | [ClipFiles.cpp:194](../../Code/adapters/Animation/ClipFiles.cpp#L194) | **undocumented** |
-| 40150 | `0x735c20` | `?` | IDA | call | `beginGetUp` | [ActorAnimation.cpp:189](../../Code/adapters/Animation/ActorAnimation.cpp#L189) |  |
+| 40150 | `0x735c20` | `?` | IDA | call | `beginGetUp` | [ActorAnimation.cpp:193](../../Code/adapters/Animation/ActorAnimation.cpp#L193) |  |
 | 43621 | `0x7da170` | `?` | - | call | `queue` | [ClipFiles.cpp:116](../../Code/adapters/Animation/ClipFiles.cpp#L116) | **undocumented** |
 | 57010 | `0xaa26b0` | `hkReferencedObject::AddReference` | CL meh | call | `s_add` | [GraphInternalState.cpp:41](../../Code/adapters/Animation/GraphInternalState.cpp#L41) |  |
 | 57011 | `0xaa2770` | `hkReferencedObject::RemoveReference` | CL meh | call | `s_remove` | [GraphInternalState.cpp:47](../../Code/adapters/Animation/GraphInternalState.cpp#L47) |  |
@@ -416,7 +416,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 58372 | `0xaceb70` | `coop_hkbBehaviorGraph_getInternalState` | IDA | call | `s_getInternalState` | [GraphInternalState.cpp:371](../../Code/adapters/Animation/GraphInternalState.cpp#L371) |  |
 | 58373 | `0xacedd0` | `coop_hkbBehaviorGraph_setInternalState` | IDA meh | call | `s_setInternalState` | [GraphInternalState.cpp:498](../../Code/adapters/Animation/GraphInternalState.cpp#L498) |  |
 | 59318 | `0xaef790` | `coop_hkbBehaviorGraph_ActivateNodes` | IDA | call | `activate` | [GraphInternalState.cpp:347](../../Code/adapters/Animation/GraphInternalState.cpp#L347) |  |
-| 68221 | `0xce25f0` | `CalculateCRC32_64` | SKSE meh | call | `s_hash` | [GraphPlayback.cpp:41](../../Code/adapters/Animation/GraphPlayback.cpp#L41) |  |
+| 68221 | `0xce25f0` | `CalculateCRC32_64` | SKSE meh | call | `s_hash` | [GraphPlayback.cpp:47](../../Code/adapters/Animation/GraphPlayback.cpp#L47) |  |
 | 239939 | `0x1a877f0` | `?` | IDA | data | `s_linked` | [GraphInternalState.cpp:114](../../Code/adapters/Animation/GraphInternalState.cpp#L114) |  |
 | 383828 | `0x20bce08` | `hkContainerAllocators::singleton` | CL meh | data | `s_containers` | [GraphInternalState.cpp:54](../../Code/adapters/Animation/GraphInternalState.cpp#L54) |  |
 
@@ -494,8 +494,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | call | `start` | [Conversations.cpp:253](../../Code/adapters/Dialogue/Conversations.cpp#L253) |  |
-| 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | call | `canTalk` | [Conversations.cpp:211](../../Code/adapters/Dialogue/Conversations.cpp#L211) |  |
+| 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | call | `start` | [Conversations.cpp:263](../../Code/adapters/Dialogue/Conversations.cpp#L263) |  |
+| 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | call | `canTalk` | [Conversations.cpp:221](../../Code/adapters/Dialogue/Conversations.cpp#L221) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | call | `speak` | [Speech.cpp:142](../../Code/adapters/Dialogue/Speech.cpp#L142) |  |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | call | `look` | [Speech.cpp:42](../../Code/adapters/Dialogue/Speech.cpp#L42) |  |
 | 40496 | `0x749ed0` | `?` | - | call | `turn` | [Menu.cpp:198](../../Code/adapters/Dialogue/Menu.cpp#L198) | **undocumented** |
@@ -540,7 +540,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Shop.cpp:38](../../Code/adapters/Holders/Shop.cpp#L38) |  |
 | 40488 | `0x7499e0` | `PlayerCharacter::AddSkillExperience` | CL meh | call | `award` | [Shop.cpp:115](../../Code/adapters/Holders/Shop.cpp#L115) |  |
 | 51017 | `0x905290` | `ItemList__GetSelectedItem` | IDA | call | `selected` | [Shop.cpp:89](../../Code/adapters/Holders/Shop.cpp#L89) |  |
-| 52667 | `0x985a90` | `TrainingMenu::Train` | IDA meh | data | `CallReturn` | [MenuAccess.cpp:115](../../Code/adapters/Holders/MenuAccess.cpp#L115) |  |
+| 52667 | `0x985a90` | `TrainingMenu::Train` | IDA meh | data | `CallReturn` | [MenuAccess.cpp:136](../../Code/adapters/Holders/MenuAccess.cpp#L136) |  |
 
 ## adapters/Inventory
 
@@ -619,7 +619,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:262](../../Code/adapters/Pairs/Tasks.cpp#L262) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Scenes.cpp:197](../../Code/adapters/Pairs/Scenes.cpp#L197) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Tasks.cpp:34](../../Code/adapters/Pairs/Tasks.cpp#L34) |  |
-| 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:230](../../Code/adapters/Pairs/Actions.cpp#L230) | **undocumented** |
+| 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:237](../../Code/adapters/Pairs/Actions.cpp#L237) | **undocumented** |
 | 68175 | `0xce11f0` | `?` | - | call | `release` | [Pairs.cpp:241](../../Code/adapters/Pairs/Pairs.cpp#L241) | **undocumented** |
 | 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:261](../../Code/adapters/Pairs/Tasks.cpp#L261) | **undocumented** |
 | 401100 | `0x31df410` | `g_BGSSynchronizedAnimationManager` | IDA PL | data | `manager` | [Scenes.cpp:166](../../Code/adapters/Pairs/Scenes.cpp#L166) |  |
@@ -723,18 +723,18 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 24075 | `0x3a4c00` | `?` | IDA | call | `setRank` | [Rewards.cpp:143](../../Code/adapters/Scripts/Rewards.cpp#L143) |  |
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Dispatch.cpp:393](../../Code/adapters/Scripts/Dispatch.cpp#L393) |  |
 | 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Conditions.cpp:230](../../Code/adapters/Scripts/Conditions.cpp#L230) |  |
-| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Dispatch.cpp:899](../../Code/adapters/Scripts/Dispatch.cpp#L899) |  |
+| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Dispatch.cpp:908](../../Code/adapters/Scripts/Dispatch.cpp#L908) |  |
 | 50955 | `0x901cc0` | `BarterMenu::OpenMenu` | CL meh | call | `barter` | [Dispatch.cpp:394](../../Code/adapters/Scripts/Dispatch.cpp#L394) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | call | `inventory` | [Dispatch.cpp:395](../../Code/adapters/Scripts/Dispatch.cpp#L395) |  |
 | 52942 | `0x992270` | `?` | - | call | `training` | [Dispatch.cpp:396](../../Code/adapters/Scripts/Dispatch.cpp#L396) | **undocumented** |
-| 53937 | `0x9d92a0` | `SkyrimVM::RegisterForUpdate` | IDA meh | call | `startReal` | [Body.cpp:153](../../Code/adapters/Scripts/Body.cpp#L153) |  |
-| 53938 | `0x9d95b0` | `SkyrimVM::sub_53938` | meh | call | `stopReal` | [Body.cpp:147](../../Code/adapters/Scripts/Body.cpp#L147) |  |
-| 53939 | `0x9d96a0` | `SkyrimVM::sub_53939` | meh | call | `startGame` | [Body.cpp:158](../../Code/adapters/Scripts/Body.cpp#L158) |  |
-| 53940 | `0x9d9990` | `SkyrimVM::sub_53940` | meh | call | `stopGame` | [Body.cpp:148](../../Code/adapters/Scripts/Body.cpp#L148) |  |
+| 53937 | `0x9d92a0` | `SkyrimVM::RegisterForUpdate` | IDA meh | call | `startReal` | [Body.cpp:162](../../Code/adapters/Scripts/Body.cpp#L162) |  |
+| 53938 | `0x9d95b0` | `SkyrimVM::sub_53938` | meh | call | `stopReal` | [Body.cpp:156](../../Code/adapters/Scripts/Body.cpp#L156) |  |
+| 53939 | `0x9d96a0` | `SkyrimVM::sub_53939` | meh | call | `startGame` | [Body.cpp:167](../../Code/adapters/Scripts/Body.cpp#L167) |  |
+| 53940 | `0x9d9990` | `SkyrimVM::sub_53940` | meh | call | `stopGame` | [Body.cpp:157](../../Code/adapters/Scripts/Body.cpp#L157) |  |
 | 54076 | `0x9e8690` | `SkyrimVM__InventoryEventFilter__MatchesFilter` | IDA meh | call | `matches` | [Filters.cpp:48](../../Code/adapters/Scripts/Filters.cpp#L48) |  |
 | 56203 | `0xa46de0` | `PlaceAtMe_Native` | IDA SKSE meh | call | `place` | [Placement.cpp:39](../../Code/adapters/Scripts/Placement.cpp#L39) |  |
 | 56204 | `0xa47180` | `PlaceActorAtMe_Native` | IDA meh | call | `placeActor` | [Placement.cpp:32](../../Code/adapters/Scripts/Placement.cpp#L32) |  |
-| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [Body.cpp:283](../../Code/adapters/Scripts/Body.cpp#L283) |  |
+| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [Body.cpp:292](../../Code/adapters/Scripts/Body.cpp#L292) |  |
 | 217189 | `0x1991c90` | `?` | IDA CL | data | `arguments` | [Filters.cpp:78](../../Code/adapters/Scripts/Filters.cpp#L78) |  |
 | 370618 | `0x209f648` | `gGameSetting_fBribeNPCLevelMult` | meh | data | `npcLevel` | [Conditions.cpp:111](../../Code/adapters/Scripts/Conditions.cpp#L111) |  |
 | 370621 | `0x209f660` | `gGameSetting_fBribeScale` | meh | data | `scale` | [Conditions.cpp:114](../../Code/adapters/Scripts/Conditions.cpp#L114) |  |
@@ -807,7 +807,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [DrawEffects.cpp:182](../../Code/adapters/World/DrawEffects.cpp#L182) |  |
 | 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Edits.cpp:113](../../Code/adapters/World/Edits.cpp#L113) |  |
 | 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Placement.cpp:74](../../Code/adapters/World/Placement.cpp#L74) |  |
-| 14152 | `0x1d3490` | `TESBoundObject::GetDestructibleForm` | CL meh | call | `destructible` | [WorldRefs.cpp:240](../../Code/adapters/World/WorldRefs.cpp#L240) |  |
+| 14152 | `0x1d3490` | `TESBoundObject::GetDestructibleForm` | CL meh | call | `destructible` | [WorldRefs.cpp:251](../../Code/adapters/World/WorldRefs.cpp#L251) |  |
 | 14181 | `0x1d61a0` | `TESObjectREFR::ClearDestruction` | CL | call | `repair` | [Edits.cpp:125](../../Code/adapters/World/Edits.cpp#L125) |  |
 | 14647 | `0x1e64c0` | `TESObjectREFR::SetHarvestedFlag` | IDA meh | call | `harvested` | [Edits.cpp:55](../../Code/adapters/World/Edits.cpp#L55) |  |
 | 14649 | `0x1e6520` | `TESForm__SetDestroyed` | IDA | call | `destroyed` | [Edits.cpp:26](../../Code/adapters/World/Edits.cpp#L26) |  |
@@ -832,7 +832,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 389138 | `0x20d18e0` | `gIni_uMaxNumPhysicsStepsPerUpdate_HAVOK` | meh | data | `count` | [FrameGuards.cpp:31](../../Code/adapters/World/FrameGuards.cpp#L31) |  |
 | 389144 | `0x20d1910` | `gIni_fMaxTimeComplex_HAVOK` | meh | data | `complexTime` | [FrameGuards.cpp:38](../../Code/adapters/World/FrameGuards.cpp#L38) |  |
 | 390951 | `0x20d68b0` | `BSShaderManager::singleton` | CL meh | data | `scene` | [FrameGuards.cpp:59](../../Code/adapters/World/FrameGuards.cpp#L59) |  |
-| 406271 | `0x3257ff0` | `LockpickingMenu::refptr` | CL meh | data | `target` | [WorldRefs.cpp:207](../../Code/adapters/World/WorldRefs.cpp#L207) |  |
+| 406271 | `0x3257ff0` | `LockpickingMenu::refptr` | CL meh | data | `target` | [WorldRefs.cpp:218](../../Code/adapters/World/WorldRefs.cpp#L218) |  |
 | 415022 | `0x34362a0` | `?` | - | data | `current` | [FrameGuards.cpp:63](../../Code/adapters/World/FrameGuards.cpp#L63) | **undocumented** |
 
 ## engine
@@ -2227,7 +2227,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38559 | `0x6c9200` | `Actor::WouldAttackKill` | IDA meh | call | `s_shouldAttackKill` | [EngineCalls.cpp:1802](../../Code/harness/TestHarness/EngineCalls.cpp#L1802) |  |
 | 38571 | `0x6c9f60` | `Actor::IsCombatTarget` | CL meh | call | `isCombatTarget` | [CommandsCrime.cpp:161](../../Code/harness/TestHarness/CommandsCrime.cpp#L161) |  |
 | 38697 | `0x6d2a40` | `Actor::StopInteractingQuick` | CL | call | `s_stopInteractingQuick` | [EngineCalls.cpp:822](../../Code/harness/TestHarness/EngineCalls.cpp#L822) |  |
-| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `removeAll` | [TestHarness.cpp:535](../../Code/harness/TestHarness/TestHarness.cpp#L535) |  |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `removeAll` | [TestHarness.cpp:542](../../Code/harness/TestHarness/TestHarness.cpp#L542) |  |
 | 39186 | `0x6eab20` | `AIProcess::StorePackageInExtra` | IDA | call | `s_storePackageInExtra` | [EngineCalls.cpp:886](../../Code/harness/TestHarness/EngineCalls.cpp#L886) |  |
 | 39509 | `0x6ff470` | `ActorProcess::GetLightLevel` | meh | call | `s_processLight` | [CombatReads.cpp:127](../../Code/harness/TestHarness/CombatReads.cpp#L127) |  |
 | 39763 | `0x71e100` | `HighProcessData__FindKnowledge` | IDA | call | `find` | [CommandsCrime.cpp:195](../../Code/harness/TestHarness/CommandsCrime.cpp#L195) |  |
@@ -2269,10 +2269,15 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
+| 11726 | `0x164df0` | `ExtraDataList::GetPlayerCrimeList` | IDA | call | `crimes` | [CrimeReads.cpp:119](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L119) |  |
 | 14639 | `0x1e6150` | `TESForm::SetPlayerKnows` | CL | call | `learn` | [QuestFixtures.cpp:45](../../Code/harness/TestHarness/Play/QuestFixtures.cpp#L45) |  |
 | 14640 | `0x1e6190` | `?` | - | call | `unlock` | [QuestFixtures.cpp:49](../../Code/harness/TestHarness/Play/QuestFixtures.cpp#L49) | **undocumented** |
 | 15870 | `0x2236d0` | `FindCollidableObject` | CL | call | `find` | [BodyParts.cpp:35](../../Code/harness/TestHarness/Play/BodyParts.cpp#L35) |  |
+| 16145 | `0x23ee00` | `?` | - | call | `temper` | [ItemFixture.cpp:238](../../Code/harness/TestHarness/Play/ItemFixture.cpp#L238) | **undocumented** |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Population.cpp:100](../../Code/harness/TestHarness/Play/Population.cpp#L100) |  |
+| 18908 | `0x2bb630` | `TESObjectCELL::IsAllowedByOwner` | IDA meh | call | `allowed` | [CrimeReads.cpp:164](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L164) |  |
+| 18982 | `0x2be530` | `TESObjectCELL::GetOwner` | meh | call | `owner` | [CrimeReads.cpp:165](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L165) |  |
+| 19512 | `0x2df840` | `TESObjectREFR::AddLockChange` | IDA CL meh | call | `changed` | [WorldFixture.cpp:133](../../Code/harness/TestHarness/Play/WorldFixture.cpp#L133) |  |
 | 19514 | `0x2dfa60` | `TESObjectREFR::GetEditorLocation` | IDA meh | call | `editorLocation` | [ActorFixture.cpp:93](../../Code/harness/TestHarness/Play/ActorFixture.cpp#L93) |  |
 | 19516 | `0x2dfbd0` | `Character::sub_19516` | meh | call | `moveHome` | [ControlActors.cpp:78](../../Code/harness/TestHarness/Play/ControlActors.cpp#L78) |  |
 | 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | call | `findRef` | [ActorProbes.cpp:148](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L148) |  |
@@ -2285,17 +2290,31 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 21679 | `0x33b740` | `GameFunc::native::GetRelationshipRank` | meh | call | `relationship` | [ActorFixture.cpp:216](../../Code/harness/TestHarness/Play/ActorFixture.cpp#L216) |  |
 | 24716 | `0x3c1000` | `TESNPC::GetActivateText` | IDA meh | call | `prompt` | [ControlActors.cpp:139](../../Code/harness/TestHarness/Play/ControlActors.cpp#L139) |  |
 | 24716 | `0x3c1000` | `TESNPC::GetActivateText` | IDA meh | call | `prompt` | [MountStatus.cpp:59](../../Code/harness/TestHarness/Play/MountStatus.cpp#L59) |  |
+| 24716 | `0x3c1000` | `TESNPC::GetActivateText` | IDA meh | call | `prompt` | [WorldFixture.cpp:69](../../Code/harness/TestHarness/Play/WorldFixture.cpp#L69) |  |
+| 25587 | `0x3f1010` | `?` | - | call | `release` | [DialogueFixture.cpp:62](../../Code/harness/TestHarness/Play/DialogueFixture.cpp#L62) | **undocumented** |
+| 25626 | `0x3f3300` | `TESTopicInfo::GetResponseList` | CL | call | `load` | [DialogueFixture.cpp:61](../../Code/harness/TestHarness/Play/DialogueFixture.cpp#L61) |  |
 | 26020 | `0x4058f0` | `NiAVObject::GetTotalMass` | IDA meh | call | `totalMass` | [BodyParts.cpp:269](../../Code/harness/TestHarness/Play/BodyParts.cpp#L269) |  |
 | 29889 | `0x4a6e70` | `?` | - | call | `evaluate` | [SpatialStatus.cpp:27](../../Code/harness/TestHarness/Play/SpatialStatus.cpp#L27) | **undocumented** |
 | 30635 | `0x4d71a0` | `Pathing::sub_30635` | PL meh | call | `actorLocation` | [PathProbe.cpp:471](../../Code/harness/TestHarness/Play/PathProbe.cpp#L471) |  |
-| 30640 | `0x4d75a0` | `Pathing::sub_30640` | meh | call | `create` | [BodyNavmesh.cpp:26](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L26) |  |
+| 30640 | `0x4d75a0` | `Pathing::sub_30640` | meh | call | `create` | [BodyNavmesh.cpp:28](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L28) |  |
 | 30640 | `0x4d75a0` | `Pathing::sub_30640` | meh | call | `pointLocation` | [PathProbe.cpp:472](../../Code/harness/TestHarness/Play/PathProbe.cpp#L472) |  |
 | 30875 | `0x4e3260` | `PathingRequest::ctor` | IDA | call | `construct` | [PathProbe.cpp:416](../../Code/harness/TestHarness/Play/PathProbe.cpp#L416) |  |
+| 36047 | `0x639a80` | `BGSSaveGameBuffer::sub_36047` | meh | call | `writeId` | [WorldForms.cpp:67](../../Code/harness/TestHarness/Play/WorldForms.cpp#L67) |  |
+| 36048 | `0x639b00` | `BGSSaveGameBuffer::WriteFormID` | meh | call | `writeForm` | [WorldForms.cpp:68](../../Code/harness/TestHarness/Play/WorldForms.cpp#L68) |  |
 | 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | call | `start` | [DialogueStatus.cpp:217](../../Code/harness/TestHarness/Play/DialogueStatus.cpp#L217) |  |
 | 37266 | `0x6754b0` | `Actro::IsTalking` | PL meh | call | `talking` | [DialogueStatus.cpp:98](../../Code/harness/TestHarness/Play/DialogueStatus.cpp#L98) |  |
+| 37379 | `0x67ea20` | `Actor::GetCrimeGoldValue` | meh | call | `actorGold` | [CrimeReads.cpp:114](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L114) |  |
+| 37422 | `0x681de0` | `Actor::StealAlarm` | IDA CL meh | call | `steal` | [CrimeFixture.cpp:139](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L139) |  |
+| 37423 | `0x6827e0` | `Actor__PickpocketAlarm` | IDA meh | call | `pick` | [CrimeFixture.cpp:161](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L161) |  |
+| 37424 | `0x682e70` | `Actor::SendAssaultAlarm` | meh | call | `assault` | [CrimeFixture.cpp:166](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L166) |  |
+| 37426 | `0x683550` | `Character::sub_37426` | meh | call | `murder` | [CrimeFixture.cpp:171](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L171) |  |
+| 37463 | `0x6864b0` | `Actor__SetAngryWithPlayer` | IDA meh | call | `setAngry` | [CrimeFixture.cpp:224](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L224) |  |
 | 37488 | `0x687b40` | `Actor::SetRestrained` | IDA meh | call | `restrain` | [BodyFixture.cpp:79](../../Code/harness/TestHarness/Play/BodyFixture.cpp#L79) |  |
 | 37488 | `0x687b40` | `Actor::SetRestrained` | IDA meh | call | `restrain` | [BodyFixture.cpp:107](../../Code/harness/TestHarness/Play/BodyFixture.cpp#L107) |  |
+| 37534 | `0x68c170` | `Actor__ShouldAttack` | IDA meh | call | `attack` | [CrimeReads.cpp:146](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L146) |  |
 | 37577 | `0x691aa0` | `Actor__IsFleeing` | IDA meh | call | `isFleeing` | [ActorProbes.cpp:177](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L177) |  |
+| 37758 | `0x6a2300` | `Actor__GetFreshDetectionStateOf` | IDA meh | call | `fresh` | [CrimeReads.cpp:205](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L205) |  |
+| 37764 | `0x6a2520` | `Actor::RequestDetectionLevel` | IDA CL meh | call | `detect` | [CrimeFixture.cpp:153](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L153) |  |
 | 37768 | `0x6a2830` | `Actor::CalculateLOS` | IDA CL meh | call | `calculateLos` | [ActorProbes.cpp:231](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L231) |  |
 | 37770 | `0x6a2e20` | `Actor::CalculateLOSToPoint` | IDA CL meh | call | `losToPoint` | [ActorProbes.cpp:147](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L147) |  |
 | 37771 | `0x6a30c0` | `Actor::CalculateLOSLocation` | IDA CL meh | call | `losLocation` | [ActorProbes.cpp:146](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L146) |  |
@@ -2304,36 +2323,53 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37775 | `0x6a4030` | `Actor::GetLightLevel` | PL meh | call | `light` | [ActorProbes.cpp:73](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L73) |  |
 | 37818 | `0x6a61f0` | `Actor::StopMovement` | PL meh | call | `stop` | [BodyFixture.cpp:100](../../Code/harness/TestHarness/Play/BodyFixture.cpp#L100) |  |
 | 37820 | `0x6a6330` | `Actor::FillPathToLocation` | IDA meh | call | `fill` | [PathProbe.cpp:417](../../Code/harness/TestHarness/Play/PathProbe.cpp#L417) |  |
+| 38538 | `0x6c80b0` | `Actor::GetAttackReach` | CL PL meh | call | `reach` | [GraphFixture.cpp:75](../../Code/harness/TestHarness/Play/GraphFixture.cpp#L75) |  |
 | 38538 | `0x6c80b0` | `Actor::GetAttackReach` | CL PL meh | call | `reach` | [PairStatus.cpp:374](../../Code/harness/TestHarness/Play/PairStatus.cpp#L374) |  |
+| 38559 | `0x6c9200` | `Actor::WouldAttackKill` | IDA meh | call | `lethal` | [GraphFixture.cpp:74](../../Code/harness/TestHarness/Play/GraphFixture.cpp#L74) |  |
 | 38559 | `0x6c9200` | `Actor::WouldAttackKill` | IDA meh | call | `wouldKill` | [PairStatus.cpp:376](../../Code/harness/TestHarness/Play/PairStatus.cpp#L376) |  |
+| 38571 | `0x6c9f60` | `Actor::IsCombatTarget` | CL meh | call | `target` | [CrimeReads.cpp:145](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L145) |  |
 | 38697 | `0x6d2a40` | `Actor::StopInteractingQuick` | CL | call | `leaveFurniture` | [BodyFixture.cpp:99](../../Code/harness/TestHarness/Play/BodyFixture.cpp#L99) |  |
 | 38697 | `0x6d2a40` | `Actor::StopInteractingQuick` | CL | call | `stopUsing` | [ControlActors.cpp:73](../../Code/harness/TestHarness/Play/ControlActors.cpp#L73) |  |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `unequip` | [ItemFixture.cpp:92](../../Code/harness/TestHarness/Play/ItemFixture.cpp#L92) |  |
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `item` | [ControlActors.cpp:42](../../Code/harness/TestHarness/Play/ControlActors.cpp#L42) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `spell` | [ControlActors.cpp:41](../../Code/harness/TestHarness/Play/ControlActors.cpp#L41) |  |
 | 39186 | `0x6eab20` | `AIProcess::StorePackageInExtra` | IDA | call | `store` | [ControlActors.cpp:122](../../Code/harness/TestHarness/Play/ControlActors.cpp#L122) |  |
 | 39509 | `0x6ff470` | `ActorProcess::GetLightLevel` | meh | call | `rawLight` | [ActorProbes.cpp:74](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L74) |  |
 | 39509 | `0x6ff470` | `ActorProcess::GetLightLevel` | meh | call | `light` | [Senses.cpp:49](../../Code/harness/TestHarness/Play/Senses.cpp#L49) |  |
+| 39763 | `0x71e100` | `HighProcessData__FindKnowledge` | IDA | call | `find` | [CrimeReads.cpp:181](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L181) |  |
 | 39763 | `0x71e100` | `HighProcessData__FindKnowledge` | IDA | call | `find` | [Senses.cpp:52](../../Code/harness/TestHarness/Play/Senses.cpp#L52) |  |
 | 39769 | `0x71e7c0` | `?` | - | call | `send` | [ControlActors.cpp:99](../../Code/harness/TestHarness/Play/ControlActors.cpp#L99) | **undocumented** |
+| 40454 | `0x746e00` | `PlayerCharacter::DropObject` | meh | call | `drop` | [ItemFixture.cpp:154](../../Code/harness/TestHarness/Play/ItemFixture.cpp#L154) |  |
 | 40498 | `0x74a350` | `PlayerCharacter::unk_DialogueLook_40498` | meh | call | `angle` | [DialogueStatus.cpp:67](../../Code/harness/TestHarness/Play/DialogueStatus.cpp#L67) |  |
+| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `playerGold` | [CrimeReads.cpp:113](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L113) |  |
+| 40659 | `0x75a660` | `PlayerCharacter::PayFine` | meh | call | `pay` | [CrimeFixture.cpp:64](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L64) |  |
+| 40669 | `0x75b060` | `PlayerCharacter::GetOwnerFriendship` | IDA | call | `friendship` | [CrimeReads.cpp:166](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L166) |  |
+| 46877 | `0x852450` | `CombatManager__GetLowestStealthPointsOf` | IDA meh | call | `lowest` | [CrimeReads.cpp:204](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L204) |  |
 | 46877 | `0x852450` | `CombatManager__GetLowestStealthPointsOf` | IDA meh | call | `lowest` | [Senses.cpp:66](../../Code/harness/TestHarness/Play/Senses.cpp#L66) |  |
+| 47272 | `0x866260` | `Actor_PickSwingTarget` | IDA meh | call | `pick` | [GraphFixture.cpp:76](../../Code/harness/TestHarness/Play/GraphFixture.cpp#L76) |  |
 | 47272 | `0x866260` | `Actor_PickSwingTarget` | IDA meh | call | `pick` | [PairStatus.cpp:375](../../Code/harness/TestHarness/Play/PairStatus.cpp#L375) |  |
+| 47273 | `0x866600` | `TESObjectREFR::sub_47273` | meh | call | `gap` | [GraphFixture.cpp:77](../../Code/harness/TestHarness/Play/GraphFixture.cpp#L77) |  |
 | 47309 | `0x869020` | `Actor__GetPredictedPosition` | IDA meh | call | `predicted` | [ActorProbes.cpp:93](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L93) |  |
 | 47336 | `0x86b240` | `CombatUtilities__GetActorReach` | IDA | call | `reach` | [ActorProbes.cpp:95](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L95) |  |
 | 50643 | `0x8f1c90` | `CombatUtilities__GetCloseRangeMargin` | IDA meh | call | `margin` | [ActorProbes.cpp:94](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L94) |  |
+| 51509 | `0x92ab70` | `?` | IDA | call | `click` | [DialogueFixture.cpp:149](../../Code/harness/TestHarness/Play/DialogueFixture.cpp#L149) |  |
+| 51968 | `0x94f0c0` | `LockpickingMenu::Unlock` | IDA meh | call | `unlock` | [CrimeFixture.cpp:83](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L83) |  |
+| 51981 | `0x950420` | `LockpickingMenu::CheckLockpickCrime` | IDA meh | call | `check` | [CrimeFixture.cpp:80](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L80) |  |
 | 63564 | `0xbcae00` | `coop_BShkbAnimationGraph_HasRagdoll` | IDA meh | call | `listed` | [BodyParts.cpp:114](../../Code/harness/TestHarness/Play/BodyParts.cpp#L114) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `s_mapUserEvents` | [Menus.cpp:36](../../Code/harness/TestHarness/Play/Menus.cpp#L36) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `map` | [PlayerInput.cpp:154](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L154) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:39](../../Code/harness/TestHarness/Play/Menus.cpp#L39) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:84](../../Code/harness/TestHarness/Play/Menus.cpp#L84) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `send` | [PlayerInput.cpp:162](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L162) |  |
-| 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [BodyNavmesh.cpp:35](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L35) |  |
+| 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [BodyNavmesh.cpp:37](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L37) |  |
 | 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [PathProbe.cpp:473](../../Code/harness/TestHarness/Play/PathProbe.cpp#L473) |  |
-| 90369 | `0x11b75a0` | `BSPathingLocation::ResolveToClosestNavmeshAndTriangle` | CL | call | `resolve` | [BodyNavmesh.cpp:27](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L27) |  |
+| 90369 | `0x11b75a0` | `BSPathingLocation::ResolveToClosestNavmeshAndTriangle` | CL | call | `resolve` | [BodyNavmesh.cpp:29](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L29) |  |
 | 90369 | `0x11b75a0` | `BSPathingLocation::ResolveToClosestNavmeshAndTriangle` | CL | call | `s_resolve` | [PathProbe.cpp:91](../../Code/harness/TestHarness/Play/PathProbe.cpp#L91) |  |
 | 90396 | `0x11b90f0` | `Pathing::BuildPathNow` | IDA meh | call | `build` | [PathProbe.cpp:419](../../Code/harness/TestHarness/Play/PathProbe.cpp#L419) |  |
 | 90961 | `0x11d7270` | `BSPathingSolution::ctor` | IDA | call | `empty` | [PathProbe.cpp:418](../../Code/harness/TestHarness/Play/PathProbe.cpp#L418) |  |
 | 90962 | `0x11d7300` | `BSPathingSolution::dtor` | IDA | call | `destroy` | [PathProbe.cpp:405](../../Code/harness/TestHarness/Play/PathProbe.cpp#L405) |  |
+| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptCalls.cpp:115](../../Code/harness/TestHarness/Play/ScriptCalls.cpp#L115) |  |
+| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptFixture.cpp:142](../../Code/harness/TestHarness/Play/ScriptFixture.cpp#L142) |  |
 | 208708 | `0x1935110` | `?` | CL | data | `buttonEventVtable` | [Menus.cpp:49](../../Code/harness/TestHarness/Play/Menus.cpp#L49) |  |
 | 208708 | `0x1935110` | `?` | CL | data | `table` | [PlayerInput.cpp:131](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L131) |  |
 | 236703 | `0x1a23bc0` | `?` | CL | data | `mouseMoveEventVtable` | [Menus.cpp:98](../../Code/harness/TestHarness/Play/Menus.cpp#L98) |  |
@@ -2343,15 +2379,16 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 370394 | `0x209ee20` | `gGameSetting_fDetectionViewCone` | meh | data | `viewCone` | [ActorProbes.cpp:234](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L234) |  |
 | 377833 | `0x20aedf0` | `gGameSetting_sRide` | meh | data | `s_ride` | [MountStatus.cpp:60](../../Code/harness/TestHarness/Play/MountStatus.cpp#L60) |  |
 | 388442 | `0x20ccac8` | `BSTimer::value` | CL PL meh | data | `current` | [Time.cpp:19](../../Code/harness/TestHarness/Play/Time.cpp#L19) |  |
-| 400442 | `0x21a05a8` | `?` | - | data | `obstacles` | [BodyNavmesh.cpp:141](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L141) | **undocumented** |
+| 400442 | `0x21a05a8` | `?` | - | data | `obstacles` | [BodyNavmesh.cpp:143](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L143) | **undocumented** |
 | 400442 | `0x21a05a8` | `?` | - | data | `s_obstacles` | [PathProbe.cpp:297](../../Code/harness/TestHarness/Play/PathProbe.cpp#L297) | **undocumented** |
-| 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [BodyNavmesh.cpp:178](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L178) |  |
+| 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [BodyNavmesh.cpp:180](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L180) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [PathProbe.cpp:465](../../Code/harness/TestHarness/Play/PathProbe.cpp#L465) |  |
 | 401950 | `0x31ec8d8` | `?` | - | data | `builder` | [PathProbe.cpp:466](../../Code/harness/TestHarness/Play/PathProbe.cpp#L466) | **undocumented** |
 | 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:11](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L11) | **undocumented** |
 | 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:12](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L12) | **undocumented** |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:67](../../Code/harness/TestHarness/Play/Menus.cpp#L67) |  |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:128](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L128) |  |
+| 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [CrimeReads.cpp:203](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L203) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [Senses.cpp:65](../../Code/harness/TestHarness/Play/Senses.cpp#L65) |  |
 | 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Menus.cpp:163](../../Code/harness/TestHarness/Play/Menus.cpp#L163) |  |
 | 412229 | `0x3350950` | `?` | - | data | `pathFollowing` | [ActorProbes.cpp:108](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L108) | **undocumented** |
@@ -2390,7 +2427,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 14608 | `0x1e5680` | `Character::sub_14608` | meh | hook → `ForcedChange` | `Real (Detour)` | [References.cpp:50](../../Code/hooks/Intercepts/References.cpp#L50) |  |
 | 16059 | `0x22da70` | `InventoryChanges::RemoveItem` | IDA CL | hook → `RemoveFromChanges` | `Real (Detour)` | [Holders.cpp:83](../../Code/hooks/Intercepts/Holders.cpp#L83) |  |
 | 16120 | `0x23b240` | `?` | IDA | hook → `Seize` | `Real (Detour)` | [Crime.cpp:205](../../Code/hooks/Intercepts/Crime.cpp#L205) |  |
-| 16128 | `0x23c0b0` | `InventoryChanges__AddLeveledEntries` | IDA | hook → `AddLeveledEntries` | `Real (Detour)` | [Holders.cpp:159](../../Code/hooks/Intercepts/Holders.cpp#L159) |  |
+| 16128 | `0x23c0b0` | `InventoryChanges__AddLeveledEntries` | IDA | hook → `AddLeveledEntries` | `Real (Detour)` | [Holders.cpp:160](../../Code/hooks/Intercepts/Holders.cpp#L160) |  |
 | 16129 | `0x23c380` | `InventoryChanges::InitLeveledItems` | CL meh | hook → `InitLeveledItems` | `Real (Detour)` | [Holders.cpp:145](../../Code/hooks/Intercepts/Holders.cpp#L145) |  |
 | 19384 | `0x2d64b0` | `BSFadeNode__IsFadedIn` | IDA meh | hook → `IsFadedIn` | `Real (Detour)` | [Objects.cpp:138](../../Code/hooks/Intercepts/Objects.cpp#L138) |  |
 | 19512 | `0x2df840` | `TESObjectREFR::AddLockChange` | IDA CL meh | hook → `LockChange` | `Real (Detour)` | [Objects.cpp:81](../../Code/hooks/Intercepts/Objects.cpp#L81) |  |
@@ -2516,14 +2553,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36991 | `0x669920` | `BSTaskPool_HandleTask` | meh | data | `VirtualReturn` | [Pairs.cpp:241](../../Code/hooks/Intercepts/Pairs.cpp#L241) |  |
 | 36993 | `0x66bfc0` | `TaskQueueInterface::Push` | IDA | hook → `Push` | `Real (Detour)` | [Pairs.cpp:157](../../Code/hooks/Intercepts/Pairs.cpp#L157) |  |
 | 37011 | `0x66cfa0` | `?` | - | hook → `KillStatistics` | `Real (Detour)` | [Combat.cpp:54](../../Code/hooks/Intercepts/Combat.cpp#L54) | **undocumented** |
-| 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (Detour)` | [Holders.cpp:168](../../Code/hooks/Intercepts/Holders.cpp#L168) |  |
+| 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (Detour)` | [Holders.cpp:170](../../Code/hooks/Intercepts/Holders.cpp#L170) |  |
 | 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | hook → `StartDialogue` | `Real (Detour)` | [Dialogue.cpp:44](../../Code/hooks/Intercepts/Dialogue.cpp#L44) |  |
 | 37229 | `0x674030` | `Actor::CanBeKilledBy` | IDA meh | hook → `CanBeKilledBy` | `Real (Detour)` | [Combat.cpp:18](../../Code/hooks/Intercepts/Combat.cpp#L18) |  |
 | 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `ReadScene` | `Real (Detour)` | [Actors.cpp:36](../../Code/hooks/Intercepts/Actors.cpp#L36) |  |
 | 37316 | `0x6779c0` | `Actor::QueueKill` | IDA meh | hook → `QueueKill` | `Real (Detour)` | [Pairs.cpp:141](../../Code/hooks/Intercepts/Pairs.cpp#L141) |  |
 | 37320 | `0x677c90` | `Actor::DropHeldItemsOnDeath` | IDA | hook → `DropHands` | `Real (Detour)` | [Death.cpp:18](../../Code/hooks/Intercepts/Death.cpp#L18) |  |
 | 37321 | `0x678560` | `Actor::Resurrect` | IDA meh | hook → `Resurrect` | `Real (Detour)` | [Actors.cpp:147](../../Code/hooks/Intercepts/Actors.cpp#L147) |  |
-| 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `ResetInventory` | `Real (Detour)` | [Holders.cpp:181](../../Code/hooks/Intercepts/Holders.cpp#L181) |  |
+| 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `ResetInventory` | `Real (Detour)` | [Holders.cpp:184](../../Code/hooks/Intercepts/Holders.cpp#L184) |  |
 | 37334 | `0x6797a0` | `Actor::GetLevel` | CL SKSE meh | hook → `ReadLevel` | `Real (Detour)` | [Actors.cpp:26](../../Code/hooks/Intercepts/Actors.cpp#L26) |  |
 | 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `Damage` | `Real (Detour)` | [Combat.cpp:26](../../Code/hooks/Intercepts/Combat.cpp#L26) |  |
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | hook → `UpdateAI` | `Real (Detour)` | [Actors.cpp:65](../../Code/hooks/Intercepts/Actors.cpp#L65) |  |
@@ -2541,7 +2578,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37428 | `0x684100` | `Character::sub_37428` | meh | hook → `Werewolf` | `Real (Detour)` | [Crime.cpp:68](../../Code/hooks/Intercepts/Crime.cpp#L68) |  |
 | 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | hook → `CanTalk` | `Real (Detour)` | [Dialogue.cpp:23](../../Code/hooks/Intercepts/Dialogue.cpp#L23) |  |
 | 37509 | `0x68a650` | `Actor::DoTrap1` | IDA meh | hook → `TrapHit` | `Real (Detour)` | [Objects.cpp:178](../../Code/hooks/Intercepts/Objects.cpp#L178) |  |
-| 37511 | `0x68a930` | `TESObjectREFR::PayGoldToContainer` | IDA meh | hook → `PayToContainer` | `Real (Detour)` | [Holders.cpp:246](../../Code/hooks/Intercepts/Holders.cpp#L246) |  |
+| 37511 | `0x68a930` | `TESObjectREFR::PayGoldToContainer` | IDA meh | hook → `PayToContainer` | `Real (Detour)` | [Holders.cpp:249](../../Code/hooks/Intercepts/Holders.cpp#L249) |  |
 | 37534 | `0x68c170` | `Actor__ShouldAttack` | IDA meh | hook → `ShouldAttack` | `Real (Detour)` | [Combat.cpp:232](../../Code/hooks/Intercepts/Combat.cpp#L232) |  |
 | 37537 | `0x68c9d0` | `Actor::IsHostileToActor` | IDA CL SKSE meh | hook → `Hostile` | `Real (Detour)` | [Combat.cpp:203](../../Code/hooks/Intercepts/Combat.cpp#L203) |  |
 | 37541 | `0x68cc00` | `Actor::UpdateInDialogue` | IDA meh | hook → `UpdateDialogue` | `Real (Detour)` | [Dialogue.cpp:181](../../Code/hooks/Intercepts/Dialogue.cpp#L181) |  |
@@ -2588,12 +2625,12 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38766 | `0x6d6c50` | `Actor::ApplySpell` | meh | call | `apply` | [Magic.cpp:35](../../Code/hooks/Intercepts/Magic.cpp#L35) |  |
 | 38820 | `0x6d98f0` | `Character::FinishReanimate` | IDA meh | hook → `FinishReanimate` | `Real (Detour)` | [Actors.cpp:157](../../Code/hooks/Intercepts/Actors.cpp#L157) |  |
 | 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | hook → `UnequipAll` | `Real (Detour)` | [Holders.cpp:135](../../Code/hooks/Intercepts/Holders.cpp#L135) |  |
-| 38928 | `0x6de5c0` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:325](../../Code/hooks/Intercepts/Holders.cpp#L325) | **undocumented** |
-| 38929 | `0x6de920` | `?` | IDA | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:326](../../Code/hooks/Intercepts/Holders.cpp#L326) |  |
-| 38930 | `0x6dec80` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:327](../../Code/hooks/Intercepts/Holders.cpp#L327) | **undocumented** |
-| 38933 | `0x6df010` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:328](../../Code/hooks/Intercepts/Holders.cpp#L328) | **undocumented** |
-| 38934 | `0x6df300` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:329](../../Code/hooks/Intercepts/Holders.cpp#L329) | **undocumented** |
-| 38935 | `0x6df550` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:330](../../Code/hooks/Intercepts/Holders.cpp#L330) | **undocumented** |
+| 38928 | `0x6de5c0` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:328](../../Code/hooks/Intercepts/Holders.cpp#L328) | **undocumented** |
+| 38929 | `0x6de920` | `?` | IDA | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:329](../../Code/hooks/Intercepts/Holders.cpp#L329) |  |
+| 38930 | `0x6dec80` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:330](../../Code/hooks/Intercepts/Holders.cpp#L330) | **undocumented** |
+| 38933 | `0x6df010` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:331](../../Code/hooks/Intercepts/Holders.cpp#L331) | **undocumented** |
+| 38934 | `0x6df300` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:332](../../Code/hooks/Intercepts/Holders.cpp#L332) | **undocumented** |
+| 38935 | `0x6df550` | `?` | - | hook → `EquipmentTask` | `Real (Detour)` | [Holders.cpp:333](../../Code/hooks/Intercepts/Holders.cpp#L333) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `PerformAction` | `Real (Detour)` | [Pairs.cpp:27](../../Code/hooks/Intercepts/Pairs.cpp#L27) | **undocumented** |
 | 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (Detour)` | [Actors.cpp:118](../../Code/hooks/Intercepts/Actors.cpp#L118) | **undocumented** |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | hook → `DialogueTarget` | `Real (Detour)` | [Dialogue.cpp:192](../../Code/hooks/Intercepts/Dialogue.cpp#L192) |  |
@@ -2637,9 +2674,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 42705 | `0x7c4030` | `ActorKnowledge__SetDetectionStateKeepQueued` | IDA meh | hook → `KeepQueued` | `Real (Detour)` | [Stealth.cpp:31](../../Code/hooks/Intercepts/Stealth.cpp#L31) |  |
 | 42828 | `0x7cccc0` | `HitFrameHandler::Handle` | IDA meh | hook → `HitFrame` | `Real (Detour)` | [Pairs.cpp:43](../../Code/hooks/Intercepts/Pairs.cpp#L43) |  |
 | 42838 | `0x7cd430` | `KillActorHandler::Handle` | IDA meh | data | `CallReturn` | [Pairs.cpp:236](../../Code/hooks/Intercepts/Pairs.cpp#L236) |  |
-| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:83](../../Code/hooks/Intercepts/Graphs.cpp#L83) | **undocumented** |
-| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:94](../../Code/hooks/Intercepts/Graphs.cpp#L94) |  |
-| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:104](../../Code/hooks/Intercepts/Graphs.cpp#L104) |  |
+| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:94](../../Code/hooks/Intercepts/Graphs.cpp#L94) | **undocumented** |
+| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:105](../../Code/hooks/Intercepts/Graphs.cpp#L105) |  |
+| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:115](../../Code/hooks/Intercepts/Graphs.cpp#L115) |  |
 | 43830 | `0x7e45b0` | `Explosion::Func162_43830` | meh | data | `CallReturn` | [References.cpp:135](../../Code/hooks/Intercepts/References.cpp#L135) |  |
 | 44016 | `0x7f17c0` | `?` | - | data | `strike` | [Stealth.cpp:192](../../Code/hooks/Intercepts/Stealth.cpp#L192) | **undocumented** |
 | 44108 | `0x7f9300` | `Projectile::Launch` | CL meh | hook → `Launch` | `Real (Detour)` | [Magic.cpp:212](../../Code/hooks/Intercepts/Magic.cpp#L212) |  |
@@ -2650,15 +2687,15 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 46877 | `0x852450` | `CombatManager__GetLowestStealthPointsOf` | IDA meh | hook → `Lowest` | `Real (Detour)` | [Stealth.cpp:64](../../Code/hooks/Intercepts/Stealth.cpp#L64) |  |
 | 47191 | `0x862040` | `CombatTargetSelectorStandard::SelectTarget` | IDA meh | hook → `SelectTarget` | `Real (Detour)` | [Combat.cpp:191](../../Code/hooks/Intercepts/Combat.cpp#L191) |  |
 | 47297 | `0x867ca0` | `Actor::IsInAttackCone` | IDA meh | hook → `InCone` | `Real (Detour)` | [Combat.cpp:104](../../Code/hooks/Intercepts/Combat.cpp#L104) |  |
-| 50945 | `0x900580` | `BarterMenu::ProcessMessage` | IDA meh | hook → `BarterMessages` | `Real (Detour)` | [Holders.cpp:264](../../Code/hooks/Intercepts/Holders.cpp#L264) |  |
-| 50951 | `0x9014e0` | `BarterMenu__ItemSelect` | IDA | hook → `BarterSelect` | `Real (Detour)` | [Holders.cpp:255](../../Code/hooks/Intercepts/Holders.cpp#L255) |  |
+| 50945 | `0x900580` | `BarterMenu::ProcessMessage` | IDA meh | hook → `BarterMessages` | `Real (Detour)` | [Holders.cpp:267](../../Code/hooks/Intercepts/Holders.cpp#L267) |  |
+| 50951 | `0x9014e0` | `BarterMenu__ItemSelect` | IDA | hook → `BarterSelect` | `Real (Detour)` | [Holders.cpp:258](../../Code/hooks/Intercepts/Holders.cpp#L258) |  |
 | 51110 | `0x90f1e0` | `ConsoleLog::VPrint` | IDA CL SKSE PL meh | hook → `Print` | `Real (Detour)` | [TestConsole.cpp:16](../../Code/hooks/Intercepts/TestConsole.cpp#L16) |  |
-| 51126 | `0x90ff70` | `ContainerMenu::ProcessMessage` | IDA meh | hook → `ContainerMessages` | `Real (Detour)` | [Holders.cpp:227](../../Code/hooks/Intercepts/Holders.cpp#L227) |  |
+| 51126 | `0x90ff70` | `ContainerMenu::ProcessMessage` | IDA meh | hook → `ContainerMessages` | `Real (Detour)` | [Holders.cpp:230](../../Code/hooks/Intercepts/Holders.cpp#L230) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | hook → `OpenInventory` | `Real (Detour)` | [Followers.cpp:81](../../Code/hooks/Intercepts/Followers.cpp#L81) |  |
-| 51141 | `0x9120d0` | `ContainerMenu__TransferItem` | IDA meh | hook → `TransferItem` | `Real (Detour)` | [Holders.cpp:236](../../Code/hooks/Intercepts/Holders.cpp#L236) |  |
+| 51141 | `0x9120d0` | `ContainerMenu__TransferItem` | IDA meh | hook → `TransferItem` | `Real (Detour)` | [Holders.cpp:239](../../Code/hooks/Intercepts/Holders.cpp#L239) |  |
 | 51508 | `0x92ab30` | `?` | - | hook → `Skip` | `Real (Detour)` | [Dialogue.cpp:152](../../Code/hooks/Intercepts/Dialogue.cpp#L152) | **undocumented** |
 | 51509 | `0x92ab70` | `?` | IDA | hook → `Pick` | `Real (Detour)` | [Dialogue.cpp:143](../../Code/hooks/Intercepts/Dialogue.cpp#L143) |  |
-| 51848 | `0x942b80` | `InventoryMenu::sub_51848` | IDA meh | hook → `InventoryMessages` | `Real (Detour)` | [Holders.cpp:273](../../Code/hooks/Intercepts/Holders.cpp#L273) |  |
+| 51848 | `0x942b80` | `InventoryMenu::sub_51848` | IDA meh | hook → `InventoryMessages` | `Real (Detour)` | [Holders.cpp:276](../../Code/hooks/Intercepts/Holders.cpp#L276) |  |
 | 51959 | `0x94dc60` | `LockpickingMenu::OpenMenu` | CL meh | hook → `OpenLock` | `Real (Detour)` | [Crime.cpp:216](../../Code/hooks/Intercepts/Crime.cpp#L216) |  |
 | 51968 | `0x94f0c0` | `LockpickingMenu::Unlock` | IDA meh | hook → `Unlock` | `Real (Detour)` | [Objects.cpp:70](../../Code/hooks/Intercepts/Objects.cpp#L70) |  |
 | 51981 | `0x950420` | `LockpickingMenu::CheckLockpickCrime` | IDA meh | hook → `LockCrime` | `Real (Detour)` | [Crime.cpp:226](../../Code/hooks/Intercepts/Crime.cpp#L226) |  |
@@ -2701,19 +2738,19 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | hook → `Moved` | `Real (Detour)` | [References.cpp:74](../../Code/hooks/Intercepts/References.cpp#L74) |  |
 | 58291 | `0xac6fb0` | `hkbRagdollDriver::driveToPose` | IDA meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:77](../../Code/hooks/Intercepts/Physics.cpp#L77) |  |
 | 58292 | `0xac8590` | `hkbRagdollDriver::sub_58292` | meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:78](../../Code/hooks/Intercepts/Physics.cpp#L78) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:25](../../Code/hooks/Intercepts/Graphs.cpp#L25) |  |
-| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:126](../../Code/hooks/Intercepts/Graphs.cpp#L126) |  |
-| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:35](../../Code/hooks/Intercepts/Graphs.cpp#L35) |  |
-| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:140](../../Code/hooks/Intercepts/Graphs.cpp#L140) |  |
-| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:45](../../Code/hooks/Intercepts/Graphs.cpp#L45) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:31](../../Code/hooks/Intercepts/Graphs.cpp#L31) |  |
+| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:137](../../Code/hooks/Intercepts/Graphs.cpp#L137) |  |
+| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:41](../../Code/hooks/Intercepts/Graphs.cpp#L41) |  |
+| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:151](../../Code/hooks/Intercepts/Graphs.cpp#L151) |  |
+| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:51](../../Code/hooks/Intercepts/Graphs.cpp#L51) |  |
 | 63092 | `0xbb2470` | `BSRagdollContactListenerModifier::contactPointCallback` | IDA meh | hook → `ContactPoint` | `Real (Detour)` | [Pairs.cpp:117](../../Code/hooks/Intercepts/Pairs.cpp#L117) |  |
-| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:116](../../Code/hooks/Intercepts/Graphs.cpp#L116) |  |
+| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:127](../../Code/hooks/Intercepts/Graphs.cpp#L127) |  |
 | 63358 | `0xbc0680` | `BSAnimationGraphManager::Update` | IDA PL meh | hook → `ManagerUpdate` | `Real (Detour)` | [Mounts.cpp:134](../../Code/hooks/Intercepts/Mounts.cpp#L134) |  |
 | 63365 | `0xbc0e70` | `BSAnimationGraphManager__AttachSyncedManager` | IDA meh | hook → `AttachManager` | `Real (Detour)` | [Mounts.cpp:110](../../Code/hooks/Intercepts/Mounts.cpp#L110) |  |
 | 63367 | `0xbc0fc0` | `BSAnimationGraphManager__DetachSyncedManager` | IDA meh | hook → `DetachManager` | `Real (Detour)` | [Mounts.cpp:122](../../Code/hooks/Intercepts/Mounts.cpp#L122) |  |
-| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:55](../../Code/hooks/Intercepts/Graphs.cpp#L55) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:13](../../Code/hooks/Intercepts/Graphs.cpp#L13) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:69](../../Code/hooks/Intercepts/Graphs.cpp#L69) |  |
+| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:61](../../Code/hooks/Intercepts/Graphs.cpp#L61) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:19](../../Code/hooks/Intercepts/Graphs.cpp#L19) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:75](../../Code/hooks/Intercepts/Graphs.cpp#L75) |  |
 | 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:12](../../Code/hooks/Intercepts/FrameGuards.cpp#L12) |  |
 | 68115 | `0xcde250` | `MemoryManager::Allocate` | CL SKSE PL meh | hook → `FormAllocate` | `Real (Detour)` | [Memory.cpp:13](../../Code/hooks/Intercepts/Memory.cpp#L13) |  |
 | 68116 | `0xcde4a0` | `MemoryManager::Reallocate` | CL PL meh | hook → `FormReallocate` | `Real (Detour)` | [Memory.cpp:33](../../Code/hooks/Intercepts/Memory.cpp#L33) |  |
@@ -2731,9 +2768,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:86](../../Code/hooks/Intercepts/Pairs.cpp#L86) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:94](../../Code/hooks/Intercepts/Actors.cpp#L94) |  |
 | 79133 | `0x1098180` | `bhkCharProxyController::objectInteractionCallback` | IDA meh | hook → `Interaction` | `Real (Detour)` | [Physics.cpp:30](../../Code/hooks/Intercepts/Physics.cpp#L30) |  |
-| 82082 | `0x1169d20` | `ProcessEventQueue_HookTarget_Enter` | SKSE | hook → `UiMessages` | `Real (Detour)` | [Holders.cpp:299](../../Code/hooks/Intercepts/Holders.cpp#L299) |  |
+| 82082 | `0x1169d20` | `ProcessEventQueue_HookTarget_Enter` | SKSE | hook → `UiMessages` | `Real (Detour)` | [Holders.cpp:302](../../Code/hooks/Intercepts/Holders.cpp#L302) |  |
 | 82082 | `0x1169d20` | `ProcessEventQueue_HookTarget_Enter` | SKSE | data | `process` | [LiveMenus.cpp:124](../../Code/hooks/Intercepts/LiveMenus.cpp#L124) |  |
-| 82083 | `0x116aa10` | `?` | - | hook → `UiMovies` | `Real (Detour)` | [Holders.cpp:310](../../Code/hooks/Intercepts/Holders.cpp#L310) | **undocumented** |
+| 82083 | `0x116aa10` | `?` | - | hook → `UiMovies` | `Real (Detour)` | [Holders.cpp:313](../../Code/hooks/Intercepts/Holders.cpp#L313) | **undocumented** |
 | 104480 | `0x149e350` | `Stack::Dtor` | CL meh | hook → `EndStack` | `Real (Detour)` | [Scripts.cpp:60](../../Code/hooks/Intercepts/Scripts.cpp#L60) |  |
 | 104651 | `0x14a9c10` | `NativeFunctionBase::Call` | CL SKSE meh | hook → `CallNative` | `Real (Detour)` | [Scripts.cpp:71](../../Code/hooks/Intercepts/Scripts.cpp#L71) |  |
 | 104800 | `0x14b3800` | `BSScript::Internal::VirtualMachine::SendEvent` | IDA | hook → `SendEvent` | `Real (Detour)` | [Scripts.cpp:14](../../Code/hooks/Intercepts/Scripts.cpp#L14) |  |
@@ -2745,7 +2782,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 215246 | `0x1974588` | `?` | CL | data | `cursor` | [Ui.cpp:110](../../Code/hooks/Intercepts/Ui.cpp#L110) |  |
 | 403520 | `0x3230774` | `gBarterMenu_TargetRefHandle` | IDA meh | data | `handle` | [HeadTracking.cpp:62](../../Code/hooks/Intercepts/HeadTracking.cpp#L62) |  |
 | 403521 | `0x3230778` | `g_thePlayer` | CL SKSE meh | data | `player` | [HeadTracking.cpp:63](../../Code/hooks/Intercepts/HeadTracking.cpp#L63) |  |
-| 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetOutfit` | `Real (Detour)` | [Holders.cpp:190](../../Code/hooks/Intercepts/Holders.cpp#L190) |  |
+| 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetOutfit` | `Real (Detour)` | [Holders.cpp:193](../../Code/hooks/Intercepts/Holders.cpp#L193) |  |
 | 441582 | `0x343d00` | `Script::CompileAndRun_Impl` | IDA | hook → `CompileLine` | `Real (Detour)` | [TestConsole.cpp:39](../../Code/hooks/Intercepts/TestConsole.cpp#L39) |  |
 | 442580 | `0x627de0` | `LoadGame_HookTarget_Enter` | IDA SKSE | hook → `RunLoad` | `Real (Detour)` | [Loading.cpp:13](../../Code/hooks/Intercepts/Loading.cpp#L13) |  |
 | 442673 | `0x90a2d0` | `Console::RunQueuedCommands` | IDA | hook → `RunQueued` | `Real (Detour)` | [TestConsole.cpp:26](../../Code/hooks/Intercepts/TestConsole.cpp#L26) |  |
