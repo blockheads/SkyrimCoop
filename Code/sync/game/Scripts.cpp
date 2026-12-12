@@ -36,7 +36,10 @@ void Game::OrderScript(PlayerId aSender, const ScriptAction& aRequest)
     const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, host.Facts(aRequest.character.actor),
                                          host.Facts(aRequest.target.actor));
     if (order.charge)
-        host.inventory.Charge(aRequest.player, aRequest.item, aRequest.count, {*order.charge});
+    {
+        const ScriptPayment payment(aRequest.item, aRequest.watch);
+        host.inventory.Charge(aRequest.player, aRequest.item, aRequest.count, payment.For(*order.charge));
+    }
     if (order.menu)
         HostOutput(m_live->session).SendTo(aRequest.player, MessageFrom<NotifyScriptMenu>(*order.menu));
 }
