@@ -36,7 +36,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             holders.Request(loop, aSender, *holder);
         return;
     }
-    if (tools.OnRequest(loop, aSender, aRequest) || OnPair(aSender, aRequest))
+    if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
+        OnPair(aSender, aRequest))
         return;
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))
     {

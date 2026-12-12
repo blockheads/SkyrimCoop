@@ -20,6 +20,15 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Items().ReadersFinished();
     for (const auto item : changed.Drain())
         aGame.Items().StackChanged(item);
+    for (const auto choice : rest.Drain())
+    {
+        if (!aReady || !CanAct())
+            continue;
+        if (choice)
+            aGame.Time().Choose(*choice);
+        else
+            aGame.Time().Cancel();
+    }
     if (aReady)
     {
         for (auto& input : holders.Drain())

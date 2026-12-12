@@ -15,7 +15,8 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, Ga
 
 Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
                  std::optional<uint32_t> aDifficulty)
-    : session(aWorld, aLocal, aHost), tools(session, aHost), inventory(session, aPorts.inventory, aActor),
+    : session(aWorld, aLocal, aHost), tools(session, aHost), time(session, aHost, aPorts.time),
+      inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
       kills(session, aActor, aPorts.kills), holders(session, aPorts.holders)
@@ -63,6 +64,7 @@ void Game::Host::Present(PlayerId aPlayer)
         const auto& current = inventory.Player(member);
         tools.Snapshot(loop, aPlayer, member, current.alive, actors.Record(current.body.actor));
     }
+    time.Join(loop, aPlayer);
     motion.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
@@ -142,11 +144,18 @@ void Game::Leave(PlayerId aPlayer)
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
     m_live->host->tools.Leave(loop, aPlayer);
+    m_live->host->time.Leave(loop, aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
         m_live->host->Retire(*body);
+}
+
+void Game::TravelHours(PlayerId aLeader, uint64_t aTrip, float aHours)
+{
+    if (m_live->host && !Paused())
+        m_live->host->time.Travel(loop, aLeader, aTrip, aHours);
 }
 
 void Game::Update(bool aFrozen)
@@ -221,6 +230,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
     m_live->tools.OnNotice(loop, aNotice);
+    m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
@@ -241,6 +251,8 @@ bool Game::ClearCopies()
     // Old Havok bodies cannot be released through the new world's handles.
     if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
         return false;
+    if (m_ports.time)
+        m_ports.time->Release(m_cleanup != CopyCleanup::Leave);
     if (m_ports.copies)
         m_ports.copies->Clear(m_cleanup);
     m_cleanup = CopyCleanup::Leave;
@@ -290,6 +302,8 @@ void Game::BetweenFrames()
         m_running = false;
         return;
     }
+    if (m_ports.time && !m_live->session.AcceptingInput())
+        m_ports.time->EndRest();
     const auto bag = m_load.BetweenFrames(m_live->session, m_now);
     if (!Paused())
     {
@@ -299,6 +313,9 @@ void Game::BetweenFrames()
             if (m_live->host)
                 m_live->session.SetPlaying(true);
         }
+        m_live->time.BetweenFrames(loop, m_now);
+        if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
+            m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
         if (m_ports.holders)

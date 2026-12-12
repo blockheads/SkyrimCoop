@@ -112,6 +112,7 @@ bool Game::Enter(PlayerId aPlayer, const Character& aCharacter)
         return false;
     if (!m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now))
         return false;
+    m_live->host->time.Interrupt(loop);
     m_live->host->tools.Enter(loop, aPlayer);
     return true;
 }

@@ -17,6 +17,7 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
     if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing))
         return false;
     m_live->mounts.Suspend(loop);
+    m_live->host->time.Interrupt(loop);
     return true;
 }
 

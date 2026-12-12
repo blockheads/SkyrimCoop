@@ -18,6 +18,8 @@
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
+#include <time/HostTime.h>
+#include <time/PartyTime.h>
 #include <tools/HostTools.h>
 #include <tools/PartyTools.h>
 
@@ -34,6 +36,7 @@ struct GamePorts
     MountPort* mounts{};
     KillMovePort* kills{};
     HolderPort* holders{};
+    TimePort* time{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -137,6 +140,11 @@ class Game
     {
         return !Paused() && m_live->host ? &m_live->host->inventory : nullptr;
     }
+    [[nodiscard]] PartyTime& Time()
+    {
+        return m_live->time;
+    }
+    void TravelHours(PlayerId aLeader, uint64_t aTrip, float aHours);
     [[nodiscard]] PartyTools& Tools()
     {
         return m_live->tools;
@@ -175,7 +183,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders)
+              tools(aSession), holders(aSession, apHolders), time(aSession)
         {
         }
         Session& session;
@@ -190,6 +198,7 @@ class Game
         HostDeaths deaths;
         HostTools tools;
         HostHolders holders;
+        HostTime time;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -219,6 +228,7 @@ class Game
         void Shutdown(bool aReplaced);
         Session session;
         PartyTools tools;
+        PartyTime time;
         Inventory inventory;
         Copies copies;
         PlaybackClock clock;

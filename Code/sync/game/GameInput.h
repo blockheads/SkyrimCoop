@@ -4,6 +4,7 @@
 #include <core/Posted.h>
 #include <holders/HolderTypes.h>
 #include <memory>
+#include <time/TimeTypes.h>
 
 namespace Coop
 {
@@ -19,6 +20,7 @@ struct GameInput
     Posted<uint32_t> holderChanges;
     std::atomic<bool> readersFinished;
     std::atomic<std::shared_ptr<RideInputs>> rides;
+    Posted<std::optional<RestChoice>> rest; // no choice means Cancel
     // Load notifications reach this inbox during transfer. Local actions require an installed seat.
     std::atomic<bool> replaced;
     std::atomic<bool> playing;
