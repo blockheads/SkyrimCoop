@@ -81,7 +81,7 @@ retry coins already submitted and spent inside the native call. A refused sale n
   adding the item. 11822 (169C60) uses 184B90 to hold a poison on a list separately. A brewed stack
   uses its recipe. A change to one such form rereads the brewed group.
 
-## Weapon coatings on copies
+## Weapon coatings belong to the item
 
 Read on Steam 1.7.104 in the [shops journal](../journal/1.7.104/rewrite-shops.tsv).
 11822 (169C60) locks the list, normalizes a zero count to one (169CC7) and updates or adds type
@@ -90,12 +90,17 @@ form at 184C17 during play. StackBase owns the factory reference only through th
 the coating, 12354 (17F8B0) unlinks the extra at 17F98A or 17F990, calls its deleting destructor
 at 17F9D9 and clears its presence bit at 17F9F8 under the list write lock.
 
-Hands carries the poison and dose count on the equipped weapon for each hand. A two-handed weapon
-uses only the right list. After equip, resolve the worn list again and apply a local poison form
-from the recipe. This writes an extra on a visual copy. The attacking game still supplies the
-hit and the resulting effects. Unworn items remain in their player's bag and the host ledger.
-Check two identical swords, a two-handed weapon, menu closure, a rebuilt model and the last dose
-during play. The fake exercises reports, readback and arrival but has no native list allocator.
+[Items R2](../../requirements/features/items.md) requires the next holder to get the same item.
+`Stack` reads ExtraPoison on that list. `StackKey` carries its form or ordered recipe and dose count.
+`MakeStackList` reconstructs it on a real transfer. A corpse menu reconciles the host's actual
+lists, even if the guest's visual sword has the same base and no coating. Only wearing may differ
+when selecting that list. Test a stale dose count, the final dose and a transfer while looting.
+
+A player's copy has no accessible bag ([between players R4](../../requirements/party/between-players.md)).
+Its hands identify the visible weapon. [Combat](rewrite-combat.md) uses the attacker's game and
+[effects](rewrite-magic-effects.md) carry a created poison's recipe separately. No consumer here
+needs an extra on a visual weapon. Neither capturing nor applying hands touches the coating.
+Check native 38748 and the next inventory read after the final dose in play.
 
 ## Chests and bindings
 
@@ -118,7 +123,7 @@ image cannot be synthesized by the presentation journal. Verify guest alias avai
 host starts a quest during play.
 
 For a movable bound drop, 16062 uses the dropper's cell. The reference path is
-\`dc4d621a2:Code/hooks/Bridges/HostEngineContainers.cpp\`, DropPartyItem. The receiver uses the
+`dc4d621a2:Code/hooks/Bridges/HostEngineContainers.cpp`, DropPartyItem. The receiver uses the
 existing player list, the reported transform and the handle returned by kDropping. A protected
 quest object cannot be dropped. A different interior or worldspace refuses the guest request.
 40533 retrieves the same original there. The host publishes only a verified floor reference and

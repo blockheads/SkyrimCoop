@@ -15,6 +15,15 @@ constexpr HolderMenu chest{0x1A001, 71};
 constexpr ActorLife thirdBody{SubjectId{0x300000002}, LifeId{1}};
 const StackKey sword{ItemId{0x12EB7}};
 
+StackKey CoatedSword()
+{
+    auto blade = sword;
+    blade.poison = kBrewed;
+    blade.poisonCount = 3;
+    blade.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    return blade;
+}
+
 bool IsContents(const Packet& aPacket)
 {
     Wire::Buffer::Reader in(aPacket.bytes);
@@ -489,6 +498,44 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form",
     CHECK(p.host.menus.objects.at(form).items.empty());
     CHECK(p.one.menus.objects.at(key.form).items.empty());
     CHECK(p.one.menus.Hover());
+}
+
+TEST_CASE("A corpse's plain visual sword gives way to the real three-dose stack on opening",
+          "[items][potions][container-transfer][req:features/items:R2]")
+{
+    Players p;
+    constexpr uint32_t form = 0xff123456;
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.hands.right = sword.base;
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, dead}};
+    auto worn = CoatedSword();
+    worn.worn = true;
+    p.host.menus.objects[form] = {91, {}, {{worn, 1}}, true};
+    p.Settle();
+
+    const HolderMenu corpse{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
+    auto visual = sword;
+    visual.worn = true;
+    auto& loot = p.one.menus.objects[corpse.form];
+    loot = {corpse.handle, {}, {{visual, 1}}, true};
+    p.one.Open(corpse);
+    p.Settle();
+    const auto blade = CoatedSword();
+    REQUIRE(loot.items == Bag{{blade, 1}});
+    auto stale = blade;
+    --stale.poisonCount;
+    p.one.Move(HolderActions::Take, 1, stale, corpse);
+    p.Settle();
+    REQUIRE(p.one.items.bag.empty());
+    REQUIRE(p.host.menus.objects.at(form).items == Bag{{worn, 1}});
+
+    p.one.Move(HolderActions::Take, 1, blade, corpse);
+    p.Settle();
+    CHECK(p.one.items.bag == Bag{{blade, 1}});
+    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 1);
+    CHECK(p.host.menus.objects.at(form).items.empty());
+    CHECK(loot.items.empty());
 }
 
 TEST_CASE("Either player empties a dead bandit's two swords for every open reader",
@@ -1340,10 +1387,7 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
     potion.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}}};
     auto other = potion;
     other.mixture->effects.front().magnitude = 30;
-    auto blade = sword;
-    blade.poison = kBrewed;
-    blade.poisonCount = 2;
-    blade.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    const auto blade = CoatedSword();
     Players p;
     p.one.items.bag = {{potion, 2}, {other, 1}, {blade, 1}};
     p.one.game.Items().StackChanged(kBrewed);
@@ -1351,12 +1395,14 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
     p.one.Open();
     p.two.Open();
     p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, blade) == 1);
     p.one.Move(HolderActions::Store, 2, potion);
     p.one.Move(HolderActions::Store, 1, blade);
     p.Settle();
     REQUIRE(p.two.Contents() == Bag{{potion, 2}, {blade, 1}});
     REQUIRE(p.host.Contents() == p.two.Contents());
     REQUIRE(p.one.items.CountStack(potion) == 0);
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, blade) == 0);
     SECTION("The other guest takes one potion and the coated blade")
     {
         p.two.Move(HolderActions::Take, 1, potion);
@@ -1364,6 +1410,7 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
         p.Settle();
         CHECK(p.two.items.bag.at(potion) == 1);
         CHECK(p.two.items.bag.at(blade) == 1);
+        CHECK(p.host.game.HostItems()->CountStack(cy, blade) == 1);
         CHECK(p.host.Contents() == Bag{{potion, 1}});
     }
     SECTION("The host takes both doses with their original effects")
@@ -1709,12 +1756,8 @@ TEST_CASE("The first guest's gold and coated sword survive the first report and 
         p.one.actors.player = Dressed(second);
         p.Settle();
     }
-    auto blade = sword;
+    auto blade = CoatedSword();
     blade.worn = true;
-    blade.poison = kBrewed;
-    blade.poisonCount = 3;
-    blade.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
-    hero.hands.rightPoison = WeaponPoison{blade.poison, blade.poisonCount, blade.mixture};
     p.one.actors.player = hero;
     p.one.items.bag = {{goldStack, gold}, {blade, 1}};
     p.one.game.Items().StackChanged(kGold);
@@ -1733,18 +1776,24 @@ TEST_CASE("The first guest's gold and coated sword survive the first report and 
     CHECK(p.two.items.bag.empty());
     CHECK(p.host.items.bag.empty());
 
-    // Exhausting a poison does not change the weapon form. Clear the last dose on both copies.
-    hero.hands.rightPoison.reset();
+    // A dose changes the owner's actual list while both copies still hold the same form.
+    auto last = blade;
+    last.poisonCount = 1;
+    p.one.items.bag.erase(blade);
+    p.one.items.bag[last] = 1;
+    p.one.game.Items().ReviewBag();
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, last) == 1);
     auto clean = sword;
     clean.worn = true;
-    p.one.items.bag.erase(blade);
+    p.one.items.bag.erase(last);
     p.one.items.bag[clean] = 1;
     p.one.game.Items().StackChanged(sword.base);
-    p.one.actors.player = hero;
     p.Settle();
     CHECK(p.host.actors.actors.at(second.actor).hands == hero.hands);
     CHECK(p.two.actors.actors.at(second.actor).hands == hero.hands);
-    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, last) == 0);
     CHECK(p.host.game.HostItems()->CountStack(ben, clean) == 1);
 }
 

@@ -1,7 +1,6 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <Values/Identity.h>
-#include <Values/StackKey.h>
 #include <Values/Tints.h>
 #include <Values/WorldObject.h>
 #include <Wire/Archive.h>
@@ -59,30 +58,6 @@ struct Garment
     bool operator==(const Garment&) const = default;
 };
 
-struct WeaponPoison
-{
-    ItemId base{};
-    uint32_t count{};
-    std::optional<Mixture> mixture;
-
-    [[nodiscard]] StackKey Item() const
-    {
-        StackKey item{base};
-        item.mixture = mixture;
-        return item;
-    }
-    [[nodiscard]] bool WellFormed() const
-    {
-        return count && (base < ItemId{0xff000000} || base == kBrewed) &&
-               (!mixture || mixture->poison) && Item().WellFormed();
-    }
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(base, count, mixture);
-    }
-    bool operator==(const WeaponPoison&) const = default;
-};
-
 struct Hands
 {
     ItemId left{};
@@ -91,10 +66,9 @@ struct Hands
     uint32_t leftSpell{};
     uint32_t rightSpell{};
     uint32_t voice{};
-    std::optional<WeaponPoison> leftPoison, rightPoison;
     template <class T> void Fields(T& a) noexcept
     {
-        a(left, right, both, leftSpell, rightSpell, voice, leftPoison, rightPoison);
+        a(left, right, both, leftSpell, rightSpell, voice);
     }
     bool operator==(const Hands&) const = default;
 };

@@ -4,8 +4,6 @@
 #include <EquipManager.h>
 #include <ExtraData/ExtraContainerChanges.h>
 #include <ExtraData/ExtraDataList.h>
-#include <ExtraData/ExtraPoison.h>
-#include <Forms/AlchemyItem.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectWEAP.h>
@@ -90,7 +88,7 @@ void TakeOff(Actor& aActor, TESForm& aItem, TESForm* apSlot)
         unequip(manager, &aActor, &aItem, nullptr, 1, apSlot, false, true, false, true, nullptr);
 }
 
-ExtraDataList* WornList(const Actor& aActor, const TESForm& aItem, bool aLeft)
+bool MarkedWorn(Actor& aActor, TESForm& aItem, bool aLeft)
 {
     const auto* changes = aActor.FindContainerChanges();
     if (changes && changes->entries)
@@ -98,47 +96,8 @@ ExtraDataList* WornList(const Actor& aActor, const TESForm& aItem, bool aLeft)
             if (row && row->form == &aItem && row->dataList)
                 for (auto* list : *row->dataList)
                     if (list && list->Contains(aLeft ? ExtraDataType::WornLeft : ExtraDataType::Worn))
-                        return list;
-    return nullptr;
-}
-
-std::optional<WeaponPoison> Coating(const ExtraDataList* apList)
-{
-    if (!apList)
-        return {};
-    const auto* applied = static_cast<const ExtraPoison*>(apList->GetByType(ExtraDataType::Poison));
-    if (!applied || !applied->uiCount || !applied->pPoison || !applied->pPoison->IsPoison())
-        return {};
-    const auto stack = Stack(*applied->pPoison, nullptr);
-    if (!stack)
-        return {};
-    return WeaponPoison{stack->item.base, applied->uiCount, stack->item.mixture};
-}
-
-void Coat(Actor& aActor, bool aLeft, ItemId aItem, const std::optional<WeaponPoison>& aWanted)
-{
-    auto* base = Item(aItem, true);
-    if (!base || base->formType != FormType::Weapon || !aActor.currentProcess ||
-        aActor.currentProcess->equippedObject[aLeft ? 0 : 1] != base || ReadingItems())
-        return;
-    auto* list = WornList(aActor, *base, aLeft);
-    if (!list || Coating(list) == aWanted)
-        return;
-    if (!aWanted)
-    {
-        // 11822 turns count zero into one. 12354 actually removes the ExtraPoison.
-        list->RemoveByType(ExtraDataType::Poison);
-        return;
-    }
-    if (!aWanted->WellFormed())
-        return;
-    const StackBase local(aWanted->Item());
-    auto* poison = local.Get() ? Cast<AlchemyItem>(local.Get()) : nullptr;
-    if (!poison || !poison->IsPoison() || ReadingItems())
-        return;
-    // The recipe factory can run native code. Locate the current worn list again.
-    if (auto* current = WornList(aActor, *base, aLeft))
-        current->SetPoison(poison, aWanted->count);
+                        return true;
+    return false;
 }
 
 bool Voice(const TESForm* apForm)
@@ -217,13 +176,6 @@ Hands HeldItems(const Actor& aActor)
                 (i ? hands.right : hands.left) = ItemId{form->formID};
         }
     hands.both = hands.left != ItemId{} && hands.left == hands.right && BothSlots(Item(hands.left, true));
-    if (aActor.currentProcess)
-        for (uint32_t i = hands.both ? 1 : 0; i < 2; ++i)
-        {
-            const auto* form = aActor.currentProcess->equippedObject[i];
-            if (form && form->formType == FormType::Weapon && !form->IsTemporary())
-                (i ? hands.rightPoison : hands.leftPoison) = Coating(WornList(aActor, *form, !i));
-        }
     return hands;
 }
 
@@ -344,11 +296,10 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
         {
             // 38894 can ignore an already worn bow even though 24736 restored only the right hand.
             auto* slot = static_cast<TESObjectWEAP*>(right)->equipSlot;
-            if (WornList(*actor, *right, false))
+            if (MarkedWorn(*actor, *right, false))
                 TakeOff(*actor, *right, slot);
             PutOn(*actor, *right, slot);
         }
-        Coat(*actor, false, aHands.right, aHands.rightPoison);
         return;
     }
     const auto& slots = DefaultObjectManager::Get();
@@ -372,14 +323,12 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
             Spell(*actor, hand, newSpell, true);
         else if (auto* item = Item(after, true))
         {
-            if (item->formType != FormType::Light && WornList(*actor, *item, !hand))
+            if (item->formType != FormType::Light && MarkedWorn(*actor, *item, !hand))
                 TakeOff(*actor, *item, slot);
             PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot,
                   aHands.left == aHands.right ? 2 : 1);
         }
     }
-    Coat(*actor, false, aHands.right, aHands.rightPoison);
-    Coat(*actor, true, aHands.left, aHands.leftPoison);
 }
 
 void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)
