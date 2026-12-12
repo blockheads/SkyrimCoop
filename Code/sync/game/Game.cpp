@@ -28,7 +28,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       tracking(aPorts.tracking), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
       deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
       scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
-      followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests)
+      followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests),
+      maps(session, aHost, aPorts.maps, aPorts.movement)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -48,6 +49,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     scripts.Shutdown(loop, aReplaced);
     if (host)
         host->followers.Shutdown(loop, aReplaced);
+    maps.Shutdown(loop);
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     crime.Shutdown(loop);
@@ -94,6 +96,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
         const auto& current = inventory.Player(member);
         tools.Snapshot(loop, aPlayer, member, current.alive, actors.Record(current.body.actor));
     }
+    maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
     objects.Join(loop, aPlayer, player.body);
     motion.WriteSnapshot(aPlayer);
@@ -310,6 +313,7 @@ void Game::Notice(const NotifyMessage& aNotice)
                 m_live->host->crime.TakenBy(loop, *taken, player->body);
     if (!m_live->host)
         m_live->crime.OnNotice(loop, aNotice);
+    m_live->maps.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -474,6 +478,17 @@ void Game::BetweenFrames()
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
+        if (m_ports.maps && m_live->session.AcceptingInput())
+        {
+            auto& maps = m_live->maps;
+            const auto& members = m_live->tools.Members();
+            maps.BetweenFrames(loop, m_live->copies.View(loop).local, members);
+            if (m_live->host)
+                m_live->host->maps.BetweenFrames(loop, *m_ports.maps);
+            for (const auto& [player, member] : members)
+                maps.Track(loop, player, member, m_live->motion.Current(member.body.actor));
+            maps.Present(loop);
+        }
         for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
             m_live->combat.Spell(loop, attack.caster, attack.target, m_now);
         m_live->animation.BetweenFrames(loop, paired);

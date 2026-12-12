@@ -35,6 +35,7 @@
 #include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
 #include <Messages/MagicMessages.h>
+#include <Messages/MapMessages.h>
 #include <Messages/MountMessages.h>
 #include <Messages/MovementMessages.h>
 #include <Messages/PhysicsMessages.h>

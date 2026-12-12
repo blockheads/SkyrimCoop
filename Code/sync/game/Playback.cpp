@@ -7,6 +7,7 @@
 #include <Messages/FollowerMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/JusticeMessages.h>
+#include <Messages/MapMessages.h>
 #include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
@@ -58,6 +59,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     }
     if (const auto* fall = MessageAs<RequestPlayerFall>(aRequest))
         return Fall(aSender, *fall);
+    if (const auto* edit = MessageAs<RequestMapChange>(aRequest))
+        return maps.Request(loop, aSender, Facts(edit->player.actor), *edit);
     if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
         return OnTravel(aSender, *trip, aNow);
     if (const auto* use = MessageAs<RequestObjectUse>(aRequest))

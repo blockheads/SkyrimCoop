@@ -23,6 +23,10 @@ class PartyTools
     }
     [[nodiscard]] std::string Name(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<PartyRow> Roster() const;
+    [[nodiscard]] const PartyProfiles& Members() const
+    {
+        return m_members;
+    }
     [[nodiscard]] std::vector<ChatLine> DrainChat();
 
     void OnNotice(GameLoop, const NotifyMessage& aMessage);

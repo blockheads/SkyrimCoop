@@ -24,6 +24,8 @@
 #include <kill_moves/KillMoves.h>
 #include <magic/HostMagic.h>
 #include <magic/Magic.h>
+#include <maps/HostMap.h>
+#include <maps/PartyMap.h>
 #include <mounts/HostMounts.h>
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
@@ -74,6 +76,7 @@ struct GamePorts
     TrackingPort* tracking{};
     RewardPort* rewards{};
     QuestPort* quests{};
+    MapPort* maps{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -150,6 +153,10 @@ class Game
     [[nodiscard]] ObjectCounts CountObjects() const
     {
         return m_live->host ? m_live->host->objects.Counts() : ObjectCounts{};
+    }
+    [[nodiscard]] PartyMap& Maps()
+    {
+        return m_live->maps;
     }
     [[nodiscard]] Travel& Trips()
     {
@@ -296,7 +303,7 @@ class Game
               tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
               stealth(aSession), travel(aSession), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession), crime(aSession, aPorts.crime),
-              followers(aSession, aPorts.followers), quests(aSession)
+              followers(aSession, aPorts.followers), quests(aSession), maps(aSession)
         {
         }
         Session& session;
@@ -324,6 +331,7 @@ class Game
         HostCrime crime;
         HostFollowers followers;
         HostQuests quests;
+        HostMap maps;
         [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
@@ -389,6 +397,7 @@ class Game
         Followers followers;
         Quests quests;
         void QuestsBetweenFrames(QuestPort& aPort, uint64_t aNow);
+        PartyMap maps;
         void FollowersBetweenFrames(uint64_t aNow);
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;

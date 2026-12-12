@@ -6,6 +6,7 @@
 #include <followers/FollowerTypes.h>
 #include <holders/HolderTypes.h>
 #include <inventory/InventoryTypes.h>
+#include <maps/MapTypes.h>
 #include <memory>
 #include <scripts/ScriptCallbacks.h>
 #include <time/TimeTypes.h>
@@ -23,6 +24,8 @@ struct GameInput final : DialogueCallbacks, ScriptGate
 {
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
+    Posted<std::optional<MapPoint>> pins;
+    Posted<MarkerEvent> markers;
     Posted<SubjectId> pickups;
     Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;

@@ -31,6 +31,12 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         if (travel.load() != gate)
             travel.store(gate);
     }
+    for (const auto& pin : pins.Drain())
+        if (aReady && CanControl())
+            aGame.Maps().Pick(pin);
+    for (const auto event : markers.Drain())
+        if (aReady && CanAct())
+            aGame.Maps().Changed(event);
     for (const auto& [player, target] : followerPresses.Drain())
         if (aReady && CanControl())
             aGame.Companions().Press(player, target);
