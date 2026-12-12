@@ -76,7 +76,7 @@ void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFac
         ++m_rejected;
         return;
     }
-    if (aTarget.player && aEffect.kind == LandingKind::Ordinary && aEffect.spell)
+    if (!aEffect.object && aTarget.player && aEffect.kind == LandingKind::Ordinary && aEffect.spell)
     {
         // Remember one possible use per approved effect, without retaining the spell recipe.
         while (!m_landings.empty() && (m_landings.size() >= 256 || m_landings.front().until <= aNow))

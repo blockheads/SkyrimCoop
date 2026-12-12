@@ -67,10 +67,11 @@ struct SpellLanding
     uint32_t source{}; // static staff, scroll or other source used by resistance checks
     std::optional<SpellRecipe> crafted;
     bool sourceIsSpell{}; // the created form was itself the source
+    uint32_t object{}; // placed caster of a host script's direct add, instead of an actor
     template <class T> void Fields(T& a) noexcept
     {
         a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, kind, source,
-          crafted, sourceIsSpell);
+          crafted, sourceIsSpell, object);
     }
     bool operator==(const SpellLanding&) const = default;
 };
@@ -108,10 +109,11 @@ struct SpellFlight
     float scale{};
     bool alwaysHit{}, noDamageOutsideCombat{}, autoAim{}, cone{}, flag1{}, flag2{};
     bool remote{}; // shooter is the blamed actor, origin belongs to the casting object
+    bool scripted{}; // unblamed script launch with no shooter on other games
     template <class T> void Fields(T& a) noexcept
     {
         a(shooter, object, projectile, cell, world, weapon, ammo, spell, origin, angles, hand, area, power, scale,
-          alwaysHit, noDamageOutsideCombat, autoAim, cone, flag1, flag2, remote);
+          alwaysHit, noDamageOutsideCombat, autoAim, cone, flag1, flag2, remote, scripted);
     }
     bool operator==(const SpellFlight&) const = default;
 };

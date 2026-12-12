@@ -467,7 +467,9 @@ TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the
     REQUIRE(home.magic.applied == std::vector{raise});
     const ActorLife raised{guard.actor, LifeId{47}};
     host.Actors().RetireNpc(guard);
-    host.Actors().Report(Dressed(raised));
+    auto living = Dressed(raised);
+    living.state.raised = true;
+    host.Actors().Report(living);
     Frames(10);
     const AuraState glow{raised, second, true, {}, {raise.effect}};
     guest.magic.waiting = true;
@@ -477,6 +479,7 @@ TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the
     guest.magic.waiting = false;
     Frames(15);
     CHECK(guest.magic.shown.at(raised.actor) == glow);
+    CHECK(guest.actors.actors.at(raised.actor).state.raised);
     CHECK_FALSE(guest.magic.shown.contains(second.actor));
     dead.body = raised;
     host.Actors().Report(dead);
@@ -556,10 +559,15 @@ TEST_CASE_METHOD(FightGames, "Each actor launch keeps its native aim and source 
                            .scale = 2.f,
                            .cone = true,
                            .flag1 = true};
+    auto firebolt = bolt;
+    firebolt.shooter = second;
+    firebolt.spell = 0x1c789;
+    firebolt.projectile = 0x10fbed;
     guest.magic.input->Post(arrow);
+    guest.magic.input->Post(firebolt);
     home.magic.input->Post(bolt);
     Frames(9);
-    CHECK(home.magic.launches == std::vector{arrow});
+    CHECK(home.magic.launches == std::vector{arrow, firebolt});
     CHECK(guest.magic.launches == std::vector{bolt});
     JoinThird();
     CHECK(other.magic.launches.empty());
@@ -728,4 +736,85 @@ TEST_CASE_METHOD(FightGames, "A late fortify Speech effect reconciles the skill 
     CHECK(home.magic.spellWrites == 1);
     CHECK(home.magic.perkWrites == 1);
     CHECK(guest.magic.skills.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "Storm bolts cast from objects on either game fly once alongside a dart and firebolt",
+                 "[magic][combat][req:features/magic:E3][req:general/once:R1]")
+{
+    SpellFlight storm{.projectile = 0xe4cb5, .world = 0x3c, .spell = 0xe4cb7, .origin = {10, 20, 3600},
+                      .power = 1, .scale = 1, .scripted = true};
+    auto sky = storm;
+    sky.origin = {-30, 5, 3600};
+    auto dart = storm;
+    dart.spell = 0;
+    dart.projectile = 0x10fbed;
+    dart.scripted = false;
+    auto bolt = dart;
+    bolt.spell = 0x1c789;
+    auto repeat = storm;
+    repeat.origin = {50, 50, 3600};
+
+    REQUIRE(MagicCallbacks::Shot(SpellSide::World, false, true, false, true) == ShotStep::Visual);
+    home.magic.input->Post(storm);
+    guest.magic.input->Post(sky);
+    Frames();
+    home.magic.input->Post(dart);
+    home.magic.input->Post(bolt);
+    home.magic.input->Post(repeat);
+    guest.magic.input->Post(dart); // No guest authority over the host's ordinary darts.
+    Frames(8);
+    CHECK(home.magic.launches == std::vector{sky});
+    CHECK(guest.magic.launches == std::vector{storm, dart, bolt, repeat});
+    CHECK(guest.magic.applied.empty());
+    CHECK(home.magic.applied.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "A trap's scripted Rattles checks both entries on the guest just as on the host",
+                 "[magic][stamina][req:features/magic:R1][req:features/magic:E1]")
+{
+    const bool survival = GENERATE(false, true);
+    constexpr uint32_t plain = 0x10a255, alternate = 0xfe001981;
+    const auto chosen = survival ? alternate : plain;
+    auto accepts = [chosen](const SpellLanding& aEffect) { return aEffect.effect == chosen; };
+    home.magic.conditions = guest.magic.conditions = accepts;
+    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::World, .to = SpellSide::OtherPlayer, .direct = true}) ==
+            SpellLandingStep::AskOwner);
+    for (const auto id : {survival ? plain : alternate, chosen})
+    {
+        SpellLanding entry{{}, first, 0x10a24e, id, static_cast<uint16_t>(id == alternate), 2.5f};
+        entry.object = 0x10a250;
+        home.magic.Apply(entry);
+        guest.magic.input->Post(entry); // Forged reverse path is rejected.
+        entry.target = second;
+        home.magic.input->Post(entry);
+    }
+    Frames(10);
+    REQUIRE(home.magic.attempts.size() == 2);
+    REQUIRE(guest.magic.attempts.size() == 2);
+    for (const auto* side : {&home, &guest})
+    {
+        REQUIRE(side->magic.applied.size() == 1);
+        CHECK(side->magic.applied[0].effect == chosen);
+        CHECK(side->magic.applied[0].target == side->body);
+        CHECK(side->magic.applied[0].object == 0x10a250);
+    }
+    CHECK(guest.game.SpellCounts().refused == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "The struck player checks a dual-only entry separately from the plain one",
+                 "[magic][req:features/magic:E1]")
+{
+    const bool dual = GENERATE(false, true);
+    guest.magic.conditions = [](const SpellLanding& aEffect) { return aEffect.entry != 0 || aEffect.dual; };
+    SpellLanding gated{first, second, 0x5ad5c, 0x124, 0, 10};
+    gated.dual = dual;
+    auto plain = gated;
+    plain.entry = 1;
+    plain.effect = 0x125;
+    home.magic.input->Post(gated);
+    home.magic.input->Post(plain);
+    Frames(8);
+    CHECK(guest.magic.attempts == std::vector{gated, plain});
+    CHECK(guest.magic.applied == (dual ? std::vector{gated, plain} : std::vector{plain}));
+    CHECK(home.magic.attempts.empty());
 }

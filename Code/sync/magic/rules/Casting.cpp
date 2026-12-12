@@ -65,6 +65,10 @@ SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
             return SpellLandingStep::ShareSuccess;
         return aFacts.from == Player || aFacts.from == Npc ? SpellLandingStep::Native : SpellLandingStep::Ignore;
     }
+    // 55744 can cast directly onto a guest copy without launching any projectile on the guest.
+    if (aFacts.from == World && aFacts.to == OtherPlayer && !aFacts.guest && aFacts.direct &&
+        aFacts.kind == LandingKind::Ordinary)
+        return SpellLandingStep::AskOwner;
     if (aFacts.from == OtherPlayer)
         return SpellLandingStep::Ignore;
     if (aFacts.to == NpcCopy || aFacts.to == OtherPlayer)
@@ -84,12 +88,16 @@ CastingStep ShowCast(const CastFacts& aCast)
     return aCast.ward || aCast.invisible ? CastingStep::Once : CastingStep::None;
 }
 
-ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote)
+ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote, bool aScripted)
 {
     if (aSide == SpellSide::Hidden)
         return ShotStep::Suppress;
     if (aSide == SpellSide::World)
+    {
+        if (aScripted && !aRemote && !aConcentration)
+            return ShotStep::Visual;
         return aGuest ? ShotStep::Native : ShotStep::Send;
+    }
     if (aConcentration && !aRemote)
         return ShotStep::Native;
     return aSide == SpellSide::OtherPlayer || aSide == SpellSide::NpcCopy ? ShotStep::Suppress : ShotStep::Send;
@@ -109,7 +117,13 @@ bool AcceptCast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster
 
 bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot, const ActorFacts& aSource)
 {
-    if (aShot.shooter == ActorLife{})
+    if (aShot.scripted)
+    {
+        if (aShot.shooter != ActorLife{} || aShot.object || aShot.remote || aShot.weapon || aShot.ammo ||
+            !Form(aShot.spell))
+            return false;
+    }
+    else if (aShot.shooter == ActorLife{})
     {
         if (aFrom != aHost || aShot.remote)
             return false;
@@ -135,11 +149,17 @@ bool AcceptHeal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, 
 bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
                    const ActorFacts& aTarget, ActionId aRide, ActionId aOther, const AuraState* apCaster)
 {
-    if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource) || aTarget.body != aEffect.target ||
-        aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !std::isfinite(aEffect.magnitude) ||
+    if (aTarget.body != aEffect.target || aEffect.target.actor == SubjectId{} ||
+        !ValidSpell(aEffect) || !std::isfinite(aEffect.magnitude) ||
         !std::isfinite(aEffect.strength) || !Finite(aEffect.point) || aEffect.hand > 4 || aEffect.source >= 0xff000000)
         return false;
     if (aEffect.kind != LandingKind::HitSpell && !Form(aEffect.effect))
+        return false;
+    if (aEffect.object)
+        return aFrom == aHost && aTarget.owner != aHost && aTarget.player && aTarget.alive &&
+               (!aTarget.use || aTarget.use->role != Role::Victim) && Form(aEffect.object) &&
+               aEffect.caster == ActorLife{} && aEffect.kind == LandingKind::Ordinary && !aEffect.crafted;
+    if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource))
         return false;
     if (aEffect.kind == LandingKind::Summon)
         return aFrom != aHost && aEffect.caster == aEffect.target;

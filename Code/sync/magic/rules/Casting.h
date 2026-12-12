@@ -7,7 +7,7 @@ namespace Coop
 [[nodiscard]] bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl);
 [[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
-[[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote);
+[[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote, bool aScripted = false);
 [[nodiscard]] bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);
 [[nodiscard]] bool AcceptCast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster,
                               const ActorFacts& aTarget);

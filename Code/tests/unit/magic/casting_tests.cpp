@@ -238,3 +238,47 @@ TEST_CASE("The host checks the healed player's life, origin, order and observed 
         CHECK_FALSE(AcceptHeal(target.owner, use, source, target, 2));
     }
 }
+
+TEST_CASE("Only a host's direct object cast may ask the living player to run its add",
+          "[EffectRules][req:features/magic:E1]")
+{
+    using enum SpellSide;
+    LandingFacts direct{.from = World, .to = OtherPlayer, .direct = true};
+    CHECK(JudgeLanding(direct) == SpellLandingStep::AskOwner);
+    direct.guest = true;
+    CHECK(JudgeLanding(direct) == SpellLandingStep::Ignore);
+    direct.guest = false;
+    direct.direct = false;
+    CHECK(JudgeLanding(direct) == SpellLandingStep::Ignore);
+
+    const PlayerId host{1}, guest{2};
+    ActorFacts target{{SubjectId{6}, LifeId{2}}, guest, true, true};
+    SpellLanding effect{{}, target.body, 123, 456};
+    effect.object = 12;
+    CHECK(AcceptLanding(host, host, effect, {}, target, {}, {}));
+    CHECK_FALSE(AcceptLanding(guest, host, effect, {}, target, {}, {}));
+    target.alive = false;
+    CHECK_FALSE(AcceptLanding(host, host, effect, {}, target, {}, {}));
+    target.alive = true;
+    effect.caster = target.body;
+    CHECK_FALSE(AcceptLanding(host, host, effect, {}, target, {}, {}));
+    effect.caster = {};
+    effect.object = 0xff000123;
+    CHECK_FALSE(AcceptLanding(host, host, effect, {}, target, {}, {}));
+}
+
+TEST_CASE("Unblamed guest script launches cannot supply a shooter, weapon or ordinary trap",
+          "[EffectRules][req:features/magic:E3]")
+{
+    const PlayerId host{1}, guest{2};
+    SpellFlight shot{.projectile = 21, .cell = 22, .spell = 23, .scripted = true};
+    CHECK(AcceptSpellFlight(guest, host, shot, {}));
+    shot.weapon = 41;
+    CHECK_FALSE(AcceptSpellFlight(guest, host, shot, {}));
+    shot.weapon = 0;
+    shot.object = 42;
+    CHECK_FALSE(AcceptSpellFlight(guest, host, shot, {}));
+    shot.object = 0;
+    shot.scripted = false;
+    CHECK_FALSE(AcceptSpellFlight(guest, host, shot, {}));
+}

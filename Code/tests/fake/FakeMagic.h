@@ -23,6 +23,7 @@ struct FakeMagic final : MagicPort
     ActorLife player;
     std::map<uint32_t, ControlEffect> control;
     std::vector<EffectBurst> bursts;
+    std::function<bool(const SpellLanding&)> conditions;
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
     bool waiting{};
@@ -111,6 +112,8 @@ struct FakeMagic final : MagicPort
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);
+        if (conditions && !conditions(aEffect))
+            return SpellResult::Refused;
         const auto target = aEffect.target == player ? SpellSide::Player : SpellSide::Npc;
         if (const auto it = control.find(aEffect.effect); it != control.end() &&
             !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, target, it->second))

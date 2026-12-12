@@ -7,6 +7,7 @@
 #include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
 #include <cmath>
 
@@ -86,17 +87,20 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
         cause.emplace(blame);
     const auto* actor = cause ? cause->Get() : shooter;
     const bool remote = !shooter && actor;
-    const auto step = MagicCallbacks::Shot(Side(*view, actor), Channel(d.pSpell), view->guest, remote);
+    const bool scripted = !actor && !d.pFromWeapon && !d.pFromAmmo && ScriptCast::Matches(d.pShooter, d.pSpell);
+    const auto step = MagicCallbacks::Shot(Side(*view, actor), Channel(d.pSpell), view->guest, remote, scripted);
     if (step == ShotStep::Suppress && aCanSuppress && apResult)
     {
         apResult->handle.iBits = 0;
         return apResult;
     }
     const auto* body = view->actors->Find(actor);
-    if (step != ShotStep::Send || (actor && !body) || !d.pParentCell)
+    if ((step != ShotStep::Send && step != ShotStep::Visual) || (actor && !body) || !d.pParentCell)
         return apReal(apResult, d);
     SpellFlight shot{};
-    if (body)
+    if (step == ShotStep::Visual)
+        shot.scripted = true;
+    else if (body)
         shot.shooter = body->life;
     else
         shot.object = Id(d.pShooter);
@@ -153,7 +157,7 @@ SpellResult Spells::Launch(const SpellFlight& s)
     if (s.spell)
         d.pSpell = ::Cast<MagicItem>(TESForm::GetById(s.spell));
     if ((s.weapon && !d.pFromWeapon) || (s.ammo && !d.pFromAmmo) || (s.spell && !d.pSpell) ||
-        (shooter.Get() && !s.remote && Channel(d.pSpell)))
+        ((s.scripted || (shooter.Get() && !s.remote)) && Channel(d.pSpell)))
         return SpellResult::Refused;
     d.Origin.x = s.origin[0];
     d.Origin.y = s.origin[1];

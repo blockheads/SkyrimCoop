@@ -145,7 +145,7 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
         {
             const auto* source = Current(aView, effect->caster);
             const auto* target = Current(aView, effect->target);
-            if (!source || source->record.actor.state.dead || !target ||
+            if ((!effect->object && (!source || source->record.actor.state.dead)) || !target ||
                 target->record.actor.state.dead != (effect->kind == LandingKind::Raise))
             {
                 ++m_counts.stale;

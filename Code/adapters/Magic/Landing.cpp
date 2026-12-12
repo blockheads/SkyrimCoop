@@ -13,6 +13,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Magic/Recipes.h>
+#include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
 #include <scripts/DirectTypes.h>
 #include <utility>
@@ -125,8 +126,11 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         if (!MagicCallbacks::CanInfluence(author, destination, control))
             return false;
     }
+    const bool direct = !caster && aData.pCaster && !aData.pCaster->IsTemporary() &&
+                        ScriptCast::Matches(aData.pCaster, spell, target);
     const auto step = MagicCallbacks::Landing({source, destination, caster == target, view->guest, Personal(setting),
-                                               caster && caster != target && m_combat.Together(caster, target), kind});
+                                               caster && caster != target && m_combat.Together(caster, target), kind,
+                                               direct});
     if (step == SpellLandingStep::Ignore)
         return false;
     const auto* to = view->actors->Find(target);
@@ -138,7 +142,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         return taken;
     }
     const auto* from = view->actors->Find(caster);
-    if (!from || !to || !setting || !spell || !m_canAct())
+    if ((!from && !direct) || !to || !setting || !spell || !m_canAct())
         return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
     uint32_t index = 0;
     while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
@@ -149,9 +153,11 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
     }
     const auto& point = aData.ExplosionLocation;
-    SpellLanding event{from->life, to->life, 0, setting->formID, static_cast<uint16_t>(index),
+    SpellLanding event{from ? from->life : ActorLife{}, to->life, 0, setting->formID, static_cast<uint16_t>(index),
                        aData.fMagnitude, aData.fUnkFloat1, {point.x, point.y, point.z},
                        static_cast<uint8_t>(aData.eCastingSource), aData.bDualCast, aData.bAreaTarget, kind};
+    if (direct)
+        event.object = aData.pCaster->formID;
     if (!ReadSpell(event, *spell, aData.pSource))
     {
         view->input->Unsupported();
@@ -172,15 +178,28 @@ SpellResult Spells::Apply(const SpellLanding& e)
     const auto to = view->actors->Resolve(e.target);
     auto* caster = from.Get();
     auto* target = to.Get();
-    if (!caster || !target || !target->currentProcess)
+    if (!target || !target->currentProcess)
         return SpellResult::Missing;
-    if (caster->IsDead() || target->IsDead() != (e.kind == LandingKind::Raise) || m_combat.Protected(target) ||
-        (caster != target && m_combat.Together(caster, target)))
+    if (target->IsDead() != (e.kind == LandingKind::Raise) || m_combat.Protected(target))
         return SpellResult::Refused;
-    if (Side(*view, caster) != SpellSide::OtherPlayer)
-        return SpellResult::Refused;
-    if (!m_copies.Trained(e.caster, *caster))
-        return SpellResult::Missing;
+    TESObjectREFR* source = caster;
+    if (e.object)
+    {
+        source = ::Cast<TESObjectREFR>(TESForm::GetById(e.object));
+        if (!source || source->IsDeleted() || source->IsTemporary() || source->formType == Actor::Type ||
+            e.kind != LandingKind::Ordinary || caster || target != PlayerCharacter::Get())
+            return SpellResult::Refused;
+    }
+    else
+    {
+        if (!caster)
+            return SpellResult::Missing;
+        if (caster->IsDead() || Side(*view, caster) != SpellSide::OtherPlayer ||
+            (caster != target && m_combat.Together(caster, target)))
+            return SpellResult::Refused;
+        if (!m_copies.Trained(e.caster, *caster))
+            return SpellResult::Missing;
+    }
     if (e.kind == LandingKind::HitSpell)
     {
         auto* selected = HitSpellFor(*caster, e.spell);
@@ -198,10 +217,10 @@ SpellResult Spells::Apply(const SpellLanding& e)
     auto* item = spell->listOfEffects[e.entry];
     if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
         Kind(*item->pEffectSetting) != e.kind ||
-        !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, Side(*view, target), ControlOf(*item->pEffectSetting)))
+        !MagicCallbacks::CanInfluence(Side(*view, caster), Side(*view, target), ControlOf(*item->pEffectSetting)))
         return SpellResult::Refused;
     MagicTarget::AddTargetData data{};
-    data.pCaster = caster;
+    data.pCaster = source;
     data.pSpell = spell;
     data.pEffectItem = item;
     if (e.sourceIsSpell)
@@ -223,7 +242,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     auto* events = EventDispatcherManager::Get();
     if (!events)
         return SpellResult::Missing;
-    const bool hostile = spell->iHostileCount > 0 && caster != target;
+    const bool hostile = caster && spell->iHostileCount > 0 && caster != target;
     {
         const ScopedSet scope(s_add, &data);
         const ScopedSet player(s_playerCaster, caster);
@@ -235,7 +254,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     // Actor's 38786 normally raises this after the base add. Let listeners cast independently.
     if (Read() != view || !m_canAct())
         return SpellResult::Applied;
-    const TESMagicEffectApplyEvent event{target, caster, e.effect};
+    const TESMagicEffectApplyEvent event{target, source, e.effect};
     events->magicEffectApplyEvent.PushEvent(&event);
     view->input->Changed(e.target);
     return hostile ? SpellResult::Attacked : SpellResult::Applied;

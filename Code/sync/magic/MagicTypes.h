@@ -29,6 +29,7 @@ struct LandingFacts
     bool privateEffect{};
     bool together{};
     LandingKind kind{};
+    bool direct{};
 };
 enum class SpellLandingStep : uint8_t
 {
@@ -41,6 +42,7 @@ enum class ShotStep : uint8_t
 {
     Native,
     Suppress,
+    Visual,
     Send
 };
 enum class CastingStep : uint8_t
