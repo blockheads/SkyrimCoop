@@ -1248,10 +1248,11 @@ TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at i
         CHECK(stack.site == site);
     }
     REQUIRE(console->Console("PlaceAtMe", "player.placeatme A2C8E 1", 0x14));
-    Frame();
-    now += 250;
-    Frame(16);
+    Frame(3);
     REQUIRE(home.objects.spawned == std::vector{npc});
+    // The native census can precede the console edit on its frame. Cross the next 100 ms read.
+    now += 100;
+    Frame(16);
     for (const auto* visitor : guests)
     {
         CHECK(visitor->objects.spawned.empty());
