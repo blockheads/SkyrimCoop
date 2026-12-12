@@ -37,6 +37,21 @@ const Leader* FollowWhom(std::span<const Leader> aParty, CharacterId aPreferred,
     return fallback;
 }
 
+bool StoryFollow(const Companion& aActor, uint32_t aPackage)
+{
+    return aPackage && aActor.package == aPackage && aActor.ref.handle && aActor.ref.base && aActor.active &&
+           !aActor.teammate && !aActor.commanded && !aActor.mount && !aActor.dead && !aActor.disabled;
+}
+
+const Leader* SeekPlayer(std::span<const Leader> aParty, ActorLife aChosen, const Destination& aFrom)
+{
+    for (const auto& player : aParty)
+        if (player.alive && player.handle && player.body == aChosen)
+            return &player;
+    // No deed, order or host preference. The serial roster breaks distance ties.
+    return FollowWhom(aParty, {}, {}, aFrom);
+}
+
 CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor, std::span<const Leader> aParty)
 {
     if (aEvent.handle != aActor.ref.handle || aEvent.form != aActor.ref.form || aEvent.cause.judging ||
@@ -68,8 +83,9 @@ bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aD
 {
     // The procedure caches the handle, including after a load. Never reset a favour or a combat package.
     return aDesired && aActor.target != aDesired && !aActor.combat && !aActor.favor && !aActor.disabled &&
-           !aActor.waiting && IsFollower(aActor) && aActor.package &&
-           (aActor.follow || aActor.package == aProvenPackage);
+           !aActor.waiting && aActor.package &&
+           (IsFollower(aActor) ? aActor.follow || aActor.package == aProvenPackage
+                               : StoryFollow(aActor, aProvenPackage));
 }
 
 FollowStep NextFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired, bool aChanged,

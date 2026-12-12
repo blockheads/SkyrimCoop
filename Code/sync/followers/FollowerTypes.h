@@ -82,6 +82,7 @@ struct FollowTarget
     CompanionRef follower;
     uint32_t leader{};
     bool sneaking{};
+    uint32_t storyPackage{}; // only this observed Follow procedure, never a teammate order
     bool operator==(const FollowTarget&) const = default;
 };
 using FollowTargets = std::map<uint32_t, FollowTarget>;

@@ -98,3 +98,19 @@ exemption, until they separate.
 - Check the hire fee, simultaneous pack access and exactly one item transfer. Guest GiftMenu
   remains owed separately from the follower's ContainerMenu. Verify a mod that uses
   `SetActorOwner` under a guest cause with the script context owner before broadening owner mapping.
+
+## Story actors following PlayerRef
+
+The [story read](../journal/1.7.104/rewrite-storycases.tsv) checked Follow start 28622 again on Steam 1.7.104.
+At 0x14046EB4E it asks the parameter for a target. At 0x14046EB6C it looks up the reference. On failure it
+can try more candidates at 0x14046EB92. With none it calls the completion path at 0x14046ECF5 and skips
+the cached handle and process writes at 0x14046ED0B and 0x14046ED2F. Forcing an invalid handle to make an
+NPC wait risks advancing a quest.
+
+The host watches only an observed Follow whose specific reference or alias resolved to PlayerRef. A
+non-teammate keeps its exact reference and package for that pursuit only. The first resolution can still
+see the host until the frame publishes the nearest player and requests reevaluation. With nobody alive
+the host withdraws the substitution and leaves the native procedure alone until a new player is available.
+Test that interval live, including Skyrim retaining its old cached handle. Check a mid-procedure save
+load and a real escort or courier separately. A different procedure such as Travel that never calls
+28622, or a cached procedure that predates connection, gives this hook no evidence.

@@ -13,6 +13,7 @@ struct FakeFollowers final : FollowerPort
     std::vector<std::pair<CompanionRef, uint32_t>> activated;
     std::vector<uint32_t> restarts;
     std::vector<std::pair<uint32_t, Destination>> moved;
+    std::map<PlayerId, Destination> places;
     std::set<PlayerId> unavailable, sneaking;
     bool loaded{true};
     mutable unsigned reads{};
@@ -37,6 +38,8 @@ struct FakeFollowers final : FollowerPort
     {
         if (!unavailable.contains(aPlayer.player))
             aPlayer.handle = aLocal ? 14 : static_cast<uint32_t>(aPlayer.player);
+        if (const auto it = places.find(aPlayer.player); it != places.end())
+            aPlayer.place = it->second;
         aPlayer.sneaking = sneaking.contains(aPlayer.player);
     }
     CompanionScene Read(std::span<const ActorSource> aSources, std::span<const uint32_t> aWatch) const override

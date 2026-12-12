@@ -202,6 +202,61 @@ TEST_CASE_METHOD(TravelGames, "A load door cannot drag a newly waiting follower 
     CHECK(ai.missed.at(kCreated));
 }
 
+TEST_CASE_METHOD(TravelGames, "A story NPC follows the nearest player without joining the party",
+                 "[story][followers][req:party/which-player:R2][req:party/who-the-player-is:R5]")
+{
+    auto& ai = home.followers;
+    auto& npc = ai.Add(kPlaced, {});
+    npc.teammate = false;
+    npc.target = 14;
+    ai.places[ana].place.x = 150.f;
+    ai.places[ben].place.x = 10.f;
+    ai.places[cy].place.x = 40.f;
+    Procedure(host, npc);
+    Frames(4);
+    REQUIRE(npc.target == static_cast<uint32_t>(ben));
+    CHECK(host.Companions().Members().empty());
+    CHECK(guest.Companions().Members().empty());
+    REQUIRE(host.SavePoint());
+    CHECK(host.SavePoint()->followers.empty());
+    host.Leave(ben);
+    Frames(4);
+    CHECK(npc.target == static_cast<uint32_t>(cy));
+    CHECK(ai.restarts.size() == 2);
+    ++npc.package; // a new procedure has not asked for PlayerRef
+    host.SetPlayer(cy, {thirdTraveler, false});
+    Frames(4);
+    CHECK_FALSE(ai.targets.contains(kPlaced));
+    CHECK(ai.restarts.size() == 2);
+}
+
+TEST_CASE_METHOD(TravelGames, "A story Follow loses its last living target and picks again on revival",
+                 "[story][followers][req:party/which-player:R3][req:party/which-player:R4]")
+{
+    auto& ai = home.followers;
+    auto& npc = ai.Add(kCreated, {});
+    npc.teammate = false;
+    npc.target = 14;
+    ai.places[ana].place.x = 100.f;
+    host.SetPlayer(cy, {thirdTraveler, false});
+    Procedure(host, npc);
+    Frames(4);
+    CHECK(npc.target == static_cast<uint32_t>(ben));
+    host.SetPlayer(ben, {second, false});
+    Frames(4);
+    CHECK(npc.target == 14);
+    host.SetPlayer(ana, {first, false});
+    Frames(4);
+    CHECK(ai.targets.empty());
+    host.SetPlayer(cy, {{thirdTraveler.actor, LifeId{8}}, true});
+    Frames(4);
+    CHECK(npc.target == static_cast<uint32_t>(cy));
+    ++npc.ref.handle;
+    host.SetPlayer(ana, {first, true});
+    Frames(4);
+    CHECK(ai.targets.empty());
+}
+
 TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and leaves an idle follower alone",
                  "[followers][death][req:features/followers:R2][req:features/followers:R3]")
 {

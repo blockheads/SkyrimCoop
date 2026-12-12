@@ -42,6 +42,29 @@ TEST_CASE("A follower's first choice is a character, never its former seat", "[f
     CHECK(pick() == &party[2]);
 }
 
+TEST_CASE("A story Follow has no host claim and holds a tie until the selected life is unavailable",
+          "[followers][req:party/which-player:R1][req:party/which-player:R4]")
+{
+    std::array party{Leader{PlayerId{1}, CharacterId{80}, host, true, 1},
+                     Leader{PlayerId{2}, guestId, guest, true, 2}};
+    party[0].place.place.x = 30.f;
+    CHECK(SeekPlayer(party, {}, {}) == &party[1]);
+    party[1].place.place.x = -30.f;
+    CHECK(SeekPlayer(party, guest, {}) == &party[1]);
+    party[1].handle = 0;
+    CHECK(SeekPlayer(party, guest, {}) == &party[0]);
+    party[0].alive = false;
+    CHECK_FALSE(SeekPlayer(party, host, {}));
+    auto npc = Dog();
+    npc.active = true;
+    CHECK_FALSE(StoryFollow(npc, 31));
+    npc.teammate = false;
+    CHECK(StoryFollow(npc, 31));
+    CHECK_FALSE(StoryFollow(npc, 32));
+    npc.commanded = true;
+    CHECK_FALSE(StoryFollow(npc, 31));
+}
+
 TEST_CASE("Only a confirmed order by the picker changes the claim", "[followers]")
 {
     const std::array party{Leader{PlayerId{2}, guestId, guest, true, 2}};

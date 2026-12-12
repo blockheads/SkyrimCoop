@@ -8,6 +8,8 @@ namespace Coop
 [[nodiscard]] bool IsFollower(const Companion& aActor);
 [[nodiscard]] const Leader* FollowWhom(std::span<const Leader> aParty, CharacterId aPreferred, PlayerId aHost,
                                        const Destination& aFrom);
+[[nodiscard]] bool StoryFollow(const Companion& aActor, uint32_t aPackage);
+[[nodiscard]] const Leader* SeekPlayer(std::span<const Leader> aParty, ActorLife aChosen, const Destination& aFrom);
 [[nodiscard]] CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor,
                                       std::span<const Leader> aParty);
 [[nodiscard]] bool RequestActivation(const Companion& aActor);

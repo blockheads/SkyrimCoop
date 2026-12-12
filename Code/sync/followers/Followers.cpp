@@ -151,7 +151,16 @@ void HostFollowers::Orders(const CompanionScene& aScene, std::span<const Leader>
     {
         const auto* actor = Find(aScene.actors, event.form);
         auto* member = Find(m_members, event.form);
-        if (!actor || !member || member->ref.handle != event.handle)
+        if (!actor || actor->ref.handle != event.handle)
+            continue;
+        if (event.write == FollowerWrite::StartProcedure && StoryFollow(*actor, event.package))
+        {
+            auto& pursuit = m_story[event.form];
+            if (pursuit.ref != actor->ref || pursuit.package != event.package)
+                pursuit = {actor->ref, event.package};
+            continue;
+        }
+        if (!member || member->ref.handle != event.handle)
             continue;
         if (event.write == FollowerWrite::StartProcedure)
         {
@@ -202,6 +211,31 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
         if (step.restart)
             restart.push_back(actor->ref);
     }
+    // A non-teammate's Follow(PlayerRef) has no recruitment, travel, sneak or save consequences.
+    std::erase_if(m_story, [&](auto& row) {
+        const auto& [form, pursuit] = row;
+        const auto* actor = Find(aScene.actors, form);
+        return !actor || actor->ref != pursuit.ref || !StoryFollow(*actor, pursuit.package);
+    });
+    for (auto& [form, pursuit] : m_story)
+    {
+        const auto& actor = aScene.actors.at(form);
+        const auto* leader = SeekPlayer(aParty, pursuit.chosen, actor.place);
+        if (!leader)
+        {
+            pursuit.chosen = {};
+            pursuit.retry = {};
+            continue;
+        }
+        const auto* previous = Find(m_targets, form);
+        const bool changed = pursuit.chosen != leader->body || !previous || previous->leader != leader->handle;
+        pursuit.chosen = leader->body;
+        targets[form] = {actor.ref, leader->handle, false, pursuit.package};
+        const auto step = NextFollow(actor, pursuit.package, leader->handle, changed, pursuit.retry, aNow);
+        pursuit.retry = step.retry;
+        if (step.restart)
+            restart.push_back(actor.ref);
+    }
     // EvaluatePackage can synchronously resolve the new target.
     if (targets != m_targets)
     {
@@ -224,8 +258,11 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
     };
     if (m_events.empty() && m_presses.empty() && m_rides.empty() && !m_departure && !m_trip.landed &&
         std::ranges::equal(m_party, aParty) && std::ranges::equal(m_teammates, aTeammates) &&
-        std::ranges::none_of(m_members, due))
+        std::ranges::none_of(m_members, due) && std::ranges::none_of(m_story, due) &&
+        (m_story.empty() || aNow < m_checkStory))
         return false;
+    // Drop finished procedures even if nobody joins or leaves. No census of unrelated NPCs.
+    m_checkStory = aNow + 2000;
 
     // Compare the serial roster before adding native handles and positions for this pick.
     m_party.assign(aParty.begin(), aParty.end());
@@ -239,6 +276,8 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
     for (const auto& source : aTeammates)
         watch.push_back(source.form);
     for (const auto& [form, member] : m_members)
+        watch.push_back(form);
+    for (const auto& [form, pursuit] : m_story)
         watch.push_back(form);
     for (const auto& event : m_events)
         watch.push_back(event.form);
@@ -281,8 +320,9 @@ void HostFollowers::Shutdown(GameLoop, bool aReplaced)
         m_port->Locate(local, true);
         for (const auto& [form, target] : m_targets)
             if (const auto* actor = Find(scene.actors, form);
-                actor && actor->ref == target.follower &&
-                RestartFollow(*actor, m_members.at(form).package, local.handle))
+                actor && actor->ref == target.follower && actor->teammate == !target.storyPackage &&
+                RestartFollow(*actor, target.storyPackage ? target.storyPackage : m_members.at(form).package,
+                              local.handle))
                 m_port->Restart(target.follower);
     }
     m_targets.clear();

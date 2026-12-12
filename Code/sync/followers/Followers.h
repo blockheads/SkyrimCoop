@@ -57,6 +57,13 @@ class HostFollowers
         uint32_t package{};
         FollowRetry retry;
     };
+    struct Pursuit
+    {
+        CompanionRef ref;
+        uint32_t package{};
+        FollowRetry retry;
+        ActorLife chosen;
+    };
     struct Arrival
     {
         CompanionRef ref;
@@ -81,6 +88,8 @@ class HostFollowers
     HostOutput m_out;
     FollowerPort* m_port;
     std::map<uint32_t, Member> m_members;
+    std::map<uint32_t, Pursuit> m_story;
+    uint64_t m_checkStory{};
     std::map<CharacterId, CompanionRef> m_horses;
     std::vector<std::pair<ActorLife, ActorLife>> m_rides;
     std::map<SubjectId, ActorLife> m_ridden;

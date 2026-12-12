@@ -99,9 +99,9 @@ CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span
         actor.body = aBody;
         actor.owned = actor.mount && apActor->IsAnOwner(player, true, false);
         actor.place = Here(*apActor);
-        if (!actor.teammate || actor.dead)
+        if (actor.dead || actor.mount || actor.commanded)
             return;
-        actor.waiting = apActor->GetActorValue(kWaiting) != 0.f;
+        actor.waiting = actor.teammate && apActor->GetActorValue(kWaiting) != 0.f;
         if (const auto* process = apActor->currentProcess)
         {
             ENGINE_FUNCTION(favor, 39344);
@@ -189,7 +189,8 @@ void Companions::Publish(const FollowTargets& aTargets)
 {
     std::map<uint32_t, uint32_t> originals;
     for (const auto& [form, target] : aTargets)
-        originals[form] = target.follower.handle;
+        if (!target.storyPackage)
+            originals[form] = target.follower.handle;
     m_actors.OriginalFollowers(std::move(originals));
     m_targets.Publish(std::make_shared<const FollowTargets>(aTargets));
 }
@@ -230,14 +231,19 @@ std::optional<FollowerEvent> Companions::Resolve(const PackageTarget* apTarget, 
         return {};
     auto* actor = static_cast<Actor*>(apContext->actor);
     auto* player = PlayerCharacter::Get();
-    if (!(actor->flags1 & Actor::kPlayerTeammate) || !player || *apHandle != player->GetHandle().handle.iBits)
+    if (!player || actor == player || *apHandle != player->GetHandle().handle.iBits)
         return {};
     auto start = Write(*actor, FollowerWrite::StartProcedure);
     if (const auto* package = actor->GetCurrentPackage())
         start.package = package->formID;
     if (const auto targets = m_targets.Read())
         if (const auto it = targets->find(start.form); it != targets->end() && it->second.follower.handle == start.handle)
-            *apHandle = it->second.leader;
+        {
+            const auto story = it->second.storyPackage;
+            if (story ? story == start.package && !(actor->flags1 & Actor::kPlayerTeammate)
+                      : (actor->flags1 & Actor::kPlayerTeammate) != 0)
+                *apHandle = it->second.leader;
+        }
     return start;
 }
 
@@ -245,7 +251,8 @@ bool Companions::Sneaking(Actor& aActor, bool aPlayer) const
 {
     if (const auto targets = m_targets.Read())
         if (const auto it = targets->find(aActor.formID);
-            it != targets->end() && it->second.follower.handle == aActor.GetHandle().handle.iBits)
+            it != targets->end() && !it->second.storyPackage &&
+            it->second.follower.handle == aActor.GetHandle().handle.iBits)
             return it->second.sneaking;
     return aPlayer;
 }
