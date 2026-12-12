@@ -789,7 +789,7 @@ TEST_CASE_METHOD(TransportGames, "A vanished host cannot hold a guest waiting fo
     CHECK(guest.Closed());
 }
 
-TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the guest file and the host without a menu",
+TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the host without rewriting the guest file",
                  "[records][progress][transport][req:party/each-players-own:R1][req:party/each-players-own:R5]")
 {
     const CharacterDirectory disk;
@@ -801,10 +801,11 @@ TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the guest 
     REQUIRE(owner);
     REQUIRE(visitor.files.sheet);
     auto& sneak = visitor.files.sheet->skills[9];
-    sneak = {20, 0.25f, 70, 1};
+    sneak.experience = 0.25f;
     ++native.skillUses;
     Step();
-    CHECK(native.writes == 2);
+    CHECK(native.writes == 1);
+    CHECK(native.practiceReads == 1);
     const auto reads = native.progressReads;
     for (int i = 0; i < 40; ++i)
     {
@@ -818,13 +819,22 @@ TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the guest 
         const auto saved = host.Playing()->PlayingCharacter(id);
         return saved && saved->sheet && saved->sheet->skills[9] == sneak;
     });
+    CHECK(native.practiceReads == 2);
+    CHECK(native.progressReads == reads);
+    CHECK(native.writes == 1);
+    now += 10000;
+    Step();
+    CHECK(native.practiceReads == 2);
+    CHECK(native.progressReads == reads);
+    CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == owner->sheet);
+
+    // The next ordinary trigger persists the whole character, including the previous practice.
+    ++native.revision;
+    Step();
     const auto stored = disk.files.Load(visitor.account);
     REQUIRE(stored.size() == 1);
     CHECK(stored.front().sheet->skills[9] == sneak);
-    CHECK(native.writes == 3);
-    CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == owner->sheet);
-    now += 10000;
-    Step();
+    CHECK(native.writes == 2);
     CHECK(native.progressReads == reads + 1);
 }
 

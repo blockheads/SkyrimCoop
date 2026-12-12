@@ -46,6 +46,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
 {
     if (const auto* reply = MessageAs<RequestEntry>(aRequest))
         return Reply(aSender, *reply);
+    if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
+        return RecordPractice(aSender, practice->id, practice->body, practice->skills);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
     if (const auto* deed = MessageAs<StoryEventRequest>(aRequest))

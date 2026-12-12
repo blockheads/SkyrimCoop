@@ -154,6 +154,13 @@ ProgressStamp Travelers::ProgressRevision()
     return {Native::ProgressRevision(), Native::SkillUses()};
 }
 
+std::optional<SkillExperience> Travelers::ReadPractice()
+{
+    if (Native::Creation::RaceMenu() || !Native::PlayerAlive().has_value())
+        return {};
+    return Native::ReadPractice();
+}
+
 std::optional<Character> Travelers::ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting)
 {
     if (Native::Creation::RaceMenu())

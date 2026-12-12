@@ -44,3 +44,44 @@ TEST_CASE_METHOD(RewardGames, "Only the offered character and current life can a
     send(guestId, second, 3);
     CHECK(host.PlayingCharacter(ben) == after);
 }
+
+TEST_CASE_METHOD(RewardGames, "Practice can update only the sending character's current life and settled sheet",
+                 "[progress][authority][req:party/each-players-own:R5]")
+{
+    Start();
+    Join(away);
+    const auto before = host.PlayingCharacter(ben);
+    REQUIRE(before);
+    const auto send = [&](CharacterId id, ActorLife body, SkillUpdates skills) {
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestSkillPractice>({id, body, std::move(skills)}));
+        for (auto& packet : sender.Outgoing())
+        {
+            CHECK(packet.bytes.size() < 96);
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        }
+        Frame();
+    };
+    send(hostId, first, {{2, 99}});
+    send(guestId, first, {{2, 88}});
+    send(guestId, second, {{2, 4}, {18, 44}});
+    CHECK(host.PlayingCharacter(ben) == before);
+    CHECK(host.PlayingCharacter(ana)->sheet->skills[2].experience == 0);
+
+    const auto old = host.SavingRecords();
+    send(guestId, second, {{2, 4.25f}});
+    auto expected = *before;
+    expected.sheet->skills[2].experience = 4.25f;
+    CHECK(host.PlayingCharacter(ben) == expected);
+    const auto changed = host.SavingRecords();
+    REQUIRE(changed);
+    CHECK(changed != old);
+    send(guestId, second, {{2, 4.25f}});
+    CHECK(host.SavingRecords() == changed);
+
+    away.native.deferred = true;
+    Story({.kind = Award::AdvanceSkill, .amount = 4, .name = "OneHanded"});
+    Frame(4);
+    send(guestId, second, {{0, 4}});
+    CHECK(host.PlayingCharacter(ben) == expected);
+}

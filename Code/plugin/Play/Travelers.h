@@ -23,6 +23,7 @@ class Travelers final : public ProgressPort
 
     [[nodiscard]] std::vector<Character> Load(uint64_t aAccount);
     [[nodiscard]] ProgressStamp ProgressRevision() override;
+    [[nodiscard]] std::optional<SkillExperience> ReadPractice() override;
     [[nodiscard]] std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody,
                                                         bool aHosting) override;
     [[nodiscard]] bool Stored(const Character& aCharacter) override;

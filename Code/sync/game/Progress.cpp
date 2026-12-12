@@ -9,6 +9,8 @@ void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevisio
     *this = {};
     m_world = aWorld;
     m_handled = aRevision;
+    if (aSelected.sheet)
+        m_practice = ExperienceOf(*aSelected.sheet);
     m_last = std::move(aSelected);
 }
 
@@ -19,7 +21,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (!m_last || !m_last->sheet || aGame.World() != m_world)
         return Unavailable;
     const auto revision = aPort.ProgressRevision();
-    switch (NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead))
+    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead);
+    switch (work)
     {
     case ProgressWork::Idle:
         // One fallback read even when a refused award raised no progress event. If this
@@ -32,6 +35,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     case ProgressWork::RetryStore:
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Failed;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
+    case ProgressWork::Practice:
     case ProgressWork::ReadHost:
     case ProgressWork::ReadGuest:
         break;
@@ -42,6 +46,27 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto actors = aGame.Actors().Status();
     if (!actors || actors->world != m_world)
         return Unavailable;
+    if (work == ProgressWork::Practice && !aGame.NeedsRewardSheet())
+    {
+        if (!aGame.AcceptingInput())
+            return Unavailable;
+        const auto practice = aPort.ReadPractice();
+        if (!practice)
+        {
+            m_unavailable = aNow;
+            return Unavailable;
+        }
+        auto changes = ChangedSkills(m_practice, *practice);
+        if (!changes.empty() && ValidPractice(changes))
+        {
+            aGame.ReportPractice(m_last->id, actors->local, std::move(changes));
+            m_practice = *practice;
+        }
+        m_unavailable.reset();
+        m_handled = revision;
+        m_lastSkillRead = aNow;
+        return Ready;
+    }
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
     const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary) : std::nullopt;
@@ -57,7 +82,10 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (revision.skillUses != m_handled.skillUses)
         m_lastSkillRead = aNow;
     m_handled = revision;
-    const bool report = plan->report || aGame.NeedsRewardSheet();
+    // A skill can return to its file value (reset or jail) after an intermediate XP report.
+    const auto practice = ExperienceOf(*seen->sheet);
+    const bool report = plan->report || practice != m_practice || aGame.NeedsRewardSheet();
+    m_practice = practice;
     if (report)
     {
         aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);

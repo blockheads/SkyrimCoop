@@ -57,6 +57,27 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
     return true;
 }
 
+void Game::ReportPractice(CharacterId aId, ActorLife aBody, SkillUpdates aSkills)
+{
+    if (AcceptingInput())
+        m_live->session.Send(MessageFrom<RequestSkillPractice>({aId, aBody, std::move(aSkills)}));
+}
+
+const PartyRecords::Progress* Game::Host::ProgressFor(PlayerId aSender, CharacterId aId, ActorLife aBody) const
+{
+    const auto* progress = Find(visits.records.Read().playing, aSender);
+    if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody)
+        return nullptr;
+    return progress;
+}
+
+void Game::Host::RecordPractice(PlayerId aSender, CharacterId aId, ActorLife aBody, const SkillUpdates& aSkills)
+{
+    const auto* progress = ProgressFor(aSender, aId, aBody);
+    if (progress && rewards.Accept(aSender, 0, progress->receivedThrough))
+        visits.records.Practice(aSender, aSkills);
+}
+
 void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet)
 {
     if (!CanApplyTalents(aSheet))
@@ -72,9 +93,8 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
 void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
                                  uint64_t aThrough)
 {
-    const auto* progress = Find(visits.records.Read().playing, aSender);
-    if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
-        !CanApplyTalents(aSheet) || !rewards.Accept(aSender, aThrough, progress->receivedThrough))
+    const auto* progress = ProgressFor(aSender, aId, aBody);
+    if (!progress || !CanApplyTalents(aSheet) || !rewards.Accept(aSender, aThrough, progress->receivedThrough))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.

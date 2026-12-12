@@ -195,6 +195,7 @@ class Game
     {
         return m_live->rewards.NeedsSheet();
     }
+    void ReportPractice(CharacterId aId, ActorLife aBody, SkillUpdates aSkills);
     void ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet);
     [[nodiscard]] std::optional<Character> PlayingCharacter(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<Character> SavedCharacters(uint64_t aAccount) const;
@@ -358,6 +359,9 @@ class Game
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
+        [[nodiscard]] const PartyRecords::Progress* ProgressFor(PlayerId aSender, CharacterId aId,
+                                                               ActorLife aBody) const;
+        void RecordPractice(PlayerId aSender, CharacterId aId, ActorLife aBody, const SkillUpdates& aSkills);
         void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
                              uint64_t aThrough);
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
