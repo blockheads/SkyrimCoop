@@ -69,7 +69,6 @@
 #include <join/rules/PortableForm.h>
 #include <movement/rules/Overlap.h>
 #include <spdlog/spdlog.h>
-#include <world/WorldInput.h>
 
 namespace Coop::Runtime
 {
@@ -593,8 +592,8 @@ void Attach(std::shared_ptr<GameInput> aInput)
         s_followers.Attach();
     const auto journal = aInput ? aInput->quests.load() : nullptr;
     Hooks::WatchQuests(journal && journal->host);
-    const auto objects = aInput ? aInput->objects.load() : nullptr;
-    Hooks::WatchCells(objects && !objects->Hosting());
+    // The world inbox can be published later by GameInput::Deliver. Only guest inboxes request access.
+    Hooks::WatchCells(aInput != nullptr);
     s_input.store(std::move(aInput));
 }
 
