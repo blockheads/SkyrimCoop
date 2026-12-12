@@ -462,7 +462,16 @@ void Game::BetweenFrames()
                 m_live->session.SetPlaying(true);
         }
         m_live->tools.RunCommands(loop, m_ports.developer, m_live->copies.View(loop));
-        m_live->time.BetweenFrames(loop, m_now);
+        if (const auto rest = m_live->time.BetweenFrames(loop, m_now); rest && m_ports.objects)
+        {
+            if (auto& host = m_live->host)
+            {
+                for (const auto& [id, address] : host->objects.Rest(loop, *m_ports.objects, *rest))
+                    host->holders.Created(loop, id, address, true);
+            }
+            else
+                m_live->objects.Rest(loop, m_live->copies.View(loop).local, *rest, m_now);
+        }
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
