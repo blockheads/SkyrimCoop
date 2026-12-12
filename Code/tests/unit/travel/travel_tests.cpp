@@ -118,6 +118,11 @@ TEST_CASE("The private leash gives two seconds of grace, ten to return and fifte
     CHECK(step(27100) == LeashStep::Clear);
     guest.here->space = 99;
     CHECK(step(27100) == LeashStep::Clear);
+    guest.here.reset();
+    CHECK(step(27100) == LeashStep::Clear);
+    CHECK(DecideLeash({}, guest, grid, false, true, false, 27100) == LeashStep::Recall);
+    guest.alive = false;
+    CHECK(DecideLeash({}, guest, grid, false, true, false, 27100) == LeashStep::Clear);
 }
 
 TEST_CASE("Settling never revives a superseded trip or sends a follower through the same load twice",

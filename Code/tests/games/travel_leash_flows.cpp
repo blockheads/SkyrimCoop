@@ -34,6 +34,16 @@ TEST_CASE_METHOD(TravelGames, "An outdoor warning belongs to the guest outside a
     {
         home.native.queue = QueuedMove{cave};
     }
+    SECTION("A guest's own door takes over")
+    {
+        away.native.queue = QueuedMove{cave, 0, true};
+    }
+    SECTION("An approved map trip takes over before its load")
+    {
+        away.native.loading = true;
+        away.native.markers.emplace(17, cave);
+        away.native.queue = QueuedMove{{}, 17};
+    }
     SECTION("The host turns it off")
     {
         host.Trips().Leash(false);
@@ -193,6 +203,19 @@ TEST_CASE_METHOD(TravelGames, "An interrupted recall is replaced only after its 
         CHECK(away.native.Here() == farRoad);
         CHECK(away.native.follows.size() == calls);
     }
+    SECTION("A party door cancels the unconsumed recall")
+    {
+        home.native.queue = QueuedMove{cave, 0, true};
+        Frames(12);
+        away.native.loading = false;
+        Frames(10);
+        Together(cave);
+        CHECK(away.native.cancelled == 1);
+        now += 17000;
+        Frames(10);
+        Together(cave);
+        CHECK(away.native.follows.size() == calls + 1);
+    }
     SECTION("Retry uses the host's new spot")
     {
         auto moved = road;
@@ -268,4 +291,41 @@ TEST_CASE_METHOD(TravelGames, "A script can move one player around the host land
     Together(farRoad);
     CHECK(home.native.nativeMoves == 2);
     CHECK(away.native.nativeMoves == 3);
+}
+
+TEST_CASE_METHOD(TravelGames, "A recall landing outside the new host grid retries without a second countdown",
+                 "[travel][leash][req:features/travel:R2]")
+{
+    Outdoors();
+    away.native.Stand(farRoad);
+    Frames(10);
+    now += 2000;
+    Frames(6);
+    REQUIRE(guest.Trips().LeashSeconds() == 10);
+    away.native.loading = true;
+    now += 10000;
+    Frames(6);
+    REQUIRE(away.native.queue);
+    REQUIRE(away.native.queue->target == road);
+
+    auto destination = road;
+    destination.place.x = 6 * 4096.f;
+    destination.place.cell = SubjectId{0x115};
+    home.native.grid.cells = {{5, 0}, {6, 0}, {7, 0}};
+    home.native.Stand(destination);
+    other.native.Stand(destination);
+    Frames(10);
+    away.native.loading = false;
+    Frames(10);
+    REQUIRE(away.native.Here() == road);
+    now += 13000;
+    Frames(8);
+    CHECK(guest.Trips().LeashSeconds() == 0);
+    CHECK(away.native.Here() == road);
+    now += 2000;
+    Frames(12);
+    Together(destination);
+    CHECK(away.native.nativeMoves == 3);
+    CHECK(guest.Trips().LeashSeconds() == 0);
+    CHECK(other.native.nativeMoves == 1);
 }

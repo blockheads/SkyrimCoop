@@ -264,11 +264,19 @@ TEST_CASE_METHOD(TravelGames, "A gather brings both players onto the caller and 
 TEST_CASE_METHOD(TravelGames, "A joining guest follows the host's current position without moving anyone else",
                  "[travel][leash][req:features/travel:R2][req:features/travel:R3]")
 {
-    auto hostSpot = inn;
+    DressPlayers();
+    const bool outdoor = GENERATE(false, true);
+    if (outdoor)
+        Outdoors();
+    auto hostSpot = outdoor ? road : inn;
     hostSpot.place.x += 350;
     home.native.Stand(hostSpot);
-    Frames(10);
-    TravelingGame joining{PlayerId{17}, {SubjectId{90}, LifeId{1}}, cave};
+    Frames(18);
+    auto start = cave;
+    if (outdoor)
+        start = {road.space, {SubjectId{0x112}, 16484, 100, 0}};
+    const auto moves = home.native.nativeMoves;
+    TravelingGame joining{PlayerId{17}, {SubjectId{90}, LifeId{1}}, start};
     REQUIRE(host.Join(PlayerId{17}, {{SubjectId{90}, LifeId{1}}}));
     for (unsigned i = 0; i < 15; ++i)
     {
@@ -283,7 +291,11 @@ TEST_CASE_METHOD(TravelGames, "A joining guest follows the host's current positi
     CHECK(joining.native.Here() == hostSpot);
     CHECK(joining.native.nativeMoves == 1);
     CHECK(joining.game.Trips().LeashSeconds() == 0);
-    CHECK(home.native.nativeMoves == 0);
+    CHECK(home.native.nativeMoves == moves);
+    CHECK(joining.playback.positions.at(first.actor) == hostSpot.place);
+    CHECK(joining.copies.actors.at(first.actor).hands == Dressed(first).hands);
+    CHECK(joining.copies.actors.contains(second.actor));
+    CHECK(joining.copies.actors.contains(thirdTraveler.actor));
 }
 
 TEST_CASE_METHOD(TravelGames, "A second door supersedes a follower's pending native move",

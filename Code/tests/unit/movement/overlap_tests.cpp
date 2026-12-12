@@ -115,3 +115,24 @@ TEST_CASE("A follower shares a landing spot only with a player, until either wal
     players.at(original).place = kInn;
     CHECK_FALSE(DecideOverlaps(clear, players, 0).Contains(11, 33));
 }
+
+TEST_CASE("An absent copy loses its pair until its own registered arrival, regardless of load duration",
+          "[arrival-overlap][travel][req:party/between-players:R5]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}};
+    auto pairs = DecideOverlaps({}, players, 1);
+    REQUIRE(pairs.Contains(11, 22));
+    players.erase(1);
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK(pairs.groups.empty());
+    players.emplace(2, kCopy);
+    for (int frame = 0; frame < 120; ++frame)
+        pairs = DecideOverlaps(pairs, players, 0);
+    CHECK(pairs.spots.empty());
+    pairs = DecideOverlaps(pairs, players, 2);
+    REQUIRE(pairs.Contains(11, 22));
+    players.emplace(3, PlayerCapsule{kInn, 18, 33, true});
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK_FALSE(pairs.Contains(11, 33));
+    CHECK(pairs.Contains(11, 22));
+}
