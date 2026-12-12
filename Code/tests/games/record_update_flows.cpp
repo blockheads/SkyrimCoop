@@ -772,3 +772,19 @@ TEST_CASE_METHOD(TransportGames, "A guest's last progress report reaches the hos
     REQUIRE(saved.front().sheet);
     CHECK(saved.front().sheet->level == 23);
 }
+
+TEST_CASE_METHOD(TransportGames, "A vanished host cannot hold a guest waiting for the final progress report",
+                 "[records][transport][session-exit][req:features/session:R4]")
+{
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    visitor.files.sheet->level = 24;
+    visitor.play.Leave();
+    visitor.Frame(++now);
+    CHECK_FALSE(guest.InParty());
+    REQUIRE(visitor.native.stored);
+    CHECK(visitor.native.stored->sheet == visitor.files.sheet);
+    now += 2001;
+    visitor.Frame(now);
+    CHECK(guest.Closed());
+}

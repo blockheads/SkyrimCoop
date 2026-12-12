@@ -42,7 +42,7 @@ constexpr uint32_t kPlayer = 0x14;
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
 {
     const auto queue = s_input.load();
-    if (!queue || queue->replaced)
+    if (!queue || !queue->CanAct())
         return false;
     const auto id = Native::PlacedId(apObject);
     if (!id)
@@ -55,7 +55,7 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
 bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
 {
     const auto queue = s_input.load();
-    if (!queue || queue->replaced || aBefore == aAfter)
+    if (!queue || !queue->CanAct() || aBefore == aAfter)
         return false;
     if (aAfter)
         s_inventory.HoldAttempted();
@@ -78,7 +78,7 @@ void Changed(uint32_t aActor, uint32_t aBase)
 {
     if (aActor != kPlayer)
         return;
-    if (const auto input = s_input.load())
+    if (const auto input = s_input.load(); input && input->CanAct())
     {
         input->changed.Post(ItemId{aBase});
         Native::SignalProgress();

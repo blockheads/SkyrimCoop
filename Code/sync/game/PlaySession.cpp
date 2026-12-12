@@ -37,7 +37,9 @@ void PlaySession::TrackHost(HostPlayer aHost)
 {
     m_port.BeginSaves(SaveMode::Host, aHost.world);
     m_progress.Start(aHost.world, std::move(*aHost.player), m_port.ProgressSource().ProgressRevision());
-    m_port.BindInput(m_network.Callbacks());
+    auto input = m_network.Callbacks();
+    input->playing = true;
+    m_port.BindInput(std::move(input));
 }
 
 void PlaySession::Joining(uint64_t aAccount)
@@ -154,6 +156,8 @@ void PlaySession::Leave(GuestDeparture aCause)
 
 void PlaySession::LeaveParty(const PlayFrame& aFrame)
 {
+    if (m_network.Finishing())
+        return Service(aFrame.now);
     const bool playing = m_network.InParty() && !m_network.Held() && !aFrame.changingWorld;
     if (!m_exit.hostWaitingSince)
     {
@@ -169,7 +173,11 @@ void PlaySession::LeaveParty(const PlayFrame& aFrame)
     // Flush the report on this frame's only network pass. A pending inventory edit still needs native frames.
     Service(aFrame.now);
     if (!m_network.Hosting())
+    {
+        if (m_exit.cause == GuestDeparture::Quit && m_network.InParty())
+            return m_network.FinishGuest(aFrame.now);
         return Disconnect();
+    }
     const bool published = Publish();
     const auto exit = DecideHostExit(m_exit, aFrame, published);
     if (!exit.notice.empty())
@@ -221,7 +229,10 @@ void PlaySession::BetweenFrames(bool aCreating)
         m_port.BeginSaves(SaveMode::Solo, {});
     }
     auto* game = m_network.Playing();
-    m_port.BindInput(game ? m_network.Callbacks() : nullptr);
+    auto input = game ? m_network.Callbacks() : nullptr;
+    if (input)
+        input->playing = m_network.InParty();
+    m_port.BindInput(std::move(input));
     if (game && frame.ready)
     {
         if (m_reading && !frame.readingItems)

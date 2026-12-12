@@ -61,7 +61,7 @@ void NetworkGame::Fail(JoinFailure aFailure)
 
 bool NetworkGame::InParty() const
 {
-    return Playing() && (Hosting() || m_game->Entry().phase == EntryPhase::Ready);
+    return !Finishing() && Playing() && (Hosting() || m_game->Entry().phase == EntryPhase::Ready);
 }
 
 Net::WireTotals NetworkGame::Totals() const
@@ -156,6 +156,21 @@ void NetworkGame::Update(uint64_t aNow)
     const bool replacing = !Held() && Replacing();
     if (!m_line)
         return;
+    if (m_finishing)
+    {
+        // Poll services ACKs and resends. Never wait on a vanished host to restore the solo game.
+        constexpr uint64_t kDrainMs = 2000;
+        Net::LinkEvent event;
+        while (m_line->link->Poll(event))
+            if (event.Type == Net::LinkEvent::Kind::kDisconnect || event.Type == Net::LinkEvent::Kind::kTimeout)
+            {
+                std::get<GuestConnection>(m_line->side).host = 0;
+                return Close();
+            }
+        if (aNow >= *m_finishing && aNow - *m_finishing >= kDrainMs)
+            Close();
+        return;
+    }
     std::visit([&](auto& aSide) { Pump(aSide, aNow, replacing); }, m_line->side);
     if (Reason() != JoinReason::None)
         Close();
@@ -163,7 +178,7 @@ void NetworkGame::Update(uint64_t aNow)
 
 void NetworkGame::BetweenFrames()
 {
-    if (Held())
+    if (Held() || Finishing())
         return;
     static_cast<void>(Replacing());
     if (!m_game)
@@ -225,6 +240,7 @@ void NetworkGame::Close(JoinFailure aFailure)
     m_line.reset();
     m_input.reset();
     m_resumeBag.reset();
+    m_finishing.reset();
     m_notification.clear();
 }
 } // namespace Coop

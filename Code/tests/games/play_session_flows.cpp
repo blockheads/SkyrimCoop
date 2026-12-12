@@ -621,9 +621,10 @@ TEST_CASE_METHOD(TransportGames, "A visitor can only send native actions from th
     visitor.native.pauseLoad = true;
     Until([&] { return visitor.files.loads != 0; });
     REQUIRE_FALSE(guest.InParty());
-    CHECK_FALSE(visitor.native.input);
+    REQUIRE(visitor.native.input);
+    CHECK_FALSE(visitor.native.input->CanAct());
     visitor.native.pauseLoad = false;
     Until([&] { return guest.InParty(); });
     REQUIRE(visitor.native.input);
-    CHECK_FALSE(visitor.native.input->replaced.load());
+    CHECK(visitor.native.input->CanAct());
 }

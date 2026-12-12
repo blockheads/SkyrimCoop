@@ -37,6 +37,12 @@ class NetworkGame final
     [[nodiscard]] const std::optional<Catalogue>& Offer() const;
     [[nodiscard]] bool Choose(const Selection& aChoice);
 
+    // A voluntary exit lets ENet deliver the final character report while the transport is still open.
+    void FinishGuest(uint64_t aNow);
+    [[nodiscard]] bool Finishing() const
+    {
+        return m_finishing.has_value();
+    }
     void Update(uint64_t aNow);
     void BetweenFrames();
     void Close(JoinFailure aFailure = {});
@@ -98,6 +104,7 @@ class NetworkGame final
     JoinFailure m_failure;
     std::string m_notification;
     std::optional<Bag> m_resumeBag;
+    std::optional<uint64_t> m_finishing;
     std::unique_ptr<Line> m_line;
     std::unique_ptr<Game> m_game;
     std::shared_ptr<GameInput> m_input;

@@ -144,6 +144,15 @@ void NetworkGame::GuestConnection::Drop(Peer aPeer)
     }
 }
 
+void NetworkGame::FinishGuest(uint64_t aNow)
+{
+    if (Hosting() || !InParty())
+        return;
+    m_finishing = aNow;
+    m_line->link->Disconnect(std::get<GuestConnection>(m_line->side).host, 0, true);
+    m_line->link->Flush();
+}
+
 void NetworkGame::GuestConnection::Close()
 {
     if (host)
