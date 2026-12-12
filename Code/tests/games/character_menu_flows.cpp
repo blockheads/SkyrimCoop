@@ -1,0 +1,413 @@
+#include <catch2/catch.hpp>
+#include <fake/FakeCharacterMenu.h>
+#include <join/CharacterMenu.h>
+#include <utility>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint64_t account = 707;
+const Catalogue catalogue{WorldId{9}, StoryId{30}, {{CharacterId{1}, "Halla", 5}}};
+
+Character Traveler(CharacterId aId, std::string aName)
+{
+    Character player{aId, {SubjectId{0x14}, LifeId{1}}, {}, StoryId{42}, 0, true, account};
+    auto& sheet = player.sheet.emplace();
+    sheet.name = std::move(aName);
+    sheet.base = "player";
+    for (uint8_t id = 6; id <= 23; ++id)
+        sheet.values[id] = 50;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
+    sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
+    sheet.values[133] = 0;
+    return player;
+}
+
+struct MenuFlow
+{
+    FakeCharacterMenu port;
+    CharacterMenu menu{port};
+    FakeCreation& native = port.native;
+    using Call = FakeCreation::Call;
+
+    MenuFlow()
+    {
+        port.profiles.push_back(Traveler(CharacterId{2}, "Bryn"));
+        port.current.player = Traveler(CharacterId{3}, "Ria");
+        port.created.player = Traveler(CharacterId{4}, "Ysolda");
+        menu.Start(account);
+    }
+
+    JoinPanel Panel() const
+    {
+        return DescribeJoin(menu.Facts(RoomState::Connected));
+    }
+    void Frame(uint64_t aElapsed = 1)
+    {
+        port.status.now += aElapsed;
+        port.status.loading = native.menus.loading;
+        port.status.mainMenu = native.menus.mainMenu;
+        port.status.inGame = !port.status.loading && !port.status.mainMenu;
+        menu.Observe();
+    }
+    void Open()
+    {
+        port.offer = catalogue;
+        Frame();
+        REQUIRE(Panel().state == JoinState::ChoosingCharacter);
+    }
+    void Press(std::optional<size_t> aRow)
+    {
+        const auto panel = Panel();
+        menu.Respond(DecideJoinAction(panel, panel.revision, aRow));
+    }
+    void Begin(bool aFromGame)
+    {
+        native.menus.mainMenu = !aFromGame;
+        Open();
+        Press(Panel().choices.size() - 1);
+        REQUIRE(menu.Creating());
+        REQUIRE(port.selected == 1);
+        REQUIRE_FALSE(Panel().visible);
+        if (aFromGame)
+        {
+            Frame();
+            REQUIRE(native.calls == std::vector{Call::Return});
+            native.menus.mainMenu = true;
+        }
+        Frame();
+        REQUIRE(native.calls.back() == Call::Enter);
+        REQUIRE(port.displaced);
+        native.menus = {};
+        native.inRoom = true;
+        Frame();
+        native.dressed = true;
+        Frame();
+        native.menus.raceMenu = true;
+        Frame();
+        REQUIRE(native.calls.back() == Call::Watch);
+    }
+    void Name()
+    {
+        native.named = true;
+        native.menus = {};
+        Frame();
+        Frame();
+        REQUIRE(native.spells);
+        CHECK(port.createdReads == 0);
+        *native.spells = true;
+        Frame();
+        Frame(16000); // Allow the creator's bounded settling window to finish.
+        REQUIRE_FALSE(menu.Creating());
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current preview before entering",
+                 "[join][pick][req:features/session:R2][req:features/session:R3]")
+{
+    const auto row = GENERATE(0u, 1u, 2u);
+    Frame();
+    CHECK(Panel().state == JoinState::Checking);
+    Open();
+    const auto panel = Panel();
+    REQUIRE(panel.choices.size() == 4);
+    REQUIRE(panel.choices.at(row).character);
+    CHECK(port.account == account);
+    port.current.player->sheet->name = "Changed after capture";
+    Frame(900000);
+    CHECK(Panel().revision == panel.revision);
+    CHECK(port.reads == 1);
+    CHECK(port.loads == 1);
+    CHECK(port.selected == 0);
+    const auto choice = DecideJoinAction(panel, panel.revision, row);
+    REQUIRE(choice.character);
+    menu.Respond(choice);
+    menu.Respond(choice);
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown == choice.character->shown);
+    CHECK(port.sent.front().carried.has_value() == (row != 0));
+    CHECK(port.selected == 1);
+    CHECK(port.backups == 0);
+    CHECK(Panel().state == JoinState::ReceivingWorld);
+    port.status.hasGame = true;
+    port.status.entry = EntryPhase::Transfer;
+    port.status.worldLoad = LoadResult::Pending;
+    Frame();
+    CHECK(Panel().state == JoinState::Loading);
+    port.status.entry = EntryPhase::Ready;
+    Frame();
+    CHECK(Panel().state == JoinState::Joined);
+    CHECK_FALSE(Panel().visible);
+}
+
+TEST_CASE_METHOD(MenuFlow, "A refreshed catalogue invalidates old decisions even when labels match",
+                 "[join][pick][load][req:features/session:R2]")
+{
+    Open();
+    const auto before = Panel();
+    const auto pick = DecideJoinAction(before, before.revision, 0);
+    SECTION("The host replaces the world with the picker open")
+    {
+        port.offer->world = WorldId{10};
+        menu.Respond(pick);
+        CHECK(port.sent.empty());
+    }
+    SECTION("The host returns the same catalogue immediately after a choice")
+    {
+        menu.Respond(pick);
+        REQUIRE(port.sent.size() == 1);
+        port.offer = catalogue;
+    }
+    const auto sent = port.sent.size();
+    Frame();
+    REQUIRE(Panel().state == JoinState::ChoosingCharacter);
+    CHECK(Panel().revision != before.revision);
+    CHECK(Panel().choices.front().name == before.choices.front().name);
+    menu.Respond(pick);
+    CHECK(port.sent.size() == sent);
+    const auto world = port.offer->world;
+    Press(0);
+    REQUIRE(port.sent.size() == sent + 1);
+    CHECK(port.sent.back().offered == world);
+}
+
+TEST_CASE_METHOD(MenuFlow,
+                 "An unreadable current character explains the missing row and leaves the other choices usable",
+                 "[join][pick][req:features/session:R6]")
+{
+    port.current = {{}, "Close the inventory menu before bringing this character."};
+    Open();
+    CHECK(Panel().message == port.current.problem);
+    REQUIRE(Panel().choices.size() == 3);
+    REQUIRE(Panel().choices.at(1).character);
+    CHECK(Panel().choices.at(1).character->source == CharacterSourceRow::Local);
+    SECTION("Back leaves saving enabled in the original game")
+    {
+        Press({});
+        CHECK(port.departures == std::vector{GuestDeparture::Quit});
+    }
+    SECTION("A failed send can be dismissed and retried")
+    {
+        port.allowChoice = false;
+        Press(1);
+        REQUIRE(Panel().state == JoinState::Refused);
+        CHECK(port.selected == 0);
+        Press({});
+        CHECK(Panel().message == port.current.problem);
+        port.allowChoice = true;
+        Press(1);
+        CHECK(port.selected == 1);
+        CHECK(Panel().message != port.current.problem);
+        return;
+    }
+    CHECK(port.selected == 0);
+    CHECK(port.backups == 0);
+    CHECK(port.sent.empty());
+}
+
+TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and has a deadline before any capture",
+                 "[join][load][pick][req:features/session:R6]")
+{
+    Open();
+    const auto before = Panel();
+    native.menus.loading = true;
+    Frame();
+    CHECK(Panel().state == JoinState::Checking);
+    CHECK(Panel().message.contains("loading"));
+    menu.Respond(DecideJoinAction(before, before.revision, 3));
+    CHECK(port.backups == 0);
+    CHECK(port.starts == 0);
+    CHECK(port.reads == 1);
+    SECTION("The new world supplies a different player")
+    {
+        port.current.player = Traveler(CharacterId{8}, "Lydia");
+        native.menus.loading = false;
+        Frame();
+        REQUIRE(Panel().state == JoinState::ChoosingCharacter);
+        CHECK(port.reads == 2);
+        CHECK(Panel().choices.at(2).name.starts_with("Lydia"));
+    }
+    SECTION("The load never ends")
+    {
+        Frame(180000);
+        CHECK(menu.Reason() == JoinReason::TimedOut);
+        CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+        CHECK(port.selected == 0);
+        CHECK(port.reads == 1);
+    }
+}
+
+TEST_CASE_METHOD(MenuFlow, "Only creation from a running game takes a backup, before starting save protection",
+                 "[join][creation][req:features/session:R2][req:features/session:R3]")
+{
+    const bool inGame = GENERATE(true, false);
+    Begin(inGame);
+    CHECK(port.backups == (inGame ? 1u : 0u));
+    CHECK(port.reads == (inGame ? 1u : 0u));
+    Frame(900000); // Naming the character is not a load.
+    REQUIRE(menu.Creating());
+    Name();
+    CHECK(native.calls.back() == Call::End);
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown.name == "Ysolda");
+    REQUIRE(port.sent.front().carried);
+    CHECK(port.sent.front().carried->sheet == *port.created.player->sheet);
+    CHECK(port.createdReads == 1);
+    CHECK(port.selected == 2); // Creation start and accepted selection.
+    CHECK(port.departures.empty());
+    CHECK(Panel().state == JoinState::ReceivingWorld);
+
+    port.offer = catalogue;
+    Frame();
+    const auto again = Panel();
+    REQUIRE(again.choices.size() >= 2);
+    const auto& row = again.choices.at(again.choices.size() - 2);
+    REQUIRE(row.character);
+    CHECK(row.character->source == CharacterSourceRow::Created);
+    CHECK(port.reads == (inGame ? 1u : 0u));
+    CHECK(port.createdReads == 1);
+    CHECK(port.sent.size() == 1);
+}
+
+TEST_CASE_METHOD(MenuFlow, "A refused backup or creator start keeps the original game and picker",
+                 "[join][creation][req:features/session:R6]")
+{
+    Open();
+    port.allowBackup = false;
+    Press(3);
+    CHECK(menu.Reason() == JoinReason::CreationUnavailable);
+    CHECK(Panel().message.contains("save your current game"));
+    CHECK(port.starts == 0);
+    CHECK(port.selected == 0);
+    Press({});
+    port.allowBackup = true;
+    port.allowStart = false;
+    Press(3);
+    CHECK_FALSE(menu.Creating());
+    CHECK(port.selected == 0);
+    CHECK(port.backups == 2);
+    CHECK(port.departures.empty());
+    Press({});
+    port.allowStart = true;
+    Press(3);
+    CHECK(port.backups == 2);
+    CHECK(port.selected == 1);
+    menu.Stop();
+    Frame();
+    CHECK_FALSE(menu.Creating());
+    CHECK_FALSE(port.displaced);
+    CHECK(port.departures == std::vector{GuestDeparture::Quit});
+}
+
+TEST_CASE_METHOD(MenuFlow, "A cancelled or failed race menu ends this invite and hands recovery to the session",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    Begin(true);
+    SECTION("The player leaves the race menu without naming the character")
+    {
+        native.menus = {};
+        Frame();
+        CHECK(port.createdReads == 0);
+    }
+    SECTION("The new character could not be read")
+    {
+        port.created = {{}, "Skyrim could not read the new character."};
+        Name();
+        CHECK(Panel().message == port.created.problem);
+    }
+    SECTION("The host could not receive the created row")
+    {
+        port.allowChoice = false;
+        Name();
+        CHECK(port.createdReads == 1);
+    }
+    CHECK_FALSE(menu.Creating());
+    CHECK(menu.Reason() == JoinReason::CreationFailed);
+    CHECK(port.status.hasBackup);
+    CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+    CHECK(port.sent.empty());
+    CHECK(port.selected == 1);
+    CHECK(port.displaced);
+}
+
+TEST_CASE_METHOD(MenuFlow, "A lost or replaced offer cannot consume the result of a still open creator",
+                 "[join][creation][req:features/session:R4][req:features/session:R6]")
+{
+    Begin(true);
+    SECTION("Disconnect while naming keeps the host's notice")
+    {
+        port.offer.reset();
+        menu.Notice(JoinReason::LostConnection, "The host disconnected.");
+        Frame();
+        CHECK(port.departures == std::vector{GuestDeparture::LostHost});
+        CHECK(menu.Reason() == JoinReason::LostConnection);
+    }
+    SECTION("The host switches to an equally labelled offer")
+    {
+        port.offer->world = WorldId{88};
+        Frame();
+        CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+        CHECK(menu.Reason() == JoinReason::CreationFailed);
+    }
+    REQUIRE(menu.Creating());
+    CHECK_FALSE(Panel().visible);
+    native.menus = {.naming = true};
+    native.named = true;
+    Frame();
+    REQUIRE(menu.Creating());
+    native.menus = {};
+    Frame();
+    CHECK_FALSE(menu.Creating());
+    CHECK(port.cancelled == 1);
+    CHECK(port.createdReads == 0);
+    CHECK(port.sent.empty());
+    CHECK(native.calls.back() == Call::End);
+    REQUIRE(Panel().visible);
+    Press({});
+    CHECK_FALSE(Panel().visible);
+    menu.Start(account);
+    CHECK(menu.Reason() == JoinReason::None);
+}
+
+TEST_CASE_METHOD(MenuFlow, "Cancellation during room entry retires the attempt before a native callback returns",
+                 "[join][creation][req:features/session:R4]")
+{
+    native.menus.mainMenu = true;
+    Open();
+    Press(2);
+    SECTION("A synchronous callback closes the visit")
+    {
+        native.onEnter = [this] { menu.Stop(); };
+        Frame();
+        CHECK(port.departures == std::vector{GuestDeparture::Quit});
+    }
+    SECTION("An unresolved loading screen ends the join without touching the player")
+    {
+        Frame();
+        native.menus = {.loading = true};
+        Frame();
+        Frame(180000);
+        CHECK(menu.Reason() == JoinReason::TimedOut);
+        CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+    }
+    CHECK(port.displaced);
+    REQUIRE(menu.Creating());
+    port.offer = catalogue;
+    native.menus = {.loading = true};
+    Frame(180000);
+    CHECK(native.calls == std::vector{Call::Enter});
+    CHECK(menu.Creating());
+    native.menus = {};
+    native.inRoom = true;
+    Frame();
+    Frame();
+    CHECK_FALSE(menu.Creating());
+    CHECK(native.calls == std::vector{Call::Enter, Call::End});
+    CHECK(port.cancelled == 1);
+    CHECK(port.loads == 1);
+    CHECK(port.createdReads == 0);
+    CHECK(port.sent.empty());
+}
