@@ -1,0 +1,40 @@
+#pragma once
+#include <Values/ActorPresentation.h>
+#include <Values/CharacterSheet.h>
+#include <core/GameLoop.h>
+#include <core/Session.h>
+#include <set>
+#include <tools/PartyTypes.h>
+
+namespace Coop
+{
+class HostTools
+{
+  public:
+    explicit HostTools(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    {
+    }
+    void Enter(GameLoop, PlayerId aPlayer);
+    void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<CharacterSheet>& aSheet,
+              const ActorRecord* apActor, bool aDirect);
+    void Snapshot(GameLoop, PlayerId aRecipient, PlayerId aMember, bool aAlive, const ActorRecord* apActor);
+    void Leave(GameLoop, PlayerId aPlayer);
+    void Life(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive);
+    void Sheet(GameLoop, PlayerId aPlayer, const CharacterSheet& aSheet, bool aAlive);
+    void Observe(GameLoop, const ActorRecord& aActor);
+    [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage);
+    void RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty);
+    [[nodiscard]] std::optional<uint32_t> Difficulty() const
+    {
+        return m_difficulty;
+    }
+
+  private:
+    void Update(PlayerId aPlayer, const PartyProfile& aProfile);
+    HostOutput m_out;
+    PlayerId m_host;
+    PartyProfiles m_members;
+    std::set<PlayerId> m_entering;
+    std::optional<uint32_t> m_difficulty;
+};
+} // namespace Coop
