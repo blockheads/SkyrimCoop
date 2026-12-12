@@ -882,3 +882,66 @@ TEST_CASE_METHOD(SaveGames, "A queued removal cannot put the host's perk on the 
     }
     CHECK(std::ranges::count(reader.calls, "talents") == 1);
 }
+
+TEST_CASE_METHOD(TransportGames, "A guest can play its changed character from the local file in a different world",
+                 "[records][progress][transport][join][req:features/session:R2][req:party/each-players-own:R1]"
+                 "[req:party/each-players-own:R2][req:party/each-players-own:R6]")
+{
+    const CharacterDirectory disk;
+    visitor.native.disk = &disk.files;
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    auto& changed = *visitor.files.sheet;
+    changed.name = "Runa";
+    changed.base = "selected race and face";
+    changed.tints = {{"tint.dds", .75f, 0xab123456, 1}};
+    changed.weight = 13;
+    ++changed.level;
+    changed.experience = 12.5f;
+    changed.threshold = 120;
+    changed.skills[17] = {32, 2.25f, 81, 1};
+    changed.values[23] = 32;
+    changed.permanent[26] += 10;
+    changed.permanent[32] += 5;
+    changed.perks[0xfe123456] = 2;
+    changed.perkPoints = 1;
+    changed.spells = {51};
+    changed.personal.leftSpell = 51;
+    changed.personal.firstPerson = true;
+    changed.personal.training = 2;
+    changed.personal.damage[2] = -9;
+    changed.personal.effects = {{18, 0, 7.25f, 60}};
+    changed.personal.cooldowns = {{25, 20}};
+    const auto expected = changed;
+    ++visitor.native.revision;
+    Step();
+    visitor.play.Leave();
+    Until([&] { return !host.HasGuests(); });
+
+    TransportGames destination;
+    auto& joining = destination.visitor;
+    destination.Host(nextWorld);
+    destination.Dial(joining);
+    destination.Until([&] { return joining.net.Offer().has_value(); });
+    const auto& offer = *joining.net.Offer();
+    const auto records = LocalCharacters(disk.directory).Load(joining.account);
+    REQUIRE(records.size() == 1);
+    REQUIRE(records.front().lastWorld != offer.story);
+    REQUIRE(records.front().sheet == expected);
+    const auto rows = Choices(offer, records, nullptr, nullptr);
+    REQUIRE(rows.size() == 1);
+    REQUIRE(rows.front().source == CharacterSourceRow::Local);
+    CHECK(rows.front().shown.name == expected.name);
+    CHECK(rows.front().shown.level == expected.level);
+    const auto pick = Pick(rows.front(), offer, records, nullptr, nullptr);
+    REQUIRE(pick);
+    joining.files.inheritedSheet.personal.leftSpell = 52;
+    REQUIRE(joining.net.Choose(*pick));
+    joining.play.Selected();
+    destination.Until([&] { return joining.net.InParty(); });
+    CHECK(ReadCharacter(joining.files).sheet == expected);
+    CHECK(joining.files.selections == std::vector<Personal::Selection>{{0, 0}, {0, 51}});
+    CHECK(joining.files.casts == std::vector<uint32_t>{18});
+    CHECK(joining.files.deltas.damage[2] == -9);
+    CHECK(joining.files.deltas.firstPerson == true);
+}
