@@ -198,9 +198,10 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
         m_anchor.reset();
         local = aPort.ReadTime();
     }
-    if (local.calendar && SendClock(m_anchor, *local.calendar, aNow, SlowestOther(m_players, {})))
+    const float rate = SlowestOther(m_players, {});
+    if (local.calendar && SendClock(m_anchor, *local.calendar, aNow, rate))
     {
-        m_anchor = ClockAnchor{*local.calendar, aNow};
+        m_anchor = ClockAnchor{*local.calendar, aNow, rate};
         m_out.Broadcast(MessageFrom<NotifyTimeSettings>({*local.calendar}), m_host);
     }
 }

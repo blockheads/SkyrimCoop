@@ -105,6 +105,21 @@ TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from 
     CHECK(away.held == 0);
 }
 
+TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets", "[time][world]")
+{
+    home.local.calendar->TimeScale = 60;
+    home.local.calendar->Time = 1;
+    Settle();
+    now += 60000;
+    home.local.calendar->Time = 2;
+    host.UpdateAt(now);
+    host.BetweenFrames();
+    CHECK(host.Outgoing().empty());
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    CHECK(away.local.calendar == home.local.calendar);
+}
+
 TEST_CASE_METHOD(ClockGames, "An accepted guest trip advances once and a host trip already advanced",
                  "[time][world][travel][req:features/travel:R1]")
 {

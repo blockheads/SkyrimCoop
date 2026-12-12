@@ -47,6 +47,7 @@ struct ClockAnchor
 {
     TimeModel calendar;
     uint64_t at{};
+    float rate{1.f};
 };
 
 struct RestChoice

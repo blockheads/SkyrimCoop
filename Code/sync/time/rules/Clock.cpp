@@ -32,11 +32,11 @@ float ClockRate(float aLocal, float aOthers)
 TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate)
 {
     // Skyrim owns midnight (including the date, month length, and whole days passed).
-    // Never predict through one or extrapolate indefinitely during a stalled connection.
+    // Continue a reliable anchor until the host changes it or the projected hour reaches midnight.
     auto time = aAnchor.calendar;
     if (aNow > aAnchor.at)
     {
-        const auto ms = std::min<uint64_t>(aNow - aAnchor.at, 3000);
+        const auto ms = aNow - aAnchor.at;
         time.Time = std::min(24.f, time.Time + static_cast<float>(ms) * aRate * time.TimeScale / 3600000.f);
     }
     return time;
@@ -44,7 +44,7 @@ TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate)
 
 bool SendClock(const std::optional<ClockAnchor>& aLast, const TimeModel& aCurrent, uint64_t aNow, float aRate)
 {
-    if (!aLast || aNow < aLast->at || aNow - aLast->at >= 2000)
+    if (!aLast || aNow < aLast->at || aLast->rate != aRate)
         return true;
     auto predicted = ProjectClock(*aLast, aNow, aRate);
     if (std::abs(predicted.Time - aCurrent.Time) > 1.f / 60)

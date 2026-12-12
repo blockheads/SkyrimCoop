@@ -55,10 +55,15 @@ TEST_CASE("A terminal sleep update catches up exactly the seconds already counte
 
 TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[time][world][travel]")
 {
-    ClockAnchor anchor{{3600, 23.5f, 201, 11, 31, 92}, 77};
+    ClockAnchor anchor{{3600, 23.5f, 201, 11, 31, 92}, 77, .25f};
     const auto next = ProjectClock(anchor, 1077, .25f);
     CHECK(next.Time == 23.75f);
     CHECK_FALSE(SendClock(anchor, next, 1077, .25f));
+    CHECK(SendClock(anchor, next, 1077, .5f));
+    const ClockAnchor idle{{60, 1, 201, 11, 31, 92}, 0};
+    const auto later = ProjectClock(idle, 60000, 1.f);
+    CHECK(later.Time == 2.f);
+    CHECK_FALSE(SendClock(idle, later, 60000, 1.f));
     CHECK(ProjectClock(anchor, 1077, 1.f).Time == 24);
     CHECK(SendClock(anchor, {3600, .4f, 202, 0, 1, 93}, 1077, 1.f));
     CHECK(HoursUntil(23.5f, 30) == 1.f);
