@@ -1,6 +1,8 @@
 #include <Components/TESCondition.h>
 #include <Forms/TESActorBase.h>
 #include <Forms/TESGlobal.h>
+#include <Forms/TESFaction.h>
+#include <Functions/Actor.h>
 #include <Forms/TESQuest.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -133,6 +135,15 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
             test.watch = PlayerFilter(aParams.quest ? aParams.quest->formID : cause.line.quest, item);
     }
     auto result = test.Judge(*view, cause);
+    if (test.function == 497 && view->balances && !apItem->flags.usesAliases && !apItem->flags.usePackData)
+    {
+        if (auto* actorRef = Cast<Actor>(subject))
+        {
+            auto* faction = apItem->params[0] ? static_cast<TESFaction*>(apItem->params[0]) : actorRef->GetCrimeFaction();
+            ENGINE_FUNCTION(bounty, 40641);
+            result.value = DirectTest::CanPay(*view, bounty(player, faction)) ? 1.f : 0.f;
+        }
+    }
     if (test.function >= 653 && test.function <= 655 && apItem->runOn == RunOn::kSubject && !apItem->flags.swapTarget)
     {
         if (auto* npc = Cast<Actor>(subject))

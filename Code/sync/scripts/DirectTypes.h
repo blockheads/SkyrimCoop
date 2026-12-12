@@ -17,6 +17,7 @@ struct DirectTest
     uint32_t argument{};
     WatchedItem watch;
     [[nodiscard]] Judgement Judge(const ScriptView& aView, const ScriptCause& aCause) const;
+    [[nodiscard]] static bool CanPay(const ScriptView& aView, uint32_t aBounty);
     [[nodiscard]] static bool Passes(float aValue, uint8_t aOp, float aComparison);
 };
 

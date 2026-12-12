@@ -48,6 +48,11 @@ Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) 
     return result;
 }
 
+bool DirectTest::CanPay(const ScriptView& aView, uint32_t aBounty)
+{
+    return aView.balances && aView.balances->gold >= aBounty;
+}
+
 bool DirectTest::Passes(float aValue, uint8_t aOp, float aComparison)
 {
     switch (aOp)

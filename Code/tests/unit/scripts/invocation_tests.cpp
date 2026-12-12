@@ -125,6 +125,11 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK_FALSE(query({"ObjectReference", "GetItemCount", 99, 15}).answer);
     CHECK(query({"Actor", "HasPerk", copy, 78}).answer == 1);
     CHECK(query({"Actor", "GetLevel", 0x14}).answer == 15);
+    CHECK(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "speechCraft"}).skill == 42.f);
+    CHECK_FALSE(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "Health"}).skill);
+    CHECK(query({"Faction", "CanPayCrimeGold", 999}).task == NativeTask::FineCheck);
+    CHECK(DirectTest::CanPay(view, 11));
+    CHECK_FALSE(DirectTest::CanPay(view, 12));
     CHECK(query({"ObjectReference", "RemoveItem", 0x14, 15}).debit);
     CHECK_FALSE(query({"ObjectReference", "RemoveItem", 0x14, 15, true}).debit);
     cause.personal = true;

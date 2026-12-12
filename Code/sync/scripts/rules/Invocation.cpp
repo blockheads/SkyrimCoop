@@ -45,6 +45,8 @@ NativeTask Task(NativeCall aCall)
         if (Named(aCall.name, "ShowTrainingMenu"))
             return NativeTask::Training;
     }
+    if (Named(aCall.type, "Faction") && Named(aCall.name, "CanPayCrimeGold"))
+        return NativeTask::FineCheck;
     if (Named(aCall.type, "Actor"))
     {
         if (Named(aCall.name, "ShowBarterMenu"))
@@ -53,6 +55,9 @@ NativeTask Task(NativeCall aCall)
             return NativeTask::Inventory;
         if (Named(aCall.name, "GetBribeAmount"))
             return NativeTask::Bribe;
+        if ((Named(aCall.name, "GetActorValue") || Named(aCall.name, "GetBaseActorValue")) &&
+            Named(aCall.value, "Speechcraft"))
+            return NativeTask::Speech;
         if (Named(aCall.name, "HasPerk"))
             return NativeTask::Perk;
         if (Named(aCall.name, "GetLevel"))
@@ -187,6 +192,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
         return plan;
     const bool remote = actor->player != aView.local;
+    if (plan.task == NativeTask::Speech && remote && actor->level)
+        plan.skill = actor->speech;
     if (plan.task == NativeTask::Level && remote && actor->level)
         plan.answer = actor->level;
     if (plan.task == NativeTask::Perk && remote && actor->level && aCall.form)

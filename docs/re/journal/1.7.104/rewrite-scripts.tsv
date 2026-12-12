@@ -22,3 +22,10 @@ time	op	id	rva	item
 2026-12-12T16:44:01Z	read	37499	0x688470	{"name":"Actor::GetBribeAmount"}
 2026-12-12T16:44:01Z	read	37500	0x6885e0	{"name":"Actor::WillIntimidateSucceed"}
 2026-12-12T16:44:01Z	read	29924	0x4a7b10	{"name":"TESConditionItem::IsTrue"}
+2026-12-12T17:03:59Z	read	21704	0x33cae0	{"name":"GameFunc::native::CanPayCrimeGold"}
+2026-12-12T17:03:59Z	read	22627	0x3681c0	{"name":"GameFunc::handler::CanPayCrimeGold"}
+2026-12-12T17:03:59Z	read	55793	0xa34990	{"name":"papyrus::Faction::CanPayCrimeGold"}
+2026-12-12T17:04:12Z	read	40641	0x7591a0	{"name":"PlayerCharacter::GetCrimeGoldValue"}
+2026-12-12T17:04:27Z	read	53987	0x9de4c0	{"name":"SkyrimVM::ProcessQuestStageEvent"}
+2026-12-12T17:04:27Z	read	54076	0x9e8690	{"name":"SkyrimVM__InventoryEventFilter::Func0_54076"}
+2026-12-12T17:04:27Z	read	55747	0xa32e90	{"name":"papyrus::Spell::Cast"}

@@ -1,3 +1,4 @@
+#include <Forms/TESFaction.h>
 #include <Functions/Actor.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
@@ -15,6 +16,7 @@
 #include <array>
 #include <format>
 #include <new>
+#include <scripts/DirectTypes.h>
 
 namespace Coop::Native
 {
@@ -276,6 +278,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
                           HandleOf(frame.Argument(3)) != 0};
+    if (const auto* first = frame.Argument(0); first && first->type == BSScript::Variable::kString && first->data.s)
+        call.value = first->data.s;
     const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
     if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")))
     {
@@ -297,6 +301,23 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     {
         calls->Open(plan.cause, plan.task, plan.task == NativeTask::Training ? call.form : self);
         return Empty(*stack);
+    }
+    if (plan.task == NativeTask::FineCheck)
+    {
+        const auto view = calls->View();
+        auto* faction = self ? Cast<TESFaction>(TESForm::GetById(self)) : nullptr;
+        auto* player = PlayerCharacter::Get();
+        if (view->host == view->local && view->balances && player && faction)
+        {
+            ENGINE_FUNCTION(bounty, 40641);
+            stack->returnValue.Set(DirectTest::CanPay(*view, bounty(player, faction)));
+            return BSScript::CallResult::kCompleted;
+        }
+    }
+    if (plan.skill)
+    {
+        stack->returnValue.Set(*plan.skill);
+        return BSScript::CallResult::kCompleted;
     }
     if (plan.answer)
     {

@@ -70,7 +70,7 @@ struct ScriptEvent
 
 enum class NativeTask : uint8_t
 {
-    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Bribe, Perk, Level, Cast
+    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Bribe, Perk, Level, Cast, FineCheck, Speech
 };
 
 struct NativeCall
@@ -79,6 +79,7 @@ struct NativeCall
     uint32_t self{}, form{};
     bool transfer{};
     WatchedItem watch;
+    std::string_view value;
 };
 
 struct NativePlan
@@ -86,6 +87,7 @@ struct NativePlan
     NativeTask task{};
     ScriptCause cause;
     std::optional<int32_t> answer;
+    std::optional<float> skill;
     bool debit{}, remote{}, suppress{}, open{};
 };
 

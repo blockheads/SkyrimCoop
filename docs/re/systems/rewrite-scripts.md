@@ -37,3 +37,18 @@
 * Barter 50955 takes the actor. OpenInventory 54728 can force ContainerMenu 51140 mode 3.
   ShowTrainingMenu 55582 passes its fourth argument to 52942. The receiving game needs its
   own live representative for the actor.
+
+## Further direct paths
+
+* Guard dialogue uses CTDA 497. 22627 passes the optional faction to 21704. That path reads
+  the host player's gold at 0x14033cb21, falls back to the subject actor's crime faction at
+  0x14033cb30, then compares against player vfunc 0xB8 at 0x14033cb4e. Faction.CanPayCrimeGold
+  55793 calls the same vfunc at 0x140a349b3 before reading gold at 0x140a349bc. Use 40641 for
+  the host's bounty and the published party purse for both. Keep confiscation separate.
+* 53987 finds a stage fragment at 0x1409de537 and calls VM +320 at 0x1409de6d9. The native scope
+  covers that synchronous path. Spell.Cast 55747 writes its stack id at 0x140a32f31 and calls
+  QueueDelayFunctor at 0x140a32f80. 105220 compares object handles at 0x1414d60b9–0x1414d60df.
+* 54076 takes its own filter lock at 0x1409e86c3, starts with a true result and checks its
+  form and reference at 0x1409e8709 only for an existing list. Release the player's extra data
+  and alias array locks first. The empty probe distinguishes unfiltered aliases as described in
+  [inventory changes](inventory-changes.md). Query the live filter again after a load.
