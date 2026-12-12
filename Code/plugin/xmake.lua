@@ -45,6 +45,8 @@ target(name)
         add_files("../harness/TestHarness/ControlFiles.cpp", "../harness/TestHarness/TestHarness.cpp", "../harness/TestHarness/Play/*.cpp")
         add_headerfiles("../harness/**.h")
     end
+    add_deps("UiModels")
+    add_files("Ui/*.cpp")
     add_deps("SkyrimEncoding", "SkyrimCoopEngine", "SkyrimCoopSync")
 
     -- Core dependencies (always needed)

@@ -135,9 +135,9 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
     const auto cRevision = acPanel.revision;
     view.revision = cRevision;
     view.join = {.visible = acPanel.visible,
-                 .state = acPanel.state,
+                 .state = std::string(JoinStateName(acPanel.state)),
                  .progress = acPanel.progress,
-                 .reason = acPanel.reason,
+                 .reason = std::string(JoinReasonName(acPanel.reason)),
                  .message = acPanel.message,
                  .details = acPanel.details,
                  .back = acPanel.back != JoinAction::Ignore};

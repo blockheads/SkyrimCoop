@@ -120,6 +120,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     ChooseMode m_chooseMode;
     ChooseOverlaps m_chooseOverlaps;
+    std::atomic<bool> m_sharing;
     std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;
     struct NpcFace
     {

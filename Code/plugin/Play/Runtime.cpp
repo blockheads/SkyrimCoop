@@ -21,13 +21,14 @@
 #include <game/GameInput.h>
 #include <inventory/rules/Take.h>
 #include <join/rules/PortableForm.h>
+#include <movement/rules/Overlap.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
 {
 namespace
 {
-Native::ActorCopies s_actors(&DecideActorMode);
+Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose});
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
@@ -58,6 +59,7 @@ bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
 
 void WorldChanged()
 {
+    s_actors.ClearOverlaps();
     ObservedWorld();
     if (const auto input = s_input.load())
         input->replaced = true;
@@ -140,7 +142,8 @@ void ConnectHooks()
          .package = &ChoosePackage,
          .move = [](Actor* apActor, float aDelta) { return s_actors.Step(apActor, aDelta); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
-         .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); }});
+         .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
+         .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});
     Hooks::SetGraphCallbacks(
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
                       void* apScratch) { return s_animation.Update(apGraph, apData, apScratch); },

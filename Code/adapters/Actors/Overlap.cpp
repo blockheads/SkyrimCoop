@@ -39,6 +39,8 @@ PlayerCapsule Capsule(const Actor& aActor)
 
 bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
 {
+    if (!m_sharing.load(std::memory_order_acquire))
+        return false;
     const auto first = CapsuleGroup(aFirst);
     const auto second = CapsuleGroup(aSecond);
     if (!first || !second || first == second)
@@ -49,6 +51,7 @@ bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
 
 void ActorCopies::ClearOverlaps()
 {
+    m_sharing.store(false, std::memory_order_release);
     m_overlaps.store(nullptr);
 }
 
@@ -78,6 +81,9 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
     if (next.spots.empty())
         ClearOverlaps();
     else if (!previous || *previous != next)
+    {
         m_overlaps.store(std::make_shared<const PlayerOverlaps>(std::move(next)));
+        m_sharing.store(true, std::memory_order_release);
+    }
 }
 } // namespace Coop::Native

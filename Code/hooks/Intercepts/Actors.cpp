@@ -43,6 +43,8 @@ struct ApplyMovement : Detour<37356>
 
 struct CompareFilterInfo : Detour<78553>
 {
+    // Called on every collision filter query, including parallel Havok jobs.
+    static constexpr bool kRecorded = false;
     static bool Hook(void* apFilter, uint32_t aFirst, uint32_t aSecond)
     {
         if (s_callbacks.passThrough && s_callbacks.passThrough(aFirst, aSecond))
