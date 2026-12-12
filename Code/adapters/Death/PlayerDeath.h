@@ -39,6 +39,8 @@ class PlayerDeath final : public DeathPort
     [[nodiscard]] bool RemoveRagdoll() override;
     [[nodiscard]] bool ShowDeath(const ActorKey& aCopy, bool aLive) override;
     void HideBody(bool aHidden) override;
+    [[nodiscard]] bool Commands(const ActorKey& aCopy) const override;
+    void ReturnCaster(const ActorKey& aCopy, ActorLife aNext) override;
     void Dismiss(const ActorKey* apCopy) override;
 
     [[nodiscard]] bool Player(const Actor* apActor) const;
@@ -53,7 +55,7 @@ class PlayerDeath final : public DeathPort
     static void OnShow(PlayerCharacter* apPlayer);
 
   private:
-    [[nodiscard]] static bool Commands(Actor& aCaster);
+    [[nodiscard]] static bool HasCommands(Actor& aCaster);
     ActorCopies& m_copies;
     ToggleControls m_toggle;
     Kill m_kill;

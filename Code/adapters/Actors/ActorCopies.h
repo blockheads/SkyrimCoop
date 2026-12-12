@@ -109,6 +109,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool PlayerCopy(const Actor* apActor) const;
     [[nodiscard]] Reference ResolveBody(ActorLife aBody) const;
+    // A caster may change models while its new life is in flight.
+    [[nodiscard]] Reference ResolvePlayer(const ActorKey& aKey) const;
+    void RenewPlayer(const ActorKey& aKey, ActorLife aNext);
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     // Host horses keep their original registration. They never enter the copy population or deletion queue.
     void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);

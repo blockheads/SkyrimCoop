@@ -26,6 +26,21 @@ struct FakeDeath final : DeathPort
     {
         hidden = aHidden;
     }
+    bool Commands(const ActorKey& aKey) const override
+    {
+        const auto it = copies.actors.find(aKey.body.actor);
+        return it != copies.actors.end() && it->second.key == aKey && summons.contains(aKey.body.actor);
+    }
+    void ReturnCaster(const ActorKey& aKey, ActorLife aNext) override
+    {
+        if (!Commands(aKey))
+            return;
+        auto& actor = copies.actors.at(aKey.body.actor);
+        actor.key.body = aNext;
+        actor.key.registration = ++copies.registration;
+        copies.spawned.at(actor.key.form) = actor.key.registration;
+        actor.state.dead = false;
+    }
     void Dismiss(const ActorKey* apCopy) override
     {
         if (apCopy)

@@ -41,10 +41,15 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     // A return retires a life too. Only a departure ends the host's commanded actors.
     if (const auto* member = MessageAs<NotifyPartyMember>(aNotice);
         m_port && aView.here == aView.host && member && !member->profile)
-        for (const auto& [id, row] : aView.actors)
-            if (row.record.player && row.record.owner == member->player && row.binding &&
-                row.binding->body == row.record.actor.body)
-                m_dismiss.push_back(*row.binding);
+    {
+        if (const auto held = m_casters.extract(member->player))
+            m_dismiss.push_back(held.mapped());
+        else
+            for (const auto& [id, row] : aView.actors)
+                if (row.record.player && row.record.owner == member->player && row.binding &&
+                    row.binding->body == row.record.actor.body)
+                    m_dismiss.push_back(*row.binding);
+    }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
         if (const auto* corpse = Find(m_corpses, body->actor); corpse && corpse->body == *body)
@@ -91,7 +96,41 @@ void Deaths::Release(bool aReplaced)
     }
 }
 
-bool Deaths::Observe(GameLoop, ActorLife aLocal)
+// Only the host owns the commanded NPCs. Keep their caster handle until the guest's new
+// life has actually arrived. A seat or form number alone cannot authorize reusing a body.
+void Deaths::AwaitCaster(GameLoop, const CopyView& aView, PlayerId aPlayer, ActorLife aNext)
+{
+    if (!m_port || aView.here != aView.host || aPlayer == aView.here)
+        return;
+    const auto* row = Find(aView.actors, aNext.actor);
+    if (row && row->record.player && row->record.owner == aPlayer && row->binding &&
+        row->binding->body == row->record.actor.body && NextLife(row->binding->body) == aNext &&
+        m_port->Commands(*row->binding))
+        m_casters.emplace(aPlayer, *row->binding);
+}
+
+std::vector<ActorLife> Deaths::Retained(GameLoop) const
+{
+    std::vector<ActorLife> held;
+    for (const auto& [player, caster] : m_casters)
+        held.push_back(caster.body);
+    return held;
+}
+
+void Deaths::ReturnCasters(const CopyView& aView)
+{
+    std::erase_if(m_casters, [&](const auto& aHeld) {
+        const auto& [player, caster] = aHeld;
+        const auto* row = Find(aView.actors, caster.body.actor);
+        if (!row || row->record.actor.body == caster.body)
+            return false;
+        if (row->record.player && row->record.owner == player && NextLife(caster.body) == row->record.actor.body)
+            m_port->ReturnCaster(caster, row->record.actor.body);
+        return true;
+    });
+}
+
+bool Deaths::Observe(GameLoop, const CopyView& aView)
 {
     if (!m_port || !m_session.AcceptingInput())
         return !m_session.AcceptingInput();
@@ -99,6 +138,7 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
         m_port->HoldReload(true);
     for (const auto& key : std::exchange(m_dismiss, {}))
         m_port->Dismiss(&key);
+    ReturnCasters(aView);
     m_seen = m_port->Observe();
     if (!m_seen || m_seen->paused)
         return true;
@@ -109,9 +149,9 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
     {
     case BodyStep::Report: {
         m_down = true;
-        m_status = {aLocal, RecoveryStage::Counting};
+        m_status = {aView.local, RecoveryStage::Counting};
         const auto killer = m_seen->killer != ActorLife{} ? m_seen->killer : m_controls->Killer();
-        m_session.Send(MessageFrom<RequestPlayerFall>({aLocal, killer}));
+        m_session.Send(MessageFrom<RequestPlayerFall>({aView.local, killer}));
         break;
     }
     case BodyStep::Revive:
@@ -216,8 +256,11 @@ void Deaths::Leave(GameLoop, const CopyView& aView)
         return;
     for (const auto& key : std::exchange(m_dismiss, {}))
         m_port->Dismiss(&key);
+    for (const auto& [player, caster] : m_casters)
+        m_port->Dismiss(&caster);
     for (const auto& [id, row] : aView.actors)
-        if (row.record.player && row.binding && row.binding->body == row.record.actor.body)
+        if (row.record.player && row.binding && row.binding->body == row.record.actor.body &&
+            !m_casters.contains(row.record.owner))
             m_port->Dismiss(&*row.binding);
 }
 

@@ -177,6 +177,38 @@ Reference ActorCopies::Resolve(const ActorKey& aKey)
     return entry ? entry->Resolve() : Reference{};
 }
 
+Reference ActorCopies::ResolvePlayer(const ActorKey& aKey) const
+{
+    const auto it = m_entries.find(aKey.body.actor);
+    if (it == m_entries.end() || it->second.kind != CopyKind::Player)
+        return {};
+    const auto& key = it->second.key;
+    if (key.world != aKey.world || key.body != aKey.body || key.form != aKey.form ||
+        key.registration != aKey.registration)
+        return {};
+    return it->second.Resolve();
+}
+
+void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
+{
+    const auto ref = ResolvePlayer(aKey);
+    auto* actor = ref.Get();
+    if (!actor || aNext.actor != aKey.body.actor || actor->IsDead())
+        return;
+    auto& entry = m_entries.at(aKey.body.actor);
+    if (entry.graph)
+        entry.graph->retired.store(true);
+    entry.graph.reset();
+    entry.model = nullptr;
+    entry.placed = false;
+    entry.body.goal.reset();
+    entry.body.pools = std::make_shared<std::atomic<bool>>();
+    entry.key = {aKey.world, aNext, aKey.form, ++m_generation};
+    Refresh(entry, *actor);
+    RefreshOverlaps();
+    Publish();
+}
+
 std::optional<ActorReport> ActorCopies::ReadPlayer() const
 {
     if (!InWorld())

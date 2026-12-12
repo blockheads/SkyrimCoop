@@ -34,12 +34,15 @@ class Deaths
     void RestoreDeath(GameLoop, ActorLife aLocal);
     void Cycle(int aDirection);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
-    [[nodiscard]] bool Observe(GameLoop, ActorLife aLocal);
+    void AwaitCaster(GameLoop, const CopyView& aView, PlayerId aPlayer, ActorLife aNext);
+    [[nodiscard]] std::vector<ActorLife> Retained(GameLoop) const;
+    [[nodiscard]] bool Observe(GameLoop, const CopyView& aView);
     void Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired);
     void Leave(GameLoop, const CopyView& aView);
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
+    void ReturnCasters(const CopyView& aView);
     void Hold();
     void Release(bool aReplaced);
     void ClearWatch(bool aReplaced);
@@ -54,6 +57,7 @@ class Deaths
     DeathPort* m_port;
     std::shared_ptr<DeathControls> m_controls{std::make_shared<DeathControls>()};
     std::map<SubjectId, Corpse> m_corpses;
+    std::map<PlayerId, ActorKey> m_casters;
     std::vector<ActorKey> m_dismiss;
     bool m_hidden{};
     bool m_started{};

@@ -1,4 +1,5 @@
 #include <Messages/FightMessages.h>
+#include <death/rules/Recovery.h>
 #include <fake/DeathGames.h>
 #include <fake/SaveGames.h>
 
@@ -112,6 +113,7 @@ TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to 
 TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight counts and revival keeps permanent traits",
                  "[death][physics][req:features/respawn:R1][req:features/respawn:R2][req:features/spectating:R4]")
 {
+    const auto caster = home.copies.actors.at(second.actor).key;
     away.death.summons[second.actor] = {12, 18};
     home.death.summons[second.actor] = {73, 74};
     away.death.abilities = {7, 11};
@@ -163,9 +165,33 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
     CHECK(away.death.timed.empty());
     CHECK(away.death.summons.at(second.actor) == std::vector<uint32_t>{12, 18});
     CHECK(home.death.summons.at(second.actor) == std::vector<uint32_t>{73, 74});
+    const auto returned = home.copies.actors.at(second.actor).key;
+    CHECK(returned.body == host.PlayingCharacter(ben)->body);
+    CHECK(returned.form == caster.form);
+    CHECK(returned.registration != caster.registration);
+    CHECK_FALSE(home.copies.deleted.contains(second.actor));
     CHECK(away.death.stood == inn);
     CHECK(home.copies.actors.at(second.actor).hands == away.copies.player->hands);
     CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+}
+
+TEST_CASE_METHOD(DeathGames, "A guest leaving during return frees the waiting caster and its commands",
+                 "[death][summon][req:features/magic:R2]")
+{
+    home.death.summons[second.actor] = {23};
+    away.death.Die();
+    Frames(5);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    away.death.refuseRemoval = true; // No fresh actor report yet.
+    now += 11000;
+    Frames(12);
+    REQUIRE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(away.death.revives == 1);
+    REQUIRE(home.copies.actors.at(second.actor).key.body == second);
+    host.Leave(ben);
+    Frames(4);
+    CHECK_FALSE(home.death.summons.contains(second.actor));
+    CHECK_FALSE(home.copies.actors.contains(second.actor));
 }
 
 TEST_CASE_METHOD(DeathGames, "A dead host follows a guest's door and returns only after the new cell settles",
@@ -207,6 +233,38 @@ TEST_CASE_METHOD(DeathGames, "A wipe never promotes a queued return or reloads t
     CHECK(host.World() == world);
     CHECK(host.Life().Screen().stage == RecoveryStage::Wiped);
     CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
+}
+
+TEST_CASE_METHOD(SaveGames, "A save with a fallen guest starts its countdown on reload unless the party wiped",
+                 "[death][load][req:features/respawn:R1][req:features/respawn:R3]")
+{
+    Arrive();
+    host.SetPlayer(ben, {second, false});
+    Frame(5);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    const auto fallen = SaveNow();
+    host.SetPlayer(ben, {NextLife(second).value()});
+    Frame(4);
+    REQUIRE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(host.Load(rewindWorld, fallen));
+    Frame(30);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(guest.Life().Screen().visible);
+    CHECK(guest.Life().Screen().stage == RecoveryStage::Counting);
+    CHECK(guest.Life().Screen().seconds == 10);
+    now += 5000;
+    Frame(4);
+    CHECK(guest.Life().Screen().seconds == 5);
+
+    host.SetPlayer(ana, {first, false});
+    Frame(4);
+    REQUIRE(guest.Life().Screen().stage == RecoveryStage::Wiped);
+    REQUIRE(host.Load(nextWorld, fallen));
+    Frame(30);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(host.PlayingCharacter(ben)->alive);
+    CHECK_FALSE(guest.Life().Screen().visible);
 }
 
 TEST_CASE_METHOD(SaveGames, "A mid-wipe guest chats immediately and loads only the host's chosen world",

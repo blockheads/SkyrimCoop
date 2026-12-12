@@ -11,7 +11,9 @@
 #include <Magic/MagicCaster.h>
 #include <PlayerCharacter.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Outfit.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Saves/Progress.h>
 #include <array>
@@ -103,7 +105,7 @@ bool PlayerDeath::Revive()
         if (auto* item = player->currentProcess->equippedObject[i])
             hands[i] = {item, item->formID};
     const bool twoHanded = hands[0].item == hands[1].item && BothSlots(hands[0].item);
-    if (Commands(*player))
+    if (HasCommands(*player))
     {
         // 40491 destroys the command list and every active effect before calling 37321.
         // Keep this caster's process and controller, then run the same graph finish.
@@ -123,6 +125,23 @@ bool PlayerDeath::Revive()
         camera->LeaveBleedout(false);
     SignalProgress();
     return true;
+}
+
+void PlayerDeath::ReturnCaster(const ActorKey& aCopy, ActorLife aNext)
+{
+    const auto ref = m_copies.ResolvePlayer(aCopy);
+    auto* actor = ref.Get();
+    if (!actor || !HasCommands(*actor))
+        return;
+    if (actor->IsDead())
+    {
+        StandCaster(*actor);
+        if (actor->IsDead())
+            return;
+        actor->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE;
+        static_cast<void>(QueueRagdollOutOfWorld(*actor));
+    }
+    m_copies.RenewPlayer(aCopy, aNext);
 }
 
 bool PlayerDeath::RemoveRagdoll()

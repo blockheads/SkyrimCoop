@@ -55,7 +55,13 @@ Actor* PlayerDeath::SummonCaster(const ActiveEffect* apEffect)
     return Summon(apEffect) && apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
 }
 
-bool PlayerDeath::Commands(Actor& aCaster)
+bool PlayerDeath::Commands(const ActorKey& aCopy) const
+{
+    const auto ref = m_copies.ResolvePlayer(aCopy);
+    return ref.Get() && HasCommands(*ref.Get());
+}
+
+bool PlayerDeath::HasCommands(Actor& aCaster)
 {
     if (const auto* middle = aCaster.currentProcess ? aCaster.currentProcess->middleProcess : nullptr)
         for (const auto& entry : middle->commandedActors)
@@ -70,7 +76,7 @@ bool PlayerDeath::Commands(Actor& aCaster)
 
 void PlayerDeath::Dismiss(const ActorKey* apCopy)
 {
-    const auto ref = apCopy ? m_copies.Resolve(*apCopy) : Reference{};
+    const auto ref = apCopy ? m_copies.ResolvePlayer(*apCopy) : Reference{};
     auto* caster = apCopy ? ref.Get() : PlayerCharacter::Get();
     if (!caster)
         return;

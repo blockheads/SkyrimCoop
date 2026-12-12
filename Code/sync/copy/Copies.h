@@ -49,7 +49,8 @@ class Copies
         return m_sources;
     }
     void Update(GameLoop);
-    void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired);
+    void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
+                       std::span<const ActorLife> aCasters = {});
     void Publish(GameLoop);
 
   private:

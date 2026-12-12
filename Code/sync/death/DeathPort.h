@@ -18,6 +18,8 @@ struct DeathPort
     virtual void ClearWatch(bool aReplaced) = 0;
     virtual void KeepOutside() = 0;
     virtual void HideBody(bool aHidden) = 0;
+    [[nodiscard]] virtual bool Commands(const ActorKey& aCopy) const = 0;
+    virtual void ReturnCaster(const ActorKey& aCopy, ActorLife aNext) = 0;
     virtual void Dismiss(const ActorKey* apCopy) = 0;
     [[nodiscard]] virtual bool RestoreDeath() = 0;
     [[nodiscard]] virtual bool Revive() = 0;
