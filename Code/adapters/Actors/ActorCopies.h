@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <copy/CopyPort.h>
+#include <core/WorkerView.h>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
@@ -75,8 +76,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void ClearOverlaps();
     void DetachJobs()
     {
-        m_jobs.store(nullptr);
-        ClearOverlaps();
+        m_jobs.Detach();
     }
 
   private:
@@ -135,7 +135,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     std::map<uint32_t, NpcFace> m_faces;
     bool m_guest{};
-    std::atomic<std::shared_ptr<const JobView>> m_jobs;
+    WorkerView<JobView> m_jobs;
     std::map<uint32_t, ActorKey> m_missing;
     std::mutex m_modelLock;
     std::set<uint32_t> m_refused;

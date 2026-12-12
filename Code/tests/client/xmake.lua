@@ -12,7 +12,7 @@ target("UnitTests")
     -- SKSE serialization uses a portable callback table with no engine headers. Test the actual ABI.
     add_files("../unit/join/serialization_tests.cpp", "../../plugin/Play/CoSave.cpp")
     add_files("../unit/join/save_transfer_tests.cpp", "../unit/join/saved_inventory_tests.cpp")
-    add_files("../unit/copy/representation_tests.cpp")
+    add_files("../unit/copy/representation_tests.cpp", "../unit/core/worker_view_tests.cpp")
     add_files("../unit/movement/sample_tests.cpp", "../unit/movement/overlap_tests.cpp")
     add_files("../unit/join/arrival_tests.cpp", "../unit/join/Compatibility_tests.cpp", "../unit/join/co_save_file_tests.cpp")
     add_files("../unit/join/load_proof_tests.cpp", "../unit/join/creation_tests.cpp", "../unit/join/character_menu_tests.cpp")

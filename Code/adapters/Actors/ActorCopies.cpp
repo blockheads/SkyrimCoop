@@ -43,7 +43,7 @@ const ActorCopies::Body* ActorCopies::JobView::Find(const Actor* apActor) const
 
 uint16_t ActorCopies::Level(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.load();
+    const auto jobs = m_jobs.Read();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     return body ? body->level : 0;
 }
@@ -52,14 +52,14 @@ void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue) const
 {
     if (aValue < static_cast<uint32_t>(Vital::Health) || aValue > static_cast<uint32_t>(Vital::Stamina))
         return;
-    const auto jobs = m_jobs.load();
+    const auto jobs = m_jobs.Read();
     if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
         body->pools->store(true, std::memory_order_relaxed);
 }
 
 bool ActorCopies::Owns(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.load();
+    const auto jobs = m_jobs.Read();
     return jobs && jobs->Find(apActor);
 }
 
@@ -67,7 +67,7 @@ ActorMode ActorCopies::Mode(const Actor* apActor) const
 {
     if (!apActor)
         return ActorMode::Local;
-    const auto jobs = m_jobs.load();
+    const auto jobs = m_jobs.Read();
     return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
 }
 
@@ -79,7 +79,7 @@ void ActorCopies::Publish()
     for (const auto& [id, entry] : m_entries)
         jobs->actors.push_back(entry.body);
     std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
-    m_jobs.store(std::move(jobs));
+    m_jobs.Publish(std::move(jobs));
 }
 
 ActorCopies::Entry* ActorCopies::Find(const ActorKey& aKey)
@@ -294,7 +294,10 @@ bool ActorCopies::Clear(bool aReplaced)
     ReleaseGuest(aReplaced);
     if (!aReplaced)
         std::erase_if(m_entries, [](auto& aRow) { return Remove(aRow.second); });
-    Publish();
+    if (m_entries.empty())
+        m_jobs.Reset();
+    else
+        Publish();
     return m_entries.empty();
 }
 

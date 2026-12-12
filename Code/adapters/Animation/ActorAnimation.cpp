@@ -20,7 +20,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(const BShkbAnimati
 {
     if (!apGraph || !apGraph->holder || apGraph->holder->formType != Actor::Type)
         return {};
-    const auto view = m_channels.load();
+    const auto view = m_channels.Read();
     if (!view)
         return {};
     const auto& rows = view->byGraph;
@@ -36,7 +36,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(const BShkbAnimati
 
 std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(WorldId aWorld, ActorLife aBody) const
 {
-    const auto view = m_channels.load();
+    const auto view = m_channels.Read();
     if (!view)
         return {};
     const auto& rows = view->byActor;
@@ -104,7 +104,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
     view->byActor = view->byGraph;
     std::ranges::sort(view->byGraph, std::less<const void*>{}, byAddress);
     std::ranges::sort(view->byActor, {}, bySubject);
-    m_channels.store(std::move(view));
+    m_channels.Publish(std::move(view));
     return result;
 }
 
@@ -154,7 +154,7 @@ void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot,
         const std::lock_guard guard(m_lock);
         m_held[apManager][clip.slot] = clip.event;
     }
-    if (const auto view = m_channels.load())
+    if (const auto view = m_channels.Read())
         for (const auto& channel : view->byGraph)
             if (channel->recorder && channel->binding.graph->manager == apManager &&
                 !channel->binding.graph->retired.load())
@@ -163,7 +163,7 @@ void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot,
 
 void ActorAnimation::Forget(const void* apManager)
 {
-    if (const auto view = m_channels.load())
+    if (const auto view = m_channels.Read())
         for (const auto& channel : view->byGraph)
             if (channel->binding.graph->manager == apManager)
                 channel->binding.graph->retired.store(true);

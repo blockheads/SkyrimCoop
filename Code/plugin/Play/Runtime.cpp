@@ -132,8 +132,10 @@ void PreparingLoad()
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
-    if (const auto input = s_input.load())
-        input->replaced = true;
+    const auto input = s_input.load();
+    if (!input)
+        return;
+    input->replaced = true;
     s_actors.DetachJobs();    // includes movement targets and collision exceptions
     s_animation.DetachJobs(); // file readers drain separately on the frame thread
 }

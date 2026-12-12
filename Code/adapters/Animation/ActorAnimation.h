@@ -5,6 +5,7 @@
 #include <adapters/Animation/ClipStatus.h>
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
+#include <core/WorkerView.h>
 #include <map>
 #include <mutex>
 
@@ -54,7 +55,7 @@ class ActorAnimation final : public AnimationPort
     void ReleaseClips(uint64_t aSet) override;
     void DetachJobs()
     {
-        m_channels.store(nullptr);
+        m_channels.Detach();
     }
     void StopAnimation() override;
     [[nodiscard]] bool ReapAndCheckIdle();
@@ -89,7 +90,7 @@ class ActorAnimation final : public AnimationPort
     ActorCopies& m_copies;
     EngineGraphCalls m_engine;
     uint64_t m_generation{};
-    std::atomic<std::shared_ptr<const View>> m_channels;
+    WorkerView<View> m_channels;
     std::unique_ptr<Files> m_files;
     mutable std::mutex m_lock;
     std::map<const void*, std::map<uint8_t, std::string>> m_held;

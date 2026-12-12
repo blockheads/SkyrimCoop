@@ -165,7 +165,7 @@ bool ActorCopies::RefuseModel(TESObjectREFR* apReference)
 
 void ActorCopies::FinishedLoading(uint32_t aHandle)
 {
-    const auto jobs = m_jobs.load();
+    const auto jobs = m_jobs.Read();
     if (jobs && jobs->guest)
     {
         const std::lock_guard guard(m_modelLock);
