@@ -31,26 +31,4 @@ struct PairCallbacks
 void SetPairCallbacks(PairCallbacks aCallbacks);
 
 // Bind once at plugin startup. The port outlives the hooks, including jobs on the task pool.
-template <auto& aPort> void BindPairs()
-{
-    SetPairCallbacks({
-        .action = [](auto... args) { return aPort.Action(args...); },
-        .start = [](auto... args) { return aPort.Start(args...); },
-        .hit = [](auto... args) { aPort.Hit(args...); },
-        .participant = [](auto... args) { aPort.Participant(args...); },
-        .member = [](auto... args) { return aPort.Member(args...); },
-        .layout = [](auto... args) { return aPort.Layout(args...); },
-        .sweep = [](auto... args) { return aPort.SweepClear(args...); },
-        .activate = [](auto... args) { aPort.Activate(args...); },
-        .deactivate = [](auto... args) { aPort.Deactivate(args...); },
-        .contact = [](auto... args) { return aPort.ContactRaised(args...); },
-        .protect = [](auto... args) { return aPort.Protected(args...); },
-        .queue = [](auto... args) { aPort.QueueKill(args...); },
-        .push = [](auto... args) { aPort.Push(args...); },
-        .link = [](auto... args) { aPort.Link(args...); },
-        .unlink = [](auto... args) { aPort.Unlink(args...); },
-        .dispatch = [](auto... args) { aPort.Dispatch(args...); },
-        .kill = [](auto... args) { aPort.Kill(args...); },
-    });
-}
 } // namespace Hooks

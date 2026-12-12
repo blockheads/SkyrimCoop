@@ -1,0 +1,110 @@
+#include <ContainerEvents.h>
+#include <Intercepts/Holders.h>
+#include <Intercepts/Pickup.h>
+#include <Play/Inputs.h>
+#include <adapters/Holders/Containers.h>
+#include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/Aliases.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Saves/Progress.h>
+#include <game/GameInput.h>
+#include <inventory/rules/Take.h>
+#include <party/rules/Ownership.h>
+
+namespace Coop::Runtime
+{
+namespace
+{
+Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
+constexpr uint32_t kPlayer = 0x14;
+
+bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
+{
+    const auto queue = ActionInput();
+    if (!queue)
+        return false;
+    const auto id = Native::PlacedId(apObject);
+    if (!id)
+        return false;
+    if (aCount > 0 && queue->CanAct())
+        queue->pickups.Post(*id);
+    return true;
+}
+
+bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
+{
+    const auto queue = ActionInput();
+    if (!queue || aBefore == aAfter)
+        return false;
+    if (aAfter)
+        s_inventory.HoldAttempted();
+    return ConsumeFailedHold(aBefore, aAfter, aPending, Native::Target().has_value());
+}
+
+bool Active()
+{
+    return ActionInput() != nullptr;
+}
+
+void Reader(bool aBegin)
+{
+    Native::MenuReader(aBegin);
+    if (!aBegin && Native::PlayerBagAvailable())
+        if (const auto input = ActionInput())
+            input->readersFinished = true;
+}
+
+void Opened(uint32_t aHandle)
+{
+    const auto input = ActionInput();
+    if (input)
+        input->holders.Post(Native::OpenHolderMenu(aHandle));
+}
+
+bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase, ExtraDataList* apList,
+          int32_t aCount, ITEM_REMOVE_REASON aReason)
+{
+    const auto input = ActionInput();
+    if (!input)
+        return false;
+    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason);
+    if (selection.input)
+        input->holders.Post(std::move(*selection.input));
+    return selection.intercepted;
+}
+
+void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
+{
+    const auto input = ActionInput();
+    if (!input)
+        return;
+    if (aFrom == kPlayer || aTo == kPlayer)
+    {
+        input->changed.Post(ItemId{aBase});
+        Native::SignalProgress();
+    }
+    if (aFrom && aFrom != kPlayer)
+        input->holderChanges.Post(aFrom);
+    if (aTo && aTo != kPlayer && aTo != aFrom)
+        input->holderChanges.Post(aTo);
+}
+
+void Changed(uint32_t aActor, uint32_t aBase)
+{
+    Moved(0, aActor, aBase);
+}
+} // namespace
+
+InventoryPort& ItemPort()
+{
+    return s_inventory;
+}
+
+void ConnectItems()
+{
+    Native::SetAliasSelector(&SelectAlias);
+    ContainerEvents::Configure(&Moved, &Changed);
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Move});
+    Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
+}
+} // namespace Coop::Runtime

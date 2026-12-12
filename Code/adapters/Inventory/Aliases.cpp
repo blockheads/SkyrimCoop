@@ -9,6 +9,7 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/World/Loaded.h>
 
 namespace Coop::Native
 {
@@ -41,8 +42,8 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
     std::vector<AliasFact> facts;
     {
         const BSReadLockGuard listLock(aList.lock);
-        const auto* array = static_cast<const ExtraAliasInstanceArray*>(
-            aList.GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
+        const auto* array =
+            static_cast<const ExtraAliasInstanceArray*>(aList.GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
         if (!array)
             return SubjectId{};
         const BSReadLockGuard aliasesLock(array->lock);
@@ -175,7 +176,8 @@ bool PlacedItems::Mark(const StackKey& aItem)
             const auto stack = list ? Stack(*row->form, list) : std::nullopt;
             if (!stack || stack->item != aItem)
                 continue;
-            const auto* text = static_cast<const ExtraTextDisplayData*>(list->GetByType(ExtraDataType::TextDisplayData));
+            const auto* text =
+                static_cast<const ExtraTextDisplayData*>(list->GetByType(ExtraDataType::TextDisplayData));
             if (text && text->DisplayName.data && std::string_view(text->DisplayName.data).starts_with(kPartyMark))
                 continue;
             const auto* name = aItem.name.empty() ? row->form->GetName() : aItem.name.c_str();

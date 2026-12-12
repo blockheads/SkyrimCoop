@@ -12,7 +12,7 @@
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
-#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
 

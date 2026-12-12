@@ -5,9 +5,9 @@
 #include <Functions/Forms.h>
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Equipment.h>
+#include <adapters/World/Loaded.h>
 #include <optional>
 
 namespace Coop::Native

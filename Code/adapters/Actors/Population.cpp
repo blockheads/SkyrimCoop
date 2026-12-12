@@ -9,7 +9,7 @@
 #include <adapters/Actors/Appearance.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
-#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/World/Loaded.h>
 #include <algorithm>
 
 namespace Coop::Native

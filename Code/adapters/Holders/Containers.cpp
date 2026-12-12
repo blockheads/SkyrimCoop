@@ -9,6 +9,7 @@
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/World/Loaded.h>
 
 namespace Coop::Native
 {

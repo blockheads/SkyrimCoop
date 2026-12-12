@@ -7,35 +7,15 @@
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
-#include <RuntimeVersion.h>
 #include <TES.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/World/Loaded.h>
 
 namespace Coop::Native
 {
-bool InWorld()
-{
-    auto* player = PlayerCharacter::Get();
-    return player && player->parentCell && player->parentCell->formID && player->GetNiNode();
-}
-
-std::string LoadOrder()
-{
-    auto* manager = ModManager::Get();
-    if (!manager)
-        return {};
-    std::string order;
-    for (const auto* mod : manager->mods)
-        if (mod && mod->IsLoaded())
-            order += std::format("{}:{}:{}\n", mod->IsLite(), mod->GetId(), mod->filename);
-    if (!order.empty())
-        order += SkyrimRuntime::Name;
-    return order;
-}
-
 bool ItemBase(const TESForm* apBase)
 {
     if (!apBase || apBase->IsTemporary())

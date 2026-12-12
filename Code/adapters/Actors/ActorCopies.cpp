@@ -13,7 +13,7 @@
 #include <adapters/Actors/FacePaint.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
-#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
 
@@ -154,8 +154,7 @@ Reference ActorCopies::Entry::Resolve() const
 
 Reference ActorCopies::Resolve(const ActorKey& aKey)
 {
-    if (const auto horse = m_horses.find(aKey.body.actor);
-        horse != m_horses.end() && horse->second.entry.key == aKey)
+    if (const auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
         return horse->second.entry.Resolve();
     const auto* entry = Find(aKey);
     return entry ? entry->Resolve() : Reference{};

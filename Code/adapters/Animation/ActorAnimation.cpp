@@ -4,7 +4,7 @@
 #include <PlayerCharacter.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Animation/ActorAnimation.h>
-#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <iterator>
 
@@ -75,7 +75,8 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
         (apCopy && owner->binding.key != apCopy->key))
     {
         const auto generation = ++m_generation;
-        const auto key = apCopy ? apCopy->key : ActorKey{aWorld, body, actor->formID, generation, generation, generation};
+        const auto key =
+            apCopy ? apCopy->key : ActorKey{aWorld, body, actor->formID, generation, generation, generation};
         auto lifetime = apCopy ? apCopy->graph : std::make_shared<GraphLifetime>(manager, graph);
         owner = std::make_shared<Channel>(CopyGraph{key, actor, std::move(lifetime)});
         owner->model = model;
@@ -103,7 +104,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
         {
             // The driver's game can record a horse that is still registered as a copy.
             const auto it = std::ranges::lower_bound(copies, source.body.actor, {},
-                                                      [](const RegisteredActor& aRow) { return aRow.key.body.actor; });
+                                                     [](const RegisteredActor& aRow) { return aRow.key.body.actor; });
             auto* copy = it != copies.end() && it->key.world == aWorld && it->key.body == source.body ? &*it : nullptr;
             if (auto owner = Record(aWorld, source, aNow, copy))
             {

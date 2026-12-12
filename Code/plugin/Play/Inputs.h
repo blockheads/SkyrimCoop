@@ -1,0 +1,26 @@
+#pragma once
+#include <memory>
+
+namespace Coop
+{
+struct GameInput;
+struct InventoryPort;
+struct TimePort;
+namespace Native
+{
+class Riding;
+}
+namespace Runtime
+{
+// Pin exactly one installed world for a native action. Loading and retirement events
+// instead reach the original world through Runtime's load callbacks.
+[[nodiscard]] std::shared_ptr<GameInput> ActionInput();
+void ConnectMounts(Native::Riding& aRiding);
+void ConnectTravel();
+void ConnectItems();
+void ConnectTime();
+void DetachTime();
+[[nodiscard]] InventoryPort& ItemPort();
+[[nodiscard]] TimePort& Calendar();
+} // namespace Runtime
+} // namespace Coop

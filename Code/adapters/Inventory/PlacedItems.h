@@ -7,9 +7,7 @@ struct TESForm;
 struct PlayerCharacter;
 namespace Coop::Native
 {
-[[nodiscard]] bool InWorld();
 [[nodiscard]] bool ItemBase(const TESForm* apBase);
-[[nodiscard]] std::string LoadOrder();
 [[nodiscard]] std::optional<SubjectId> Target();
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
 [[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);

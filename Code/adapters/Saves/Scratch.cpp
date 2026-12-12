@@ -5,8 +5,8 @@
 #include <Misc/GameVM.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Scratch.h>
+#include <adapters/World/Loaded.h>
 #include <array>
 #include <bcrypt.h>
 #include <bit>

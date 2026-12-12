@@ -1,9 +1,9 @@
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Profile.h>
+#include <adapters/World/Loaded.h>
 
 namespace Coop::Native
 {
