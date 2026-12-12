@@ -379,7 +379,8 @@ void Dispatch::Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, 
     apReal(apVm, aHandle, aEvent, apArgs);
 }
 
-void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs)
+void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs,
+                     const BSFixedString* apName)
 {
     const auto calls = Active();
     if (!calls)
@@ -392,7 +393,7 @@ void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSSc
     const auto forms = extra.empty() ? std::span<uint32_t>{local}.first(count) : std::span<uint32_t>{extra};
     for (uint32_t i = 0; i < count; ++i)
         forms[i] = Form(&apArgs->pData[i]);
-    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms);
+    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms, apName ? Text(*apName) : std::string_view{});
 }
 
 void Dispatch::Discard(const void* apQuery)

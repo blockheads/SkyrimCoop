@@ -6,6 +6,7 @@ namespace Coop
 [[nodiscard]] const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm);
 [[nodiscard]] const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause);
 [[nodiscard]] ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause);
+[[nodiscard]] ScriptCause MarkSetup(ScriptCause aCause, std::string_view aName);
 [[nodiscard]] UpdateEvent UpdateFor(std::string_view aName);
 [[nodiscard]] TimerChange RegistrationFor(std::string_view aName);
 [[nodiscard]] std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aEvent,

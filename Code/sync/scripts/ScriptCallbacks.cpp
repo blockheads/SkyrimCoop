@@ -46,7 +46,7 @@ std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optio
 }
 
 void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
-                            std::span<const uint32_t> aArguments)
+                            std::span<const uint32_t> aArguments, std::string_view aName)
 {
     const auto view = View();
     uint32_t actor{};
@@ -56,7 +56,8 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
             actor = form;
             break;
         }
-    const auto cause = Invocation(*view, aParent, aSelf, actor);
+    // A direct VM query (notably OnInit) need not pass through SendEvent.
+    const auto cause = MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
     std::lock_guard lock(m_lock);
     m_queries.insert_or_assign(aQuery, cause);
 }

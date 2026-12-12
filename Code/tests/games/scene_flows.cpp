@@ -81,6 +81,26 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     CHECK(away.played.size() == 3);
 }
 
+TEST_CASE_METHOD(SceneGames, "A startup query bypassing SendEvent and its later timer stay on the loading screen",
+                 "[screen][scripts][messages][req:party/the-partys:R10][req:party/each-players-own:R8]")
+{
+    auto scripts = host.ScriptInput();
+    scripts->Query(11, {}, 99, {}, "oNiNiT");
+    scripts->Start(11, 12);
+    const auto startup = scripts->Native(12, 99);
+    const SceneSource local{startup.cause, 99};
+    CHECK_FALSE(local.RelayBox(*startup.view));
+    vm->Post(local, notice);
+    scripts->Registered(99, {UpdateEvent::RealTime, Registration::Once}, startup.cause);
+    scripts->End(12);
+    const auto timer = scripts->Event({99, "OnUpdate"}, {});
+    REQUIRE(timer);
+    vm->Post({*timer, 99}, notice);
+    Frames();
+    CHECK(home.played == std::vector{notice, notice});
+    CHECK(away.played.empty());
+}
+
 TEST_CASE_METHOD(SceneGames, "A save waits for the named chooser from the VM call through the answer",
                  "[messages][save][req:features/tools:R2][req:general/once:R4]")
 {

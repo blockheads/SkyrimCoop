@@ -27,7 +27,7 @@ class ScriptCallbacks
     }
     [[nodiscard]] std::optional<ScriptCause> Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent);
     void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
-               std::span<const uint32_t> aArguments);
+               std::span<const uint32_t> aArguments, std::string_view aName = {});
     void Discard(uintptr_t aQuery);
     void Start(uintptr_t aQuery, uintptr_t aStack);
     void End(uintptr_t aStack);

@@ -30,7 +30,7 @@ struct CallQuery : Detour<104943>
     {
         auto* result = Real(apQuery, aType, apObject, apName, apSelf, apArgs);
         if (const auto* calls = s_calls.load())
-            calls->query(apQuery, apSelf, apArgs);
+            calls->query(apQuery, apSelf, apArgs, apName);
         return result;
     }
 };

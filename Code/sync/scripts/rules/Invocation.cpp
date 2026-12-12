@@ -163,6 +163,13 @@ const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<co
     return best;
 }
 
+ScriptCause MarkSetup(ScriptCause aCause, std::string_view aName)
+{
+    if (!aCause.story && (Named(aName, "OnInit") || Named(aName, "OnPlayerLoadGame") || Named(aName, "OnGameReload")))
+        aCause.setup = true;
+    return aCause;
+}
+
 UpdateEvent UpdateFor(std::string_view aName)
 {
     if (Named(aName, "OnUpdate"))
@@ -218,9 +225,7 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
         return {};
     auto cause = aParent.value_or(ScriptCause{aView.world});
     cause.personal = false;
-    if (!cause.story && (Named(aEvent.name, "OnInit") || Named(aEvent.name, "OnGameReload")))
-        cause.setup = true;
-    return cause;
+    return MarkSetup(cause, aEvent.name);
 }
 
 ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent, uint64_t aSelf, uint32_t aArgument)

@@ -54,7 +54,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     static bool Notice(const char* apText);
     void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
                Engine::SignatureOf<104800>* apReal);
-    void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs);
+    void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs,
+               const BSFixedString* apName);
     void Discard(const void* apQuery);
     void Start(const void* apQuery, BSScript::Stack* apStack);
     void End(BSScript::Stack* apStack);
