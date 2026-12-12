@@ -102,7 +102,7 @@ void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
     member->trip = aTrip;
     // 40445 also advances the leader's magic by the trip delta. MoveTo followers only change place.
     if (member->sheetAt && m_anchor)
-        *member->sheetAt -= SkippedSeconds(aHours * 3600.f, m_anchor->calendar.TimeScale);
+        *member->sheetAt -= static_cast<double>(SkippedSeconds(aHours * 3600.f, m_anchor->calendar.TimeScale));
     m_trips.push_back(aHours);
 }
 
@@ -208,7 +208,7 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
     auto local = aPort.ReadTime();
     const auto waited =
         m_rest && counter && counter->remaining < m_rest->remaining ? m_rest->remaining - counter->remaining : 0;
-    m_playedSeconds += ActorSeconds(m_processSeconds, local, waited);
+    m_playedSeconds += static_cast<double>(ActorSeconds(m_processSeconds, local, waited));
     m_processSeconds = local.processSeconds;
     // A sheet accepted this frame already includes the time before receipt.
     for (auto& [_, member] : m_players)
