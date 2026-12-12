@@ -224,6 +224,8 @@ void LogStory(const char* acpWhere, uintptr_t aAddress, uint64_t aFirst, uint64_
 
 namespace HeapHistory
 {
+namespace
+{
 bool Start() noexcept
 {
     static const bool s_started = []
@@ -336,6 +338,8 @@ bool DoubleFree(const void* apBlock) noexcept
     return true;
 }
 
+} // namespace
+
 uint64_t DoubleFrees() noexcept
 {
     return s_doubleFrees.load();
@@ -346,6 +350,8 @@ bool Recording() noexcept
     return Start() && s_sizeStripes;
 }
 
+namespace
+{
 void OnFree(const void* apBlock) noexcept
 {
     if (s_events || s_watchCount)
@@ -429,8 +435,6 @@ bool TakeEvicted(void*& apBlock, bool& aAligned) noexcept
     return true;
 }
 
-namespace
-{
 using HookDiagnostics::Allocator;
 
 void* Allocate(const Allocator& aReal, GameHeap* apHeap, size_t aSize, size_t aAlignment, bool aAligned)
