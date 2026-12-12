@@ -1,8 +1,17 @@
+#include <AI/AIProcess.h>
 #include <Camera/PlayerCamera.h>
 #include <Diagnostics/LogRing.h>
+#include <Effects/ActiveEffect.h>
+#include <Forms/ActorValueInfo.h>
+#include <Forms/EffectSetting.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESRace.h>
+#include <Functions/References.h>
+#include <Havok/bhkCharacterController.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
+#include <Magic/EffectItem.h>
+#include <Misc/MiddleProcess.h>
 #include <Intercepts/Objects.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
@@ -173,14 +182,49 @@ Json DeathStatus()
 {
     const auto screen = Play::ReadDeath();
     const auto* camera = PlayerCamera::Get();
-    const auto* player = PlayerCharacter::Get();
+    auto* player = PlayerCharacter::Get();
     Json result{{"ok", true},
                 {"visible", screen.visible},
                 {"watching", static_cast<uint32_t>(screen.watching)},
                 {"seconds", screen.seconds},
                 {"native_dead", player ? Json(player->IsDead()) : nullptr},
+                {"cell", player && player->parentCell ? Json(player->parentCell->formID) : nullptr},
+                {"position", player ? Json::array({player->position.x, player->position.y, player->position.z}) : nullptr},
+                {"bleedout", camera && camera->state ? Json(camera->state->id == TESCameraState::kBleedout) : nullptr},
                 {"camera_target", camera ? Json(camera->cameraTarget) : nullptr},
                 {"camera_state", camera && camera->state ? Json(static_cast<uint32_t>(camera->state->id)) : nullptr}};
+    if (player && player->currentProcess)
+    {
+        const auto& process = *player->currentProcess;
+        const auto* middle = process.middleProcess;
+        const auto* controller = middle ? middle->charController : nullptr;
+        result["process_level"] = process.processLevel;
+        result["vertical_input"] =
+            controller ? Json(bool(controller->flags & bhkCharacterController::kKeepVerticalInput)) : nullptr;
+        result["health"] = player->GetActorValue(ActorValueInfo::kHealth);
+        result["magicka"] = player->GetActorValue(ActorValueInfo::kMagicka);
+        result["stamina"] = player->GetActorValue(ActorValueInfo::kStamina);
+        result["hands"] = Json::array();
+        for (const auto* item : process.equippedObject)
+            result["hands"].push_back(item ? item->formID : 0);
+        result["commands"] = Json::array();
+        if (middle)
+            for (const auto& entry : middle->commandedActors)
+                result["commands"].push_back(entry.handle);
+        result["active"] = Json::array();
+        result["abilities"] = Json::array();
+        if (auto* effects = player->GetActiveEffects())
+            for (const auto* effect : *effects)
+            {
+                if (!effect || !effect->pSpell || (effect->uiFlags & 0x40000))
+                    continue;
+                result["active"].push_back(effect->pSpell->formID);
+                const auto* item = static_cast<const EffectItem*>(effect->pEffect);
+                if (item && item->pEffectSetting && item->pEffectSetting->castType == MagicSystem::CONSTANT_EFFECT &&
+                    effect->pSpell->formType == FormType::Spell)
+                    result["abilities"].push_back(effect->pSpell->formID);
+            }
+    }
     if (!screen.visible)
         result["stage"] = "hidden";
     else
@@ -253,6 +297,7 @@ Json SaveRecords()
         for (const auto& character : records->characters)
             characters.push_back({{"id", static_cast<uint64_t>(character.id)},
                                   {"level", character.sheet ? character.sheet->level : 0},
+                                  {"alive", character.alive},
                                   {"gold", Coop::CountItem(character.bag, Coop::kGold)}});
     return {{"ok", true},
             {"player", records ? static_cast<uint64_t>(records->player) : 0},
