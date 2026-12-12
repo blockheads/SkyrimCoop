@@ -155,7 +155,7 @@ class Game
     // A disconnect in a native load cannot touch either world's references.
     void AbandonWorld()
     {
-        m_cleanup = CopyCleanup::Forget;
+        m_cleanup = CopyCleanup::AfterLoad;
     }
     [[nodiscard]] bool ReleaseWorld();
 

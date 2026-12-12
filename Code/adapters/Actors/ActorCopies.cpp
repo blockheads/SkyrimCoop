@@ -214,6 +214,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     ENGINE_FUNCTION(construct, 40245);
     ENGINE_FUNCTION(spawn, 13723);
     GamePtr<Actor> actor{construct(Memory::Allocate<Actor>())};
+    // A fileless spawn needs explicit retirement across loads. This also applies to future object copies.
     actor->SetSkipSaveFlag(true);
     // Spawn can run actor jobs synchronously, before its handle has been returned.
     auto& entry = m_entries[aBody.actor];
@@ -265,8 +266,14 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
 {
     const auto& key = aActor.Key();
     auto* entry = Find(key);
-    if (!entry || !Remove(*entry))
+    if (!entry)
         return;
+    if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
+    {
+        if (!std::exchange(entry->warned, true))
+            spdlog::warn("Could not retire actor {:08X}", key.form);
+        return;
+    }
     const auto ref = entry->Resolve();
     m_entries.erase(key.body.actor);
     RefreshOverlaps();
@@ -275,39 +282,49 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
         UpdateModel(*actor);
 }
 
-bool ActorCopies::Remove(Entry& aEntry, CopyCleanup aCleanup)
+bool ActorCopies::Remove(const Spawn& aSpawn)
 {
-    if (aEntry.kind == CopyKind::Placed || aCleanup == CopyCleanup::Forget)
-        return true;
-    const auto ref = aEntry.Resolve();
+    // A skipped actor can stay alive through 35566. Re-resolve the original handle,
+    // address and form before comparing the base and spawn marker.
+    const Reference ref(aSpawn.handle, aSpawn.identity, aSpawn.form);
     auto* actor = ref.Get();
     if (!actor)
         return true;
-    // A skipped actor can stay alive through 35566. Re-resolve the original handle,
-    // address and form, then check its base and our spawn marker before deleting it.
-    if (aCleanup == CopyCleanup::RetireSurvivors &&
-        (actor->baseForm != aEntry.base || actor->inGameFormFlags != 0xFFFF))
+    if (actor->baseForm != aSpawn.base || actor->inGameFormFlags != 0xFFFF)
+    {
+        spdlog::warn("Skipping retirement of {:08X}, base matches={} flags={:04X}", aSpawn.form,
+                     actor->baseForm == aSpawn.base, actor->inGameFormFlags);
         return true;
-    if (DeleteSpawned(*actor))
-        return true;
-    if (!std::exchange(aEntry.warned, true))
-        spdlog::warn("Could not retire actor {:08X}", aEntry.key.form);
-    return false;
+    }
+    return DeleteSpawned(*actor);
 }
 
-bool ActorCopies::Clear(CopyCleanup aCleanup)
+bool ActorCopies::FinishRetirements()
+{
+    return m_pending.Drain(&Remove, [](const Spawn& aSpawn) {
+        spdlog::warn("Giving up retirement of {:08X} after repeated delete failures", aSpawn.form);
+    });
+}
+
+void ActorCopies::Clear(CopyCleanup aCleanup)
 {
     ClearOverlaps();
     const bool replaced = aCleanup != CopyCleanup::Leave;
+    // PreparingLoad is the early guard for a native replacement. Also withdraw on
+    // the frame thread here, including disconnects that skipped the load callback.
     if (replaced)
         DetachJobs();
     ReleaseGuest(replaced);
-    std::erase_if(m_entries, [aCleanup](auto& aRow) { return Remove(aRow.second, aCleanup); });
-    if (m_entries.empty())
-        m_jobs.Reset();
-    else
-        Publish();
-    return m_entries.empty();
+    for (const auto& [id, entry] : m_entries)
+    {
+        if (entry.kind == CopyKind::Placed)
+            continue;
+        const auto spawn = entry.Original();
+        if (aCleanup == CopyCleanup::AfterLoad || !Remove(spawn))
+            m_pending.Defer(spawn);
+    }
+    m_entries.clear();
+    m_jobs.Reset();
 }
 
 void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)

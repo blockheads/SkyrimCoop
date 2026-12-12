@@ -33,7 +33,7 @@ extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
     if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::StopOnline() ||
-        !Coop::Runtime::FinishFileJobs())
+        !Coop::Runtime::FinishNativeJobs())
         return false;
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();

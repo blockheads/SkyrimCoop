@@ -42,10 +42,9 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
         spawned.emplace(form, actor.key.registration);
 }
 
-void FakeCopies::Remove(const NativeActor& aActor)
+void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
-    const auto& key = aActor.key;
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
     {
@@ -54,24 +53,37 @@ void FakeCopies::Remove(const NativeActor& aActor)
     }
 }
 
-bool FakeCopies::Clear(CopyCleanup aCleanup)
+void FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
     missing.clear();
     changes.clear();
     m_hands.clear();
-    if (aCleanup != CopyCleanup::Forget)
-        for (const auto& [id, actor] : actors)
-            Remove(actor);
+    for (const auto& [id, actor] : actors)
+    {
+        if (aCleanup == CopyCleanup::AfterLoad)
+            m_pending.Defer(actor.key);
+        else
+            Remove(actor.key);
+    }
     actors.clear();
-    return true;
+}
+
+bool FakeCopies::FinishRetirements()
+{
+    return m_pending.Drain(
+        [this](const ActorKey& aKey) {
+            Remove(aKey);
+            return true;
+        },
+        [](const ActorKey&) {});
 }
 
 void FakeCopies::Retire(const PlaybackActor& aActor)
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
-        Remove(*actor);
+        Remove(actor->key);
         actors.erase(aActor.Key().body.actor);
     }
 }

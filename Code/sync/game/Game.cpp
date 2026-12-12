@@ -206,8 +206,8 @@ bool Game::ReleaseWorld()
     // Old Havok bodies cannot be released through the new world's handles.
     if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
         return false;
-    if (m_ports.copies && !m_ports.copies->Clear(m_cleanup))
-        return false;
+    if (m_ports.copies)
+        m_ports.copies->Clear(m_cleanup);
     m_cleanup = CopyCleanup::Leave;
     return true;
 }

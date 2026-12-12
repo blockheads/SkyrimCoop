@@ -97,7 +97,7 @@ namespace
 void BetweenFrames()
 {
     CrashHandler::OnMainLoopTick();
-    (void)Coop::Runtime::FinishFileJobs();
+    (void)Coop::Runtime::FinishNativeJobs();
 #if COOP_TEST_HARNESS
     TestHarness::Poll();
 #else

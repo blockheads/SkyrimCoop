@@ -8,10 +8,12 @@
 #include <LoadGameEvents.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
+#include <SaveLoad.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
@@ -210,8 +212,16 @@ Native::ClipStatus PendingClips()
     return s_animation.Clips();
 }
 
-bool FinishFileJobs()
+bool FinishNativeJobs()
 {
+    bool retired = !s_actors.PendingRetirements();
+    if (!retired)
+    {
+        const auto* game = BGSSaveLoadGame::Get();
+        if (game && !game->IsSavingOrLoading() && !Native::Creation::Loading() &&
+            (Ready() || Native::Creation::MainMenu()))
+            retired = s_actors.FinishRetirements();
+    }
     const bool idle = s_animation.ReapAndCheckIdle();
     static bool delayed{};
     const auto status = PendingClips();
@@ -220,7 +230,7 @@ bool FinishFileJobs()
         spdlog::warn("Animation file read waiting {} ms ({} pending, {} detached)", status.oldestMs, status.pending,
                      status.detached);
     delayed = overdue;
-    return idle;
+    return idle && retired;
 }
 
 void Stop()

@@ -23,12 +23,12 @@ enum class ActorMode : uint8_t
     Copy
 };
 
-// Only a completed load has a new world in which a fileless actor can be verified.
+// An interrupted load must wait for the next settled world before resolving anything.
 enum class CopyCleanup : uint8_t
 {
     Leave,
     RetireSurvivors,
-    Forget
+    AfterLoad
 };
 
 enum class CopyKind : uint8_t

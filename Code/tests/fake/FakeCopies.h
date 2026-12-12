@@ -1,5 +1,6 @@
 #pragma once
 #include <copy/CopyPort.h>
+#include <copy/Retirements.h>
 #include <functional>
 #include <map>
 #include <utility>
@@ -55,11 +56,8 @@ struct FakeCopies final : CopyPort
         }
         return std::exchange(changes, {});
     }
-    bool Clear(CopyCleanup aCleanup) override;
-    [[nodiscard]] bool FinishRetirements()
-    {
-        return true;
-    }
+    void Clear(CopyCleanup aCleanup) override;
+    [[nodiscard]] bool FinishRetirements();
     std::multiset<SubjectId> deleted;
     uint64_t registration{};
     uint32_t nextForm{0xFF000012};
@@ -81,7 +79,8 @@ struct FakeCopies final : CopyPort
 
   private:
     std::map<SubjectId, Hands> m_hands;
-    void Remove(const NativeActor& aActor);
+    Retirements<ActorKey> m_pending;
+    void Remove(const ActorKey& aKey);
     NativeActor* Resolve(const PlaybackActor& aActor, BuildStep aCall);
 };
 } // namespace Coop::Tests

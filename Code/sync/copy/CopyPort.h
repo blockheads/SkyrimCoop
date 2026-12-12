@@ -14,7 +14,7 @@ struct CopyPort
     virtual void BeginGuest() = 0;
     // Include later changes to equipped hands. An earlier equip can finish after a newer report.
     [[nodiscard]] virtual std::vector<RegistrationChange> Changes() = 0;
-    virtual bool Clear(CopyCleanup aCleanup) = 0;
+    virtual void Clear(CopyCleanup aCleanup) = 0;
     [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;
     virtual void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) = 0;
     virtual void Retire(const PlaybackActor& aActor) = 0;

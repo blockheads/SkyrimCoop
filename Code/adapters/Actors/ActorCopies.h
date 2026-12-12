@@ -2,6 +2,7 @@
 #include <WorkerView.h>
 #include <atomic>
 #include <copy/CopyPort.h>
+#include <copy/Retirements.h>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
@@ -53,7 +54,12 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
     void BeginGuest() override;
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
-    bool Clear(CopyCleanup aCleanup) override;
+    void Clear(CopyCleanup aCleanup) override;
+    [[nodiscard]] bool PendingRetirements() const
+    {
+        return m_pending.Pending();
+    }
+    [[nodiscard]] bool FinishRetirements();
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     void Retire(const PlaybackActor& aActor) override;
@@ -90,9 +96,20 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<std::atomic<bool>> pools = std::make_shared<std::atomic<bool>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
+    struct Spawn
+    {
+        uint32_t handle;
+        const Actor* identity;
+        uint32_t form;
+        const TESNPC* base;
+    };
     struct Entry
     {
         [[nodiscard]] Reference Resolve() const;
+        [[nodiscard]] Spawn Original() const
+        {
+            return {handle, body.identity, key.form, base};
+        }
         CopyKind kind{};
         Body body;
         ActorKey key;
@@ -108,7 +125,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::vector<Tints::Entry> painted;
     };
 
-    [[nodiscard]] static bool Remove(Entry& aEntry, CopyCleanup aCleanup = CopyCleanup::Leave);
+    [[nodiscard]] static bool Remove(const Spawn& aSpawn);
     void Publish();
     void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
@@ -141,6 +158,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;
     std::map<SubjectId, Entry> m_entries;
+    Retirements<Spawn> m_pending;
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor);
