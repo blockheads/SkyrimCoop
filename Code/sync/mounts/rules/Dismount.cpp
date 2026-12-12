@@ -98,7 +98,8 @@ bool StillRiding(const RideLink& aRecord, const Horse* apHorse, const std::optio
 } // namespace
 
 LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
-                          const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt, std::optional<ExitProgress> aReplay)
+                          const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt,
+                          std::optional<ExitProgress> aReplay)
 {
     if (aSeen.link != aRecord.link)
         return {LinkStep::Forget, true};
@@ -124,6 +125,7 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
                           std::holds_alternative<Free>(apHorse->state) &&
                           (!aSeen.slot || aSeen.slot == aRecord.link) &&
                           (!aStart || aStart->press.horse != apHorse->body);
-    return {LinkStep::Stop, true, handback};
+    // A pending reader can delay StopRiding. Preserve the stall interval until the reader releases.
+    return {LinkStep::Stop, true, handback, aRecord.exit};
 }
 } // namespace Coop

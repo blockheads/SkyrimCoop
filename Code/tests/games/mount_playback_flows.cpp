@@ -269,7 +269,13 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
     }
     SECTION("The last graph point never arrives")
     {
+        home.native.reading = home.native.controllers.at(second.actor);
         now += 4000;
+        Frame(3);
+        CHECK(home.native.stops.empty());
+        CHECK(home.native.links.at(second.actor) == link);
+        CHECK(home.native.controllers.empty());
+        home.native.reading.reset();
     }
     Frame(6);
     CHECK(home.native.horsePairs == std::vector{link});

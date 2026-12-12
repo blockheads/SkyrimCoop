@@ -80,9 +80,11 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
         {
             replay = ExitProgress{m_now};
             if (seen.nodes)
-                if (const auto graph = std::ranges::find(aPlayed, seen.nodes->rider, &GraphTime::actor);
-                    graph != aPlayed.end())
+            {
+                const auto graph = std::ranges::find(aPlayed, seen.nodes->rider, &GraphTime::actor);
+                if (graph != aPlayed.end())
                     replay->tick = graph->tick;
+            }
         }
         const auto plan = DecideCleanup(record, seen, Current(link.horse.actor), m_start, m_attempt, replay);
         record.exit = plan.exit;
