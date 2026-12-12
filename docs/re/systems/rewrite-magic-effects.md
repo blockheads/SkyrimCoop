@@ -101,8 +101,20 @@ Keep track of those IDs across reconnects, forgetting them on a load even in sol
 player or an NPC can outlive the departing caster. Even the effect destructor reads the spell type at
 +5BEB17 and following. Neither a visual ending nor an empty list on a loaded actor proves that the last
 borrower has been destroyed. Releasing on disconnect could leave Skyrim dereferencing a freed spell.
-The retained reference can persist in a save and another load can acquire another reference. Safe final
-release needs proof of the last borrower across unload and save. No timer or loaded-actor sweep does this.
+Safe final release needs proof of the last borrower across unload and save.
+
+**Cost to the host.** Each distinct guest enchantment retained this way stays in the host's created-object
+list and subsequent saves. Repeated hits and reconnects in the same loaded world reuse the same row.
+The space cost scales with distinct recipes and their effects. Each manager row is 16 bytes in memory
+plus the form and its effects. On disk 36162 walks the weapon and armor arrays (+63E95A, +63E98A).
+36177 writes the form ID, four-byte reference count (+63FFE4) and effect count. Each effect adds a form
+ID and 16 bytes of effect data (11005 at +14875F through +1487C9), before save compression.
+
+Loading a save without those recipes leaves them behind. Loading the same save without the guest can
+still restore them. 36163 calls 36174 (+63EF1A, +63EF3B), which reads the saved count at +63FABC
+and passes it to 36183 at +63FC54. The store at +64083D restores that count to the row. A load clears
+our local ID tracking, so reuse after reload can add another reference to that saved count. A solo reload
+alone is not evidence of reclamation.
 
 ## Scripted sources
 

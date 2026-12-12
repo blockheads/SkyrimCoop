@@ -197,3 +197,20 @@ time	op	id	rva	item
 2026-12-12T17:49:47Z	read	40027	0x7284e0	{"name":"sub_1407284E0","view":"decompile"}
 2026-12-12T17:49:51Z	read	40104	0x733f00	{"name":"sub_140733F00","view":"decompile"}
 2026-12-12T17:49:51Z	read	37704	0x69fa00	{"name":"sub_14069FA00","view":"decompile"}
+2026-12-12T17:55:03Z	read	36154	0x63e1e0	{"name":"lookup sub_14063E1E0"}
+2026-12-12T17:55:03Z	read	36155	0x63e370	{"name":"lookup sub_14063E370"}
+2026-12-12T17:55:03Z	read	36156	0x63e3f0	{"name":"lookup sub_14063E3F0"}
+2026-12-12T17:55:03Z	read	36158	0x63e510	{"name":"lookup nullsub_224"}
+2026-12-12T17:55:03Z	read	36159	0x63e520	{"name":"lookup sub_14063E520"}
+2026-12-12T17:55:03Z	read	36160	0x63e5f0	{"name":"lookup sub_14063E5F0"}
+2026-12-12T17:55:03Z	read	36167	0x63f270	{"name":"lookup BGSCreatedObjectManager::AddPotion"}
+2026-12-12T17:55:03Z	read	36172	0x63f870	{"name":"lookup EnchantmentItem::sub_36172"}
+2026-12-12T17:55:03Z	read	36175	0x63fcd0	{"name":"lookup sub_14063FCD0"}
+2026-12-12T17:55:08Z	read	36161	0x63e6b0	{"name":"sub_14063E6B0","view":"decompile"}
+2026-12-12T17:55:08Z	read	36162	0x63e910	{"name":"sub_14063E910","view":"decompile"}
+2026-12-12T17:55:11Z	read	36163	0x63ec10	{"name":"sub_14063EC10","view":"decompile"}
+2026-12-12T17:55:11Z	read	36164	0x63efc0	{"name":"sub_14063EFC0","view":"decompile"}
+2026-12-12T17:55:14Z	read	36174	0x63fa50	{"name":"sub_14063FA50","view":"decompile"}
+2026-12-12T17:55:14Z	read	36177	0x63ffa0	{"name":"BGSSaveGameBuffer::sub_36177","view":"decompile"}
+2026-12-12T17:55:18Z	read	36183	0x6407e0	{"name":"sub_1406407E0","view":"decompile"}
+2026-12-12T17:55:18Z	read	11005	0x148740	{"name":"sub_140148740","view":"decompile"}
