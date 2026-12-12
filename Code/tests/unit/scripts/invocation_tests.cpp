@@ -80,6 +80,12 @@ TEST_CASE("Discarding a query removes only work which has not yet reached its st
     vm.Start(10, 100);
     vm.Discard(10);
     CHECK(vm.SamePlayer(100, copy, 0x14));
+    vm.End(100);
+    CHECK_FALSE(vm.Stack(100));
+    vm.Query(10, {}, lever, std::array{copy});
+    vm.Query(10, {}, lever, {}); // The VM reused the query address before it started.
+    vm.Start(10, 100);
+    CHECK_FALSE(vm.SamePlayer(100, copy, 0x14));
 }
 
 TEST_CASE("A missing doer releases the world task without handing over a personal cost",
@@ -111,6 +117,36 @@ TEST_CASE("A missing doer releases the world task without handing over a persona
     CHECK_FALSE(Addressed(view, ScriptCause{WorldId{8}}));
 }
 
+TEST_CASE("A lever's one-shot timer carries its guest through a stage and the queued story fragment",
+          "[scripts][req:party/who-the-player-is:R2]")
+{
+    ScriptCallbacks vm(Party());
+    const auto pull = vm.Event({lever, "OnActivate"}, {});
+    REQUIRE(pull);
+    vm.Query(1, pull, lever, std::array{copy});
+    vm.Start(1, 10);
+    vm.Registered(lever, RegistrationFor("RegisterForSingleUpdate"), vm.Native(10, lever).cause);
+    vm.End(10);
+
+    const auto tick = vm.Event({lever, "onupdate"}, {});
+    REQUIRE(tick);
+    REQUIRE(tick->timer);
+    vm.Query(2, tick, lever, {});
+    vm.Start(2, 20);
+    const auto stage = vm.Native(20, lever).Plan({{"Quest", "SetCurrentStageID"}});
+    vm.Query(3, stage.cause, 77, std::array{0x14U}, "Fragment_10");
+    vm.End(20);
+    vm.Start(3, 30);
+    const auto fragment = vm.Native(30, 77).cause;
+    CHECK(fragment.story);
+    CHECK(fragment.line.character == second);
+    CHECK(vm.SamePlayer(30, copy, 0x14));
+    const auto later = vm.Event({lever, "OnUpdate"}, {});
+    REQUIRE(later);
+    CHECK_FALSE(later->timer);
+    CHECK(later->line.player == PlayerId{});
+}
+
 TEST_CASE("Timers replace the registration of that clock and delayed casts outlive their stack",
           "[scripts][req:party/who-the-player-is:R2]")
 {
@@ -125,7 +161,11 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     CHECK(tick->line.player == host);
     CHECK(tick->timer);
     CHECK_FALSE(vm.Event({lever, "OnUpdate"}, {})->timer);
-    const auto game = vm.Event({lever, "OnUpdateGameTime"}, {});
+    CHECK(RegistrationFor("RegisterForSingleUpdat").action == Registration::None);
+    const auto unrelated = vm.Event({lever + 1, "OnUpdateGameTime"}, {});
+    REQUIRE(unrelated);
+    CHECK_FALSE(unrelated->timer);
+    const auto game = vm.Event({lever, "ONUPDATEGAMETIME"}, {});
     REQUIRE(game);
     CHECK(game->line.info == 3);
     CHECK(game->stage == 1);
@@ -141,6 +181,9 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     const auto cast = vm.Run(99, 7);
     REQUIRE(cast);
     CHECK(cast->cause.line.character == second);
+    CHECK_FALSE(vm.Run(99, 7));
+    vm.Queue(99, DelayedScript{7, picked});
+    vm.Queue(99, {}); // Skyrim refused the queue request.
     CHECK_FALSE(vm.Run(99, 7));
 }
 
@@ -210,6 +253,12 @@ TEST_CASE("A guest delivers personal effects and startup without running the wor
     view.party.back().copy.reset();
     ScriptCallbacks vm(view);
     CHECK_FALSE(vm.Event({lever, "OnActivate"}, {}));
+    CHECK_FALSE(vm.Event({0x0000000500000014, "OnHit"}, {})); // Alias 5, not PlayerRef.
+    CHECK_FALSE(vm.Event({0x2001200000042, "OnEffectStart"}, {}));
+    const auto death = vm.Event({0xffff00000014, "OnDeath"}, {});
+    REQUIRE(death);
+    CHECK(death->personal);
+    CHECK(death->line.character == second);
     CHECK_FALSE(vm.Native(100, lever).Plan({{"Utility", "Wait"}}).suppress);
     CHECK(vm.Native(100, lever).Plan({{"Quest", "SetCurrentStageID"}}).suppress);
     const auto effect = vm.Event({0x2001200000014, "OnEffectStart"}, {});
@@ -666,7 +715,10 @@ TEST_CASE("A body helper may start without claiming an existing journal quest or
           "[scripts][system-quests][req:party/each-players-own:R9]")
 {
     CHECK_FALSE(ScriptMethod{"Quest", "SetStage"}.Helper());
+    CHECK_FALSE(ScriptMethod{"quest", "GetStage"}.Helper());
     CHECK_FALSE(ScriptMethod{"ReferenceAlias", "GetReference"}.Helper());
+    CHECK_FALSE(ScriptMethod{"Form", "RegisterForUpdate"}.Helper());
+    CHECK_FALSE(ScriptMethod{"", "Apply"}.Helper());
     CHECK(ScriptMethod{"CharacterEffects", "Apply"}.Helper());
     CHECK(BodyRecord({"DLC1PlayerVampireQuest", false, true}));
     CHECK_FALSE(BodyRecord({"DLC1PlayerVampireQuest", false, true, true}));

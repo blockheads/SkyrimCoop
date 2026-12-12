@@ -63,7 +63,8 @@ TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkill, .name = std::string("AV\0AV", 5)}));
 }
 
-TEST_CASE("The native name and actual caller separate quest grants from personal progression", "[rewards][scripts]")
+TEST_CASE("The native name and actual caller separate quest grants from personal progression",
+          "[rewards][scripts][req:party/the-partys:R2]")
 {
     constexpr WorldId world{31};
     constexpr PlayerId host{8}, guest{13};
@@ -98,6 +99,12 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     const auto perk = script.Grant({copy}, {Award::AddPerk, 0xabc});
     REQUIRE(perk);
     CHECK(perk->only == PlayerId{});
+    const StoryReward capacity{.kind = Award::ModActorValue, .amount = 25.f, .name = "CarryWeight"};
+    const auto permanent = script.Grant({copy}, capacity);
+    REQUIRE(permanent);
+    CHECK(permanent->only == PlayerId{});
+    CHECK_FALSE(script.Grant({.self = copy, .body = true}, capacity));
+    CHECK_FALSE(script.Grant({.self = copy, .equipment = true}, capacity));
     const auto rank = script.Plan({{"Actor", "SetRelationshipRank"}, 99, copy});
     CHECK(rank.rankPlayer == copy);
     CHECK(rank.rankOther == 99);
@@ -132,6 +139,7 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
         CHECK(native.award == entry.kind);
     }
     CHECK(NativeKind("actor", "mOdActoRValue").award == Award::ModActorValue);
+    CHECK(NativeKind("Actor", "DamageActorValue").award == Award::None);
     CHECK(NativeKind("Quest", "AddSpell").award == Award::None);
 }
 

@@ -268,9 +268,21 @@ TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player 
     Frames(12);
     REQUIRE(awayActors.actors.contains(dragon.actor));
     homeWorld.anchors[11] = {form, true};
-    const auto killer = GENERATE(first, second);
-    homeWorld.anchors[12] = killer == first ? VisualAnchor{0x14, true}
-                                            : VisualAnchor{homeActors.actors.at(second.actor).key.form, true, second};
+    const auto player = GENERATE(first, second);
+    const uint32_t killerForm = player == first ? 0x14 : homeActors.actors.at(second.actor).key.form;
+    constexpr uint64_t dragonHandle = 0xffff00000000ULL | form;
+    const auto death = vm->Event({dragonHandle, "OnDeath"}, {});
+    REQUIRE(death);
+    vm->Query(10, death, dragonHandle, std::array{killerForm}, "OnDeath");
+    vm->Start(10, 11);
+    const auto script = vm->Native(11, dragonHandle);
+    const auto killer = script.Plan({{"Game", "GetPlayer"}}).cause.line.character;
+    REQUIRE(killer == player);
+    const auto soul = script.Grant({killerForm}, {.kind = Award::ModActorValue, .amount = 1.f, .name = "DragonSouls"});
+    REQUIRE(soul);
+    CHECK(soul->only == PlayerId{});
+    vm->End(11);
+    homeWorld.anchors[12] = killer == first ? VisualAnchor{0x14, true} : VisualAnchor{killerForm, true, second};
     const auto input = host.Objects().Inputs();
     const VisualCue skin{.target = 11, .viewer = killer, .subgraph = "SkinFadeOut"};
     guest.Objects().Inputs()->Visual(skin);

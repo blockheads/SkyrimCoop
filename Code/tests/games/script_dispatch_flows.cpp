@@ -545,6 +545,10 @@ TEST_CASE_METHOD(ScriptGames, "A script adds to the guest's bag and passes coins
     auto& npc = holders.objects[innkeeper];
     npc.handle = 22;
     replicas.objects[innkeeper].handle = 33;
+    // A discarded quest gift and a later private payment can reuse the functor address and stack.
+    NativeCall gift{{"ObjectReference", "AddItem"}, copy, 15};
+    gift.origin = RewardSource{.self = copy, .questFragment = true};
+    QueueItem(31, gift);
     QueueItem(31, {{"ObjectReference", "AddItem"}, copy, 15});
     QueueItem(32, {{"ObjectReference", "RemoveItem"}, 0x14, 15, innkeeper});
     Frames();
@@ -571,7 +575,9 @@ TEST_CASE_METHOD(ScriptGames, "A script adds to the guest's bag and passes coins
     CHECK(homeBag.bag[goldStack] == 1);
     CHECK(thirdBag.bag[goldStack] == 5);
     CHECK(holders.writes == 6);
-    CHECK(host.SavePoint());
+    const auto saved = host.SavePoint();
+    REQUIRE(saved);
+    CHECK(saved->rewards.empty());
 }
 
 TEST_CASE_METHOD(ScriptGames, "A delayed deposit cannot charge the guest for a refused or replacement NPC",
