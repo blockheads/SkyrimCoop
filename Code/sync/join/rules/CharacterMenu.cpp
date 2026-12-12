@@ -3,6 +3,12 @@
 
 namespace Coop
 {
+bool CanPick(const MenuStatus& aStatus) noexcept
+{
+    // Never treat the gap between two loaded worlds as a start from the main menu.
+    return !aStatus.loading && (aStatus.inGame || aStatus.mainMenu);
+}
+
 OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
                       bool aExpired) noexcept
 {
@@ -13,15 +19,16 @@ OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered
         return Pump;
     if (aPhase == MenuPhase::Creating)
     {
-        if (!aOffered || !aSameOffer || aStatus.leaving)
+        if (!aOffered || aStatus.leaving)
+            return LostHost;
+        if (!aSameOffer)
             return CancelCreation;
         return aStatus.loading && aExpired ? TimedOut : Pump;
     }
     if (aStatus.leaving || !aOffered)
         return aPhase == MenuPhase::Choosing ? Clear : None;
 
-    // Never treat the gap between two loaded worlds as a start from the main menu.
-    if (aStatus.loading || (!aStatus.inGame && !aStatus.mainMenu))
+    if (!CanPick(aStatus))
         return aExpired ? TimedOut : WaitForLoad;
     return aSameOffer ? None : Offer;
 }

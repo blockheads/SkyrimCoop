@@ -22,6 +22,7 @@ enum class OfferStep : uint8_t
     TimedOut,
     Offer,
     Pump,
+    LostHost,
     CancelCreation
 };
 
@@ -44,6 +45,7 @@ enum class MenuResponse : uint8_t
     Create
 };
 
+[[nodiscard]] bool CanPick(const MenuStatus& aStatus) noexcept;
 [[nodiscard]] OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
                                     bool aExpired) noexcept;
 [[nodiscard]] CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled,

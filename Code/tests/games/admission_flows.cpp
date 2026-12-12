@@ -1,5 +1,7 @@
+#include <fake/FakeCharacterMenu.h>
 #include <fake/SaveGames.h>
 #include <game/NetworkGame.h>
+#include <join/CharacterMenu.h>
 #include <join/rules/Compatibility.h>
 #include <join/rules/Picker.h>
 
@@ -23,6 +25,22 @@ Character Record(CharacterId aId, uint64_t aAccount, std::string aName, uint16_t
         sheet.permanent[id] = sheet.values[id];
     return record;
 }
+
+struct GuestPicker final : FakeCharacterMenu
+{
+    explicit GuestPicker(NetworkGame& aGuest) : guest(aGuest)
+    {
+    }
+    const std::optional<Catalogue>& Offer() const override
+    {
+        return guest.Offer();
+    }
+    bool Choose(const Selection& aChoice) override
+    {
+        return guest.Choose(aChoice);
+    }
+    NetworkGame& guest;
+};
 
 struct AdmissionGames
 {
@@ -75,12 +93,19 @@ struct AdmissionGames
     }
     void Select()
     {
-        const auto& offer = *guest.Offer();
-        const auto choices = Choices(offer, {}, &carried, nullptr);
-        REQUIRE(choices.size() == 1);
-        const auto selection = Pick(choices.front(), offer, {}, &carried, nullptr);
-        REQUIRE(selection);
-        REQUIRE(guest.Choose(*selection));
+        GuestPicker picker(guest);
+        picker.current.player = carried;
+        CharacterMenu menu(picker);
+        menu.Start(carried.account);
+        menu.Observe();
+        const auto panel = DescribeJoin(menu.Facts(RoomState::Connected));
+        REQUIRE(panel.choices.size() == 2);
+        REQUIRE(panel.choices.front().character);
+        REQUIRE(panel.choices.front().character->source == CharacterSourceRow::Current);
+        menu.Respond(DecideJoinAction(panel, panel.revision, 0));
+        REQUIRE(menu.Facts(RoomState::Connected).choiceSent);
+        CHECK(picker.selected == 1);
+        CHECK(picker.backups == 0);
     }
     void Connect()
     {
