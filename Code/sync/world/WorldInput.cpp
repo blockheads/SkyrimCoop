@@ -62,6 +62,12 @@ void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
         m_events.Post(ObjectDirty{aForm, ObjectOpen});
 }
 
+void WorldInput::Visual(VisualCue aCue)
+{
+    if (m_host && aCue.form && aCue.target)
+        m_events.Post(aCue);
+}
+
 void WorldInput::Wrote(GlobalWrite aWrite)
 {
     if (aWrite.form && aWrite.form < 0xff000000)

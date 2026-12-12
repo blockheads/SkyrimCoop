@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <party/ActivityTypes.h>
+#include <span>
 #include <world/WorldPort.h>
 
 namespace Coop
@@ -18,7 +19,7 @@ class HostObjects
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
     void Observe(GameLoop, ObjectEvent aEvent);
     void Appeared(GameLoop, uint32_t aForm);
-    void BetweenFrames(GameLoop, WorldPort& aPort);
+    void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     [[nodiscard]] bool Settled() const
     {
         return m_picks.empty() && m_orders.empty();
@@ -46,6 +47,7 @@ class HostObjects
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
     void Variables(WorldPort& aPort);
+    void Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     void Flush(WorldPort& aPort);
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
     void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
@@ -57,6 +59,8 @@ class HostObjects
     PlayerId m_here;
     HostOutput m_out;
     bool m_initial{true};
+    std::map<std::pair<uint32_t, uint32_t>, VisualCue> m_playing;
+    std::vector<VisualCue> m_visuals;
     std::map<uint32_t, float> m_globals;
     std::set<uint32_t> m_personal, m_written;
     std::map<uint32_t, Record> m_records;

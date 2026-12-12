@@ -25,6 +25,7 @@ struct BSPortalGraphEntry;
 struct BSReadWriteLock;
 struct BSThread;
 struct BSTimer;
+struct BSTempEffect;
 struct BSXAudio2GameSound;
 struct BShkbAnimationGraph;
 struct CharacterRows;
@@ -148,6 +149,7 @@ ENGINE_SIGNATURE(41338, int(ProcessLists*, float)); // ProcessLists::SetSystemTi
 ENGINE_SIGNATURE(41340, void(ProcessLists*, Actor*, bool)); // ProcessLists::StopCombatAndAlarmOnActor
 ENGINE_SIGNATURE(41354, bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t)); // ProcessLists::HasKnownCrime
 ENGINE_SIGNATURE(41382, uint32_t*(ProcessLists*, uint32_t*, TESObjectREFR*)); // FindHighOwnerOf
+ENGINE_SIGNATURE(41386, void(ProcessLists*, BSTempEffect*)); // AddTempEffect, before the task queue
 ENGINE_SIGNATURE(41395, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41396, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41402, bool(ProcessLists*, void*)); // ProcessLists::AreHostileActorsNear

@@ -3,6 +3,7 @@
 #include <optional>
 #include <variant>
 #include <world/VariableTypes.h>
+#include <world/VisualTypes.h>
 
 namespace Coop
 {
@@ -80,7 +81,7 @@ struct PredictedPull
 };
 
 using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
-                                 GlobalWrite>;
+                                 GlobalWrite, VisualCue>;
 
 struct PullResult
 {

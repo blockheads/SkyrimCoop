@@ -8,6 +8,9 @@ namespace Coop
 struct WorldPort
 {
     virtual ~WorldPort() = default;
+    [[nodiscard]] virtual std::vector<VisualCue> Playing() const = 0;
+    [[nodiscard]] virtual VisualAnchor Anchor(uint32_t aHandle) const = 0;
+    virtual bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) = 0;
     [[nodiscard]] virtual std::vector<GlobalReading> Variables() const = 0;
     [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;

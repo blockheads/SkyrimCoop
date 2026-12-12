@@ -6,6 +6,7 @@
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
+#include <world/rules/Visuals.h>
 
 namespace Coop
 {
@@ -109,6 +110,8 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     }
     if (m_input->Hosting())
         return;
+    if (const auto* visual = MessageAs<NotifyWorldVisual>(aNotice); visual && ValidVisual(*visual))
+        m_visuals.push_back({*visual, aNow});
     if (const auto* changes = MessageAs<NotifyGlobals>(aNotice))
         for (const auto& value : changes->Values)
         {
@@ -148,7 +151,7 @@ void WorldObjects::Pick(const HarvestGrant& aGrant, ActorLife aPlayer)
     m_session.Send(MessageFrom<RequestObjectUse>(reply));
 }
 
-void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
+void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
 {
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
@@ -162,17 +165,18 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
             m_input->Lid(form, false);
     m_lids.clear();
     for (const auto form : m_appeared)
-        Wake(form, aLocal);
+        Wake(form, aView.local);
     m_initial = false;
-    m_appeared.clear();
     const auto batch = std::exchange(m_work, {});
     for (const auto id : batch)
         Present(id, aNow);
+    Visuals(aView, aNow);
+    m_appeared.clear();
     for (const auto& grant : m_grants)
-        Pick(grant, aLocal);
+        Pick(grant, aView.local);
     m_grants.clear();
     for (const auto& hit : m_hits)
-        if (hit.target == aLocal)
+        if (hit.target == aView.local)
             if (const auto trap = Here(hit.trap))
                 m_port->Hit(trap->address, hit);
     m_hits.clear();

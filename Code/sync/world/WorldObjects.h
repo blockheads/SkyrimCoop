@@ -1,4 +1,5 @@
 #pragma once
+#include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
@@ -24,7 +25,8 @@ class WorldObjects
     [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
-    void BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow);
+    void BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Shutdown(GameLoop, const CopyView& aView, bool aReplaced);
 
   private:
     struct PlayClip
@@ -45,11 +47,14 @@ class WorldObjects
     void Wake(uint32_t aForm, ActorLife aPlayer);
     void Pick(const HarvestGrant& aGrant, ActorLife aPlayer);
     void Variables();
+    void Visuals(const CopyView& aView, uint64_t aNow);
+    [[nodiscard]] VisualAddress Address(VisualTarget aTarget, ActorLife aLocal) const;
     void Apply(Replica& aRecord, uint32_t aFields, bool aSnap);
     void Present(ObjectId aId, uint64_t aNow);
     Session& m_session;
     WorldPort* m_port;
     std::shared_ptr<WorldInput> m_input;
+    std::vector<Showing> m_visuals, m_kept;
     std::map<uint32_t, float> m_globals;
     std::set<uint32_t> m_personal, m_written;
     std::map<ObjectId, ActionId> m_used;

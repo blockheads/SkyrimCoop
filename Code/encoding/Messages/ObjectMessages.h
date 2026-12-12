@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/WorldObject.h>
+#include <Values/WorldVisual.h>
 #include <Wire/Message.h>
 
 namespace Payloads
@@ -10,6 +11,7 @@ using Coop::ObjectReport;
 using Coop::ObjectUse;
 using Coop::TrapBlow;
 using Coop::TrapTouch;
+using Coop::WorldVisual;
 } // namespace Payloads
 
 struct RequestObjectUse final : MessageOf<Payloads::ObjectUse, kRequestObjectUse> {};
@@ -18,3 +20,4 @@ struct NotifyObjectState final : MessageOf<Payloads::ObjectReport, kNotifyObject
 struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectClip> {};
 struct NotifyHarvest final : MessageOf<Payloads::HarvestGrant, kNotifyHarvest> {};
 struct NotifyTrapBlow final : MessageOf<Payloads::TrapBlow, kNotifyTrapBlow> {};
+struct NotifyWorldVisual final : MessageOf<Payloads::WorldVisual, kNotifyWorldVisual> {};

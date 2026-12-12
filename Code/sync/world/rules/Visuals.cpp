@@ -1,0 +1,79 @@
+#include <cmath>
+#include <world/rules/Activation.h>
+#include <world/rules/Visuals.h>
+
+namespace Coop
+{
+namespace
+{
+bool ValidTarget(VisualTarget aTarget)
+{
+    if (aTarget.object != ObjectId{})
+        return aTarget.body == ActorLife{} && aTarget.object.form != 0x14 && ValidObject(aTarget.object);
+    return aTarget.body.actor != SubjectId{} && aTarget.body.life != LifeId{};
+}
+} // namespace
+
+bool ValidVisual(const WorldVisual& aVisual)
+{
+    return aVisual.form && aVisual.form < 0xff000000 && std::isfinite(aVisual.seconds) &&
+           ValidTarget(aVisual.target) && (aVisual.facing == VisualTarget{} || ValidTarget(aVisual.facing)) &&
+           !(aVisual.stop && aVisual.flash) && !(aVisual.snapshot && (aVisual.flash || aVisual.stop)) &&
+           (aVisual.seconds >= 0.f || aVisual.seconds == -1.f) &&
+           (aVisual.seconds != 0.f || aVisual.flash || aVisual.stop);
+}
+
+VisualTarget NameVisual(VisualAnchor aAnchor, uint32_t aHandle, ActorLife aLocal, std::span<const ActorSource> aSources,
+                        ObjectId aObject)
+{
+    if (!aAnchor.form || !aHandle)
+        return {};
+    if (!aAnchor.character)
+        return {{}, aObject};
+    if (aAnchor.form == 0x14)
+        return {aLocal};
+    if (aAnchor.copy != ActorLife{})
+        return {aAnchor.copy};
+    for (const auto& source : aSources)
+        if (source.form == aAnchor.form && source.handle == aHandle)
+            return {source.body};
+    return {};
+}
+
+std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aTarget, VisualTarget aFacing,
+                                           bool aSnapshot)
+{
+    // 34769. A negative lifetime lasts until stopped. A one-shot shader can start already finished.
+    if (!std::isfinite(aCue.age) || aCue.age < 0.f || !std::isfinite(aCue.lifetime))
+        return {};
+    const bool flash = !aCue.stop && (aCue.finished || aCue.lifetime == 0.f);
+    if ((aSnapshot && (flash || aCue.stop)) || (aCue.lifetime > 0.f && aCue.age >= aCue.lifetime))
+        return {};
+    const float seconds = aCue.lifetime < 0.f ? -1.f : aCue.lifetime - aCue.age;
+    WorldVisual visual{aTarget, aFacing, aCue.form, seconds, aCue.stop, flash, aSnapshot, aCue.camera, aCue.rotate};
+    if (!ValidVisual(visual))
+        return {};
+    return visual;
+}
+
+bool SameVisual(const WorldVisual& aFirst, const WorldVisual& aSecond)
+{
+    return aFirst.target == aSecond.target && aFirst.form == aSecond.form;
+}
+
+VisualPlan DecideVisual(const Showing& aShowing, uint64_t aNow, bool aGone, bool aReady, uint64_t aModel)
+{
+    const auto& visual = aShowing.visual;
+    if (aGone || aNow < aShowing.since)
+        return {};
+    if (visual.stop)
+        return {VisualStep::Stop};
+    const auto elapsed = aNow - aShowing.since;
+    const float seconds = visual.seconds > 0.f ? visual.seconds - static_cast<float>(elapsed) / 1000.f : visual.seconds;
+    if ((visual.flash && elapsed > 1000) || (visual.seconds > 0.f && seconds <= 0.f))
+        return {};
+    if (!aReady || aNow < aShowing.retry || (aShowing.shown && aModel == aShowing.model))
+        return {VisualStep::Wait};
+    return {VisualStep::Draw, seconds};
+}
+} // namespace Coop

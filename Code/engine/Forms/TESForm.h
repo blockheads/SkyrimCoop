@@ -42,11 +42,13 @@ enum class FormType : uint8_t
     WorldSpace = 71,
     Quest = 77,
     QuestItem = Quest,
+    EffectShader = 85,
     ImageAdapter = 90, // IMAD
     Message = 105,     // CommonLibSSE-NG FormType::Message (MESG, 0x69)
     MusicType = 109,   // MUSC
     WordOfPower = 118, // CommonLibSSE-NG FormType::WordOfPower (WOOP)
     Shout = 119,
+    ArtObject = 125,
     Count = 0x87
 };
 

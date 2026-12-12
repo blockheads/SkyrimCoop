@@ -7,6 +7,31 @@ namespace Coop::Tests
 {
 struct FakeWorld final : WorldPort
 {
+    std::map<uint32_t, VisualAnchor> anchors;
+    std::vector<VisualCue> playing;
+    std::vector<WorldVisual> draws;
+    std::vector<VisualAddress> targets;
+    std::vector<VisualCue> Playing() const override
+    {
+        return playing;
+    }
+    VisualAnchor Anchor(uint32_t aHandle) const override
+    {
+        if (const auto it = anchors.find(aHandle); it != anchors.end())
+            return it->second;
+        for (const auto& [id, object] : objects)
+            if (object.address.handle == aHandle)
+                return {id};
+        return {};
+    }
+    bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress) override
+    {
+        if (aTarget.form && (!objects.contains(aTarget.form) || (!aVisual.stop && !At(aTarget.form).model)))
+            return false;
+        targets.push_back(aTarget);
+        draws.push_back(aVisual);
+        return true;
+    }
     std::map<uint32_t, GlobalReading> globals;
     mutable int scans{}, reads{};
     int globalEdits{};

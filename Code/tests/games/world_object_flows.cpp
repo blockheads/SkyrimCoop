@@ -640,3 +640,76 @@ TEST_CASE("Shared globals catch up on join and guests keep personal writes", "[g
     CHECK(games.home.globalEdits == 0);
     CHECK(games.home.scans == 1);
 }
+
+TEST_CASE_METHOD(ObjectGames, "Each flash plays once but an arrival only sees the continuing shader and art",
+                 "[world][visual][req:general/same-on-every-game:R2][req:general/once:R1]")
+{
+    const auto handle = home.At(lever).address.handle;
+    home.anchors[43] = {0xff001124, true, second};
+    VisualCue flash{handle, 0, 0x92dec, 0.f};
+    VisualCue shader{handle, 43, 0x1bee0, -1.f};
+    VisualCue art{handle, 0, 0x1bee1, 10.f};
+    for (const auto cue : {flash, flash, shader, art})
+        host.Objects().Inputs()->Visual(cue);
+    Frame();
+    CHECK(home.draws.empty());
+    REQUIRE(away.draws.size() == 4);
+    CHECK(away.draws[0].flash);
+    CHECK(away.draws[1].flash);
+    CHECK(away.draws[2].facing.body == second);
+    CHECK_FALSE(away.draws[2].snapshot);
+    art.age = 3.f;
+    home.playing = {flash, shader, art, {handle, 0, 0x9988, -1.f}}; // another system's shader
+    Join();
+    REQUIRE(late.draws.size() == 2);
+    CHECK(late.draws[0].snapshot);
+    CHECK(late.draws[0].form == shader.form);
+    CHECK(late.draws[1].seconds == Approx(7.f));
+    CHECK(away.draws.size() == 4);
+    host.Objects().Inputs()->Visual({.target = handle, .form = shader.form, .stop = true});
+    Frame();
+    REQUIRE(late.draws.size() == 3);
+    CHECK(late.draws.back().stop);
+    CHECK(away.draws.back().stop);
+    CHECK(home.draws.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A stop cancels a deferred shader and a flash never waits for a later visit",
+                 "[world][visual][req:general/once:R1]")
+{
+    away.At(lever).model = false;
+    const auto handle = home.At(lever).address.handle;
+    host.Objects().Inputs()->Visual({handle, 0, 0x111, -1.f});
+    host.Objects().Inputs()->Visual({handle, 0, 0x222, 0.f});
+    host.Objects().Inputs()->Visual({handle, 0, 0x333, -1.f});
+    Frame();
+    CHECK(away.draws.empty());
+    host.Objects().Inputs()->Visual({.target = handle, .form = 0x111, .stop = true});
+    Frame();
+    now += 2000;
+    away.At(lever).model = true;
+    guest.Objects().Appeared(lever);
+    Frame();
+    REQUIRE(away.draws.size() == 2);
+    CHECK(away.draws.front().stop);
+    CHECK(away.draws.back().form == 0x333);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Scripted effects address a player's own body and a created twin by birth",
+                 "[world][visual][req:general/same-on-every-game:R2]")
+{
+    home.anchors[43] = {0xff001124, true, second};
+    guest.Objects().Inputs()->Visual({43, 0, 0x99, -1.f});
+    host.Objects().Inputs()->Visual({43, 0, 0x111, -1.f});
+    auto& made = home.Put(0xff010123, ObjectKind::Activator);
+    host.Objects().Inputs()->Created(made.address);
+    host.Objects().Inputs()->Visual({made.address.handle, 0, 0x222, -1.f});
+    Frame();
+    REQUIRE(away.births.size() == 1);
+    REQUIRE(away.targets.size() == 2);
+    CHECK(away.targets.front().player);
+    CHECK(away.targets.back().form == away.births.front());
+    CHECK(away.targets.back().handle == away.At(away.births.front()).address.handle);
+    CHECK(away.draws.back().target.object.birth != ActionId{});
+    CHECK(home.draws.empty());
+}

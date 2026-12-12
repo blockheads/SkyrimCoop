@@ -3,6 +3,7 @@
 #include <world/WorldPort.h>
 
 struct Actor;
+struct BSTempEffect;
 struct TESForm;
 struct TESObjectREFR;
 struct NiControllerSequence;
@@ -37,6 +38,9 @@ class WorldRefs final : public WorldPort
         : m_actors(aActors), m_recorded(aRecorded), m_more(aMore)
     {
     }
+    [[nodiscard]] std::vector<VisualCue> Playing() const override;
+    [[nodiscard]] VisualAnchor Anchor(uint32_t aHandle) const override;
+    bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) override;
     [[nodiscard]] std::vector<GlobalReading> Variables() const override;
     [[nodiscard]] std::optional<GlobalReading> Variable(uint32_t aForm) const override;
     void SetVariable(uint32_t aForm, float aValue) override;
@@ -52,6 +56,8 @@ class WorldRefs final : public WorldPort
     bool Touch(ObjectAddress aTrap, const TrapTouch& aTouch) override;
     void Hit(ObjectAddress aTrap, const TrapBlow& aBlow) override;
 
+    [[nodiscard]] static std::optional<VisualCue> StartVisual(BSTempEffect* apEffect);
+    [[nodiscard]] static VisualCue StopVisual(TESObjectREFR* apTarget, TESForm* apForm);
     [[nodiscard]] static bool Placeable(const TESForm& aBase);
     [[nodiscard]] static bool Physical(const TESObjectREFR* apRef);
     [[nodiscard]] static ObjectAddress PickTarget();

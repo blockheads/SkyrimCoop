@@ -41,6 +41,11 @@ void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 
 void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
 {
+    if (const auto* cue = std::get_if<VisualCue>(&aEvent))
+    {
+        m_visuals.push_back(*cue);
+        return;
+    }
     if (const auto* write = std::get_if<GlobalWrite>(&aEvent))
     {
         if (write->personal)
@@ -186,20 +191,21 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     Capture(aPort, {form, result.fields});
 }
 
-void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort)
+void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources)
 {
     Variables(aPort);
     if (m_initial)
     {
-        m_initial = false;
         for (const auto form : aPort.Attached())
             m_appeared.insert(form);
     }
     for (const auto player : m_joining)
         for (const auto& [_, record] : m_records)
             Snapshot(aPort, record, player);
-    m_joining.clear();
     Flush(aPort);
+    Visuals(aPort, aLocal, aSources);
+    m_initial = false;
+    m_joining.clear();
     // Skyrim may reenter Leave during an activation. Retire must not invalidate this batch.
     for (const auto& order : std::exchange(m_orders, {}))
     {
