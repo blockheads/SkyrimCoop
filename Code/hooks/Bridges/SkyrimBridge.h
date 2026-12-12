@@ -222,9 +222,6 @@ public:
     bool PlayerEndsMountPair() noexcept override;
     void PlayerStopRiding() noexcept override;
     bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept override;
-    void HoldPlayerDeathReload(bool aHold) noexcept override;
-    void RevivePlayer() noexcept override;
-    void EndPlayerRagdoll() noexcept override;
     bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept override;
     void SetSpectatorTarget(const CopyActor& acTarget) noexcept override;
     void ClearSpectatorTarget() noexcept override;

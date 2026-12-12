@@ -6,7 +6,6 @@
 #include <WorldCalls.h>
 #include <ItemCalls.h>
 #include <TravelCalls.h>
-#include <DeathCalls.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -114,28 +113,6 @@ bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
     auto* pPlayer = PlayerCharacter::Get();
     Actor* pMount = GetActor(acMount.FormId());
     return pPlayer && pMount && pPlayer->SitOnMountQuick(pMount);
-}
-
-void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
-{
-    BridgeTrail::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
-    DeathCalls::HoldDeathReload(aHold);
-    // Older builds saved the player essential (going down instead of dying in a session).
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get(); aHold && pPlayer)
-        pPlayer->SetEssentialEx(false);
-}
-
-void SkyrimBridge::RevivePlayer() noexcept
-{
-    BridgeTrail::Record("RevivePlayer", 0);
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        DeathCalls::Revive(*pPlayer);
-}
-
-void SkyrimBridge::EndPlayerRagdoll() noexcept
-{
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        QueueRagdollOutOfWorld(*pPlayer);
 }
 
 bool SkyrimBridge::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept

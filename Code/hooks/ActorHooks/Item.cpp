@@ -1,9 +1,6 @@
 // Actor's item hooks: adding, picking up, dropping, equipping, resets.
 #include <ItemCalls.h>
 #include <References.h>
-#include <NetImmerse/NiAVObject.h>
-#include <Havok/bhkCollision.h>
-#include <Havok/Ragdoll.h>
 
 #include <Papyrus/GuestScripts.h>
 #include <items/WornResetEvent.h>
@@ -12,7 +9,6 @@
 
 #include <core/World.h>
 #include <core/ItemIds.h>
-#include <death/DeathDrops.h>
 #include <ExtraData/ExtraDataList.h>
 #include <items/ScriptEquips.h>
 #include <HookSwitch.h>
@@ -23,10 +19,8 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
-#include <Functions/Graphics.h>
 #include <Functions/References.h>
 #include <PlayerCharacter.h>
-#include <ActorExtension.h>
 namespace
 {
 // The count 54661's own test (16133) sees, read without creating the changes (16039): with none it adds nothing.
@@ -164,49 +158,6 @@ struct ResetWornToOutfit : Hooks::Detour<418622>
     }
 };
 
-// KillImpl's (37896) only call: the shield, torch and drawn weapons fall. A player's stay in its hands.
-struct DropHeldItemsOnDeath : Hooks::Detour<37320>
-{
-    static void Hook(Actor* apThis)
-    {
-        if (DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()))
-            return;
-
-        Real(apThis);
-    }
-};
-
-// NiAVObject::GetTotalMass (26020, our name): a 3D's bodies' mass, recursively. A dead player's corpse weighs its body
-// alone, not the weapon its hands kept (DeathDrops::HeldIsBody).
-struct GetTotalMass : Hooks::Detour<26020>
-{
-    static float Hook(const NiAVObject* apNode)
-    {
-        auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
-        if (!pActor || pActor->GetNiNode() != apNode ||
-            DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*pActor)->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
-            return Real(apNode);
-        float mass = 0.f;
-        for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
-            mass += pBody ? BodyMass(*pBody) : 0.f;
-        return mass;
-    }
-};
-
-// Actor::KillImpl (37896): after its 3D went to layer 32 (77998), a dead player's kept weapon leaves collision
-// (kNonCollidable); ClearDeathState (37613) puts the 3D back on layer 8 (DeathDrops::HeldIsBody).
-struct KillImpl : Hooks::Detour<37896>
-{
-    static void Hook(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
-    {
-        Real(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
-        if (DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
-            return;
-        for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
-            SetBodyLayer(*pBody, kNonCollidableLayer);
-    }
-};
-
 Hooks::Initializer s_actorItemHooks(
     []
     {
@@ -217,9 +168,6 @@ Hooks::Initializer s_actorItemHooks(
         Hooks::Install<PickUpObject>();
         Hooks::Install<DropObject>();
         Hooks::Install<ResetWornToOutfit>();
-        Hooks::Install<DropHeldItemsOnDeath>();
-        Hooks::Install<GetTotalMass>();
-        Hooks::Install<KillImpl>();
     });
 } // namespace
 

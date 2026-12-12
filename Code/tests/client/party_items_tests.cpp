@@ -1,8 +1,7 @@
-// Party items (sync/items/PartyItems.h, docs/design/party-items.md) and a player's kept death drop (sync/death/DeathDrops.h).
+// Party items (sync/items/PartyItems.h, docs/design/party-items.md).
 #include <catch2/catch.hpp>
 
 #include <items/PartyItems.h>
-#include <death/DeathDrops.h>
 #include <dialogue/SpeakerUpdate.h>
 #include <HiddenCopies.h>
 
@@ -112,20 +111,6 @@ TEST_CASE("An improved party stack is another party stack; a copy's own use is n
     used.ExtraCharge = 300.f;
     used.ExtraPoisonId = GameId(0, 0x3A5A4);
     CHECK(PartyItems::SameStack(enchanted, used));
-}
-
-TEST_CASE("A player's death drop is kept in a session; an NPC's, or one outside a session, falls", "[PartyItems][death]")
-{
-    CHECK(DeathDrops::Kept(true, true));
-    CHECK_FALSE(DeathDrops::Kept(false, true));
-    CHECK_FALSE(DeathDrops::Kept(true, false));
-}
-
-TEST_CASE("A dead player's kept weapon neither weighs nor collides; a living one's, or an NPC's, does", "[PartyItems][death]")
-{
-    CHECK_FALSE(DeathDrops::HeldIsBody(true, true));
-    CHECK(DeathDrops::HeldIsBody(true, false));
-    CHECK(DeathDrops::HeldIsBody(false, true));
 }
 
 TEST_CASE("A hidden copy's id is refused enables until it is shown; nothing else is", "[copies]")
