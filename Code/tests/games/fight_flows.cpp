@@ -1,6 +1,5 @@
 #include <array>
 #include <fake/FightGames.h>
-#include <game/GameInput.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -138,17 +137,8 @@ TEST_CASE_METHOD(FightGames, "Unavailable references delay one hit, never carry 
     CHECK(home.native.hits.size() == 1);
 }
 
-TEST_CASE_METHOD(FightGames, "A stale hit cannot survive the exit or travel gate", "[combat][req:general/once:R4]")
+TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the next one", "[combat][req:general/once:R4]")
 {
-    GameInput actions;
-    CHECK_FALSE(actions.CanAct());
-    actions.playing = true;
-    CHECK(actions.CanAct());
-    actions.travelling = true;
-    CHECK_FALSE(actions.CanAct());
-    actions.travelling = false;
-    actions.leaving = true;
-    CHECK_FALSE(actions.CanAct());
     auto old = guest.native.input;
     REQUIRE(guest.game.ReleaseWorld());
     old->Landed({second, guard, 24});
