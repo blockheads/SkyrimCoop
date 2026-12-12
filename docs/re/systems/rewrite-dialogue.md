@@ -19,8 +19,9 @@ There are no new live measurements.
   player, character life, topic, INFO and quest. During judgement `judging` is true and INFO is still unknown.
   Dispatch stages 0 and 1 are start and end. An end matching the begun speaker handle and INFO keeps the original
   picker after retargeting. Native pointers expire with the callback and the character can already be gone.
-  The script and condition owners supply PlayerRef substitution, party charges and routing a personal menu to its
-  picker. This port already intercepts `25616`.
+  **There is no reader yet.** R3 conditions and R5/R8 results are partial. The host VM still runs the fragment
+  against its own player. Guest barter, follower inventory, training, gifts and fines through dialogue are unsafe
+  until the script and payment paths below are connected.
 
 ## R1 when a guest talks and the host watches
 
@@ -74,6 +75,51 @@ These are local code paths. Other input contexts, scripts, co-op restrictions an
   events. Force display applies to the conversation subtitle. Voice needs a matching copy, AI process and 3D.
   The process check also protects `37541` after deletion. Copy upkeep already runs `37752`, the sound callback
   and the high-process lip graph. No late voice replay or independent scene casting is added.
+
+## Handoff to scripts, conditions and payments
+
+These are integration points from the existing [VM notes](papyrus-guest-scripts.md), [line and menu notes](dialogue.md)
+and [rewrite design, §§6–7](../../design/rewrite.md). Confirm the VM call sites on 1.7.104 before installing hooks.
+
+1. **R5/R8, capture the result first.** Reuse the existing `25616` interception. In the host's topic event
+   enqueue path (`53997`), read `ActiveLine()` synchronously. For dispatch, copy the value `line`, stage and the
+   originating world into the queued invocation. Use the original picker for both stages even if the NPC turns
+   to someone else. Never retain the pointers or assume the character still resolves. Carry the cause from the
+   query to the stack, through native dispatch (`104651`), children, waits and delayed work. Retire it with the
+   invocation or world. An unrelated event on the same script object must inherit nothing.
+2. **Route personal work to the picker.** Resolve PlayerRef and `Game.GetPlayer` in that cause. Execute world
+   results once on the host. Send a personal open only to the picker's game with the actor life, resolve its
+   local representative there, and suppress the corresponding host open for a guest. Cover barter (`50955`),
+   follower inventory (`54728` → `51140`, force open for the remote non-teammate) and training (`55582` →
+   `52942`). The local dialogue screen already suspends and resumes. Classify a gift's recipient separately
+   from who pays. A missing guest must never silently redirect its personal work to the host.
+3. **R3, judge the candidate.** During `Conversations::Judge`, `judging` is true, stage is −1 and INFO is
+   unknown. `25544` → `25615` receives the NPC and the candidate's actor. Target conditions reach that actor,
+   so a guest's race, items, Speech and perks are only as accurate as its native copy. A PlayerRef run-on or
+   parameter, an implicit `GetPC*` read, intimidate (`37500`) and bribe (`37498/37499`) can still consult the
+   host. Resolve character reads against the candidate's published facts while preserving the speaker, shared
+   quest state and shared said/reset history (`40692/40694`). Do not swap the global player. The current fake
+   supplies passing lines directly. It proves merging and picker eligibility only.
+4. **Ask once, debit at removal.** For story gold publish the host's
+   `HostInventory::QuantityFor(candidate, kGold, {Operation::WorldScript})` to the condition reader. Leave
+   `QuantityContext::object` empty. Include dead members. A bribe's price still uses the candidate's stats.
+   Capture the evaluated request before a queued removal (`56218`). At the actual debit, replace the vanilla
+   player deduction with one ordered host `Charge(picker, kGold, amount, context)` per removal. Use
+   `Operation::Fine` for fines. Neither a list build nor a vote spends anything. Let `Split` handle rounding
+   and shortfalls without another affordability check. Training and barter purchases use `Operation::Menu`,
+   personal scripts use `Operation::Personal`. Keep non-gold items personal except the active quest filters
+   and specific transfers described by `QuantitySource`.
+5. **Invalidate the offer before accepting a click.** Publish immutable facts from the game loop. Never enter
+   Game or wait on the loop from a VM callback. Today `Conversations::Read` rejudges only on a native build or
+   a changed candidate roster. Add changes to relevant facts (bag via `HostInventory::RosterVersion()`, skills,
+   perks and story) to that decision. `HostDialogue::Act` already refreshes before a pick. A changed offer
+   must advance the list and reject the old vote without rerolling INFO every frame.
+
+Exercise the actual readers with different guest and host Speech, perks and inventory, both target and PlayerRef
+conditions, and a guest-only line. Test a guest opening and returning from barter and training, an end fragment
+after retargeting, two interleaved stacks, a delayed removal and a stale click after gold changes. For a price
+of 11 and purses 1, 5, 5, expect eligibility at 11 and one debit of 1, 4, 4. If the script asks for more than
+the party holds, it takes what remains. A later training purchase spends only the trainee's gold.
 
 ## Live checks still needed
 
