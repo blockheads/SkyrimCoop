@@ -46,7 +46,8 @@ void Game::Live::CaptureMotion(uint64_t aNow)
     const auto sources = mounts.Sources(loop, population);
     // A guest records its horse through the copy registration. It never joins the local NPC census.
     mounts.Publish(loop, host ? sources : population, aNow, host.has_value());
-    if (const auto last = motion.Capture(loop, sources, copies.View(loop), aNow, mounts.Driving()))
+    if (const auto last = motion.Capture(loop, sources, copies.View(loop), aNow, mounts.Driving(),
+                                         stealth.Light(copies.View(loop).local)))
         mounts.FinalSample(loop, *last);
 }
 } // namespace Coop

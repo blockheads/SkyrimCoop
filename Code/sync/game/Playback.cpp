@@ -84,7 +84,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* weather = MessageAs<RequestSpellWeather>(aRequest))
         return time.CastWeather(loop, aSender, *weather, Facts(weather->caster.actor));
     if (const auto* exposure = MessageAs<RequestExposure>(aRequest))
-        return stealth.ExposureOf(aSender, *exposure, Facts(exposure->body.actor));
+        return stealth.ExposureOf(aSender, exposure->player, Facts(exposure->player.body.actor), exposure->tick);
     if (const auto* cast = MessageAs<RequestHandCast>(aRequest))
         return magic.Cast(aSender, *cast, Facts(cast->caster.actor), Facts(cast->target.actor));
     if (const auto* shot = MessageAs<RequestSpellFlight>(aRequest))
@@ -123,7 +123,11 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* end = MessageAs<RequestRideEnd>(aRequest))
         return Drive(mounts.End(aSender, *end));
     if (const auto* sample = MessageAs<RequestActorSample>(aRequest))
-        return motion.OnSample(aSender, actors.Role(sample->body.actor), *sample);
+    {
+        if (motion.OnSample(aSender, actors.Role(sample->body.actor), *sample) && sample->light)
+            stealth.Light(aSender, sample->body, Facts(sample->body.actor), sample->tick, *sample->light);
+        return;
+    }
     if (const auto* edit = MessageAs<RequestMotionEdit>(aRequest))
         return motion.OnEdit(aSender, actors.Role(edit->sample.body.actor), *edit);
     if (const auto* change = MessageAs<RequestHandoff>(aRequest))
