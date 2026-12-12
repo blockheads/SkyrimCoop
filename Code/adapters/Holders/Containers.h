@@ -14,6 +14,7 @@ struct ProviderFailures
     uint64_t trainingDeposits{}, stockReturns{}, scriptTransfers{};
 };
 [[nodiscard]] ProviderFailures ReadProviderFailures();
+[[nodiscard]] uint64_t ReadLootMismatches();
 
 class ActorCopies;
 class Containers final : public HolderPort
@@ -24,6 +25,7 @@ class Containers final : public HolderPort
     }
     void EarnSpeech(float aExperience) override;
     void Exhausted(ProviderWork aWork, SubjectId aProvider) override;
+    void UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch) override;
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
     void CloseGift() override;
     [[nodiscard]] std::string ItemName(ItemId aItem) override;

@@ -387,6 +387,37 @@ TEST_CASE("A guest waits for a submitted list edit to show up without repeating 
     CHECK(p.one.menus.notices.empty());
 }
 
+TEST_CASE("The guest can pick a pocket once the copy has a process to remove its extra worn piece",
+          "[loot][container-transfer][req:features/items:E10]")
+{
+    Players p;
+    constexpr uint32_t form = 0x3de8d;
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    p.host.menus.objects[form] = {91, {}, {{goldStack, 3}}, true};
+    p.Settle();
+    const HolderMenu pockets{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
+    auto worn = sword;
+    worn.worn = true;
+    auto& local = p.one.menus.objects[pockets.form];
+    local = {pockets.handle, {}, {{goldStack, 3}, {worn, 1}}, false};
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    input.OpenHolder({pockets});
+    input.Deliver(p.one.game, true);
+    for (int frame = 0; frame < 6; ++frame)
+        p.Step();
+    REQUIRE(p.one.receipts == 1);
+    CHECK_FALSE(input.CanTransfer(pockets.handle));
+    CHECK(p.one.menus.writes == 0);
+    local.process = true;
+    p.Settle();
+    CHECK(input.CanTransfer(pockets.handle));
+    CHECK(local.items == Bag{{goldStack, 3}});
+    CHECK(p.one.menus.writes == 1);
+    CHECK(p.one.menus.mismatches.empty());
+}
+
 TEST_CASE("A guest picks a pocket from the host's roll and only the owner adds death items",
           "[container-transfer][loot][req:general/same-on-every-game:R5][req:features/items:E2]")
 {
@@ -1301,6 +1332,9 @@ TEST_CASE("A refused list edit cannot unlock a guest's selection and reopening c
     p.Settle();
     CHECK_FALSE(input.CanTransfer(chest.handle));
     CHECK(p.one.menus.notices.size() == 1);
+    REQUIRE(p.one.menus.mismatches.size() == 1);
+    CHECK(p.one.menus.mismatches.front().second.item == sword);
+    CHECK(p.one.menus.mismatches.front().second.missing == 1);
     CHECK(p.two.menus.notices.empty());
     p.one.menus.refuse = false;
     input.OpenHolder({});
@@ -1309,6 +1343,50 @@ TEST_CASE("A refused list edit cannot unlock a guest's selection and reopening c
     p.Settle();
     CHECK(input.CanTransfer(chest.handle));
     CHECK(p.one.Contents() == p.host.Contents());
+}
+
+TEST_CASE("A persistent extra in a guest list is reported once and a real change can unblock it",
+          "[loot][container-transfer][item-menu][req:features/items:R1][req:features/items:R2]")
+{
+    Players p;
+    auto extra = CoatedSword();
+    extra.owner = ItemId{0x13479};
+    p.host.Contents()[sword] = 1;
+    p.one.Contents() = {{sword, 1}, {extra, 2}};
+    p.one.menus.refuse = true;
+    GameInput input;
+    input.loot = LootWorld::Guest;
+    input.playing = true;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+
+    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    REQUIRE(p.one.menus.mismatches.size() == 1);
+    const auto& [target, mismatch] = p.one.menus.mismatches.front();
+    CHECK(target.handle == chest.handle);
+    CHECK(target.form == chest.form);
+    CHECK(mismatch.item == extra);
+    CHECK(mismatch.missing == -2);
+    CHECK(p.one.menus.notices.size() == 1);
+    CHECK(p.host.menus.mismatches.empty());
+    CHECK(p.two.menus.mismatches.empty());
+
+    const auto reads = p.one.menus.reads;
+    p.Settle();
+    CHECK(p.one.menus.reads == reads);
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    CHECK(p.one.menus.mismatches.size() == 1);
+    CHECK(p.one.menus.notices.size() == 1);
+    p.one.menus.refuse = false;
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(input.CanTransfer(chest.handle));
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.one.menus.writes == 1);
+    CHECK(p.one.receipts == 1);
 }
 
 TEST_CASE("A guest sees why the menu selection failed without another player getting the message",

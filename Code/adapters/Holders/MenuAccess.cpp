@@ -12,6 +12,8 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Stacks.h>
 #include <atomic>
+#include <functional>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -20,6 +22,7 @@ namespace
 std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
+std::atomic<uint64_t> s_lootMismatches;
 } // namespace
 
 std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCopies& aActors)
@@ -34,6 +37,24 @@ std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCop
     if (aActors.Owns(static_cast<const Actor*>(apOwner)))
         return LootOwner::Copy;
     return apOwner->formID == 0x14 ? LootOwner::Player : LootOwner::Npc;
+}
+
+uint64_t ReadLootMismatches()
+{
+    return s_lootMismatches.load();
+}
+
+void Containers::UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch)
+{
+    ++s_lootMismatches;
+    const auto& key = aMismatch.item;
+    spdlog::warn(
+        "Guest loot mismatch for holder {:X} (form {:X}, handle {:X}), host minus local {:+}, "
+        "base {:X} owner {:X} enchantment {:X} health {} charge {} poison {:X} doses {} soul {} name hash {:X}",
+        static_cast<uint64_t>(aTarget.id.object), aTarget.form, aTarget.handle, aMismatch.missing,
+        static_cast<uint64_t>(key.base), static_cast<uint64_t>(key.owner), static_cast<uint64_t>(key.enchantment),
+        key.health, key.charge.value_or(-1.f), static_cast<uint64_t>(key.poison), key.poisonCount, key.soul,
+        std::hash<std::string>{}(key.name));
 }
 
 void Containers::CloseGift()

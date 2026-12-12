@@ -31,6 +31,8 @@ class Holders
     };
     void Send(const CopyView& aView, std::span<const ActorSource> aSources, const CreatedContainers& aCreated);
     void Present(const CopyView& aView, const CreatedContainers& aCreated);
+    void Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed);
+    void CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& aItems);
     [[nodiscard]] ItemId PresentBinding(const CopyView& aView, const CreatedContainers& aCreated);
     std::set<ObjectId> m_births;
     std::deque<HolderBinding> m_bindings;
@@ -50,6 +52,8 @@ class Holders
     std::optional<HolderTarget> m_open;
     std::shared_ptr<HolderList> m_list;
     bool m_answered{};
+    unsigned m_unmatched{};
+    std::optional<HolderEdit> m_submitted;
     uint64_t m_press{};
     std::optional<Reason> m_refusal;
     std::set<uint32_t> m_changed;

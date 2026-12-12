@@ -123,6 +123,13 @@ struct HolderRead
     std::vector<Quantity> playerBindings; // only on readback of an attempted bound move
 };
 
+// Difference between ordinary lists after folding the copy's worn slots.
+struct LootMismatch
+{
+    StackKey item;
+    int64_t missing{}; // host minus local
+};
+
 struct HolderEdit
 {
     StackKey item;
@@ -132,5 +139,6 @@ struct HolderEdit
     std::optional<HolderAction> player;
     // Quest transfers recheck both lists at the last moment, while native handles are valid.
     bool (*recheck)(const HolderMove&, std::span<const Quantity>, std::span<const Quantity>){};
+    bool operator==(const HolderEdit&) const = default;
 };
 } // namespace Coop

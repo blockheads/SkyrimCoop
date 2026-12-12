@@ -10,7 +10,11 @@
 namespace Coop
 {
 [[nodiscard]] bool AllowLoot(LootWorld aWorld, LootOwner aOwner, LootStep aStep);
-[[nodiscard]] bool SameLoot(const Bag& aLocal, const Bag& aWanted);
+[[nodiscard]] std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted);
+[[nodiscard]] inline bool SameLoot(const Bag& aLocal, const Bag& aWanted)
+{
+    return !FirstLootMismatch(aLocal, aWanted);
+}
 [[nodiscard]] std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere);
 [[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
                                                      std::span<const ActorSource> aSources);

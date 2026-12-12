@@ -56,11 +56,13 @@ int64_t Carried(const Bag& aBag, const StackKey& aItem)
 std::map<StackKey, int64_t> MissingLoot(const Bag& aLocal, const Bag& aWanted)
 {
     std::map<StackKey, int64_t> needed;
+    // Neither list can add or remove an alias. Only a holder receipt moves the original.
     for (const auto& [key, count] : aWanted)
-        if (!key.HasBinding()) // The original list moves only on a holder receipt.
+        if (!key.HasBinding())
             needed[Unworn(key)] += count;
     for (const auto& [key, count] : aLocal)
-        needed[Unworn(key)] -= count;
+        if (!key.HasBinding())
+            needed[Unworn(key)] -= count;
     return needed;
 }
 
@@ -253,10 +255,13 @@ bool ValidContents(const HolderContents& aContents)
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
 
-bool SameLoot(const Bag& aLocal, const Bag& aWanted)
+std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted)
 {
     // No possible edit can also mean a worn stack is still waiting for a process.
-    return std::ranges::all_of(MissingLoot(aLocal, aWanted), [](const auto& aRow) { return aRow.second == 0; });
+    for (const auto& [item, missing] : MissingLoot(aLocal, aWanted))
+        if (missing)
+            return LootMismatch{item, missing};
+    return {};
 }
 
 std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aWanted)
@@ -264,8 +269,10 @@ std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aW
     const auto needed = MissingLoot(aLocal.items, aWanted);
     for (const auto& [key, count] : aLocal.items)
     {
+        if (!Movable(key, aLocal.process))
+            continue;
         const auto remove = -needed.at(Unworn(key));
-        if (remove > 0 && Movable(key, aLocal.process))
+        if (remove > 0)
             return HolderEdit{key, count, -static_cast<int32_t>(std::min<int64_t>(count, remove))};
     }
     for (const auto& [key, count] : needed)

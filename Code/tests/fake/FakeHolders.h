@@ -26,6 +26,11 @@ struct FakeHolders final : HolderPort
     {
         exhausted.push_back(aWork);
     }
+    std::vector<std::pair<HolderTarget, LootMismatch>> mismatches;
+    void UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch) override
+    {
+        mismatches.emplace_back(aTarget, aMismatch);
+    }
     std::vector<float> speech;
     std::function<void()> restock;
     void EarnSpeech(float aExperience) override

@@ -20,6 +20,7 @@ struct HolderPort
     virtual void Notify(std::string_view aMessage) = 0;
     virtual void EarnSpeech(float aExperience) = 0;
     virtual void Exhausted(ProviderWork aWork, SubjectId aProvider) = 0;
+    virtual void UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch) = 0;
     // Run the faction's restock on the host before inspecting the vendor chest.
     virtual std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) = 0;
     // No result while a reader is active. A missing or replaced target has handle zero.

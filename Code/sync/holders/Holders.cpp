@@ -35,6 +35,8 @@ void Holders::CloseMenu()
     if (m_list)
         m_list->ready = false;
     m_answered = false;
+    m_unmatched = 0;
+    m_submitted.reset();
     m_list.reset();
     m_open.reset();
     CloseShop();
@@ -190,41 +192,7 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             continue;
         }
         row.binding = target->copy;
-        auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareHolder(*target);
-        row.dirty = !seen;
-        if (!seen)
-            continue;
-        if (!seen->handle)
-        {
-            if (listed)
-                m_refusal = Reason::Gone;
-            continue;
-        }
-        auto current = *target;
-        current.handle = seen->handle;
-        // Bound the work per frame even when a script puts the same item straight back.
-        for (int n = 0; n < 32; ++n)
-        {
-            const auto edit = NextHolderEdit(*seen, row.contents.items);
-            if (!edit)
-            {
-                row.dirty = false;
-                break;
-            }
-            auto after = m_pPort->Change(current, *edit);
-            row.dirty = !after || ObservedMove(*edit, *seen, *after) != 0 ||
-                        (after->handle && !after->attempted && after->items != seen->items);
-            if (!after || !row.dirty)
-                break;
-            seen = std::move(after);
-        }
-        if (listed && m_answered && !row.dirty)
-        {
-            if (SameMenu(current, m_open) && SameLoot(seen->items, row.contents.items))
-                m_list->ready = true;
-            else
-                m_refusal = Reason::Gone;
-        }
+        Reconcile(row, *target, listed);
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
@@ -232,6 +200,81 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
                (!aRow.second.dirty && (aRow.first.life != LifeId{} || aRow.first.birth != ActionId{}) &&
                 (!m_open || m_open->id != aRow.first));
     });
+}
+
+void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
+{
+    auto seen = aTarget.id.birth == ActionId{} ? m_pPort->Read(aTarget) : m_pPort->PrepareHolder(aTarget);
+    aRow.dirty = !seen;
+    if (!seen)
+        return;
+    aTarget.handle = seen->handle;
+    if (!aTarget.handle || (aListed && !SameMenu(aTarget, m_open)))
+    {
+        if (aListed)
+            m_refusal = Reason::Gone;
+        return;
+    }
+
+    // Yield between batches. Waiting for a reader or making progress costs no mismatch attempts.
+    unsigned edits = 0;
+    while (const auto edit = NextHolderEdit(*seen, aRow.contents.items))
+    {
+        if (aListed && edit == m_submitted)
+            break;
+        if (++edits > 32)
+        {
+            aRow.dirty = true;
+            return;
+        }
+        auto after = m_pPort->Change(aTarget, *edit);
+        if (!after)
+        {
+            aRow.dirty = true;
+            return;
+        }
+        if (after->handle != aTarget.handle)
+        {
+            if (aListed)
+                m_refusal = Reason::Gone;
+            return;
+        }
+        const bool moved = ObservedMove(*edit, *seen, *after) != 0;
+        const bool changed = !after->attempted && after->items != seen->items;
+        seen = std::move(after);
+        if (!moved)
+        {
+            // A submitted call with no visible effect may still arrive. Only retry unsubmitted edits.
+            if (aListed && seen->attempted)
+                m_submitted = edit;
+            aRow.dirty = changed;
+            break;
+        }
+    }
+    if (aListed && m_answered)
+        CheckList(aRow, aTarget, seen->items);
+}
+
+void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& aItems)
+{
+    aRow.dirty = false;
+    const auto mismatch = FirstLootMismatch(aItems, aRow.contents.items);
+    if (!mismatch)
+    {
+        m_unmatched = 0;
+        m_submitted.reset();
+        m_list->ready = true;
+        return;
+    }
+    constexpr unsigned kChecks = 8;
+    if (m_unmatched == kChecks)
+        return;
+    aRow.dirty = ++m_unmatched < kChecks;
+    if (!aRow.dirty)
+    {
+        m_pPort->UnmatchedLoot(aTarget, *mismatch);
+        m_refusal = Reason::Gone;
+    }
 }
 
 ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& aCreated)
