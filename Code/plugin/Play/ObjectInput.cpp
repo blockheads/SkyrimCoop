@@ -1,6 +1,9 @@
 #include <Events/EventDispatcher.h>
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESGlobal.h>
 #include <Intercepts/Objects.h>
+#include <Intercepts/Variables.h>
+#include <Intercepts/WorldVisuals.h>
 #include <NetImmerse/NiControllerSequence.h>
 #include <Play/Death.h>
 #include <Play/Followers.h>
@@ -8,10 +11,13 @@
 #include <Play/Quests.h>
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
+#include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Physics/Simulation.h>
+#include <adapters/Scripts/Dispatch.h>
+#include <adapters/World/GlobalForms.h>
 #include <adapters/World/WorldRefs.h>
 #include <animation/ClipHolds.h>
 #include <game/GameInput.h>
@@ -19,6 +25,8 @@
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
+#include <world/rules/Variables.h>
+#include <world/rules/Visuals.h>
 
 namespace Coop::Runtime
 {
@@ -33,6 +41,47 @@ std::shared_ptr<WorldInput> Input()
 {
     const auto queue = ActionInput();
     return queue ? queue->objects.load() : nullptr;
+}
+
+thread_local bool s_interpreting{};
+
+void Wrote(const TESGlobal* apGlobal)
+{
+    if (const auto input = Input(); input && apGlobal && !apGlobal->IsConstant())
+    {
+        const auto* script = Native::ActiveScript();
+        input->Wrote({apGlobal->formID, script && script->personal});
+    }
+}
+
+bool Interpret(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
+               uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan,
+               Engine::SignatureOf<23329>* apReal)
+{
+    const ScopedSet active(s_interpreting, !aSkip && !aScan);
+    const auto input = aOpcode == 0x15 ? Input() : nullptr;
+    const auto* assigned = input ? Native::Assigned(apScript, aOpcode, aOffset, aSkip, aScan, &GlobalTarget) : nullptr;
+    const uint32_t form = assigned ? assigned->formID : 0;
+    const bool ran = apReal(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
+    if (form)
+        input->Wrote({form});
+    return ran;
+}
+
+void Visual(const auto& aRead)
+{
+    const auto* script = Native::ActiveScript();
+    if (!script && !s_interpreting)
+        return;
+    const auto input = Input();
+    if (!input || !RelayVisual(input->Hosting(), s_interpreting, script != nullptr, script && script->personal))
+        return;
+    if (auto cue = aRead())
+    {
+        if (script)
+            cue->viewer = script->line.character;
+        input->Visual(*cue);
+    }
 }
 
 bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESBoundObject* apObject, int32_t aCount,
@@ -217,6 +266,13 @@ void DetachObjects()
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
 {
     s_copies = &aActors;
+    Hooks::SetVariableCallbacks({.wrote = &Wrote, .operation = &Interpret});
+    Hooks::SetWorldVisualCallbacks({
+        .play = [](BSTempEffect* apEffect) { Visual([&] { return WorldRefs::StartVisual(apEffect); }); },
+        .stop = [](TESObjectREFR* apRef, TESForm* apForm) {
+            Visual([&] { return std::optional{WorldRefs::StopVisual(apRef, apForm)}; });
+        },
+    });
     Hooks::SetObjectCallbacks({
         .activate = &Activate,
         .pick = &Pick,

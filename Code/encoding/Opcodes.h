@@ -286,7 +286,8 @@
     X(NotifyMapChange) \
     X(NotifyScreenChange) \
     X(NotifyScreenQuestion) \
-    X(NotifyScreenAnswer)
+    X(NotifyScreenAnswer) \
+    X(NotifyWorldVisual)
 
 #define COOP_OPCODE(aName) k##aName,
 

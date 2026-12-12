@@ -64,6 +64,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     if (aDisconnecting && !aReplaced)
         deaths.Leave(loop, copies.View(loop));
     deaths.Shutdown(loop, aReplaced);
+    objects.Shutdown(loop, copies.View(loop), aReplaced);
     magic.Shutdown(loop, aReplaced);
 }
 
@@ -505,9 +506,10 @@ void Game::BetweenFrames()
         m_live->animation.BetweenFrames(loop, paired);
         if (m_ports.objects && m_live->session.AcceptingInput())
         {
+            const auto& view = m_live->copies.View(loop);
             if (m_live->host)
-                m_live->host->objects.BetweenFrames(loop, *m_ports.objects);
-            m_live->objects.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
+                m_live->host->objects.BetweenFrames(loop, *m_ports.objects, view.local, m_live->copies.Sources(loop));
+            m_live->objects.BetweenFrames(loop, view, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
         m_live->RunScripts(m_now);
