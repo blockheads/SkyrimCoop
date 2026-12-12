@@ -51,7 +51,8 @@ void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView, const Motion
     if (m_detached)
         return;
     const auto package = PlayerScenePackage(aView, apHost);
-    const bool walk = package && apHost && CanWalk(aPort.Stage(), apHost->latest.place.cell, m_taken.driven, m_package);
+    const bool walk = package && apHost &&
+                      CanWalk(aPort.Stage(apHost->latest.place), apHost->latest.place.cell, m_taken.driven, m_package);
 
     // This layer can overlap a script's independent SetPlayerAIDriven.
     constexpr ActionId scene{UINT64_MAX};

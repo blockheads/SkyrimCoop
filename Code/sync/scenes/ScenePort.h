@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/ActorMotion.h>
 #include <core/ActorTypes.h>
 #include <scenes/SceneTypes.h>
 
@@ -8,7 +9,7 @@ struct ScenePort
 {
     virtual ~ScenePort() = default;
     [[nodiscard]] virtual ScreenView Read() const = 0;
-    [[nodiscard]] virtual ScenePlayer Stage() const = 0;
+    [[nodiscard]] virtual ScenePlayer Stage(const Location& aHost) const = 0;
     [[nodiscard]] virtual std::optional<PackageSlot> StartPackage(uint32_t aForm) = 0;
     virtual void EndPackage(PackageSlot aSlot) = 0;
     // A false result made no change. A target, when supplied, is the current local registration.

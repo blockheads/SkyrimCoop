@@ -23,7 +23,7 @@ struct FakeScenes final : ScenePort
 
     ScenePlayer player{.cell = SubjectId{345}, .running = {.process = 1}};
     unsigned starts{}, stops{};
-    ScenePlayer Stage() const override
+    ScenePlayer Stage(const Location&) const override
     {
         auto result = player;
         result.driven = view.driven;

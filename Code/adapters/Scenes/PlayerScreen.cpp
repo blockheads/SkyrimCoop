@@ -109,22 +109,28 @@ ScreenView PlayerScreen::Read() const
     return seen;
 }
 
-ScenePlayer PlayerScreen::Stage() const
+ScenePlayer PlayerScreen::Stage(const Location& aHost) const
 {
     const auto* ui = UI::Get();
     auto* player = PlayerCharacter::Get();
-    if (!ui || !player || !player->currentProcess || !player->movementDrivenControl || !player->parentCell ||
-        !player->parentCell->IsFullyLoaded() || !player->GetNiNode())
+    // Use Movement's CellKey on both sides. Generated exterior forms are private to each game.
+    const auto here = m_actors.ReadPlayerPlace();
+    if (!ui || !player || !here || !player->parentCell || !player->currentProcess || !player->movementDrivenControl)
         return {};
+    SubjectId exterior{};
+    if (here->cell != aHost.cell && !player->parentCell->IsInterior())
+        if (const auto* cell = ActorCopies::ArrivalCell(aHost, 0); cell && !cell->IsInterior())
+            exterior = aHost.cell;
     const auto* current = player->currentProcess->currentPackage.package;
-    return {.cell = SubjectId{player->parentCell->formID},
+    return {.cell = here->cell,
+            .attachedExterior = exterior,
             .running = Running(*player->currentProcess),
             .idle = !current || current->packType == TESPackage::kDoNothing,
             .driven = (player->playerFlags2 & 8) != 0,
             .dead = player->IsDead(),
             .mounted = player->GetRiddenMount() != nullptr,
             .paired = player->InPair() || player->IsInKillMove(),
-            .knocked = player->actorState.GetKnockState() != 0 || player->LiesInRagdoll(),
+            .knocked = player->actorState.GetKnockState() != 0 || here->lying,
             .crafting = ui->GetMenuOpen("Crafting Menu"),
             .travelling = player->queuedTarget.Valid};
 }

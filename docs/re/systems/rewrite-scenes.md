@@ -142,7 +142,13 @@ separately from the host's native answer. No copy starts a second scene.
 
 The walk comes only from the host player's live scene and package. A guest waits for
 the matching life's motion cell because a newly spawned copy can still be standing at
-the guest. It also waits through travel, death, a fall, a mounted or paired action,
+the guest. Indoors the cells must match. Outdoors there is no wall at a 4096-unit
+grid boundary. Another cell qualifies while Movement finds the host's exact cell
+and position on the guest's attached grid in the same worldspace. Both place
+reads use Movement's `CellKey`, including worldspace and signed grid coordinates
+for a generated cell. No cell is loaded to play a walk.
+
+The walk also waits through travel, death, a fall, a mounted or paired action,
 crafting, and an unrelated AI hold or running package. A blocked player can take
 the current walk once safe. A finished walk has no replay. A script's own request
 for AI control can outlast the package.

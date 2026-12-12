@@ -7,9 +7,9 @@ uint32_t PlayerScenePackage(const CopyView& aView, const MotionState* apHost)
 {
     if (aView.host == aView.here || !apHost || apHost->writer != aView.host)
         return 0;
-    if (const auto local = aView.actors.find(aView.local.actor);
-        local != aView.actors.end() && local->second.record.actor.body == aView.local &&
-        local->second.record.actor.state.dead)
+    if (const auto local = aView.actors.find(aView.local.actor); local != aView.actors.end() &&
+                                                                 local->second.record.actor.body == aView.local &&
+                                                                 local->second.record.actor.state.dead)
         return 0;
     const auto it = aView.actors.find(apHost->latest.body.actor);
     if (it == aView.actors.end())
@@ -23,8 +23,11 @@ uint32_t PlayerScenePackage(const CopyView& aView, const MotionState* apHost)
 
 bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, bool aDriving, const std::optional<PackageSlot>& aInstalled)
 {
-    if (aCell == SubjectId{} || aPlayer.cell != aCell || !aPlayer.running.process || aPlayer.dead || aPlayer.mounted ||
-        aPlayer.paired || aPlayer.knocked || aPlayer.crafting || aPlayer.travelling)
+    if (aCell == SubjectId{} || aPlayer.cell == SubjectId{} ||
+        (aPlayer.cell != aCell && aPlayer.attachedExterior != aCell))
+        return false;
+    if (!aPlayer.running.process || aPlayer.dead || aPlayer.mounted || aPlayer.paired || aPlayer.knocked ||
+        aPlayer.crafting || aPlayer.travelling)
         return false;
     if (aPlayer.driven && !aDriving)
         return false;

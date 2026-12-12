@@ -16,7 +16,7 @@ class PlayerScreen final : public ScenePort
     {
     }
     [[nodiscard]] ScreenView Read() const override;
-    [[nodiscard]] ScenePlayer Stage() const override;
+    [[nodiscard]] ScenePlayer Stage(const Location& aHost) const override;
     [[nodiscard]] std::optional<PackageSlot> StartPackage(uint32_t aForm) override;
     void EndPackage(PackageSlot aSlot) override;
     bool Play(const ScreenEffect& aEffect, const SceneTarget* apTarget) override;

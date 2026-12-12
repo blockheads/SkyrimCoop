@@ -43,7 +43,7 @@ struct PackageSlot
 
 struct ScenePlayer
 {
-    SubjectId cell{};
+    SubjectId cell{}, attachedExterior{};
     PackageSlot running;
     bool idle{}, driven{}, dead{}, mounted{}, paired{}, knocked{}, crafting{}, travelling{};
 };

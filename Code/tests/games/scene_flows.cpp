@@ -854,3 +854,32 @@ TEST_CASE_METHOD(SceneGames, "A walk waits for the host's cell and yields to the
     Frames();
     CHECK(away.starts == 1);
 }
+
+TEST_CASE_METHOD(SceneGames, "A story walk reaches an attached exterior across the grid boundary",
+                 "[scene][cutscene][req:party/who-the-player-is:R6]")
+{
+    // Generated Tamriel cells (1, -2) and (0, -2). The games' local FF reference numbers differ.
+    constexpr SubjectId field{0x0000003c0001fffeULL}, edge{0x0000003c0000fffeULL};
+    auto actor = Dressed(first);
+    actor.state.scene = 0x1234;
+    actor.state.package = 0x5678;
+    away.player.cell = field;
+    host.Actors().Report(actor);
+    host.Movement().Change({MotionChange::Start, {first, {}, 800, {field, 4098, -4100}}});
+    Frames(8);
+    REQUIRE(away.player.running.form == actor.state.package);
+    away.player.cell = edge;
+    away.player.attachedExterior = field;
+    Frames();
+    CHECK(away.view.driven);
+    CHECK(away.starts == 1);
+    CHECK(away.stops == 0);
+    away.player.attachedExterior = {};
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    CHECK(away.stops == 1);
+    away.player.attachedExterior = SubjectId{0x0000003d0001fffeULL};
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    CHECK(away.starts == 1);
+}
