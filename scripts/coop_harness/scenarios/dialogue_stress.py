@@ -2,6 +2,7 @@
 the guest interrupts his long answer."""
 # hand-written: the walker found and the duo measured each case first (re/systems/dialogue.md, "The speaker dies or fights")
 
+from .dialogue import expect_claw_lines
 from ..common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, GOLDEN_CLAW_QUEST, LUCAN, LUCAN_TROUBLE_TOPIC
 
 
@@ -19,9 +20,8 @@ def lucan_claw_under_stress(ctx):
             ctx.console_on("", "startquest MS13")
             ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_running("", GOLDEN_CLAW_QUEST), 10)
         ctx.console_on("", "setstage MS13 60")
-        guest_copy = ctx.player_copy("")
         ctx.console_on("client", f"player.additem {GOLDEN_CLAW:X} 1")
-        ctx.wait_for("[host] the guest's character carries the claw", lambda: ctx.item_count("", guest_copy, GOLDEN_CLAW) == 1, 10)
+        expect_claw_lines(ctx, "guest")
         ctx.place_before("", LUCAN, 110)
         ctx.place_before("client", copy, 110)
         ctx.activate_on("client", copy)
@@ -41,8 +41,8 @@ def lucan_claw_under_stress(ctx):
         ctx.expect_same_voice_starts("lucan")
         found = next(i for i in ctx.topic_infos("client", CLAW_TOPIC) if i in CLAW_FOUND_LINES)
         ctx.pick_with_keys("client", CLAW_TOPIC, found)
-        ctx.wait_for("[client] the claw leaves its bag", lambda: not ctx.item_count("client", 0x14, GOLDEN_CLAW), 20)
-        if ctx.item_count("", 0x14, GOLDEN_CLAW):
+        ctx.wait_for("[client] the claw leaves its bag", lambda: ctx.item_count("client", 0x14, GOLDEN_CLAW) == 0, 20)
+        if ctx.item_count("", 0x14, GOLDEN_CLAW) != 0:
             raise ctx.failure("[host] its player was given the claw")
         def handed_in():
             host, guest = ctx.quest_stage("", GOLDEN_CLAW_QUEST), ctx.quest_stage("client", GOLDEN_CLAW_QUEST)

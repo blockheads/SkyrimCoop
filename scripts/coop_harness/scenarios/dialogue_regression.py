@@ -8,6 +8,7 @@ from ..common import (BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
                       GIFT_OF_CHARITY, GIVE_COIN_TOPIC, GOLDEN_CLAW, LUCAN, LUCAN_TROUBLE_TOPIC,
                       NO_CLAW_LINE, UP_KEY)
 from . import dialogue_mouse as mouse, dialogue_repro as evidence, menus
+from .dialogue import expect_claw_lines
 
 
 def picks(ctx, mark):
@@ -183,8 +184,7 @@ def _same_topic_mouse(ctx):
     try:
         with evidence.lucan(ctx, folder):
             ctx.console_on('client', f'player.additem {GOLDEN_CLAW:X} 1')
-            guest_copy = ctx.player_copy('')
-            ctx.wait_for('the host sees the guest holding the claw', lambda: ctx.item_count('', guest_copy, GOLDEN_CLAW) == 1, 10)
+            expect_claw_lines(ctx, 'guest')
             ctx.pick_with_keys('client', LUCAN_TROUBLE_TOPIC)
             ctx.wait_for('the two distinct claw lines are offered',
                          lambda: NO_CLAW_LINE in ctx.topic_infos('client', CLAW_TOPIC)

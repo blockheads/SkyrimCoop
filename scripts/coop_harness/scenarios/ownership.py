@@ -166,7 +166,7 @@ def buys_house(ctx, buyer):
                 for info in HOUSE_LINES}
             responses = {f"[{name(g)}] {info:X}": (ctx.game(g).rpc({"cmd": "info_responses", "info": info}),
                                                     ctx.game(g).rpc({"cmd": "form", "form": info}))
-                         for g in ("", "client") for info in (*HOUSE_LINES, HOUSE_WHITERUN_TOPIC)}
+                         for g in ("", "client") for info in HOUSE_LINES}
             raise ctx.failure(f"{error}; the house line's conditions for the {name(buyer)}'s character: {checks}; "
                               f"its responses: {responses}") from None
         ctx.wait_for(f"[{name(buyer)}] the menu shows the answers", lambda: ctx.lists_topic(buyer, HOUSE_TAKE_IT_TOPIC), 30)

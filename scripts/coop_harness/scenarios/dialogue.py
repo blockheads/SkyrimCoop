@@ -621,42 +621,61 @@ def scenario_ability_stays_on_copy(ctx):
         if ctx.has_spell("client", 0x14, STEED_ABILITY):
             ctx.console_on("client", f"player.removespell {STEED_ABILITY:X}")
 
+def expect_claw_lines(ctx, holder=None):
+    """Read personal goods on their owners. Judge both candidates on the host, using live actor forms."""
+    copy = ctx.client_on_host()
+    last = {}
+
+    def matches():
+        for who, player in (("host", PLAYER), ("guest", copy)):
+            count = ctx.item_count(who, PLAYER, GOLDEN_CLAW)
+            line = ctx.judged_line("host", CLAW_TOPIC, LUCAN, player)
+            last[who] = (count, line)
+        return all(count == int(who == holder) and
+                   (line in CLAW_FOUND_LINES if who == holder else line == NO_CLAW_LINE)
+                   for who, (count, line) in last.items())
+
+    ctx.wait_for(f"both bags and Lucan's lines agree on the claw holder ({holder})", matches, 10,
+                 explain=lambda: f"last counts and INFOs {last}")
+    return copy
+
+
 def scenario_dialogue_line_judged_for_guest(ctx):
-    """The host judges a line for the player it is for (JudgedFor, shared-dialogue.md): Lucan's claw topic asks
-    whether the player holds the golden claw, a condition run on PlayerRef. Judged for the client's character on the
-    host, it reads that character's bag (the client's, which its copy carries), not the host's player's: with the claw
-    in the client's bag only, the client no longer gets the line for a player without it and the host still does;
-    with it in the host's only, the other way round."""
-    copy = ctx.player_copy("")
-    if not copy:
-        raise ctx.failure("[host] shows no copy of the client's character")
+    """Lucan judges the host and guest separately as the golden claw moves between their bags."""
+    if any(ctx.item_count(who, PLAYER, GOLDEN_CLAW) != 0 for who in ("host", "guest")):
+        raise ctx.failure("Both players must start without a golden claw")
     started = not ctx.quest_running("", GOLDEN_CLAW_QUEST)
     if started:
-        ctx.console_on("", "resetquest MS13")  # a stopped quest starts again only once reset
+        ctx.console_on("", "resetquest MS13")
         ctx.console_on("", "startquest MS13")
         ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_running("", GOLDEN_CLAW_QUEST), 10)
+        ctx.console_on("", "setstage MS13 60")
 
-    def holds(when, host_holds, client_holds):
-        got = (ctx.judged_line("", CLAW_TOPIC, LUCAN, 0x14), ctx.judged_line("", CLAW_TOPIC, LUCAN, copy))
-        if (got[0] != NO_CLAW_LINE, got[1] != NO_CLAW_LINE) != (host_holds, client_holds):
-            raise ctx.failure(f"[host] {when}: Lucan's claw topic gives the host line {got[0]:X}, the client's "
-                              f"character {got[1]:X} ({NO_CLAW_LINE:X} is his line for a player without the claw)")
+    def check(holder=None):
+        copy = expect_claw_lines(ctx, holder)
+        for who, player in (("host", PLAYER), ("guest", copy)):
+            conditions = ctx.player_command("host", {"cmd": "info_conditions", "info": NO_CLAW_LINE,
+                                                     "speaker": LUCAN, "player": player})["conditions"]
+            # GetItemCount (47) in the line for someone without the claw runs on PlayerRef.
+            counts = [row["true"] for row in conditions if row["function"] == 47]
+            if counts != [who != holder]:
+                raise ctx.failure(f"Unexpected no-claw check for {who} with holder {holder}: {conditions}")
 
     try:
-        holds("nobody holds the claw", False, False)
-        ctx.console_on("client", f"player.additem {GOLDEN_CLAW:X} 1")
-        ctx.wait_for(f"[host] copy {copy:08X} carries the client's claw", lambda: ctx.item_count("", copy, GOLDEN_CLAW) == 1, 10)
-        holds("the client holds the claw", False, True)
-        ctx.console_on("client", f"player.removeitem {GOLDEN_CLAW:X} 1")
-        ctx.wait_for(f"[host] copy {copy:08X} no longer carries it", lambda: not ctx.item_count("", copy, GOLDEN_CLAW), 10)
-        ctx.console_on("", f"player.additem {GOLDEN_CLAW:X} 1")
-        holds("the host holds the claw", True, False)
+        check()
+        ctx.console_on("guest", f"player.additem {GOLDEN_CLAW:X} 1")
+        check("guest")
+        ctx.console_on("guest", f"player.removeitem {GOLDEN_CLAW:X} 1")
+        check()
+        ctx.console_on("host", f"player.additem {GOLDEN_CLAW:X} 1")
+        check("host")
     finally:
-        for name in ("", "client"):
-            if ctx.item_count(name, 0x14, GOLDEN_CLAW):
-                ctx.console_on(name, f"player.removeitem {GOLDEN_CLAW:X} 1")
+        for who in ("host", "guest"):
+            if ctx.item_count(who, PLAYER, GOLDEN_CLAW) == 1:
+                ctx.console_on(who, f"player.removeitem {GOLDEN_CLAW:X} 1")
         if started:
             ctx.console_on("", "stopquest MS13")
+
 
 def scenario_dialogue_options_are_the_partys(ctx):
     """Every menu shows the party's list, each player's own line for a topic (shared-dialogue.md, "Decided 2026-10-29"):
@@ -676,9 +695,8 @@ def scenario_dialogue_options_are_the_partys(ctx):
             ctx.console_on("", "startquest MS13")
             ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_running("", GOLDEN_CLAW_QUEST), 10)
         ctx.console_on("", "setstage MS13 60")
-        client_copy = ctx.player_copy("")
         ctx.console_on("client", f"player.additem {GOLDEN_CLAW:X} 1")
-        ctx.wait_for("[host] the client's character carries the claw", lambda: ctx.item_count("", client_copy, GOLDEN_CLAW) == 1, 10)
+        expect_claw_lines(ctx, "guest")
         ctx.place_before("", LUCAN, 110)
         ctx.place_before("client", copy, 110)
         ctx.activate_on("client", copy)
@@ -696,8 +714,8 @@ def scenario_dialogue_options_are_the_partys(ctx):
             raise ctx.failure(f"[host] its menu lacks Lucan's line for a player without the claw: {ctx.topic_infos('', CLAW_TOPIC)}")
         ctx.pick_with_keys("client", CLAW_TOPIC, found)
         ctx.wait_for("[host] Lucan says his answer to the client's claw", lambda: ctx.dialogue("").get("current_info") == found, 10)
-        ctx.wait_for("[client] the claw leaves its bag", lambda: not ctx.item_count("client", 0x14, GOLDEN_CLAW), 20)
-        if ctx.item_count("", 0x14, GOLDEN_CLAW):
+        ctx.wait_for("[client] the claw leaves its bag", lambda: ctx.item_count("client", PLAYER, GOLDEN_CLAW) == 0, 20)
+        if ctx.item_count("", PLAYER, GOLDEN_CLAW) != 0:
             raise ctx.failure("[host] its player was given the claw")
     finally:
         ctx.close_dialogues()
@@ -986,6 +1004,12 @@ def scenario_dialogue_said_once_line(ctx):
         ctx.pick_with_keys("client", HULDA_COLLEGE_TOPIC)
         said = ctx.wait_for(f"[host] {npc:08X} says a College line",
                         lambda: (info := ctx.dialogue("").get("current_info")) in HULDA_COLLEGE_LINES and info, 10)
+        ctx.wait_for("the host marks the chosen College line as said", lambda: ctx.info_said("host", said), 10)
+        responses = [ctx.player_command(who, {"cmd": "info_responses", "info": said}) for who in ("host", "guest")]
+        host, guest = responses
+        if (not host["data_info"] or host["data_info"] != guest["data_info"]
+                or not any(host["texts"]) or host["texts"] != guest["texts"]):
+            raise ctx.failure(f"Different or missing responses for Hulda's line {said:X}: {responses}")
         ctx.close_dialogues()
 
         ctx.activate_on("client", copy)
@@ -996,7 +1020,7 @@ def scenario_dialogue_said_once_line(ctx):
         for name in ("", "client"):
             ctx.wait_for(f"[{name or 'host'}] the menu shows its list", lambda name=name: ctx.list_shown(name), 30)
         lines = {name or "host": ctx.info_shown(name, HULDA_COLLEGE_TOPIC) for name in ("", "client")}
-        if said in lines.values() or lines["host"] != lines["client"]:
+        if lines["host"] not in set(HULDA_COLLEGE_LINES) - {said} or lines["host"] != lines["client"]:
             raise ctx.failure(f"after line {said:X} was said, the College lines offered are {lines}: the said one "
                               f"again, or not the host's")
     finally:

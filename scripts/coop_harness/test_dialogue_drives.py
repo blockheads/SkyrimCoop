@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import Mock, call
 
 from .game import WRITES_WITH
-from .scenarios import dialogue_witness as witness, native_followers, story
+from .common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, LUCAN, NO_CLAW_LINE
+from .scenarios import dialogue, dialogue_witness as witness, native_followers, story
 
 
 def once(description, check, timeout, **kwargs):
@@ -46,6 +47,27 @@ class GuestChoice(unittest.TestCase):
             wrong = dict(accepted, shared=dict(accepted["shared"], **change))
             self.assertFalse(witness.says_guest_line(wrong, self.guest["shared"], 71, 6, 91))
         self.assertFalse(witness.says_guest_line(accepted, self.guest["shared"], 71, 6, 90))
+
+
+class JudgedLine(unittest.TestCase):
+    def test_counts_are_local_but_the_host_judges_each_character(self):
+        ctx = Mock(wait_for=once)
+        ctx.client_on_host.return_value = 301
+        ctx.item_count.side_effect = [0, 1]
+        ctx.judged_line.side_effect = [NO_CLAW_LINE, next(iter(CLAW_FOUND_LINES))]
+        dialogue.expect_claw_lines(ctx, "guest")
+        self.assertEqual(ctx.item_count.call_args_list,
+                         [call("host", 0x14, GOLDEN_CLAW), call("guest", 0x14, GOLDEN_CLAW)])
+        self.assertEqual(ctx.judged_line.call_args_list,
+                         [call("host", CLAW_TOPIC, LUCAN, 0x14), call("host", CLAW_TOPIC, LUCAN, 301)])
+
+    def test_missing_or_wrong_info_does_not_prove_the_guest_has_a_turn_in(self):
+        for line in (0, NO_CLAW_LINE, 123):
+            ctx = Mock(wait_for=once)
+            ctx.item_count.side_effect = [0, 1]
+            ctx.judged_line.side_effect = [NO_CLAW_LINE, line]
+            with self.assertRaisesRegex(AssertionError, "claw holder"):
+                dialogue.expect_claw_lines(ctx, "guest")
 
 
 class ScriptQuestion(unittest.TestCase):
