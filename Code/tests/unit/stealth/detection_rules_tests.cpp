@@ -1,0 +1,41 @@
+#include <catch2/catch.hpp>
+#include <limits>
+#include <stealth/rules/Detection.h>
+using namespace Coop;
+
+TEST_CASE("Only simulated NPCs can detect a player and a copy's pass still installs", "[DetectionRules]")
+{
+    CHECK(HideDetection(true, false, true, true));
+    CHECK(HideDetection(true, true, true, false));
+    CHECK(HideDetection(false, true, true, false));
+    CHECK_FALSE(HideDetection(true, false, true, false));
+    CHECK_FALSE(HideDetection(false, false, true, true));
+    CHECK_FALSE(HideDetection(true, true, false, false));
+}
+
+TEST_CASE("Meter exclusions leave the individual striker's detection intact", "[DetectionRules][stealth]")
+{
+    const ActorLife npc{SubjectId{1}, LifeId{1}};
+    for (const auto& witness : {Witness{npc, 50, true, false, true}, Witness{npc, 50, true, false, false, true},
+                                Witness{npc, 50, true, false, false, false, true}})
+    {
+        const auto eye = ReadEye({}, {{witness}});
+        CHECK(eye.Level == EyeReading::kUnseen);
+        CHECK(eye.Seeing == 0);
+        CHECK(StrikeDetection(eye, npc) > 0);
+    }
+    CHECK(ReadEye({}, {{{npc, 50, true, true}}}) == EyeReading{});
+}
+
+TEST_CASE("Only a visible eye change or a new set of detectors needs a private update", "[DetectionRules][stealth]")
+{
+    const EyeReading seen{31, 1};
+    CHECK_FALSE(EyeChanged(seen, seen));
+    CHECK_FALSE(EyeChanged(seen, {34, 3, 100.4f}));
+    CHECK(EyeChanged(seen, {36, 1}));
+    CHECK(EyeChanged({2, 1}, {-1, 1}));
+    CHECK(EyeChanged(seen, {31, 0}));
+    CHECK(EyeChanged(seen, {31, 1, 99.f}));
+    CHECK(EyeChanged(seen, {31, 1, 100.f, {}, {{SubjectId{3}, LifeId{1}}}}));
+    CHECK(EyeChanged({INT32_MIN}, {INT32_MAX}));
+}

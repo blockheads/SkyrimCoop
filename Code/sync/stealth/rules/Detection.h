@@ -1,0 +1,13 @@
+#pragma once
+#include <party/ActivityTypes.h>
+#include <stealth/StealthTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor);
+[[nodiscard]] EyeReading ReadEye(ActorLife aBody, const Detection& aDetection);
+[[nodiscard]] bool EyeChanged(const EyeReading& aSent, const EyeReading& aNow);
+[[nodiscard]] bool HideDetection(bool aCopy, bool aPlayer, bool aTargetPlayer, bool aLocalTarget);
+[[nodiscard]] bool AcceptNoise(bool aPlayerCopy);
+[[nodiscard]] int32_t StrikeDetection(const EyeReading& aEye, ActorLife aVictim);
+} // namespace Coop

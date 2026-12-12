@@ -1,0 +1,56 @@
+#include <algorithm>
+#include <cmath>
+#include <stealth/rules/Detection.h>
+
+namespace Coop
+{
+bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor)
+{
+    return aActor.player && aActor.alive && aActor.owner == aFrom && aActor.body == aReport.body &&
+           aReport.noise >= 0 && aReport.sneak >= 0 && aReport.sneak <= 100 && std::isfinite(aReport.movementNoise);
+}
+
+EyeReading ReadEye(ActorLife aBody, const Detection& aDetection)
+{
+    EyeReading eye{.Stealth = aDetection.stealth, .body = aBody};
+    for (const auto& witness : aDetection.witnesses)
+    {
+        if (witness.player)
+            continue;
+        // A follower left off the HUD still knows who struck it.
+        if (witness.level > 0 && witness.body != ActorLife{})
+            eye.detected.push_back(witness.body);
+        if (witness.offMeter || witness.teammate || witness.ownSummon)
+            continue;
+        eye.Level = std::max(eye.Level, witness.level);
+        eye.Seeing += witness.seeing;
+    }
+    std::ranges::sort(eye.detected, {}, &ActorLife::actor);
+    return eye;
+}
+
+bool EyeChanged(const EyeReading& aSent, const EyeReading& aNow)
+{
+    return aSent.body != aNow.body || (aSent.Level > 0) != (aNow.Level > 0) ||
+           (aSent.Seeing > 0) != (aNow.Seeing > 0) ||
+           std::abs(static_cast<int64_t>(aSent.Level) - aNow.Level) >= 5 ||
+           std::trunc(aSent.Stealth) != std::trunc(aNow.Stealth) || aSent.detected != aNow.detected;
+}
+
+bool HideDetection(bool aCopy, bool aPlayer, bool aTargetPlayer, bool aLocalTarget)
+{
+    // Always install the job's answer. Skipping it leaves 42702 waiting forever.
+    return (aPlayer && aTargetPlayer) || (aCopy && aLocalTarget);
+}
+
+bool AcceptNoise(bool aPlayerCopy)
+{
+    return !aPlayerCopy;
+}
+
+int32_t StrikeDetection(const EyeReading& aEye, ActorLife aVictim)
+{
+    // 44016 tests only the sign. Skyrim still chooses the weapon multiplier and runs entry point 18.
+    return std::ranges::find(aEye.detected, aVictim) == aEye.detected.end() ? EyeReading::kUnseen : 1;
+}
+} // namespace Coop
