@@ -49,7 +49,8 @@ TESWorldSpace* Outside(const PartyMarker& aMarker, NiPoint3& aPoint)
     ENGINE_FUNCTION(lookup, 17201);
     const auto* player = PlayerCharacter::Get();
     auto* current = player && player->parentCell == form ? player->locationForm : nullptr;
-    auto* entry = Cast<BGSLocation>(current ? current : location(static_cast<TESObjectCELL*>(form)));
+    auto* place = current ? current : location(static_cast<TESObjectCELL*>(form));
+    auto* entry = place ? Cast<BGSLocation>(place) : nullptr;
     for (unsigned i = 0; entry && i < 32; ++i, entry = entry->pParent)
     {
         uint32_t handle = entry->worldLocMarker;
@@ -152,6 +153,7 @@ void Map::Draw(MapMenu& aMenu)
                 m_layer.clear();
                 return;
             }
+            Set(movie, path + "._visible", Boolean(false));
             Set(movie, path + ".enabled", Boolean(false));
             Set(movie, path + ".hitTestDisable", Boolean(true));
             SetPartyMarkerLabel(movie, path, marker.name);
@@ -164,20 +166,34 @@ void Map::Draw(MapMenu& aMenu)
                          : aMenu.worldCamera.cameraNode ? aMenu.worldCamera.GetNiCamera() : nullptr;
     const auto width = Read(movie, root + ".MapWidth");
     const auto height = Read(movie, root + ".MapHeight");
+    const auto world = aMenu.worldSpace ? aMenu.worldSpace->formID : 0;
     std::size_t index{};
     for (const auto& [id, marker] : view->members)
     {
-        const auto& clip = m_clips[index++];
-        const auto point = Project(marker, aMenu);
-        NiPoint3 screen;
-        const bool visible = camera && width && height && point && camera->WorldPtToScreenPt3(*point, screen) &&
-                             screen.z >= 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1;
-        Set(movie, clip.visible, Boolean(visible));
-        if (visible)
+        auto& clip = m_clips[index++];
+        // Panning changes the camera every draw. Only a move or map change needs a new world point.
+        if (clip.world != world || clip.source != marker.at || clip.sameSpace != marker.localMap)
         {
-            Set(movie, clip.x, Number(static_cast<double>(screen.x) * *width));
-            Set(movie, clip.y, Number((1.0 - static_cast<double>(screen.y)) * *height));
+            clip.point = Project(marker, aMenu);
+            clip.world = world;
+            clip.source = marker.at;
+            clip.sameSpace = marker.localMap;
         }
+        NiPoint3 screen;
+        std::optional<std::pair<double, double>> next;
+        if (camera && width && height && clip.point && camera->WorldPtToScreenPt3(*clip.point, screen) &&
+            screen.z >= 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1)
+            next.emplace(static_cast<double>(screen.x) * *width, static_cast<double>(1.f - screen.y) * *height);
+        if (clip.screen == next)
+            continue;
+        if (next)
+        {
+            Set(movie, clip.x, Number(next->first));
+            Set(movie, clip.y, Number(next->second));
+        }
+        if (clip.screen.has_value() != next.has_value())
+            Set(movie, clip.visible, Boolean(next.has_value()));
+        clip.screen = next;
     }
 }
 } // namespace Coop::Native

@@ -11,7 +11,6 @@ namespace Coop::Native
 {
 namespace
 {
-constexpr uint32_t kMapMarker = 0x80000000;
 thread_local uint32_t s_writing{};
 
 TESObjectREFR* Site(uint32_t aId)
@@ -32,7 +31,8 @@ Discovery Flags(uint32_t aId, const MapMarkerData* apData)
 
 std::optional<MarkerEvent> Map::Change(const TESForm* apForm, uint32_t aFlags, const void* apCaller)
 {
-    if (aFlags != kMapMarker || !apForm || apForm->formType != FormType::Reference || apForm->formID == s_writing)
+    if (aFlags != TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY || !apForm ||
+        apForm->formType != FormType::Reference || apForm->formID == s_writing)
         return {};
     static const auto* const update = VersionDbPtr<uint8_t>(40750).Get();
     return MarkerEvent{apForm->formID, update && SkyrimRuntime::DiscoveryReturn &&
@@ -58,13 +58,13 @@ bool Map::SetMarker(Discovery aPlace)
     if (Flags(aPlace.reference, marker) == aPlace)
         return true;
     // The two native bit setters preserve all unrelated marker data. Only the discovering game
-    // runs Skyrim's location event, skill award and HUD notification.
+    // runs Skyrim's location event and HUD notification.
     ENGINE_FUNCTION(visible, 12953);
     ENGINE_FUNCTION(travel, 12955);
     visible(marker, aPlace.visible);
     travel(marker, aPlace.fastTravel);
     const ScopedSet writing(s_writing, aPlace.reference);
-    ref->MarkChanged(kMapMarker);
+    ref->MarkChanged(TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY);
     return true;
 }
 

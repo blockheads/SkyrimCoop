@@ -5,6 +5,7 @@
 #include <adapters/Maps/Map.h>
 #include <adapters/Maps/Movie.h>
 #include <cmath>
+#include <utility>
 
 namespace Coop::Native
 {

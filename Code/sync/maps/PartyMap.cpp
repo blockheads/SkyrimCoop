@@ -71,7 +71,7 @@ void PartyMap::Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, co
     if (m_movement)
     {
         const auto seen = m_movement->ObserveController(m_session.World(), aMember.body);
-        if (seen && seen->key.world == m_session.World() && seen->key.body == aMember.body)
+        if (seen && seen->key.model && seen->key.world == m_session.World() && seen->key.body == aMember.body)
             shown = seen->place;
     }
     const auto place = MarkerLocation(aMember.body, aMember.alive, shown, apMotion, previous);
@@ -88,7 +88,12 @@ void PartyMap::Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, co
     if (marker.body == aMember.body && marker.at == *at && marker.name == aMember.name &&
         marker.localMap == local && marker.bearing == bearing)
         return;
-    marker = {aMember.body, aMember.name, *at, local, bearing};
+    marker.body = aMember.body;
+    if (marker.name != aMember.name)
+        marker.name = aMember.name;
+    marker.at = *at;
+    marker.localMap = local;
+    marker.bearing = bearing;
     m_dirty = true;
 }
 

@@ -1,7 +1,9 @@
 #pragma once
 #include <Interface/FxDelegateArgs.h>
+#include <Primitives.h>
 #include <WorkerView.h>
 #include <maps/MapPort.h>
+#include <utility>
 #include <vector>
 
 struct MapMenu;
@@ -40,6 +42,11 @@ class Map final : public MapPort
     struct Clip
     {
         std::string visible, x, y;
+        uint32_t world{};
+        Destination source{};
+        bool sameSpace{};
+        std::optional<NiPoint3> point{};
+        std::optional<std::pair<double, double>> screen{};
     };
     std::string m_layer;
     std::vector<Clip> m_clips;
