@@ -32,7 +32,7 @@ TEST_CASE("Summoning and clearing the sky are shared only after a guest's own su
 TEST_CASE("An actor's concentration runs on copies while each trap jet travels by launch", "[EffectRules]")
 {
     using enum SpellSide;
-    CHECK(ShowCast({.concentration = true, .healing = true}) == CastingStep::Hold);
+    CHECK(ShowCast({.concentration = true}) == CastingStep::Hold);
     CHECK(ShowCast({.ward = true}) == CastingStep::Once);
     CHECK(ShowCast({.invisible = true}) == CastingStep::Once);
     CHECK(ShowCast({}) == CastingStep::None);

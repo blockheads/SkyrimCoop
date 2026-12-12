@@ -52,6 +52,7 @@ class Spells final : public MagicPort
     [[nodiscard]] SpellSide Side(const View&, const Actor*) const;
     static bool Personal(const EffectSetting*);
     static bool Channel(MagicItem*);
+    static CastingStep CastStep(MagicItem&);
     Fighting& m_combat;
     ActorCopies& m_copies;
     bool (*m_canAct)();

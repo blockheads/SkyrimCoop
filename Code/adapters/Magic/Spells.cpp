@@ -80,10 +80,11 @@ bool Spells::Personal(const EffectSetting* apEffect)
         return false;
     if (apEffect->eArchetype == EffectArchetypes::kNightEye || apEffect->eArchetype == EffectArchetypes::kDetectLife)
         return true;
-    if (!apEffect->keywordForm.count)
-        return false;
-    auto* night = ::Cast<BGSKeyword>(TESForm::GetById(0xad7c6));
-    return night && EngineVirtual(apEffect->keywordForm).Contains(night);
+    const auto& keywords = apEffect->keywordForm;
+    for (uint32_t i = 0; keywords.keywords && i < keywords.count; ++i)
+        if (keywords.keywords[i] && keywords.keywords[i]->formID == 0xad7c6)
+            return true;
+    return false;
 }
 bool Spells::Channel(MagicItem* apSpell)
 {
@@ -94,12 +95,15 @@ bool Spells::Channel(MagicItem* apSpell)
     const auto* staff = ::Cast<EnchantmentItem>(apSpell);
     return staff && staff->eCastingType == MagicSystem::CONCENTRATION;
 }
+CastingStep Spells::CastStep(MagicItem& aSpell)
+{
+    for (const auto* item : aSpell.listOfEffects)
+        if (!item || !item->pEffectSetting || Personal(item->pEffectSetting))
+            return MagicCallbacks::Casting({.personal = true});
+    return MagicCallbacks::Casting({Channel(&aSpell), aSpell.IsWardSpell(), aSpell.IsInvisibilitySpell()});
+}
 namespace
 {
-CastFacts Facts(MagicItem& aSpell, bool aChannel, bool aPersonal)
-{
-    return {aChannel, aSpell.IsWardSpell(), aSpell.IsInvisibilitySpell(), aSpell.IsHealingSpell(), aPersonal};
-}
 bool Matches(Actor* apActor, const HandCast& aCast)
 {
     const auto* caster = apActor && aCast.hand < 4 ? apActor->casters[aCast.hand] : nullptr;
@@ -123,10 +127,7 @@ bool Spells::Start(ActorMagicCaster* apCaster, MagicItem* apSpell) const
     auto* spell = apSpell ? apSpell : apCaster->pCurrentSpell;
     if (!source || !spell || !m_canAct())
         return true;
-    bool personal = false;
-    for (const auto* item : spell->listOfEffects)
-        personal |= item && Personal(item->pEffectSetting);
-    const auto step = MagicCallbacks::Casting(Facts(*spell, Channel(spell), personal));
+    const auto step = CastStep(*spell);
     if (step == CastingStep::None)
         return true;
     HandCast cast{source->life, spell->formID, static_cast<uint8_t>(apCaster->eCastingSource),
@@ -161,12 +162,8 @@ SpellResult Spells::Cast(const HandCast& aCast)
     if (!actor || !actor->GetNiNode() || (aCast.target != ActorLife{} && !desired.Get()))
         return SpellResult::Missing;
     auto* spell = ::Cast<MagicItem>(TESForm::GetById(aCast.spell));
-    if (!spell || m_copies.Mode(actor) != ActorMode::Copy || Channel(spell) != aCast.channel)
-        return SpellResult::Refused;
-    for (const auto* item : spell->listOfEffects)
-        if (!item || Personal(item->pEffectSetting))
-            return SpellResult::Refused;
-    if (MagicCallbacks::Casting(Facts(*spell, aCast.channel, false)) == CastingStep::None)
+    if (!spell || m_copies.Mode(actor) != ActorMode::Copy ||
+        CastStep(*spell) != (aCast.channel ? CastingStep::Hold : CastingStep::Once))
         return SpellResult::Refused;
     actor->GenerateMagicCasters();
     auto* caster = EngineVirtual(*actor).GetMagicCaster(static_cast<MagicSystem::CastingSource>(aCast.hand));

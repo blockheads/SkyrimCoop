@@ -1,5 +1,6 @@
 #include <Components/TESCondition.h>
 #include <Effects/ActiveEffect.h>
+#include <Events.h>
 #include <Forms/SpellItem.h>
 #include <Forms/TESShout.h>
 #include <RTTI.h>
@@ -81,7 +82,8 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
                              aData.bAreaTarget,
                              heal && caster->HasPerk(0x581f8),
                              heal && caster->HasPerk(0x581f9),
-                             kind};
+                             kind,
+                             aData.pSource && aData.pSource->formID < 0xff000000 ? aData.pSource->formID : 0};
     if (step == LandingStep::ShareSuccess && !apReal(apTarget, aData))
         return false;
     if (m_canAct())
@@ -120,6 +122,12 @@ SpellResult Spells::Apply(const SpellLanding& e)
     data.pCaster = caster;
     data.pSpell = spell;
     data.pEffectItem = item;
+    if (e.source)
+    {
+        data.pSource = ::Cast<TESBoundObject>(TESForm::GetById(e.source));
+        if (!data.pSource)
+            return SpellResult::Refused;
+    }
     data.ExplosionLocation.x = e.point[0];
     data.ExplosionLocation.y = e.point[1];
     data.ExplosionLocation.z = e.point[2];
@@ -128,13 +136,23 @@ SpellResult Spells::Apply(const SpellLanding& e)
     data.bDualCast = e.dual;
     data.bAreaTarget = e.area;
     data.eCastingSource = static_cast<MagicSystem::CastingSource>(e.hand);
-    const ScopedSet scope(s_add, &data);
-    const ScopedSet player(s_playerCaster, caster == PlayerCharacter::Get() ? nullptr : caster);
-    const ScopedSet heal(s_heal, spell->IsHealingSpell() ? &e : nullptr);
+    auto* events = EventDispatcherManager::Get();
+    if (!events)
+        return SpellResult::Missing;
     const bool hostile = spell->iHostileCount > 0 && caster != target;
-    ENGINE_FUNCTION(add, 34526);
-    if (!add(&target->magicTarget, data))
-        return SpellResult::Refused;
+    {
+        const ScopedSet scope(s_add, &data);
+        const ScopedSet player(s_playerCaster, caster == PlayerCharacter::Get() ? nullptr : caster);
+        const ScopedSet heal(s_heal, spell->IsHealingSpell() ? &e : nullptr);
+        ENGINE_FUNCTION(add, 34526);
+        if (!add(&target->magicTarget, data))
+            return SpellResult::Refused;
+    }
+    // Actor's 38786 normally raises this after the base add. Let listeners cast independently.
+    if (Read() != view || !m_canAct())
+        return SpellResult::Applied;
+    const TESMagicEffectApplyEvent event{target, caster, e.effect};
+    events->magicEffectApplyEvent.PushEvent(&event);
     view->input->Changed(e.target);
     return hostile ? SpellResult::Attacked : SpellResult::Applied;
 }

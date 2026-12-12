@@ -45,7 +45,7 @@ enum class CastingStep : uint8_t
 };
 struct CastFacts
 {
-    bool concentration{}, ward{}, invisible{}, healing{}, personal{};
+    bool concentration{}, ward{}, invisible{}, personal{};
 };
 enum class SpellResult : uint8_t
 {

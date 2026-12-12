@@ -102,7 +102,7 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& e, const 
 {
     if (!aSource.player || !aSource.alive || !Owns(aFrom, e.caster, aSource) || aTarget.body != e.target ||
         e.target.actor == SubjectId{} || !Form(e.spell) || !Form(e.effect) || !std::isfinite(e.magnitude) ||
-        !std::isfinite(e.strength) || !Finite(e.point) || e.hand > 4)
+        !std::isfinite(e.strength) || !Finite(e.point) || e.hand > 4 || e.source >= 0xff000000)
         return false;
     if (e.kind == LandingKind::Summon || e.kind == LandingKind::ClearSkies)
         return aFrom != aHost && e.caster == e.target;

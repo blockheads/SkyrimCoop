@@ -44,10 +44,11 @@ struct SpellLanding
     bool regeneration{};
     bool respite{};
     LandingKind kind{};
+    uint32_t source{}; // static staff, scroll or other source used by resistance checks
     template <class T> void Fields(T& a) noexcept
     {
         a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, regeneration, respite,
-          kind);
+          kind, source);
     }
     bool operator==(const SpellLanding&) const = default;
 };
