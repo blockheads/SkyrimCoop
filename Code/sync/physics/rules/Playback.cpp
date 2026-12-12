@@ -35,6 +35,20 @@ BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
     return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 
+bool FreeFlight(const RigidPose& a, const RigidPose& b, float seconds)
+{
+    // Check both endpoint velocities and the actual travel. Contacts and a
+    // bounce must never be rounded into an arc above the floor.
+    constexpr float gravity = -9.8f / 0.0142875f;
+    const auto dv = Difference(b.linear, a.linear);
+    const auto tolerance = -0.25f * gravity * seconds;
+    if (seconds > 1 || std::abs(dv.z - gravity * seconds) >= tolerance ||
+        std::abs(dv.x) >= tolerance || std::abs(dv.y) >= tolerance)
+        return false;
+    const float dz = b.position.z - a.position.z;
+    return std::abs(dz - (a.linear.z + b.linear.z) * seconds / 2) < 0.5f;
+}
+
 BodyVector Turn(BodyRotation a, BodyRotation b, float aSeconds)
 {
     // b * inverse(a), in world space. q and -q describe the same facing.
@@ -110,6 +124,9 @@ BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aT
         const auto& b = aNext.parts[i];
         result.parts[i] = {Blend(a.position, b.position, t), Blend(a.rotation, b.rotation, t),
                            Blend(a.linear, b.linear, t), Blend(a.angular, b.angular, t)};
+        const auto seconds = static_cast<float>(aNext.tick - aFirst.tick) / 1000.f;
+        if (aFirst.phase == BodyPhase::Loose && FreeFlight(a, b, seconds))
+            result.parts[i].position.z += (a.linear.z - b.linear.z) * seconds * t * (1.f - t) / 2;
     }
     return result;
 }

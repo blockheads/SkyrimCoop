@@ -35,3 +35,36 @@ TEST_CASE("A moving hand does not lose its dynamic body when the observer's isla
     read.sample.parts.push_back({});
     CHECK(support() == BodyWrite::None);
 }
+
+TEST_CASE("An island wake waits for movement and a waiting pose yields to real placement or release",
+          "[physics][woken-still][req:features/physics:E2][req:features/physics:E3]")
+{
+    const BodyId id{SubjectId{82}};
+    BodyRead read{{id, ActionId{2}, 7, BodyPhase::Loose, {SubjectId{10}}, {{{3, 0, 0}}}}, 1, true};
+    read.changed = true;
+    BodyObservation facts{PlayerId{1}, true, false, false, false, true};
+    CHECK_FALSE(ObserveBody(read, nullptr, facts));
+    read.sample.parts.front().linear.x = 2;
+    facts.moved = InMotion(read.sample);
+    CHECK(ObserveBody(read, nullptr, facts) == BodyChange::Wake);
+    read.sample.parts.front().linear = {};
+    read.sample.parts.front().angular.y = 0.1f;
+    CHECK(InMotion(read.sample));
+    BodyTrack track{read.sample, PlayerId{2}, true};
+    facts.settling = true;
+    read.touched = true;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    facts.released = true;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
+    read.placed = true;
+    read.sample.parts.front().position.x += 2;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Place);
+    read.held = true;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    read.held = read.touched = read.placed = false;
+    facts.host = facts.settling = facts.released = false;
+    facts.contact = true;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Spread);
+    track.resting = false;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+}
