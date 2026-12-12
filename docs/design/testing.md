@@ -9,7 +9,8 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 `GameTests` is the gate for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite).
 During the cutover Xmake includes the ported cases explicitly. Preserve unported cases and compare the
 built list with the original situations at `dc4d621a2`. Report coverage per target. Run the complete gate
-once the plugin and harness are wired. Keep broad duo runs for final integration.
+once the plugin and harness are wired. Finish each native slice with a [short live check](#native-slice-checks).
+Keep broad duo runs for final integration.
 
 Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four native suites with ASan
 and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
@@ -41,6 +42,36 @@ Keep new tests in `Code/tests/`, grouped by feature. Model engine facts in fakes
 partial native changes and operations that complete between frames. A failed grant, a competing input or
 a late result must go through the production handlers.
 
+### Native slice checks
+
+After the offline gate passes, exercise the new engine path once on Steam 1.7.104. Pick one action for
+which both games can report a concrete result. Record the source revision, fixture, input and native
+observations from both games. Keep the scenario output alongside the launch logs, including on failure.
+A heartbeat establishes startup. A command acknowledgement establishes dispatch. Check the resulting
+world and player state separately.
+
+Use the shared duo queue and check ownership before each launch and scenario. Stop your pair and release
+the duo before offline diagnosis or rebuilding. Turn a gameplay failure into a fast regression case.
+Skip baseline comparisons and routine reruns between edits.
+
+#### Copies and movement
+
+The next check includes a real keyboard carry. The current [command server](../../Code/harness/TestHarness/TestHarness.cpp)
+can activate a reference directly. That call skips the Activate button handler. The older
+[input helpers](../../scripts/coop_harness/actions/input.py) rely on an `input` command the rewrite
+does not yet provide. Record key down, elapsed hold and key up through the game's normal input path.
+
+1. Put both players near the same loose object. Record its reference, position and both inventory counts.
+   Confirm the host sees one copy of the guest.
+2. Aim the guest's crosshair at the object and hold the bound Activate key until Skyrim reports the grab.
+   Walk and turn while carrying it. On the host, observe the guest's native copy and the object's native
+   body at two distinct positions. Received network samples alone cannot show that Skyrim moved them.
+3. While the guest carries it, have the host aim at that object, hold Activate and let go. Check that
+   the guest keeps it and neither inventory gains it. Use a fresh tap to take it. Both games must clear
+   the held reference and only the taker's count may rise.
+
+Check mismatched leveled items separately with an object that rolled a different base on each game.
+
 ### Local pickup path
 
 The [transport flows](../../Code/tests/games/transport_flows.cpp) open the production IPv6 loopback listener on
@@ -55,11 +86,25 @@ with the same plugin order. Both reported a heartbeat and a loaded world. The ha
 once per run and activated three placed references in order. Both games lost each reference and read back
 the same counts on both runs.
 
+The inventory counts below come from the harness's `pickup_status` replies. In `rewrite-handlers` the original
+console captures are `build/duo-pickup-<ref>.log` and `build/duo-final-<ref>.log`. The review copied them
+unchanged into the matching local folders under `build/coop-test/runs/`. Each folder contains
+`pickup-launch.log` and `placed-pickup-<ref>.log` for each reference below. These are local build artifacts.
+
+| Revision | Launch folder | Run |
+|---|---|---|
+| `6c3937c6c` | `20261211-235856-duo` | First session, which loaded after midnight |
+| `2e6bea602` | `20261212-001914-duo` | Same three actions after cleanup |
+
 | Taker | Fort Greenwall reference | Host before → after | Guest before → after |
 |---|---|---|---|
 | Guest | Tankard `000F83CC` | 0 → 0 | 0 → 1 |
 | Guest | Stack of three arrows `0008A8EE` | 23 → 23 | 23 → 26 |
 | Host | Tankard `000F83CD` | 0 → 1 | 1 → 1 |
+
+The startup logs show lock-order reports before the pickups. None is marked `[ours]` or
+`live lock order inversion` by the [lock tracker](../../Code/hooks/BSCore/LockOrder.cpp).
+This check cannot establish lock safety.
 
 To repeat on fresh saves, check shared ownership before launch and each scenario. The harness queues
 and claims the duo. Stop your own pair as soon as the check ends, including on failure.
@@ -71,6 +116,9 @@ python3 scripts/coop_test.py scenario placed-pickup --object 0008A8EE --taker gu
 python3 scripts/coop_test.py scenario placed-pickup --object 000F83CD --taker host
 python3 scripts/coop_test.py stop
 ```
+
+Save the terminal output of each scenario with its launch logs. The separate scenario process prints
+the before and after readings to stdout. The plugin startup logs do not contain those readings.
 
 The scenario checks both native quantities, activates once and waits for the reference to disappear on both
 games. The taker's count must rise by the stack size and the other count must stay unchanged. The default

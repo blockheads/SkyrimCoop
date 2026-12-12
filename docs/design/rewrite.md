@@ -1462,7 +1462,7 @@ for each slice
     replace its decisions across hooks, sync and native helpers
     exercise the handler and real feature through the fake
     compare every changed expectation with its named requirement
-    record what still requires the game
+    close each native slice with a short live check and record remaining gaps
 ```
 
 **One author establishes the pattern.** Rewrite in place. A partly broken plugin is acceptable. Bring up the smoke target early without keeping a second implementation. Each row below must run through GameTests before depending on it in the next one.
@@ -1516,7 +1516,7 @@ track missing, skipped, changed and engine-only coverage separately
 
 **Offline gate.** Require GameTests for each slice and the integrated rewrite. Keep UnitTests, HostAuthorityTests, wire coverage and applicable TPTests. Use tags such as `[req:party/party-payment:R5]` and `[req:features/kill-moves:R2]`. Pair inherited bullets with their general or party rule. Cross-check discovered cases against each “Checked by” list. Review stale assertions against the selected behavior, including pooled sale income, excess pelts, guest-only scenes and leaving summons. Record why an expectation changed. A broken harness needs its own repair. A green smoke run alone cannot establish native safety.
 
-**Game checks.** The [placed pickup check](testing.md#local-pickup-path) ran early to verify native startup and item transfer. Keep broader runs for final integration. Skip baselines and routine reruns between changes. Keep the existing optional 1.6.1170 configuration. Normal work targets Steam 1.7.104. At the final gate first check the narrow native assumptions below in isolation, then run the relevant integrated scenarios. Separate harness faults from gameplay failures with captured observations. Add a fast reproduction before fixing confirmed defects. Avoid repeated runs to chase intermittent failures without new evidence.
+**Game checks.** Finish each native slice with a [short live check](testing.md#native-slice-checks) after the offline gate. The [placed pickup check](testing.md#local-pickup-path) verified startup and item transfer. For copies and movement, include [a keyboard carry observed by the other game](testing.md#copies-and-movement). Keep broader runs for final integration. Skip baselines and routine reruns between changes. Keep the existing optional 1.6.1170 configuration. Normal work targets Steam 1.7.104. At the final gate first check the narrow native assumptions below in isolation, then run the relevant integrated scenarios. Separate harness faults from gameplay failures with captured observations. Add a fast reproduction before fixing confirmed defects. Avoid repeated runs to chase intermittent failures without new evidence.
 
 | Final check | Required evidence |
 |---|---|
