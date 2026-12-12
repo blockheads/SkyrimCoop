@@ -72,8 +72,10 @@ python3 scripts/coop_test.py stop
 **Recorded run.** Steam 1.7.104, 2026-12-12, `4faeac418`, tankard `00060185`. The raw transcript,
 launch logs, commit ID, DLL checksum and linker map are in
 `rewrite-handlers/build/coop-test/runs/20261212-014736-duo/`. The transcript is `keyboard-carry.log`.
-Both games showed one ready copy, with matching appearance, outfit and hands. The host saw the same
-registration throughout the carry. Positions below are host observations in game units, rounded to one decimal.
+Both games showed one ready player copy with matching appearance, outfit and hands. The host saw
+the same registration throughout the carry. The check measured root movement and facing. It did
+not measure foot motion or clip playback. Positions below are host observations in game units,
+rounded to one decimal.
 
 | Observation | Guest copy root on host | Yaw | Tankard body on host | Host / guest counts |
 |---|---|---|---|---|
@@ -87,10 +89,33 @@ per game. Both reports had zero tint layers. The run leaves custom face painting
 changes, rapid regrab, doors and mismatched leveled rolls for separate checks. The offline
 [door case](../../Code/tests/games/motion_playback_flows.cpp) covers returning from an unloaded room.
 
-Both startup logs tagged two lock-order warnings per game with `[ours]`. The tagged DLL return address
-`0xe7d49` was the call to Skyrim's original package check in `CheckForNewPackage`, before joining.
-The subsequent hook change excludes the forwarding frame from attribution. The tracker still reports
-the underlying order and still counts work started in native callbacks. This run cannot establish lock safety.
+**Lock diagnostics.** The launch command saved the logs before joining. Each snapshot contains eight
+lock-order reports from this launch, two tagged `[ours]`. The longer logs recovered from the installation
+are preserved separately as `host-tp_client-through-carry.log` and `client-tp_client-through-carry.log`
+in the same folder. Each starts with the exact archived bytes. Each has three more reports before ENet
+initialization, bringing the total to eleven per game, five tagged. All five point to the same DLL return
+address `0xe7d49`, the call to Skyrim's original package check in `CheckForNewPackage`.
+
+Neither longer log contains a new inversion after ENet starts. The last logged commands are camera turns.
+The logs do not establish coverage through the last tap or shutdown. The later change in `c8feeaf76`
+excludes the forwarding frame from attribution. It leaves the underlying lock order unchanged.
+The door fix in `9001a8700` also postdates this run.
+
+#### Next native checks
+
+1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
+   clocks two minutes apart. Verify a graph update plays at the same local time as its movement, including
+   after the copy's graph is rebuilt. In Skyrim, repeat `keyboard-carry` on the build under test.
+   During the walk, compare the owner's third-person gait with the remote copy's advancing clip and
+   foot motion relative to its root. Verify the copy returns to idle. A translated root alone can slide.
+2. **Host-controlled NPCs.** Follow one placed NPC by identity. Show that the guest suppresses its local
+   simulation and presents exactly one actor following the host through movement, a cell change and return.
+   Confirm host control of a horse before testing a mounted driver.
+
+For each run keep the startup snapshot and a separate log from each game through the end of play.
+Correlate the connection, action and final observation with timestamps. Count all lock-order reports,
+including untagged ones, separately before and during play. Save the tested revision and DLL hash.
+Keep the [arrival and restore work](rewrite.md) in the sequence before mounts and kill moves.
 
 ### Local pickup path
 

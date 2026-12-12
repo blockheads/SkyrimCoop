@@ -109,11 +109,22 @@ and steps the controller even at rest. A displacement below half a game unit bec
 nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
 the other game's model and physics body did.
 
+**Current native boundary.** [Runtime](../Code/plugin/Play/Runtime.cpp) supplies inventory, player copies
+and movement. The native capture path reads the local player. A guest still runs its own NPCs. The
+[animation port](../Code/sync/animation/AnimationPort.h) has a fake implementation and no Skyrim
+implementation yet. The [movement check](design/testing.md#copies-and-movement) cannot establish that a
+copy plays the owner's gait.
+
 [Replay](../Code/sync/animation/rules/Replay.cpp) checks the next operation and update. Events wait for
 their update's playback time. A gap requests current state from the owner. Other games install that state
 without replaying the missing events. [ClipQueue](../Code/sync/animation/ClipQueue.cpp) keeps the
 requester's lock and callback alive after its actor is gone. The [lifetime cases](../Code/tests/games/clip_lifetime_flows.cpp)
 include a worker holding the lock and a callback that runs before the queue operation returns.
+
+The current [graph playback tests](../Code/tests/games/graph_playback_flows.cpp) use a shared clock.
+Movement already maps distant clock origins into local playback time. Graph points and updates still
+carry the writer's ticks into the local due-time comparison. Use the same clock mapping for both streams
+when connecting native playback. Preserve sender ticks for ordering and graph progress.
 
 ### When a player joins mid-action
 
