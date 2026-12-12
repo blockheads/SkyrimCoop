@@ -29,6 +29,17 @@ TEST_CASE_METHOD(FightGames, "An idle NPC looks at the nearest detected player o
     Frames(30);
     CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
     read.distant = false;
+    read.slots[0] = Gaze{first};
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        home.tracking.Process(kNpc, true);
+        Frames(1);
+    }
+    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
+    home.tracking.Process(kNpc, false);
+    Frames();
+    CHECK_FALSE(read.slots[0]);
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
     read.slots[0] = Gaze{second};
     home.tracking.Process(kNpc, false);
     Frames();
@@ -70,7 +81,15 @@ TEST_CASE_METHOD(FightGames, "A player copy keeps its owner's look without detec
     Frames(10);
     CHECK(home.tracking.shown.at(second.actor).gaze.target == first);
     CHECK(guest.tracking.picks == 1);
-    CHECK(StealthCallbacks::HidePass(true, true, true, true));
+    const bool copy = home.actors.created.at(second.actor) == CopyKind::Player;
+    const auto hidden = StealthCallbacks::HidePass(copy, true, true, true);
+    CHECK(StealthCallbacks::Pass(hidden, {50, true, true, 1}).level == EyeReading::kUnseen);
+    CHECK_FALSE(TrackingCallbacks::AskDetection(copy));
+    for (int frame = 0; frame < 210; ++frame)
+    {
+        Frames(1);
+        REQUIRE(home.tracking.shown.at(second.actor).gaze.target == first);
+    }
     guest.tracking.ambient = {};
     Frames(30);
     CHECK(home.tracking.shown.at(second.actor).gaze.aiming);

@@ -13,6 +13,11 @@ TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's 
     CHECK(guest.stealth.received.empty());
     CHECK(guest.stealth.scans.empty());
     CHECK_FALSE(home.stealth.scans.contains(guard.actor));
+    // 38603 -> 37711 can try to replace the owner's bump with a replayed swing.
+    auto& copy = home.stealth.received.at(second.actor);
+    if (StealthCallbacks::AcceptNoise(home.actors.created.at(second.actor) == CopyKind::Player))
+        copy.noise = 20;
+    CHECK(copy.noise == 100);
     guest.stealth.local->noise = 0;
     guest.stealth.local->light = 4;
     Frames();
@@ -60,8 +65,10 @@ TEST_CASE_METHOD(FightGames, "A guest's eye follows the host's witnesses and com
     Frames();
     CHECK(guest.stealth.eye->Level == EyeReading::kUnseen);
     CHECK(guest.stealth.Eye(false) == 0);
+    seen.witnesses.front().teammate = false;
     seen.stealth = 79.7f;
     Frames();
+    CHECK(guest.stealth.Eye(false) == 100);
     CHECK(guest.stealth.eye->Stealth == 79.7f);
     CHECK(guest.stealth.Eye(true) == 21);
     home.stealth.witnesses.clear();
@@ -75,10 +82,54 @@ TEST_CASE_METHOD(FightGames, "Another player looking or forcing detection never 
 {
     JoinThird();
     home.stealth.witnesses[second.actor].witnesses = {{first, 50, true, true}, {third, 100, true, true}};
+    home.stealth.witnesses[third.actor].witnesses = {{second, 100, true, true}};
     Frames();
-    CHECK(guest.stealth.eye == EyeReading{.body = second});
+    for (const auto& [game, witness] : {std::pair{&home, second}, std::pair{&guest, first}})
+    {
+        const bool player = game->actors.created.at(witness.actor) == CopyKind::Player;
+        REQUIRE(player);
+        // A fresh pass must replace even an old positive answer, including all its sight flags.
+        const bool hidden = StealthCallbacks::HidePass(true, player, true, true);
+        CHECK(StealthCallbacks::Pass(hidden, {50, true, true, 1}) == DetectionPass{});
+    }
     CHECK(StealthCallbacks::HidePass(true, false, true, true));
     CHECK(StealthCallbacks::HidePass(false, true, true, false));
+    // 37765 can also force 100 without a new pass. The host's guest meter excludes both types.
+    for (int frame = 0; frame < 180; ++frame)
+    {
+        Frames(1);
+        REQUIRE(guest.stealth.eye == EyeReading{.body = second});
+        REQUIRE(other.stealth.eye == EyeReading{.body = third});
+    }
+}
+
+TEST_CASE_METHOD(FightGames, "A guard can lose sight of one guest and discover the other independently",
+                 "[stealth][eye][req:party/each-players-own:R10][req:features/stealth:R1]")
+{
+    JoinThird();
+    auto& one = home.stealth.witnesses[second.actor];
+    auto& two = home.stealth.witnesses[third.actor];
+    one.witnesses = {{guard, 31, true}};
+    one.stealth = 0.f;
+    two.witnesses = {{guard, -20, false}};
+    for (int turn = 0; turn < 2; ++turn)
+    {
+        Frames();
+        const auto& seen = turn ? other.stealth : guest.stealth;
+        const auto& hidden = turn ? guest.stealth : other.stealth;
+        REQUIRE(seen.eye);
+        REQUIRE(hidden.eye);
+        CHECK(seen.eye->Seeing == 1);
+        CHECK(hidden.eye->Seeing == 0);
+        CHECK(StealthCallbacks::StrikeLevel(&*seen.eye, guard) > 0);
+        CHECK(StealthCallbacks::StrikeLevel(&*hidden.eye, guard) < 0);
+        for (bool combat : {false, true})
+        {
+            CHECK(seen.Eye(combat) == 100);
+            CHECK(hidden.Eye(combat) == 0);
+        }
+        std::swap(one, two);
+    }
 }
 
 TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different striker independently of the eye",
