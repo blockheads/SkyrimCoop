@@ -158,3 +158,9 @@ During regeneration the frame still checks source and installation keys. No memb
 vector is built, copied into the published copy view, or serialized by a health update.
 The population flow counts reads on both games over five health changes. It also exercises
 an unavailable neighbour, guest-side drift, a replacement model and late admission.
+
+Population's leveled_picks counts temporary NPCs actually returned by BuildLeveled during
+the current visit. A match, a permanent base or an invalid pick adds nothing. Count before
+SetBaseForm so a failed install still accounts for the allocation. A reroll can count twice
+for one placed actor. ReleaseGuest resets the count. As for face replacement, the loader can
+still own work against the previous base. This counter measures rebuilds, not reclamation.

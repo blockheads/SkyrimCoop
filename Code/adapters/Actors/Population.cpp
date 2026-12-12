@@ -23,7 +23,10 @@ void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& a
     if (aList.data && aList.length)
         aHandles.insert(aHandles.end(), aList.data, aList.data + aList.length);
 }
-TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
+
+} // namespace
+
+TESNPC* ActorCopies::MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
 {
     if (!aBase.IsTemporary())
         return &aBase;
@@ -41,6 +44,7 @@ TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
     auto* built = TESNPC::BuildLeveled(original, pick);
     if (!built || !built->IsTemporary())
         return nullptr;
+    ++m_leveledPicks;
     extra->templateBase = pick;
     aActor.SetBaseForm(built);
     if (aActor.baseForm != built)
@@ -50,7 +54,6 @@ TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
         aActor.Reload3D();
     return built;
 }
-} // namespace
 
 Appearance NpcLooks(const TESNPC& aBase)
 {
@@ -333,6 +336,7 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
 void ActorCopies::ReleaseGuest(bool aReplaced)
 {
     m_faces.clear();
+    m_leveledPicks = 0;
     m_guest = false;
     Publish();
     m_missing.clear();
