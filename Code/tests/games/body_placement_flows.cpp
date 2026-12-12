@@ -12,12 +12,15 @@ TEST_CASE_METHOD(BodyGames, "A console move crosses a plate in consecutive comma
     away.native.Add(saucer, 300);
     auto& source = home.native.Add(bucket, 300);
     source.placed = source.changed = true;
+    source.axis = 'X';
     Frame();
     source.sample.parts.front().position.y = 60;
     source.placed = source.changed = true;
+    source.axis = 'Y';
     Frame();
     source.sample.parts.front().position.z = 80;
     source.placed = source.changed = true;
+    source.axis = 'Z';
     for (int i = 0; i < 16; ++i)
     {
         Frame();
@@ -212,6 +215,35 @@ TEST_CASE_METHOD(BodyGames, "A script's keyframe prevents a claim until the refe
     away.native.Move(bucket, 42);
     Frame(6);
     CHECK(home.Track().writer == ben);
+}
+
+TEST_CASE_METHOD(BodyGames, "A script moving a prop each frame supplies every pose, including repeated writes to one axis",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    const char axis = GENERATE(char{}, 'X', 'Y', 'Z');
+    auto& prop = home.native.At(saucer);
+    auto& copy = away.native.At(saucer);
+    std::vector<float> seen;
+    for (int i = 1; i <= 18; ++i)
+    {
+        if (i <= 12)
+        {
+            auto& p = prop.sample.parts.front().position;
+            (axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x) = 96.f * i;
+            prop.placed = prop.changed = true;
+            prop.axis = axis;
+        }
+        Frame();
+        const auto& p = copy.sample.parts.front().position;
+        const float at = axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x;
+        if (at && (seen.empty() || at != seen.back()))
+            seen.push_back(at);
+    }
+    REQUIRE(seen.size() == 12);
+    for (size_t i = 0; i < seen.size(); ++i)
+        CHECK(seen[i] == 96.f * static_cast<float>(i + 1));
+    CHECK_FALSE(copy.awake);
+    CHECK(home.native.Count(BodyWrite::Place) == 0);
 }
 
 TEST_CASE_METHOD(BodyGames, "A late swing cannot take a prop that became keyframed during flight",

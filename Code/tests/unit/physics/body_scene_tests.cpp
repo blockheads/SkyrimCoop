@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <physics/rules/Observe.h>
+#include <physics/rules/Watch.h>
 
 using namespace Coop;
 
@@ -67,4 +68,149 @@ TEST_CASE("An island wake waits for movement and a waiting pose yields to real p
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Spread);
     track.resting = false;
     CHECK_FALSE(ObserveBody(read, &track, facts));
+}
+
+namespace
+{
+struct BodyView
+{
+    BodyRead read{{{SubjectId{92}}, ActionId{4}, 1000, BodyPhase::Loose, {SubjectId{10}}, {{{3, 0, 0}}}}, 1};
+    BodyTrack track{read.sample, PlayerId{1}, true};
+    BodyFrameFacts frame{PlayerId{2}, false, false, 1100, 1};
+
+    BodyPlan Plan(BodyWatch aWatch, bool aKnown = true) const
+    {
+        return PlanBody(aWatch, read, track.latest, aKnown ? &track : nullptr, frame);
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(BodyView, "Observation watches for drift, requests one correction and retires an idle wake",
+                 "[physics][req:features/physics:E2]")
+{
+    CHECK(Plan({}, false).task == BodyTask::Wait);
+    read.changed = true;
+    const auto query = Plan({}, false);
+    CHECK(query.task == BodyTask::Ask);
+    CHECK(query.next.stage == BodyStage::AwaitingReply);
+    CHECK(Plan(query.next, false).task == BodyTask::Wait);
+    read.changed = false;
+    frame.now = 2000;
+    CHECK(Plan({}, false).task == BodyTask::Forget);
+    read.awake = true;
+    CHECK(Plan({}, false).task == BodyTask::Wait);
+    track.resting = false;
+    CHECK(Plan({}).task == BodyTask::Present);
+    track.writer = frame.here;
+    CHECK(Plan({}).task == BodyTask::Record);
+}
+
+TEST_CASE_METHOD(BodyView, "A pending carrier has a bounded retry and a refused drag yields only to its own grant",
+                 "[physics][req:features/physics:R1][req:general/own-game-first:R4]")
+{
+    const auto request = Plan({BodyStage::ReleasedHere, {}, 1500}, false);
+    REQUIRE(request.task == BodyTask::Edit);
+    CHECK(request.change == BodyChange::Touch);
+    CHECK(request.next.stage == BodyStage::ClaimingThrow);
+    CHECK(Plan(request.next, false).task == BodyTask::Wait);
+    CHECK(AfterRefusal(request.next, 1499).stage == BodyStage::ReleasedHere);
+    const auto refused = AfterRefusal(request.next, 1500);
+    CHECK(refused.stage == BodyStage::Refused);
+    read.held = true;
+    CHECK(Plan(refused).task == BodyTask::Release);
+    track.dragger = {SubjectId{1}, LifeId{1}};
+    CHECK(AfterGrant(refused, 0, track, false, frame.here).stage == BodyStage::Refused);
+    track.writer = frame.here;
+    CHECK(AfterGrant(refused, 0, track, false, frame.here).stage == BodyStage::Watching);
+    track.dragger = {};
+    CHECK(AfterGrant({}, 0, track, true, frame.here).stage == BodyStage::Refused);
+    read.held = false;
+    read.changed = true;
+    const BodyWatch remote{BodyStage::ReleasedAway, {}, 1500};
+    CHECK(Plan(remote, false).task == BodyTask::Wait);
+    read.touched = true;
+    CHECK(Plan(remote, false).change == BodyChange::Touch);
+    read.touched = false;
+    frame.now = 1500;
+    CHECK(Plan(remote, false).task == BodyTask::Ask);
+}
+
+TEST_CASE_METHOD(BodyView, "A moving plate waits for its source once and can spread or recover on timeout",
+                 "[physics][req:features/physics:R1]")
+{
+    read.sample.parts.front().position.x += 10;
+    frame.contact.source = {SubjectId{88}};
+    const auto pending = Plan({BodyStage::Settled});
+    CHECK(pending.task == BodyTask::Wait);
+    CHECK(pending.next.stage == BodyStage::AwaitingSource);
+    CHECK(pending.next.source == frame.contact.source);
+    frame.now = 1599;
+    CHECK(Plan(pending.next).task == BodyTask::Wait);
+    frame.contact.action = ActionId{5};
+    const auto granted = Plan(pending.next);
+    CHECK(granted.task == BodyTask::Edit);
+    CHECK(granted.change == BodyChange::Spread);
+    frame.contact.action = {};
+    frame.now = 1600;
+    CHECK(Plan(pending.next).task == BodyTask::Present);
+}
+
+TEST_CASE_METHOD(BodyView, "A confirmed rest allows a push, a late wake steers and a new model needs placement",
+                 "[physics][req:features/physics:E1][req:features/physics:E5]")
+{
+    auto stage = AfterWrite(BodyStage::Watching, BodyWrite::Place);
+    CHECK(stage == BodyStage::Placed);
+    CHECK(AfterWrite(BodyStage::Watching, BodyWrite::PlaceAsleep) == stage);
+    read.touched = true;
+    CHECK(Plan({stage}).task == BodyTask::Present);
+    stage = AfterWrite(stage, BodyWrite::Sleep);
+    CHECK(stage == BodyStage::Confirmed);
+    CHECK(Plan({stage}).change == BodyChange::Touch);
+    read.touched = false;
+    stage = AfterWrite(stage, BodyWrite::None);
+    CHECK(stage == BodyStage::Settled);
+    CHECK(Plan({stage}).task == BodyTask::Wait);
+    read.sample.parts.front().position.x += 5;
+    CHECK(Plan({stage}).next.stage == BodyStage::Placed);
+    CHECK(AfterWrite(BodyStage::Placed, BodyWrite::Steer) == BodyStage::Placed);
+    CHECK(Plan({BodyStage::Missing}).task == BodyTask::Present);
+    ++read.model;
+    CHECK(Plan({stage}).next.stage == BodyStage::Watching);
+    track.latest.phase = read.sample.phase = BodyPhase::Down;
+    track.latest.id.life = read.sample.id.life = LifeId{3};
+    frame.model = read.model;
+    CHECK(Plan({stage}).task == BodyTask::Hold);
+    track.writer = frame.here;
+    frame.owner = true;
+    CHECK(Plan({}).change == BodyChange::Wake);
+    read.sample = track.latest;
+    CHECK(Plan({}).task == BodyTask::Wait);
+}
+
+TEST_CASE_METHOD(BodyView, "Only unfinished axis moves wait, and earlier echoes cannot replace a newer write",
+                 "[physics][req:features/physics:R1]")
+{
+    frame.host = true;
+    read.placed = true;
+    read.axis = 'X';
+    auto next = Plan({});
+    CHECK(next.task == BodyTask::KeepAxis);
+    CHECK(next.next.stage == BodyStage::AxisX);
+    CHECK(Plan(next.next).task == BodyTask::SendAxis);
+    read.axis = 'Y';
+    next = Plan(next.next);
+    CHECK(next.task == BodyTask::KeepAxis);
+    CHECK(next.next.stage == BodyStage::AxisY);
+    CHECK(AfterGrant(next.next, 10, track, false, frame.here).stage == BodyStage::AxisY);
+    read.axis = {};
+    read.placed = false;
+    CHECK(Plan(next.next).task == BodyTask::SendAxis);
+    read.placed = true;
+    read.axis = 'Z';
+    const auto complete = Plan(next.next);
+    CHECK(complete.task == BodyTask::Edit);
+    CHECK(complete.change == BodyChange::Place);
+    CHECK(AfterGrant(complete.next, 1100, track, false, frame.here).stage == BodyStage::AwaitingPlacement);
+    track.latest.tick = 1100;
+    CHECK(AfterGrant(complete.next, 1100, track, false, frame.here).stage == BodyStage::Watching);
 }

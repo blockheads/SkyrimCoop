@@ -15,18 +15,17 @@ namespace Coop
 {
 const BodyTrack* Bodies::Current(BodyId aId) const
 {
-    const auto* play = Find(m_playing, aId);
-    return play ? &play->track : nullptr;
+    const auto* body = Find(m_bodies, aId);
+    return body && body->play ? &body->play->track : nullptr;
 }
 
 void Bodies::Forget(BodyId aId)
 {
-    if (m_playing.erase(aId) && aId.life == LifeId{})
+    if (m_bodies.erase(aId) && aId.life == LifeId{})
         m_clock.Retire(aId.subject);
-    m_watch.erase(aId);
 }
 
-void Bodies::OnItem(const LooseItem& aItem)
+void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
 {
     const BodyId id{aItem.object};
     if (!aItem.present)
@@ -42,9 +41,8 @@ void Bodies::OnItem(const LooseItem& aItem)
     {
         // Inventory has already freed the mouse springs. The former carrier now
         // samples the real flight, including any impulse delivered on release.
-        auto& watch = m_watch[id];
-        watch.released = prior->writer == m_session.Local();
-        watch.remoteRelease = !watch.released;
+        const auto side = prior->writer == m_session.Local() ? BodyStage::ReleasedHere : BodyStage::ReleasedAway;
+        m_bodies[id].watch = {side, {}, aNow + 500};
     }
     if (aItem.grip)
         m_items[id.subject] = *aItem.grip;
@@ -66,24 +64,20 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
         if (aTrack.resting)
             m_lastRest = std::max(m_lastRest, aTrack.latest.action);
     }
-    const auto* previous = Find(m_playing, id);
-    const bool alreadyDown = previous && previous->knocked && aTrack.latest.phase == BodyPhase::Rising;
-    bool refused = previous && previous->track.dragger != ActorLife{} &&
-                   previous->track.writer == m_session.Local() && aTrack.dragger != previous->track.dragger;
-    const auto* pending = Find(m_watch, id);
-    const uint8_t placements = pending ? pending->placements : 0;
-    refused |= pending && pending->refused;
-    Forget(id);
-    if (placements)
-        m_watch[id].placements = placements;
+    auto& body = m_bodies[id];
+    const auto* previous = Current(id);
+    const bool alreadyDown = body.play && body.play->knocked && aTrack.latest.phase == BodyPhase::Rising;
+    const bool dropped = previous && previous->dragger != ActorLife{} && previous->writer == m_session.Local() &&
+                         aTrack.dragger != previous->dragger;
+    if (previous && id.life == LifeId{})
+        m_clock.Retire(id.subject);
     m_landed.erase(id);
-    // A refusal names the body. A matching, current grant names its actual holder.
-    if (refused && !(aTrack.dragger != ActorLife{} && aTrack.writer == m_session.Local()))
-        m_watch[id].refused = true;
-    auto& play = m_playing[id];
+    body.watch = AfterGrant(body.watch, body.anchor.tick, aTrack, dropped, m_session.Local());
+    if (!PendingAxis(body.watch.stage) && body.watch.stage != BodyStage::AwaitingPlacement)
+        body.anchor = aTrack.latest;
+    auto& play = body.play.emplace();
     play.track = aTrack;
     play.knocked = alreadyDown;
-    play.anchor = play.sent = aTrack.latest;
     auto point = aTrack.latest;
     if (!aTrack.resting)
         point.tick = m_clock.Observe(id.subject, aTrack.writer, {point.tick}, aNow, false).value;
@@ -98,7 +92,8 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         Track(*track, aNow);
     else if (const auto* sample = MessageAs<NotifyBodySample>(aNotice))
     {
-        auto* play = Find(m_playing, sample->id);
+        auto* body = Find(m_bodies, sample->id);
+        auto* play = body && body->play ? &*body->play : nullptr;
         if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample))
             return;
         play->track.latest = *sample;
@@ -109,12 +104,8 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     }
     else if (const auto* refused = MessageAs<NotifyBodyRefused>(aNotice))
     {
-        auto& watch = m_watch[*refused];
-        watch.waiting = false;
-        // Release and the first flight can arrive before the host's pinned copy
-        // has been freed between frames. Retry only that short, identified throw.
-        watch.released &= aNow - std::min(aNow, watch.first.tick) < 500;
-        watch.refused = true;
+        auto& watch = m_bodies[*refused].watch;
+        watch = AfterRefusal(watch, aNow);
     }
     else if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
     {
@@ -129,7 +120,7 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
                                  current->dragger != state->driver;
             Forget(id);
             if (dropped)
-                m_watch[id].refused = true;
+                m_bodies[id].watch = {BodyStage::Refused};
         }
     }
     else if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
@@ -139,9 +130,9 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         Forget(id);
     }
     else if (const auto* item = MessageAs<NotifyLooseItem>(aNotice))
-        OnItem(*item);
+        OnItem(*item, aNow);
     else if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
-        OnItem({taken->object});
+        OnItem({taken->object}, aNow);
     else if (const auto* setting = MessageAs<NotifyBodySetting>(aNotice))
     {
         if (!setting->motion)
@@ -178,21 +169,23 @@ std::optional<Grip> Bodies::Moving(BodyId aId) const
     return {};
 }
 
-void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer)
+void Bodies::Record(LocalBody& aBody, const BodySample& aSample, ActorLife aPlayer)
 {
-    if (!SamePose(aPlay.anchor, aSample))
-        aPlay.anchor = aSample;
-    const auto& track = aPlay.track;
+    auto& track = aBody.play->track;
+    if (aSample.phase != track.latest.phase || aSample.parts.size() != track.latest.parts.size())
+        return;
+    if (!SamePose(aBody.anchor, aSample))
+        aBody.anchor = aSample;
     if (track.dragger == ActorLife{} && (aSample.phase == BodyPhase::Down || aSample.phase == BodyPhase::Dead) &&
-        QuietBody(aPlay.anchor, aSample))
+        QuietBody(aBody.anchor, aSample))
     {
         m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aPlayer, aSample}));
-        m_watch[aSample.id].waiting = true;
+        aBody.watch = {BodyStage::AwaitingReply};
     }
-    else if (SendBody(aPlay.sent, aSample))
+    else if (SendBody(track.latest, aSample))
     {
         m_session.SendPose(MessageFrom<RequestBodySample>(aSample));
-        aPlay.sent = aPlay.track.latest = aSample;
+        track.latest = aSample;
     }
 }
 
@@ -203,58 +196,50 @@ void Bodies::RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_
     {
         if (id.life != LifeId{} || read.held)
             continue;
-        auto* play = Find(m_playing, id);
-        if (!play || play->track.resting || play->track.writer != aActors.here)
+        auto* body = Find(m_bodies, id);
+        if (!body || !body->play || body->watch.stage != BodyStage::Watching)
             continue;
-        const auto* watch = Find(m_watch, id);
-        if (!watch || watch->waiting || !SamePose(play->anchor, read.sample))
+        auto& play = *body->play;
+        if (play.track.resting || play.track.writer != aActors.here || !SamePose(body->anchor, read.sample))
             continue;
         if (read.touched)
-            play->touched = aNow;
-        members.emplace(id, PileMember{play->anchor.tick, play->touched, read.contacts});
+            play.touched = aNow;
+        members.emplace(id, PileMember{body->anchor.tick, play.touched, read.contacts});
     }
     for (auto id : ReadyPiles(members, aNow))
     {
         auto sample = aScene.reads.at(id).sample;
-        sample.action = m_playing.at(id).track.latest.action;
+        auto& body = m_bodies.at(id);
+        sample.action = body.play->track.latest.action;
         sample.tick = aNow;
         m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aActors.local, sample}));
-        m_watch.at(id).waiting = true;
+        body.watch = {BodyStage::AwaitingReply};
     }
 }
 
-bool Bodies::WaitForSource(const BodyScene& aScene, const BodyRead& aRead, Watch& aWatch, BodyEdit& aEdit) const
+BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyWatch aWatch) const
 {
-    // The solver can move a plate before the reliable release and the
-    // bucket's free-flight grant return. Do not apply the plate's old rest.
+    // The solver can move a plate before the bucket's grant comes back.
+    // Remember the source even if it has already bounced away by then.
     const auto here = m_session.Local();
-    const auto now = aEdit.sample.tick;
+    BodyContact result{aWatch.source};
     for (auto other : aRead.contacts)
     {
         const auto* seen = Find(aScene.reads, other);
-        const auto* pending = Find(m_watch, other);
+        const auto* body = Find(m_bodies, other);
         const auto grip = Moving(other);
         const bool ours = grip && grip->writer == here;
         if (ours && (!m_items.contains(other.subject) || (seen && seen->held)))
-        {
-            aEdit.source = other;
-            aEdit.sourceAction = grip->action;
-            return false;
-        }
-        if (aWatch.landing == BodyId{} && (ours || (pending && pending->released) || (seen && seen->touched)))
-        {
-            aWatch.landing = other;
-            aWatch.waitUntil = now + 500;
-        }
+            return {other, grip->action};
+        const bool released = body && (body->watch.stage == BodyStage::ReleasedHere ||
+                                       body->watch.stage == BodyStage::ClaimingThrow);
+        if (result.source == BodyId{} && (ours || released || (seen && seen->touched)))
+            result.source = other;
     }
-    if (now >= aWatch.waitUntil)
-        return false;
-    const auto flight = Moving(aWatch.landing);
-    if (!flight || flight->writer != here || m_items.contains(aWatch.landing.subject))
-        return true;
-    aEdit.source = aWatch.landing;
-    aEdit.sourceAction = flight->action;
-    return false;
+    if (aWatch.stage == BodyStage::AwaitingSource && !m_items.contains(aWatch.source.subject))
+        if (const auto grip = Moving(aWatch.source); grip && grip->writer == here)
+            result.action = grip->action;
+    return result;
 }
 
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
@@ -276,138 +261,107 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         return;
     }
     aCommand.followNode = aRead.nodeBehind && !aRead.held;
-    auto* play = Find(m_playing, id);
+    auto& body = m_bodies[id];
     const auto* track = Current(id);
     sample.action = track ? track->latest.action : aLast;
     if (loose && (!track || track->resting))
         sample.action = std::max(m_lastRest, apItem ? apItem->pose.action : ActionId{});
     sample.tick = aNow;
-    auto& watch = m_watch[id];
-    const bool host = aActors.host == aActors.here;
-    if (watch.waiting && !(host && loose && aRead.placed))
+    if (body.anchor.id != id)
+        body.anchor = sample;
+    const BodyFrameFacts frame{aActors.here, aActors.host == aActors.here, !loose && Owner(aActors, aMotion, sample),
+                               aNow, body.play ? body.play->model : 0,
+                               loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{}};
+    const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
+    if (body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
+        body.play->started = aNow;
+    body.watch = plan.next;
+    switch (plan.task)
+    {
+    case BodyTask::Wait:
         return;
-    if (play && track->resting && track->writer == aActors.here && track->latest.phase == BodyPhase::Down)
-    {
-        // The real actor's timer still owns its get-up. A resumed writer can
-        // wake from the last acknowledged pose without replaying it locally.
-        play->model = aRead.model;
-        play->settled = true;
-    }
-    if (watch.refused && aRead.held)
-    {
+    case BodyTask::Forget:
+        return Forget(id);
+    case BodyTask::Release:
         aCommand.release = !loose;
         return;
-    }
-    watch.refused = false;
-    if (watch.first.id != id)
-        watch.first = sample;
-    if (watch.remoteRelease && !aRead.touched && aNow - std::min(aNow, watch.first.tick) < 500)
-        return;
-    if (track && track->latest.phase == BodyPhase::Standing)
-        return Present(*play, aRead, aCommand, aNow);
-    const bool moved = play && track->resting
-                           ? !SamePose(play->anchor, sample, 1.f, 0.05f)
-                           : InMotion(sample) || !SamePose(watch.first, sample);
-    BodyEdit edit{{}, aActors.local, sample};
-    if (loose && moved && !aRead.touched && !aRead.placed && !watch.released && (!track || track->resting) &&
-        WaitForSource(aScene, aRead, watch, edit))
-        return;
-    const bool owner = !loose && Owner(aActors, aMotion, sample);
-    const bool settling = play && track->resting &&
-                          ((!play->settled && !play->confirmed) || aRead.model != play->model);
-    const BodyObservation facts{aActors.here, host, owner, watch.released, moved, !track, settling,
-                                edit.sourceAction != ActionId{}};
-    auto change = ObserveBody(aRead, track, facts);
-    // Console setpos can write x, y and z on successive frames. Sample at the
-    // end of that burst. A continuous script still advances every three frames.
-    if (aRead.placed && change == BodyChange::Place && ++watch.placements < 3)
-        return;
-    if (watch.placements && !aRead.held)
-    {
-        watch.placements = 0;
-        change = BodyChange::Place;
-    }
-    if (change)
-    {
-        edit.change = *change;
-        watch.waiting = true;
-        m_session.Send(MessageFrom<RequestBodyEdit>(edit));
-        return;
-    }
-    if (!track)
-    {
-        if (loose && !host && !aRead.held && (moved || aRead.changed))
+    case BodyTask::Ask:
+        return m_session.Send(MessageFrom<RequestBodyRest>(id));
+    case BodyTask::Edit: {
+        if (plan.change == BodyChange::Place)
+            body.anchor = sample;
+        BodyEdit edit{plan.change, aActors.local, sample};
+        if (edit.change == BodyChange::Spread)
         {
-            watch.waiting = true;
-            m_session.Send(MessageFrom<RequestBodyRest>(id));
+            edit.source = frame.contact.source;
+            edit.sourceAction = frame.contact.action;
         }
-        else if (!loose || (!aRead.awake && aNow >= watch.first.tick && aNow - watch.first.tick >= 1000))
-            m_watch.erase(id);
-        return;
+        return m_session.Send(MessageFrom<RequestBodyEdit>(edit));
     }
-    if (!track->resting && track->writer == aActors.here)
-    {
+    case BodyTask::SendAxis:
+        m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Place, aActors.local, body.anchor}));
+        if (!PendingAxis(body.watch.stage))
+            return;
+        [[fallthrough]];
+    case BodyTask::KeepAxis:
+        body.anchor = std::move(sample);
+        return;
+    case BodyTask::Record:
         aCommand.group = BodyGroup::Moving;
-        if (sample.phase == track->latest.phase && sample.parts.size() == track->latest.parts.size())
-            Record(*play, sample, aActors.local);
+        return Record(body, sample, aActors.local);
+    case BodyTask::Present:
+        return Present(body, aRead, aCommand, aNow);
+    case BodyTask::Hold:
+        aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, body.play->knocked);
         return;
     }
-    if (aRead.held)
-    {
-        aCommand.release = !loose;
-        return;
-    }
-    const bool viewer = loose ? !host : !owner;
-    if (track->resting && play->settled && viewer && moved)
-    {
-        // A misplaced wake on the same model should converge without a second teleport.
-        play->settled = false;
-        play->started = aNow;
-        play->placed = true;
-    }
-    if (settling || !track->resting || !play->settled)
-        Present(*play, aRead, aCommand, aNow);
-    else if (viewer && track->latest.phase == BodyPhase::Down)
-        aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, play->knocked);
-    if (track->resting && play->settled)
-        m_watch.erase(id);
 }
 
-void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow)
+void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow)
 {
-    const auto& track = aPlay.track;
-    const bool first = !aPlay.model || aRead.model != aPlay.model;
+    auto& play = *aBody.play;
+    const auto& track = play.track;
+    const bool first = !play.model || aRead.model != play.model;
     if (first)
     {
-        aPlay.started = aNow;
-        aPlay.model = aRead.model;
-        aPlay.placed = aPlay.confirmed = aPlay.settled = false;
+        play.started = aNow;
+        play.model = aRead.model;
+        aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
         // A late viewer may start a get-up once, even across this change.
         if (track.latest.phase != BodyPhase::Rising)
-            aPlay.knocked = false;
+            play.knocked = false;
     }
     const auto phase = aRead.sample.phase;
-    aCommand.knock = ReplayKnock(phase, track.latest.phase, aPlay.knocked);
+    aCommand.knock = ReplayKnock(phase, track.latest.phase, play.knocked);
     if (aCommand.knock == KnockStep::Knock || phase == BodyPhase::Down || phase == BodyPhase::Rising)
-        aPlay.knocked = true;
+        play.knocked = true;
     if (track.latest.phase == BodyPhase::Standing)
     {
-        aPlay.settled = phase == BodyPhase::Standing;
+        if (phase == BodyPhase::Standing)
+            aBody.watch = {BodyStage::Settled};
         return;
     }
     if (phase == BodyPhase::Standing || (phase == BodyPhase::Dead) != (track.latest.phase == BodyPhase::Dead))
         return;
-    auto& points = aPlay.points;
+    auto& points = play.points;
     while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
         points.pop_front();
     const auto goal = points.size() == 1 ? points.front() : BodyAt(points[0], points[1], m_clock.Tick());
     if (aRead.sample.root.cell != goal.root.cell || aRead.sample.parts.size() != goal.parts.size())
         return;
-    const auto elapsed = aNow - std::min(aNow, aPlay.started);
-    aCommand.write = FollowGroup(aRead, goal, first, track.resting, aPlay.placed, elapsed);
+    const auto elapsed = aNow - std::min(aNow, play.started);
+    const auto stage = aBody.watch.stage;
+    const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
+    aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed);
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
+    else
+    {
+        aBody.watch = {AfterWrite(stage, aCommand.write)};
+        if (aBody.watch.stage == BodyStage::Settled)
+            aBody.anchor = aRead.sample;
+    }
     if (aCommand.write == BodyWrite::Steer)
     {
         const float frame = static_cast<float>(aNow - std::min(aNow, m_previous)) / 1000.f;
@@ -417,18 +371,6 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
     {
         aCommand.root = goal.root;
         aCommand.parts = goal.parts;
-        aPlay.placed = true;
-    }
-    else if (track.resting && aCommand.write == BodyWrite::Sleep)
-    {
-        // Havok can decline to sleep an occupied island. A new touch already
-        // has the right pose and must not wait for that neighbor to stop.
-        aPlay.placed = aPlay.confirmed = true;
-    }
-    else if (track.resting && aCommand.write == BodyWrite::None)
-    {
-        aPlay.anchor = aRead.sample;
-        aPlay.settled = true;
     }
 }
 
@@ -453,14 +395,14 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
                 setting.model = model;
         }
     }
-    for (const auto& [id, play] : m_playing)
-        if ((!play.settled && !play.unloaded) || poll)
+    for (const auto& [id, body] : m_bodies)
+    {
+        const auto stage = body.watch.stage;
+        if (poll || (stage != BodyStage::Settled && stage != BodyStage::Missing))
             ids.push_back(id);
-        else if (play.track.latest.phase == BodyPhase::Dead)
+        else if (body.play && body.play->track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
-    for (const auto& [id, watch] : m_watch)
-        if (!m_playing.contains(id) || ((watch.placements || watch.landing != BodyId{}) && !poll))
-            ids.push_back(id);
+    }
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})
             ids.push_back({id});
@@ -486,8 +428,6 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (stopped(id))
             continue;
         BodyCommand command{id};
-        if (auto* play = Find(m_playing, id))
-            play->unloaded = false;
         const auto* item = id.life == LifeId{} ? Find(aItems, id.subject) : nullptr;
         const auto last = apHost && id.life != LifeId{} ? apHost->LastRest(id) : ActionId{};
         Read(aActors, aMotion, read, scene, aNow, item, last, command);
@@ -496,34 +436,39 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             commands.push_back(std::move(command));
     }
     RestPiles(scene, aActors, aNow);
-    if (poll)
+    for (auto it = m_bodies.begin(); it != m_bodies.end();)
     {
-        std::erase_if(m_watch, [&](const auto& aRow) { return !scene.reads.contains(aRow.first); });
-        for (auto& [id, play] : m_playing)
-            if (!scene.reads.contains(id) && !play.settled && play.track.resting)
-                play.unloaded = true;
-    }
-    std::erase_if(m_playing, [&](const auto& aRow) {
-        const auto& [id, play] = aRow;
-        if (!play.settled)
-            return false;
-        if (play.track.latest.phase == BodyPhase::Standing)
-        {
-            m_watch.erase(id);
-            return true;
-        }
-        if (!poll || m_watch.contains(id))
-            return false;
+        auto& [id, body] = *it++;
         const auto* seen = Find(scene.reads, id);
-        if (!apHost)
-            return !seen && id.life == LifeId{};
-        if (!apHost->DropRest(play.track, seen))
-            return false;
-        // No new activation is guaranteed while an island is awake.
-        if (seen && seen->awake && id.life == LifeId{})
-            m_watch[id].first = play.track.latest;
-        return true;
-    });
+        if (!body.play)
+        {
+            if (poll && !seen)
+                Forget(id);
+            continue;
+        }
+        const auto& track = body.play->track;
+        if (body.watch.stage != BodyStage::Settled)
+        {
+            if (poll && !seen && track.resting)
+                body.watch = {BodyStage::Missing};
+            continue;
+        }
+        if (track.latest.phase == BodyPhase::Standing)
+            Forget(id);
+        else if (poll && (apHost ? apHost->DropRest(track, seen) : !seen && id.life == LifeId{}))
+        {
+            if (seen && seen->awake && id.life == LifeId{})
+            {
+                // No new activation is guaranteed while an island is awake.
+                body.anchor = track.latest;
+                body.play.reset();
+                body.watch = {};
+                m_clock.Retire(id.subject);
+            }
+            else
+                Forget(id);
+        }
+    }
     m_pPort->Present(commands);
     m_previous = aNow;
 }
