@@ -1,3 +1,4 @@
+#include <EngineNames.h>
 #include <catch2/catch.hpp>
 #include <cmath>
 #include <copy/rules/Attributes.h>
@@ -388,6 +389,15 @@ TEST_CASE("Furniture detaches graph physics before inserting bodies and restores
     CHECK(bodies.Steps({8, true}) == std::vector{Step::Keyframe, Step::Layer, Step::Attach});
     bodies.dynamic = true;
     CHECK(bodies.Steps({33, false}) == std::vector{Step::Keyframe, Step::Layer});
+    bodies.dynamic = false;
+    bodies.ownGroup = false; // The layer matches, but these are still in the horse's group.
+    CHECK(bodies.Steps({33, false}) == std::vector{Step::Keyframe, Step::Layer});
+
+    // A cut-short ragdoll may already be out of the world with one limb still dynamic.
+    bodies = {.dynamic = true};
+    CHECK(bodies.Steps({}) == std::vector{Step::Keyframe});
+    bodies.dynamic = false;
+    CHECK(bodies.Steps({}).empty());
 }
 
 TEST_CASE("A seated body's native interaction owns it until the interruption clears",
@@ -400,6 +410,15 @@ TEST_CASE("A seated body's native interaction owns it until the interruption cle
     CHECK(DecideFurniture(false, {.dead = true}) == FurnitureWork::Fall);
     CHECK(DecideFurniture(false, {.mounted = true}) == FurnitureWork::Unlink);
     CHECK(DecideFurniture(true, {.paired = true}) == FurnitureWork::Unlink);
+}
+
+TEST_CASE("Pooled engine names ignore case but still require the full spelling", "[names][req:features/actors:E3]")
+{
+    CHECK(SameName("GetPlayer", "getplayer"));
+    CHECK(SameName("", ""));
+    CHECK_FALSE(SameName("GetPlayer", "GetPlayers"));
+    CHECK_FALSE(SameName("GetPlayer", "GetPlayed"));
+    CHECK(NameKey("RegisterForSingleUpdate") == "registerforsingleupdate");
 }
 
 TEST_CASE("12769 keeps only a custom name still owned by the copy writer", "[names][copies]")
@@ -420,6 +439,12 @@ TEST_CASE("Only a live NPC with a mismatched package needs a fresh record", "[ai
     NativeActor seen{{WorldId{1}, life, 88, 1, 1, 1}, true};
     CHECK_FALSE(NeedsPackageRefresh(row, seen));
     seen.state.package = 0x5c84b; // A stale ExtraPackage when the owner has none.
+    seen.process = false;
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    seen.process = true;
+    seen.loading = true;
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    seen.loading = false;
     CHECK(NeedsPackageRefresh(row, seen));
     row.askedPackage = true;
     CHECK_FALSE(NeedsPackageRefresh(row, seen));

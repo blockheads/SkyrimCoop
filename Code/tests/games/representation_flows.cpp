@@ -325,6 +325,13 @@ TEST_CASE_METHOD(ActorGames, "Fortified magicka above the copy's maximum cannot 
     const auto& shown = home.actors.at(second.actor);
     CHECK(shown.state.magicka == mage.state.magicka);
     CHECK(host.Actors().Allow(shown.key, false, Activity::Render));
+
+    home.valueWrites.clear();
+    mage.state.magicka.current = 140;
+    guest.Actors().Report(mage);
+    Settle();
+    CHECK(home.actors.at(second.actor).state.magicka == mage.state.magicka);
+    CHECK(home.valueWrites == std::vector<PoolWrite>{{Vital::Magicka, PoolPart::Current, 140}});
 }
 
 TEST_CASE_METHOD(ActorGames, "A copy reconciles a local pool write once, even without another owner report",
@@ -417,6 +424,7 @@ TEST_CASE_METHOD(ActorGames, "A guest joining gets the host's player as it is dr
                  "[equipment][copies][req:general/arriving-later:R1][req:features/actors:E5]")
 {
     auto owner = Dressed(first);
+    owner.looks.weight = 87.5f;
     owner.inventory = {{ItemId{0x12E49}, 1, true}};
     owner.hands = {.right = ItemId{0x13989}};
     owner.state.drawn = true;
@@ -434,6 +442,8 @@ TEST_CASE_METHOD(ActorGames, "A guest joining gets the host's player as it is dr
         newcomer.BetweenFrames();
     }
     const auto& shown = arriving.actors.at(first.actor);
+    CHECK(shown.looks.weight == owner.looks.weight);
+    CHECK(arriving.created.at(first.actor) == CopyKind::Player);
     CHECK(shown.inventory == owner.inventory);
     CHECK(shown.hands == owner.hands);
     CHECK(shown.state.drawn);

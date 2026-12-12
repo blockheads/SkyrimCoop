@@ -1,3 +1,4 @@
+#include <Animation/GraphReference.h>
 #include <animation/ClipExchange.h>
 #include <fake/PlaybackGames.h>
 #include <latch>
@@ -345,4 +346,44 @@ TEST_CASE_METHOD(PlaybackGames, "A second resident at the retired manager addres
     Frames(5);
     REQUIRE(away.graphs.at(next.actor).clips.empty());
     CHECK(away.queued == std::vector<std::string>{"IdleCounter"});
+}
+
+TEST_CASE("A graph lookup releases every returned reference after the last locked operation",
+          "[animation][graph-safety][req:features/animation:R1]")
+{
+    struct Graph
+    {
+        bool locked{};
+        bool releasedUnderLock{};
+        int releases{};
+        void Release()
+        {
+            releasedUnderLock |= locked;
+            ++releases;
+        }
+    } graph;
+    const bool found = GENERATE(false, true);
+    const bool returned = GENERATE(false, true);
+    const bool success = GENERATE(false, true);
+    int calls{};
+    const auto get = [&](Graph** apGraph) {
+        *apGraph = returned ? &graph : nullptr;
+        return found;
+    };
+    const auto work = [&](Graph* apGraph) {
+        ++calls;
+        CHECK(apGraph == &graph);
+        CHECK(graph.releases == 0);
+        struct Unlock
+        {
+            bool& held;
+            ~Unlock() { held = false; }
+        } unlock{graph.locked};
+        graph.locked = true;
+        return success;
+    };
+    CHECK(WithGraphReference<Graph>(get, work) == (found && returned && success));
+    CHECK(calls == static_cast<int>(found && returned));
+    CHECK(graph.releases == static_cast<int>(returned));
+    CHECK_FALSE(graph.releasedUnderLock);
 }
