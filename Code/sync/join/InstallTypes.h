@@ -25,7 +25,7 @@ struct LocalInstall
     {
         return {build, versions, plugins};
     }
-    GameInstall View() const&& = delete;
+    [[nodiscard]] GameInstall View() const&& = delete;
     template <class T> void Fields(T& a) noexcept
     {
         a(build, versions, plugins);

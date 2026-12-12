@@ -107,7 +107,7 @@ ExtraDataList* FindList(const PlayerCharacter& aPlayer, const StackKey& aStack, 
     return nullptr;
 }
 
-bool MarkFavorite(PlayerCharacter& aPlayer, const Favorite& aFavorite)
+bool MarkFavorite(const PlayerCharacter& aPlayer, const Favorite& aFavorite)
 {
     const auto& stack = aFavorite.stack;
     if (!stack.WellFormed() || stack.base >= ItemId{0xff000000} || aFavorite.key < -1 || aFavorite.key > 7)

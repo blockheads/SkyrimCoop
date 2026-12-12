@@ -25,7 +25,7 @@ using Value = ActorValueInfo;
 constexpr uint8_t kPermanent[] = {Value::kHealth, Value::kMagicka, Value::kStamina, Value::kCarryWeight};
 static_assert(Skills::kTotal == std::tuple_size_v<decltype(CharacterSheet::skills)>);
 
-TESNPC* PlayerBase(PlayerCharacter& aPlayer)
+TESNPC* PlayerBase(const PlayerCharacter& aPlayer)
 {
     auto* base = aPlayer.baseForm;
     return base && base->formID == 7 && base->formType == FormType::Npc ? static_cast<TESNPC*>(base) : nullptr;

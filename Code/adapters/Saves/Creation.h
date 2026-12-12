@@ -36,7 +36,7 @@ class Creation final
   private:
     uint32_t m_character{};
     uintptr_t m_menu{};
-    std::atomic<uintptr_t> m_named{};
+    std::atomic<uintptr_t> m_named;
     std::shared_ptr<std::atomic<bool>> m_spells;
 };
 } // namespace Coop::Native

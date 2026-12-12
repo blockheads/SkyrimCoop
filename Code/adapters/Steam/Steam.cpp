@@ -316,6 +316,8 @@ struct Steam::Impl
             if (entered.Lobby == aRequest.target)
                 return {.Done = true, .Lobby = entered.Lobby};
             break;
+        default:
+            break;
         }
         return failure;
     }

@@ -10,7 +10,7 @@ namespace
 {
 std::atomic<bool> s_hidden{};
 
-void ClearRows(UISaveLoadManager& aManager) noexcept
+void ClearRows(const UISaveLoadManager& aManager) noexcept
 {
     // Both 52890 and 52893 clear the Scaleform array with RemoveElements(0, -1).
     ENGINE_FUNCTION(removeElements, 82280);
