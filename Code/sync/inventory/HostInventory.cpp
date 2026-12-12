@@ -2,8 +2,11 @@
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
+#include <party/rules/Ownership.h>
+#include <utility>
 
 namespace Coop
 {
@@ -95,12 +98,28 @@ void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
     m_out.SendTo(aPlayer, MessageFrom<NotifyAmount>(aAmount));
 }
 
+std::vector<ItemId> HostInventory::TakeKeys(GameLoop)
+{
+    return std::exchange(m_keys, {});
+}
+
+bool HostInventory::PendingPickup(SubjectId aObject) const
+{
+    for (const auto& [id, pending] : m_pending)
+        if (pending.work.move.placed && pending.work.move.list.source == aObject)
+            return true;
+    return false;
+}
+
 void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
 {
     const auto* known = Find(m_objects, aTap.object);
     const auto* player = FindPlayer(aSender);
     if (const auto reason = RefuseTap(player, known, aTap))
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, *reason}));
+
+    if (PendingPickup(aTap.object))
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Held}));
 
     // 40533 can reach us before registration. Only the host resolves the reference and its count.
     auto item = ResolvePlaced(aTap.object, known, aLocal.InspectLoose(aTap.object));
@@ -116,6 +135,22 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     }
     auto taken = std::get<Taken>(result);
     taken.winner = aSender;
+    const auto grant = ClassifyGrant({item->item, aLocal.m_port.IsKey(item->item.base)});
+    if (grant == Grant::Shared)
+    {
+        const auto* host = FindPlayer(m_host);
+        if (!host)
+            return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Ineligible}));
+        const auto list = PlacedAlias(aTap.object, item->item);
+        if (m_pending.contains(list.stack))
+            return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Held}));
+        m_objects[aTap.object] = *item;
+        const AliasMove move{m_out.NewAction(), aSender, aTap.actor, list, host->body, taken.stack};
+        m_pending.emplace(list.stack, Transfer{{move, AliasOperation::Move}});
+        return;
+    }
+    if (grant == Grant::MissingKey)
+        m_keys.push_back(item->item.base);
     if (taken.released)
         m_hands.at(taken.released->writer).holding = {};
     item->present = false;
@@ -138,6 +173,8 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     const auto* known = Find(m_objects, aGrab.object);
     if (const auto reason = RefuseGrab(*player, *hand, known))
         return refuse(*reason);
+    if (PendingPickup(aGrab.object))
+        return refuse(Reason::Held);
     auto item = ResolvePlaced(aGrab.object, known, aLocal.InspectLoose(aGrab.object));
     if (!item)
         return refuse(Reason::Gone);

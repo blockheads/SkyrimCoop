@@ -28,7 +28,22 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort
     std::function<void()> beforePickup;
     bool reader{};
     std::function<void()> reenter;
+    std::set<ItemId> keys;
+    bool IsKey(ItemId aBase) override
+    {
+        return keys.contains(aBase);
+    }
+    std::set<StackKey> marked;
+    bool Mark(const StackKey& aItem) override
+    {
+        if (reader)
+            return false;
+        if (aItem.HasBinding() && bag.contains(aItem) && bag.at(aItem))
+            marked.insert(aItem);
+        return true;
+    }
     std::map<SubjectId, SubjectId> holders;
+    std::map<SubjectId, StackKey> bound;
     std::vector<AliasWork> operations;
     bool refuse{}, uncertain{};
     int aliasEvents{};

@@ -12,13 +12,20 @@ namespace Coop::Native
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
 [[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);
 
-class PlacedItems final : public InventoryPort, public GripPort
+class PlacedItems final : public InventoryPort, public GripPort, public AliasPort
 {
   public:
     using Original = void (*)(PlayerCharacter&, TESObjectREFR&, int32_t);
     explicit PlacedItems(Original aOriginal) : m_original(aOriginal)
     {
     }
+    AliasPort* Aliases() override
+    {
+        return this;
+    }
+    AliasObservation Transfer(const AliasWork& aWork) override;
+    bool Mark(const StackKey& aItem) override;
+    bool IsKey(ItemId aBase) override;
     GripPort* Grips() override
     {
         return this;

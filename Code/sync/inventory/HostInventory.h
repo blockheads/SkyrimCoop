@@ -6,6 +6,7 @@
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
 #include <party/PaymentTypes.h>
+#include <set>
 #include <span>
 
 namespace Coop
@@ -22,10 +23,14 @@ class HostInventory
     void Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
+    // After validating the holder request against the host's current list. True consumes the request,
+    // including a refusal. Never follow a bound take with an ordinary withdrawal.
+    [[nodiscard]] bool TakeBound(PlayerId aFinder, ActorLife aActor, SubjectId aSource, const StackKey& aActual);
     void RegisterAlias(const AliasStack& aList);
     void AliasChanged(SubjectId aStack);
 
     void Place(LooseItem aItem);
+    [[nodiscard]] std::vector<ItemId> TakeKeys(GameLoop);
 
     [[nodiscard]] std::span<const PlayerId> JoinOrder() const
     {
@@ -95,10 +100,11 @@ class HostInventory
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
     friend class Inventory;
-    void Complete(bool aReadersFinished);
+    void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged);
     void BetweenFrames(Inventory& aLocal);
     void WriteSnapshot(PlayerId aRecipient);
     void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
+    [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
     void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal);
     void OnRelease(PlayerId aSender, const Release& aRelease);
     void Drop(PlayerId aPlayer);
@@ -130,6 +136,7 @@ class HostInventory
     void Finish(SubjectId aStack);
     HostOutput m_out;
     PlayerId m_host;
+    std::vector<ItemId> m_keys;
     std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
     Posted<SubjectId> m_changed;

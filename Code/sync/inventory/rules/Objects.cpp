@@ -41,7 +41,7 @@ std::optional<ObjectUpdate> DecideObject(PlayerId aHere, const LooseItem* apOld,
         (aItem.pose.tick && aItem.pose.object != aItem.object))
         return {};
     if (!aItem.present)
-        return ObjectUpdate{ObjectAction::Remove};
+        return ObjectUpdate{aItem.item.HasBinding() ? ObjectAction::Keep : ObjectAction::Remove};
 
     const auto* claim = apWork && apWork->claim ? &*apWork->claim : nullptr;
     if (aItem.grip && aItem.grip->writer == aHere)

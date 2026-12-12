@@ -13,7 +13,8 @@ bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
     Wire::Buffer bytes;
     Wire::Buffer::Writer writer(&bytes);
     Wire::WriteArchive{writer}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
-                               Wire::List(inventory.stacks, 65536));
+                               Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
+                               Wire::List(inventory.bound, 65536));
     // SKSE 2.3.1 header and a second plugin's record. A bare WRLD cannot be loaded as a co-save.
     static constexpr char base[] = "SKSE\x01\0\0\0\x10\0\x03\x02\x80\x06\x07\x01\x01\0\0\0"
                                    "TEST\x01\0\0\0\x18\0\0\0"
@@ -153,7 +154,11 @@ EquipmentRead FakeSave::Equipment()
 {
     if (inventory.reader)
         return {EquipmentAccess::Busy};
-    return {EquipmentAccess::Observed, inventory.bag};
+    EquipmentRead result{EquipmentAccess::Observed, inventory.bag};
+    for (const auto& [item, count] : inventory.bag)
+        if (item.alias != SubjectId{} && !item.quest)
+            result.aliases.emplace(item, count);
+    return result;
 }
 
 EquipmentAccess FakeSave::Unequip(const Quantity& aWorn)
@@ -209,12 +214,17 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
     Wire::Buffer::Reader reader(loaded.game);
     inventory.bag.clear();
     inventory.objects.clear();
+    inventory.stacks.clear();
+    inventory.bound.clear();
+    inventory.holders.clear();
+    inventory.marked.clear();
     inventory.held.reset();
     // A Skyrim load replaces models. The adapter still owns the old registrations until cleared.
     actors.localModels.clear();
     actors.hidden.clear();
     Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
-                              Wire::List(inventory.stacks, 65536));
+                              Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
+                              Wire::List(inventory.bound, 65536));
     inherited = inventory.bag;
 
     // 442580 reports the extension even for a load submitted by stem.

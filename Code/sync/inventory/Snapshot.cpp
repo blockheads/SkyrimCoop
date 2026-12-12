@@ -41,7 +41,11 @@ void HostInventory::Restore(GameLoop, const SavedInventory& aInventory)
 void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)
 {
     for (const auto& [item, count] : aIntroduced)
+    {
         m_view.amounts[item] = count;
+        if (item.HasBinding() && count)
+            m_marks.insert(item);
+    }
     for (const auto& change : StackChanges(aIntroduced, aCurrent))
         Applied(change);
     m_dirty = true;

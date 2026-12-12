@@ -11,6 +11,7 @@ struct AliasMove
     ActorLife actor;
     AliasStack list;
     ActorLife target;
+    std::optional<Quantity> placed; // 40533 on this reference, otherwise 16059 on a holder list.
     bool operator==(const AliasMove&) const = default;
 };
 
@@ -29,6 +30,7 @@ enum class AliasAccess : uint8_t
 {
     Observed,
     ReadersBusy,
+    Unloaded,
     Cancelled
 };
 struct AliasObservation

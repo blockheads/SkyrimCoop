@@ -37,6 +37,7 @@ struct StackKey
     ItemId owner{};
     ItemId enchantment{};
     ItemId poison{};
+    SubjectId alias{}; // Owning quest form and alias index, including non-quest-object bindings.
     float health{};
     std::optional<float> charge;
     uint16_t enchantCharge{};
@@ -51,9 +52,13 @@ struct StackKey
     bool cannotWear{};
     std::vector<StackEffect> effects;
 
+    [[nodiscard]] bool HasBinding() const
+    {
+        return quest || alias != SubjectId{};
+    }
     [[nodiscard]] bool RequiresActorState() const
     {
-        return quest || worn || wornLeft || cannotWear;
+        return HasBinding() || worn || wornLeft || cannotWear;
     }
     [[nodiscard]] bool Finite() const
     {
@@ -64,13 +69,16 @@ struct StackKey
     }
     [[nodiscard]] bool WellFormed() const
     {
+        const auto aliasQuest = static_cast<uint64_t>(alias) >> 32;
+        if (alias != SubjectId{} && (!aliasQuest || aliasQuest >= 0xff000000))
+            return false;
         return base != ItemId{} && Finite() && health >= 0 && (!charge || *charge >= 0) && soul >= 0 && soul <= 5 &&
                name.size() <= UINT16_MAX && name.find('\0') == std::string::npos && effects.size() <= 256 &&
                std::ranges::all_of(effects, [](const StackEffect& aEffect) { return aEffect.effect != ItemId{}; });
     }
     template <class T> void Fields(T& a) noexcept
     {
-        a(base, Wire::Present(owner, enchantment, poison, health, enchantCharge, poisonCount, soul, name), charge,
+        a(base, Wire::Present(owner, enchantment, poison, health, enchantCharge, poisonCount, soul, name, alias), charge,
           removeOnUnequip, weapon, worn, wornLeft, quest, cannotWear, Wire::List(effects, 256));
         // A NaN cannot participate in the bag's ordering. Leave an invalid key for validation.
         if constexpr (T::kReading)

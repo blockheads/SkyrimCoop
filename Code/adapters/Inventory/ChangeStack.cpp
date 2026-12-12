@@ -86,7 +86,6 @@ ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const StackKey& aItem
     const auto* changes = aPlayer.FindContainerChanges();
     if (!changes || !changes->entries)
         return nullptr;
-    int64_t bound = 0;
     for (const auto* row : *changes->entries)
     {
         if (!row || !row->form || ItemId{row->form->formID} != aItem.base || !row->dataList)
@@ -94,23 +93,10 @@ ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const StackKey& aItem
         for (auto* list : *row->dataList)
             if (const auto stack = Stack(*row->form, list); list && stack && stack->item == aItem)
             {
-                // Even a non-quest-object alias can read as a plain copy (Arvel's journal).
-                if (list->Contains(ExtraDataType::AliasInstanceArray))
-                {
-                    bound += stack->count;
-                    continue;
-                }
+                // Party bindings have a different key. An event-only returned drop is the player's own.
                 aCount = std::min(aCount, stack->count);
                 return list;
             }
-    }
-    // A null-list removal (16059) spills into listed stacks when the loose copies run out.
-    if (bound)
-    {
-        const auto bag = ReadBag(aItem.base);
-        const auto it = bag.find(aItem);
-        if (it == bag.end() || it->second < bound + aCount)
-            aCount = 0;
     }
     return nullptr;
 }

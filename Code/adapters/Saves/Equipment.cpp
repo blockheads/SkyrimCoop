@@ -125,7 +125,7 @@ EquipmentRead ReadEquipment()
                 const auto stack = row->form ? Stack(*row->form, list) : std::nullopt;
                 if (!stack)
                     return {EquipmentAccess::Unavailable};
-                if (alias && !stack->item.RequiresActorState())
+                if (stack->item.alias != SubjectId{} && !stack->item.quest)
                 {
                     auto& count = result.aliases[stack->item];
                     if (count > INT32_MAX - stack->count)

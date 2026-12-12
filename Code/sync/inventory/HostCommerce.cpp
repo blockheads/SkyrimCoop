@@ -1,6 +1,7 @@
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Commerce.h>
 #include <party/rules/Payment.h>
@@ -81,6 +82,12 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
     if (!edit)
         return;
     last = aReport.change;
+    if (aSender != m_host && item.HasBinding())
+    {
+        const auto* host = FindBag(m_host);
+        if (!host || !CanReportBinding(*host, Contents(aSender), aReport.amount))
+            return;
+    }
     if (edit->accepted)
         m_roster.Edit().at(aSender).bag[item] += edit->accepted;
     if (edit->correction)

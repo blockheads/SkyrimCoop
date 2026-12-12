@@ -4,6 +4,7 @@
 #include <core/Session.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
@@ -52,7 +53,11 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* offer = MessageAs<NotifyStock>(aNotice))
         m_view.offers[{offer->merchant, offer->item}] = *offer;
     else if (const auto* list = MessageAs<NotifyAlias>(aNotice))
+    {
+        if (NewlyHeld(Find(m_view.aliases, list->stack), *list))
+            Mirror(*list);
         m_view.aliases[list->stack] = *list;
+    }
     else if (const auto* moved = MessageAs<NotifyAliasMoved>(aNotice))
         m_view.lastMove = *moved;
     else if (const auto* loose = MessageAs<NotifyLooseItem>(aNotice))
@@ -75,11 +80,17 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
         if (!count->item.WellFormed() || count->count < 0)
             return;
         m_view.amounts[count->item] = count->count;
-        m_adjustments[count->item] = {};
+        if (count->item.HasBinding())
+        {
+            if (count->count)
+                m_marks.insert(count->item);
+        }
+        else
+            m_adjustments[count->item] = {};
     }
     else if (const auto* amount = MessageAs<NotifyAmount>(aNotice))
     {
-        if (!amount->item.WellFormed())
+        if (!amount->item.WellFormed() || amount->item.HasBinding())
             return;
         auto& total = m_view.amounts[amount->item];
         const auto next = ApplyAmount(total, amount->delta);
@@ -116,30 +127,29 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         ReadBack(base);
     }
     if (apHost)
+    {
+        m_mirrors.clear(); // The host already moved the real list before publishing the receipt.
         apHost->BetweenFrames(*this);
+    }
+    else if (m_session.AcceptingInput())
+        MirrorAliases();
     PresentObjects();
     RefreshStacks();
     AdjustStacks();
+    if (auto* aliases = m_port.Aliases())
+        std::erase_if(m_marks, [aliases](const StackKey& aItem) { return aliases->Mark(aItem); });
     m_presenting = false;
-}
-
-AliasObservation Inventory::Transfer(const AliasWork& aWork)
-{
-    auto* aliases = m_port.Aliases();
-    if (!aliases)
-        return {aWork.move, AliasAccess::Cancelled};
-    if (aWork.operation == AliasOperation::Move)
-        m_echo = Amount{StackKey{aWork.move.list.item}, 1};
-    const auto result = aliases->Transfer(aWork);
-    m_echo.reset();
-    return result;
 }
 
 void Inventory::Complete(GameLoop, HostInventory* apHost)
 {
     const bool readersFinished = m_readersFinished.exchange(false);
     if (apHost)
-        apHost->Complete(readersFinished);
+        apHost->Complete(readersFinished, m_changed);
+    for (auto& [id, mirror] : m_mirrors)
+        if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
+            (mirror.step == AliasStep::WaitForHolders && m_changed.contains(mirror.move.list.item)))
+            mirror.step = AliasStep::Ready;
     SendMotion();
     WakeObjects(readersFinished);
     if (readersFinished)

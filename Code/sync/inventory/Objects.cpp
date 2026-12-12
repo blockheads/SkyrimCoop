@@ -103,6 +103,11 @@ void Inventory::WakeObjects(bool aReadersFinished)
     // A wake can arrive inside the very call that found the reference unavailable.
     for (const auto id : m_appeared.Drain())
     {
+        // A created fill's appearance reports the local reference number. Re-resolve by alias on that wake.
+        for (auto& [stack, mirror] : m_mirrors)
+            if (mirror.step == AliasStep::WaitForHolders && (mirror.move.list.source == id ||
+                (mirror.move.placed && mirror.move.list.source == stack)))
+                mirror.step = AliasStep::Ready;
         const auto* item = Find(m_view.objects, id);
         if (item && item->present && item->grip && item->grip->writer != m_view.player && item->pose.tick)
             m_objects[id].placement = Placement::Pending;

@@ -78,6 +78,7 @@ enum class ClearStep : uint8_t
 enum class Receipt : uint8_t
 {
     Ignore,
+    Shared,
     Remove,
     Collect
 };

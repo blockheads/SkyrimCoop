@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <core/Session.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Take.h>
 
@@ -46,6 +47,9 @@ void Inventory::OnTaken(const Taken& aTaken)
     {
     case Receipt::Ignore:
         return;
+    case Receipt::Shared:
+        Mirror(PlacedAlias(aTaken.object, aTaken.stack.item), aTaken.stack);
+        break;
     case Receipt::Collect: {
         auto& total = m_view.amounts[aTaken.stack.item];
         const auto next = ApplyAmount(total, aTaken.stack.count);
@@ -61,6 +65,11 @@ void Inventory::OnTaken(const Taken& aTaken)
     }
     const auto pose = current ? current->pose : Pose{aTaken.object};
     m_view.objects[aTaken.object] = {aTaken.object, aTaken.stack.item, false, {}, pose, aTaken.stack.count};
+    if (receipt == Receipt::Shared)
+    {
+        m_objects.erase(aTaken.object);
+        return;
+    }
     m_objects[aTaken.object] = {receipt == Receipt::Collect ? ObjectStep{CollectStack{aTaken.stack}}
                                                             : ObjectStep{RemoveReference{}}};
 }

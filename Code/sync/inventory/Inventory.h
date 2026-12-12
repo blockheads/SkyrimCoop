@@ -52,6 +52,9 @@ class Inventory
         return m_port.InspectLoose(aObject);
     }
     [[nodiscard]] AliasObservation Transfer(const AliasWork& aWork);
+    [[nodiscard]] AliasObservation PickUpAlias(const AliasWork& aWork);
+    void Mirror(const AliasStack& aList, std::optional<Quantity> aPlaced = {});
+    void MirrorAliases();
     void SendMotion();
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
@@ -84,6 +87,13 @@ class Inventory
     std::map<ItemId, Bag> m_readbacks;
     std::set<ItemId> m_changed;
     std::map<StackKey, PendingAdjustment> m_adjustments;
+    struct MirrorMove
+    {
+        AliasMove move;
+        AliasStep step{AliasStep::Ready};
+    };
+    std::map<SubjectId, MirrorMove> m_mirrors;
+    std::set<StackKey> m_marks;
     std::optional<Amount> m_echo;
     bool m_presenting{};
     bool m_dirty{};

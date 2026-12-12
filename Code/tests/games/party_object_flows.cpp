@@ -1,0 +1,367 @@
+#include <fake/SaveGames.h>
+#include <join/Images.h>
+#include <party/rules/Ownership.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr ItemId journal{0x39654}, claw{0x39647};
+constexpr SubjectId arvel{0x39655};
+constexpr uint32_t ms13 = 0x39645;
+
+StackKey Bound(ItemId aBase, uint32_t aSlot, bool aQuest = false)
+{
+    StackKey key{aBase};
+    key.quest = aQuest;
+    key.alias = AliasId(ms13, aSlot);
+    return key;
+}
+
+void PlaceItem(FakeInventory& aGame, const StackKey& aStack)
+{
+    aGame.objects[plate] = true;
+    aGame.stacks[plate] = {aStack, 1};
+}
+} // namespace
+
+TEST_CASE_METHOD(SaveGames, "Arvel's Journal in the transferred save survives a different character's installation",
+                 "[party-items][join][req:party/the-partys:R4]")
+{
+    const auto book = Bound(journal, 16);
+    const auto foreign = Bound(journal, 7);
+    const StackKey personal{journal};
+    auto named = personal;
+    named.name = "[Q] Arvel's Journal";
+    homeBag.bag[book] = 1;
+    homeBag.bag[personal] = 5;
+    host.Items().StackChanged(journal);
+    brought.bag[foreign] = 1;
+    brought.bag[personal] = 2;
+    brought.bag[named] = 1;
+
+    Arrive();
+    CHECK(reader.inherited.at(book) == 1);
+    CHECK(awayBag.bag.at(book) == 1);
+    CHECK_FALSE(awayBag.bag.contains(foreign));
+    CHECK(awayBag.bag.at(personal) == 2);
+    CHECK(awayBag.bag.at(named) == 1);
+    CHECK(awayBag.marked.contains(book));
+    CHECK_FALSE(awayBag.marked.contains(named));
+    CHECK(homeBag.marked.contains(book));
+    CHECK(homeBag.bag.at(personal) == 5);
+    CHECK(homeBag.bag.at(book) == 1);
+    CHECK(host.HostItems()->CountStack(ben, book) == 1);
+    CHECK(awayBag.aliasEvents == 0);
+
+    const auto image = SaveNow();
+    REQUIRE(host.Load(rewindWorld, image));
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(awayBag.bag.at(book) == 1);
+    CHECK(awayBag.bag.at(personal) == 2);
+    CHECK(homeBag.bag.at(book) == 1);
+    CHECK(homeBag.aliasEvents == 0);
+    CHECK(awayBag.aliasEvents == 0);
+}
+
+TEST_CASE_METHOD(Party, "A guest wins a bound pickup and the host gets the real reference once",
+                 "[party-items][loose][req:features/items:E4]")
+{
+    const auto item = GENERATE(Bound(claw, 11, true), Bound(journal, 16));
+    PlaceItem(home, item);
+    PlaceItem(away, item);
+    home.reenter = [&] { host.Items().StackChanged(item.base); };
+    REQUIRE(guest.Items().PickUp(plate));
+    Receive();
+    REQUIRE(host.Items().PickUp(plate));
+    host.Update();
+    CHECK(home.pickups.empty());
+    CHECK(authority.CountStack(ben, item) == 0);
+    Settle();
+    CHECK(home.pickups == std::vector{Quantity{item, 1}});
+    CHECK(home.deletes == 0);
+    CHECK(away.deletes == 0);
+    CHECK(home.bag.at(item) == 1);
+    CHECK(home.marked.contains(item));
+    CHECK(away.marked.contains(item));
+    CHECK(away.bag.at(item) == 1);
+    CHECK(authority.CountStack(ana, item) == 1);
+    CHECK(authority.CountStack(ben, item) == 1);
+    CHECK_FALSE(home.objects.at(plate));
+    CHECK_FALSE(away.objects.at(plate));
+    CHECK_FALSE(home.bag.contains(StackKey{item.base}));
+    CHECK_FALSE(away.bag.contains(StackKey{item.base}));
+    CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(Party, "Refusing the real pickup leaves the quest reference available to both games",
+                 "[party-items][loose][req:features/items:E17]")
+{
+    const auto book = Bound(journal, 16);
+    PlaceItem(home, book);
+    PlaceItem(away, book);
+    home.refusePickup = true;
+    guest.Items().PickUp(plate);
+    Settle();
+    CHECK(home.pickupAttempts == 1);
+    CHECK(home.objects.at(plate));
+    CHECK(away.objects.at(plate));
+    CHECK(home.deletes + away.deletes == 0);
+    CHECK(authority.CountStack(ana, book) == 0);
+    CHECK(authority.CountStack(ben, book) == 0);
+    REQUIRE(guest.Items().Status()->refusal);
+    CHECK(guest.Items().Status()->refusal->reason == Reason::TransferFailed);
+    home.refusePickup = false;
+    host.Items().PickUp(plate);
+    Settle();
+    CHECK(home.pickupAttempts == 2);
+    CHECK(home.bag.at(book) == 1);
+    CHECK(away.bag.at(book) == 1);
+}
+
+TEST_CASE_METHOD(Party, "A targeted take moves the exact journal and leaves personal copies alone",
+                 "[container-transfer][party-items][req:party/the-partys:R4]")
+{
+    const auto book = Bound(journal, 16);
+    const auto other = Bound(journal, 4);
+    for (auto* game : {&home, &away})
+    {
+        game->holders[book.alias] = arvel;
+        game->holders[other.alias] = arvel;
+        game->bound[book.alias] = book;
+        game->bound[other.alias] = other;
+    }
+    authority.RegisterAlias({book.alias, arvel, journal});
+    home.bag[StackKey{journal}] = 2;
+    host.Items().StackChanged(journal);
+    guest.Items().TakeAlias(arvel, book.alias);
+    Settle();
+    CHECK(home.aliasEvents == 1);
+    CHECK(home.holders.at(book.alias) == first.actor);
+    CHECK(home.holders.at(other.alias) == arvel);
+    CHECK(home.bag.at(book) == 1);
+    CHECK(home.bag.at(StackKey{journal}) == 2);
+    CHECK(away.bag.at(book) == 1);
+    CHECK_FALSE(away.bag.contains(StackKey{journal}));
+    CHECK(authority.CountStack(ben, other) == 0);
+    CHECK(authority.CountStack(ana, book) == 1);
+    CHECK(authority.CountStack(ben, book) == 1);
+    REQUIRE(guest.Items().Status()->lastMove);
+    CHECK(guest.Items().Status()->lastMove->finder == ben);
+}
+
+TEST_CASE_METHOD(SaveGames, "A bound pickup after capture reaches an arriving guest exactly once",
+                 "[join][party-items][req:general/arriving-later:R1]")
+{
+    const auto book = Bound(journal, 16);
+    PlaceItem(homeBag, book);
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    host.Items().PickUp(plate);
+    Frame(5);
+    PickUp();
+    Frame(22);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.bag.at(book) == 1);
+    CHECK(awayBag.bag.at(book) == 1);
+    CHECK(awayBag.deletes == 0);
+    CHECK(host.HostItems()->CountStack(ben, book) == 1);
+    const auto records = ReadRecords(SaveNow());
+    REQUIRE(records);
+    CHECK(records->rewards.empty());
+}
+
+TEST_CASE_METHOD(Party, "A personal name is no authority and a stale removal cannot delete an alias",
+                 "[party-items][loose][req:features/items:R2]")
+{
+    StackKey personal{journal};
+    personal.name = "[Q] Arvel's Journal";
+    PlaceItem(home, personal);
+    PlaceItem(away, personal);
+    guest.Items().PickUp(plate);
+    Receive();
+    host.Update();
+    PlaceItem(home, Bound(journal, 16));
+    Settle();
+    CHECK(away.bag.at(personal) == 1);
+    CHECK(away.marked.empty());
+    CHECK(home.objects.at(plate));
+    CHECK(home.deletes == 0);
+    CHECK(home.pickups.empty());
+    CHECK(authority.CountStack(ana, personal) == 0);
+}
+
+TEST_CASE_METHOD(Party, "A bound pickup waits for the host reader and survives a delayed bag receipt",
+                 "[party-items][loose][req:features/items:E8]")
+{
+    const auto book = Bound(journal, 16);
+    PlaceItem(home, book);
+    PlaceItem(away, book);
+    home.reader = true;
+    guest.Items().PickUp(plate);
+    Settle();
+    CHECK(home.pickupAttempts == 0);
+    home.reader = false;
+    home.reenter = [&] { home.reader = true; };
+    host.Items().ReadersFinished();
+    Settle();
+    CHECK(home.pickupAttempts == 1);
+    CHECK(away.pickupAttempts == 0);
+    CHECK_FALSE(host.SavePoint());
+    home.reader = false;
+    host.Items().ReadersFinished();
+    Settle();
+    CHECK(home.pickupAttempts == 1);
+    CHECK(away.pickupAttempts == 1);
+    CHECK(authority.CountStack(ana, book) == 1);
+    CHECK(authority.CountStack(ben, book) == 1);
+    CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(Party, "A changed binding between approval and pickup is never moved or erased",
+                 "[party-items][loose][req:features/items:E4]")
+{
+    const auto old = Bound(journal, 16);
+    const auto replacement = Bound(journal, 9);
+    PlaceItem(home, old);
+    PlaceItem(away, old);
+    home.beforePickup = [&] { PlaceItem(home, replacement); };
+    guest.Items().PickUp(plate);
+    Settle();
+    CHECK(home.pickups.empty());
+    CHECK(home.deletes + away.deletes == 0);
+    CHECK(home.stacks.at(plate).item == replacement);
+    CHECK(away.objects.at(plate));
+    CHECK(authority.CountStack(ana, old) == 0);
+    CHECK(authority.CountStack(ben, old) == 0);
+    REQUIRE(guest.Items().Status()->refusal);
+    CHECK(guest.Items().Status()->refusal->reason == Reason::TransferFailed);
+}
+
+TEST_CASE_METHOD(Party, "The finder keeps the real key and the party receives only missing keys",
+                 "[party-items][loose][req:party/the-partys:R4]")
+{
+    const StackKey key{ItemId{0x93b08}};
+    home.keys.insert(key.base);
+    PlaceItem(home, key);
+    PlaceItem(away, key);
+    guest.Items().PickUp(plate);
+    Settle();
+    CHECK(home.bag.at(key) == 1);
+    CHECK(away.bag.at(key) == 1);
+    CHECK(away.pickups == std::vector{Quantity{key, 1}});
+    CHECK(home.marked.empty());
+    home.stacks[cup] = away.stacks[cup] = {key, 1};
+    host.Items().PickUp(cup);
+    Settle();
+    CHECK(home.bag.at(key) == 2);
+    CHECK(away.bag.at(key) == 1);
+    CHECK(authority.CountStack(ana, key) == 2);
+    CHECK(authority.CountStack(ben, key) == 1);
+}
+
+TEST_CASE_METHOD(SaveGames, "A bound key is one world item across a holder move, arrival and reload",
+                 "[party-items][container-transfer][join][req:party/the-partys:R4]")
+{
+    const auto key = Bound(ItemId{0x93b08}, 5);
+    homeBag.keys.insert(key.base);
+    homeBag.holders[key.alias] = arvel;
+    homeBag.bound[key.alias] = key;
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    REQUIRE_FALSE(host.HostItems()->TakeBound(ana, first, arvel, StackKey{key.base}));
+    REQUIRE(host.HostItems()->TakeBound(ana, first, arvel, key));
+    Frame(5);
+    PickUp();
+    Frame(22);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.aliasEvents == 1);
+    CHECK(awayBag.aliasEvents == 1);
+    CHECK(homeBag.bag.at(key) == 1);
+    CHECK(awayBag.bag.at(key) == 1);
+    CHECK_FALSE(awayBag.bag.contains(StackKey{key.base}));
+    const auto files = SaveNow();
+    const auto records = ReadRecords(files);
+    REQUIRE(records);
+    CHECK(records->rewards.empty());
+    REQUIRE(host.Load(rewindWorld, files));
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.aliasEvents == 1);
+    CHECK(awayBag.aliasEvents == 1);
+    CHECK(awayBag.bag.at(key) == 1);
+    CHECK(awayBag.marked.contains(key));
+}
+
+TEST_CASE_METHOD(Party, "The same quest fill survives losing the temporary pickup handle",
+                 "[party-items][loose][req:features/items:E4]")
+{
+    const auto book = Bound(journal, 16);
+    for (auto* game : {&home, &away})
+    {
+        game->objects[book.alias] = true;
+        game->stacks[book.alias] = {book, 1};
+    }
+    home.reenter = [&] { home.objects.erase(book.alias); };
+    away.reader = true;
+    host.Items().PickUp(book.alias);
+    Settle();
+    CHECK(home.pickupAttempts == 1);
+    CHECK(away.pickupAttempts == 0);
+    CHECK(authority.CountStack(ana, book) == 1);
+    away.reader = false;
+    guest.Items().ReadersFinished();
+    Settle();
+    CHECK(away.pickupAttempts == 1);
+    CHECK(authority.CountStack(ben, book) == 1);
+    CHECK(away.deletes + home.deletes == 0);
+    CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(Party, "A guest report cannot create a shared object",
+                 "[party-items][ownership][req:party/the-partys:R4]")
+{
+    const auto book = Bound(journal, 16);
+    guest.Items().Applied({book, 1});
+    Settle();
+    CHECK(authority.CountStack(ben, book) == 0);
+    CHECK(authority.CountStack(ana, book) == 0);
+    CHECK(home.bag.empty());
+    CHECK(home.marked.empty());
+    CHECK(home.aliasEvents == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "A picked-up key tops up a later arrival without bringing the host's other loot",
+                 "[party-items][join][req:party/the-partys:R4]")
+{
+    const StackKey key{ItemId{0x93b08}};
+    homeBag.keys.insert(key.base);
+    PlaceItem(homeBag, key);
+    host.Items().PickUp(plate);
+    Frame(5);
+    Arrive();
+    CHECK(awayBag.bag.at(key) == 1);
+    CHECK(awayBag.bag[StackKey{keepsake}] == 0);
+    CHECK(homeBag.bag.at(key) == 1);
+    CHECK(host.HostItems()->CountStack(ben, key) == 1);
+}
+
+TEST_CASE_METHOD(Party, "A late reference appearance wakes a guest by binding across differing local numbers",
+                 "[party-items][loose][req:party/the-partys:R4]")
+{
+    const auto book = Bound(journal, 16);
+    home.objects[book.alias] = true;
+    home.stacks[book.alias] = {book, 1};
+    host.Items().PickUp(book.alias);
+    Settle();
+    CHECK(away.pickupAttempts == 0);
+    away.objects[book.alias] = true;
+    away.stacks[book.alias] = {book, 1};
+    guest.Items().Appeared(world, SubjectId{0xff012345});
+    Settle();
+    CHECK(away.pickupAttempts == 1);
+    CHECK(authority.CountStack(ben, book) == 1);
+    CHECK(away.deletes == 0);
+}

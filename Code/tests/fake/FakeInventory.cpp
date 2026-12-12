@@ -139,6 +139,13 @@ AliasObservation FakeInventory::Transfer(const AliasWork& aWork)
     {
         if (!refuse && holders.contains(id) && holders.at(id) == move.list.source)
         {
+            if (const auto row = bound.find(id); row != bound.end())
+            {
+                const auto& stack = row->second;
+                if (stack.alias != id || stack.base != move.list.item || stack.worn || stack.wornLeft)
+                    return {move, AliasAccess::Cancelled};
+                ++bag[stack];
+            }
             holders.erase(id);
             holders.emplace(id, move.target.actor);
             ++aliasEvents;

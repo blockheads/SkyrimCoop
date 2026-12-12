@@ -9,6 +9,8 @@ struct AliasPort
     virtual ~AliasPort() = default;
     // Resolve the actual list and target, then read both holders afresh. Inspect never mutates.
     virtual AliasObservation Transfer(const AliasWork& aWork) = 0;
+    // Tag the existing bound list, preserving a quest's own name. False while a reader is active.
+    virtual bool Mark(const StackKey& aItem) = 0;
 };
 
 struct GripPort
@@ -35,6 +37,7 @@ struct InventoryPort
     {
         return nullptr;
     }
+    virtual bool IsKey(ItemId aBase) = 0;
     // The host reads the placed reference on the serial thread before awarding it.
     virtual std::optional<LooseItem> InspectLoose(SubjectId aObject) = 0;
     virtual LocalObject Observe(SubjectId aObject) = 0;

@@ -46,6 +46,8 @@ void Inventory::Applied(const Amount& aAmount)
     {
         AccountLocal(aAmount.item, aAmount.delta);
         total = *next;
+        if (aAmount.item.HasBinding() && total > 0)
+            m_marks.insert(aAmount.item);
         m_dirty = true;
         m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount}));
     }

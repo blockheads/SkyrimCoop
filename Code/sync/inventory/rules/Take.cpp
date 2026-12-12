@@ -73,7 +73,8 @@ RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalO
         return RollStep::Reject;
     if (*aLocal.stack == aRoll.expected)
         return RollStep::Take;
-    if (!aLocal.leveled || aLocal.stack->item.base != aRoll.previous)
+    if (!aLocal.leveled || aLocal.stack->item.base != aRoll.previous || aLocal.stack->item.HasBinding() ||
+        aRoll.expected.item.HasBinding())
         return RollStep::Reject;
     // A different count, owner or extra list is not explained by the base roll.
     auto picked = *aLocal.stack;
@@ -160,6 +161,8 @@ Receipt DecideReceipt(PlayerId aHere, const LooseItem* apKnown, const Taken& aTa
     if ((apKnown && !apKnown->present) || aTaken.object == SubjectId{} || aTaken.winner == PlayerId{} ||
         aTaken.stack.count <= 0 || !aTaken.stack.item.WellFormed())
         return Receipt::Ignore;
+    if (aTaken.stack.item.HasBinding())
+        return Receipt::Shared;
     return aTaken.winner == aHere ? Receipt::Collect : Receipt::Remove;
 }
 
@@ -187,6 +190,9 @@ ClearStep DecideClear(SubjectId aId, const LocalObject& aSeen, std::optional<Nat
         return ClearStep::Done;
     if (!aSeen.inWorld)
         return ClearStep::Wait;
+    // An ordinary tombstone must never delete a newly bound reference.
+    if (aSeen.stack && aSeen.stack->item.HasBinding())
+        return ClearStep::Done;
     return *aSeen.inWorld ? ClearStep::Remove : ClearStep::Done;
 }
 

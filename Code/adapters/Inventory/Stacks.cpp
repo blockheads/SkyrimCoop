@@ -11,6 +11,7 @@
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Stacks.h>
 #include <algorithm>
 #include <cmath>
@@ -91,7 +92,19 @@ std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList)
     item.worn = apList->Contains(ExtraDataType::Worn);
     item.wornLeft = apList->Contains(ExtraDataType::WornLeft);
     item.cannotWear = apList->Contains(ExtraDataType::CannotWear);
+    const auto alias = ReadAlias(*apList);
+    if (!alias)
+        return {};
+    item.alias = *alias;
     item.quest = apList->HasQuestObjectAlias();
+    // The mark is presentation on a proven binding. A personal custom name is always literal.
+    if (item.HasBinding() && !item.name.empty())
+    {
+        if (item.name.starts_with(kPartyMark))
+            item.name.erase(0, kPartyMark.size());
+        if (const auto* name = aBase.GetName(); name && item.name == name)
+            item.name.clear();
+    }
     if (!item.WellFormed())
         return {};
     return result;

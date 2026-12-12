@@ -1,4 +1,5 @@
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
 #include <Havok/bhkCollision.h>
 #include <Interface/CrosshairPickData.h>
@@ -7,6 +8,7 @@
 #include <RTTI.h>
 #include <RuntimeVersion.h>
 #include <TES.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 
@@ -59,33 +61,53 @@ bool ItemBase(const TESForm* apBase)
 
 std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
 {
-    if (!apObject || apObject->formType != FormType::Reference || !apObject->formID || apObject->IsTemporary() ||
-        !ItemBase(apObject->baseForm))
+    if (!apObject || apObject->formType != FormType::Reference || !apObject->formID || !ItemBase(apObject->baseForm))
         return {};
-    return SubjectId{apObject->formID};
+    if (!apObject->IsTemporary())
+        return SubjectId{apObject->formID};
+    // A quest-created reference can have a different FF number on each load. Other drops are not placed items.
+    const auto alias = ReadAlias(apObject->extraData);
+    return alias && *alias != SubjectId{} ? alias : std::nullopt;
 }
 
 namespace
 {
 TESObjectREFR* Resolve(SubjectId aId)
 {
-    if (aId == SubjectId{} || aId >= SubjectId{0xff000000})
+    const auto questId = static_cast<uint32_t>(static_cast<uint64_t>(aId) >> 32);
+    const auto local = static_cast<uint32_t>(aId);
+    if (!questId)
+    {
+        if (!local || local >= 0xff000000)
+            return nullptr;
+        auto* object = Cast<TESObjectREFR>(TESForm::GetById(local));
+        return PlacedId(object) == aId ? object : nullptr;
+    }
+    if (questId >= 0xff000000)
         return nullptr;
-    auto* object = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(aId)));
+    auto* quest = Cast<TESQuest>(TESForm::GetById(questId));
+    if (!quest || quest->IsDeleted() || !quest->GetRefAlias(local))
+        return nullptr;
+    auto* object = quest->GetAliasedRef(local);
     return PlacedId(object) == aId ? object : nullptr;
 }
 
 bool Present(const TESObjectREFR& aObject)
 {
-    return !aObject.IsDisabled() && !aObject.IsDeleted();
+    return !aObject.IsDisabled() && !aObject.IsDeleted() && (!aObject.IsTemporary() || aObject.parentCell);
+}
+
+std::optional<SubjectId> FromHandle(uint32_t aHandle)
+{
+    const auto id = TESObjectREFR::FormIdByHandle(aHandle);
+    return id ? PlacedId(Cast<TESObjectREFR>(TESForm::GetById(id))) : std::nullopt;
 }
 
 std::optional<SubjectId> Held()
 {
     const auto* player = PlayerCharacter::Get();
     if (player && player->grabMode && player->grabbedObject)
-        if (const auto id = TESObjectREFR::FormIdByHandle(player->grabbedObject))
-            return SubjectId{id};
+        return FromHandle(player->grabbedObject);
     return {};
 }
 } // namespace
@@ -95,8 +117,7 @@ std::optional<SubjectId> Target()
     const auto* pick = CrosshairPickData::Get();
     if (!pick || !pick->targetHandle)
         return {};
-    const SubjectId id{TESObjectREFR::FormIdByHandle(pick->targetHandle)};
-    return PlacedId(Resolve(id));
+    return FromHandle(pick->targetHandle);
 }
 
 void PlacedItems::HoldAttempted()
@@ -249,6 +270,14 @@ LocalObject InspectPlaced(SubjectId aObject)
     return seen;
 }
 
+bool PlacedItems::IsKey(ItemId aBase)
+{
+    if (aBase == ItemId{} || aBase >= ItemId{0xff000000})
+        return false;
+    const auto* form = TESForm::GetById(static_cast<uint32_t>(aBase));
+    return form && form->formType == FormType::Key;
+}
+
 std::optional<LooseItem> PlacedItems::InspectLoose(SubjectId aObject)
 {
     const auto seen = Observe(aObject);
@@ -265,8 +294,9 @@ void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
     auto* object = Resolve(aObject);
     if (!object || !Present(*object) || ItemId{object->baseForm->formID} != aPrevious || !ItemBase(base))
         return;
-    const auto* list = object->GetExtraDataList();
-    if (!list || !list->Contains(ExtraDataType::LeveledItemBase))
+    auto* list = object->GetExtraDataList();
+    const auto stack = Stack(*object->baseForm, list);
+    if (!list || !list->Contains(ExtraDataType::LeveledItemBase) || !stack || stack->item.HasBinding())
         return;
     // PickLeveledBase 20232 installs the base and marks CHANGE_REFR_BASEOBJECT. Replace the old model too.
     object->SetBaseForm(base);
@@ -283,9 +313,13 @@ void PlacedItems::RemoveFromWorld(SubjectId aObject)
     auto* object = Resolve(aObject);
     if (!object || !Present(*object) || Held() == aObject)
         return;
+    const auto stack = Stack(*object->baseForm, object->GetExtraDataList());
+    if (!stack || stack->item.HasBinding())
+        return;
     object->DisableImpl();
     if (auto* current = Resolve(aObject); current && !current->IsDeleted())
-        current->SetDelete(true);
+        if (Stack(*current->baseForm, current->GetExtraDataList()) == stack)
+            current->SetDelete(true);
 }
 
 std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)

@@ -29,7 +29,7 @@ std::optional<Bag> ArrivalBag(Bag aSelected, const Bag& aWorld, bool aSameStory)
     for (auto it = aSelected.begin(); it != aSelected.end();)
     {
         const auto& item = it->first;
-        if (!item.quest)
+        if (!item.HasBinding())
         {
             ++it;
             continue;
@@ -40,7 +40,7 @@ std::optional<Bag> ArrivalBag(Bag aSelected, const Bag& aWorld, bool aSameStory)
     }
     for (const auto& [item, count] : aWorld)
     {
-        if (!item.quest || !count)
+        if (!item.HasBinding() || !count)
             continue;
         auto carried = item;
         if (!item.cannotWear)
@@ -83,7 +83,7 @@ EquipmentStep DecideEquipment(const Bag& aSelected, const Bag& aObserved, std::o
             if (!count || !key.RequiresActorState())
                 continue;
             const bool worn = key.worn || key.wornLeft;
-            if (key.quest || (!worn && key.cannotWear))
+            if (key.HasBinding() || (!worn && key.cannotWear))
                 bindings[worn ? Carried(key) : key] += removing ? -count : count;
             if (!worn || Count(other, key) == count)
                 continue;
@@ -117,7 +117,7 @@ EquipmentStep DecideEquipment(const Bag& aSelected, const Bag& aObserved, std::o
         next.carried.count = Count(aObserved, next.carried.item);
         if (next.carried.count >= next.worn.count)
             --next.remaining; // Already carried, so this equip needs just one call.
-        else if (next.carried.item.quest)
+        else if (next.carried.item.HasBinding())
             return {EquipmentAction::Unavailable};
         else
             next.action = EquipmentAction::Supply;
