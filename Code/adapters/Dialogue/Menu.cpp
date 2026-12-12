@@ -191,8 +191,15 @@ void Conversations::Hide()
             manager->Clear();
     auto* ui = UI::Get();
     auto* queue = UIMessageQueue::Get();
-    if (!queue || !ui || (!display && !ui->GetMenuOpen(kMenu)))
+    if (!queue || !ui)
         return;
+    if (!ui->GetMenuOpen(kMenu))
+    {
+        // Retire a queued show too, even when the movie has not been installed yet.
+        if (display)
+            queue->AddMessage(kMenu, UIMessage::kForceHide, nullptr);
+        return;
+    }
     // 51506 needs the fade-out message to restore HUD subtitles.
     auto* data = UIMessageQueue::CreateData();
     if (data)
@@ -308,7 +315,7 @@ bool Conversations::Submit(DialogueAction aAction, uint32_t aRow)
     const auto display = m_display.load();
     const auto roster = m_roster.Read();
     if (!input)
-        return false;
+        return display || m_mirror || m_closing;
     if (!input->CanAct() || !roster || !display || m_closing)
         return true;
     const auto topic = aRow < display->topics.size() ? display->topics[aRow] : 0;

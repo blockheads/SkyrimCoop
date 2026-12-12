@@ -258,3 +258,78 @@ TEST_CASE_METHOD(ConversationGames, "Travel, departure and stale callbacks canno
     Frame();
     CHECK(home.menu.ends == 1);
 }
+
+TEST_CASE_METHOD(ConversationGames, "A delayed forced screen never resurrects a finished conversation",
+                 "[dialogue][force-greet][req:features/dialogue:R8]")
+{
+    guest.menu.stuck = guest.menu.screen.otherMenu = true;
+    home.Ask(guard, true);
+    Frame(190);
+    CHECK(guest.menu.closes > 1);
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK_FALSE(guest.game.Tools().DrainChat().empty());
+    home.menu.lost = true;
+    Frame();
+    guest.menu.screen.otherMenu = false;
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(guest.Current() == Conversation{});
+}
+
+TEST_CASE_METHOD(ConversationGames, "Host input and a guest rejoin agree while an answer is in progress",
+                 "[dialogue][dialogue-walk][req:features/dialogue:R1]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    guest.Ask();
+    Frame();
+    CHECK(guest.menu.answer == "Work?");
+    CHECK(guest.menu.skips == 0);
+    CHECK(home.menu.starts.size() == 1);
+    CHECK(home.menu.picks.size() == 1);
+    CHECK(home.menu.looking == ana);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A hover is local and a later keyboard move is shared",
+                 "[dialogue][dialogue-race][req:features/dialogue:R4]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame(9);
+    guest.menu.screen.cursor = {{12.f, 3.f}};
+    guest.menu.screen.highlight = 1;
+    Frame();
+    CHECK(home.menu.screen.highlight == 0);
+    CHECK(guest.menu.screen.highlight == 1);
+    guest.menu.screen.highlight = 0;
+    Frame();
+    guest.menu.screen.highlight = 1;
+    Frame();
+    CHECK(home.menu.screen.highlight == 1);
+    CHECK(home.Current().highlight == 1);
+    home.menu.reading.lines.pop_back();
+    Frame();
+    CHECK(guest.menu.screen.highlight == 0);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A greeting without a manager speaker has a visible refusal",
+                 "[dialogue][req:features/dialogue:R1]")
+{
+    home.menu.nothing = true;
+    guest.Ask();
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    const auto chat = guest.game.Tools().DrainChat();
+    REQUIRE(chat.size() == 1);
+    CHECK(chat.front().text == "They have nothing to say.");
+    home.menu.nothing = false;
+    home.Ask();
+    Frame();
+    CHECK(home.menu.screen.open);
+}

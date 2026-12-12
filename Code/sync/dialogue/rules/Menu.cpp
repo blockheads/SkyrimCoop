@@ -18,8 +18,8 @@ MenuStep DecideMenu(const DialogueMenuState& aMenu, const Conversation& aCurrent
     if (!aCurrent.rows.empty() && (aMenu.restore || aMenu.drawn.list != aCurrent.turn.list ||
                                    aMenu.drawn.step != aCurrent.turn.step))
         return MenuStep::List;
-    if (aCurrent.rows.empty() && !aCurrent.picked.empty() &&
-        (aMenu.restore || aMenu.drawn.step != aCurrent.turn.step))
+    const bool showPick = !aCurrent.picked.empty() && (aMenu.restore || aMenu.drawn.step != aCurrent.turn.step);
+    if (aCurrent.rows.empty() && (!aMenu.rows.empty() || showPick))
         return MenuStep::Answer;
     return MenuStep::Wait;
 }

@@ -22,7 +22,7 @@ struct FakeConversation final : DialoguePort
     int closes{}, refills{}, skips{}, ends{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true};
 
-    void Bind(const CopyView&, std::span<const ActorSource>) override {}
+    void Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override {}
     void Reset(bool aReplaced) override
     {
         if (!aReplaced)
@@ -80,6 +80,7 @@ struct FakeConversation final : DialoguePort
     }
     void Hide() override
     {
+        display = {};
         screen.open = false;
         screen.highlight.reset();
         drawn.clear();

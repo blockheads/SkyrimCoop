@@ -29,7 +29,6 @@ void Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 void Dialogue::Hide()
 {
-    m_pPort->Display({});
     m_pPort->Hide();
     m_menu = {};
 }
@@ -68,9 +67,10 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
     case MenuStep::Open:
         if (m_pPort->Open(m_current))
         {
+            if (m_menu.opened != id)
+                m_menu.waiting = 0;
             m_menu.opened = m_menu.interrupted = id;
             m_menu.pending = true;
-            m_menu.waiting = 0;
             m_pPort->Display({m_current.speaker, m_current.turn});
         }
         else
@@ -94,6 +94,13 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
             Drawn();
         break;
     case MenuStep::Wait:
+        if (m_menu.pending || (aScreen.open && !aScreen.ready))
+        {
+            ++m_menu.waiting;
+            if (m_menu.pending && m_menu.waiting % 60 == 0)
+                m_menu.pending = false;
+            return m_menu.waiting == 180;
+        }
         if (m_menu.opened == id && id != ActionId{} && aScreen.open && aScreen.ready &&
             m_menu.drawn.response != m_current.turn.response)
             Drawn();
@@ -135,8 +142,11 @@ bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
     else if (m_menu.opened != ActionId{} || Participating(m_current, m_session.Local()))
     {
         const auto screen = m_pPort->Screen();
-        if (screen.open)
+        if (screen.open && m_menu.pending)
+        {
+            m_menu.waiting = 0;
             m_menu.pending = false;
+        }
         warn = UpdateMenu(screen);
         if (m_menu.opened != ActionId{})
             Follow(screen, aLocal);

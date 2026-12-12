@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESTopic.h>
 #include <Forms/TESQuest.h>
 #include <PlayerCharacter.h>
@@ -66,10 +67,13 @@ const DialogueContext* ActiveLine() noexcept
     return s_context;
 }
 
-void Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> aSources)
+void Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking)
 {
+    const auto input = m_input();
+    if (!input || !input->CanAct())
+        return;
     const auto previous = m_roster.Read();
-    if (previous && Current(*previous, aActors, aSources))
+    if (previous && previous->speaking == aSpeaking && Current(*previous, aActors, aSources))
         return;
     if (!previous)
         m_roster.Reset();
@@ -78,6 +82,7 @@ void Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> a
     roster->local = aActors.here;
     roster->host = aActors.host;
     roster->player = aActors.local;
+    roster->speaking = aSpeaking;
     roster->players.emplace(aActors.here, aActors.local);
     for (const auto& source : aSources)
         roster->sources.emplace(source.body.actor, source);
@@ -88,12 +93,16 @@ void Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> a
         if (row.record.player && !row.record.actor.state.dead)
             roster->players.emplace(row.record.owner, row.record.actor.body);
     }
-    m_roster.Publish(std::move(roster));
+    if (input->CanAct() && m_input() == input)
+        m_roster.Publish(std::move(roster));
 }
 
 void Conversations::Detach()
 {
     m_roster.Detach();
+    m_mirror = false;
+    m_closing = false;
+    m_shown = false;
     m_display.store(nullptr);
     m_target.store(nullptr);
     m_build.store(nullptr);
@@ -109,7 +118,6 @@ void Conversations::Reset(bool aReplaced)
             End();
     }
     Detach();
-    m_closing = m_mirror = m_shown = false;
     m_lines.clear();
     m_judged.reset();
     m_candidates.clear();
@@ -122,7 +130,7 @@ Reference Conversations::Resolve(ActorLife aBody) const
     if (!roster || aBody.actor == SubjectId{})
         return {};
     if (const auto it = roster->sources.find(aBody.actor); it != roster->sources.end() && it->second.body == aBody)
-        return Reference(it->second);
+        return it->second.handle || aBody == roster->player ? Reference(it->second) : Reference{};
     if (const auto it = roster->copies.find(aBody.actor); it != roster->copies.end() && it->second.body == aBody)
         return m_actors.Resolve(it->second);
     return {};
@@ -146,7 +154,11 @@ std::optional<float> Conversations::Distance(ActorLife aSpeaker, ActorLife aPlay
 {
     const auto speaker = Resolve(aSpeaker);
     const auto player = Resolve(aPlayer);
-    if (!speaker.Get() || !player.Get() || speaker.Get()->parentCell != player.Get()->parentCell)
+    if (!speaker.Get() || !player.Get())
+        return {};
+    const auto* from = speaker.Get()->parentCell;
+    const auto* to = player.Get()->parentCell;
+    if (!from || !to || (from != to && (!from->worldspace || from->worldspace != to->worldspace)))
         return {};
     const auto& a = speaker.Get()->position;
     const auto& b = player.Get()->position;
@@ -173,14 +185,15 @@ bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
     if (!input || !input->CanAct())
         return false;
     // 24715 can ignore the active speaker before it reaches 37200.
+    const auto roster = m_roster.Read();
     const auto target = m_target.load();
-    if (!target && !m_mirror && !m_actors.Key(actor))
+    if (!roster || (!target && roster->speaking.actor == SubjectId{}))
         return false;
-    if (actor->IsDead() || actor->IsInCombat() || OtherPlayer(actor))
+    const auto body = Identify(actor, *roster);
+    if (body.actor == SubjectId{} || (target ? target->cause.speaker : roster->speaking) != body)
         return false;
-    if (target && actor->formID == target->speaker.form && actor->GetHandle().handle.iBits == target->speaker.handle)
-        return Asked(actor, false, nullptr);
-    return false;
+    input->Vote({DialogueAction::Talk, roster->player, body});
+    return true;
 }
 
 bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo)
@@ -235,6 +248,8 @@ uint64_t Conversations::Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* ap
                               Engine::SignatureOf<25616>* apReal)
 {
     const auto input = m_input();
+    if (s_starting && m_mirror)
+        return 0;
     if (!input || !input->CanAct() || !apHandle)
         return apReal(apInfo, aStage, apHandle, aAny);
     const Reference speaker(*apHandle);
@@ -335,6 +350,8 @@ DialogueReading Conversations::Read(ActorLife aSpeaker)
         return {};
     if (m_build.load() != m_judged || m_candidates != roster->players)
         Judge(*manager, speaker.Get(), *roster);
+    if (m_shown && m_judged && m_lines.empty() && manager->Options().empty())
+        return {};
     const auto* info = manager->currentTopicInfo;
     return {true, manager->rootTopicInfo != nullptr, manager->forceGoodbye, m_judged && m_judged->continued,
             m_shown.load(), manager->canSkip, Id(info), m_response.load(), m_lines};
@@ -351,7 +368,7 @@ bool Conversations::Say(const LineCause& aCause)
     auto chosen = std::ranges::find_if(options, [&](const auto* apOption) {
         return Id(apOption->parentTopic) == aCause.topic && Id(apOption->parentTopicInfo) == aCause.info;
     });
-    auto index = static_cast<uint32_t>(chosen - options.begin());
+    const auto index = static_cast<uint32_t>(chosen - options.begin());
     if (chosen == options.end())
     {
         auto* topic = Cast<TESTopic>(TESForm::GetById(aCause.topic));

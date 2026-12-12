@@ -31,7 +31,7 @@ class Conversations final : public DialoguePort
     {
     }
     void Detach();
-    void Bind(const CopyView& aActors, std::span<const ActorSource> aSources) override;
+    void Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) override;
     void Reset(bool aReplaced) override;
     [[nodiscard]] std::optional<float> Distance(ActorLife aSpeaker, ActorLife aPlayer) override;
     void Face(const LineCause& aCause) override;

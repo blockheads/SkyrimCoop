@@ -79,7 +79,7 @@ struct DialogueRoster
 {
     WorldId world{};
     PlayerId local{}, host{};
-    ActorLife player{};
+    ActorLife player{}, speaking{};
     std::map<SubjectId, ActorSource> sources;
     std::map<SubjectId, ActorKey> copies;
     std::map<PlayerId, ActorLife> players;
