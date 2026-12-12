@@ -57,7 +57,7 @@ struct SceneGames
 } // namespace
 
 TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A deed stays with its player",
-                 "[messages][screen][req:party/the-partys:R10][req:party/each-players-own:R8]")
+                 "[messages][screen][req:general/once:R2][req:party/each-players-own:R8]")
 {
     vm->Post(quest, notice);
     vm->Post(lever, {.op = ScreenOp::Notice, .text = "You lack a sword"});
@@ -78,7 +78,8 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     CHECK(away.played.size() == 3);
 }
 
-TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere", "[messages][req:party/who-the-player-is:R7]")
+TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere",
+                 "[messages][req:party/who-the-player-is:R7][req:general/once:R1]")
 {
     host.SetPlayer(ana, {first, false});
     REQUIRE(vm->Ask(quest, waiting, box));
@@ -101,7 +102,7 @@ TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then
 }
 
 TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only the offered buttons can resume the VM",
-                 "[messages][scripts][req:party/who-the-player-is:R7]")
+                 "[messages][scripts][req:party/who-the-player-is:R7][req:party/each-players-own:R8]")
 {
     REQUIRE(vm->Ask(lever, waiting, box));
     Frames();
@@ -110,6 +111,7 @@ TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only th
     const auto id = away.shown.front().id;
     Submit({id, 1});
     Submit({id, 30});
+    Submit({id, kNoButton});
     Frames();
     CHECK(home.resumed.empty());
     SECTION("One answer through the native callback and a stale repeat")
@@ -130,14 +132,92 @@ TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only th
     }
 }
 
-TEST_CASE_METHOD(SceneGames, "A box refused by Skyrim never leaves a stack waiting", "[messages][req:party/who-the-player-is:R7]")
+TEST_CASE_METHOD(SceneGames, "Only the world VM can withhold a box. A busy menu retries without choosing",
+                 "[messages][req:party/who-the-player-is:R7][req:general/once:R1]")
 {
+    CHECK_FALSE(guest.ScreenInput()->Ask(lever, waiting, box));
     away.refuse = true;
     REQUIRE(vm->Ask(lever, waiting, box));
     Frames();
+    CHECK(away.attempts > 0);
+    CHECK(away.shown.empty());
+    CHECK(home.resumed.empty());
+    away.refuse = false;
+    Frames();
+    REQUIRE(away.shown.size() == 1);
+    const auto id = away.shown.front().id;
+    away.answer = ScreenAnswer{id, kNoButton}; // Skyrim dropped the menu before the callback.
+    Frames();
+    REQUIRE(away.shown.size() == 2);
+    CHECK(away.shown.back().id == id);
+    CHECK(home.resumed.empty());
+    away.answer = ScreenAnswer{id, 2};
+    Frames();
     REQUIRE(home.resumed.size() == 1);
-    CHECK(home.resumed.front() == std::pair{waiting, -1});
-    CHECK(away.shown.size() == 1);
+    CHECK(home.resumed.front() == std::pair{waiting, 2});
+}
+
+TEST_CASE_METHOD(SceneGames, "Leaving a standing stone unanswered never accepts its blessing",
+                 "[messages][req:party/who-the-player-is:R7][req:general/once:R4]")
+{
+    // MESG 00016869 in story-box-host-answers. Accept is 0 and Cancel is 1.
+    const ScriptBox stone{"Accept the sign of the stone?", {{"Accept"}, {"Cancel"}}};
+    REQUIRE(vm->Ask(lever, waiting, stone));
+    const bool shown = GENERATE(false, true);
+    if (shown)
+    {
+        Frames();
+        REQUIRE(away.shown.size() == 1);
+    }
+    host.Leave(ben);
+    Frames();
+    REQUIRE(home.resumed.size() == 1);
+    const int32_t result = home.resumed.front().second;
+    CHECK(result == -1);
+    CHECK_FALSE(result == 0); // An if Show() == 0 grant takes the same branch as Cancel.
+}
+
+TEST_CASE_METHOD(SceneGames, "The carriage line fades both screens while a lever fades only the puller's",
+                 "[cutscene][screen][dialogue][req:party/the-partys:R10][req:party/each-players-own:R8]")
+{
+    const ScreenEffect dark{.op = ScreenOp::Fade, .strength = .25f, .duration = 2.f};
+    const ScreenEffect clear{.op = ScreenOp::Fade, .release = true, .duration = 1.f};
+    auto ride = lever.cause;
+    ride.line.info = 0x2211;
+    auto calls = host.ScriptInput();
+    calls->Query(1, ride, ride.line.info, {});
+    calls->Start(1, 42);
+    const auto trip = calls->Native(42, ride.line.info);
+    vm->Post({trip.cause, ride.line.info}, dark);
+    Frames();
+    CHECK(home.played == std::vector{dark});
+    CHECK(away.played == home.played);
+    vm->Post({trip.cause, ride.line.info}, clear);
+    vm->Post(lever, dark);
+    Frames();
+    CHECK(home.played == std::vector{dark, clear});
+    CHECK(away.played == std::vector{dark, clear, dark});
+}
+
+TEST_CASE_METHOD(SceneGames, "The host plays its own two control holds through the same layers as a guest",
+                 "[cutscene][screen][req:party/the-partys:R10][req:general/once:R1]")
+{
+    vm->Post(quest, take);
+    vm->Post(other, {.op = ScreenOp::Controls, .flags = walk});
+    CHECK(home.played.empty());
+    Frames();
+    CHECK(home.played == std::vector{take});
+    vm->Post(quest, give);
+    Frames();
+    CHECK_FALSE(home.view.enabled & walk);
+    CHECK(home.view.enabled & fight);
+    CHECK(away.played == home.played);
+    vm->Post(other, give);
+    Frames();
+    CHECK(home.view.enabled == UINT32_MAX);
+    CHECK(away.view.enabled == home.view.enabled);
+    CHECK(home.played.size() == 3);
+    CHECK(home.played == away.played);
 }
 
 TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give back only what they took",
@@ -164,7 +244,8 @@ TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give 
     CHECK(away.view.enabled == UINT32_MAX);
 }
 
-TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels its own box once", "[cutscene][messages][req:party/the-partys:R10][req:features/session:R4]")
+TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels its own box once",
+                 "[cutscene][messages][req:general/once:R4][req:party/the-partys:R10]")
 {
     home.view.first = true;
     vm->Post(quest, take);
@@ -185,7 +266,8 @@ TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels it
     CHECK_FALSE(vm->Ask(quest, waiting, box));
 }
 
-TEST_CASE("A joiner inherits held controls and the current fade without replaying the shake", "[cutscene][join][req:party/the-partys:R10][req:general/arriving-later:R3]")
+TEST_CASE("A joiner inherits held controls and the current fade without replaying the shake",
+          "[cutscene][join][req:general/arriving-later:R1][req:general/arriving-later:R3]")
 {
     FakeInventory a, b;
     FakeScenes home, late;

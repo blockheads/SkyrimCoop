@@ -13,7 +13,8 @@ constexpr ActorLife actor{SubjectId{5}, LifeId{1}};
 const ScriptView view{world, host, host, {{guest, actor}}};
 } // namespace
 
-TEST_CASE("A story stage keeps the doer and shares its screen across subsequent calls", "[screen][scripts]")
+TEST_CASE("A story stage keeps the doer and shares its screen across subsequent calls",
+          "[screen][scripts][req:party/the-partys:R10]")
 {
     const SceneSource pull{{world, {.player = guest, .character = actor}}, 7};
     CHECK(ScreenAudience(pull.cause, host) == guest);
@@ -28,7 +29,8 @@ TEST_CASE("A story stage keeps the doer and shares its screen across subsequent 
     CHECK(ScreenAudience(*load, host) == host);
 }
 
-TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions", "[messages]")
+TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions",
+          "[messages][req:party/who-the-player-is:R7]")
 {
     const ScreenQuestion question{ActionId{5}, host, {"Test", {{"Yes"}, {" "}, {"No"}}}};
     CHECK_FALSE(AcceptAnswer(question, guest, {question.id, 2}));
@@ -36,10 +38,11 @@ TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed c
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, 1}));
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, 3}));
     CHECK(AcceptAnswer(question, host, {question.id, 2}));
-    CHECK(AcceptAnswer(question, host, {question.id, kNoButton}));
+    CHECK_FALSE(AcceptAnswer(question, host, {question.id, kNoButton}));
 }
 
-TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arbitrary file", "[screen]")
+TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arbitrary file",
+          "[screen][req:party/the-partys:R10]")
 {
     CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Controls, .flags = UINT32_MAX}));
     CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Film, .text = "../skyrim.ini"}));

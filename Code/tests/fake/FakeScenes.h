@@ -13,6 +13,7 @@ struct FakeScenes final : ScenePort
     std::vector<std::pair<WaitingStack, int32_t>> resumed;
     std::optional<ScreenAnswer> answer;
     bool refuse{};
+    unsigned attempts{};
 
     ScreenView Read() const override
     {
@@ -44,8 +45,11 @@ struct FakeScenes final : ScenePort
 
     bool Open(const ScreenQuestion& aBox) override
     {
+        ++attempts;
+        if (refuse)
+            return false;
         shown.push_back(aBox);
-        return !refuse;
+        return true;
     }
     std::optional<ScreenAnswer> Poll() override
     {
