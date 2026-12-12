@@ -21,6 +21,7 @@ class WorldObjects
         return m_input;
     }
     void Appeared(uint32_t aForm);
+    [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow);

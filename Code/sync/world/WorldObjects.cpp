@@ -28,6 +28,12 @@ std::optional<ObjectFacts> WorldObjects::Here(ObjectId aId) const
     return here;
 }
 
+std::optional<ObjectAddress> WorldObjects::ReplicaOf(ObjectId aId) const
+{
+    const auto* record = Find(m_records, aId);
+    return record ? record->address : std::nullopt;
+}
+
 void WorldObjects::Appeared(uint32_t aForm)
 {
     if (m_port)

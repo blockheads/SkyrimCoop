@@ -1,0 +1,41 @@
+#pragma once
+#include <core/GameLoop.h>
+#include <core/Session.h>
+#include <quests/QuestInput.h>
+#include <quests/QuestPort.h>
+
+namespace Coop
+{
+class HostObjects;
+
+class HostQuests
+{
+  public:
+    explicit HostQuests(Session& aSession) : m_out(aSession), m_here(aSession.Local()) {}
+    void WriteSnapshot(PlayerId aPlayer);
+    void Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed, uint64_t aNow);
+    void BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
+                       const HostObjects& aObjects, uint64_t aNow);
+
+  private:
+    struct Pending
+    {
+        PlayerId sender{};
+        StoryDeed deed;
+        uint64_t since{};
+    };
+    void Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, uint64_t aNow);
+    void Track(uint32_t aQuest, const std::set<uint32_t>& aReferences);
+    void SendSnapshots(const QuestInput& aInput);
+
+    HostOutput m_out;
+    PlayerId m_here;
+    bool m_initial{true};
+    uint64_t m_nextCheck{};
+    std::vector<Pending> m_deeds;
+    std::vector<PlayerId> m_joining;
+    std::map<uint32_t, QuestRecord> m_current;
+    std::map<uint32_t, std::set<uint32_t>> m_roles, m_watched;
+    std::set<uint32_t> m_dynamic;
+};
+} // namespace Coop

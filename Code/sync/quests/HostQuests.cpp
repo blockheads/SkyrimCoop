@@ -1,0 +1,162 @@
+#include <Messages/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
+#include <algorithm>
+#include <core/Lookup.h>
+#include <quests/HostQuests.h>
+#include <world/HostObjects.h>
+
+namespace Coop
+{
+namespace
+{
+ActorLife ActorFor(const ScriptView& aView, uint32_t aForm)
+{
+    if (const auto* actor = Find(aView.targets, aForm))
+        return *actor;
+    for (const auto& member : aView.party)
+        if (member.copy && member.copy->form == aForm)
+            return member.body;
+    return {};
+}
+} // namespace
+
+void HostQuests::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed,
+                         uint64_t aNow)
+{
+    if (aSender != m_here && OwnsDeed(aSender, aPlayer, aDeed))
+        m_deeds.push_back({aSender, aDeed, aNow});
+}
+
+void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, uint64_t aNow)
+{
+    // A fresh seat can report arrival before its first copy has finished building.
+    std::erase_if(m_deeds, [&](const Pending& pending) {
+        const auto& deed = pending.deed;
+        const auto who = std::ranges::find(aView.party, pending.sender, &ScriptMember::player);
+        if (who == aView.party.end() || who->body != deed.player || !who->alive)
+            return true;
+        if (!who->copy || !who->handle)
+            return aNow - pending.since >= 5000;
+        if (const auto schema = aPort.Schema(deed.type); schema && FitsStory(*schema, deed))
+            if (const auto id = aPort.Raise(deed, *who->copy))
+                aInput.Raised(*id, *who);
+        return true;
+    });
+}
+
+void HostQuests::Track(uint32_t aQuest, const std::set<uint32_t>& aReferences)
+{
+    if (const auto* previous = Find(m_roles, aQuest))
+    {
+        if (*previous == aReferences)
+            return;
+        for (const auto form : *previous)
+        {
+            auto& quests = m_watched.at(form);
+            quests.erase(aQuest);
+            if (quests.empty())
+                m_watched.erase(form);
+        }
+        m_roles.erase(aQuest);
+    }
+    if (!aReferences.empty())
+    {
+        m_roles.emplace(aQuest, aReferences);
+        for (const auto form : aReferences)
+            m_watched[form].insert(aQuest);
+    }
+}
+
+void HostQuests::WriteSnapshot(PlayerId aPlayer)
+{
+    if (aPlayer != m_here)
+        m_joining.push_back(aPlayer);
+}
+
+void HostQuests::SendSnapshots(const QuestInput& aInput)
+{
+    for (const auto player : m_joining)
+    {
+        JournalPage page{true};
+        for (const auto& [form, record] : m_current)
+        {
+            if (!aInput.Shared(form))
+                continue;
+            page.records.push_back(record);
+            if (page.records.size() == 64)
+            {
+                m_out.SendTo(player, MessageFrom<NotifyQuests>(page));
+                page.records.clear();
+            }
+        }
+        // An empty world still opens the live stream.
+        m_out.SendTo(player, MessageFrom<NotifyQuests>(page));
+    }
+    m_joining.clear();
+}
+
+void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
+                               const HostObjects& aObjects, uint64_t aNow)
+{
+    aInput.LocalHandle(aPort.PlayerHandle());
+    Raise(aPort, aInput, aView, aNow);
+    auto changes = aInput.Drain();
+    if (m_initial)
+        for (const auto form : aPort.Quests())
+            changes.quests.insert(form);
+    for (const auto ref : changes.moved)
+        if (const auto* quests = Find(m_watched, ref))
+            changes.quests.insert(quests->begin(), quests->end());
+    if (aNow >= m_nextCheck || !m_joining.empty())
+    {
+        // A created role can gain or lose a shared identity without an alias write.
+        changes.quests.insert(m_dynamic.begin(), m_dynamic.end());
+        m_nextCheck = aNow + 1000;
+    }
+    JournalPage live;
+    std::set<uint32_t> heard;
+    for (const auto& entry : changes.notices)
+        heard.insert(entry.quest);
+    std::set<uint32_t> included;
+    for (const auto form : changes.quests)
+    {
+        if (!aInput.Shared(form))
+            continue;
+        auto next = aPort.Read(form);
+        if (!next)
+            continue;
+        std::set<uint32_t> references;
+        m_dynamic.erase(form);
+        for (auto& role : next->roles)
+        {
+            const auto ref = role.target.form;
+            if (ref && role.kind == RoleKind::Reference)
+                references.insert(ref);
+            if (ref >= 0xff000000)
+            {
+                m_dynamic.insert(form);
+                role = NameRole(role, ActorFor(aView, ref), aObjects.Id(ref));
+            }
+        }
+        if (!ValidQuest(*next))
+            continue;
+        Track(form, references);
+        const auto* was = Find(m_current, form);
+        if (was && *was == *next && !heard.contains(form))
+            continue;
+        if (!m_initial)
+        {
+            live.records.push_back(*next);
+            included.insert(form);
+        }
+        m_current[form] = std::move(*next);
+    }
+    m_initial = false;
+    for (const auto& entry : changes.notices)
+        if (included.contains(entry.quest))
+            live.notices.push_back(entry);
+    if (!live.records.empty())
+        m_out.Broadcast(MessageFrom<NotifyQuests>(live), m_here);
+    SendSnapshots(aInput);
+}
+} // namespace Coop
