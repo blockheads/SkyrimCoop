@@ -39,6 +39,8 @@ TEST_CASE("Both files must be present and the save must replace both previous ve
     CHECK_FALSE(ReplacedPair(previous, next));
     ++next.side.modified;
     CHECK_FALSE(ReplacedPair(previous, next));
+    next.game.index = next.side.index;
+    CHECK_FALSE(ReplacedPair(previous, next)); // A second name for the sidecar is not a new game file.
     ++next.game.index;
     CHECK(ReplacedPair(previous, next));
     CHECK(ReplacedPair({}, next));
