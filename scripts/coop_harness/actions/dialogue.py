@@ -21,6 +21,12 @@ from ..comparisons import (
 from ..utilities import log
 
 
+def takes_pick(state):
+    movie = state["swf"]
+    return (state["menu"] and movie["state"] == 1 and movie["allow_progress"] == 1
+            and not state["speaker_talking"])
+
+
 class DialogueActions:
     def place(ctx, instance, ref, goal, current):
         """Moves `ref` to `goal` in an instance's game by lifting it 100 units, sliding it over and
@@ -131,9 +137,7 @@ class DialogueActions:
         line's voice is ready, and its list shown (DialogueMenu.as eMenuState TOPIC_LIST_SHOWN). Also its speaker voicing
         no line on that game: as its line ends the SWF was seen to lock for 750 ms (dialogue.md, "A press after a
         line's end")."""
-        state = ctx.dialogue(instance)
-        swf = state.get("swf") or {}
-        return swf.get("allow_progress") == 1 and swf.get("state") == 1 and not state.get("speaker_talking")
+        return takes_pick(ctx.dialogue(instance))
 
     def pick_state(ctx, instance):
         """What menu_takes_pick read, for a timeout's message."""
@@ -407,11 +411,8 @@ class DialogueActions:
 
     def judged_line(ctx, instance, topic, speaker, player):
         """The line the speaker would say for the topic, judged for that player on that game (0: none)."""
-        _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "judged_line", "topic": topic, "speaker": speaker, "player": player}) or {}
-        if not response.get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] judged_line: {response.get('error')}")
-        return response["line"]
+        return ctx.player_command(instance, {"cmd": "judged_line", "topic": topic,
+                                             "speaker": speaker, "player": player})["line"]
 
 
     def console_number(ctx, instance, command):

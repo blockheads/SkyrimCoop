@@ -2,6 +2,7 @@
 import math
 import time
 
+from .dialogue_witness import guest_recruits, says_guest_line
 from ..common import (
     ACTIVATE_KEY,
     AMREN,
@@ -526,14 +527,9 @@ def scenario_dialogue_host_in_background(ctx, *, _game=None):
         ctx.activate_on("client", copy)
         ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10, _game=_game)
         ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10, _game=_game)
-        options = ctx.wait_for("[host] the conversation lists options", lambda: ctx.dialogue("").get("options"), 10, _game=_game)
-        log(f"[host] options: {[o['text'] for o in options]}")
-        ctx.player_command("", {"cmd": "dialogue_pick", "index": 0})
-        ctx.wait_for("[host] her line (a goodbye) ends the conversation", lambda: not ctx.in_conversation("", npc), 20, _game=_game)
-        ctx.wait_for("[client] the menu closes", lambda: ctx.menu_closed("client"), 10, _game=_game)
+        guest_recruits(ctx, npc, copy)
         if not ctx.takes_input(""):
             raise ctx.failure(f"[host] after the conversation, a menu is open: {(_game.read_status() or {}).get('menus')}")
-        ctx.wait_for(f"[host] the follower line recruits {npc:08X}", lambda: ctx.follower_in_slot() == npc, 10, _game=_game)
     finally:
         ctx.close_dialogues()
         ctx.remove_host_npc(npc)
@@ -1143,7 +1139,7 @@ def scenario_dialogue_pick_reaches_host(ctx):
     voiced on the client's copy), and both games follow it: a goodbye ends the conversation for both, any other
     line leads both to the same next list."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    _, pick_mark = ctx.log_trail('', 1 << 62)
+    visitor = ctx.player_command("guest", {"cmd": "status"})["player_id"]
     try:
         ctx.place_before("", npc, 800, 90)
         ctx.place_before("client", copy, 110)
@@ -1164,17 +1160,10 @@ def scenario_dialogue_pick_reaches_host(ctx):
         picked = selection['options'][index]
         log(f"[client] picks {picked['text']!r} (its menu's SWF: {before_swf})")
         ctx.tap_key("client", ACTIVATE_KEY)
-        try:
-            ctx.wait_for('the host accepts the selected topic and INFO', lambda: any(
-                f"picked topic {picked['topic']:X} (info {picked['info']:X})" in line['text']
-                for line in ctx.log_trail('', pick_mark)[0]), 10)
-            ctx.wait_for(f"[host] {npc:08X} says the picked line", lambda: ctx.line_playing("", npc), 10)
-        except TestFailure as error:
-            # Where the press went: the SWF before it and now, and whether this game asked the host at all.
-            lines, _ = ctx.log_trail("client", 0)
-            asked = [l["text"] for l in lines if l["text"].startswith("Dialogue:")][-4:]
-            raise ctx.failure(f"{error} (the client's SWF before the press {before_swf}, now {ctx.dialogue('client').get('swf')}; "
-                              f"its last dialogue lines: {asked})") from None
+        ctx.wait_for("the host accepts the selected topic and INFO",
+                     lambda: says_guest_line(ctx.dialogue("host"), selection["shared"], npc, visitor, picked["info"]),
+                     10, explain=lambda: f"selected {selection}, host {ctx.dialogue('host')}, guest {ctx.dialogue('guest')}")
+        ctx.wait_for(f"[host] {npc:08X} says the picked line", lambda: ctx.line_playing("", npc), 10)
         ctx.wait_for(f"[client] copy {copy:08X} voices it", lambda: ctx.line_playing("client", copy), 5)
         def followed():
             host, client = ctx.dialogue(""), ctx.dialogue("client")

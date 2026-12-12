@@ -1,7 +1,8 @@
 """The guest talks while the host turns away by mouse and walks off. Fresh Riverwood games."""
 import math
 
-from . import pickup, population
+from . import native_followers, pickup, population
+from ..actions.dialogue import takes_pick
 from ..common import CREATED_ID, LYDIA, TAB_KEY
 from ..utilities import log
 
@@ -12,6 +13,55 @@ def bearing(player, speaker):
 
 def gap(viewer):
     return math.dist(viewer["position"][:2], viewer["speaker"][:2])
+
+
+def recruit_choice(host, guest, npc, copy, visitor):
+    """The index belongs to the guest's movie. The background manager may have a different list."""
+    turn = guest["shared"]
+    if (host["speaker"] != npc or not host["open"] or host["menu"] or guest["speaker"] != copy
+            or not takes_pick(guest) or not turn["id"] or turn != host["shared"]
+            or turn["participants"] != [visitor]):
+        return None
+    choices = [(index, row["info"]) for index, row in enumerate(guest["options"])
+               if row["topic"] == native_followers.RECRUIT and row["info"] and row["text"]]
+    return choices[0] if len(choices) == 1 else None
+
+
+def says_guest_line(host, turn, npc, visitor, info):
+    shared = host["shared"]
+    return (host["speaker"] == npc and not host["menu"] and host["current_info"] == info
+            and shared["id"] == turn["id"] != 0 and shared["step"] == turn["step"] + 1
+            and shared["target"] == visitor)
+
+
+def guest_recruits(ctx, npc, copy):
+    visitor = ctx.player_command("guest", {"cmd": "status"})["player_id"]
+    last = {}
+
+    def offered():
+        last.update((who, ctx.dialogue(who)) for who in pickup.PLAYERS)
+        return recruit_choice(last["host"], last["guest"], npc, copy, visitor)
+
+    index, info = ctx.wait_for("only the guest can pick Lydia's recruitment line", offered, 20,
+                               explain=lambda: str(last))
+    turn = last["host"]["shared"]
+    reply = ctx.player_command("guest", {"cmd": "dialogue_pick", "index": index})
+    if reply["requested"] is not True:
+        raise ctx.failure(f"The guest did not request the recruitment line: {reply}")
+
+    ctx.wait_for(f"the host says the guest's line {info:X} in the background",
+                 lambda: says_guest_line(ctx.dialogue("host"), turn, npc, visitor, info), 10)
+    ctx.expect_conversation_over(20)
+    forms = {"host": npc, "guest": copy}
+
+    def recruited():
+        rows = native_followers.read(ctx, forms)
+        if not all(row["ready"] and row["member"] for row in rows.values()):
+            return False
+        return (rows["host"]["human"] == npc and rows["host"]["teammate"]
+                and rows["host"]["leader"] == rows["guest"]["leader"] == rows["guest"]["player"])
+
+    ctx.wait_for("Lydia fills the host's follower slot and follows the guest on both games", recruited, 10)
 
 
 def run(ctx):
@@ -114,3 +164,7 @@ def run(ctx):
     ctx.wait_for("the last participant releases both games",
                  lambda: all(not (row := read(who))["speaker"] and not row["menu"] and not row["shared"]["id"]
                              for who in pickup.PLAYERS), 12)
+
+    # Start a second conversation after the last Tab. A request alone cannot prove a host accepted it.
+    ctx.activate_on("guest", copy["form"])
+    guest_recruits(ctx, npc["form"], copy["form"])

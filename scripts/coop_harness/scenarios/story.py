@@ -634,21 +634,40 @@ def scenario_player_stage_cutscene_reaches_party(ctx):
         ctx.client_quest_matches(MONK_SCENE_QUEST, "the monks' scene is reset")
 
 
+def same_stone_question(host, guest, chooser):
+    # Only the host owns a waiting VM stack. Both movies must actually have rendered the question.
+    return (type(host["waiting_for"]) is int and host["waiting_for"] == chooser and guest["waiting_for"] is None
+            and host["open"] and guest["open"] and isinstance(host["text"], str) and host["text"].strip()
+            and host["text"] == guest["text"] and host["buttons"] == guest["buttons"] == [0, STONE_CANCEL])
+
+
 def scenario_story_box_host_answers(ctx):
-    """A quest's message box with buttons (Message.Show, no player's action behind it) shows on every game; the host's
-    player answers it (Cancel), and the client's copy closes with the host's answer (party-calls.md, "A box's answer";
-    the user's choice, 2026-10-27: the host answers, the others see it)."""
-    try:
-        ctx.script_call("", "Message", "Show", [0.0] * 9, on=STONE_MESSAGE)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] shows the quest's box", lambda name=name: "MessageBoxMenu" in ctx.menus(name), 5)
-        ctx.presses_box_button("", STONE_CANCEL)
-        ctx.wait_for("[host] its player's answer closes its box", lambda: "MessageBoxMenu" not in ctx.menus(""), 5)
-        ctx.wait_for("[client] the host's answer closes its copy", lambda: "MessageBoxMenu" not in ctx.menus("client"), 5)
-    finally:
-        for name in ("", "client"):
-            if "MessageBoxMenu" in ctx.menus(name):
-                ctx.presses_box_button(name, STONE_CANCEL)
+    """The host cancels a quest's Message.Show. Both movies close and the waiting script gets Cancel."""
+    chooser = ctx.player_command("host", {"cmd": "status"})["player_id"]
+    if type(chooser) is not int or chooser != 1:
+        raise ctx.failure(f"Expected a hosting player, got {chooser}")
+
+    def questions():
+        return [ctx.player_command(who, {"cmd": "question"}) for who in ("host", "guest")]
+
+    def clear():
+        return all(not row["open"] and row["waiting_for"] is None for row in questions())
+
+    ctx.wait_for("both games are clear of previous questions", clear, 5)
+    call = ctx.player_command("host", {"cmd": "papyrus_call", "class": "Message", "function": "Show",
+                                       "self": STONE_MESSAGE, "args": [0.0] * 9})["id"]
+    ctx.wait_for("both games show the stone's question awaiting the host",
+                 lambda: same_stone_question(*questions(), chooser), 10, explain=lambda: str(questions()))
+    ctx.presses_box_button("host", STONE_CANCEL)
+    ctx.wait_for("both movies close and the host releases the wait", clear, 10)
+
+    def returned():
+        reply = ctx.player_command("host", {"cmd": "papyrus_result", "id": call})
+        return reply if reply["done"] else None
+
+    answer = ctx.wait_for("the original Message.Show returns", returned, 5)["value"]
+    if type(answer) is not int or answer != STONE_CANCEL:
+        raise ctx.failure(f"Message.Show returned {answer!r}, expected Cancel ({STONE_CANCEL})")
 
 
 def scenario_relief_takes_client_relics(ctx):
