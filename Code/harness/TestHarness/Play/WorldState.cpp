@@ -139,7 +139,7 @@ void Contents(const TESObjectREFR& aRef, const TESContainer& aBase, Json& aRow)
         if (!Cast<TESBoundObject>(item) || item->formType == FormType::LeveledItem)
             continue;
         // 14529 returns a signed int, including negative base counts.
-        count.base = std::abs(int64_t{static_cast<int32_t>(aBase.GetItemCount(item))});
+        count.base = static_cast<uint64_t>(std::abs(int64_t{static_cast<int32_t>(aBase.GetItemCount(item))}));
         if (const auto total = count.Total())
             items[std::format("{:X}", item->formID)] = total;
     }
