@@ -12,7 +12,7 @@ namespace WornStacks
 {
 // The old list can be dangling. Only inspect the live entries and compare addresses.
 template <class Entries, class Item, class List>
-bool Holds(const Entries& aEntries, const Item* apItem, const List* apList)
+bool Holds(Entries& aEntries, const Item* apItem, const List* apList)
 {
     for (const auto* entry : aEntries)
     {
