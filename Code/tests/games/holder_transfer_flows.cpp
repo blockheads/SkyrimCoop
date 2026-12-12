@@ -374,3 +374,26 @@ TEST_CASE("The guest's open merchant list follows a host script without a second
     CHECK(p.one.menus.objects.at(merchant.form).items.empty());
     CHECK(p.one.menus.Hover());
 }
+
+TEST_CASE("A reader between native lists postpones only the unpaid part of the same take",
+          "[container-transfer][item-menu]")
+{
+    Players p;
+    p.host.Contents()[sword] = 3;
+    p.one.Open();
+    p.two.Open();
+    p.Settle();
+    p.host.menus.chunk = 1;
+    p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
+    p.one.Move(HolderAction::Take, 3);
+    p.two.Move(HolderAction::Take, 1);
+    p.Settle();
+    CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.host.Contents().at(sword) == 2);
+    p.host.menus.duringWrite = {};
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.items.bag.at(sword) == 3);
+    CHECK(p.two.items.bag.empty());
+    CHECK(p.host.Contents().empty());
+}
