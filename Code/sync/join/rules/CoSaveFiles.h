@@ -37,6 +37,9 @@ struct WorldRecord
     }
 };
 
+// Preserve SKSE and the other plugins byte for byte. No player's records belong in the shared image.
+[[nodiscard]] std::optional<std::string> WithoutParty(std::string_view aContainer);
+
 // Replace all of SKCP, including legacy records, or append it if the co-save predates our plugin.
 [[nodiscard]] std::optional<std::string> ProjectCoSave(std::string_view aContainer, std::string_view aRecords);
 

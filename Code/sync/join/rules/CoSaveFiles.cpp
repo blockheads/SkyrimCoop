@@ -111,6 +111,18 @@ std::optional<std::string_view> ReadCoSave(std::string_view aContainer)
     return sections ? sections->world : std::nullopt;
 }
 
+std::optional<std::string> WithoutParty(std::string_view aContainer)
+{
+    const auto sections = Inspect(aContainer);
+    if (!sections)
+        return {};
+    std::string result(aContainer.substr(0, kPluginCountOffset));
+    WriteWord(result, sections->otherPlugins);
+    result += sections->before;
+    result += sections->after;
+    return result;
+}
+
 std::optional<std::string> ProjectCoSave(std::string_view aContainer, std::string_view aRecords)
 {
     if (aRecords.empty() || aRecords.size() > kMaxCoSaveRecordSize)

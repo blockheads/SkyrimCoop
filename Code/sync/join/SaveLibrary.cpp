@@ -1,0 +1,82 @@
+#include <algorithm>
+#include <join/SaveLibrary.h>
+#include <join/rules/CoSaveFiles.h>
+
+namespace Coop
+{
+SharedImage ShareWorld(const NativeSave& aFiles)
+{
+    if (aFiles.game.empty())
+        return {};
+    auto container = WithoutParty(aFiles.coSave);
+    return container ? SaveTransfer::MakeImage({aFiles.game, std::move(*container)}) : nullptr;
+}
+
+PreparedWorld PrepareWorld(const NativeSave& aFiles)
+{
+    auto image = ShareWorld(aFiles);
+    if (!image)
+        return {};
+    auto bytes = SaveTransfer::Encode(image->Data);
+    if (bytes.empty() || bytes.size() > SaveTransfer::kMaxSave)
+        return {};
+    return {image, {image->Id, {}, static_cast<uint32_t>(image->Data.size()), std::move(bytes)}};
+}
+
+void SaveLibrary::Keep(SharedImage aImage)
+{
+    if (!aImage || aImage->Data.empty() || aImage->Data.size() > SaveTransfer::kMaxSave)
+        return;
+    Forget(aImage->Id);
+    m_bytes += aImage->Data.size();
+    m_recent.push_front(std::move(aImage));
+    while (m_recent.size() > SaveHeldRequest::kMaxSaves || m_bytes > SaveTransfer::kMaxSave)
+    {
+        m_bytes -= m_recent.back()->Data.size();
+        m_recent.pop_back();
+    }
+}
+
+void SaveLibrary::Forget(std::string_view aId)
+{
+    const auto found = std::ranges::find(m_recent, aId, &SaveTransfer::Image::Id);
+    if (found == m_recent.end())
+        return;
+    m_bytes -= (*found)->Data.size();
+    m_recent.erase(found);
+}
+
+std::vector<std::string> SaveLibrary::Held() const
+{
+    std::vector<std::string> result;
+    for (const auto& image : m_recent)
+        result.push_back(image->Id);
+    return result;
+}
+
+SharedImage SaveLibrary::Base(std::string_view aWanted, std::span<const std::string> aHeld) const
+{
+    SharedImage other;
+    for (const auto& image : m_recent)
+    {
+        if (std::ranges::find(aHeld, image->Id) == aHeld.end())
+            continue;
+        if (image->Id == aWanted)
+            return image;
+        if (!other)
+            other = image;
+    }
+    return other;
+}
+
+SharedImage SaveLibrary::Verified(std::string_view aId)
+{
+    const auto found = std::ranges::find(m_recent, aId, &SaveTransfer::Image::Id);
+    if (found == m_recent.end())
+        return {};
+    if (SaveTransfer::Digest((*found)->Data) == aId)
+        return *found;
+    Forget(aId);
+    return {};
+}
+} // namespace Coop

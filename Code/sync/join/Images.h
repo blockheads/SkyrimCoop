@@ -1,5 +1,5 @@
 #pragma once
-#include <join/SaveTransfer.h>
+#include <join/SaveLibrary.h>
 #include <join/SaveTypes.h>
 #include <memory>
 
@@ -10,6 +10,19 @@ struct SaveAccess;
 [[nodiscard]] std::string WriteRecords(const WorldSave& aWorld);
 [[nodiscard]] std::optional<WorldSave> ReadRecords(std::string_view aBytes);
 [[nodiscard]] std::optional<WorldSave> ReadRecords(const NativeSave& aFiles);
-[[nodiscard]] std::optional<SaveTransfer::Stream> PrepareImage(const NativeSave& aFiles, const WorldSave& aGuest);
-[[nodiscard]] std::optional<NativeSave> OpenImage(const SaveTransfer::Stream& aStream, const EntryStatus& aExpected);
+struct PrivateImage
+{
+    SharedImage world;
+    std::string records;
+};
+struct OpenedImage
+{
+    NativeSave files;
+    SharedImage shared;
+    bool reused{};
+};
+
+[[nodiscard]] std::optional<SaveTransfer::Stream> PrepareImage(const PrivateImage& aTarget, const SharedImage& aBase);
+[[nodiscard]] std::optional<OpenedImage> OpenImage(const SaveTransfer::Stream& aStream, const SharedImage& aBase);
+[[nodiscard]] SharedImage OpenWorld(const SaveTransfer::Stream& aStream);
 } // namespace Coop

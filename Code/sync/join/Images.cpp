@@ -46,32 +46,89 @@ std::optional<WorldSave> ReadRecords(const NativeSave& aFiles)
     return section ? ReadRecords(*section) : std::nullopt;
 }
 
-std::optional<SaveTransfer::Stream> PrepareImage(const NativeSave& aFiles, const WorldSave& aGuest)
+namespace
 {
-    if (!ValidSave(aGuest) || aFiles.game.empty())
-        return {};
-    auto projected = ProjectCoSave(aFiles.coSave, WriteRecords(aGuest));
-    if (!projected)
-        return {};
-    const auto image = SaveTransfer::MakeImage({aFiles.game, std::move(*projected)});
-    if (!image)
-        return {};
-    auto bytes = SaveTransfer::Encode(image->Data);
-    if (bytes.empty() || bytes.size() > SaveTransfer::kMaxSave)
-        return {};
-    return SaveTransfer::Stream{image->Id, {}, static_cast<uint32_t>(image->Data.size()), std::move(bytes)};
-}
-
-std::optional<NativeSave> OpenImage(const SaveTransfer::Stream& aStream, const EntryStatus& aExpected)
+// The digest always binds the game, the co-save and the private records, whichever encoding was used.
+std::optional<SaveTransfer::SaveFiles> Project(const SaveTransfer::Image& aWorld, std::string_view aRecord)
 {
-    if (aStream.Save != aExpected.digest || !aStream.Base.empty())
-        return {};
-    const auto decoded = SaveTransfer::Decode(aStream.Data, {}, aStream.Size);
-    if (!decoded || SaveTransfer::Digest(*decoded) != aExpected.digest)
-        return {};
-    auto pair = SaveTransfer::Unpack(*decoded);
+    auto pair = SaveTransfer::Unpack(aWorld.Data);
     if (!pair || pair->Game.empty())
         return {};
-    return NativeSave{std::move(pair->Game), std::move(pair->CoSave)};
+    auto container = ProjectCoSave(pair->CoSave, aRecord);
+    if (!container)
+        return {};
+    pair->CoSave = std::move(*container);
+    return pair;
+}
+
+std::string_view Prefix(const SharedImage& aBase)
+{
+    return aBase ? std::string_view(aBase->Data) : std::string_view{};
+}
+} // namespace
+
+std::optional<SaveTransfer::Stream> PrepareImage(const PrivateImage& aTarget, const SharedImage& aBase)
+{
+    if (!aTarget.world)
+        return {};
+    const auto files = Project(*aTarget.world, aTarget.records);
+    if (!files)
+        return {};
+    auto data = SaveTransfer::Pack(*files);
+    if (data.empty())
+        return {};
+    const auto digest = SaveTransfer::Digest(data);
+    // An empty game in a difference stream means the guest already has the complete shared pair.
+    if (aBase && aBase->Id == aTarget.world->Id)
+        data = SaveTransfer::Pack({{}, aTarget.records});
+    auto encoded = SaveTransfer::Encode(data, Prefix(aBase));
+    if (encoded.empty() || encoded.size() > SaveTransfer::kMaxSave)
+        return {};
+    return SaveTransfer::Stream{digest, aBase ? aBase->Id : std::string{}, static_cast<uint32_t>(data.size()),
+                                std::move(encoded)};
+}
+
+std::optional<OpenedImage> OpenImage(const SaveTransfer::Stream& aStream, const SharedImage& aBase)
+{
+    if (aStream.Base != (aBase ? aBase->Id : std::string{}))
+        return {};
+    const auto data = SaveTransfer::Decode(aStream.Data, Prefix(aBase), aStream.Size);
+    if (!data)
+        return {};
+    auto pair = SaveTransfer::Unpack(*data);
+    if (!pair)
+        return {};
+    const bool reused = pair->Game.empty();
+    if (reused)
+    {
+        if (!aBase)
+            return {};
+        pair = Project(*aBase, pair->CoSave);
+        if (!pair)
+            return {};
+        const auto full = SaveTransfer::Pack(*pair);
+        if (full.empty() || SaveTransfer::Digest(full) != aStream.Save)
+            return {};
+    }
+    else if (SaveTransfer::Digest(*data) != aStream.Save)
+        return {};
+    NativeSave files{std::move(pair->Game), std::move(pair->CoSave)};
+    auto shared = reused ? aBase : ShareWorld(files);
+    if (!shared)
+        return {};
+    return OpenedImage{std::move(files), std::move(shared), reused};
+}
+
+SharedImage OpenWorld(const SaveTransfer::Stream& aStream)
+{
+    if (!aStream.Base.empty())
+        return {};
+    auto bytes = SaveTransfer::Decode(aStream.Data, {}, aStream.Size);
+    if (!bytes || SaveTransfer::Digest(*bytes) != aStream.Save)
+        return {};
+    const auto pair = SaveTransfer::Unpack(*bytes);
+    if (!pair || pair->Game.empty() || WithoutParty(pair->CoSave) != pair->CoSave)
+        return {};
+    return std::make_shared<const SaveTransfer::Image>(aStream.Save, std::move(*bytes));
 }
 } // namespace Coop
