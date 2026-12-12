@@ -75,7 +75,11 @@ TEST_CASE_METHOD(Inn, "The host can unload a placed actor on the first frame the
         Frame();
     REQUIRE(awayActors.actors.contains(kInnkeeper));
     const auto key = awayActors.actors.at(kInnkeeper).key;
-    REQUIRE(host.Actors().Status()->actors.at(kInnkeeper).record.owner == ana);
+    // The host has queued its own record. The guest has already bound the placed reference.
+    const auto delivered = guest.Actors().Status();
+    REQUIRE(delivered->actors.contains(kInnkeeper));
+    REQUIRE(delivered->actors.at(kInnkeeper).record.owner == ana);
+    REQUIRE(delivered->actors.at(kInnkeeper).record.actor.body == key.body);
     homeActors.population->clear();
     Scan();
     CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
