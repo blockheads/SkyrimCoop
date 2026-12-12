@@ -33,10 +33,10 @@ StackKey Flask()
     return flask;
 }
 
-void Drop(Game& aGame, FakeInventory& aBag, const Quantity& aStack)
+void Drop(Game& aGame, FakeInventory& aBag, const Quantity& aStack, DropSite aSite = inn)
 {
     aBag.bag.at(aStack.item) -= aStack.count;
-    aBag.loose[original] = {aStack, inn};
+    aBag.loose[original] = {aStack, aSite};
     GameInput input;
     input.playing = true;
     input.drops.Post(original);
@@ -306,6 +306,37 @@ TEST_CASE_METHOD(Party, "Arvel's journal goes to the floor and back with the ori
         CHECK_FALSE(home.objects.at(id));
         CHECK_FALSE(away.objects.at(id));
         CHECK(host.SavePoint());
+    }
+    SECTION("Crossed drops bind the same floor list even when the guest's bag read was delayed")
+    {
+        const bool delayed = GENERATE(false, true);
+        away.reader = delayed;
+        const bool apart = GENERATE(false, true);
+        auto site = inn;
+        if (apart)
+            site.position[0] += 42;
+        Drop(host, home, book);
+        Drop(guest, away, book, site);
+        Settle();
+        away.reader = false;
+        Settle();
+        Settle();
+        REQUIRE(home.twins.size() == 1);
+        const auto id = home.twins.begin()->first;
+        REQUIRE(away.twins.size() == 1);
+        CHECK(home.twins.at(id) == original);
+        CHECK(away.loose.at(away.twins.at(id)).site == inn);
+        CHECK((away.twins.at(id) == original) == !apart);
+        CHECK(away.reclaimedDrops == (apart ? 1 : 0));
+        CHECK(away.boundDrops == (apart ? 1 : 0));
+        CHECK(home.boundDrops == 0);
+        CHECK(authority.CountStack(ana, journal) == 0);
+        CHECK(authority.CountStack(ben, journal) == 0);
+        REQUIRE(guest.Items().PickUp(id));
+        Settle();
+        Settle();
+        CHECK(home.pickups == std::vector{book});
+        CHECK(away.pickups == std::vector{book});
     }
     SECTION("A different interior refuses the guest drop and returns that list once")
     {

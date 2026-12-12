@@ -145,7 +145,9 @@ For a movable bound drop, 16062 uses the dropper's cell. The reference path is
 `dc4d621a2:Code/hooks/Bridges/HostEngineContainers.cpp`, DropPartyItem. The receiver uses the
 existing player list, the reported transform and the handle returned by kDropping. A protected
 quest object cannot be dropped. A different interior or worldspace refuses the guest request.
-40533 retrieves the same original there. The host publishes only a verified floor reference and
-saves its local form with the image. During live checks watch 16149, the quest stage, the actual
+40533 retrieves the same original there. For crossed drops wait for the losing debit and refusal.
+Bind the existing reference if the stack and site match. At a different site recover the losing
+list before placing it again. Check for extra quest callbacks in that case. The host publishes
+only a verified floor reference and saves its local form with the image. During live checks watch 16149, the quest stage, the actual
 alias, crime and Speech on each game through store, theft, sale, buyback, drop and pickup. Include
 a second reader and a guest in another cell.

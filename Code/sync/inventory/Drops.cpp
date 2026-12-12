@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
@@ -23,19 +24,49 @@ void Inventory::Dropped(NativeDrop aRef)
 DropRead Inventory::InstallDrop(const LooseItem& aItem)
 {
     auto* port = m_port.Drops();
-    if (!port || !aItem.drop || !Quantity{aItem.item, aItem.count}.ValidDrop())
+    const Quantity stack{aItem.item, aItem.count};
+    if (!port || !aItem.drop || !stack.ValidDrop())
         return {};
     const auto& origin = *aItem.drop;
-    if (origin.player != m_view.player)
+    auto own = m_originals.end();
+    if (origin.player == m_view.player)
+    {
+        own = m_originals.find(origin.change);
+        if (own == m_originals.end() || own->second.ground.stack != stack || own->second.ground.site != origin.site)
+            return {};
+    }
+    else if (aItem.item.HasBinding() && !origin.image)
+    {
+        // Another player put down the party's only list while ours was already on the floor.
+        // Wait for our debit and answer. Reuse the exact original before recovering refused drops.
+        const auto alias = aItem.item.alias;
+        if (std::ranges::any_of(m_dropped, [=](const auto& row) { return row.second.stack.item.alias == alias; }))
+            return {DropState::Unloaded};
+        own = std::ranges::find_if(m_originals, [=](const auto& row) {
+            return row.second.ground.stack.item.alias == alias;
+        });
+        if (own != m_originals.end())
+        {
+            if (!own->second.failure || own->second.ground.stack != stack)
+                return {DropState::Unloaded};
+            if (own->second.ground.site != origin.site)
+            {
+                // Recover the genuine list and drop at the accepted site before the next bag observation.
+                if (!port->ReleaseDrop(own->second.ref, &stack))
+                    return {DropState::Unloaded};
+                m_originals.erase(own);
+                StackChanged(stack.item.base);
+                return port->PlaceDrop(aItem, {});
+            }
+        }
+    }
+    if (own == m_originals.end())
         return port->PlaceDrop(aItem, {});
-    const auto* own = Find(m_originals, origin.change);
-    if (!own || own->ground.stack != Quantity{aItem.item, aItem.count} || own->ground.site != origin.site)
-        return {};
-    const auto placed = port->PlaceDrop(aItem, own->ref);
+    const auto placed = port->PlaceDrop(aItem, own->second.ref);
     if (placed.state == DropState::Bound)
-        m_originals.erase(origin.change);
+        m_originals.erase(own);
     else if (placed.state == DropState::Failed)
-        m_originals.at(origin.change).failure = Reason::TransferFailed;
+        own->second.failure = Reason::TransferFailed;
     return placed;
 }
 
@@ -43,19 +74,6 @@ void Inventory::PresentDrops(HostInventory* apHost)
 {
     if (apHost)
         apHost->PublishDrops(*this);
-    std::erase_if(m_originals, [&](const auto& aRow) {
-        const auto& original = aRow.second;
-        if (!original.failure)
-            return false;
-        const auto& stack = original.ground.stack;
-        const bool recover = stack.item.HasBinding();
-        const auto* withdraw = recover || *original.failure == Reason::Insufficient ? &stack : nullptr;
-        if (!m_port.Drops()->ReleaseDrop(original.ref, withdraw))
-            return false;
-        if (recover)
-            StackChanged(stack.item.base);
-        return true;
-    });
     std::erase_if(m_landings, [&](const auto& aRow) {
         const auto& [id, item] = aRow;
         if (apHost && apHost->m_images.contains(id))
@@ -81,6 +99,19 @@ void Inventory::PresentDrops(HostInventory* apHost)
                     work->placement = Placement::Pending;
             }
         }
+        return true;
+    });
+    std::erase_if(m_originals, [&](const auto& aRow) {
+        const auto& original = aRow.second;
+        if (!original.failure)
+            return false;
+        const auto& stack = original.ground.stack;
+        const bool recover = stack.item.HasBinding();
+        const auto* withdraw = recover || *original.failure == Reason::Insufficient ? &stack : nullptr;
+        if (!m_port.Drops()->ReleaseDrop(original.ref, withdraw))
+            return false;
+        if (recover)
+            StackChanged(stack.item.base);
         return true;
     });
 }
