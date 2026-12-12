@@ -23,9 +23,7 @@ namespace PlayerHands
 struct Push;
 }
 
-struct OwnStoryEvent;
 struct TESObjectREFR;
-struct TESQuest;
 
 /**
  * @brief A guest's game taking the host's world, each with the engine's own call, from session ids.
@@ -46,12 +44,9 @@ public:
     bool RunScenePackage(const GameId& acPackage) noexcept override;
     void EndScenePackage() noexcept override;
     bool SetGlobal(const GlobalValue& acGlobal) noexcept override;
-    void ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept override;
-    void RetryQuestAliases() noexcept override;
     void SetDecidesWorld(bool aOn) noexcept override;
     [[nodiscard]] static bool DecidesWorld() noexcept;
     [[nodiscard]] static bool ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActorId, GameId& aObjectId) noexcept;
-    [[nodiscard]] std::optional<StoryEvent> ReadStoryEvent(const OwnStoryEvent& acEvent) const noexcept override;
     bool ApplyObjectChange(const ObjectChange& acChange, bool aLoad) noexcept override;
     [[nodiscard]] bool HasLiveBody(const GameId& acObject) noexcept override;
     [[nodiscard]] std::optional<ObjectChange> ReadContainerItems(uint32_t aObjectFormId, uint32_t aItemFormId) const noexcept override;
@@ -78,11 +73,6 @@ public:
 private:
     // The reference here for a session id; the host's created ones (ObjectChange::kCreatedModId) through m_created.
     [[nodiscard]] TESObjectREFR* FindReference(const GameId& acId) const noexcept;
-    // The reference the host's fill names here: the twin of one the host's game created, the plugin's in memory, or
-    // read from the plugin as the host's quest read it (kept for aQuest).
-    [[nodiscard]] TESObjectREFR* FindFillReference(TESQuest& aQuest, const QuestAliasFill& acFill) const noexcept;
-    // The host's role fills, references and locations, on this game's quest.
-    bool ApplyFills(TESQuest& aQuest, const QuestState& acQuest) const noexcept;
     // Makes this game's own of a reference the host's game created, once.
     bool Create(const ObjectChange& acChange) noexcept;
     // The host's rest of a physics object: put there and held (its bodies keyframed).
@@ -103,7 +93,6 @@ private:
     std::vector<BodyKey> m_adopted;
     // The host's created ids this game's player picked up: their deletion has nothing left to delete.
     std::unordered_set<uint32_t> m_taken;
-    std::map<uint32_t, QuestState> m_pendingAliases;
     // Whether the reference is a loose item the host decides: a twin of the host's, or an own drop.
     [[nodiscard]] bool IsPartyItem(const TESObjectREFR& acObject) const noexcept;
 };

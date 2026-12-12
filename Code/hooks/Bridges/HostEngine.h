@@ -41,8 +41,6 @@ public:
     [[nodiscard]] std::optional<DetectionRules::EyeReading> ReadEye(uint32_t aSessionId) const noexcept override;
     [[nodiscard]] std::vector<HostGlobal> ReadGlobals() const noexcept override;
     [[nodiscard]] std::vector<HostGlobal> TakeGlobalChanges() const noexcept override;
-    [[nodiscard]] std::vector<QuestState> ReadQuests() const noexcept override;
-    [[nodiscard]] std::vector<QuestState> TakeQuestChanges() const noexcept override;
     void RecordActivation(uint32_t aObjectFormId, uint32_t aActivatorFormId, uint8_t aOpenState) noexcept override;
     void RecordAnimation(uint32_t aObjectFormId, const std::string& acAnimation, const std::string& acEvent, uint32_t aPullerFormId) noexcept override;
     void RecordItems(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept override;
@@ -53,7 +51,6 @@ public:
     void SetItems(const ObjectChange& acItems) noexcept override;
     [[nodiscard]] std::optional<ObjectChange> ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept override;
     void SetObjectState(const ObjectChange& acState) noexcept override;
-    void RaiseStoryEvent(const StoryEvent& acEvent) noexcept override;
     [[nodiscard]] std::optional<GameId> CreateItem(const Inventory::Entry& acItem, const ObjectChange::Placement& acPlacement) noexcept override;
     [[nodiscard]] std::optional<Inventory::Entry> TakeItem(const GameId& acObject) noexcept override;
     [[nodiscard]] std::optional<GameId> DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept override;
@@ -75,7 +72,6 @@ private:
     // deletions for the guests: a script's Delete() of one often records no change (it is never saved).
     void TakeDeletedCreated(std::vector<ObjectChange>& aChanges) noexcept;
 
-    mutable std::unordered_set<uint32_t> m_pendingActorAliases;
     IBodyBridge& m_bodyBridge;
     BodyReads m_reads;
     PhysicsBodies m_bodies{m_reads};

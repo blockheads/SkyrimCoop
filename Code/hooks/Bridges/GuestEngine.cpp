@@ -4,7 +4,6 @@
 #include <core/CreatedIds.h>
 #include <core/World.h>
 #include <GuestNpcs.h>
-#include <scripts/QuestStarts.h>
 
 #include <physics/IBodyBridge.h>
 #include <Bridges/ReferenceBodies.h>
@@ -31,9 +30,6 @@
 #include <world/FormChangeRows.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
-#include <Forms/TESQuest.h>
-#include <Misc/BGSStoryManager.h>
-#include <Misc/StoryEvents.h>
 #include <scripts/SystemQuests.h>
 #include <Papyrus/GlobalCall.h>
 #include <Papyrus/GuestScripts.h>
@@ -46,96 +42,11 @@
 #include <TESObjectREFR.h>
 #include <WorldCalls.h>
 #include <CharacterCalls.h>
-#include <ScriptCalls.h>
 #include <ItemCalls.h>
 #include <Intercepts/Pickup.h>
 
 namespace
 {
-// Running or starting.
-constexpr uint16_t kStartedQuestFlags = QuestStarts::cStartedFlags;
-
-// The quest's flags under aMask set to aFlags', the change recorded.
-void SetQuestFlags(TESQuest& aQuest, uint16_t aMask, uint16_t aFlags) noexcept
-{
-    const uint16_t cFlags = (aQuest.flags & ~aMask) | (aFlags & aMask);
-    if (cFlags == aQuest.flags)
-        return;
-    aQuest.flags = cFlags;
-    aQuest.MarkChanged(TESQuest::kChangeQuestFlags);
-}
-
-// Every role emptied, as the engine's stop does (25049).
-void ClearFills(TESQuest& aQuest) noexcept
-{
-    for (BGSBaseAlias* pAlias : aQuest.aliases)
-    {
-        if (!pAlias)
-            continue;
-        const uint32_t cId = pAlias->aliasId;
-        if (aQuest.GetRefAlias(cId))
-        {
-            if (aQuest.GetAliasedRef(cId))
-                aQuest.ClearRefAlias(pAlias);
-        }
-        else if (aQuest.GetAliasedLocation(cId))
-            aQuest.ClearLocationAlias(pAlias);
-    }
-}
-
-void ApplyStages(TESQuest& aQuest, const QuestState& acQuest, bool aAsLoad) noexcept
-{
-    bool changed = false;
-    for (const uint16_t cIndex : acQuest.DoneStages)
-    {
-        TESQuest::Stage* pStage = aQuest.GetStage(cIndex);
-        if (!pStage || pStage->IsDone())
-            continue;
-        // Live: the engine's SetStage (journal, completion, events), the fragment the host's game ran left out.
-        if (!aAsLoad && ScriptCalls::SetStageWithoutFragments(aQuest, cIndex))
-            continue;
-        pStage->SetDone(true);
-        changed = true;
-    }
-    for (TESQuest::Stage* pStage : aQuest.stages)
-        if (pStage && pStage->IsDone() && !std::ranges::binary_search(acQuest.DoneStages, pStage->stageIndex))
-        {
-            pStage->SetDone(false);
-            changed = true;
-        }
-    if (aQuest.currentStage != acQuest.CurrentStage)
-    {
-        aQuest.currentStage = acQuest.CurrentStage;
-        changed = true;
-    }
-    if (changed)
-        aQuest.MarkChanged(TESQuest::kChangeStages);
-}
-
-void ApplyObjectives(TESQuest& aQuest, const QuestState& acQuest, bool aAsLoad) noexcept
-{
-    bool changed = false;
-    for (TESQuest::Objective* pObjective : aQuest.objectives)
-    {
-        if (!pObjective)
-            continue;
-        // Hidden ones are not sent.
-        const auto cSent = std::ranges::find(acQuest.Objectives, pObjective->index, &QuestObjective::Index);
-        const uint8_t cWanted = cSent != acQuest.Objectives.end() ? cSent->State : 0;
-        if (pObjective->state == cWanted)
-            continue;
-        if (aAsLoad)
-        {
-            pObjective->state = cWanted;
-            changed = true;
-        }
-        else
-            pObjective->SetState(cWanted);
-    }
-    if (changed)
-        aQuest.MarkChanged(TESQuest::kChangeObjectives);
-}
-
 TESObjectREFR* FindReference(const GameId& acId) noexcept
 {
     return Cast<TESObjectREFR>(TESForm::GetById(ToGame(acId)));
@@ -295,44 +206,6 @@ bool GuestEngine::SetGlobal(const GlobalValue& acGlobal) noexcept
     return true;
 }
 
-void GuestEngine::ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept
-{
-    // A system quest's instance is this player's own (docs/design/system-quests.md).
-    auto* pQuest = Cast<TESQuest>(TESForm::GetById(ToGame(acQuest.Id)));
-    if (!pQuest || SystemQuests::Is(pQuest->formID))
-        return;
-    TESQuest& quest = *pQuest;
-
-    // Running or starting first, without this game's own start: no alias rolls, no start-up stage of its own. Its
-    // dialogue lines are read in as its start reads them (a quest's lines exist only once it starts).
-    if (acQuest.Flags & kStartedQuestFlags)
-    {
-        const uint16_t cWas = quest.flags;
-        SetQuestFlags(quest, kStartedQuestFlags, acQuest.Flags);
-        if (QuestStarts::LoadsDialogue(cWas, quest.flags))
-            quest.LoadDialogue();
-    }
-    if (ApplyFills(quest, acQuest))
-        m_pendingAliases.erase(quest.formID);
-    else
-        m_pendingAliases[quest.formID] = acQuest;
-    ApplyStages(quest, acQuest, aAsLoad);
-    ApplyObjectives(quest, acQuest, aAsLoad);
-
-    if (aAsLoad)
-    {
-        SetQuestFlags(quest, QuestState::kFlags, acQuest.Flags);
-        return;
-    }
-    // Live: completed and failed through the engine's calls (journal, HUD), then stopped if the host's is.
-    const auto cDiffers = [&](uint16_t aFlag) { return (acQuest.Flags & aFlag) != (quest.flags & aFlag); };
-    if (cDiffers(TESQuest::Completed))
-        quest.SetCompleted(acQuest.Flags & TESQuest::Completed);
-    if (cDiffers(TESQuest::Failed))
-        quest.SetFailed(acQuest.Flags & TESQuest::Failed);
-    SetQuestFlags(quest, kStartedQuestFlags, acQuest.Flags);
-}
-
 bool GuestEngine::DecidesWorld() noexcept
 {
     return s_decidesWorld.load(std::memory_order_relaxed);
@@ -368,19 +241,12 @@ bool GuestEngine::ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActor
 void GuestEngine::SetDecidesWorld(bool aOn) noexcept
 {
     s_decidesWorld.store(aOn, std::memory_order_relaxed);
-    ScriptCalls::SetPicksQuests(aOn);
     WorldEvents::SetDelivered(aOn);
     ItemCalls::SetRollsWorldContainers(aOn);
     ItemCalls::SetPicksLeveledBases(aOn);
-    StoryEvents::SetSends(!aOn);
     GuestNpcs::SetHolding(!aOn);
     if (!aOn)
         HideHeldNpcs();
-}
-
-std::optional<StoryEvent> GuestEngine::ReadStoryEvent(const OwnStoryEvent& acEvent) const noexcept
-{
-    return StoryEvents::ToSend(acEvent);
 }
 
 std::optional<ObjectChange> GuestEngine::ReadContainerItems(uint32_t aObjectFormId, uint32_t aItemFormId) const noexcept
@@ -394,68 +260,6 @@ std::optional<ObjectChange> GuestEngine::ReadObjectState(uint32_t aObjectFormId,
     const auto cId = pObject ? HostIdOf(*pObject) : std::nullopt; // a host-created one's shared id too
     return cId ? ReferenceStates::ReadRow(*pObject, *cId, aKind) : std::nullopt;
 }
-
-TESObjectREFR* GuestEngine::FindFillReference(TESQuest& aQuest, const QuestAliasFill& acFill) const noexcept
-{
-    if (acFill.ActorId)
-        return Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(acFill.ActorId)));
-    if (TESObjectREFR* pRef = FindReference(acFill.Ref))
-        return pRef;
-    const uint32_t cCellId = acFill.Cell.BaseId ? ToGame(acFill.Cell) : 0;
-    return cCellId ? TESObjectREFR::LoadFromPlugin(ToGame(acFill.Ref), cCellId, acFill.GridX, acFill.GridY, &aQuest) : nullptr;
-}
-
-bool GuestEngine::ApplyFills(TESQuest& aQuest, const QuestState& acQuest) const noexcept
-{
-    bool ready = true;
-    // A stopped quest's roles are empty on the host, so none come.
-    if (!(acQuest.Flags & kStartedQuestFlags))
-        ClearFills(aQuest);
-    for (const auto& cFill : acQuest.Aliases)
-    {
-        BGSBaseAlias* pAlias = aQuest.GetRefAlias(cFill.AliasId);
-        if (!pAlias || cFill.HostOnly)
-            continue;
-        TESObjectREFR* pRef = cFill.Ref.BaseId || cFill.ActorId ? FindFillReference(aQuest, cFill) : nullptr;
-        if ((cFill.Ref.BaseId || cFill.ActorId) && !pRef)
-        {
-            ready &= !cFill.ActorId;
-            continue;
-        }
-        if (aQuest.GetAliasedRef(cFill.AliasId) == pRef)
-            continue;
-        if (pRef)
-            aQuest.ForceRefIntoAlias(cFill.AliasId, pRef);
-        else
-            aQuest.ClearRefAlias(pAlias);
-    }
-    for (const auto& cFill : acQuest.Locations)
-    {
-        auto* pLocation = cFill.Location.BaseId ? Cast<BGSLocation>(TESForm::GetById(ToGame(cFill.Location))) : nullptr;
-        BGSBaseAlias* pAlias = aQuest.GetAlias(cFill.AliasId);
-        if (!pAlias || aQuest.GetAliasedLocation(cFill.AliasId) == pLocation)
-            continue;
-        if (pLocation)
-            aQuest.ForceLocationIntoAlias(cFill.AliasId, pLocation);
-        else
-            aQuest.ClearLocationAlias(pAlias);
-    }
-    return ready;
-}
-
-void GuestEngine::RetryQuestAliases() noexcept
-{
-    for (auto it = m_pendingAliases.begin(); it != m_pendingAliases.end();)
-    {
-        auto* pQuest = Cast<TESQuest>(TESForm::GetById(it->first));
-        if (!pQuest || ApplyFills(*pQuest, it->second))
-            it = m_pendingAliases.erase(it);
-        else
-            ++it;
-    }
-}
-
-
 
 TESObjectREFR* GuestEngine::FindReference(const GameId& acId) const noexcept
 {

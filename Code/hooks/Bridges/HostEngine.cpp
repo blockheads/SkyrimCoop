@@ -21,10 +21,7 @@
 #include <FactionEvents.h>
 #include <ReferenceEvents.h>
 #include <ActorValueEvents.h>
-#include <QuestEvents.h>
 #include <GlobalEvents.h>
-#include <scripts/StoryEventRules.h>
-#include <Misc/StoryEvents.h>
 #include <ContainerEvents.h>
 
 #include <Bridges/BridgeTrail.h>
@@ -36,7 +33,6 @@
 #include <Forms/TESGlobal.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
-#include <Forms/TESQuest.h>
 #include <world/FormChangeRows.h>
 #include <ReferenceStates.h>
 #include <world/WorldStateLog.h>
@@ -66,85 +62,8 @@
 #include <Intercepts/Pickup.h>
 #include <core/SessionIds.h>
 
-static_assert(QuestState::kFlags == (TESQuest::Enabled | TESQuest::Completed | TESQuest::Failed | TESQuest::StageWait));
-
 namespace
 {
-// A role's fill as a guest can make it (QuestAliasFill): acCreated, the created references that went out.
-QuestAliasFill ReadAliasFill(uint32_t aAliasId, const TESObjectREFR* apRef,
-                             const std::unordered_map<uint32_t, uint32_t>& acCreated, std::unordered_set<uint32_t>& aPendingActors) noexcept
-{
-    QuestAliasFill fill{aAliasId};
-    if (!apRef)
-        return fill;
-    if (apRef->IsTemporary())
-    {
-        if (Cast<Actor>(const_cast<TESObjectREFR*>(apRef)))
-        {
-            if (const auto cActor = Utils::GetSessionIdByFormId(apRef->formID))
-            {
-                fill.ActorId = *cActor;
-                return fill;
-            }
-            aPendingActors.insert(apRef->formID);
-        }
-        fill.HostOnly = !acCreated.count(apRef->formID);
-        fill.Ref = CreatedId(apRef->formID);
-        return fill;
-    }
-    const TESObjectCELL* pCell = apRef->GetParentCellEx();
-    const auto cRef = ToSession(apRef->formID);
-    if (!cRef)
-        return fill;
-    fill.Ref = *cRef;
-    if (!pCell)
-        return fill;
-    int32_t x = 0;
-    int32_t y = 0;
-    const bool cOutdoors = pCell->worldspace && pCell->GetGrid(x, y);
-    fill.Cell = ToSession(cOutdoors ? pCell->worldspace->formID : pCell->formID).value_or(GameId{});
-    fill.GridX = static_cast<int16_t>(x);
-    fill.GridY = static_cast<int16_t>(y);
-    return fill;
-}
-
-QuestState ReadQuest(TESQuest& aQuest, const GameId& acId, const std::unordered_map<uint32_t, uint32_t>& acCreated, std::unordered_set<uint32_t>& aPendingActors) noexcept
-{
-    QuestState quest{acId, static_cast<uint16_t>(aQuest.flags & QuestState::kFlags), aQuest.currentStage};
-    for (const TESQuest::Stage* pStage : aQuest.stages)
-        if (pStage && pStage->IsDone())
-            quest.DoneStages.push_back(pStage->stageIndex);
-    std::ranges::sort(quest.DoneStages);
-    for (const TESQuest::Objective* pObjective : aQuest.objectives)
-        if (pObjective && pObjective->state)
-            quest.Objectives.push_back({pObjective->index, pObjective->state});
-    // A stopped quest has its aliases cleared (25049): only a running or starting one's are read.
-    if (aQuest.IsStopped())
-    {
-        QuestEvents::Changes().Track(aQuest.formID, {});
-        return quest;
-    }
-    std::set<uint32_t> references;
-    for (const BGSBaseAlias* pAlias : aQuest.aliases)
-    {
-        if (!pAlias)
-            continue;
-        if (aQuest.GetRefAlias(pAlias->aliasId))
-        {
-            const auto* pRef = aQuest.GetAliasedRef(pAlias->aliasId);
-            if (pRef)
-                references.insert(pRef->formID);
-            quest.Aliases.push_back(ReadAliasFill(pAlias->aliasId, pRef, acCreated, aPendingActors));
-            continue;
-        }
-        QuestLocationFill& fill = quest.Locations.emplace_back(QuestLocationFill{pAlias->aliasId});
-        if (const BGSLocation* pLocation = aQuest.GetAliasedLocation(pAlias->aliasId))
-            fill.Location = ToSession(pLocation->formID).value_or(GameId{});
-    }
-    QuestEvents::Changes().Track(aQuest.formID, references);
-    return quest;
-}
-
 // What the engine did to references since the last update, filled on its threads (the change funnel and the
 // created-reference hook); one HostEngine at a time. The lock is a leaf.
 struct EngineLog
@@ -285,7 +204,6 @@ HostEngine::HostEngine(IBodyBridge& aBodies) noexcept
     FactionEvents::Start();
     ReferenceEvents::Start();
     ActorValueEvents::Start();
-    QuestEvents::Start();
     GlobalEvents::Start();
     WorldCalls::WatchCreated(&OnCreated);
 }
@@ -305,7 +223,6 @@ HostEngine::~HostEngine() noexcept
     FactionEvents::Stop();
     ReferenceEvents::Stop();
     ActorValueEvents::Stop();
-    QuestEvents::Stop();
     GlobalEvents::Stop();
 }
 
@@ -343,40 +260,6 @@ std::vector<HostGlobal> HostEngine::TakeGlobalChanges() const noexcept
             if (const auto cSessionId = ToSession(cId))
                 globals.push_back({*cSessionId, pGlobal->f, TimeData::IsCalendarGlobal(cId)});
     return globals;
-}
-
-std::vector<QuestState> HostEngine::ReadQuests() const noexcept
-{
-    std::vector<QuestState> quests;
-    const auto* pData = ModManager::Get();
-    if (!pData)
-        return quests;
-    quests.reserve(pData->quests.length);
-    for (TESQuest* pQuest : pData->quests)
-    {
-        // A system quest's instance is each player's own.
-        if (const auto cId = pQuest && !SystemQuests::Is(pQuest->formID) ? ToSession(pQuest->formID) : std::nullopt)
-            quests.push_back(ReadQuest(*pQuest, *cId, m_created, m_pendingActorAliases));
-    }
-    return quests;
-}
-
-std::vector<QuestState> HostEngine::TakeQuestChanges() const noexcept
-{
-    std::erase_if(m_pendingActorAliases, [](uint32_t aRef) {
-        if (Utils::GetSessionIdByFormId(aRef))
-        {
-            QuestEvents::Changes().Reference(aRef);
-            return true;
-        }
-        return TESForm::GetById(aRef) == nullptr;
-    });
-    std::vector<QuestState> quests;
-    for (const uint32_t cId : QuestEvents::Changes().Take())
-        if (auto* pQuest = !SystemQuests::Is(cId) ? Cast<TESQuest>(TESForm::GetById(cId)) : nullptr)
-            if (const auto cSessionId = ToSession(cId))
-                quests.push_back(ReadQuest(*pQuest, *cSessionId, m_created, m_pendingActorAliases));
-    return quests;
 }
 
 void HostEngine::RecordActivation(uint32_t aObjectFormId, uint32_t aActivatorFormId, uint8_t aOpenState) noexcept
@@ -517,22 +400,6 @@ void HostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLeve
         spdlog::warn("HostEngine: a guest's lock {:X}: no such object here", acObject.LogFormat());
 }
 
-void HostEngine::RaiseStoryEvent(const StoryEvent& acEvent) noexcept
-{
-    const uint32_t cFormId = Utils::GetFormIdBySessionId(acEvent.Character);
-    auto* pCharacter = cFormId ? Cast<Actor>(TESForm::GetById(cFormId)) : nullptr;
-    if (!pCharacter)
-    {
-        spdlog::warn("HostEngine: a guest's story event for character {:X}: no such character here", acEvent.Character);
-        return;
-    }
-    const std::string cType = StoryEventRules::TypeName(acEvent.Type);
-    if (const uint32_t cId = StoryEvents::Raise(acEvent, *pCharacter))
-        spdlog::info("HostEngine: story event {} ({}) raised for {:X}", cId, cType, pCharacter->formID);
-    else
-        spdlog::warn("HostEngine: a guest's story event {}: no such type here, or its members do not fit it", cType);
-}
-
 void HostEngine::SetItems(const ObjectChange& acItems) noexcept
 {
     const uint32_t cObjectId = ToGame(acItems.Object);
@@ -619,7 +486,6 @@ std::vector<ObjectChange> HostEngine::TakeObjectChanges() noexcept
             if (m_created.count(cFormId))
                 changes.push_back(ReferenceStates::Deleted(create->Object));
             m_created[cFormId] = pObject->baseForm->formID;
-            QuestEvents::Changes().Reference(cFormId);
             m_bodies.Forget(cFormId); // an id used before: the old one's rest is not this one's
             changes.push_back(std::move(*create));
         }
@@ -691,7 +557,6 @@ void HostEngine::TakeDeletedCreated(std::vector<ObjectChange>& aChanges) noexcep
         }
         aChanges.push_back(ReferenceStates::Deleted(CreatedId(cFormId)));
         m_bodies.Forget(cFormId);
-        QuestEvents::Changes().Reference(it->first);
         it = m_created.erase(it);
     }
 }
