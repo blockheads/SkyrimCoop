@@ -194,6 +194,6 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             Drive(mounts.Gone(role->body));
         }
     }
-    inventory.OnRequest(loop, aSender, aRequest, aLocal, physics.Dragging(aSender));
+    inventory.OnRequest(loop, aSender, aRequest, aLocal, physics.Dragging(aSender), aNow);
 }
 } // namespace Coop

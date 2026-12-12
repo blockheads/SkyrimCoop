@@ -279,6 +279,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             for (const auto& bill : host.inventory.TakeSpending(loop))
                 host.tools.Spent(loop, bill.player, bill.count);
             host.DeliverRewards();
+            host.inventory.ExpireHands(m_now);
             host.physics.Tick(m_now);
             host.visits.Transfer(m_now);
         }
