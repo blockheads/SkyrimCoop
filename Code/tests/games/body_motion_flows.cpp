@@ -366,32 +366,34 @@ TEST_CASE_METHOD(BodyGames, "A new life frees the native hand even when the old 
         Frame(2);
         CHECK_FALSE(away.native.At(body).held);
         CHECK(away.native.releases == 2);
-        return;
     }
-    away.native.unloaded.insert(body);
-    home.native.unloaded.insert(body);
-    host.SetPlayer(ana, {next});
-    away.native.Add({next.actor, next.life}, 600, BodyPhase::Standing);
-    SECTION("The old grip survives the disappearing model")
+    SECTION("Retirement can also arrive before another ragdoll read")
     {
+        away.native.unloaded.insert(body);
+        home.native.unloaded.insert(body);
+        host.SetPlayer(ana, {next});
+        away.native.Add({next.actor, next.life}, 600, BodyPhase::Standing);
+        SECTION("The old grip survives the disappearing model")
+        {
+            Frame(6);
+            CHECK(away.native.releases == 1);
+            CHECK_FALSE(away.native.At(body).held);
+        }
+        SECTION("A different grip must survive retirement")
+        {
+            away.native.At(body).held = false;
+            away.native.At().held = true;
+            Frame(6);
+            CHECK(away.native.releases == 0);
+            CHECK(away.native.At().held);
+            away.native.At().held = false;
+        }
+        CHECK_FALSE(host.Physics().Current(body));
+        CHECK_FALSE(away.game.Physics().Current(body));
+        REQUIRE(away.items.TryGrab(bucket.subject));
         Frame(6);
-        CHECK(away.native.releases == 1);
-        CHECK_FALSE(away.native.At(body).held);
+        CHECK(away.items.held == bucket.subject);
     }
-    SECTION("A different grip must survive retirement")
-    {
-        away.native.At(body).held = false;
-        away.native.At().held = true;
-        Frame(6);
-        CHECK(away.native.releases == 0);
-        CHECK(away.native.At().held);
-        away.native.At().held = false;
-    }
-    CHECK_FALSE(host.Physics().Current(body));
-    CHECK_FALSE(away.game.Physics().Current(body));
-    REQUIRE(away.items.TryGrab(bucket.subject));
-    Frame(6);
-    CHECK(away.items.held == bucket.subject);
 }
 
 TEST_CASE_METHOD(BodyGames, "A silent or departed writer loses the drag at the last confirmed bones",
