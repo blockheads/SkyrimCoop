@@ -289,36 +289,45 @@ class PhysicsActions:
     def who_wakes(ctx, instance, refs, seconds=30.0):
         """Count wake transitions and rank callers when both Havok probes are available."""
         ids = [ctx.resolve(ref, instance) for ref in refs]
-        started = ctx.player_command(instance, {"cmd": "activate_watch", "refs": ids})
-        disabled = started.get("disabled_hooks", "")
-        events, dropped, failed = started["events"], started.get("dropped", 0), True
+        woke, slept = collections.Counter(), collections.Counter()
+        callers, through = collections.Counter(), collections.Counter()
+        dropped, failed = 0, True
+
+        def collect(reply):
+            # Fold each drain immediately. A busy island can repeat the same long stack thousands of times.
+            nonlocal dropped
+            dropped += reply.get("dropped", 0)
+            for event in reply["events"]:
+                what = event["what"]
+                if what in ("woke", "slept"):
+                    counts = woke if what == "woke" else slept
+                    counts[f"{event['ref']:X}"] += 1
+                if "stack" in event:
+                    callers[what, " < ".join(event["stack"])] += 1
+                if body := event.get("through"):
+                    through[f"{body['ref']:X} (base {body['base']:X}, motion {body['motion']})"] += 1
+
         try:
+            started = ctx.player_command(instance, {"cmd": "activate_watch", "refs": ids})
+            disabled = started.get("disabled_hooks", "")
+            collect(started)
             end = time.monotonic() + seconds
             while time.monotonic() < end:
                 time.sleep(1.0)
-                reply = ctx.player_command(instance, {"cmd": "activate_watch"})
-                events += reply["events"]
-                dropped += reply.get("dropped", 0)
+                collect(ctx.player_command(instance, {"cmd": "activate_watch"}))
             failed = False
         finally:
-            # Always stopped (a watch left on hooks every activation); a failed stop never hides the first error.
+            # The start reply can time out after sampling began. Keep the first failure if cleanup also fails.
             try:
-                reply = ctx.player_command(instance, {"cmd": "activate_watch", "stop": True})
-                events += reply["events"]
-                dropped += reply.get("dropped", 0)
+                collect(ctx.player_command(instance, {"cmd": "activate_watch", "stop": True}))
             except Exception:
                 if not failed:
                     raise
-        woke = collections.Counter(f"{e['ref']:X}" for e in events if e["what"] == "woke")
-        slept = collections.Counter(f"{e['ref']:X}" for e in events if e["what"] == "slept")
         result = {"woke": dict(woke), "slept": dict(slept), "dropped": dropped,
                   "hooks_left_out": len(disabled.split(",")) if disabled else 0}
         if not started.get("callers_available"):
             return {**result, "calls": None, "through": None, "callers": None,
                     "callers_error": "Havok caller probes 60849 and 61525 are unavailable"}
-        callers = collections.Counter((e["what"], " < ".join(e["stack"])) for e in events if "stack" in e)
-        through = collections.Counter(f"{e['through']['ref']:X} (base {e['through']['base']:X}, motion {e['through']['motion']})"
-                                      for e in events if "through" in e)
         return {**result, "calls": sum(callers.values()), "through": dict(through),
                 "callers": [{"what": what, "count": count, "stack": stack} for (what, stack), count in callers.most_common(8)]}
 

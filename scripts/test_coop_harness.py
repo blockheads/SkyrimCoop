@@ -3350,6 +3350,13 @@ class WhoWakes(unittest.TestCase):
         self.assertEqual(result["callers"][1]["stack"], "b < a")
         self.assertEqual(result["dropped"], 5)
 
+    def test_a_missed_start_reply_still_stops_the_watch(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [TestFailure("start timed out"), TestFailure("stop refused")]
+        with self.assertRaisesRegex(TestFailure, "start timed out"):
+            PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual(len(self.stops(ctx)), 1)
+
     def test_a_failed_poll_still_stops_the_watch_and_keeps_its_error(self):
         ctx = self.watch(poll_fails=True)
         with patch("coop_harness.actions.physics.time.sleep"), self.assertRaisesRegex(TestFailure, "poll timed out"):

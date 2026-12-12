@@ -89,9 +89,10 @@ Json Write(const Event& aEvent)
     if (aEvent.thread)
     {
         result["thread"] = aEvent.thread;
-        auto& stack = result["stack"] = Json::array();
+        auto stack = Json::array();
         for (int i = 0; i < aEvent.depth; ++i)
             stack.push_back(Frame(aEvent.frames[i]));
+        result["stack"] = std::move(stack);
     }
     if (aEvent.motion >= 0)
         result["through"] = {{"ref", aEvent.through}, {"base", aEvent.base}, {"motion", aEvent.motion}};
@@ -239,7 +240,7 @@ std::optional<Json> WakeWatch(std::string_view aCommand, const Json& aRequest, b
     char disabled[2048]{};
     if (GetEnvironmentVariableA("SKYRIMCOOP_DISABLE_HOOKS", disabled, sizeof(disabled)) >= sizeof(disabled))
         disabled[0] = '\0';
-    Json result{{"ok", true}, {"dropped", dropped}, {"disabled_hooks", disabled},
+    Json result{{"ok", true}, {"dropped", dropped}, {"disabled_hooks", std::string(disabled)},
                 {"callers_available", aCallers}, {"events", Json::array()}};
     for (const auto& event : events)
         result["events"].push_back(Write(event));
