@@ -18,6 +18,7 @@ struct Visitor
     size_t offset{};
     bool awaitingWorld{};
     RestoredBody body;
+    uint64_t journalRevision{}; // Runtime only, pinned to this visitor's native save.
 };
 
 struct Capture

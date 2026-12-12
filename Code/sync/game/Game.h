@@ -363,7 +363,7 @@ class Game
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
-        void Present(PlayerId aPlayer, bool aAtHost = true);
+        void Present(PlayerId aPlayer, bool aAtHost = true, uint64_t aJournalRevision = 0);
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
         void Retire(ActorLife aBody);

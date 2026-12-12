@@ -145,7 +145,7 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     RestoreBody(*visitor);
     tools.Join(loop, aPlayer, selected.body, selected.alive, selected.sheet, actors.Record(selected.body.actor), false);
     // A rewind already placed this character. A voluntary join follows the host even if it moved during transfer.
-    Present(aPlayer, !selected.position);
+    Present(aPlayer, !selected.position, visitor->journalRevision);
     visits.Ready(aPlayer, *visitor);
     rewards.Arrived(aPlayer, visits.records.Read().rewards.size());
 }

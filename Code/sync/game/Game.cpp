@@ -87,7 +87,7 @@ std::vector<Packet> Game::Outgoing()
     return m_load.Outgoing(m_live->session, m_now);
 }
 
-void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
+void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevision)
 {
     const auto& player = inventory.Player(aPlayer);
     deaths.Life(aPlayer, player.body, player.alive);
@@ -104,7 +104,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
     followers.WriteSnapshot(aPlayer);
-    quests.WriteSnapshot(aPlayer);
+    quests.WriteSnapshot(aPlayer, aJournalRevision);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
