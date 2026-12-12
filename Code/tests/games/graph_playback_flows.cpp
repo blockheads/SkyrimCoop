@@ -1,3 +1,7 @@
+#include <Values/GraphState.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <fake/PlaybackGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -527,5 +531,184 @@ TEST_CASE_METHOD(PlaybackGames, "A copy whose owner turns back from a werewolf p
     CHECK(shown.looks.race == owner.looks.race);
     CHECK_FALSE(shown.state.drawn);
     CHECK(away.graphs.at(first.actor).state == "Standing");
+    CHECK(away.events.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An idle already eight frames into its loop keeps drawing the owner's clips",
+                 "[animation][replay-picks][req:features/animation:R3][req:general/arriving-later:R3]")
+{
+    GraphState::Node loop;
+    loop.Id = 9;
+    loop.Sync.LocalTime = 8.f / 60.f;
+    loop.Sync.IsCyclic = true;
+    loop.State = "CounterArms";
+    auto point = Loop(1, now - 100);
+    point.state = GraphState::Encode({loop});
+    point.variables = {{1}, 0x7DE6C53E, 1};
+    Point(point);
+    REQUIRE(away.restores.size() == 1);
+    const auto& restored = away.restores.front();
+    std::vector<GraphState::Node> nodes;
+    REQUIRE(GraphState::Decode(restored.state, nodes));
+    REQUIRE(nodes.size() == 1);
+    REQUIRE(nodes.front().State == loop.State);
+    int ownerPhase = 8;
+    int copyPhase = static_cast<int>(std::round(nodes.front().Sync.LocalTime * 60.f));
+    int apart{};
+    std::vector<uint32_t> ownerDraws, copyDraws;
+    away.onInput = [&](ActorLife, const GraphInput& aStep) {
+        if (aStep.kind == GraphOperation::Update && ++copyPhase % 48 == 0)
+            copyDraws.push_back(aStep.variables.random % 3);
+    };
+    auto cursor = point.next;
+    auto random = point.variables.seed;
+    constexpr int frames = 330;
+    for (int i = 0; i < frames; ++i)
+    {
+        now += 17;
+        auto step = StepAt(now);
+        step.step = .017f;
+        random = random * 1664525u + 1013904223u;
+        step.variables = {{1}, point.variables.seed, random};
+        if (++ownerPhase % 48 == 0)
+            ownerDraws.push_back(random % 3);
+        home.Emit(source, {cursor, {step, {GraphOperation::Generate}}});
+        cursor.operation += 2;
+        ++cursor.update;
+        Frame();
+        apart += ownerDraws.size() != copyDraws.size();
+    }
+    REQUIRE(copyDraws.size() >= 6);
+    REQUIRE(ownerDraws.size() >= copyDraws.size());
+    CHECK(std::equal(copyDraws.begin(), copyDraws.end(), ownerDraws.begin()));
+    CHECK(apart * 4 < frames);
+    CHECK(away.events.empty());
+    CHECK(away.restores.size() == 1);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A blend resumes its stored child, generated change or frozen direction",
+                 "[animation][replay-start][req:features/animation:E11]")
+{
+    const int mode = GENERATE(0, 1, 2);
+    GraphState::Node blend;
+    blend.Id = 12;
+    blend.Activated = true;
+    blend.Check = GraphState::Check("hkbBlenderGenerator", "Walk");
+    blend.State = mode == 1 ? "Right" : "Left";
+    if (mode == 2)
+        blend.Runtime = "Forward";
+    auto point = Loop();
+    point.activeNodesChanged = mode == 1;
+    point.state = GraphState::Encode({blend});
+    // The current variable would choose a fourth child on a fresh activation.
+    point.variables.words = {3};
+    Point(point);
+    home.Emit(source, {point.next, {StepAt(925)}});
+    Frames(3);
+    REQUIRE(away.restores.size() == 1);
+    const auto& seen = away.graphs.at(guard.actor);
+    std::vector<GraphState::Node> nodes;
+    REQUIRE(GraphState::Decode(seen.state, nodes));
+    REQUIRE(nodes.size() == 1);
+    const auto& node = nodes.front();
+    REQUIRE(node.Activated);
+    REQUIRE(node.Check == blend.Check);
+    CHECK(node.State == blend.State);
+    CHECK(seen.activeNodesChanged == (mode == 1));
+    CHECK(node.Runtime == blend.Runtime);
+    CHECK(seen.tick == 925);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A requested point waits out both unsafe cyclic blend modes",
+                 "[animation][replay-start][req:features/animation:E11]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& recorder = *home.recorder;
+    for (const auto mode : std::array<uint8_t, 3>{3, 2, 1})
+    {
+        auto point = Loop();
+        if (!GraphState::CarriesCyclicMode(mode))
+            point.state.clear();
+        RecordStep(recorder, now - 100, .016f, {}, point);
+        Frames(3);
+        CHECK(recorder.WantsPoint() == (mode != 1));
+        CHECK(away.restores.size() == (mode == 1 ? 1 : 0));
+        now += 16;
+    }
+    CHECK(away.steps == std::vector{.016f});
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A seated point beats the old entrance and cannot undo a later stand",
+                 "[animation][replay-start][req:features/animation:R3][req:general/arriving-later:R3]")
+{
+    auto seat = Loop();
+    seat.variables.sit = 3;
+    seat.state = "Sitting";
+    Point(seat);
+    REQUIRE(away.graphs.at(guard.actor).variables.sit == 3);
+    REQUIRE(away.graphs.at(guard.actor).state == "Sitting");
+    auto stand = StepAt(925);
+    stand.variables.sit = 0;
+    home.Emit(source, {seat.next, {Event(82), stand}});
+    Frames(3);
+    home.Emit(source, seat);
+    now += 250;
+    Frames(3);
+    CHECK(away.graphs.at(guard.actor).variables.sit == 0);
+    CHECK(away.restores.size() == 1);
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().first == 82);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A delayed movement event cannot reopen a completed sheathe",
+                 "[animation][replay-weapon][req:features/actors:E5]")
+{
+    auto actor = Dressed(guard);
+    actor.state.drawn = false;
+    host.Actors().Report(actor);
+    Frames(5);
+    auto point = Loop();
+    point.state = "Moving";
+    if (GENERATE(true, false))
+    {
+        away.project = 91;
+        Point(point);
+        CHECK(away.restores.empty());
+        away.project = point.project;
+    }
+    else
+        Point(point);
+    home.Emit(source, {point.next, {Event(20), StepAt(920)}});
+    Frames(6);
+    REQUIRE(away.events.size() == 1);
+    const auto& shown = awayActors.actors.at(guard.actor);
+    CHECK_FALSE(shown.state.drawn);
+    CHECK_FALSE(shown.weaponChanging);
+    CHECK(shown.hands == actor.hands);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "The player record drives sneak through both transitions on a running stream",
+                 "[animation][actor-state][req:general/same-on-every-game:R4]")
+{
+    auto actor = Dressed(first);
+    actor.state.sneaking = false;
+    host.Actors().Report(actor);
+    Frames(8);
+    const auto key = home.local.at(first.actor);
+    home.recorder = std::make_unique<GraphRecorder>(key);
+    for (const bool sneak : {true, false})
+    {
+        actor.state.sneaking = sneak;
+        host.Actors().Report(actor);
+        const auto tick = now - 90;
+        auto& recorder = *home.recorder;
+        RecordStep(recorder, tick, .025f, {}, recorder.WantsPoint() ? std::optional(Loop()) : std::nullopt);
+        Frames(5);
+        CHECK(awayActors.actors.at(first.actor).state.sneaking == sneak);
+        REQUIRE(guest.Graphs().Played().size() == 1);
+        CHECK(guest.Graphs().Played().front().tick == tick);
+        now += 25;
+    }
+    CHECK(away.restores.size() == 1);
     CHECK(away.events.empty());
 }
