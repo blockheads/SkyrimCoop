@@ -32,6 +32,7 @@
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
 #include <TestHarness/Play/PairStatus.h>
+#include <TestHarness/Play/QuestStatus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/SpatialStatus.h>
 #include <TestHarness/Play/Profiling.h>
@@ -529,6 +530,8 @@ Json Command(const Json& aRequest)
     }
     if (command == "death_status")
         return DeathStatus();
+    if (command == "quest_status")
+        return QuestStatus(aRequest);
     if (command == "pair_status")
         return PairStatus(aRequest);
     if (command == "population")
@@ -637,6 +640,7 @@ void Poll()
 
 bool Shutdown()
 {
+    StopQuestStatus();
     StopPairStatus();
     if (!Play::Finish())
         return false;

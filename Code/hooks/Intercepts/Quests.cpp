@@ -3,6 +3,7 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Quests.h>
+#include <atomic>
 
 namespace Hooks
 {
@@ -90,13 +91,31 @@ struct EnsureStarted : Detour<25003>
     }
 };
 
+#if COOP_TEST_HARNESS
+std::atomic<const QuestTrace*> s_trace;
+
+struct FindFragment : Detour<53429>
+{
+    static bool Hook(void* apMap, uint32_t aQuest, uint32_t aStage, uint32_t aItem, void* apScript, void* apFunction)
+    {
+        const bool found = Real(apMap, aQuest, aStage, aItem, apScript, apFunction);
+        if (const auto* trace = s_trace.load(); trace && found)
+            trace->fragment(aQuest);
+        return found;
+    }
+};
+#endif
+
 struct Stage : Detour<53987>
 {
     static uint32_t Hook(void* apVm, const TESQuestStageEvent* apEvent, void* apSource)
     {
-        if (apEvent && s_calls.stage && s_calls.stage(*apEvent))
-            return 0;
-        return Real(apVm, apEvent, apSource);
+        const bool skipped = apEvent && s_calls.stage && s_calls.stage(*apEvent);
+#if COOP_TEST_HARNESS
+        if (const auto* trace = s_trace.load(); trace && apEvent)
+            trace->stage(apEvent->formId, skipped);
+#endif
+        return skipped ? 0 : Real(apVm, apEvent, apSource);
     }
 };
 
@@ -113,12 +132,26 @@ struct Build : Detour<32330>
 
 struct Visit : Detour<32372>
 {
+    static uint64_t Invoke(void* apManager, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apA,
+                           bool* apB, void* apQuests)
+    {
+#if COOP_TEST_HARNESS
+        if (const auto* trace = s_trace.load(); trace && apEvent)
+            trace->visit(*apEvent, true);
+#endif
+        return Real(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests);
+    }
+
     static uint64_t Hook(void* apManager, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apA,
                          bool* apB, void* apQuests)
     {
+#if COOP_TEST_HARNESS
+        if (const auto* trace = s_trace.load(); trace && apEvent)
+            trace->visit(*apEvent, false);
+#endif
         if (s_calls.visit)
-            return s_calls.visit(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests, &Real);
-        return Real(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests);
+            return s_calls.visit(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests, &Invoke);
+        return Invoke(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests);
     }
 };
 
@@ -132,8 +165,18 @@ Initializer s_quests([] {
     Install<Stage>();
     Install<Build>();
     Install<Visit>();
+#if COOP_TEST_HARNESS
+    Install<FindFragment>();
+#endif
 });
 } // namespace
+
+#if COOP_TEST_HARNESS
+void SetQuestTrace(const QuestTrace* apTrace)
+{
+    s_trace.store(apTrace);
+}
+#endif
 
 void SetQuestCallbacks(QuestCallbacks aCallbacks)
 {
