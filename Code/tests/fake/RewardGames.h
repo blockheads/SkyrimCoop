@@ -191,6 +191,8 @@ struct RewardGames
         REQUIRE(host.Enter(aPeer.seat, aPeer.profile));
         Frame(5);
         REQUIRE(host.Saving() == SaveResult::Writing);
+        // ApplyBase reads player-knows flags from the transferred world before installing personal unlocks.
+        aPeer.save.shouts.learnedWords.assign(home.native.learned.begin(), home.native.learned.end());
     }
     void Finish(RewardPlayer& aPeer)
     {

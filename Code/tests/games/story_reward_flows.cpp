@@ -114,6 +114,7 @@ TEST_CASE_METHOD(RewardGames, "A new character catches up through a transfer and
 
     RewardGames reopened;
     reopened.home.profile.sheet = home.save.sheet;
+    reopened.home.native.learned = home.native.learned; // The host's .ess retains learned words.
     reopened.Start(&*saved);
     reopened.away.profile.lastWorld = saved->story;
     reopened.away.profile.receivedThrough = 999; // Never trust the local file's cursor.
@@ -123,6 +124,7 @@ TEST_CASE_METHOD(RewardGames, "A new character catches up through a transfer and
     REQUIRE(returned);
     CHECK(returned->receivedThrough == 9);
     CHECK(returned->sheet->values.at(133) == 0);
+    CHECK(reopened.away.save.talents.unlockWords == std::vector<uint32_t>{word});
     CHECK(returned->sheet->words == std::vector<uint32_t>{word, word + 1});
     CHECK(returned->bag.at(StackKey{token}) == 5);
     CHECK(reopened.away.native.applied ==
