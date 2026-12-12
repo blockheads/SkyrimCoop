@@ -192,7 +192,8 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
 
 bool FakeKillMoves::Award(const Fatality& aDeath)
 {
-    if (refuseAward)
+    const auto victim = actors.find(aDeath.blow.victim.actor);
+    if (refuseAward || victim == actors.end() || victim->second.key.body != aDeath.blow.victim || !victim->second.dead)
         return false;
     awards.push_back(aDeath);
     return true;

@@ -129,7 +129,7 @@ void KillMoves::ApplyDeaths()
         }
         m_deaths.push_back(death);
     }
-    // Credit belongs to the confirmed blow even if the victim's copy has unloaded.
+    // Keep the confirmed credit while the statistics sink waits for the same dead victim.
     for (const auto& event : std::exchange(m_awards, {}))
     {
         if (!m_input->Read())

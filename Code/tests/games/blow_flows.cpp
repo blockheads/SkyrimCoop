@@ -322,7 +322,7 @@ TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order with
     CHECK(observer.native.awards.empty());
 }
 
-TEST_CASE_METHOD(PairGames, "An unloaded victim does not delay or repeat the killer's credit",
+TEST_CASE_METHOD(PairGames, "An unloaded victim delays only the local statistic until the same life returns",
                  "[kill-move][combat][req:party/each-players-own:R5]")
 {
     const auto active = Begin(guest, Swing());
@@ -332,10 +332,22 @@ TEST_CASE_METHOD(PairGames, "An unloaded victim does not delay or repeat the kil
     const auto body = guest.native.actors.extract(guard.actor);
     Frame(8);
     REQUIRE(Dead(guard));
+    REQUIRE(host.Movement().Current(guard.actor));
+    CHECK(host.Movement().Current(guard.actor)->writer == ben);
+    CHECK_FALSE(guest.game.Kills().Settled());
+    CHECK(guest.native.awards.empty());
+
+    auto& seen = guest.native.actors.emplace(guard.actor, body.mapped()).first->second;
+    seen.key.body.life = LifeId{901};
+    Frame(3);
+    CHECK(guest.native.awards.empty());
+    CHECK(guest.native.deaths.empty());
+    seen.key.body = guard;
+    Frame(5);
     REQUIRE(guest.native.awards.size() == 1);
     CHECK(guest.native.awards.front().blow.pair == active.pair);
-    guest.native.actors.emplace(guard.actor, body.mapped());
-    Frame(5);
+    CHECK(guest.game.Kills().Settled());
+    Frame(3);
     CHECK(guest.native.awards.size() == 1);
     CHECK(home.native.awards.empty());
     CHECK(observer.native.awards.empty());
