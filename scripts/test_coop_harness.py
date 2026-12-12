@@ -3272,6 +3272,31 @@ class WhoWakes(unittest.TestCase):
     def stops(self, ctx):
         return [call.args[1] for call in ctx.player_command.call_args_list if call.args[1].get("stop")]
 
+    def test_frame_observations_do_not_claim_zero_native_calls(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [
+            {"events": [], "callers_available": False},
+            {"events": [{"ref": 42, "what": "woke"}, {"ref": 42, "what": "slept"}]},
+        ]
+        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual(result["woke"], {"2A": 1})
+        self.assertEqual(result["slept"], {"2A": 1})
+        self.assertIsNone(result["calls"])
+        self.assertIn("60849", result["callers_error"])
+
+    def test_native_watch_keeps_stacks_and_the_triggering_body_across_drains(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [
+            {"events": [{"ref": 42, "what": "activate", "stack": ["a"]}], "dropped": 2, "callers_available": True},
+            {"events": [{"ref": 42, "what": "mark_island", "stack": ["b", "a"],
+                         "through": {"ref": 20, "base": 12, "motion": 4}}], "dropped": 3},
+        ]
+        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual(result["calls"], 2)
+        self.assertEqual(result["through"], {"14 (base C, motion 4)": 1})
+        self.assertEqual(result["callers"][1]["stack"], "b < a")
+        self.assertEqual(result["dropped"], 5)
+
     def test_a_failed_poll_still_stops_the_watch_and_keeps_its_error(self):
         ctx = self.watch(poll_fails=True)
         with patch("coop_harness.actions.physics.time.sleep"), self.assertRaisesRegex(TestFailure, "poll timed out"):

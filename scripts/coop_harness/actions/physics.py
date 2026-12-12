@@ -287,11 +287,11 @@ class PhysicsActions:
 
 
     def who_wakes(ctx, instance, refs, seconds=30.0):
-        """Watches these references' bodies for `seconds` in that game (harness activate_watch: hkpEntity::Activate 60849,
-        markIslandActive 61525): how often each woke, and the callers that woke them, by call stack, most first."""
+        """Count wake transitions and rank callers when both Havok probes are available."""
         ids = [ctx.resolve(ref, instance) for ref in refs]
-        disabled = ctx.player_command(instance, {"cmd": "activate_watch", "refs": ids}).get("disabled_hooks", "")
-        events, dropped, failed = [], 0, True
+        started = ctx.player_command(instance, {"cmd": "activate_watch", "refs": ids})
+        disabled = started.get("disabled_hooks", "")
+        events, dropped, failed = started["events"], started.get("dropped", 0), True
         try:
             end = time.monotonic() + seconds
             while time.monotonic() < end:
@@ -310,11 +310,16 @@ class PhysicsActions:
                 if not failed:
                     raise
         woke = collections.Counter(f"{e['ref']:X}" for e in events if e["what"] == "woke")
+        slept = collections.Counter(f"{e['ref']:X}" for e in events if e["what"] == "slept")
+        result = {"woke": dict(woke), "slept": dict(slept), "dropped": dropped,
+                  "hooks_left_out": len(disabled.split(",")) if disabled else 0}
+        if not started.get("callers_available"):
+            return {**result, "calls": None, "through": None, "callers": None,
+                    "callers_error": "Havok caller probes 60849 and 61525 are unavailable"}
         callers = collections.Counter((e["what"], " < ".join(e["stack"])) for e in events if "stack" in e)
         through = collections.Counter(f"{e['through']['ref']:X} (base {e['through']['base']:X}, motion {e['through']['motion']})"
                                       for e in events if "through" in e)
-        return {"woke": dict(woke), "calls": sum(callers.values()), "through": dict(through), "dropped": dropped,
-                "hooks_left_out": len(disabled.split(",")) if disabled else 0,
+        return {**result, "calls": sum(callers.values()), "through": dict(through),
                 "callers": [{"what": what, "count": count, "stack": stack} for (what, stack), count in callers.most_common(8)]}
 
 
