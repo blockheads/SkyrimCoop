@@ -43,6 +43,7 @@ struct NpcObservation
     uint32_t form{};
     uint32_t handle{};
     std::optional<ActorReport> actor;
+    bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
 };
 
 struct Tracking

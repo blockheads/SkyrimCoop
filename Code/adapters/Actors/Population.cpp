@@ -77,6 +77,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         if (!actor || actor->formID == 0x14 || actor->IsDisabled() || Owns(actor))
             continue;
         auto& row = result.emplace_back(NpcObservation{actor->formID, handle});
+        row.teammate = (actor->flags1 & Actor::kPlayerTeammate) != 0;
         const auto* npc = Cast<TESNPC>(actor->baseForm);
         if (!npc || !actor->parentCell || !actor->currentProcess)
             continue;

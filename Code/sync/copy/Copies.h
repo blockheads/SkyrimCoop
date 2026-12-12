@@ -48,6 +48,10 @@ class Copies
     {
         return m_sources;
     }
+    [[nodiscard]] std::span<const ActorSource> Teammates(GameLoop) const
+    {
+        return m_teammates;
+    }
     void Update(GameLoop);
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
                        std::span<const ActorLife> aCasters = {});
@@ -77,6 +81,7 @@ class Copies
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;
+    std::vector<ActorSource> m_teammates;
     enum class Population : uint8_t
     {
         Waiting,

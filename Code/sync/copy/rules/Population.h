@@ -15,6 +15,7 @@ struct Resident
 {
     ActorSource source;
     ActorReport report;
+    bool teammate{};
 };
 struct Census
 {

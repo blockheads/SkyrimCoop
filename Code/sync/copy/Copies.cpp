@@ -118,8 +118,13 @@ void Copies::Discover()
         Report(std::move(report));
     m_residents = std::move(census.present);
     m_sources.resize(1);
+    m_teammates.clear();
     for (const auto& [id, npc] : m_residents)
+    {
         m_sources.push_back(npc.source);
+        if (npc.teammate && !npc.report.state.dead)
+            m_teammates.push_back(npc.source);
+    }
 }
 
 void Copies::Update(GameLoop)

@@ -99,6 +99,11 @@ TEST_CASE("The host never emits the player or a duplicate from the process list"
     const auto again = ComparePopulation(view, first.present, seen);
     CHECK(again.changed.empty());
     CHECK(again.retired.empty());
+    auto recruited = seen;
+    recruited[2].teammate = true;
+    const auto party = ComparePopulation(view, first.present, recruited);
+    CHECK(party.present.at(SubjectId{40}).teammate);
+    CHECK(party.changed.empty());
     first.present.at(SubjectId{40}).report.state.dead = true;
     const auto respawn = ComparePopulation(view, first.present, seen);
     REQUIRE(respawn.retired.size() == 1);

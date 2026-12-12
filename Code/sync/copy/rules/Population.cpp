@@ -67,7 +67,7 @@ Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Reside
         report.body = body;
         if (!keep || before->report != report)
             result.changed.push_back(report);
-        result.present.emplace(id, Resident{{body, seen.form, seen.handle}, std::move(report)});
+        result.present.emplace(id, Resident{{body, seen.form, seen.handle}, std::move(report), seen.teammate});
     }
     for (const auto& [id, previous] : aPrevious)
     {
