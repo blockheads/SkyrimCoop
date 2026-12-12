@@ -343,7 +343,25 @@ nlohmann::json ScriptSnapshot(const Coop::ScriptStatus& aStatus)
     auto dropped = Json::object();
     for (size_t i = 0; i < Coop::kBodyDropNames.size(); ++i)
         dropped[std::string(Coop::kBodyDropNames[i])] = aStatus.dropped[i];
-    return {{"learned_quests", aStatus.learned}, {"dropped", std::move(dropped)}, {"skipped", aStatus.skippedState}};
+    const auto rows = [](const Coop::ScriptCapture& aRead) {
+        return Json{{"candidates", aRead.candidates}, {"quests", aRead.quests}, {"rows", aRead.rows},
+                    {"omitted", aRead.omittedQuests}, {"overflow", aRead.overflowQuests}};
+    };
+    const auto& samples = aStatus.samples;
+    auto methods = Json::array();
+    for (const auto& method : aStatus.npcMethods.named)
+        methods.push_back({{"type", method.type}, {"name", method.name}, {"calls", method.calls}});
+    return {{"learned_quests", aStatus.learned},
+            {"dropped", std::move(dropped)},
+            {"skipped", aStatus.skippedState},
+            {"capture", rows(aStatus.capture)},
+            {"samples", {{"last", rows(samples.last)}, {"count", samples.count}, {"last_us", samples.lastMicros},
+                         {"total_us", samples.totalMicros}, {"peak_us", samples.peakMicros}}},
+            {"restore", {{"unrestored_quests", aStatus.restore.unrestoredQuests},
+                         {"unrestored_rows", aStatus.restore.unrestoredRows},
+                         {"unmatched_rows", aStatus.restore.unmatchedRows}}},
+            {"npc_methods", std::move(methods)},
+            {"other_methods", aStatus.npcMethods.other}};
 }
 
 nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)
