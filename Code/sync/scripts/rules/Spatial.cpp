@@ -36,6 +36,11 @@ SpatialQuestion SpatialQuestion::Condition(uint16_t aFunction)
     }
 }
 
+bool SpatialQuestion::Solo(const ScriptView& aView)
+{
+    return aView.party.size() == 1 && aView.party.front().player == aView.local && aView.party.front().alive;
+}
+
 bool SpatialQuestion::Party(const ScriptCause& aCause)
 {
     return !aCause.personal && (aCause.timer || aCause.line.player == PlayerId{});
@@ -79,7 +84,8 @@ bool ScriptQuestion::Recognizes(NativeTask aTask)
 ScriptQuestion ScriptQuestion::Ask(const ScriptView& aView, const ScriptCause& aCause, NativeTask aTask,
                                    uint32_t aSelf, uint32_t aOther)
 {
-    if (!Recognizes(aTask) || aView.host != aView.local || aCause.world != aView.world || aCause.personal)
+    if (!Recognizes(aTask) || aView.host != aView.local || aCause.world != aView.world || aCause.personal ||
+        SpatialQuestion::Solo(aView))
         return {};
     const auto* subject = ScriptPlayer(aView, aSelf);
     const bool pair = aTask == NativeTask::Distance || aTask == NativeTask::Sight;
@@ -123,7 +129,7 @@ bool PlaceChoice::Prefer(bool aNamed, float aDistance)
 }
 
 SpatialAnswer::SpatialAnswer(SpatialTest aTest)
-    : test(aTest), value(aTest == SpatialTest::Distance ? std::numeric_limits<float>::max() : 0.)
+    : test(aTest), value(aTest == SpatialTest::Distance ? static_cast<double>(std::numeric_limits<float>::max()) : 0.)
 {
 }
 

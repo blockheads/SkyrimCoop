@@ -7,6 +7,7 @@
 #include <Forms/SpellItem.h>
 #include <Forms/TESQuest.h>
 #include <Misc/MiddleProcess.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>

@@ -15,7 +15,7 @@ struct ConditionCheckParams
     TESQuest* quest = nullptr;                     // 10
     BGSStoryEvent* questStartEvent = nullptr;      // 18
     void* unk20 = nullptr;                         // 20
-    bool unk28 = false;                            // 28, set by the list's evaluation (sub_14049FA70)
+    bool unk28 = false;                            // 28, set by the list walk (29895)
     BGSPackageDataList* packageDataList = nullptr; // 30
 };
 static_assert(sizeof(ConditionCheckParams) == 0x38);

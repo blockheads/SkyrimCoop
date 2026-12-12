@@ -22,7 +22,7 @@ double Measure(const ActorCopies& aCopies, const ScriptView& aView, ActorLife aO
         auto* actor = local ? PlayerCharacter::Get() : held.Get();
         if (!actor || (!local && aCopies.Key(actor) != member.copy))
             continue;
-        answer.Include(aRead(actor));
+        answer.Include(static_cast<double>(aRead(actor)));
         if (answer.Complete())
             break;
     }

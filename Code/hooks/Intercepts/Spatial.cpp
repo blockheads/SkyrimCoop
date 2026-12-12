@@ -21,7 +21,7 @@ struct Phase : Detour<24304>
     }
 };
 
-struct List : Detour<29895>
+struct List : Detour<29889>
 {
     static constexpr bool kRecorded = false;
     static bool Hook(const TESCondition* apList, ConditionCheckParams& aParams)

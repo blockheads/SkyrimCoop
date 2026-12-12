@@ -24,7 +24,7 @@ nlohmann::json PackageCondition(uint32_t aActor)
         return {{"ok", false}, {"error", "WIAdditem03Say no longer has its single vanilla GetDistance condition"}};
 
     ENGINE_FUNCTION(distance, 19823);
-    ENGINE_FUNCTION(evaluate, 29895);
+    ENGINE_FUNCTION(evaluate, 29889);
     nlohmann::json guests = nlohmann::json::array();
     for (const auto& [id, row] : view->actors)
         if (id != view->local.actor && row.record.player && row.binding && row.ready && !row.record.actor.state.dead)

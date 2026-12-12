@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Sight.h>
+#include <cstddef>
 #include <scripts/ScriptTypes.h>
 
 namespace Coop
@@ -17,6 +18,7 @@ struct SpatialQuestion
     SpatialTest test{};
     bool firstReference{}, secondReference{};
     [[nodiscard]] static SpatialQuestion Condition(uint16_t aFunction);
+    [[nodiscard]] static bool Solo(const ScriptView& aView);
     [[nodiscard]] static bool Party(const ScriptCause& aCause);
     [[nodiscard]] static const ScriptMember* Player(const ScriptView& aView, uint32_t aForm);
     [[nodiscard]] static bool Includes(const ScriptMember& aPlayer, ActorLife aOnly);
@@ -87,7 +89,7 @@ struct ConditionStep
 struct ConditionPass
 {
     std::vector<ConditionStep> prefix;
-    size_t next{};
+    std::size_t next{};
     bool waiting{};
     [[nodiscard]] std::optional<bool> Replay(uintptr_t aItem, bool& aFlag);
     bool Record(uintptr_t aItem, bool aPassed, bool aFlag);

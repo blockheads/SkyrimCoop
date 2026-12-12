@@ -52,7 +52,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                Engine::SignatureOf<56098>* apReal);
     bool Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal);
-    bool List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29895>* apReal);
+    bool List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal);
     bool Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, double* apResult, ConditionCommand* apReal);
     bool Location(TESObjectREFR* apSubject, TESObjectREFR* apOther, void* apKeyword, Engine::SignatureOf<21801>* apReal);
     uint64_t Poll(SkyrimVM* apVm, Engine::SignatureOf<54037>* apReal);

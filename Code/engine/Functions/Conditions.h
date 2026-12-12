@@ -10,7 +10,7 @@ struct TESObjectREFR;
 // 29924 supplies the resolved subject, two untyped arguments and the raw result at 1404A81CA.
 using ConditionCommand = bool(TESObjectREFR*, void*, void*, double*);
 ENGINE_SIGNATURE(24304, bool(BGSScenePhase*, BGSScene*, uint32_t)); // BGSScenePhase start
-ENGINE_SIGNATURE(29895, bool(const TESCondition*, ConditionCheckParams&)); // TESCondition::IsTrue(params)
+ENGINE_SIGNATURE(29889, bool(const TESCondition*, ConditionCheckParams&)); // TESCondition::IsTrue(params)
 ENGINE_SIGNATURE(19823, float(TESObjectREFR*, TESObjectREFR*, bool, bool)); // TESObjectREFR::GetDistance
 ENGINE_SIGNATURE(21402, ConditionCommand); // GetInZone
 ENGINE_SIGNATURE(21405, ConditionCommand); // GetDistance

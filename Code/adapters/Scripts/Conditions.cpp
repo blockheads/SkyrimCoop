@@ -119,7 +119,7 @@ int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
 }
 
 bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
-                         Engine::SignatureOf<29924>* apReal)
+                        Engine::SignatureOf<29924>* apReal)
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
@@ -142,6 +142,8 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
     const ScopedSet checking(s_checking, true);
     if (question.test != SpatialTest::None)
     {
+        if (SpatialQuestion::Solo(*view))
+            return apReal(apItem, aParams);
         const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls->Character(*view, cause);
         if (!direct && cause.personal)
             return false;

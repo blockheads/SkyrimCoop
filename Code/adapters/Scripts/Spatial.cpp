@@ -33,6 +33,7 @@ struct Reading
     bool location{}, waiting{};
 };
 
+thread_local const ConditionCheckParams* s_worldParams;
 thread_local Walk* s_walk;
 thread_local Reading* s_reading;
 
@@ -67,8 +68,10 @@ bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex,
     return apReal(apPhase, apScene, aIndex) || start.waiting;
 }
 
-bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29895>* apReal)
+bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal)
 {
+    // 29888 also visits 29924, including for crafting, perks and the stats menu.
+    const ScopedSet<const ConditionCheckParams*> world(s_worldParams, &aParams);
     if (!apList || !AsksSight(*apList))
         return apReal(apList, aParams);
     const auto calls = Active();
@@ -93,6 +96,8 @@ bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, E
 bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                          Engine::SignatureOf<29924>* apReal)
 {
+    if (s_worldParams != &aParams && !aParams.questStartEvent && !ActiveLine() && !ActiveScript())
+        return apReal(apItem, aParams);
     if (!s_walk || s_walk->params != &aParams || !apItem)
         return Evaluate(apItem, aParams, apReal);
     const auto item = reinterpret_cast<uintptr_t>(apItem);
