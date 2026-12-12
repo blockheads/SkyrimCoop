@@ -200,7 +200,7 @@ void ConnectDialogue()
     static constexpr Hooks::DialogueCallbacks callbacks{
         .activate =
             [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
-                return CanAct() && (s_death.Activated(apTarget, apUser) || s_dialogue.Activate(apTarget, apUser));
+                return CanAct() && (PressPlayer(apTarget, apUser) || s_dialogue.Activate(apTarget, apUser));
             },
         .otherPlayer = [](Actor* apActor) { return s_dialogue.OtherPlayer(apActor); },
         .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo,

@@ -175,11 +175,6 @@ bool PlayerDeath::DragText(BSString* apText)
     return apText && apText->Set("Hold to drag");
 }
 
-bool PlayerDeath::Activated(TESObjectREFR* apTarget, TESObjectREFR* apUser) const
-{
-    return apUser && apUser == PlayerCharacter::Get() && Copy(apTarget);
-}
-
 void PlayerDeath::OnShow(PlayerCharacter* apPlayer)
 {
     ENGINE_FUNCTION(queued, 39033);

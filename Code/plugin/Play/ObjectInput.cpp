@@ -2,6 +2,7 @@
 #include <Forms/TESBoundObject.h>
 #include <Intercepts/Objects.h>
 #include <NetImmerse/NiControllerSequence.h>
+#include <Play/Death.h>
 #include <Play/Followers.h>
 #include <Play/Inputs.h>
 #include <Play/Quests.h>
@@ -40,6 +41,9 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
     const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
     if (aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
         return original();
+    // A tap reaches 19796 (including OnActivate) before 24715. A hold grabs separately in 42420.
+    if (PressPlayer(apRef, apSource))
+        return true;
     if (const auto press = PressFollower(apRef))
         return *press;
     const auto controls = ActionInput();
