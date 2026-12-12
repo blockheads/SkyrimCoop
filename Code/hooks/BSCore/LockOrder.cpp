@@ -9,6 +9,9 @@
 #include <Hooks/Handoff.h>
 #include <Hooks/SkseBranchPatch.h>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <charconv>
 #include <intrin.h>
 #include <mutex>
@@ -17,6 +20,7 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <VersionDb.h>
+#include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <Functions/Core.h>
 
@@ -56,6 +60,7 @@ struct ThreadSlot
 {
     std::atomic<uint32_t> ThreadId;
     std::atomic<uint32_t> Depth; // can exceed the stored entries
+    std::atomic<bool> InHistory;
     Held Entries[24]{};
 };
 
@@ -67,12 +72,12 @@ thread_local uint8_t t_stretch = LockOrderAttribution::kElsewhere;
 LockOrderAttribution::StretchOverlap s_stretchOverlap;
 
 // Observed "Outer held, then Inner taken" pairs, keyed by the locks and both modes.
+constexpr uint8_t cManyThreads = 4;
 struct Edge
 {
     std::atomic<uint64_t> Key;
-    std::atomic<bool> Ready; // published after the observation's callers and thread
-    std::atomic<uint8_t> Reported; // bit 0 a risk, bit 1 kept apart by the frame
-    std::atomic<bool> ManyThreads; // seen on more than the first thread
+    std::atomic<uint16_t> Stack; // nonzero publishes the first observation, even when capture failed
+    std::atomic<uint8_t> Flags; // risk, kept apart by the frame, seen on many threads
     std::atomic<uint8_t> Stretches; // every stretch of the frame it was seen in (LockOrderAttribution::Stretch)
     uint32_t ThreadId;
     uint64_t OuterCaller;
@@ -90,60 +95,60 @@ std::atomic<uint32_t> s_tooDeep{0};
 std::atomic<uint32_t> s_tableFull{0};
 std::atomic<uint32_t> s_tableResets{0};
 std::atomic<bool> s_clearing{false};
+std::atomic<bool> s_resetRequested{false};
 
-// The first stack seen per pair of call sites, so an inversion report can show the other thread's side.
+// Different objects can reach the same lock calls from different paths. Share only identical stacks.
 constexpr size_t cPairFrames = 24;
+constexpr uint16_t cNoStack = UINT16_MAX;
 struct PairStack
 {
-    std::atomic<uint64_t> Key;
+    std::atomic<bool> Claimed;
     std::atomic<bool> Ready;
-    uint16_t Count{};
-    uint64_t Frames[cPairFrames]{};
+    std::array<uintptr_t, cPairFrames> Frames{};
+    size_t Count{};
 };
-PairStack s_pairStacks[4096];
+PairStack s_pairStacks[8192];
 
-uint64_t PairKey(uint64_t aOuterCaller, uint64_t aInnerCaller)
+// Called once for the first new edge of an acquisition. Never wait on a concurrent publisher.
+uint16_t RememberStack()
 {
-    return (aOuterCaller * 0x9E3779B97F4A7C15ull ^ _rotl64(aInnerCaller, 23)) | 1;
-}
-
-void RememberPairStack(uint64_t aOuterCaller, uint64_t aInnerCaller)
-{
-    const uint64_t cKey = PairKey(aOuterCaller, aInnerCaller);
-    for (size_t probe = 0; probe < 16; ++probe)
+    const auto cCapture = HookDiagnostics::Get().CaptureStack;
+    if (!cCapture)
+        return cNoStack;
+    const ScopedSet cScope(t_reporting, true);
+    void* frames[cPairFrames];
+    const int count = cCapture(frames, static_cast<int>(cPairFrames), 1);
+    if (count <= 0 || count > static_cast<int>(cPairFrames))
+        return cNoStack;
+    const auto cCount = static_cast<size_t>(count);
+    std::array<uintptr_t, cPairFrames> addresses{};
+    uint64_t hash = 0;
+    for (size_t i = 0; i < cCount; ++i)
     {
-        PairStack& slot = s_pairStacks[(cKey + probe) & (std::size(s_pairStacks) - 1)];
-        uint64_t seen = slot.Key.load(std::memory_order_acquire);
-        if (seen == cKey)
-            return;
-        if (seen == 0 && slot.Key.compare_exchange_strong(seen, cKey, std::memory_order_acq_rel))
+        addresses[i] = reinterpret_cast<uintptr_t>(frames[i]);
+        hash = (hash ^ addresses[i]) * 0x9E3779B97F4A7C15ull;
+    }
+    hash ^= hash >> 32;
+    for (size_t probe = 0; probe < 32; ++probe)
+    {
+        const auto index = (hash + probe) % std::size(s_pairStacks);
+        auto& slot = s_pairStacks[index];
+        if (slot.Ready.load(std::memory_order_acquire))
         {
-            void* frames[cPairFrames];
-            const auto cCapture = HookDiagnostics::Get().CaptureStack; // called here: aSkip counts from this frame
-            slot.Count = static_cast<uint16_t>(cCapture ? cCapture(frames, static_cast<int>(cPairFrames), 2) : 0);
-            for (uint16_t i = 0; i < slot.Count; ++i)
-                slot.Frames[i] = reinterpret_cast<uint64_t>(frames[i]);
-            slot.Ready.store(true, std::memory_order_release);
-            return;
+            if (slot.Count != cCount || slot.Frames != addresses)
+                continue;
         }
-        if (seen == cKey)
-            return;
+        else
+        {
+            if (slot.Claimed.exchange(true, std::memory_order_relaxed))
+                continue;
+            slot.Frames = addresses;
+            slot.Count = cCount;
+            slot.Ready.store(true, std::memory_order_release);
+        }
+        return static_cast<uint16_t>(index + 1);
     }
-}
-
-const PairStack* FindPairStack(uint64_t aOuterCaller, uint64_t aInnerCaller)
-{
-    const uint64_t cKey = PairKey(aOuterCaller, aInnerCaller);
-    for (size_t probe = 0; probe < 16; ++probe)
-    {
-        const PairStack& slot = s_pairStacks[(cKey + probe) & (std::size(s_pairStacks) - 1)];
-        const uint64_t cSeen = slot.Key.load(std::memory_order_acquire);
-        if (cSeen == cKey)
-            return slot.Ready.load(std::memory_order_acquire) ? &slot : nullptr;
-        if (cSeen == 0)
-            return nullptr;
-    }
-    return nullptr;
+    return cNoStack;
 }
 
 // Each inversion pattern's asks: how many found the asked lock held by another thread, and how many by one inside the
@@ -236,31 +241,36 @@ Edge* FindEdge(const void* apOuter, const void* apInner, uint8_t aOuterMode, uin
         Edge& edge = s_edges[(cKey + probe) & (cEdgeCapacity - 1)];
         const uint64_t cSeen = edge.Key.load(std::memory_order_acquire);
         if (cSeen == cKey)
-            return edge.Ready.load(std::memory_order_acquire) ? &edge : nullptr;
+            return edge.Stack.load(std::memory_order_acquire) ? &edge : nullptr;
         if (cSeen == 0)
             return nullptr;
     }
     return nullptr;
 }
 
-// Freed objects leave their pairs behind; when the table fills up, start over (racy but
-// harmless: concurrent lookups miss an edge or two).
+// Never recycle a first observation under a reader or publisher. Retry on a later acquisition.
 void ResetEdges()
 {
     bool expected = false;
     if (!s_clearing.compare_exchange_strong(expected, true))
         return;
+    for (const auto& slot : s_threads)
+        if (slot.InHistory.load())
+        {
+            s_clearing.store(false);
+            return;
+        }
     for (Edge& edge : std::span(s_edges, cEdgeCapacity))
     {
         edge.Key.store(0, std::memory_order_relaxed);
-        edge.Ready.store(false, std::memory_order_relaxed);
-        edge.Reported.store(0, std::memory_order_relaxed);
-        edge.ManyThreads.store(false, std::memory_order_relaxed);
+        edge.Stack.store(0, std::memory_order_relaxed);
+        edge.Flags.store(0, std::memory_order_relaxed);
         edge.Stretches.store(0, std::memory_order_relaxed);
     }
     s_edgeCount.store(0, std::memory_order_relaxed);
+    s_resetRequested.store(false, std::memory_order_relaxed);
     s_tableResets.fetch_add(1, std::memory_order_relaxed);
-    s_clearing.store(false, std::memory_order_release);
+    s_clearing.store(false);
 }
 
 bool FirstOfPattern(uint64_t aPattern)
@@ -280,12 +290,9 @@ bool FirstOfPattern(uint64_t aPattern)
     return false;
 }
 
-void RecordEdge(const Held& acOuter, const void* apInner, uint8_t aInnerMode, uint64_t aInnerCaller, uint32_t aThreadId)
+void RecordEdge(const Held& acOuter, const void* apInner, uint8_t aInnerMode, uint64_t aInnerCaller, uint32_t aThreadId,
+                uint16_t& aStack)
 {
-    if (s_clearing.load(std::memory_order_relaxed))
-        return;
-    if (s_edgeCount.load(std::memory_order_relaxed) > cEdgeCapacity / 2)
-        ResetEdges();
     const uint64_t cKey = PairOf(acOuter.Lock, apInner, acOuter.Mode, aInnerMode);
     for (size_t probe = 0; probe < 64; ++probe)
     {
@@ -293,27 +300,29 @@ void RecordEdge(const Held& acOuter, const void* apInner, uint8_t aInnerMode, ui
         uint64_t seen = edge.Key.load(std::memory_order_acquire);
         if (seen == 0 && edge.Key.compare_exchange_strong(seen, cKey, std::memory_order_acq_rel))
         {
-            RememberPairStack(acOuter.Caller, aInnerCaller);
+            if (!aStack)
+                aStack = RememberStack();
             edge.ThreadId = aThreadId;
             edge.OuterCaller = acOuter.Caller;
             edge.InnerCaller = aInnerCaller;
             LockOrderAttribution::NoteStretch(edge.Stretches, t_stretch);
-            edge.Ready.store(true, std::memory_order_release);
-            s_edgeCount.fetch_add(1, std::memory_order_relaxed);
+            edge.Stack.store(aStack, std::memory_order_release);
+            if (s_edgeCount.fetch_add(1, std::memory_order_relaxed) >= cEdgeCapacity / 2)
+                s_resetRequested.store(true, std::memory_order_relaxed);
             return;
         }
 
         if (seen == cKey)
         {
-            if (edge.Ready.load(std::memory_order_acquire) && edge.ThreadId != aThreadId &&
-                !edge.ManyThreads.load(std::memory_order_relaxed))
-                edge.ManyThreads.store(true, std::memory_order_relaxed);
+            if ((!edge.Stack.load(std::memory_order_acquire) || edge.ThreadId != aThreadId) &&
+                !(edge.Flags.load(std::memory_order_relaxed) & cManyThreads))
+                edge.Flags.fetch_or(cManyThreads, std::memory_order_relaxed);
             LockOrderAttribution::NoteStretch(edge.Stretches, t_stretch);
             return;
         }
     }
     s_tableFull.fetch_add(1, std::memory_order_relaxed);
-    ResetEdges();
+    s_resetRequested.store(true, std::memory_order_relaxed);
 }
 
 // "SkyrimSE.exe+0x1234" without the loader lock (the reporting thread may hold engine locks).
@@ -326,18 +335,40 @@ std::string FormatAddress(uint64_t aAddress)
     return std::format("{:#x}", aAddress);
 }
 
-std::string DescribeLock(const void* apLock)
+// Return sites in lock_order_known-1.7.104.txt. Never dereference a possible owner to identify it.
+const char* LockType(uint64_t aCaller)
+{
+    if constexpr (SkyrimRuntime::Name == "1.7.104.0")
+        switch (aCaller - s_engineBase)
+        {
+        case 0x187A10:
+        case 0x18772F:
+            return "ExtraAliasInstanceArray";
+        case 0x17294B:
+        case 0x167487:
+            return "ExtraDataList";
+        case 0x3D85C7:
+        case 0x3D863F:
+        case 0x3D9288:
+            return "TESQuest";
+        default:
+            break;
+        }
+    return "BSReadWriteLock";
+}
+
+std::string DescribeLock(const void* apLock, uint64_t aCaller = 0)
 {
     char name[96];
     if (auto* pDescribe = s_describe.load(std::memory_order_acquire);
         pDescribe && pDescribe(apLock, name, sizeof(name)))
-        return std::format("{} ({})", apLock, name);
-    return std::format("{}", apLock);
+        return std::format("{} ({} / {})", apLock, LockType(aCaller), name);
+    return std::format("{} ({})", apLock, LockType(aCaller));
 }
 
 // aPattern identifies the call sites involved; each pattern is reported once. Reports with our
 // DLL on the reporting thread's stack are tagged "[ours]".
-void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherStack = nullptr)
+template <class Message> void Report(uint64_t aPattern, Message aDescribe, const Edge* apReverse = nullptr)
 {
     if (!FirstOfPattern(aPattern))
         return;
@@ -345,13 +376,14 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
     const uint32_t cIndex = s_reportCount.fetch_add(1, std::memory_order_relaxed);
     if (cIndex < 64)
     {
+        auto message = aDescribe();
         void* frames[32];
         const auto cCapture = HookDiagnostics::Get().CaptureStack;
         const int cCount = cCapture ? cCapture(frames, 32, 1) : 0;
         std::string stack;
         // Our frames above the engine's lock call are this checker itself.
         std::array<uintptr_t, 32> addresses{};
-        const auto cCaptured = static_cast<size_t>(std::max(cCount, 0));
+        const auto cCaptured = static_cast<size_t>(std::clamp(cCount, 0, 32));
         for (size_t i = 0; i < cCaptured; ++i)
         {
             const auto cFrame = reinterpret_cast<uint64_t>(frames[i]);
@@ -363,21 +395,33 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
                                                          std::span(s_ignored).first(cIgnoredCount));
         if (cOurs >= 0)
         {
-            aMessage = "[ours] " + aMessage;
+            message = "[ours] " + message;
             // The frame that tagged it: a hook missing from IgnoreFrames shows here.
             stack = std::format("\n  ours from backtrace #{:02} {}", cOurs, FormatAddress(addresses[static_cast<size_t>(cOurs)])) + stack;
         }
-        if (apOtherStack)
+        if (apReverse)
         {
-            stack += "\n  the other thread, when it first took this pair of locks:";
-            for (uint16_t i = 0; i < apOtherStack->Count; ++i)
-                stack += std::format("\n  backtrace #{:02} {}", i, FormatAddress(apOtherStack->Frames[i]));
+            stack += std::format("\n  first reverse dependency on thread {}", apReverse->ThreadId);
+            const auto id = apReverse->Stack.load(std::memory_order_acquire);
+            if (!id || id > std::size(s_pairStacks))
+                stack += " (stack unavailable)";
+            else
+            {
+                const auto& other = s_pairStacks[id - 1];
+                const int ours = LockOrderAttribution::OurFrame(std::span(other.Frames).first(other.Count),
+                                                               {s_ourBase, s_ourEnd}, std::span(s_ignored).first(cIgnoredCount));
+                if (ours >= 0)
+                    stack += std::format("\n  reverse ours from backtrace #{:02} {}", ours,
+                                         FormatAddress(other.Frames[static_cast<size_t>(ours)]));
+                for (size_t i = 0; i < other.Count; ++i)
+                    stack += std::format("\n  backtrace #{:02} {}", i, FormatAddress(other.Frames[i]));
+            }
         }
-        spdlog::error("LockOrder: {}{}", aMessage, stack);
+        spdlog::error("LockOrder: {}{}", message, stack);
         spdlog::default_logger()->flush();
 
         std::scoped_lock _(s_reportLock);
-        s_reports.push_back(std::move(aMessage));
+        s_reports.push_back(std::move(message));
     }
 }
 
@@ -432,11 +476,14 @@ void CountOverlap(uint64_t aPattern, const Held& acHeld, const void* apLock, uin
     if (overlap != Overlap::kLive)
         return;
     pCount->Live.fetch_add(1, std::memory_order_relaxed);
-    Report(aPattern ^ 0x4C495645ull, std::format("live lock order inversion [{} > {} vs {} > {}]: thread {} holds {} (taken by {}) "
-                                                 "and asks for {} for {} while thread {} holds it from the reverse order",
-                                                 FormatAddress(acHeld.Caller), FormatAddress(aCaller), FormatAddress(acReverse.OuterCaller),
-                                                 FormatAddress(acReverse.InnerCaller), aThreadId, DescribeLock(acHeld.Lock),
-                                                 FormatAddress(acHeld.Caller), DescribeLock(apLock), ModeName(aMode), holder));
+    Report(aPattern ^ 0x4C495645ull, [&] {
+        return std::format("live lock order inversion [{} > {} vs {} > {}]: thread {} holds {} for {} (taken by {}) "
+                           "and asks for {} for {} while thread {} holds it from the reverse order",
+                           FormatAddress(acHeld.Caller), FormatAddress(aCaller), FormatAddress(acReverse.OuterCaller),
+                           FormatAddress(acReverse.InnerCaller), aThreadId, DescribeLock(acHeld.Lock, acHeld.Caller),
+                           ModeName(acHeld.Mode), FormatAddress(acHeld.Caller), DescribeLock(apLock, aCaller),
+                           ModeName(aMode), holder);
+    }, &acReverse);
 }
 
 // Checks and records the acquisition before the engine starts waiting: a hang then shows who
@@ -452,23 +499,32 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
     const uint32_t cStored = std::min<uint32_t>(cDepth, static_cast<uint32_t>(std::size(pSlot->Entries)));
     const bool cRecursive = *static_cast<const volatile uint32_t*>(apLock) == cThreadId;
 
-    if (!cRecursive)
+    if (!cRecursive && cStored)
     {
+        if (s_resetRequested.load(std::memory_order_relaxed))
+            ResetEdges();
+        // Publish before checking the reset flag, paired with the opposite order in ResetEdges.
+        pSlot->InHistory.store(true);
+        const bool cClearing = s_clearing.load();
+        uint16_t stack = 0;
         for (uint32_t i = 0; i < cStored; ++i)
         {
             const Held& cHeld = pSlot->Entries[i];
             if (cHeld.Lock == apLock)
             {
                 if (aMode == cWrite && cHeld.Mode == cRead)
-                    Report(EdgeKey(reinterpret_cast<const void*>(cHeld.Caller), reinterpret_cast<const void*>(aCaller)),
-                           std::format("self-deadlock [{} > {}]: thread {} asks for the write lock on {} while it "
-                                       "holds the read lock",
-                                       FormatAddress(cHeld.Caller), FormatAddress(aCaller), cThreadId,
-                                       DescribeLock(apLock)));
+                    Report(EdgeKey(reinterpret_cast<const void*>(cHeld.Caller), reinterpret_cast<const void*>(aCaller)), [&] {
+                        return std::format("self-deadlock [{} > {}]: thread {} asks for the write lock on {} while it "
+                                           "holds the read lock",
+                                           FormatAddress(cHeld.Caller), FormatAddress(aCaller), cThreadId,
+                                           DescribeLock(apLock, cHeld.Caller));
+                    });
                 continue;
             }
 
-            RecordEdge(cHeld, apLock, aMode, aCaller, cThreadId);
+            if (cClearing)
+                continue;
+            RecordEdge(cHeld, apLock, aMode, aCaller, cThreadId, stack);
 
             // Another thread took this lock first, then the one we hold: does each block the other?
             // One thread alone cannot deadlock on order (the loader takes extra-data locks in both
@@ -479,7 +535,7 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
                     if (!Conflicts(theirWant, cHeld.Mode) || !Conflicts(aMode, theirHeld))
                         continue;
                     Edge* pReverse = FindEdge(apLock, cHeld.Lock, theirHeld, theirWant);
-                    if (!pReverse || (pReverse->ThreadId == cThreadId && !pReverse->ManyThreads.load(std::memory_order_relaxed)))
+                    if (!pReverse || (pReverse->ThreadId == cThreadId && !(pReverse->Flags.load(std::memory_order_relaxed) & cManyThreads)))
                         continue;
                     const uint64_t cPattern =
                         EdgeKey(reinterpret_cast<const void*>(cHeld.Caller), reinterpret_cast<const void*>(aCaller)) ^
@@ -488,22 +544,25 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
                     CountOverlap(cPattern, cHeld, apLock, aMode, aCaller, cThreadId, *pReverse);
                     // Kept apart is its own report: the same pattern from anywhere else is still reported.
                     const bool cKeptApart = s_stretchOverlap.KeptApart(t_stretch, pReverse->Stretches.load(std::memory_order_relaxed));
-                    if (!LockOrderAttribution::FirstReportOfKind(pReverse->Reported, cKeptApart))
+                    if (!LockOrderAttribution::FirstReportOfKind(pReverse->Flags, cKeptApart))
                         continue;
-                    Report(cKeptApart ? cPattern ^ 0x4B455054ull : cPattern, std::format(
-                        "{}lock order inversion [{} > {} vs {} > {}]: thread {} holds {} for {} (taken by {}) and asks "
-                        "for {} for {} (by {}); thread {} held {} for {} (taken by {}) and asked for {} for {} (by {}); this side in "
-                        "{}, the other seen in {}",
-                        cKeptApart ? "kept apart by the frame: " : "", FormatAddress(cHeld.Caller), FormatAddress(aCaller), FormatAddress(pReverse->OuterCaller),
-                        FormatAddress(pReverse->InnerCaller), cThreadId, DescribeLock(cHeld.Lock), ModeName(cHeld.Mode),
-                        FormatAddress(cHeld.Caller), DescribeLock(apLock), ModeName(aMode), FormatAddress(aCaller),
-                        pReverse->ThreadId, DescribeLock(apLock),
-                        ModeName(theirHeld), FormatAddress(pReverse->OuterCaller), DescribeLock(cHeld.Lock),
-                        ModeName(theirWant), FormatAddress(pReverse->InnerCaller), LockOrderAttribution::StretchNames(t_stretch),
-                        LockOrderAttribution::StretchNames(pReverse->Stretches.load(std::memory_order_relaxed))),
-                           FindPairStack(pReverse->OuterCaller, pReverse->InnerCaller));
+                    Report(cKeptApart ? cPattern ^ 0x4B455054ull : cPattern, [&] {
+                        const auto held = DescribeLock(cHeld.Lock, cHeld.Caller);
+                        const auto asked = DescribeLock(apLock, aCaller);
+                        return std::format(
+                            "{}lock order inversion [{} > {} vs {} > {}]: thread {} holds {} for {} (taken by {}) and asks "
+                            "for {} for {} (by {}); thread {} held {} for {} (taken by {}) and asked for {} for {} (by {}); "
+                            "this side in {}, the other seen in {}",
+                            cKeptApart ? "kept apart by the frame: " : "", FormatAddress(cHeld.Caller), FormatAddress(aCaller),
+                            FormatAddress(pReverse->OuterCaller), FormatAddress(pReverse->InnerCaller), cThreadId, held,
+                            ModeName(cHeld.Mode), FormatAddress(cHeld.Caller), asked, ModeName(aMode), FormatAddress(aCaller),
+                            pReverse->ThreadId, asked, ModeName(theirHeld), FormatAddress(pReverse->OuterCaller), held,
+                            ModeName(theirWant), FormatAddress(pReverse->InnerCaller), LockOrderAttribution::StretchNames(t_stretch),
+                            LockOrderAttribution::StretchNames(pReverse->Stretches.load(std::memory_order_relaxed)));
+                    }, pReverse);
                 }
         }
+        pSlot->InHistory.store(false, std::memory_order_release);
     }
 
     pSlot->Depth.store(cDepth + 1, std::memory_order_release);
@@ -585,7 +644,8 @@ struct UnlockForRead : Hooks::Detour<68239>
 {
     static void Hook(BSReadWriteLock* apLock)
     {
-        Release(apLock, cRead);
+        if (!t_reporting)
+            Release(apLock, cRead);
         Real(apLock);
     }
 };
@@ -594,7 +654,8 @@ struct UnlockForWrite : Hooks::Detour<68240>
 {
     static void Hook(BSReadWriteLock* apLock)
     {
-        Release(apLock, cWrite);
+        if (!t_reporting)
+            Release(apLock, cWrite);
         Real(apLock);
     }
 };
