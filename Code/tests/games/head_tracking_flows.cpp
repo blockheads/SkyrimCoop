@@ -129,3 +129,34 @@ TEST_CASE_METHOD(FightGames, "A speaker looks at the newly registered copy of a 
     REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == binding.body);
     CHECK(binding.body == listener);
 }
+
+TEST_CASE_METHOD(FightGames, "Only the winning live slot turns a copy's head",
+                 "[copies][desync-checks][headtrack][req:features/head-tracking:R3][req:features/head-tracking:E2]")
+{
+    auto& seen = home.tracking.sources[kNpc.actor];
+    seen.slots[1] = Gaze{second};
+    Speaker(*this);
+    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+
+    // Heads::Identify resolves a handle to the actor itself to an occupied slot with no target.
+    seen.slots[3] = Gaze{};
+    Frames();
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    seen.slots[3].reset();
+    Frames();
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+
+    // 37361 skips tracking during knockdown. Heads::Observe has no reading for this body.
+    auto down = home.tracking.sources.extract(kNpc.actor);
+    Frames();
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    home.tracking.sources.insert(std::move(down));
+    Frames();
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+
+    auto& npc = *home.actors.population->front().actor;
+    npc.state.dead = true;
+    npc.state.health.current = 0;
+    Frames();
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+}
