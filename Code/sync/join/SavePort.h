@@ -1,6 +1,7 @@
 #pragma once
 #include <join/CharacterPort.h>
-#include <join/SaveLibrary.h>
+#include <join/SaveTypes.h>
+#include <join/TransferTypes.h>
 
 namespace Coop
 {

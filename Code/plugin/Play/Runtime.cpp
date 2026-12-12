@@ -568,6 +568,8 @@ bool Ready()
 
 GamePorts Ports()
 {
+    // A new visit constructs a new NetworkGame. Keep verified, party-free worlds across visits.
+    static const auto library = std::make_shared<SaveLibrary>();
     return {.inventory = ItemPort(),
             .copies = &s_actors,
             .movement = &s_actors,
@@ -594,7 +596,8 @@ GamePorts Ports()
             .quests = &QuestJournal(s_actors),
             .maps = &Maps(),
             .scenes = &s_screen,
-            .developer = &s_developer};
+            .developer = &s_developer,
+            .library = library};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

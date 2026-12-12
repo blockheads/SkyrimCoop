@@ -6,8 +6,6 @@
 
 namespace Coop
 {
-using SharedImage = std::shared_ptr<const SaveTransfer::Image>;
-
 // World data and other plugins only. Character selection is always new, including on a cache hit.
 [[nodiscard]] SharedImage ShareWorld(const NativeSave& aFiles);
 

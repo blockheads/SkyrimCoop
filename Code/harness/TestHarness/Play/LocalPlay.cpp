@@ -1,4 +1,5 @@
 #include <Messages/WorldMessages.h>
+#include <TestHarness/Play/BaselineFixture.h>
 #include <Opcodes.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
@@ -104,8 +105,10 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
     s_journal = {};
     s_hud.Clear();
     const auto other = aHost ? kGuestAccount : kHostAccount;
-    auto session =
-        std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), [other](uint16_t) { return other; });
+    auto ports = Runtime::Ports();
+    if (!aHost)
+        ports.saves = &TestHarness::BaselineGuestSaves();
+    auto session = std::make_unique<NetworkGame>(ports, Native::ReadInstall(), [other](uint16_t) { return other; });
     session->ObservePackets([](const PacketView& aPacket) {
         Runtime::ObserveTraffic(aPacket);
         if (!aPacket.incoming)

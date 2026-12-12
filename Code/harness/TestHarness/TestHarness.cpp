@@ -46,6 +46,7 @@
 #include <TestHarness/Play/CrimeFixture.h>
 #include <TestHarness/Play/ItemFixture.h>
 #include <TestHarness/Play/ScriptFixture.h>
+#include <TestHarness/Play/BaselineFixture.h>
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <Ui/UiService.h>
@@ -329,6 +330,7 @@ Json Status()
             {"reload", ReloadStatus()}};
     if (Coop::Runtime::Ready())
     {
+        ReadBaseline(result["game"]);
         result.update(ActorObservations());
         result["kill_camera"] = KillCamera();
     }
@@ -614,6 +616,8 @@ Json Command(const Json& aRequest)
     if (auto reply = QuestFixture(command, aRequest))
         return std::move(*reply);
     if (auto reply = ActorFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = BaselineFixture(command, aRequest))
         return std::move(*reply);
     if (auto reply = BodyFixture(command, aRequest))
         return std::move(*reply);
