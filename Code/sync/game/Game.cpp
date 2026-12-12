@@ -402,7 +402,8 @@ void Game::TransferItems()
             else if (const auto& debit = result.debit)
             {
                 const ScriptPayment payment(debit->item, debit->watch);
-                host.inventory.Charge(debit->picker, debit->item, debit->count, payment.For(debit->source));
+                host.inventory.ScriptCharge(debit->picker, debit->item, debit->count, payment.For(debit->source),
+                                            debit->world);
             }
             else if (auto gift = result.gift)
             {

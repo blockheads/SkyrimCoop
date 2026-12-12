@@ -136,7 +136,8 @@
     X(RequestScreenAnswer) \
     X(RequestHealUse) \
     X(RequestSkillPractice) \
-    X(RequestAttributes)
+    X(RequestAttributes) \
+    X(RequestAliasEdit)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -292,7 +293,8 @@
     X(NotifyScreenAnswer) \
     X(NotifyWorldVisual) \
     X(NotifyHealUse) \
-    X(NotifyAttributes)
+    X(NotifyAttributes) \
+    X(NotifyAliasEdit)
 
 #define COOP_OPCODE(aName) k##aName,
 
