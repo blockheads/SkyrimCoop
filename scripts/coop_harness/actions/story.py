@@ -163,12 +163,6 @@ class StoryActions:
         return collections.Counter(r["base"] for i, r in ctx.world_state(instance).items() if i >= CREATED_ID)
 
 
-    def steam_status(ctx, instance):
-        """The game's Steam account and session (harness status `steam`)."""
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("steam") or {}
-
-
     def client_steam_opens(ctx, url):
         """The client player's Steam opens a steam:// link, as clicking Join on an invite does: with the game running,
         Steam hands it the lobby (GameLobbyJoinRequested_t)."""
@@ -178,13 +172,15 @@ class StoryActions:
             raise ctx.failure("the client game shares the host's Steam account: no second account (COOP_CLIENT_USER)")
         result = ctx.sudo("ip", "netns", "exec", CLIENT_NETNS, "sudo", "-u", user, "-H", "env", f"DISPLAY={ctx.game_env(_game=_game)['DISPLAY']}",
                       f"DBUS_SESSION_BUS_ADDRESS=unix:path={ctx.user_bus(user)}", "/usr/games/steam", url)
-        log(f"[client] Steam opened {url}" + (f" ({result.stderr.strip()[-200:]})" if result.returncode else ""))
+        if result.returncode:
+            raise ctx.failure(f"Steam could not open {url}: {result.stderr.strip()[-200:]}")
+        log(f"[guest] Steam opened {url}")
 
 
     def steam_accounts(ctx):
         """(host's SteamID64, client's): two accounts, or the scenario cannot run."""
         host_id, guest_id = ctx.steam_status("").get("id"), ctx.steam_status("client").get("id")
-        if not host_id or not guest_id:
+        if any(type(user) is not int or user <= 0 for user in (host_id, guest_id)):
             raise ctx.failure(f"a game reports no Steam account (host {host_id}, client {guest_id})")
         if host_id == guest_id:
             raise ctx.failure(f"both games signed into the same Steam account {host_id}: the client needs its own "

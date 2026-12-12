@@ -4,6 +4,7 @@ import math
 import shutil
 import time
 from contextlib import ExitStack, contextmanager
+from uuid import uuid4
 
 from . import native_save
 from ..common import (
@@ -16,7 +17,6 @@ from ..common import (
     INN_DOOR_INSIDE,
     INN_DOOR_OUTSIDE,
     IRON_SWORD,
-    KHAJIIT_RACE,
     LOAD_REFUSAL,
     NEW_CHARACTER_NAME,
     NORD_VAMPIRE_RACE,
@@ -28,7 +28,7 @@ from ..common import (
     UP_KEY,
 )
 from ..errors import TestFailure
-from ..game import between_visits, player_loaded
+from ..game import between_visits, main_menu_ready, player_loaded
 from ..utilities import log
 from ..comparisons import (
     distance,
@@ -36,85 +36,114 @@ from ..comparisons import (
 )
 
 
+def _solo_from_menu(ctx, instance, command):
+    game = ctx.game(instance)
+    if not main_menu_ready(game.read_status() or {}):
+        ctx.quit_to_main_menu(instance)
+    ctx.wait_for("the main menu is ready", lambda: main_menu_ready(game.read_status() or {}), 60)
+    ctx.console_on(instance, command)
+    ctx.wait_for(f"solo game ready after {command}",
+                 lambda: between_visits(game.read_status() or {}) and ctx.takes_input(instance), 120)
+
+
+def _checkpoint(ctx, files, instance, name=None):
+    path = native_save.save_path(ctx, instance, name or "Session" + uuid4().hex[:16])
+    native_save.unused(ctx, path)
+    ctx.console_on(instance, f"save {path.stem}")
+    ctx.wait_for("Skyrim writes the checkpoint and co-save", ctx.saves_written(path), 30)
+    for part in (path, path.with_suffix(".skse")):
+        files.callback(native_save.remove_created, part, part.stat())
+    return path.stem
+
+
+@contextmanager
+def _steam_games(ctx, *, menu=False, cold=False):
+    """Local admission owns different accounts. Save that party before handing both games to Steam."""
+    if not ctx.instance_user(_game=ctx.guest):
+        raise ctx.failure("Steam scenarios require two signed-in accounts (COOP_CLIENT_USER)")
+    original = ctx.player_record("client")["key"]
+    host = ctx.player_record("")["key"]
+    own = ctx.current_character("")
+    with ExitStack() as files:
+        saved = _checkpoint(ctx, files, "", _save_name(903, own["character"], own["modded"]))
+        if cold or menu:
+            ctx.restart_client_at_main_menu()
+        else:
+            ctx.guest_leaves_to_main_menu()
+        ctx.wait_on("", "the local guest's copy leaves", lambda actors: ctx.other_player(actors) is None)
+        ctx.player_command("", {"cmd": "leave_session"})
+        ctx.wait_for("the host ends local admission", lambda: between_visits(ctx.host.read_status() or {}), 120)
+        try:
+            _solo_from_menu(ctx, "", "coc QASmoke")
+            if not menu:
+                _solo_from_menu(ctx, "client", "coc QASmoke")
+            ctx.steam_accounts()
+            yield files
+        finally:
+            try:
+                ctx.leave_steam("client")
+            finally:
+                ctx.leave_steam("")
+                _solo_from_menu(ctx, "", f"load {saved}")
+                if ctx.player_record("").get("key") != host or original not in ctx.kept_records(""):
+                    raise ctx.failure("the original party did not return with the host checkpoint")
+                ctx.start_session("", _game=ctx.host)
+            ctx.joins_picking("returns to the local party", "kept", key=original)
+
+
+def _steam_departure(ctx, visit):
+    ctx.leave_steam("client")
+
+    def gone():
+        host = ctx.steam_status("")
+        status = ctx.host.read_status() or {}
+        actors = status.get("world", {})
+        return (host["session"]["state"] == "hosting" and host["session"]["lobby"] == visit["lobby"]
+                and host.get("in_party") is True and host.get("players") == [] and host.get("copies") == []
+                and player_loaded(status) and "20" in actors and str(visit["copy"]) not in actors)
+    ctx.wait_for("the same Steam host releases the guest seat and native copy", gone, 45)
+
+
 def scenario_guest_joins_by_invite(ctx):
-    """A friend joins the host's session from a Steam invite, no address or port (two accounts: docs/design/testing.md,
-    "Two Steam accounts"): the client leaves its direct session; the host's game makes a lobby and invites the
-    client's account; the client's player accepts (its Steam opens the invite's join link); its game joins the lobby,
-    connects to the host through Valve's network, and joins the session through that connection (enet tunnelled over
-    it). Each game shows the other player and the party panels list each other; leaving the Steam session
-    drops the client's character from the host's game. Ends joined directly again."""
-    _game = ctx.game()
-    ctx.disconnect_client()
-    ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
-    try:
-        ctx.client_accepts_steam_invite()
-        ctx.wait_for("[client] is in the host's session, through Steam", lambda: ctx.game_state("client").get("online") is True, 30, _game=_game)
-        ctx.wait_for("Each game shows the other player, joined through Steam", ctx.both_see_each_other, 30, _game=_game)
-        ctx.party_panel_lists_the_other("joined through Steam")
-        _game = ctx.game('client')
-        _game.rpc({"cmd": "steam_leave"})
-        ctx.wait_on("", "the client's character leaves the host's game with the Steam session",
-                lambda actors: ctx.other_player(actors) is None)
-    finally:
-        ctx.steam_sessions_end()
-        if ctx.game_state("client").get("online") is not True:
-            ctx.rejoin_client()
+    """A loaded guest accepts a Steam invite. Both HUDs list the other player until the guest leaves."""
+    with _steam_games(ctx):
+        visit = ctx.client_accepts_steam_invite()
+        for instance, name in (("", visit["guest_name"]), ("client", visit["host_name"])):
+            ctx.wait_for(f"the party panel lists {name}",
+                         lambda: ctx.session_ui(instance)["party"] == [name], 10)
+        _steam_departure(ctx, visit)
+
+
+def _require_full_transfer(ctx, timing):
+    size, elapsed = timing.get("payload_bytes"), timing.get("transfer_ms")
+    if (any(timing.get(field) is not False for field in ("from_store", "against_held", "retried"))
+            or type(size) is not int or size < 500_000 or type(elapsed) not in (int, float) or not 0 < elapsed < 4000):
+        raise ctx.failure(f"Expected a whole Steam transfer of at least 500000 bytes in under 4000 ms: {timing}")
+    log(f"[guest] {size} bytes crossed Steam and verified in {elapsed:.0f} ms")
+
 
 def scenario_steam_join_sends_save_fast(ctx):
-    """A friend with no save held joins through a Steam invite: the whole save crosses Steam in under 4 s. Steam paces
-    each connection at a fixed rate; its default (256 KB/s) took 7-10 s for a 1.4 MB save, and 1 MB/s stalled ENet
-    (docs/design/network-performance.md, Steam's send rate)."""
-    _game = ctx.game()
-    ctx.disconnect_client()
-    ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
-    # The guest's store of received saves: emptied, so the whole save travels.
-    for path in (ctx.game("client").my_games / "SkyrimCoop" / "worlds").glob("*.world"):
-        path.unlink(missing_ok=True)
-    try:
-        ctx.client_accepts_steam_invite()
-        ctx.wait_for("Each game shows the other player, joined through Steam", ctx.both_see_each_other, 30, _game=_game)
-        timing = ctx.join_status("client").get("timings", {})
-        if timing.get("outcome") != "joined" or timing.get("against_held") or timing.get("from_store"):
-            raise ctx.failure(f"[client] no whole save came through Steam: {timing}")
-        log(f"[client] {timing.get('payload_bytes')} bytes crossed Steam in {timing.get('transfer_ms'):.0f} ms")
-        if timing.get("payload_bytes", 0) < 500_000 or timing.get("transfer_ms", 1e9) >= 4000:
-            raise ctx.failure(f"[client] the whole save took {timing.get('transfer_ms')} ms for {timing.get('payload_bytes')} "
-                              "bytes (expected under 4000 ms: Steam's send rate, SteamPacing.h)")
-    finally:
-        ctx.steam_sessions_end()
-        if ctx.game_state("client").get("online") is not True:
-            ctx.rejoin_client()
+    """A fresh guest process with no held save receives the whole world through Steam in under four seconds."""
+    with _steam_games(ctx, cold=True):
+        _require_full_transfer(ctx, ctx.client_accepts_steam_invite()["timings"])
 
 
 def scenario_loaded_save_hosts_then_joins_friend(ctx):
-    """A player loads a save and is hosting on Steam by itself (TESLoadGameEvent; its chat says so); a friend's invite
-    then reaches it, and its game, hosting alone, steps down and joins the friend's session through Steam. Each chat
-    says who joined. Ends joined directly again."""
-    host_id, _ = ctx.steam_accounts()
-    host_name = ctx.steam_status("").get("name")
-    ctx.disconnect_client()
-    ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
-    try:
-        ctx.console_on("client", "save SkyrimCoopSteamHost")
-        ctx.console_on("client", "load SkyrimCoopSteamHost")
-        ctx.wait_for("[client] the save loads and its game hosts on Steam",
-                 lambda: ctx.steam_status("client").get("session", {}).get("state") == "hosting"
-                 and ctx.game_state("client").get("hosting") is True, 90)
-        ctx.wait_for("[client] its chat says it hosts",
-                 lambda: "Hosting: friends can join from Steam (Shift+Tab, Invite to Game)." in ctx.system_chat("client"), 10)
-        ctx.client_accepts_steam_invite()
-        ctx.wait_for("[client] stops hosting and is in the host's session, through Steam",
-                 lambda: ctx.game_state("client").get("online") is True and ctx.game_state("client").get("hosting") is not True, 30)
-        ctx.wait_for("Each game shows the other player, joined through Steam", ctx.both_see_each_other, 30)
-        ctx.wait_for(f"[client] its chat says it joined {host_name}'s game",
-                 lambda: f"Joined {host_name}'s game." in ctx.system_chat("client"), 10)
-        character = ctx.player_record("client")["name"]
-        ctx.wait_for(f"[host] its chat says {character} joined", lambda: f"{character} joined the party." in ctx.system_chat(""), 10)
-    finally:
-        ctx.steam_sessions_end()
-        ctx.player_command("client", {"cmd": "disconnect"})
-        if ctx.game_state("client").get("online") is not True:
-            ctx.rejoin_client()
+    """A player loads a save, invites a friend to host alone, then accepts the friend's invite instead."""
+    with _steam_games(ctx) as files:
+        saved = _checkpoint(ctx, files, "client")
+        _solo_from_menu(ctx, "client", f"load {saved}")
+        solo = ctx.invite_steam_friend("client", "")
+        if solo.get("players") != [] or solo.get("player_id") != 1:
+            raise ctx.failure(f"The loaded game did not host alone: {solo}")
+        visit = ctx.client_accepts_steam_invite()
+        if visit["lobby"] == solo["session"]["lobby"]:
+            raise ctx.failure("the joining game stayed in its own lobby")
+        name = ctx.player_record("client")["name"]
+        ctx.wait_for(f"the new host announces {name}",
+                     lambda: f"{name} joined the party." in ctx.session_ui("")["system"], 10)
+        _steam_departure(ctx, visit)
+
 
 def scenario_guest_cannot_save(ctx):
     """A guest's game refuses every save while it is in the host's session (Save_Impl's hook, SaveService) and its chat
@@ -297,80 +326,80 @@ def poses_end_as_hosts(ctx):
     except TestFailure as error:
         raise ctx.failure(f"{error}: {differences}") from None
 
-def scenario_guest_makes_character_then_joins(ctx, steam=False):
-    """A friend picks New character, names Rinara and arrives automatically. The host's
-    copy matches her chosen appearance, spells and inventory; another invite uses the kept character. `steam`: the
-    friend joins by a Steam invite (two accounts), and the next invite is a Steam one too."""
+def _check_created(ctx, appearance, key, copy):
+    made, mine, made_tints = appearance
+    sections = list(mine)
+    base_sections = lambda: {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"] for flag in sections}
+    after = ctx.player_snapshot("client").get("identity") or {}
+    for what in ("name", "race", "female", "weight"):
+        if after.get(what) != made[what]:
+            raise ctx.failure(f"[client] its {what} in the host's world is {after.get(what)!r}, made {made[what]!r}")
+    tint_key = lambda tint: (tint["name"], tint["color"], round(tint["alpha"], 3))
+    if (now_tints := sorted(map(tint_key, ctx.player_record("client")["tints"]))) != sorted(map(tint_key, made_tints)):
+        lost = sorted(set(map(tint_key, made_tints)) - set(now_tints))[:5]
+        raise ctx.failure(f"[client] its face tints in the host's world are not the ones it made: {len(now_tints)} "
+                          f"masks, {len(made_tints)} made; missing {lost}")
+    now = base_sections()
+    if differ := [f"{flag:#x} ({ctx.section_shown(mine[flag])} -> {ctx.section_shown(now[flag])})" for flag in sections if now[flag] != mine[flag]]:
+        raise ctx.failure(f"[client] its base in the host's world saves other bytes than the character it made, "
+                          f"in the sections of change flags {', '.join(differ)}")
+    kit = {"0:3C9FE": 1, "0:3CA00": 1}
+    actual_kit = {k: v for k, v in ctx.player_record("client")["items"].items() if k != "0:F"}
+    if actual_kit != kit:
+        raise ctx.failure(f"[client] the starting kit changed: {actual_kit}, expected {kit}")
+    _game = ctx.game('')
+    seen = ctx.actor_snapshot("", copy).get("identity") or {}
+    for what in ("name", "race", "female", "weight"):
+        if seen.get(what) != made[what]:
+            raise ctx.failure(f"[host] its copy of the client has {what} {seen.get(what)!r}, made {made[what]!r}")
+    if differ := ctx.copy_base_differences(copy):
+        raise ctx.failure(f"[host] its copy's base {copy:X} saves other bytes than the client's own, in the sections of "
+                          f"change flags {differ}")
+    ctx.wait_for("[host] the copy carries the starting kit",
+             lambda: ctx.item_count("", copy, 0x3C9FE) == 1 and ctx.item_count("", copy, 0x3CA00) == 1, 15, _game=_game)
+    for spell in (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E):  # the Khajiit's
+        if not ctx.has_spell("client", 0x14, spell) or not ctx.has_spell("", copy, spell):
+            raise ctx.failure(f"starting spell {spell:X} did not survive arrival on both games")
+    ctx.waits_until_same(f"[host] its copy {copy:X} wears the face the client made", lambda: ctx.copy_face_differences(copy), 15)
+    ctx.wait_for("[host] keeps the character the client made",
+             lambda: (kept := ctx.kept_records("").get(key)) and kept["name"] == NEW_CHARACTER_NAME, 15, _game=_game)
+
+
+def _check_return(ctx):
+    if (ctx.player_snapshot("client").get("identity") or {}).get("name") != NEW_CHARACTER_NAME:
+        raise ctx.failure("the next invite did not restore the newly kept character")
+
+
+def scenario_guest_makes_character_then_joins(ctx):
+    """Create Rinara through the main-menu picker and rejoin with that exact kept character after restart."""
     original = ctx.player_record("client")["key"]
-    _game = ctx.game('client')
-    load_order = ctx.load_order_file(_game=_game).read_bytes()
+    load_order = ctx.load_order_file(_game=ctx.guest).read_bytes()
     ctx.restart_client_at_main_menu()
     try:
-        if steam:
-            ctx.client_accepts_steam_invite()
-            made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
-        else:
-            made, mine, made_tints = ctx.joins_creating("creates a character from the main menu")
-        sections = list(mine)
-        base_sections = lambda: {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"] for flag in sections}
-        ctx.wait_for("[client] naming automatically joins the original host",
-                 lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240, _game=_game)
-        ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60, _game=_game)
-        key = ctx.player_record("client")["key"]  # the made character's id
-        after = ctx.player_snapshot("client").get("identity") or {}
-        for what in ("name", "race", "female", "weight"):
-            if after.get(what) != made[what]:
-                raise ctx.failure(f"[client] its {what} in the host's world is {after.get(what)!r}, made {made[what]!r}")
-        tint_key = lambda tint: (tint["name"], tint["color"], round(tint["alpha"], 3))
-        if (now_tints := sorted(map(tint_key, ctx.player_record("client")["tints"]))) != sorted(map(tint_key, made_tints)):
-            lost = sorted(set(map(tint_key, made_tints)) - set(now_tints))[:5]
-            raise ctx.failure(f"[client] its face tints in the host's world are not the ones it made: {len(now_tints)} "
-                              f"masks, {len(made_tints)} made; missing {lost}")
-        now = base_sections()
-        if differ := [f"{flag:#x} ({ctx.section_shown(mine[flag])} -> {ctx.section_shown(now[flag])})" for flag in sections if now[flag] != mine[flag]]:
-            raise ctx.failure(f"[client] its base in the host's world saves other bytes than the character it made, "
-                              f"in the sections of change flags {', '.join(differ)}")
-        kit = {"0:3C9FE": 1, "0:3CA00": 1}
-        actual_kit = {k: v for k, v in ctx.player_record("client")["items"].items() if k != "0:F"}
-        if actual_kit != kit:
-            raise ctx.failure(f"[client] the starting kit changed: {actual_kit}, expected {kit}")
-        _game = ctx.game('')
-        copy = next(iter(ctx.other_players(_game=_game)), None)
-        seen = ((_game.read_status() or {}).get("actors") or {}).get(str(copy), {}).get("identity") or {}
-        for what in ("name", "race", "female", "weight"):
-            if seen.get(what) != made[what]:
-                raise ctx.failure(f"[host] its copy of the client has {what} {seen.get(what)!r}, made {made[what]!r}")
-        if differ := ctx.copy_base_differences(copy):
-            raise ctx.failure(f"[host] its copy's base {copy:X} saves other bytes than the client's own, in the sections of "
-                              f"change flags {differ}")
-        ctx.wait_for("[host] the copy carries the starting kit",
-                 lambda: ctx.item_count("", copy, 0x3C9FE) == 1 and ctx.item_count("", copy, 0x3CA00) == 1, 15, _game=_game)
-        for spell in (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E):  # the Khajiit's
-            if not ctx.has_spell("client", 0x14, spell) or not ctx.has_spell("", copy, spell):
-                raise ctx.failure(f"starting spell {spell:X} did not survive arrival on both games")
-        ctx.waits_until_same(f"[host] its copy {copy:X} wears the face the client made", lambda: ctx.copy_face_differences(copy), 15)
-        ctx.wait_for("[host] keeps the character the client made",
-                 lambda: (kept := ctx.kept_records("").get(key)) and kept["name"] == NEW_CHARACTER_NAME, 15, _game=_game)
-        checkpoint = ctx.save_game("", "SkyrimCoopNewCharacter")
-        ctx.wait_for("[host] saves the new character with its world", ctx.saves_written(checkpoint), 20, _game=_game)
-        ctx.restart_client_at_main_menu()
-        if steam:
-            ctx.client_accepts_steam_invite()
-            ctx.wait_for("[client] the next Steam invite loads its kept character",
-                     lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240, _game=_game)
-        else:
+        appearance = ctx.joins_creating("creates a character from the main menu")
+        key = ctx.player_record("client")["key"]
+        _check_created(ctx, appearance, key, ctx.client_on_host())
+        with ExitStack() as files:
+            _checkpoint(ctx, files, "")
+            ctx.restart_client_at_main_menu()
             ctx.joins_picking("the next invite loads the kept character", "kept", key=key)
-        if (ctx.player_snapshot("client").get("identity") or {}).get("name") != NEW_CHARACTER_NAME:
-            raise ctx.failure("the next invite did not restore the newly kept character")
-    finally:  # the duo's character again, in QASmoke, joined
-        if steam:
-            ctx.steam_sessions_end()
+            _check_return(ctx)
+    finally:
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.joins_picking("returns as the original guest", "kept", key=original)
 
+
 def scenario_first_time_join_by_invite(ctx):
-    """An unknown friend joins by a Steam invite, creates and names Rinara and arrives: the creation through Steam."""
-    scenario_guest_makes_character_then_joins(ctx, steam=True)
+    """Create a character from the main menu through Steam, then return as that character by a second invite."""
+    with _steam_games(ctx, menu=True) as files:
+        visit = ctx.client_accepts_steam_invite("new")
+        _check_created(ctx, visit["appearance"], visit["key"], visit["copy"])
+        _checkpoint(ctx, files, "")
+        _steam_departure(ctx, visit)
+        ctx.restart_client_at_main_menu(steam=True)
+        ctx.client_accepts_steam_invite("kept", key=visit["key"])
+        _check_return(ctx)
+
 
 def scenario_race_menu_tab_after_race_change(ctx):
     """The guest's player opens the race menu and twice changes race (Up, then Down after the previous-category

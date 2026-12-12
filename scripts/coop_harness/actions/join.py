@@ -1,5 +1,6 @@
 """Actions for the co-op harness."""
 import argparse
+import html
 import time
 from ..common import (
     ACTIVATE_KEY,
@@ -36,14 +37,19 @@ from ..common import (
     RACE_MENU,
     RACE_MENU_DONE_KEY,
     RACE_PANELS,
+    TYPED_KEYS,
     UP_KEY,
     WAR_PAINT_TINT,
 )
 from ..errors import TestFailure
-from ..game import playing_as
+from ..game import between_visits, playing_as
 from ..comparisons import distance
 from ..utilities import log
 from ..objects import Watch
+
+
+# UiInput handles physical arrows. Skyrim's UP_KEY/DOWN_KEY menu bindings are W/S.
+PICK_UP, PICK_DOWN = 0xC8, 0xD0
 
 
 def _begin_join(ctx, *, choose=False):
@@ -104,56 +110,194 @@ def _pick_visible(ctx, what, read_panel, kind, name=None, key=None):
         index = matches[0]
         element = ctx.ui_element("client", f"pick-{index}")
         label = rows[index]["name"] or "New character"
-        if element.get("shown") is True and label in element.get("text", ""):
+        if element.get("shown") is True and label in html.unescape(element.get("text", "")):
             return index, rows
 
     index, rows = ctx.wait_for(f"[guest] {what} shows the character in the picker", shown, 30)
     if index < 9:
         ctx.tap_key("client", 0x02 + index)
     else:
-        # A new panel starts on row zero. Move clamps at the last row, including New character.
-        for _ in range(index):
-            ctx.tap_key("client", DOWN_KEY)
+        # Mouseover can change the initial highlight. Never press Enter on an unobserved row.
+        current = ctx.wait_for("the picker highlights a character", lambda: ctx.session_ui("client")["selected"], 5)
+        start = int(current.removeprefix("pick-"))
+        for _ in range(abs(index - start)):
+            ctx.tap_key("client", PICK_DOWN if start < index else PICK_UP)
+        ctx.wait_for("the intended character is highlighted",
+                     lambda: ctx.session_ui("client")["selected"] == f"pick-{index}", 10)
+        if read_panel().get("characters") != rows:
+            raise ctx.failure(f"[guest] {what} changed the offer during keyboard selection")
         ctx.tap_key("client", ENTER_KEY)
     ctx.wait_for(f"[guest] {what} accepts the key",
                  lambda: read_panel().get("state") in ("creating_character", "receiving_world", "loading", "joined"), 10)
     return rows[index], rows
 
 
+def _session_sample(ctx, instance, command, **fields):
+    """Match an on-demand observation to the frame after this request, including at the main menu."""
+    request = {"cmd": command, "request": time.monotonic_ns(), **fields}
+    game = ctx.game(instance)
+
+    def sample():
+        result = game.rpc(request)
+        if result is None:  # The main loop can be inside a native load.
+            return None
+        if result.get("ok") is not True or result.get("request") != request["request"]:
+            raise ctx.failure(f"[{instance or 'host'}] {command} failed: {result}")
+        return None if result.get("pending") is True else result
+
+    return ctx.wait_for(f"[{instance or 'host'}] fresh {command} observation", sample, 90, _game=game)
+
+
+def _steam_room(status, state, owner, lobby=None):
+    room = status.get("session", {})
+    return (room.get("state") == state and room.get("owner") == owner
+            and type(room.get("lobby")) is int and room["lobby"] > 0
+            and (lobby is None or room["lobby"] == lobby))
+
+
+def _steam_copy(ctx, instance, game, other):
+    """The other authenticated seat, its current binding, and a loaded native model must agree."""
+    players, copies = game.get("players"), game.get("copies")
+    if not players or len(players) != 1 or not copies or len(copies) != 1:
+        return None
+    member, copy = players[0], copies[0]
+    if (type(member.get("player_id")) is not int or member["player_id"] != other
+            or member.get("host") is not (instance == "client")
+            or type(member.get("health")) not in (float, int) or member["health"] < 0
+            or type(copy.get("player_id")) is not int or copy.get("player_id") != other or copy.get("ready") is not True
+            or type(copy.get("form")) is not int or copy["form"] in (0, 0x14)):
+        return None
+    where = ctx.actor_snapshot(instance, copy["form"]).get("placement", {})
+    if where.get("has_3d") is True and where.get("disabled") is False and len(where.get("position", [])) == 3:
+        return copy["form"]
+
+
 class JoinActions:
-    def client_accepts_steam_invite(ctx):
-        """The host's game makes its lobby and invites the client's account; the client's player accepts; returns once
-        the client's game is connected to the host over Steam."""
-        _game = ctx.game()
+    def steam_status(ctx, instance, friend=None):
+        """Read the production Steam visit, independently of the local harness session."""
+        return _session_sample(ctx, instance, "steam_status", **({"friend": friend} if friend is not None else {}))
+
+
+    def session_ui(ctx, instance):
+        """Rendered party names and chat, including the draft before Enter."""
+        view = _session_sample(ctx, instance, "session_ui")
+        return dict(open=view["open"], draft=html.unescape(view["draft"]), selected=view.get("selected"),
+                    party=list(map(html.unescape, view["party"])), system=list(map(html.unescape, view["system"])))
+
+
+    def check_arrival_panels(ctx):
+        """Read each party row while the HUD is showing the arrival."""
+        for instance, host in (("", False), ("client", True)):
+            def visible():
+                rows = ctx.game_state(instance).get("players")
+                return (rows and len(rows) == 1 and rows[0]["host"] is host and rows[0]["health"] >= 0
+                        and ctx.session_ui(instance)["party"] == [rows[0]["name"]])
+            ctx.wait_for("the party HUD shows the other player on arrival", visible, 10)
+
+
+    def steam_command(ctx, instance, text):
+        """Send a normal chat command and verify the actual typed text before submitting."""
+        if any(c.lower() not in TYPED_KEYS for c in text):
+            raise ctx.failure(f"Cannot type {text!r} with the configured keyboard layout")
+        ctx.wait_for("the solo or party HUD takes input", lambda: ctx.takes_input(instance), 30)
+        if ctx.session_ui(instance)["open"]:
+            raise ctx.failure("expected closed chat before a Steam command")
+        ctx.tap_key(instance, ENTER_KEY)
+        ctx.wait_for("chat opens", lambda: ctx.session_ui(instance)["open"], 5)
+        ctx.type_text(instance, text)
+        ctx.wait_for("the chat draft matches the command", lambda: ctx.session_ui(instance)["draft"] == text, 10)
+        ctx.tap_key(instance, ENTER_KEY)
+        ctx.wait_for("chat closes after Enter", lambda: ctx.session_ui(instance)["open"] is False, 10)
+
+
+    def invite_steam_friend(ctx, instance, friend):
+        """Inviting by exact Steam name starts hosting when needed. The game must confirm the invite."""
+        target = ctx.steam_status(friend)
+        owner = ctx.steam_status(instance, friend=target["id"])
+        name = owner.get("friend_name")
+        if (not name or name != name.strip() or not owner.get("id") or not target.get("id")
+                or owner["id"] == target["id"]):
+            raise ctx.failure(f"Cannot uniquely address Steam friend {target['id']} from {owner['id']}")
+        sent = "Steam invite sent."
+        before = ctx.session_ui(instance)["system"].count(sent)
+        ctx.steam_command(instance, f"/invite {name}")
+
+        def invited():
+            status = ctx.steam_status(instance)
+            if status["join"]["state"] in ("refused", "ended"):
+                raise ctx.failure(f"Unable to host: {status}")
+            if (_steam_room(status, "hosting", owner["id"]) and status.get("in_party") is True
+                    and ctx.session_ui(instance)["system"].count(sent) > before):
+                return status
+        return ctx.wait_for(f"Steam sends the invitation to {name}", invited, 30)
+
+
+    def client_accepts_steam_invite(ctx, kind="bring", key=None):
+        """Follow the real invite link and choose a displayed character. No direct connection is active."""
         host_id, guest_id = ctx.steam_accounts()
-        _game = ctx.game('')
-        if ctx.steam_status("").get("session", {}).get("state") != "hosting":
-            if not (_game.rpc({"cmd": "steam_host"}) or {}).get("ok"):
-                raise ctx.failure(f"[host] could not host on Steam: {ctx.steam_status('')}")
-        ctx.wait_for("[host] its lobby is made and it listens",
-                 lambda: ctx.steam_status("").get("session", {}).get("state") == "hosting", 30, _game=_game)
-        lobby = ctx.steam_status("")["session"]["lobby"]
-        _game = ctx.game('')
-        if not (_game.rpc({"cmd": "steam_invite", "friend": guest_id}) or {}).get("ok"):
-            raise ctx.failure("[host] Steam refused the invite")
+        host = ctx.invite_steam_friend("", "client")
+        lobby = host["session"]["lobby"]
         ctx.client_steam_opens(f"steam://joinlobby/489830/{lobby}/{host_id}")
-        session = lambda: ctx.steam_status("client").get("session", {})
-        try:
-            ctx.wait_for("[client] joins the lobby and connects to the host", lambda: session().get("state") == "connected", 60, _game=_game)
-        except TestFailure:
-            raise ctx.failure(f"[client] Steam session {session().get('state')}: {session().get('error')}")
-        guest_name = ctx.steam_status("client").get("name")
-        ctx.wait_for(f"[host] has {guest_name}'s hello",
-                 lambda: any(p.get("name") == guest_name for p in ctx.steam_status("").get("session", {}).get("peers", [])), 10, _game=_game)
-        for name, game in (("host", ""), ("client", "client")):
-            log(f"[{name}] Steam peers: {ctx.steam_status(game)['session']['peers']}")
+
+        def panel():
+            guest = ctx.steam_status("client")
+            if guest["join"]["state"] in ("refused", "ended") or guest["session"]["state"] == "failed":
+                raise ctx.failure(f"Steam admission failed: {guest}")
+            if guest.get("id") == guest_id and _steam_room(guest, "connected", host_id, lobby):
+                return guest["join"]
+            return {}
+
+        ctx.wait_for("the invited account connects to the correct Steam lobby", panel, 60)
+        picked, rows = _pick_visible(ctx, "accepts the Steam invite", panel, kind, key=key)
+        appearance = ctx.makes_new_character() if kind == "new" else None
+        result = ctx.wait_for("the Steam visit installs and both games show the other player",
+                              lambda: ctx.steam_arrival(host_id, guest_id, lobby), 240)
+        actual = result["key"]
+        if kind == "new":
+            if any(row["key"] == actual for row in rows):
+                raise ctx.failure(f"Steam New character reused {actual}")
+        elif actual != picked["key"]:
+            raise ctx.failure(f"Steam admitted {actual} after choosing {picked}")
+        return dict(result, appearance=appearance)
 
 
-    def steam_sessions_end(ctx):
-        _game = ctx.game()
-        for game in ("client", ""):
-            _game = ctx.game(game)
-            _game.rpc({"cmd": "steam_leave"})
+    def steam_arrival(ctx, host_id, guest_id, lobby):
+        host, guest = ctx.steam_status(""), ctx.steam_status("client")
+        if guest["join"]["state"] in ("refused", "ended"):
+            raise ctx.failure(f"Steam admission stopped: {guest}")
+        if (host.get("id") != host_id or guest.get("id") != guest_id
+                or not _steam_room(host, "hosting", host_id, lobby) or not _steam_room(guest, "connected", host_id, lobby)
+                or guest["join"]["state"] != "joined" or guest.get("installed") is not True
+                or host.get("in_party") is not True or guest.get("in_party") is not True
+                or type(host.get("world")) is not int or not host["world"] or guest.get("world") != host["world"]
+                or type(host.get("player_id")) is not int or host["player_id"] != 1
+                or type(guest.get("player_id")) is not int or guest["player_id"] <= 1):
+            return None
+        copy = _steam_copy(ctx, "", host, guest["player_id"])
+        if not copy or not _steam_copy(ctx, "client", guest, host["player_id"]):
+            return None
+        member = host["players"][0]
+        key = member.get("key")
+        if (member.get("account") != guest_id or not isinstance(key, str) or len(key) != 16
+                or key == "0000000000000000" or any(c not in "0123456789abcdef" for c in key)):
+            raise ctx.failure(f"The host admitted the wrong Steam character: {member}")
+        return dict(key=member["key"], copy=copy, timings=guest["timings"], guest_name=member["name"],
+                    host_name=guest["players"][0]["name"], lobby=lobby)
+
+
+    def leave_steam(ctx, instance):
+        state = ctx.steam_status(instance)
+        if state["join"]["visible"]:
+            ctx.tap_key(instance, ESCAPE_KEY)
+        elif state["session"]["state"] != "idle" and state["join"]["state"] != "leaving":
+            ctx.steam_command(instance, "/leave")
+
+        def ended():
+            status = ctx.steam_status(instance)
+            return (status["session"]["state"] == "idle" and status["in_party"] is False
+                    and status["join"]["visible"] is False and status["join"]["state"] in ("idle", "refused", "ended")
+                    and between_visits(ctx.game(instance).read_status() or {}))
+        ctx.wait_for(f"[{instance or 'host'}] leaves Steam and returns to solo play or the main menu", ended, 120)
 
 
     def save_files(ctx, instance):
@@ -579,13 +723,14 @@ class JoinActions:
         return appearance
 
 
-    def restart_client_at_main_menu(ctx):
+    def restart_client_at_main_menu(ctx, *, steam=False):
         """The client's game starts again and stays at the main menu (no save loaded), as a friend's game before joining."""
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
-        ctx.wait_for("[host] drops the guest whose game ended",
-                     lambda: (host := ctx.game_state("")).get("hosting") is True and host.get("players") == [],
-                     40, _game=_game)
+        if not steam:
+            ctx.wait_for("[host] drops the guest whose game ended",
+                         lambda: (host := ctx.game_state("")).get("hosting") is True and host.get("players") == [],
+                         40, _game=_game)
         _game = ctx.game('client')
         ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                ctx.new_run_dir("main-menu"), _game=_game)
@@ -702,13 +847,12 @@ class JoinActions:
     def copy_face_differences(ctx, copy):
         """How the host's copy's head differs from the client's player's: painted with other tints than the client's head
         shows ("" when none)."""
-        _game = ctx.game()
-        shows = sorted(map(ctx.tint_key, ((ctx.player_snapshot("client").get("mod") or {}).get("face") or {}).get("tints") or []))
-        _game = ctx.game('')
-        face = ((((_game.read_status() or {}).get("world") or {}).get(str(copy)) or {}).get("mod") or {}).get("face") or {}
-        if not face.get("painted"):
-            return f"its head is not painted (head {face.get('head')}, painted {face.get('paints')} times)"
-        painted = sorted(map(ctx.tint_key, face.get("tints") or []))
+        guest = ctx.player_command("client", {"cmd": "session_face", "actor": 0x14})
+        face = ctx.player_command("", {"cmd": "session_face", "actor": copy})
+        if face["painted"] is not True:
+            return f"the copy {copy:X} has no painted head texture"
+        shows = sorted(map(ctx.tint_key, guest["tints"]))
+        painted = sorted(map(ctx.tint_key, face["tints"]))
         if painted == shows:
             return ""
         lacks, extra = sorted(set(shows) - set(painted))[:4], sorted(set(painted) - set(shows))[:4]

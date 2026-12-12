@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+from .actions import join as join_actions
 from .actions.join import JoinActions
 from .scenarios import join
 
@@ -57,3 +58,141 @@ class SaveProbes(unittest.TestCase):
         self.assertEqual(wait.call_args_list, [call(ctx), call(ctx, 41), call(ctx, 42)])
         self.assertEqual(ctx.console_on.call_args_list, [call("", "load other"), call("", "load own")])
         ctx.make_host_quicksave.assert_not_called()
+
+
+def steam_games():
+    room = dict(lobby=830, owner=100)
+    host = dict(id=100, name="Host", session=dict(room, state="hosting"), in_party=True,
+                join=dict(state="hosting", visible=False), world=28, player_id=1,
+                players=[dict(name="Rinara", player_id=3, host=False, account=300, key="0000000000000033", health=1.0)],
+                copies=[dict(player_id=3, form=0xFF000077, ready=True)])
+    guest = dict(id=300, name="A Friend", session=dict(room, state="connected"), in_party=True,
+                 join=dict(state="joined", visible=False), installed=True, world=28, player_id=3,
+                 players=[dict(name="Prisoner", player_id=1, host=True, health=0.9)],
+                 copies=[dict(player_id=1, form=0xFF001111, ready=True)],
+                 timings=dict(payload_bytes=500_000, transfer_ms=3999.9, retried=False, from_store=False, against_held=False))
+    return host, guest
+
+
+class SteamAdmission(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Mock(failure=AssertionError)
+        self.ctx.wait_for.side_effect = self.wait
+        self.ctx.actor_snapshot.return_value = dict(placement=dict(position=[3, 0, 5], has_3d=True, disabled=False))
+        self.host, self.guest = steam_games()
+
+    @staticmethod
+    def wait(label, predicate, timeout, **kwargs):
+        for _ in range(6):
+            if result := predicate():
+                return result
+        raise AssertionError(label)
+
+    def test_observation_waits_for_a_matching_frame_and_rejects_an_old_reply(self):
+        ctx = self.ctx
+        game = ctx.game.return_value
+        with patch.object(join_actions.time, "monotonic_ns", return_value=99):
+            game.rpc.side_effect = [dict(ok=True, pending=True, request=99), dict(self.host, ok=True, request=99),
+                                    dict(self.host, ok=True, request=98)]
+            self.assertEqual(JoinActions.steam_status(ctx, "")["id"], 100)
+            with self.assertRaisesRegex(AssertionError, "steam_status failed"):
+                JoinActions.steam_status(ctx, "")
+            self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="steam_status", request=99))] * 3)
+
+    def test_typed_invite_waits_for_its_own_confirmation_and_verified_owner(self):
+        ctx = self.ctx
+        ctx.steam_status.side_effect = [self.guest, dict(self.host, friend_name="A Friend"),
+                                        dict(self.host, session=dict(self.host["session"], owner=999)),
+                                        self.host, self.host]
+        line = "Steam invite sent."
+        ctx.session_ui.side_effect = [dict(system=[line]), dict(system=[line]), dict(system=[line, line])]
+        self.assertEqual(JoinActions.invite_steam_friend(ctx, "", "client"), self.host)
+        ctx.steam_command.assert_called_once_with("", "/invite A Friend")
+        ctx.player_command.assert_not_called()
+
+    def test_missing_or_ambiguous_friend_is_never_invited_by_an_unverified_name(self):
+        ctx = self.ctx
+        ctx.steam_status.side_effect = [self.guest, self.host]
+        with self.assertRaisesRegex(AssertionError, "uniquely address"):
+            JoinActions.invite_steam_friend(ctx, "", "client")
+        ctx.steam_status.assert_called_with("", friend=300)
+        ctx.steam_command.assert_not_called()
+        ctx.client_steam_opens.assert_not_called()
+
+    def test_invite_opens_the_hosts_link_and_selects_the_displayed_kept_key(self):
+        ctx = self.ctx
+        key = self.host["players"][0]["key"]
+        row = dict(kind="kept", name="Rinara", level=1, key=key)
+        choosing = dict(self.guest, join=dict(state="choosing_character", visible=True,
+                                              characters=[dict(row, key="0000000000000002"), row]))
+        ctx.steam_accounts.return_value = (100, 300)
+        ctx.invite_steam_friend.return_value = self.host
+        ctx.steam_status.side_effect = [dict(choosing, session=dict(choosing["session"], lobby=123)),
+                                        choosing, choosing, self.guest]
+        ctx.ui_element.return_value = dict(shown=True, text="Rinara, level 1")
+        ctx.steam_arrival.return_value = dict(key=key)
+        self.assertEqual(JoinActions.client_accepts_steam_invite(ctx, "kept", key)["key"], key)
+        ctx.client_steam_opens.assert_called_once_with("steam://joinlobby/489830/830/100")
+        ctx.ui_element.assert_called_once_with("client", "pick-1")
+        ctx.tap_key.assert_called_once_with("client", 0x03)
+        ctx.steam_arrival.assert_called_once_with(100, 300, 830)
+        ctx.player_command.assert_not_called()
+
+    def test_two_native_models_and_the_authenticated_guest_seat_are_required(self):
+        ctx = self.ctx
+        ctx.steam_status.side_effect = [self.host, self.guest]
+        visit = JoinActions.steam_arrival(ctx, 100, 300, 830)
+        self.assertEqual(visit["copy"], 0xFF000077)
+        self.assertEqual(visit["key"], "0000000000000033")
+        self.assertEqual(ctx.actor_snapshot.call_args_list, [call("", 0xFF000077), call("client", 0xFF001111)])
+        for field, value in (("account", 301), ("key", "0000000000000000")):
+            host, guest = steam_games()
+            host["players"][0][field] = value
+            ctx.steam_status.side_effect = [host, guest]
+            with self.subTest(field=field), self.assertRaisesRegex(AssertionError, "wrong Steam character"):
+                JoinActions.steam_arrival(ctx, 100, 300, 830)
+
+    def test_lobby_alone_or_stale_party_cannot_complete_admission(self):
+        ctx = self.ctx
+        for change in (dict(world=29), dict(installed=False), dict(player_id=1), dict(in_party=False),
+                       dict(join=dict(state="loading")), dict(session=dict(self.guest["session"], owner=300)),
+                       dict(session=dict(self.guest["session"], lobby=829)), dict(copies=[]), dict(players=[]),
+                       dict(copies=[dict(self.guest["copies"][0], player_id=4)]),
+                       dict(players=[dict(self.guest["players"][0], health=-1)])):
+            ctx.steam_status.side_effect = [self.host, dict(self.guest, **change)]
+            with self.subTest(change=change):
+                self.assertIsNone(JoinActions.steam_arrival(ctx, 100, 300, 830))
+        ctx.steam_status.side_effect = [self.host, self.guest]
+        ctx.actor_snapshot.return_value = {}
+        self.assertIsNone(JoinActions.steam_arrival(ctx, 100, 300, 830))
+
+    def test_whole_save_thresholds_exclude_retries_reuse_and_missing_observations(self):
+        timing = self.guest["timings"]
+        join._require_full_transfer(self.ctx, timing)
+        for change in (dict(transfer_ms=4000), dict(transfer_ms=None), dict(transfer_ms=0), dict(payload_bytes=499_999),
+                       dict(from_store=True), dict(retried=True), dict(against_held=True), dict(against_held=None)):
+            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, "whole Steam transfer"):
+                join._require_full_transfer(self.ctx, dict(timing, **change))
+
+    def test_leave_uses_chat_and_waits_for_the_guest_to_return(self):
+        ctx = self.ctx
+        idle = dict(session=dict(state="idle"), join=dict(state="idle", visible=False), in_party=False)
+        ctx.steam_status.side_effect = [self.guest, dict(self.guest, join=dict(state="leaving")), idle, idle]
+        menu = dict(session=dict(active=False, world_ready=False), menus=["Main Menu"], line=dict(online=False), player_id=0)
+        ctx.game.return_value.read_status.side_effect = [dict(menu, menus=["Loading Menu"]), menu]
+        JoinActions.leave_steam(ctx, "client")
+        ctx.steam_command.assert_called_once_with("client", "/leave")
+        ctx.player_command.assert_not_called()
+        self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
+
+    def test_departure_needs_the_same_host_without_the_guest_or_its_body(self):
+        ctx = self.ctx
+        empty = dict(self.host, players=[], copies=[])
+        ctx.steam_status.side_effect = [self.host, dict(empty, session=dict(state="idle")), empty, empty]
+        ready = dict(player_id=0, player=dict(has_3d=True), session=dict(world_ready=True))
+        world = {"20": dict(role="own")}
+        ctx.host.read_status.side_effect = [None, None, dict(ready, world={**world, str(0xFF000077): {}}),
+                                            dict(ready, world=world)]
+        join._steam_departure(ctx, dict(lobby=830, copy=0xFF000077))
+        ctx.leave_steam.assert_called_once_with("client")
+        self.assertEqual(ctx.steam_status.call_count, 4)

@@ -6,7 +6,7 @@ from unittest.mock import Mock, call
 from .actions.actors import ActorsActions
 from .actions.join import JoinActions
 from .actions.session import SessionActions
-from .common import DOWN_KEY, ENTER_KEY, NEW_CHARACTER_NAME, RACE_MENU
+from .common import ENTER_KEY, NEW_CHARACTER_NAME, RACE_MENU
 from .game import between_visits
 from .session import Session
 
@@ -140,8 +140,9 @@ class JoinWorld(unittest.TestCase):
         panel = dict(heartbeat("choosing_character", state="joining", transfer=False),
                      game={"join": dict(state="choosing_character", visible=True, characters=rows)})
         creating = dict(heartbeat("creating_character", state="creating", picked=NEW), menus=[RACE_MENU])
-        ctx.guest.read_status.side_effect = [panel, creating, creating, heartbeat(picked=NEW)]
+        ctx.guest.read_status.side_effect = [panel, panel, creating, creating, heartbeat(picked=NEW)]
         ctx.ui_element.return_value = dict(shown=True, text="New character")
+        ctx.session_ui.side_effect = [dict(selected="pick-1"), dict(selected="pick-9"), dict(selected="pick-10")]
         ctx.race_panel.return_value = 0
         ctx.menu_var.return_value = False
         ctx.player_record.return_value = dict(key="000000000000000b", name=NEW_CHARACTER_NAME)
@@ -150,7 +151,7 @@ class JoinWorld(unittest.TestCase):
         self.assertEqual(JoinActions.joins_creating(ctx, "create"), appearance)
         ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468, "choose": True})
         ctx.ui_element.assert_called_once_with("client", "pick-10")
-        self.assertEqual(ctx.tap_key.call_args_list, [call("client", DOWN_KEY)] * 10 + [call("client", ENTER_KEY)])
+        self.assertEqual(ctx.tap_key.call_args_list, [call("client", 0xD0)] * 9 + [call("client", ENTER_KEY)])
         ctx.makes_new_character.assert_called_once_with()
         ctx.finishes_race_menu.assert_not_called()
 

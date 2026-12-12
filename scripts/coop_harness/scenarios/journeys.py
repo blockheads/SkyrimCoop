@@ -108,13 +108,13 @@ def scenario_journey_first_session(ctx):
 
         with _step(ctx, journey, "create-character-and-join"):
             made, mine, made_tints = ctx.joins_creating("names a new character and joins")
+            ctx.check_arrival_panels()
             key = ctx.player_record("client")["key"]
             copy = ctx.client_on_host()
             _assert_same_character(ctx, copy, made, made_tints=made_tints, base_sections=mine)
             gap = distance(ctx.my_position(""), ctx.my_position("client"))
             if gap > 300:
                 raise ctx.failure(f"guest arrived {gap:.0f} units from host (expected <= 300)")
-            ctx.party_panel_lists_the_other("after first join")
             ctx.wait_for("[host] keeps the new character",
                          lambda: (kept := ctx.kept_records("").get(key)) and kept["name"] == NEW_CHARACTER_NAME, 15)
 
@@ -147,6 +147,7 @@ def scenario_journey_first_session(ctx):
             if not ctx.game_state("").get("hosting") or ctx.game_state("client").get("online"):
                 raise ctx.failure("quit did not leave the guest offline and the host hosting")
             ctx.joins_picking("rejoins as kept character", "kept", key=key)
+            ctx.check_arrival_panels()
             record = ctx.player_record("client")
             if record["key"] != key or record["name"] != NEW_CHARACTER_NAME:
                 raise ctx.failure(f"[client] rejoined as {record}, expected {NEW_CHARACTER_NAME} under {key}")
@@ -160,7 +161,6 @@ def scenario_journey_first_session(ctx):
             gap = distance(ctx.my_position("client"), left_at)
             if gap > 300:
                 raise ctx.failure(f"kept guest rejoined {gap:.0f} units from where she left (expected <= 300)")
-            ctx.party_panel_lists_the_other("after rejoin")
             differences = {}
             def poses_agree():
                 nonlocal differences
