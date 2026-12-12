@@ -16,7 +16,8 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
     const auto& origin = *aItem.drop;
     if (origin.image)
     {
-        const auto found = std::ranges::find_if(loose, [&](const auto& aRow) { return aRow.first.form == origin.image; });
+        const auto found =
+            std::ranges::find_if(loose, [&](const auto& aRow) { return aRow.first.form == origin.image; });
         if (found == loose.end())
             return {};
         aOriginal = found->first;
@@ -165,16 +166,17 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     return true;
 }
 
-void FakeInventory::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
+int32_t FakeInventory::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
     if (reader || aItem.RequiresActorState() || !aItem.WellFormed() || !aDelta || aDelta == INT32_MIN ||
         CountStack(aItem) != aObserved)
-        return;
+        return 0;
     bag[aItem] += aDelta;
     ++adjustments;
     ++writes;
     if (reenter)
         reenter();
+    return aDelta;
 }
 
 AliasObservation FakeInventory::Transfer(const AliasWork& aWork)

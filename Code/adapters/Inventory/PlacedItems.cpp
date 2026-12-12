@@ -337,12 +337,11 @@ bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObs
     return true;
 }
 
-void PlacedItems::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
+int32_t PlacedItems::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
     if (!aDelta || !CanEditPlayerBag())
-        return;
+        return 0;
     const ItemMenuWatch::Change listed(PlayerCharacter::Get());
-    if (CountStack(aItem) == aObserved)
-        ChangeStack(aItem, aDelta);
+    return CountStack(aItem) == aObserved ? ChangeStack(aItem, aDelta) : 0;
 }
 } // namespace Coop::Native

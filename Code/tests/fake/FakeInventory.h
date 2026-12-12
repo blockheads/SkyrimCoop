@@ -109,6 +109,6 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::optional<int32_t> CountStack(const StackKey& aItem) override;
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) override;
-    void Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
+    int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 };
 } // namespace Coop

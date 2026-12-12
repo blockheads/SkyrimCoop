@@ -178,25 +178,27 @@ ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const TESBoundObject&
 }
 } // namespace
 
-void ChangeStack(const StackKey& aItem, int32_t aDelta)
+int32_t ChangeStack(const StackKey& aItem, int32_t aDelta)
 {
     // Synthesizing a worn bit cannot install equipment or move a quest alias.
     if (!aItem.WellFormed() || aItem.RequiresActorState() || !aDelta || aDelta == INT32_MIN)
-        return;
+        return 0;
     auto* player = PlayerCharacter::Get();
     if (!player)
-        return;
+        return 0;
     const StackBase resolved(aItem, aDelta < 0 ? player : nullptr);
     auto* base = resolved.Get();
     if (!base)
-        return;
+        return 0;
     const bool plain = PlainStack(aItem);
+    int32_t sent{};
     if (aDelta > 0)
     {
         const int32_t count = plain ? aDelta : std::min<int32_t>(aDelta, INT16_MAX);
         auto* list = plain ? nullptr : MakeStackList(aItem, count);
         if (!plain && !list)
-            return;
+            return 0;
+        sent = count;
         player->AddObjectToContainer(base, list, count, nullptr);
     }
     else
@@ -204,10 +206,12 @@ void ChangeStack(const StackKey& aItem, int32_t aDelta)
         int32_t count = -aDelta;
         auto* list = CarriedList(*player, *base, aItem, count);
         if (!count || (!plain && !list))
-            return;
+            return 0;
+        sent = -count;
         player->RemoveItem(base, count, ITEM_REMOVE_REASON::kRemove, list, nullptr);
     }
     if (auto* current = PlayerCharacter::Get())
         current->UpdateItemList(nullptr);
+    return sent;
 }
 } // namespace Coop::Native

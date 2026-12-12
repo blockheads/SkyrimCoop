@@ -61,12 +61,12 @@ std::vector<Amount> LocalChanges(const InventoryView& aView, const std::map<Stac
     return StackChanges(expected, aCurrent);
 }
 
-FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, std::optional<int32_t> aAfter)
+FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, int32_t aSent)
 {
-    if (aAfter && !Missing(aDesired, *aAfter))
-        return FollowUp::Done;
-    if (!aAfter || aBefore == aAfter)
+    if (!aBefore)
         return FollowUp::Wait;
-    return FollowUp::Next;
+    if (Missing(aDesired, *aBefore) == aSent)
+        return FollowUp::Done;
+    return aSent ? FollowUp::Next : FollowUp::Wait;
 }
 } // namespace Coop

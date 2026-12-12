@@ -163,21 +163,24 @@ void Inventory::AdjustStacks()
             continue;
 
         const auto before = m_port.CountStack(item);
+        int32_t sent{};
         if (before)
             if (const auto delta = Missing(m_view.CountStack(item), *before))
             {
                 m_echo = Amount{item, delta};
-                m_port.Adjust(item, *before, delta);
+                sent = m_port.Adjust(item, *before, delta);
                 m_echo.reset();
+                // The add may have equipped or consumed the stack already. Reconcile all its keys on a fresh read.
+                if (sent)
+                    StackChanged(item.base);
             }
-        const auto after = m_port.CountStack(item);
-        const auto next = AfterAdjust(m_view.CountStack(item), before, after);
+        const auto next = AfterAdjust(m_view.CountStack(item), before, sent);
         if (next == FollowUp::Done)
             m_adjustments.erase(current);
         else
         {
-            if (after)
-                work.before = *after;
+            if (before)
+                work.before = int64_t{*before} + sent;
             work.waiting = next == FollowUp::Wait;
         }
     }

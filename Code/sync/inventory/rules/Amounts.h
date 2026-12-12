@@ -18,5 +18,5 @@ struct Adjustment
 [[nodiscard]] std::vector<Amount> LocalChanges(const InventoryView& aView,
                                                const std::map<StackKey, PendingAdjustment>& aPending, ItemId aBase,
                                                const Bag& aCurrent);
-[[nodiscard]] FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, std::optional<int32_t> aAfter);
+[[nodiscard]] FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, int32_t aSent);
 } // namespace Coop

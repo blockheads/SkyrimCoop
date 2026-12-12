@@ -52,7 +52,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     std::optional<int32_t> CountStack(const StackKey& aItem) override;
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) override;
-    void Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
+    int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 
   private:
     struct Motion

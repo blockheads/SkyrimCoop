@@ -35,5 +35,5 @@ class StackBase
 // A decorated add takes ownership of a new list. A spawned reference already has one.
 // Resolve all forms before writing either.
 [[nodiscard]] ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount, ExtraDataList* apExisting = nullptr);
-void ChangeStack(const StackKey& aItem, int32_t aDelta);
+int32_t ChangeStack(const StackKey& aItem, int32_t aDelta);
 } // namespace Coop::Native

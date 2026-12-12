@@ -72,3 +72,14 @@ TEST_CASE("Sale and purchase are indivisible. An already applied debit returns j
     CHECK_FALSE(ApplyAmount(INT64_MAX, 1));
     CHECK(Missing(-5, 2) == -2);
 }
+
+TEST_CASE("Only an unsubmitted stack edit may wait for a writer", "[items-part][req:general/once:R1]")
+{
+    CHECK(AfterAdjust(7, std::nullopt, 0) == FollowUp::Wait);
+    CHECK(AfterAdjust(7, 3, 0) == FollowUp::Wait);
+    CHECK(AfterAdjust(7, 3, 4) == FollowUp::Done);
+    CHECK(AfterAdjust(3, 7, -4) == FollowUp::Done);
+    CHECK(AfterAdjust(3, 7, -1) == FollowUp::Next);
+    CHECK(AfterAdjust(40000, 0, INT16_MAX) == FollowUp::Next);
+    CHECK(AfterAdjust(-3, 0, 0) == FollowUp::Done);
+}
