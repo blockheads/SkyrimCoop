@@ -650,6 +650,22 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
     Until([&] { return at(later) && ManualSave(local) == SaveAction::Write; });
     const auto current = local.native.access.Read();
     CHECK(pinned->records == current->records);
+    SECTION("A stale location cannot cost the party its save")
+    {
+        auto stale = *pinned;
+        REQUIRE(stale.positions.size() == 1);
+        stale.positions.front().body.life = LifeId{55};
+        const auto fallback = WriteParty(stale);
+        REQUIRE(fallback);
+        CHECK(*fallback == *pinned->records);
+        stale.positions.insert(stale.positions.begin(), pinned->positions.front());
+        const auto mixed = WriteParty(stale);
+        REQUIRE(mixed);
+        const auto valid = ReadRecords(*mixed);
+        REQUIRE(valid);
+        CHECK(valid->characters.back().position == earlier);
+        return;
+    }
     const auto bytes = WriteParty(*pinned);
     REQUIRE(bytes);
     const auto saved = ReadRecords(*bytes);
@@ -667,6 +683,13 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
     Prepare(local);
     Step();
     bool move = false;
+    bool stalled = false;
+    SECTION("A lost movement confirmation cannot refuse an otherwise restored guest")
+    {
+        local.native.archive.Replace(bytes);
+        move = true;
+        stalled = true;
+    }
     SECTION("The native move must finish before admission")
     {
         local.native.archive.Replace(bytes);
@@ -696,10 +719,13 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
         Step();
         CHECK_FALSE(guest.InParty());
         CHECK(visitor.playback.player == anchor);
-        visitor.playback.player = earlier; // Skyrim finishes the queued move.
+        if (stalled)
+            now += 3000;
+        else
+            visitor.playback.player = earlier; // Skyrim finishes the queued move.
     }
     Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
-    const auto expected = move ? earlier : anchor;
+    const auto expected = move && !stalled ? earlier : anchor;
     CHECK(visitor.playback.player == expected);
     CHECK(visitor.playback.placements == (move ? 1 : 0));
     Until([&] { return at(expected); });
