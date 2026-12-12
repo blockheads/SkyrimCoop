@@ -20,7 +20,7 @@ bool CheckLock(const Offence& aAlarm, uint32_t aCaught)
     return aAlarm.opening > aCaught;
 }
 
-WitnessDecision Witness(bool aPlayer, bool aNpc, int32_t aLevel)
+WitnessDecision JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel)
 {
     if (!aPlayer)
         return WitnessDecision::Native;

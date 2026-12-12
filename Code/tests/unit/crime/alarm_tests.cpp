@@ -5,11 +5,11 @@ using namespace Coop;
 
 TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a witness", "[CrimeRules]")
 {
-    CHECK(Witness(true, true, 1) == WitnessDecision::Seen);
-    CHECK(Witness(true, true, 0) == WitnessDecision::Drop);
-    CHECK(Witness(true, true, -1000) == WitnessDecision::Drop);
-    CHECK(Witness(true, false, 100) == WitnessDecision::Drop);
-    CHECK(Witness(false, true, -100) == WitnessDecision::Native);
+    CHECK(JudgeWitness(true, true, 1) == WitnessDecision::Seen);
+    CHECK(JudgeWitness(true, true, 0) == WitnessDecision::Drop);
+    CHECK(JudgeWitness(true, true, -1000) == WitnessDecision::Drop);
+    CHECK(JudgeWitness(true, false, 100) == WitnessDecision::Drop);
+    CHECK(JudgeWitness(false, true, -100) == WitnessDecision::Native);
     CHECK_FALSE(HasGrudge(false, false, false, false));
     CHECK(HasGrudge(true, false, false, false));
     CHECK(HasGrudge(false, true, false, false));

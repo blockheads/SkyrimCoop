@@ -7,7 +7,7 @@ namespace Coop
 void CrimeCallbacks::Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel)
 {
     std::lock_guard guard(m_mutex);
-    const auto decision = Witness(aCrime != 0, aNpc, aLevel);
+    const auto decision = JudgeWitness(aCrime != 0, aNpc, aLevel);
     if (decision == WitnessDecision::Native)
         m_pending.erase(aProcess);
     else
