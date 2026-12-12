@@ -103,8 +103,11 @@ int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
     return count ? *count : 0;
 }
 
-void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal)
+void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal, PlayerId aOther)
 {
+    // Neither side of a scripted handoff between players has had a native change yet.
+    if (aOther != PlayerId{})
+        Change(aOther, {aAmount.item, -aAmount.delta});
     if (aPlayer != m_host)
         return Change(aPlayer, aAmount);
 

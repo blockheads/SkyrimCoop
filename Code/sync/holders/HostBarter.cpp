@@ -65,7 +65,7 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
 {
     const auto& order = m_pending.front();
     const auto sender = order.sender;
-    const auto& request = order.request;
+    const auto& request = std::get<HolderRequest>(order.request);
     const auto finish = [&](std::optional<Reason> aReason = {}) {
         if (request.move || aReason)
             m_out.SendTo(sender, MessageFrom<NotifyBarter>({request.press, aReason}));

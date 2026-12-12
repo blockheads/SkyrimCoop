@@ -73,7 +73,7 @@ class HostInventory
     void Leave(GameLoop, PlayerId aPlayer);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                    bool aDragging = false);
-    void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal);
+    void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal, PlayerId aOther);
     void BoughtOrSold(GameLoop, PlayerId aPlayer, std::span<const Amount> aAmounts)
     {
         for (const auto& amount : aAmounts)

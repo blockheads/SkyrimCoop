@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/ScriptActions.h>
 #include <copy/CopyTypes.h>
 #include <holders/HolderTypes.h>
 #include <inventory/InventoryTypes.h>
@@ -37,6 +38,8 @@ struct HolderTransfer
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag);
+// One exact list at a time. Both the script's player and the other bag can change during a reader wait.
+[[nodiscard]] std::optional<Amount> NextScriptStack(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther);
 // Signed change to the player. Never award an unequip, a refusal or someone else's simultaneous edit.
 [[nodiscard]] int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter);
 [[nodiscard]] bool ValidContents(const HolderContents& aContents);

@@ -160,3 +160,25 @@ TEST_CASE("A repeated container press gets a reason even after Take All has clos
     CHECK_FALSE(FromHolderMenu({id, Reason::StaleOffer}, chest));
     CHECK_FALSE(FromHolderMenu({id, Reason::Held, 2}, chest));
 }
+
+TEST_CASE("A script spends plain items first and keeps each eligible variant intact",
+          "[script-items][req:features/items:R2]")
+{
+    auto named = ring;
+    named.name = "Sun";
+    named.enchantment = ItemId{0x123};
+    auto worn = named;
+    worn.wornLeft = true;
+    auto quest = ring;
+    quest.quest = true;
+    Bag carried{{ring, 2}, {named, 3}, {worn, 1}, {quest, 1}};
+    ScriptAction move{ScriptOp::Store, guest, {}, {}, ring.base, 6};
+    CHECK(NextScriptStack(move, carried, {}) == Amount{ring, -2});
+    carried.erase(ring);
+    CHECK(NextScriptStack(move, carried, {}) == Amount{named, -3});
+    CHECK_FALSE(NextScriptStack(move, carried, {{named, INT32_MAX}}));
+    move.operation = ScriptOp::Take;
+    CHECK(NextScriptStack(move, {}, carried) == Amount{named, 3});
+    carried.erase(named);
+    CHECK_FALSE(NextScriptStack(move, {}, carried));
+}

@@ -1,17 +1,42 @@
 #pragma once
+#include <algorithm>
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
 #include <holders/HolderPort.h>
 #include <holders/rules/Transfer.h>
+#include <party/PaymentTypes.h>
+#include <variant>
 
 namespace Coop
 {
+struct ScriptMove
+{
+    ScriptAction action;
+    uint32_t handle{};
+};
+
+struct ScriptDebit
+{
+    Operation source;
+    ItemId item;
+    uint32_t count;
+    WatchedItem watch;
+};
+
 struct HolderOrder
 {
     PlayerId sender{};
-    HolderRequest request;
+    std::variant<HolderRequest, ScriptMove, ScriptDebit> request;
     bool credited{};
+
+    [[nodiscard]] SubjectId Target() const
+    {
+        if (const auto* move = std::get_if<ScriptMove>(&request))
+            return move->action.target.actor;
+        const auto* menu = std::get_if<HolderRequest>(&request);
+        return menu ? menu->holder.object : SubjectId{};
+    }
 };
 
 struct HolderResult
@@ -23,6 +48,8 @@ struct HolderResult
     std::optional<HolderTarget> source;
     ItemId owner{};
     HolderAction action{};
+    PlayerId other{};
+    std::optional<ScriptDebit> debit;
 };
 
 class HostHolders
@@ -32,17 +59,20 @@ class HostHolders
     {
     }
     void Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest);
-    // Only the first order can have crossed some native lists and still owe the rest.
+    void Script(GameLoop, const ScriptAction& aMove, std::optional<Operation> aCharge);
+    // A completed VM job cannot be replayed from a save, even if waiting behind a menu press.
     [[nodiscard]] bool Settled() const
     {
-        return m_returns.empty() && (m_pending.empty() || !m_pending.front().credited);
+        return m_returns.empty() && std::ranges::none_of(m_pending, [](const HolderOrder& aOrder) {
+                   return aOrder.credited || !std::holds_alternative<HolderRequest>(aOrder.request);
+               });
     }
     [[nodiscard]] const HolderOrder* Next(GameLoop) const
     {
         return m_pending.empty() || !m_returns.empty() ? nullptr : &m_pending.front();
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                     std::span<const ActorSource> aSources);
+                                     std::span<const ActorSource> aSources, const Bag* apOther);
     [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                                   std::span<const ActorSource> aSources);
     // Credit one stack, returning the observed increase, or no result while a reader holds the list.
@@ -52,6 +82,9 @@ class HostHolders
     void Retire(GameLoop, ActorLife aBody);
 
   private:
+    [[nodiscard]] HolderResult ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag,
+                                           const ActorRole* apRole, std::span<const ActorSource> aSources,
+                                           const Bag* apOther);
     struct Storefront
     {
         ActorLife customer;

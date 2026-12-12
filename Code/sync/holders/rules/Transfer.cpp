@@ -1,5 +1,6 @@
 #include <holders/rules/Transfer.h>
 #include <party/rules/Ownership.h>
+#include <party/rules/Payment.h>
 
 namespace Coop
 {
@@ -108,6 +109,34 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
     const auto n = std::min({count, available, INT32_MAX - destination});
     const auto player = aSender == aHost ? std::optional{aMove.action} : std::nullopt;
     return HolderTransfer{{std::move(source), held, store ? n : -n, player}, std::move(carried)};
+}
+
+std::optional<Amount> NextScriptStack(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
+{
+    if (!aMove.count || aMove.count > INT32_MAX || aMove.item == ItemId{} || aMove.item >= ItemId{0xff000000})
+        return {};
+    const auto count = static_cast<int32_t>(aMove.count);
+    if (aMove.operation == ScriptOp::Add)
+    {
+        const StackKey item{aMove.item};
+        if (Count(aPlayer, item) > INT32_MAX - count)
+            return {};
+        return Amount{item, count};
+    }
+    const bool store = aMove.operation == ScriptOp::Store;
+    if (!store && aMove.operation != ScriptOp::Take)
+        return {};
+    const auto& source = store ? aPlayer : aOther;
+    const auto& destination = store ? aOther : aPlayer;
+    for (const auto& debit : StackDebits(source, aMove.item, count))
+    {
+        const int32_t held = Count(destination, debit.item);
+        if (held < 0 || held == INT32_MAX || !debit.item.WellFormed())
+            continue;
+        const auto amount = std::min(-debit.delta, INT32_MAX - held);
+        return Amount{debit.item, store ? -amount : amount};
+    }
+    return {};
 }
 
 int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)
