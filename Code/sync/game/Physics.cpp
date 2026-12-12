@@ -20,6 +20,10 @@ BodyWorld Game::Host::PhysicsWorld()
             else
                 motion.FollowBody(aTrack, aChange);
         },
+        .viewer = [this](PlayerId aPlayer) {
+            const auto* player = inventory.FindPlayer(aPlayer);
+            return player && player->alive ? motion.Position(player->body) : std::nullopt;
+        },
     };
 }
 

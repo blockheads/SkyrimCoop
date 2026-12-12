@@ -142,6 +142,7 @@ class HostOutput
     void RelayPose(const NotifyPose& aPose);
     void RelayPose(const NotifyActorSample& aPose);
     void RelayPose(const NotifyBodySample& aPose, PlayerId aWriter);
+    void SendBodyTo(PlayerId aTo, const NotifyBodySample& aPose);
 
   private:
     void Distribute(const std::string& aBytes, bool aReliable, PlayerId aExcept = {});

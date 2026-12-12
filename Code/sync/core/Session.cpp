@@ -242,6 +242,12 @@ void HostOutput::RelayPose(const NotifyActorSample& aPose)
     Distribute(Encode(m_session.World(), aPose), false);
 }
 
+void HostOutput::SendBodyTo(PlayerId aTo, const NotifyBodySample& aPose)
+{
+    if (m_session.m_members.contains(aTo))
+        m_session.Route(aTo, Encode(m_session.World(), aPose), false);
+}
+
 void HostOutput::RelayPose(const NotifyBodySample& aPose, PlayerId aWriter)
 {
     Distribute(Encode(m_session.World(), aPose), false, aWriter);
