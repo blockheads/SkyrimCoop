@@ -13,6 +13,8 @@ std::atomic<ActorBaseChange> s_changed;
 
 struct AddBaseChange : Detour<24385>
 {
+    static constexpr bool kRecorded = false; // Cell loads mark many leveled actor bases.
+
     static bool Hook(TESActorBase* apBase, uint32_t aFlags)
     {
         const auto id = apBase->formID;

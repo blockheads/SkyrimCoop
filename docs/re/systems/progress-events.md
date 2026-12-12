@@ -17,25 +17,34 @@ For ordinary forms 24385 jumps to `TESForm::AddChange` (14607) at `3b04cc`. The 
 marks return false. The intercept copies the ID before the call and forwards the flags and result.
 The adapter selects recorded marks on NPC 7 for the flags `FormState::Save` serializes. Race completion
 uses the local player reference 0x14. Selected menu closes cover changes made inside menus.
+Cell loads can mark many leveled actors' bases. The 24385 detour skips per-call diagnostics
+(`kRecorded = false`). Its callback still receives Skyrim's own result for each mark.
 
 ## Capture and gaps
 
+Only the host sees the `Save` boundary. Its save contains the last sheet received from each
+guest. A guest's timers, held spells and view can therefore be stale on a host reload. They
+travel with the next changed sheet or with the guest's exit report if it can still send one.
+
 Wire `Hooks::SetActorBaseChangeCallback(&Coop::Native::ActorBaseChanged)` and call
 `Native::WatchProgress()` once the UI is ready. Stop on the registering thread before unload and
-clear the callback. Start each installed character with its own reported sheet and current
-`Native::ProgressRevision()`. Discard pending work from the replaced world.
+clear the callback. Call `Runtime::Progress::Start` with the installed character and `Stop` before
+replacing the world. Between frames call `Capture` only while the local player is ready and playing.
+The guest's first call checkpoints the actual installed bag, alive state and sheet together.
 
-Sample the revision before a read. When `ProgressDue` says yes, call `ReadCharacter` once between
-frames with a playable character, outside loading and race editing. Pass its `sheet` to
-`DecideProgress`. A busy read leaves the trigger and any boundary pending until safe to retry.
-On `Unchanged`, consume only the sampled revision and keep the last reported sheet. Otherwise
-write and report the same complete sheet, retaining it for a failed delivery. Advance the baseline
-and sampled revision only after both succeed. This preserves events arriving during capture and
-keeps transient changes visible to a later save or exit.
+`NextProgress` schedules one read for a new revision or boundary. A busy read leaves that work
+pending. `DecideProgress` compares against the last submitted sheet and the guest's local record.
+An inventory-only checkpoint preserves the last submitted sheet for the exit comparison. Only
+the revision sampled before the read is consumed. The host skips local files.
+
+`Game::ReportCharacter` queues a submission without an acknowledgement. Allow the host's next
+update to consume its loopback before taking the save image. Flush a guest's report before
+disconnecting. A failed guest file write retries the captured record once on the next ordinary
+call. Persistent failure returns false until a new event or boundary requests a fresh capture.
 
 Partial skill XP, scripted perk or spell edits, word unlocks, spending souls, favorites and crafting
 knowledge have no universal notification here. Perk removal (40682) uses the task queue, so its return
 cannot confirm completion. The next selected menu close, other trigger, save or exit picks up
 these edits. A confirmed personal change in an existing inventory or player callback can call
-`Native::SignalProgress()` directly. Avoid signaling every equip, damage or regeneration update.
+`Native::SignalProgress()` directly. Signal inventory changes, but skip damage and regeneration ticks.
 A crash before the next capture can lose intervening changes.

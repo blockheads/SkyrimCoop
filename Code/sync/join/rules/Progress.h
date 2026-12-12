@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/CharacterSheet.h>
+#include <Values/WorldSave.h>
 #include <cstdint>
 #include <optional>
 
@@ -8,21 +8,39 @@ namespace Coop
 enum class ProgressBoundary : uint8_t
 {
     Playing,
-    Save,
+    Save, // Only the host observes a save. Guests have no save notification.
     Exit
 };
 
-enum class ProgressStep : uint8_t
+enum class ProgressFile : uint8_t
 {
+    New,
+    Saved,
     Retry,
-    Unchanged,
-    Report // Write locally and report this same sheet.
+    Failed
 };
 
-// Sample before ReadCharacter. Acknowledge only that revision on Unchanged or after both writes succeed.
-// Only a successful report replaces the last sheet. Keep a failed read or delivery and its boundary pending.
-[[nodiscard]] bool ProgressDue(uint64_t aHandled, uint64_t aRevision,
-                               ProgressBoundary aBoundary = ProgressBoundary::Playing);
-[[nodiscard]] ProgressStep DecideProgress(const CharacterSheet* apReported, const std::optional<CharacterSheet>& aRead,
-                                          ProgressBoundary aBoundary = ProgressBoundary::Playing);
+enum class ProgressWork : uint8_t
+{
+    Idle,
+    ReadHost,
+    ReadGuest,
+    RetryStore,
+    Failed
+};
+
+struct ProgressPlan
+{
+    bool report{};
+    bool store{};
+};
+
+// A new guest needs a first local copy even if installation reproduced the selected character exactly.
+[[nodiscard]] ProgressWork NextProgress(uint64_t aHandled, uint64_t aRevision, bool aHosting, ProgressFile aFile,
+                                        ProgressBoundary aBoundary = ProgressBoundary::Playing);
+// A guest's last file can include newer personal state than its last reported sheet.
+// No plan means a failed read. Leave the revision and any boundary pending.
+[[nodiscard]] std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
+                                                         const Character& aSeen, bool aHosting, ProgressFile aFile,
+                                                         ProgressBoundary aBoundary = ProgressBoundary::Playing);
 } // namespace Coop

@@ -3,9 +3,17 @@
 
 namespace Coop
 {
-bool ProgressDue(uint64_t aHandled, uint64_t aRevision, ProgressBoundary aBoundary)
+ProgressWork NextProgress(uint64_t aHandled, uint64_t aRevision, bool aHosting, ProgressFile aFile,
+                          ProgressBoundary aBoundary)
 {
-    return aRevision != aHandled || aBoundary != ProgressBoundary::Playing;
+    if (aRevision != aHandled || aBoundary != ProgressBoundary::Playing)
+        return aHosting ? ProgressWork::ReadHost : ProgressWork::ReadGuest;
+    if (aHosting || aFile == ProgressFile::Saved)
+        return ProgressWork::Idle;
+    if (aFile == ProgressFile::New)
+        return ProgressWork::ReadGuest;
+    // Give a failed write one retry without recapturing. A persistent failure waits for the next event or boundary.
+    return aFile == ProgressFile::Retry ? ProgressWork::RetryStore : ProgressWork::Failed;
 }
 
 namespace
@@ -20,15 +28,19 @@ auto ProgressFields(const CharacterSheet& aSheet)
 }
 } // namespace
 
-ProgressStep DecideProgress(const CharacterSheet* apReported, const std::optional<CharacterSheet>& aRead,
-                            ProgressBoundary aBoundary)
+std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
+                                           const Character& aSeen, bool aHosting, ProgressFile aFile,
+                                           ProgressBoundary aBoundary)
 {
-    if (!aRead)
-        return ProgressStep::Retry;
-    if (!apReported)
-        return ProgressStep::Report;
-    const bool same = aBoundary == ProgressBoundary::Playing ? ProgressFields(*apReported) == ProgressFields(*aRead)
-                                                            : *apReported == *aRead;
-    return same ? ProgressStep::Unchanged : ProgressStep::Report;
+    if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
+        return {};
+    // A report queued for a retired life can be refused even when the sheet still matches.
+    const bool playing = aBoundary == ProgressBoundary::Playing;
+    const bool report = aLast.body != aSeen.body ||
+                        (playing ? ProgressFields(aReported) != ProgressFields(*aSeen.sheet) : aReported != *aSeen.sheet);
+    const bool store = !aHosting && (aFile != ProgressFile::Saved || aLast.body != aSeen.body ||
+                                     (playing ? report : aLast.sheet != aSeen.sheet) ||
+                                     aLast.alive != aSeen.alive || aLast.bag != aSeen.bag);
+    return ProgressPlan{report, store};
 }
 } // namespace Coop

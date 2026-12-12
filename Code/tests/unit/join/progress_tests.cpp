@@ -3,128 +3,243 @@
 
 using namespace Coop;
 
-TEST_CASE("A burst of progress events needs one read and a busy read leaves it pending",
+namespace
+{
+Character Player()
+{
+    Character player{CharacterId{3}, {SubjectId{4}, LifeId{1}}, {{StackKey{kGold}, 20}}, StoryId{5}, 0, true, 6};
+    auto& sheet = player.sheet.emplace();
+    sheet.name = "Ana";
+    sheet.base = "abc";
+    sheet.spells = {10};
+    sheet.perks = {{23, 1}};
+    sheet.personal.globals[kMagicFavorites] = "ab";
+    return player;
+}
+} // namespace
+
+TEST_CASE("A guest checkpoints the installed character once, even without a sheet change",
           "[join][progress][req:features/session:R2]")
 {
-    const CharacterSheet reported;
-    uint64_t handled = 7;
-    CHECK_FALSE(ProgressDue(handled, 7));
-
-    constexpr uint64_t sampled = 10;
-    REQUIRE(ProgressDue(handled, sampled));
-    CHECK(DecideProgress(&reported, std::nullopt) == ProgressStep::Retry);
-    const std::optional<CharacterSheet> read{reported};
-    CHECK(DecideProgress(nullptr, read) == ProgressStep::Report);
-    REQUIRE(DecideProgress(&reported, read) == ProgressStep::Unchanged);
-    handled = sampled;
-    CHECK_FALSE(ProgressDue(handled, sampled));
-    CHECK(ProgressDue(handled, 11)); // Another event arrived during the read.
+    const auto player = Player();
+    CHECK(NextProgress(7, 7, true, ProgressFile::New) == ProgressWork::Idle);
+    CHECK(NextProgress(7, 7, false, ProgressFile::New) == ProgressWork::ReadGuest);
+    const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::New);
+    REQUIRE(plan);
+    CHECK(plan->store);
+    CHECK_FALSE(plan->report);
+    CHECK(NextProgress(7, 7, false, ProgressFile::Saved) == ProgressWork::Idle);
 }
 
-TEST_CASE("A change since the last successful report requests a single complete sheet",
+TEST_CASE("A burst needs one read and events during that read stay pending",
           "[join][progress][req:features/session:R2]")
 {
-    CharacterSheet reported;
-    reported.base = "abc";
-    reported.spells = {10};
-    reported.perks = {{23, 1}};
-    reported.personal.globals[kMagicFavorites] = "ab";
-    std::optional<CharacterSheet> read{reported};
+    const auto last = Player();
+    const auto saved = ProgressFile::Saved;
+    constexpr uint64_t sampled = 10;
+    REQUIRE(NextProgress(7, sampled, false, saved) == ProgressWork::ReadGuest);
+    auto busy = last;
+    busy.sheet.reset();
+    CHECK_FALSE(DecideProgress(last, *last.sheet, busy, false, saved));
+    busy = last;
+    busy.body.life = {};
+    CHECK_FALSE(DecideProgress(last, *last.sheet, busy, false, saved));
+
+    const auto unchanged = DecideProgress(last, *last.sheet, last, false, saved);
+    REQUIRE(unchanged);
+    CHECK_FALSE(unchanged->report);
+    CHECK_FALSE(unchanged->store);
+    CHECK(NextProgress(sampled, sampled, false, saved) == ProgressWork::Idle);
+    CHECK(NextProgress(sampled, 11, false, saved) == ProgressWork::ReadGuest);
+}
+
+TEST_CASE("A changed sheet or replacement life needs a report and only the guest writes to disk",
+          "[join][progress][req:features/session:R2]")
+{
+    const auto last = Player();
+    auto read = last;
+    SECTION("New actor life")
+    {
+        read.body.life = LifeId{2};
+    }
     SECTION("Base change of the same size")
     {
-        read->base.back() = 'd';
+        read.sheet->base.back() = 'd';
     }
     SECTION("Race menu tint")
     {
-        read->tints.emplace_back().Alpha = 1;
+        read.sheet->tints.emplace_back().Alpha = 1;
     }
     SECTION("Level")
     {
-        ++read->level;
+        ++read.sheet->level;
     }
     SECTION("Skill increase")
     {
-        ++read->skills[8].level;
-    }
-    SECTION("Legendary reset")
-    {
-        ++read->skills[8].legendary;
+        ++read.sheet->skills[8].level;
     }
     SECTION("Partial skill experience at a menu close")
     {
-        ++read->skills[8].experience;
+        ++read.sheet->skills[8].experience;
+    }
+    SECTION("Legendary reset")
+    {
+        ++read.sheet->skills[8].legendary;
     }
     SECTION("Perk rank")
     {
-        ++read->perks.at(23);
+        ++read.sheet->perks.at(23);
     }
     SECTION("Spell swap")
     {
-        read->spells = {11};
+        read.sheet->spells = {11};
     }
     SECTION("Dragon soul")
     {
-        read->values[133] = 1;
+        read.sheet->values[133] = 1;
     }
     SECTION("Word unlocked")
     {
-        read->words = {42};
+        read.sheet->words = {42};
     }
     SECTION("Training")
     {
-        ++read->personal.training;
+        ++read.sheet->personal.training;
     }
     SECTION("Magic favorite replaced")
     {
-        read->personal.globals[kMagicFavorites] = "ac";
+        read.sheet->personal.globals[kMagicFavorites] = "ac";
     }
     SECTION("Crafting discovery")
     {
-        read->ingredients[8] = {1, 2};
+        read.sheet->ingredients[8] = {1, 2};
     }
-
-    CHECK(DecideProgress(&reported, read) == ProgressStep::Report);
-    reported = *read;
-    CHECK(DecideProgress(&reported, read) == ProgressStep::Unchanged);
+    for (const bool hosting : {true, false})
+    {
+        const auto plan = DecideProgress(last, *last.sheet, read, hosting, ProgressFile::Saved);
+        REQUIRE(plan);
+        CHECK(plan->report);
+        CHECK(plan->store == !hosting);
+    }
 }
 
-TEST_CASE("Save and exit capture personal state even without a progress event",
+TEST_CASE("A local inventory or alive-state change can require only a guest file",
           "[join][progress][req:features/session:R2]")
 {
-    CharacterSheet reported;
-    reported.personal.effects = {{18, 0, 1, 30}};
-    reported.personal.cooldowns = {{25, 20}};
-    std::optional<CharacterSheet> read{reported};
+    const auto last = Player();
+    auto read = last;
+    SECTION("Spent the last gold")
+    {
+        read.bag.clear();
+    }
+    SECTION("Wore the same item on the left")
+    {
+        auto worn = StackKey{ItemId{42}};
+        worn.wornLeft = true;
+        read.bag[worn] = 1;
+    }
+    SECTION("Died")
+    {
+        read.alive = false;
+    }
+    for (const bool hosting : {true, false})
+    {
+        const auto plan = DecideProgress(last, *last.sheet, read, hosting, ProgressFile::Saved);
+        REQUIRE(plan);
+        CHECK_FALSE(plan->report);
+        CHECK(plan->store == !hosting);
+    }
+}
+
+TEST_CASE("A failed guest write retries the captured record without another native read or report",
+          "[join][progress][req:features/session:R2]")
+{
+    CHECK(NextProgress(5, 5, false, ProgressFile::Retry) == ProgressWork::RetryStore);
+    CHECK(NextProgress(5, 5, false, ProgressFile::Failed) == ProgressWork::Failed);
+    const auto last = Player();
+    for (const auto file : {ProgressFile::Retry, ProgressFile::Failed})
+    {
+        CHECK(NextProgress(5, 6, false, file) == ProgressWork::ReadGuest);
+        CHECK(NextProgress(5, 5, false, file, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
+        const auto plan = DecideProgress(last, *last.sheet, last, false, file);
+        REQUIRE(plan);
+        CHECK(plan->store);
+        CHECK_FALSE(plan->report);
+    }
+}
+
+TEST_CASE("Save and exit compare personal state even without a progress event",
+          "[join][progress][req:features/session:R2]")
+{
+    auto last = Player();
+    last.sheet->personal.effects = {{18, 0, 1, 30}};
+    last.sheet->personal.cooldowns = {{25, 20}};
+    auto read = last;
+    auto& personal = read.sheet->personal;
     SECTION("Elapsed effect")
     {
-        ++read->personal.effects.front().elapsed;
+        ++personal.effects.front().elapsed;
     }
     SECTION("Power ready")
     {
-        read->personal.cooldowns.clear();
+        personal.cooldowns.clear();
     }
     SECTION("Health changed")
     {
-        read->personal.damage[0] = -12;
+        personal.damage[0] = -12;
     }
     SECTION("Selected magic")
     {
-        read->personal.leftSpell = 33;
-        read->personal.rightSpell = 34;
-        read->personal.voice = 35;
+        personal.leftSpell = 33;
+        personal.rightSpell = 34;
+        personal.voice = 35;
     }
     SECTION("Camera")
     {
-        read->personal.firstPerson = true;
+        personal.firstPerson = true;
     }
 
-    CHECK_FALSE(ProgressDue(7, 7));
-    CHECK(DecideProgress(&reported, read) == ProgressStep::Unchanged);
-    for (const auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
-    {
-        REQUIRE(ProgressDue(7, 7, boundary));
-        CHECK(DecideProgress(&reported, std::nullopt, boundary) == ProgressStep::Retry);
-        CHECK(DecideProgress(&reported, read, boundary) == ProgressStep::Report);
-        CHECK(DecideProgress(&*read, read, boundary) == ProgressStep::Unchanged);
-    }
+    const auto saved = ProgressFile::Saved;
+    const auto playing = DecideProgress(last, *last.sheet, read, false, saved);
+    REQUIRE(playing);
+    CHECK_FALSE(playing->report);
+    CHECK_FALSE(playing->store);
+
+    CHECK(NextProgress(7, 7, true, saved, ProgressBoundary::Save) == ProgressWork::ReadHost);
+    const auto save = DecideProgress(last, *last.sheet, read, true, saved, ProgressBoundary::Save);
+    REQUIRE(save);
+    CHECK(save->report);
+    CHECK_FALSE(save->store);
+
+    CHECK(NextProgress(7, 7, false, saved, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
+    const auto departure = DecideProgress(last, *last.sheet, read, false, saved, ProgressBoundary::Exit);
+    REQUIRE(departure);
+    CHECK(departure->report);
+    CHECK(departure->store);
+}
+
+TEST_CASE("A bag checkpoint can have a newer view than the host's last sheet",
+          "[join][progress][req:features/session:R2]")
+{
+    const auto sent = Player();
+    auto stored = sent;
+    stored.bag.clear();
+    stored.sheet->personal.firstPerson = true;
+    const auto saved = ProgressFile::Saved;
+    const auto item = DecideProgress(sent, *sent.sheet, stored, false, saved);
+    REQUIRE(item);
+    CHECK(item->store);
+    CHECK_FALSE(item->report);
+
+    const auto keepView = DecideProgress(stored, *sent.sheet, stored, false, saved, ProgressBoundary::Exit);
+    REQUIRE(keepView);
+    CHECK_FALSE(keepView->store);
+    CHECK(keepView->report);
+
+    auto reverted = stored;
+    reverted.sheet->personal.firstPerson = false;
+    const auto oldView = DecideProgress(stored, *sent.sheet, reverted, false, saved, ProgressBoundary::Exit);
+    REQUIRE(oldView);
+    CHECK(oldView->store);
+    CHECK_FALSE(oldView->report);
 }
