@@ -1,0 +1,91 @@
+"""The two native views can disagree even with the same apparent pose."""
+import math
+import unittest
+
+from .scenarios import native_mounts as mounts
+
+
+def views(driver=None, passenger=False):
+    result = {}
+    for who, number in mounts.PLAYERS.items():
+        base = int(number) * 100
+        body = dict(life=5, root=[10, 20, 0], position=[10, 20, 0], changing=False, paired=False, dead=False)
+        horse = dict(body, handle=base, interaction=bool(driver), driver=base + int(driver) if driver else 0,
+                     target=base if driver else 0, steering=number == driver)
+        riders = {}
+        for player in mounts.PLAYERS.values():
+            handle = base + int(player)
+            seated = passenger or player == driver
+            riders[player] = dict(body, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
+                                   target=base if seated else 0, pending=False, sit=3 if seated else 0, pose=seated,
+                                   serial=handle + 10 if seated else 0, slot=horse["driver"] + 10 if driver else 0,
+                                   graph=seated, controller=seated, installed=seated, readers=0)
+        result[who] = dict(world=11, player=int(number), horse=horse, riders=riders,
+                           mount_camera=passenger or number == driver)
+    return result
+
+
+class NativeSeats(unittest.TestCase):
+    def test_each_game_uses_its_own_handles(self):
+        for driver in ("1", "2"):
+            for passenger in (False, True):
+                self.assertTrue(mounts.agree(views(driver, passenger), driver, passenger))
+        rows = views("1", True)
+        rows["guest"]["horse"]["driver"] = rows["host"]["horse"]["driver"]
+        self.assertFalse(mounts.agree(rows, "1", True))
+
+    def test_passenger_cannot_take_controls_or_replace_the_driver(self):
+        rows = views("1", True)
+        rows["guest"]["horse"]["steering"] = True
+        self.assertFalse(mounts.agree(rows, "1", True))
+        rows = views("1", True)
+        rows["host"]["riders"]["1"]["serial"] += 1
+        self.assertFalse(mounts.agree(rows, "1", True))
+
+    def test_copy_must_really_follow_with_both_bindings(self):
+        for key, value in (("position", [120, 20, 0]), ("root", [120, 20, 0]), ("pose", False), ("graph", False),
+                           ("controller", False), ("installed", False), ("target", 0), ("rider", 0)):
+            with self.subTest(key=key):
+                rows = views("1", True)
+                rows["host"]["riders"]["2"][key] = value
+                self.assertFalse(mounts.agree(rows, "1", True))
+
+    def test_no_exit_while_a_binding_reader_or_pair_survives(self):
+        self.assertTrue(mounts.agree(views()))
+        for key in ("interaction", "readers", "controller", "graph", "paired", "pending", "slot"):
+            with self.subTest(key=key):
+                rows = views()
+                rows["guest"]["riders"]["1"][key] = 1
+                self.assertFalse(mounts.agree(rows))
+
+    def test_replacement_and_different_world(self):
+        rows = views()
+        before = mounts.identities(rows)
+        rows["guest"]["horse"]["handle"] += 20
+        self.assertNotEqual(before, mounts.identities(rows))
+        rows["host"]["world"] += 1
+        self.assertFalse(mounts.agree(rows))
+
+
+def walk(rigid=False):
+    samples = []
+    for i in range(6):
+        x = 35 * i
+        span = 50 if rigid else 50 + 25 * (i % 2)
+        feet = {"left": [x, 0, 0], "right": [x + span * math.cos(i), span * math.sin(i), 0]}
+        samples.append(dict(handle=100, life=6, graph=8, played=550 + i * 40, root=[x, 0, 0], feet=feet))
+    return samples
+
+
+class RenderedGait(unittest.TestCase):
+    def test_rigid_rotation_and_translation_do_not_count(self):
+        self.assertTrue(mounts.strides(walk()))
+        self.assertFalse(mounts.strides(walk(rigid=True)))
+
+    def test_graph_progress_and_continuity_are_required(self):
+        self.assertFalse(mounts.strides([dict(s, played=550) for s in walk()]))
+        for key, value in (("graph", 9), ("handle", 101), ("life", 7), ("root", [400, 0, 0]), ("played", 1)):
+            with self.subTest(key=key):
+                samples = walk()
+                samples[2][key] = value
+                self.assertFalse(mounts.strides(samples))
