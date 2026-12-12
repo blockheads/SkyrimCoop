@@ -58,10 +58,19 @@ ObjectKind Kind(const TESObjectREFR& aRef)
 }
 } // namespace
 
+bool WorldRefs::Placeable(const TESForm& aBase)
+{
+    const auto type = aBase.formType;
+    return type == FormType::Activator || type == FormType::Door || type == FormType::Container ||
+           type == FormType::MovableStatic || type == FormType::Static || type == FormType::Furniture ||
+           type == FormType::Tree || type == FormType::Flora;
+}
+
 bool WorldRefs::Physical(const TESObjectREFR* apRef)
 {
     return apRef && apRef->formType == FormType::Reference && apRef->baseForm && !apRef->baseForm->IsTemporary() &&
-           !ItemBase(apRef->baseForm) && apRef->baseForm->formType != FormType::LeveledItem;
+           !ItemBase(apRef->baseForm) && apRef->baseForm->formType != FormType::LeveledItem &&
+           (!apRef->IsTemporary() || Placeable(*apRef->baseForm));
 }
 
 HeldObject::HeldObject(ObjectAddress aAddress) : m_form(aAddress.form)
@@ -101,9 +110,9 @@ std::vector<uint32_t> WorldRefs::Attached() const
         result.push_back(cell->formID);
         for (auto* ref : cell->GetReferences())
         {
-            if (!Physical(ref) || ref->IsTemporary())
+            if (!Physical(ref))
                 continue;
-            if (m_recorded(false, Saved(*ref)))
+            if (ref->IsTemporary() || m_recorded(false, Saved(*ref)))
                 result.push_back(ref->formID);
             if (ref->baseForm->formType == FormType::Door)
                 if (const auto* exit = Destination(*ref); exit && exit->teleportData)

@@ -425,6 +425,30 @@ TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse unt
     CHECK(home.objects.contacts.size() == 1);
 }
 
+TEST_CASE_METHOD(ObjectGames, "Only a matching inherited reference can stand for a saved creation",
+                 "[objects][world][create][arrival]")
+{
+    constexpr uint32_t form = 0xff012345;
+    auto& saved = home.Put(form, ObjectKind::Activator);
+    saved.state.pose.position = {111, 222, 333};
+    saved.state.scale = 75;
+    auto& original = away.Put(form, ObjectKind::Activator);
+    original.state.pose = saved.state.pose;
+    auto& unrelated = late.Put(form, ObjectKind::Activator);
+    unrelated.state.pose.position = {444, 555, 666};
+    host.Objects().Appeared(form);
+    Frame();
+    CHECK(away.births.empty());
+    CHECK(original.state.scale == 75);
+    Join();
+    REQUIRE(late.births.size() == 1);
+    CHECK(unrelated.state.scale == 100);
+    CHECK(late.At(late.births.front()).state.scale == 75);
+    REQUIRE(away.Press(guest, form) == PressStep::Predict);
+    Frame();
+    CHECK(home.activations == std::vector<ActorLife>{second});
+}
+
 TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin", "[world][objects][create]")
 {
     constexpr uint32_t form = 0xff010123;

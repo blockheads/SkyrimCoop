@@ -13,7 +13,8 @@ void HostObjects::Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPl
     state.snap = true;
     if (aRecord.animated)
     {
-        state.graph = aPort.Pose(aRecord.address);
+        if (const auto current = Read(aPort, state.id); current && current->base == state.base)
+            state.graph = aPort.Pose(current->address);
         if (!state.graph.empty())
             state.fields |= ObjectGraph;
     }
@@ -82,7 +83,7 @@ void HostObjects::Gone(uint32_t aForm)
     m_out.Publish(MessageFrom<NotifyObjectState>(gone));
 }
 
-void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject)
+void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited)
 {
     const auto here = aPort.Inspect(aObject.form);
     if (!here || here->address != aObject || here->state.flags.deleted || !here->base)
@@ -96,6 +97,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject)
     const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
                                                              ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
     ObjectReport birth{{aObject.form, m_out.NewAction()}, here->base, {}, fields, here->state};
+    birth.snap = aInherited;
     if (!ValidReport(birth))
         return;
     m_records.emplace(aObject.form, Record{birth, aObject});
@@ -106,6 +108,10 @@ void HostObjects::Flush(WorldPort& aPort)
 {
     for (auto form : m_appeared)
     {
+        // The host can start from a save which already contains this reference.
+        if (form >= 0xff000000 && !m_records.contains(form))
+            if (const auto saved = aPort.Inspect(form))
+                Create(aPort, saved->address, true);
         const auto object = Read(aPort, Id(form));
         if (!object)
             continue;

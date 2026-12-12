@@ -43,7 +43,7 @@ class HostObjects
     void Flush(WorldPort& aPort);
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
     void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
-    void Create(WorldPort& aPort, ObjectAddress aObject);
+    void Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited = false);
     void Gone(uint32_t aForm);
     void Clip(WorldPort& aPort, const ObjectClip& aClip);
     [[nodiscard]] std::optional<ObjectFacts> Read(WorldPort& aPort, ObjectId aId) const;

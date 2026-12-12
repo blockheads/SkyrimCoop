@@ -93,12 +93,6 @@ void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
     }
 }
 
-bool Placeable(FormType aType)
-{
-    return aType == FormType::Activator || aType == FormType::Door || aType == FormType::Container ||
-           aType == FormType::MovableStatic || aType == FormType::Static || aType == FormType::Furniture ||
-           aType == FormType::Tree || aType == FormType::Flora;
-}
 } // namespace
 
 std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
@@ -107,7 +101,7 @@ std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
     auto* cell = Cell(pose.cell);
     auto* base = TESForm::GetById(aObject.base);
     auto* manager = ModManager::Get();
-    if (!manager || !cell || (!cell->IsInterior() && !cell->worldspace) || !base || !Placeable(base->formType))
+    if (!manager || !cell || (!cell->IsInterior() && !cell->worldspace) || !base || !Placeable(*base))
         return {};
     auto position = Point(pose.position);
     auto rotation = Point(pose.rotation);

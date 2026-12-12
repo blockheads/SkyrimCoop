@@ -48,6 +48,7 @@ class WorldRefs final : public WorldPort
     bool Touch(ObjectAddress aTrap, const TrapTouch& aTouch) override;
     void Hit(ObjectAddress aTrap, const TrapBlow& aBlow) override;
 
+    [[nodiscard]] static bool Placeable(const TESForm& aBase);
     [[nodiscard]] static bool Physical(const TESObjectREFR* apRef);
     [[nodiscard]] static Activation Press(TESObjectREFR& aObject);
     [[nodiscard]] static float Health(const TESObjectREFR& aRef);

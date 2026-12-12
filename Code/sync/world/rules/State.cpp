@@ -84,6 +84,7 @@ void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange)
     aSaved.id = aChange.id;
     aSaved.base = aChange.base;
     aSaved.used = aChange.used;
+    aSaved.snap = aChange.snap;
     aSaved.fields |= aChange.fields;
     auto& out = aSaved.state;
     const auto& in = aChange.state;
