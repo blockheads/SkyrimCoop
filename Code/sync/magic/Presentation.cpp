@@ -120,7 +120,11 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
         if (!aWork.until)
             aWork.until = aNow + 1000;
         if (aNow >= aWork.until)
+        {
+            if (std::holds_alternative<SpellLanding>(aWork.event))
+                ++m_counts.expired;
             return true;
+        }
         SpellResult result = SpellResult::Refused;
         if (const auto* effect = std::get_if<SpellLanding>(&aWork.event))
         {
@@ -128,8 +132,15 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
             const auto* target = Current(aView, effect->target);
             if (!source || source->record.actor.state.dead || !target ||
                 target->record.actor.state.dead != (effect->kind == LandingKind::Raise))
+            {
+                ++m_counts.stale;
                 return true;
+            }
             result = m_port->Apply(*effect);
+            if (result == SpellResult::Refused)
+                ++m_counts.refused;
+            else if (result != SpellResult::Missing)
+                ++m_counts.applied;
             if (result == SpellResult::Attacked && !target->record.player)
                 attacks.push_back(*effect);
         }

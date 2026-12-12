@@ -18,6 +18,12 @@ class Magic
     void BeforeRetirement(GameLoop);
     [[nodiscard]] std::vector<SpellLanding> BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
     void Shutdown(GameLoop, bool aReplaced);
+    [[nodiscard]] LandingCounts Counts() const
+    {
+        auto counts = m_counts;
+        counts.unsupported = m_input->UnsupportedCount();
+        return counts;
+    }
 
   private:
     struct Input final : MagicCallbacks
@@ -65,6 +71,7 @@ class Magic
     std::vector<HandCast> m_stop;
     std::vector<Shown> m_remove;
     std::vector<Delivery> m_pending;
+    LandingCounts m_counts;
     SubjectId m_cursor{};
     uint64_t m_scan{};
 };

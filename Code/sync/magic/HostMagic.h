@@ -20,11 +20,16 @@ class HostMagic
     void Gone(ActorLife aBody);
     void Stop(ActorLife aCaster);
     void WriteSnapshot(PlayerId aTo);
+    [[nodiscard]] uint64_t Rejected() const
+    {
+        return m_rejected;
+    }
 
   private:
     HostOutput m_out;
     PlayerId m_host;
     std::map<SpellHand, HandCast> m_channels;
     SpellBook m_effects;
+    uint64_t m_rejected{};
 };
 } // namespace Coop
