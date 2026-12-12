@@ -147,7 +147,11 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     // A place clears contacts. Give clutter a collide step before sleeping it. A dead
     // ragdoll needs its entire pose and sleep in one step, before powered joints pull.
     if (aPlaced)
+    {
+        if (!SamePose(seen, aGoal))
+            return seen.phase == BodyPhase::Dead ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
         return aSeen.awake && aElapsed < 2000 ? BodyWrite::Sleep : BodyWrite::None;
+    }
     if (near && !aSeen.awake)
         return {};
     if (!near && aElapsed < 300 && SamePose(seen, aGoal, 64.f, 4.f))
@@ -165,7 +169,11 @@ std::vector<RigidPose> SteerGroup(const BodySample& aSeen, const BodySample& aGo
     for (size_t i = 0; i < std::min(result.size(), aSeen.parts.size()); ++i)
     {
         const auto gap = Difference(result[i].position, aSeen.parts[i].position);
-        result[i].linear = {gap.x / seconds, gap.y / seconds, gap.z / seconds};
+        // Ease a registration gap into the stream. A falling limb already travelling
+        // faster than this can still catch up at up to 1.5 times its reported speed.
+        const float speed = std::max(200.f, 1.5f * std::sqrt(Squared(result[i].linear)));
+        const float travel = std::max(seconds, std::sqrt(Squared(gap)) / speed);
+        result[i].linear = {gap.x / travel, gap.y / travel, gap.z / travel};
         result[i].angular = Turn(aSeen.parts[i].rotation, result[i].rotation, seconds);
     }
     return result;

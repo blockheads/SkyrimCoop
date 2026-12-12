@@ -1,0 +1,177 @@
+#include <Messages/BodyMessages.h>
+#include <fake/BodyGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(BodyGames, "A living knockdown rests reliably through packet loss until the owner's get-up",
+                 "[physics][knock-rest][req:features/physics:E14][req:features/physics:E8]")
+{
+    Fall(false);
+    dropMotion = true;
+    home.native.Move(fallen, 231);
+    auto& head = home.native.At(fallen).sample.parts.back();
+    head.position.z = 5;
+    head.rotation = {0, 0, 1, 0};
+    Frame(50);
+    CHECK(lost > 0);
+    const auto down = away.Track(fallen);
+    REQUIRE(down.resting);
+    REQUIRE(down.latest.phase == BodyPhase::Down);
+    CHECK(down.latest.parts == home.native.At(fallen).sample.parts);
+    auto& copy = away.native.At(fallen);
+    CHECK(copy.sample.parts == down.latest.parts);
+    CHECK_FALSE(copy.awake);
+    away.native.Move(fallen, 235);
+    away.native.writes.clear();
+    Frame(24);
+    CHECK(copy.sample.parts.front().position.x == Approx(231).margin(0.5));
+    CHECK_FALSE(copy.awake);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Hold, &BodyCommand::knock) == 24);
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK_FALSE(away.actors.actors.at(guard.actor).state.dead);
+
+    dropMotion = false;
+    home.native.At(fallen).sample.phase = BodyPhase::Rising;
+    Frame(5);
+    REQUIRE(copy.sample.phase == BodyPhase::Rising);
+    head.position.z = 48;
+    Frame(11);
+    CHECK(copy.sample.parts.back().position.z > 45);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Rise, &BodyCommand::knock) == 1);
+    home.native.Add(fallen, 231, BodyPhase::Standing);
+    away.native.Add(fallen, 231, BodyPhase::Standing);
+    Frame(6);
+    CHECK_FALSE(away.game.Physics().Current(fallen));
+}
+
+TEST_CASE_METHOD(BodyGames, "A delayed bone map takes the complete falling pose without a limb jumping ahead",
+                 "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
+{
+    auto npc = Dressed(guard);
+    npc.state.dead = true;
+    host.Actors().Report(npc);
+    Frame(6);
+    auto& source = home.native.Add(fallen, 20, BodyPhase::Dead);
+    auto& copy = away.native.Add(fallen, 0, BodyPhase::Standing);
+    Frame(6);
+    CHECK(away.native.writes.empty());
+    away.native.Add(fallen, 0, BodyPhase::Dead);
+    copy.sample.parts.pop_back();
+    Frame(3);
+    CHECK(away.native.writes.empty());
+    copy.sample.parts.push_back({{0, 0, 10}});
+    source.sample.parts.back().position.z = 19;
+    for (int i = 0; i < 16; ++i)
+    {
+        const auto last = copy.sample.parts;
+        Frame();
+        for (size_t n = 0; n < last.size(); ++n)
+        {
+            CHECK(copy.sample.parts[n].position.x >= last[n].position.x);
+            CHECK(copy.sample.parts[n].position.x - last[n].position.x < 8);
+        }
+    }
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(away.native.Count(BodyWrite::Steer) > 0);
+    CHECK(copy.sample.parts.back().position.z == Approx(19).margin(0.1));
+    Frame(30);
+    REQUIRE(away.Track(fallen).resting);
+    CHECK(copy.sample.parts == source.sample.parts);
+    CHECK_FALSE(copy.awake);
+    away.native.writes.clear();
+    Frame(70);
+    CHECK(away.native.writes.empty());
+}
+
+TEST_CASE_METHOD(BodyGames, "A quiet guest ragdoll cannot age the playback clock or strand the next fall",
+                 "[physics][ragdoll][clock][req:features/physics:R1]")
+{
+    const BodyId body{second.actor, second.life};
+    away.game.Actors().Report(Dressed(second));
+    Frame(6);
+    away.native.Add(body, 30, BodyPhase::Down);
+    home.native.Add(body, 20, BodyPhase::Standing);
+    Frame(9);
+    const auto moving = home.Track(body);
+    REQUIRE_FALSE(moving.resting);
+    SECTION("The last confirmed bones survive a stalled writer")
+    {
+        left = true;
+        Frame(68);
+        REQUIRE(home.Track(body).resting);
+        CHECK(home.Track(body).latest.parts == moving.latest.parts);
+        left = false;
+        Frame(6);
+    }
+    SECTION("Old motion after the rest misses the clock entirely")
+    {
+        Frame(64);
+        REQUIRE(home.Track(body).resting);
+        auto stale = moving.latest;
+        ++stale.tick;
+        stale.parts.front().position.x += 999;
+        Session sender(world, ben, ana);
+        sender.SendPose(MessageFrom<RequestBodySample>(stale));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        for (int i = 0; i < 80; ++i)
+        {
+            const auto time = now;
+            Frame();
+            CHECK(time - host.Movement().Playback() < 100);
+        }
+        CHECK(home.Track(body).latest.parts == moving.latest.parts);
+    }
+    for (int i = 1; i <= 35; ++i)
+    {
+        away.native.Move(body, 30 + 3.f * i);
+        Frame();
+    }
+    CHECK(home.Track(body).writer == ben);
+    CHECK_FALSE(home.Track(body).resting);
+    CHECK(home.Track(body).latest.action > moving.latest.action);
+    CHECK(home.native.At(body).sample.parts.back().position.x > 90);
+}
+
+TEST_CASE_METHOD(BodyGames, "A third player can move a previously dragged NPC and the host can wake it again",
+                 "[physics][corpse-drag][req:features/physics:R1][req:features/physics:E11]")
+{
+    Fall(true);
+    Frame(40);
+    const auto drag = [&](BodyGame& who, float x) {
+        auto& hand = who.native.At(fallen);
+        const auto before = who.native.Count(BodyWrite::PlaceAsleep);
+        hand.held = true;
+        Frame(6);
+        REQUIRE(home.Track(fallen).dragger == who.body);
+        who.native.Move(fallen, x);
+        hand.sample.parts.back().position.z += 7;
+        Frame(43);
+        CHECK_FALSE(home.Track(fallen).resting);
+        CHECK(home.Track(fallen).latest.parts == hand.sample.parts);
+        CHECK(hand.held);
+        CHECK(who.native.Count(BodyWrite::PlaceAsleep) == before);
+        hand.held = false;
+        Frame(48);
+        REQUIRE(home.Track(fallen).resting);
+        CHECK(home.native.At(fallen).sample.parts == hand.sample.parts);
+    };
+    drag(away, 310);
+    observer.native.Add(fallen, 15, BodyPhase::Dead);
+    JoinObserver();
+    Frame(6);
+    REQUIRE(observer.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
+    drag(observer, 480);
+    CHECK(away.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
+    home.native.Move(fallen, 700);
+    Frame(7);
+    CHECK_FALSE(observer.Track(fallen).resting);
+    Frame(43);
+    for (auto* game : {&away, &observer})
+    {
+        CHECK(game->Track(fallen).resting);
+        CHECK(game->native.At(fallen).sample.parts == home.native.At(fallen).sample.parts);
+        CHECK(game->native.At(fallen).sample.parts.front().position.x == 700);
+    }
+}

@@ -142,6 +142,8 @@ TEST_CASE("Place once for rest, preserving the collision step and the get-up eve
     seen.sample.parts.front().position.x += 4;
     CHECK(FollowGroup(seen, plate, true, true, false, 0) == BodyWrite::Steer);
     CHECK(FollowGroup(seen, plate, false, true, false, 500) == BodyWrite::Place);
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::Steer);
+    seen.sample = plate;
     CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::Sleep);
     CHECK(FollowGroup(seen, plate, false, true, true, 2200) == BodyWrite::None);
     seen.sample = corpse;

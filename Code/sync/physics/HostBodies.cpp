@@ -69,7 +69,10 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
     else
         m_heard[id] = aNow;
     if (aTrack.latest.phase == BodyPhase::Standing)
+    {
         m_tracks.erase(id);
+        m_placed.erase(id);
+    }
     else
         m_tracks[id] = std::move(aTrack);
 }
@@ -160,7 +163,12 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
 
 void HostBodies::Close(BodySample aSample)
 {
-    if (aSample.phase == BodyPhase::Down || aSample.phase == BodyPhase::Rising)
+    if (aSample.phase == BodyPhase::Down)
+    {
+        const auto owner = m_tracks.at(aSample.id).writer;
+        return Install(SetDown(std::move(aSample), owner), 0);
+    }
+    if (aSample.phase == BodyPhase::Rising)
     {
         aSample.parts.clear();
         aSample.phase = BodyPhase::Standing;

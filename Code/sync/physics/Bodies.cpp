@@ -63,9 +63,10 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     }
     const auto* previous = Find(m_playing, id);
     const bool alreadyDown = previous && previous->knocked && aTrack.latest.phase == BodyPhase::Rising;
-    bool refused = false;
+    bool refused = previous && previous->track.dragger != ActorLife{} &&
+                   previous->track.writer == m_session.Local() && aTrack.dragger != previous->track.dragger;
     if (const auto* watch = Find(m_watch, id))
-        refused = watch->refused;
+        refused |= watch->refused;
     Forget(id);
     m_landed.erase(id);
     if (refused)
@@ -167,8 +168,7 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
     if (!SamePose(aPlay.anchor, aSample))
         aPlay.anchor = aSample;
     const auto& track = aPlay.track;
-    if (track.dragger == ActorLife{} && (aSample.phase == BodyPhase::Loose || aSample.phase == BodyPhase::Dead) &&
-        QuietBody(aPlay.anchor, aSample))
+    if (track.dragger == ActorLife{} && aSample.phase != BodyPhase::Rising && QuietBody(aPlay.anchor, aSample))
     {
         m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aPlayer, aSample}));
         m_watch[aSample.id].waiting = true;
@@ -202,6 +202,13 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     auto& watch = m_watch[id];
     if (watch.waiting)
         return;
+    if (play && track->resting && track->writer == aActors.here && track->latest.phase == BodyPhase::Down)
+    {
+        // The real actor's timer still owns its get-up. A resumed writer can
+        // wake from the last acknowledged pose without replaying it locally.
+        play->model = aRead.model;
+        play->settled = true;
+    }
     if (watch.refused && aRead.held)
     {
         aCommand.release = !loose;
@@ -260,13 +267,18 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         aCommand.release = !loose;
         return;
     }
-    if (settling || !track->resting)
-        Present(*play, aRead, aCommand, aNow);
-    else if (moved && !owner && !host)
+    const bool viewer = loose ? !host : !owner;
+    if (track->resting && play->settled && viewer && moved)
     {
-        play->settled = play->placed = false;
+        // A misplaced wake on the same model should converge without a second teleport.
+        play->settled = false;
         play->started = aNow;
+        play->placed = true;
     }
+    if (settling || !track->resting || !play->settled)
+        Present(*play, aRead, aCommand, aNow);
+    else if (viewer && track->latest.phase == BodyPhase::Down)
+        aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, play->knocked);
     if (track->resting && play->settled)
         m_watch.erase(id);
 }
