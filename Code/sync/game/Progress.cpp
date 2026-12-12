@@ -28,7 +28,17 @@ bool Progress::ReportFields(Game& aGame, ActorLife aBody, const QuestStates& aSe
     if (!changes)
         return false;
     if (changes->empty())
+    {
+        // The guest can undo an edit after a bag write but before reporting it.
+        // Keep this newer observation if the binding is busy at exit.
+        if (m_fileNewer && !aSeen.empty())
+        {
+            const auto local = ChangedScriptFields(m_last->sheet->personal.scripts, aSeen);
+            if (!local || !local->empty())
+                m_fileNewer = false;
+        }
         return true;
+    }
     const auto input = aGame.ScriptInput();
     if (input->pendingFields)
         return false; // Two captures before submission need one complete checkpoint.
@@ -157,7 +167,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     {
         if (!report && !m_reported)
             m_reported = std::move(m_last->sheet);
-        m_fileNewer = !report;
+        m_fileNewer = !report && seen->sheet->personal.scripts != ReportedFields();
         seen->receivedThrough = m_last->receivedThrough;
         m_last = std::move(seen);
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Retry;

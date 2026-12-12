@@ -599,6 +599,16 @@ TEST_CASE_METHOD(TransportGames, "A script edit between a bag checkpoint and dep
     {
         scripts.clear();
     }
+    SECTION("The sample confirmed a reversal before the binding became busy")
+    {
+        scripts.at(100).fields.front().bits = 0;
+        expected = scripts;
+        now += 10000;
+        Step();
+        REQUIRE(native.scriptReads == 1);
+        CHECK(reported());
+        scripts.clear();
+    }
     SECTION("The guest has posted a newer row")
     {
         now += 10000;
