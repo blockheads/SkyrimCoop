@@ -25,6 +25,10 @@ struct GraphCallbacks
     void (*clone)(hkbEventsFromRangeModifier*, const hkbEventsFromRangeModifier*);
 };
 void SetGraphCallbacks(GraphCallbacks aCallbacks);
+#if COOP_TEST_HARNESS
+using GraphObserver = void (*)(const BShkbAnimationGraph*, const BSFixedString*, bool);
+void SetGraphObserver(GraphObserver aObserver);
+#endif
 char UpdateGraph(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch);
 bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent);
 uint64_t GeneratePose(BShkbAnimationGraph* apGraph, char aQueued);

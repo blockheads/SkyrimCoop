@@ -4,6 +4,9 @@
 #include <WorkerView.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ClipStatus.h>
+#if COOP_TEST_HARNESS
+#include <adapters/Animation/GraphObserver.h>
+#endif
 #include <animation/AnimationPort.h>
 #include <animation/ClipExchange.h>
 #include <animation/GraphExchange.h>
@@ -71,7 +74,14 @@ class ActorAnimation final : public AnimationPort
     {
         explicit Channel(const CopyGraph& aGraph) : binding(aGraph)
         {
+#if COOP_TEST_HARNESS
+            if (const auto observe = g_observeChannel.load())
+                observer = observe(binding.key);
+#endif
         }
+#if COOP_TEST_HARNESS
+        std::shared_ptr<GraphObserver> observer;
+#endif
         CopyGraph binding;
         const void* model{};
         std::unique_ptr<GraphRecorder> recorder;

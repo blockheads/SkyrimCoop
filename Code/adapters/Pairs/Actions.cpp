@@ -10,6 +10,9 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <cstring>
+#if COOP_TEST_HARNESS
+#include <adapters/Pairs/ActionObserver.h>
+#endif
 
 namespace Coop::Native
 {
@@ -54,6 +57,10 @@ uint8_t Pairs::Action(ActorMediator* apMediator, TESActionData* apData, Engine::
     }
     const ScopedSet scope(s_selection, &selection);
     const auto result = apReal(apMediator, apData);
+#if COOP_TEST_HARNESS
+    if (const auto observe = g_actionObserver.load(); observe && result && !selection.deferred && apData)
+        observe(*apData);
+#endif
     return selection.deferred ? 0 : result;
 }
 
@@ -228,7 +235,12 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     Grant grant{data, aAction, aSweep, lead->input};
     const ScopedSet scope(s_grant, &grant);
     ENGINE_FUNCTION(perform, 38953);
-    return perform(mediator, &data) != 0;
+    const bool performed = perform(mediator, &data) != 0;
+#if COOP_TEST_HARNESS
+    if (const auto observe = g_actionObserver.load(); observe && performed)
+        observe(data);
+#endif
+    return performed;
 }
 
 void Pairs::Participant(BGSSynchronizedAnimationInstance* apScene, uint32_t aHandle, const BSFixedString* apName)

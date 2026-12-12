@@ -116,6 +116,10 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
                 if (owner->recorder)
                 {
                     auto batch = owner->recorder->Drain();
+#if COOP_TEST_HARNESS
+                    if (owner->observer && !batch.empty())
+                        owner->observer->Published(batch);
+#endif
                     result.insert(result.end(), std::make_move_iterator(batch.begin()),
                                   std::make_move_iterator(batch.end()));
                 }
