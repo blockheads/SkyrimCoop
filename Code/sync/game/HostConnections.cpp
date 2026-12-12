@@ -76,8 +76,7 @@ bool NetworkGame::ResumeHost(WorldId aNext, const Character& aLocal, const World
         return false;
     if (!m_game->ResumeHost(aNext, aLocal, apLoaded))
     {
-        Fail(HostLoadFailed());
-        Close();
+        Close(DescribeFailure(JoinReason::HostResumeFailed));
         return false;
     }
     m_resumeBag = aLocal.bag;

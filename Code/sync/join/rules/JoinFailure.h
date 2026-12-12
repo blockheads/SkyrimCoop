@@ -15,5 +15,4 @@ struct JoinFailure
 [[nodiscard]] JoinFailure CharacterUnavailable();
 [[nodiscard]] JoinFailure CharacterOccupied();
 [[nodiscard]] JoinFailure HostBusy();
-[[nodiscard]] JoinFailure HostLoadFailed();
 } // namespace Coop

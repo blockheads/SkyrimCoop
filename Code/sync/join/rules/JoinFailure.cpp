@@ -4,7 +4,7 @@ namespace Coop
 {
 JoinFailure DescribeFailure(JoinReason aReason, std::string_view aDetail)
 {
-    return {aReason, aDetail.empty() ? DescribeJoin({.reason = aReason}).message : std::string(aDetail)};
+    return {aReason, std::string(aDetail.empty() ? JoinReasonText(aReason) : aDetail)};
 }
 
 JoinFailure EntryFailure(EntryPhase aPhase, std::string_view aProblem)
@@ -29,11 +29,5 @@ JoinFailure CharacterOccupied()
 JoinFailure HostBusy()
 {
     return {JoinReason::Refused, "The host is loading or the party is full. Try joining again."};
-}
-
-JoinFailure HostLoadFailed()
-{
-    return {JoinReason::HostFailed, "Skyrim loaded the save, but SkyrimCoop could not prepare it for the party. "
-                                    "The session ended. Host again to invite your friends."};
 }
 } // namespace Coop

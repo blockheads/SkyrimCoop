@@ -411,10 +411,11 @@ TEST_CASE_METHOD(AdmissionGames, "A host load ending without a world closes the 
     Connect();
     Until([&] { return guest.InParty(); });
     REQUIRE(host.HoldHost());
-    host.Close("Skyrim returned to the main menu.");
+    host.Close(DescribeFailure(JoinReason::HostLoadFailed));
     Until([&] { return host.Closed() && guest.Closed(); });
-    CHECK(host.Reason() == JoinReason::HostFailed);
-    CHECK(host.Problem() == "Skyrim returned to the main menu.");
+    CHECK(host.Reason() == JoinReason::HostLoadFailed);
+    CHECK(DescribeJoin({.reason = host.Reason()}).state == JoinState::Ended);
+    CHECK(host.Problem().contains("could not load"));
     CHECK(guest.Reason() == JoinReason::LostConnection);
     CHECK(here.freeAttempts == 0);
 }
@@ -433,7 +434,7 @@ TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cl
     CHECK_FALSE(host.Callbacks());
     CHECK_FALSE(host.Hosting());
     CHECK_FALSE(host.Playing());
-    CHECK(host.Reason() == JoinReason::HostFailed);
+    CHECK(host.Reason() == JoinReason::HostResumeFailed);
     CHECK(host.Problem().contains("Host again"));
     here.busy = true;
     Until([&] { return host.Closed() && guest.Closed(); });

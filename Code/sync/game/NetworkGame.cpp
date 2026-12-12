@@ -201,13 +201,17 @@ void NetworkGame::Lost(uint16_t aPort, std::string_view aReason)
 
 void NetworkGame::Close(std::string_view aProblem)
 {
+    if (aProblem.empty())
+        return Close();
+    const auto guestReason = m_game ? JoinReason::LostConnection : JoinReason::Unreachable;
+    Close(DescribeFailure(Hosting() ? JoinReason::HostFailed : guestReason, aProblem));
+}
+
+void NetworkGame::Close(JoinFailure aFailure)
+{
     if (!m_line)
         return;
-    if (!aProblem.empty())
-    {
-        const auto guestReason = m_game ? JoinReason::LostConnection : JoinReason::Unreachable;
-        Fail(DescribeFailure(Hosting() ? JoinReason::HostFailed : guestReason, aProblem));
-    }
+    Fail(std::move(aFailure));
     if (m_input->replaced.exchange(true) && m_game)
         m_game->WorldReplaced();
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);

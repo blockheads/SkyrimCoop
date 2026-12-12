@@ -45,12 +45,15 @@ enum class JoinReason : uint8_t
     TimedOut,
     Ended,
     HostLeft,
-    LostConnection
+    LostConnection,
+    HostLoadFailed,
+    HostResumeFailed
 };
 
 // Stable names for the UI and copied diagnostics.
 [[nodiscard]] std::string_view JoinStateName(JoinState aState) noexcept;
 [[nodiscard]] std::string_view JoinReasonName(JoinReason aReason) noexcept;
+[[nodiscard]] std::string_view JoinReasonText(JoinReason aReason) noexcept;
 
 // Strings and rows are borrowed for one call. The resulting panel owns its labels and picks.
 struct JoinFacts

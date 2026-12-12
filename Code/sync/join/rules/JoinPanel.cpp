@@ -47,6 +47,10 @@ std::string_view JoinReasonName(JoinReason aReason) noexcept
         return "refused";
     case HostFailed:
         return "host_failed";
+    case HostLoadFailed:
+        return "host_load_failed";
+    case HostResumeFailed:
+        return "host_resume_failed";
     case Unreachable:
         return "unreachable";
     case WrongBuild:
@@ -95,6 +99,13 @@ JoinStage Notice(JoinReason aReason) noexcept
         return {JoinState::Refused, "The join didn't finish. Ask the host for another invite.", aReason};
     case HostFailed:
         return {JoinState::Refused, "Couldn't host a session. Check Steam and try again.", aReason};
+    case HostLoadFailed:
+        return {JoinState::Ended, "Skyrim could not load the save. The session ended. Load a game to host again.",
+                aReason};
+    case HostResumeFailed:
+        return {JoinState::Ended, "Skyrim loaded the save, but SkyrimCoop could not prepare it for the party. "
+                                  "The session ended. Host again to invite your friends.",
+                aReason};
     case Unreachable:
         return {JoinState::Refused, "Couldn't reach the host's game. Check that the host is still playing.", aReason};
     case WrongBuild:
@@ -214,6 +225,11 @@ void DescribeNotice(JoinPanel& aPanel, const JoinFacts& aFacts, std::string_view
     aPanel.details.insert(aPanel.details.end(), aFacts.details.begin(), aFacts.details.end());
 }
 } // namespace
+
+std::string_view JoinReasonText(JoinReason aReason) noexcept
+{
+    return Notice(aReason).message;
+}
 
 JoinPanel DescribeJoin(const JoinFacts& aFacts)
 {
