@@ -333,3 +333,50 @@ TEST_CASE_METHOD(Party, "A lost stationary pose recovers while the cup stays in 
     CHECK_FALSE(home.supported.contains(cup));
     CHECK(home.bag.at(mug) == 1);
 }
+
+TEST_CASE_METHOD(Party, "A grab must still resolve on the host after registration",
+                 "[physics][req:features/physics:R2]")
+{
+    home.objects.at(cup) = false;
+    REQUIRE(Hold(guest, away));
+    Settle();
+    CHECK_FALSE(away.held);
+    CHECK_FALSE(host.Items().Status()->objects.at(cup).grip);
+    CHECK(away.bag[mug] == 0);
+}
+
+TEST_CASE_METHOD(Party, "Replaying a released press cannot reclaim the cup", "[physics][req:general/once:R1]")
+{
+    REQUIRE(Hold(guest, away));
+    auto sent = guest.Outgoing();
+    REQUIRE(sent.size() == 1);
+    host.Bind(ben).Receive(sent.front().bytes);
+    Settle();
+    REQUIRE(host.Items().Status()->objects.at(cup).grip);
+    away.held.reset();
+    guest.BetweenFrames();
+    Settle();
+    REQUIRE_FALSE(host.Items().Status()->objects.at(cup).grip);
+    host.Bind(ben).Receive(sent.front().bytes);
+    Settle();
+    CHECK_FALSE(host.Items().Status()->objects.at(cup).grip);
+    REQUIRE(Hold(guest, away));
+    Settle();
+    CHECK(away.held == cup);
+    CHECK(host.Items().Status()->objects.at(cup).grip);
+}
+
+TEST_CASE_METHOD(Party, "Releasing a blocked hand cannot turn the same hold into a pickup",
+                 "[physics][req:features/physics:R2]")
+{
+    REQUIRE(Hold(host, home));
+    Settle();
+    away.reenter = [&] { CHECK_FALSE(guest.Items().PickUp(cup)); };
+    REQUIRE_FALSE(Hold(guest, away));
+    REQUIRE(away.releases == 1);
+    away.reenter = {};
+    Settle();
+    CHECK(home.held == cup);
+    CHECK(away.pickups.empty());
+    CHECK(authority.Count(ben, mug) == 0);
+}

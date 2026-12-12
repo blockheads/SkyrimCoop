@@ -199,8 +199,7 @@ void Game::BetweenFrames()
     {
         if (bag)
             m_live->inventory.InstallBag(bag->selected, bag->loaded);
-        m_live->inventory.ObserveHand(m_now);
-        m_live->inventory.BetweenFrames(HostItems());
+        m_live->inventory.BetweenFrames(HostItems(), m_now);
         m_live->kills.BetweenFrames(m_live->motion.Playback());
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(m_live->animation.Played());

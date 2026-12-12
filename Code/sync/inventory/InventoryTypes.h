@@ -49,6 +49,12 @@ struct LocalObject
     bool leveled{};
 };
 
+struct HostHand
+{
+    uint64_t lastPress{};
+    SubjectId holding{};
+};
+
 struct Attempt
 {
     uint64_t number{};

@@ -115,7 +115,7 @@ void Inventory::OnObject(const LooseItem& aItem)
 void Inventory::ObserveHand(uint64_t aNow)
 {
     auto* grips = m_port.Grips();
-    if (!grips || m_presenting || !m_session.AcceptingInput())
+    if (!grips || !m_session.AcceptingInput())
         return;
     const auto now = grips->Hand();
     if (now == m_hand)

@@ -103,6 +103,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     const auto seen = Observe(aObject);
     if (seen.held == aObject || seen.inWorld != true || seen.stack != aStack || Count(aStack.item) != aObserved)
         return false;
+    if (refusePickup)
+        return true; // The original ran. The reference and the bag stayed unchanged.
     // 40533 adds the whole list (16052), then deletes the reference. Calling it again would add twice.
     pickups.push_back(aStack);
     bag[aStack.item] += aStack.count;

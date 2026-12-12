@@ -89,6 +89,6 @@ class HostInventory
     std::map<PlayerId, Taker> m_players;
     std::map<PlayerId, Bag> m_bags;
     std::map<SubjectId, LooseItem> m_objects;
-    std::map<PlayerId, SubjectId> m_hands;
+    std::map<PlayerId, HostHand> m_hands;
 };
 } // namespace Coop

@@ -79,25 +79,45 @@ std::variant<Taken, Reason> DecideTake(const Taker* apPlayer, const LooseItem* a
     return Taken{apItem->object, apItem->grip, {}, {apItem->item, apItem->count}};
 }
 
-bool CanMatchRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal, ActorLife aActor)
+RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal, ActorLife aActor)
 {
-    if (aRoll.actor != aActor || !aLocal.leveled || aLocal.inWorld != true || aLocal.held == aObject || !aLocal.stack ||
-        aLocal.stack->item.base != aRoll.previous || aRoll.previous == aRoll.expected.item.base ||
-        !aRoll.expected.item.WellFormed())
-        return false;
+    if (aRoll.actor != aActor || aRoll.previous == aRoll.expected.item.base || !aRoll.expected.item.WellFormed())
+        return RollStep::Reject;
+    if (!aLocal.inWorld)
+        return RollStep::Wait;
+    if (!*aLocal.inWorld || aLocal.held == aObject || !aLocal.stack)
+        return RollStep::Reject;
+    if (*aLocal.stack == aRoll.expected)
+        return RollStep::Take;
+    if (!aLocal.leveled || aLocal.stack->item.base != aRoll.previous)
+        return RollStep::Reject;
     // A different count, owner or extra list is not explained by the base roll.
     auto picked = *aLocal.stack;
     picked.item.base = aRoll.expected.item.base;
-    return picked == aRoll.expected;
+    return picked == aRoll.expected ? RollStep::Match : RollStep::Reject;
 }
 
-std::optional<Reason> RefuseGrab(const Taker* apPlayer, const LooseItem* apItem, const Grab& aGrab, bool aHandsFull)
+std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown, std::optional<LooseItem> aSeen)
 {
-    if (!Eligible(apPlayer, aGrab.actor) || !aGrab.press)
-        return Reason::Ineligible;
-    if (!apItem || !apItem->present || apItem->object != aGrab.object)
+    // A native read cannot resurrect a retired object. A registration alone cannot prove it still exists.
+    if (aObject == SubjectId{} || !aSeen || !aSeen->present || aSeen->object != aObject || !aSeen->item.WellFormed() ||
+        aSeen->count <= 0 || (apKnown && (!apKnown->present || apKnown->object != aObject)))
+        return {};
+    aSeen->grip = apKnown ? apKnown->grip : std::nullopt;
+    aSeen->pose = apKnown ? apKnown->pose : Pose{aObject};
+    return aSeen;
+}
+
+bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab)
+{
+    return Eligible(apPlayer, aGrab.actor) && aGrab.object != SubjectId{} && aGrab.press > aHand.lastPress;
+}
+
+std::optional<Reason> RefuseGrab(const HostHand& aHand, const LooseItem* apKnown, const LooseItem* apSeen)
+{
+    if (!apSeen)
         return Reason::Gone;
-    if (apItem->grip || aHandsFull)
+    if ((apKnown && apKnown->grip) || aHand.holding != SubjectId{})
         return Reason::Held;
     return {};
 }

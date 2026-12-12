@@ -70,3 +70,35 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
     read.rotation = {0, 0, 0, 2};
     CHECK_FALSE(NextSample(&item, writer, read, first));
 }
+
+TEST_CASE("A hand remembers the last press even when it is empty", "[physics][req:general/once:R1]")
+{
+    const Taker player{{SubjectId{8}, LifeId{1}}};
+    const LooseItem cup{SubjectId{2}, ItemId{5}, true};
+    const Grab press{cup.object, player.body, 9};
+    CHECK_FALSE(FreshPress(&player, {9}, press));
+    CHECK_FALSE(FreshPress(nullptr, {}, press));
+    CHECK(FreshPress(&player, {8}, press));
+    CHECK(RefuseGrab({}, &cup, nullptr) == Reason::Gone);
+    CHECK(RefuseGrab({8, SubjectId{3}}, &cup, &cup) == Reason::Held);
+    CHECK_FALSE(RefuseGrab({}, nullptr, &cup));
+    auto gone = cup;
+    gone.present = false;
+    CHECK_FALSE(ResolvePlaced(cup.object, &gone, cup));
+    CHECK_FALSE(ResolvePlaced(cup.object, &cup, gone));
+    CHECK_FALSE(ResolvePlaced(SubjectId{3}, &cup, cup));
+}
+
+TEST_CASE("Only the original life may finish correcting a leveled reference", "[items][req:features/items:E1]")
+{
+    const SubjectId id{2};
+    const RollCorrection roll{{SubjectId{8}, LifeId{1}}, ItemId{4}, {ItemId{5}, 1}};
+    CHECK(DecideRoll(id, roll, {}, roll.actor) == RollStep::Wait);
+    CHECK(DecideRoll(id, roll, {}, {}) == RollStep::Reject);
+    LocalObject seen{{}, true, Quantity{roll.previous, 1}, true};
+    CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Match);
+    seen.stack->count = 2;
+    CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Reject);
+    seen.stack = roll.expected;
+    CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Take);
+}

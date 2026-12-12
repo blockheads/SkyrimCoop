@@ -55,9 +55,9 @@ class Inventory
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
     void Released(SubjectId aObject, GripPort& aPort);
-    void BetweenFrames(HostInventory* apHost);
+    void BetweenFrames(HostInventory* apHost, uint64_t aNow);
     void OnObject(const LooseItem& aItem);
-    void MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
+    FollowUp MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
     void OnTaken(const Taken& aTaken);
     FollowUp Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen);
     void ReadBack(ItemId aBase);
@@ -86,7 +86,7 @@ class Inventory
         Placement placement{};
     };
     void PresentObjects();
-    FollowUp Present(SubjectId aObject, const ObjectStep& aStep);
+    FollowUp Present(SubjectId aObject, ObjectStep& aStep);
     void Refused(const Unavailable& aRefusal);
     void WakeObjects(bool aReadersFinished);
     bool Collecting(ItemId aBase) const;

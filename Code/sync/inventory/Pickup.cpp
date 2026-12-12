@@ -23,15 +23,19 @@ bool Inventory::PickUp(SubjectId aObject)
     return true;
 }
 
-void Inventory::MatchRoll(SubjectId aObject, const RollCorrection& aRoll)
+FollowUp Inventory::MatchRoll(SubjectId aObject, const RollCorrection& aRoll)
 {
-    const auto* known = Find(m_view.objects, aObject);
-    if ((known && !known->present) || !CanMatchRoll(aObject, aRoll, m_port.Observe(aObject), m_actor))
-        return;
-    m_port.MatchRoll(aObject, aRoll.previous, aRoll.expected.item.base);
-    const auto seen = m_port.Observe(aObject);
-    if (seen.inWorld == true && seen.stack == aRoll.expected)
-        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack}));
+    auto step = DecideRoll(aObject, aRoll, m_port.Observe(aObject), m_actor);
+    if (step == RollStep::Match)
+    {
+        m_port.MatchRoll(aObject, aRoll.previous, aRoll.expected.item.base);
+        step = DecideRoll(aObject, aRoll, m_port.Observe(aObject), m_actor);
+    }
+    if (step == RollStep::Wait)
+        return FollowUp::Wait;
+    if (step == RollStep::Take)
+        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, aRoll.expected}));
+    return FollowUp::Done;
 }
 
 void Inventory::OnTaken(const Taken& aTaken)

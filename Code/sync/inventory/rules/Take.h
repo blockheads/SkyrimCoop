@@ -21,10 +21,20 @@ enum class HandStep : uint8_t
 [[nodiscard]] std::optional<Reason> RefuseTap(const Taker* apPlayer, const LooseItem* apKnown, const Take& aTap);
 [[nodiscard]] std::variant<Taken, Reason> DecideTake(const Taker* apPlayer, const LooseItem* apItem, const Take& aTap,
                                                      int32_t aCount);
-[[nodiscard]] bool CanMatchRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal,
-                                ActorLife aActor);
-[[nodiscard]] std::optional<Reason> RefuseGrab(const Taker* apPlayer, const LooseItem* apItem, const Grab& aGrab,
-                                               bool aHandsFull);
+enum class RollStep : uint8_t
+{
+    Reject,
+    Wait,
+    Match,
+    Take
+};
+[[nodiscard]] RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal,
+                                  ActorLife aActor);
+[[nodiscard]] std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown,
+                                                     std::optional<LooseItem> aSeen);
+[[nodiscard]] bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab);
+[[nodiscard]] std::optional<Reason> RefuseGrab(const HostHand& aHand, const LooseItem* apKnown,
+                                               const LooseItem* apSeen);
 [[nodiscard]] std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
                                              const std::optional<Pose>& aLast, uint64_t aElapsedMs = 0);
 [[nodiscard]] bool AcceptPose(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose);

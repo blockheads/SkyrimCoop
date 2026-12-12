@@ -24,6 +24,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort
     int releases{}, removals{}, writes{};
     int inspections{}, pickupAttempts{}, adjustments{}, deletes{};
     std::vector<Quantity> pickups;
+    bool refusePickup{};
     std::function<void()> beforePickup;
     bool reader{};
     std::function<void()> reenter;

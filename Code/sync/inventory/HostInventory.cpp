@@ -10,6 +10,7 @@ void HostInventory::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSo
 {
     m_order.push_back(aPlayer);
     m_players.emplace(aPlayer, aTaker);
+    m_hands.try_emplace(aPlayer);
     m_bags.emplace(aPlayer, std::move(aBag));
     if (aSource != BagSource::HostImage)
         WriteSnapshot(aPlayer);
@@ -28,11 +29,11 @@ void HostInventory::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSo
 
 void HostInventory::Drop(PlayerId aPlayer)
 {
-    if (const auto* object = Find(m_hands, aPlayer))
+    if (auto* hand = Find(m_hands, aPlayer); hand && hand->holding != SubjectId{})
     {
-        auto& item = m_objects.at(*object);
+        auto& item = m_objects.at(hand->holding);
         item.grip.reset();
-        m_hands.erase(aPlayer);
+        hand->holding = {};
         m_out.Publish(MessageFrom<NotifyLooseItem>(item));
     }
 }
@@ -42,6 +43,7 @@ void HostInventory::Leave(PlayerId aPlayer)
     Drop(aPlayer);
     std::erase(m_order, aPlayer);
     m_reports.erase(aPlayer);
+    m_hands.erase(aPlayer);
     for (auto& [key, listing] : m_stock)
         listing.quotes.erase(aPlayer);
     m_playersChanged = true;
@@ -90,13 +92,9 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, *reason}));
 
     // 40533 can reach us before registration. Only the host resolves the reference and its count.
-    auto item = aLocal.InspectLoose(aTap.object);
-    if (!item || !item->item.WellFormed())
+    auto item = ResolvePlaced(aTap.object, known, aLocal.InspectLoose(aTap.object));
+    if (!item)
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Gone}));
-    item->grip = known ? known->grip : std::nullopt;
-    if (known)
-        item->pose = known->pose;
-    item->pose.object = aTap.object;
     const auto result = DecideTake(player, &*item, aTap, Count(aSender, item->item));
     if (const auto* reason = std::get_if<Reason>(&result))
     {
@@ -108,7 +106,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     auto taken = std::get<Taken>(result);
     taken.winner = aSender;
     if (taken.released)
-        m_hands.erase(taken.released->writer);
+        m_hands.at(taken.released->writer).holding = {};
     item->present = false;
     item->grip.reset();
     m_objects[aTap.object] = *item;
@@ -118,16 +116,19 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
 
 void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal)
 {
-    if (!m_objects.contains(aGrab.object) && Eligible(Find(m_players, aSender), aGrab.actor))
-        if (const auto inspected = aLocal.InspectLoose(aGrab.object))
-            Place(*inspected);
-    auto* item = Find(m_objects, aGrab.object);
-    if (auto reason = RefuseGrab(Find(m_players, aSender), item, aGrab, m_hands.contains(aSender)))
+    auto* hand = Find(m_hands, aSender);
+    if (!hand || !FreshPress(Find(m_players, aSender), *hand, aGrab))
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, Reason::Ineligible, aGrab.press}));
+    hand->lastPress = aGrab.press;
+    const auto* known = Find(m_objects, aGrab.object);
+    auto item = ResolvePlaced(aGrab.object, known, aLocal.InspectLoose(aGrab.object));
+    if (const auto reason = RefuseGrab(*hand, known, item ? &*item : nullptr))
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, *reason, aGrab.press}));
     item->grip = Grip{aSender, m_out.NewAction()};
     item->pose.action = item->grip->action;
     item->pose.tick = 0;
-    m_hands[aSender] = aGrab.object;
+    hand->holding = aGrab.object;
+    m_objects[aGrab.object] = *item;
     m_out.Publish(MessageFrom<NotifyLooseItem>(*item));
 }
 

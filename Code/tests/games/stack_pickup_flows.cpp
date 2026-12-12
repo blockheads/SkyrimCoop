@@ -460,3 +460,51 @@ TEST_CASE("A pickup and a host debit of the same item share one native baseline 
     CHECK(p.guest.Items().Status()->Count(mug) == 2);
     CHECK(p.authority.Count(ben, mug) == 2);
 }
+
+TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once without manufacturing a new item",
+                 "[items][stack][req:general/once:R1][req:general/same-on-every-game:R1]")
+{
+    const bool refused = GENERATE(true, false);
+    Tap(guest);
+    Receive();
+    host.Update();
+    REQUIRE(authority.Count(ben, mug) == 1);
+    if (refused)
+        away.refusePickup = true;
+    else
+        ++away.stacks.at(cup).count;
+    Settle();
+    CHECK(away.pickupAttempts == (refused ? 1 : 0));
+    CHECK_FALSE(away.objects.at(cup));
+    CHECK_FALSE(home.objects.at(cup));
+    CHECK(away.removals == 1);
+    CHECK(away.bag[mug] == 0);
+    CHECK(guest.Items().Status()->Count(mug) == 0);
+    CHECK(authority.Count(ben, mug) == 0);
+}
+
+TEST_CASE_METHOD(Party, "A pending leveled book follows its reference through unload but never into a new life",
+                 "[items][stack][req:features/items:E1][req:general/once:R4]")
+{
+    const bool newLife = GENERATE(false, true);
+    const Quantity book{ItemId{43}, 1};
+    Put(home, plate, book);
+    Put(away, plate, {ItemId{71}, 1});
+    away.leveled.insert(plate);
+    REQUIRE(guest.Items().PickUp(plate));
+    away.objects.erase(plate);
+    Settle();
+    REQUIRE(away.pickups.empty());
+    if (newLife)
+    {
+        host.SetPlayer(ben, {{second.actor, LifeId{7}}});
+        Settle();
+    }
+    away.objects[plate] = true;
+    guest.Items().Appeared(world, plate);
+    Settle();
+    CHECK(away.pickups.size() == (newLife ? 0 : 1));
+    CHECK(authority.Count(ben, book.item) == (newLife ? 0 : 1));
+    CHECK(home.objects.at(plate) == newLife);
+    CHECK(away.objects.at(plate) == newLife);
+}

@@ -96,9 +96,10 @@ void Inventory::ReadersFinished()
     m_readersFinished = true;
 }
 
-void Inventory::BetweenFrames(HostInventory* apHost)
+void Inventory::BetweenFrames(HostInventory* apHost, uint64_t aNow)
 {
     m_presenting = true;
+    ObserveHand(aNow);
     for (auto it = m_readbacks.begin(); it != m_readbacks.end();)
     {
         const auto base = it->first;

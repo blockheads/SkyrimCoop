@@ -58,13 +58,10 @@ void Inventory::PresentObjects()
     });
 }
 
-FollowUp Inventory::Present(SubjectId aObject, const ObjectStep& aStep)
+FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
 {
     if (const auto* roll = std::get_if<RollCorrection>(&aStep))
-    {
-        MatchRoll(aObject, *roll);
-        return FollowUp::Done;
-    }
+        return MatchRoll(aObject, *roll);
 
     auto* grips = m_port.Grips();
     if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<Remove>(aStep)) && grips &&
@@ -73,7 +70,14 @@ FollowUp Inventory::Present(SubjectId aObject, const ObjectStep& aStep)
     const auto seen = m_port.Observe(aObject);
     const auto* pickup = std::get_if<CollectStack>(&aStep);
     if (pickup && seen.held != aObject)
-        return Collect(aObject, pickup->stack, seen);
+    {
+        const auto result = Collect(aObject, pickup->stack, seen);
+        if (result != FollowUp::Done)
+            return result;
+        // The grant retired the reference even if the original refused it. Only cleanup may run again.
+        aStep = Remove{};
+        return FollowUp::Next;
+    }
 
     const auto* release = std::get_if<ReleaseHand>(&aStep);
     const auto refused = release ? std::optional{release->press} : std::nullopt;
