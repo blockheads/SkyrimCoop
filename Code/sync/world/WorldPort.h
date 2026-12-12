@@ -8,6 +8,9 @@ namespace Coop
 struct WorldPort
 {
     virtual ~WorldPort() = default;
+    [[nodiscard]] virtual std::vector<GlobalReading> Variables() const = 0;
+    [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
+    virtual void SetVariable(uint32_t aForm, float aValue) = 0;
     // The file already carries ordinary saved changes. Initially only poses and created references need work.
     [[nodiscard]] virtual std::vector<uint32_t> Attached() const = 0;
     [[nodiscard]] virtual bool HasChanges(uint32_t aForm, bool aPoseOnly) const = 0;

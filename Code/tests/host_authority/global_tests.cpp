@@ -1,0 +1,92 @@
+#include <Messages/WorldMessages.h>
+#include <cmath>
+#include <fake/ActorGames.h>
+#include <fake/FakeWorld.h>
+#include <limits>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE("A guest gets the current globals once, then only exact changes", "[HostAuthority][WorldState][globals]")
+{
+    constexpr uint32_t friends = 0x87e1c, encounters = 0xb8ec1, local = 0xfe101822;
+    FakeWorld engine;
+    FakeInventory bag;
+    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    Session viewer(world, ben, ana), late(world, cy, ana);
+    const auto update = [&] {
+        host.Update();
+        host.BetweenFrames();
+        for (auto& packet : host.Outgoing())
+            (packet.destination == ben ? viewer : late).Bind(ana).Receive(std::move(packet.bytes));
+    };
+    const auto globals = [](Session& aGame) {
+        std::vector<GlobalValue> result;
+        for (const auto& delivery : aGame.Drain())
+            if (delivery.notice)
+                if (const auto* changes = MessageAs<NotifyGlobals>(*delivery.notice))
+                    result.insert(result.end(), changes->Values.begin(), changes->Values.end());
+        return result;
+    };
+    auto input = host.Objects().Inputs();
+    engine.globals[friends] = {friends};
+    engine.globals[encounters] = {encounters, std::numeric_limits<float>::quiet_NaN()};
+    engine.globals[0x38] = {.form = 0x38, .calendar = true};
+    engine.globals[local] = {local, 12.f};
+    input->Wrote({local, true});
+    update();
+    CHECK(globals(viewer).size() == 2);
+    input->Wrote({friends});
+    input->Wrote({encounters});
+    input->Wrote({0x38});
+    update();
+    CHECK(globals(viewer).empty());
+    REQUIRE(host.Join(cy, {third}));
+    engine.globals[friends].value = -0.f;
+    for (int i = 0; i < 10; ++i)
+        input->Wrote({friends});
+    const int before = engine.reads;
+    update();
+    auto delta = globals(viewer);
+    REQUIRE(delta.size() == 1);
+    CHECK(delta.front().Id == GameId{0, friends});
+    CHECK(std::signbit(delta.front().Value));
+    const auto all = globals(late);
+    REQUIRE(all.size() == 2);
+    CHECK(std::signbit(all.front().Value));
+    CHECK(engine.reads == before + 1);
+    CHECK(engine.globalEdits == 0);
+    update();
+    CHECK(globals(viewer).empty());
+    CHECK(globals(late).empty());
+    CHECK(engine.scans == 1);
+}
+
+TEST_CASE("The first write after an empty table also reaches a guest", "[HostAuthority][WorldState][globals]")
+{
+    FakeInventory bag;
+    FakeWorld engine;
+    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    host.Update();
+    host.BetweenFrames();
+    static_cast<void>(host.Outgoing());
+    constexpr uint32_t form = 0xfe22c123;
+    engine.globals[form] = {form, 4.f};
+    host.Objects().Inputs()->Wrote({form});
+    host.Update();
+    host.BetweenFrames();
+    Session viewer(world, ben, ana);
+    for (auto& packet : host.Outgoing())
+        viewer.Bind(ana).Receive(std::move(packet.bytes));
+    std::vector<GlobalValue> sent;
+    for (const auto& event : viewer.Drain())
+        if (event.notice)
+            if (const auto* batch = MessageAs<NotifyGlobals>(*event.notice))
+                sent = batch->Values;
+    CHECK(sent == std::vector<GlobalValue>{{GameId{0xfe, 0x22c123}, 4.f}});
+    CHECK(engine.scans == 1);
+}

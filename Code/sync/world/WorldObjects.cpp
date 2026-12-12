@@ -1,4 +1,5 @@
 #include <Messages/ObjectMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/Lookup.h>
 #include <world/HostObjects.h>
 #include <world/WorldObjects.h>
@@ -64,6 +65,13 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         }
         else if (apHost)
             apHost->Observe(aLoop, std::move(event));
+        else if (const auto* write = std::get_if<GlobalWrite>(&event))
+        {
+            if (write->personal)
+                m_personal.insert(write->form);
+            else if (m_globals.contains(write->form))
+                m_written.insert(write->form);
+        }
         else if (const auto* lid = std::get_if<ObjectDirty>(&event))
             m_lids.insert(lid->form);
         else if (const auto* pull = std::get_if<PredictedPull>(&event))
@@ -101,6 +109,15 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     }
     if (m_input->Hosting())
         return;
+    if (const auto* changes = MessageAs<NotifyGlobals>(aNotice))
+        for (const auto& value : changes->Values)
+        {
+            if (value.Id.BaseId > 0xffffff || value.Id.ModId >= 0xff)
+                continue;
+            const auto form = (value.Id.ModId << 24) | value.Id.BaseId;
+            m_globals[form] = value.Value;
+            m_written.insert(form);
+        }
     if (const auto* clip = MessageAs<NotifyObjectClip>(aNotice); clip && ValidObject(clip->id) && SendClip(clip->event))
     {
         auto& record = m_records[clip->id];
@@ -135,6 +152,7 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
 {
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
+    Variables();
     if (m_initial)
         for (const auto form : m_port->Attached())
             m_appeared.insert(form);

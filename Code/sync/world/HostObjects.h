@@ -45,6 +45,7 @@ class HostObjects
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
+    void Variables(WorldPort& aPort);
     void Flush(WorldPort& aPort);
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
     void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
@@ -56,6 +57,8 @@ class HostObjects
     PlayerId m_here;
     HostOutput m_out;
     bool m_initial{true};
+    std::map<uint32_t, float> m_globals;
+    std::set<uint32_t> m_personal, m_written;
     std::map<uint32_t, Record> m_records;
     std::map<uint32_t, Picking> m_picks;
     std::map<uint32_t, ObjectReport> m_cuts;

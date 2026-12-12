@@ -22,6 +22,7 @@ class WorldInput
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
     void Changed(uint32_t aForm, uint32_t aFields);
+    void Wrote(GlobalWrite aWrite);
     void Created(ObjectAddress aObject);
     void Animate(uint32_t aForm, std::string aEvent);
     void Touch(const TrapTouch& aTouch);

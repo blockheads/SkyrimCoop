@@ -10,8 +10,8 @@ struct TESGlobal : TESForm
 
     [[nodiscard]] bool IsConstant() const noexcept { return (formFlags & kConstant) != 0; }
 
-    BSString unk14;
-    uint8_t unk1C;
+    BSString editorId;
+    uint8_t valueType;
     uint8_t pad[3];
     union
     {
@@ -20,4 +20,5 @@ struct TESGlobal : TESForm
     };
 };
 
+static_assert(offsetof(TESGlobal, editorId) == 0x20);
 static_assert(offsetof(TESGlobal, f) == 0x34);

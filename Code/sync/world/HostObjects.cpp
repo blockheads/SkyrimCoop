@@ -41,6 +41,17 @@ void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 
 void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
 {
+    if (const auto* write = std::get_if<GlobalWrite>(&aEvent))
+    {
+        if (write->personal)
+        {
+            m_personal.insert(write->form);
+            m_globals.erase(write->form);
+        }
+        else
+            m_written.insert(write->form);
+        return;
+    }
     if (const auto* change = std::get_if<ObjectDirty>(&aEvent); change && (change->fields & ObjectHealth))
         m_cuts.erase(change->form);
     m_events.push_back(std::move(aEvent));
@@ -177,6 +188,7 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
 
 void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort)
 {
+    Variables(aPort);
     if (m_initial)
     {
         m_initial = false;

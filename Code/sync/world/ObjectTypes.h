@@ -2,6 +2,7 @@
 #include <Values/WorldObject.h>
 #include <optional>
 #include <variant>
+#include <world/VariableTypes.h>
 
 namespace Coop
 {
@@ -78,7 +79,8 @@ struct PredictedPull
     uint32_t form{};
 };
 
-using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow>;
+using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
+                                 GlobalWrite>;
 
 struct PullResult
 {

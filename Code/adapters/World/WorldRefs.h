@@ -37,6 +37,9 @@ class WorldRefs final : public WorldPort
         : m_actors(aActors), m_recorded(aRecorded), m_more(aMore)
     {
     }
+    [[nodiscard]] std::vector<GlobalReading> Variables() const override;
+    [[nodiscard]] std::optional<GlobalReading> Variable(uint32_t aForm) const override;
+    void SetVariable(uint32_t aForm, float aValue) override;
     [[nodiscard]] std::vector<uint32_t> Attached() const override;
     [[nodiscard]] bool HasChanges(uint32_t aForm, bool aPoseOnly) const override;
     [[nodiscard]] std::optional<ObjectFacts> Inspect(uint32_t aForm) const override;

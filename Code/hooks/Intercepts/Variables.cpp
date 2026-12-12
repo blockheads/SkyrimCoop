@@ -1,0 +1,44 @@
+#include <Functions/Core.h>
+#include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
+#include <Intercepts/Variables.h>
+
+namespace Hooks
+{
+namespace
+{
+VariableCallbacks s_variables{};
+
+struct SetValue : Detour<55923>
+{
+    static void Hook(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
+    {
+        Real(apVm, aStack, apGlobal, aValue);
+        if (s_variables.wrote)
+            s_variables.wrote(apGlobal);
+    }
+};
+
+struct Operation : Detour<23329>
+{
+    static bool Hook(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
+                     uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
+    {
+        const bool ran = Real(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
+        if (ran && s_variables.assigned)
+            s_variables.assigned(apScript, aOpcode, aOffset, aSkip, aScan);
+        return ran;
+    }
+};
+
+Initializer s_hook([] {
+    Install<SetValue>();
+    Install<Operation>();
+});
+} // namespace
+
+void SetVariableCallbacks(VariableCallbacks aCallbacks)
+{
+    s_variables = aCallbacks;
+}
+} // namespace Hooks

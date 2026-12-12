@@ -7,6 +7,29 @@ namespace Coop::Tests
 {
 struct FakeWorld final : WorldPort
 {
+    std::map<uint32_t, GlobalReading> globals;
+    mutable int scans{}, reads{};
+    int globalEdits{};
+    std::vector<GlobalReading> Variables() const override
+    {
+        ++scans;
+        std::vector<GlobalReading> all;
+        for (const auto& [_, row] : globals)
+            all.push_back(row);
+        return all;
+    }
+    std::optional<GlobalReading> Variable(uint32_t aForm) const override
+    {
+        ++reads;
+        if (const auto it = globals.find(aForm); it != globals.end())
+            return it->second;
+        return {};
+    }
+    void SetVariable(uint32_t aForm, float aValue) override
+    {
+        ++globalEdits;
+        globals.at(aForm).value = aValue;
+    }
     std::map<uint32_t, ObjectFacts> objects;
     std::map<uint32_t, std::string> poses;
     std::vector<ActorLife> activations, events;

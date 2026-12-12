@@ -6,6 +6,7 @@
 enum class FormType : uint8_t
 {
     TextureSet = 7,
+    Global = 9,
     Faction = 11,
     HeadPart = 12,
     Color = 13,
