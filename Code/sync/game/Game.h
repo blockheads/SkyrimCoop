@@ -20,6 +20,8 @@
 #include <join/WorldLoad.h>
 #include <kill_moves/HostPairs.h>
 #include <kill_moves/KillMoves.h>
+#include <magic/HostMagic.h>
+#include <magic/Magic.h>
 #include <mounts/HostMounts.h>
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
@@ -57,6 +59,7 @@ struct GamePorts
     BodyPort* physics{};
     WorldPort* objects{};
     TradePort* trade{};
+    MagicPort* magic{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -241,7 +244,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession),
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), magic(aSession), travel(aSession),
               dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
         {
         }
@@ -259,6 +262,7 @@ class Game
         HostHolders holders;
         HostTime time;
         HostCombat combat;
+        HostMagic magic;
         HostTravel travel;
         HostDialogue dialogue;
         HostBodies physics;
@@ -312,6 +316,7 @@ class Game
         Coop::Holders holders;
         TradeWindow trade;
         Combat combat;
+        Magic magic;
         Travel travel;
         Dialogue dialogue;
         Deaths deaths;

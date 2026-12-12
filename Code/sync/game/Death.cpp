@@ -19,6 +19,7 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aK
     if (!deaths.EndLife(actor, aBody, apCredit, aKiller))
         return;
     actors.Died(aBody);
+    magic.Stop(aBody);
     combat.Gone(aBody);
     if (actor.player)
     {

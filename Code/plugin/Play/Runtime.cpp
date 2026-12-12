@@ -7,6 +7,7 @@
 #include <Intercepts/Dialogue.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
+#include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
 #include <Intercepts/SaveList.h>
@@ -25,6 +26,7 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Magic/Spells.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
 #include <adapters/Saves/Creation.h>
@@ -75,6 +77,8 @@ Native::Fighting s_combat{
     s_actors, &CanAct,
     [](const ActorKey& aVictim, std::optional<ActorLife> aKiller) { return s_pairs.Die(aVictim, aKiller); },
     [](TESObjectREFR* apActor) { return s_pairs.Protected(apActor); }};
+
+Native::Spells s_magic{s_combat, s_actors, &CanAct};
 
 bool Paired(const ActorKey& aKey)
 {
@@ -144,6 +148,26 @@ void ConnectDialogue()
         .rotate = [](auto... args) { return s_dialogue.Rotate(args...); },
     };
     Hooks::SetDialogueCallbacks(&callbacks);
+}
+
+void ConnectMagic()
+{
+    Hooks::SetMagicCallbacks(
+        {.freeCast = [](ActorMagicCaster* apCaster) { s_magic.Free(apCaster); },
+         .start = [](auto... args) { return s_magic.Start(args...); },
+         .interrupt = [](ActorMagicCaster* apCaster) { s_magic.Interrupt(apCaster); },
+         .guest = [] { return s_magic.Guest(); },
+         .add = [](MagicTarget* apTarget, MagicTarget::AddTargetData& aData,
+                   Engine::SignatureOf<34526>* apReal) { return s_magic.Add(apTarget, aData, apReal); },
+         .adjust = &Native::Spells::Adjust,
+         .perk = &Native::Spells::Perk,
+         .evaluate = [](auto... args) { s_magic.Evaluate(args...); },
+         .condition = &Native::Spells::Condition,
+         .visual = [](auto... args) { s_magic.Visual(args...); },
+         .has = [](auto... args) { return s_magic.Has(args...); },
+         .fire = [](BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& aData, bool aGuard,
+                    Engine::SignatureOf<44108>* apReal) { return s_magic.Fire(apResult, aData, aGuard, apReal); },
+         .value = [](auto... args) { s_combat.Value(args...); }});
 }
 
 void ConnectCombat()
@@ -235,6 +259,7 @@ void PreparingLoad(bool aBeforeRevert)
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    s_magic.DetachJobs();
     s_combat.DetachJobs();
     s_pairs.DetachJobs();
     s_dialogue.Detach();
@@ -267,6 +292,7 @@ void ConnectHooks()
     ConnectDialogue();
     ConnectDeath(s_death, [] { return s_input.load(); });
     ConnectPhysics(s_physics);
+    ConnectMagic();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -330,7 +356,8 @@ GamePorts Ports()
             .death = &s_death,
             .physics = &s_physics,
             .objects = &ObjectPort(s_actors),
-            .trade = &s_holders};
+            .trade = &s_holders,
+            .magic = &s_magic};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

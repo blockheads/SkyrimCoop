@@ -22,7 +22,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
+      combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
       deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects)
 {
     if (aLocal == aHost)
@@ -41,6 +41,7 @@ void Game::Live::EndActivities(bool aReplaced)
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     deaths.Shutdown(loop, aReplaced);
+    magic.Shutdown(loop, aReplaced);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
@@ -85,6 +86,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
+    magic.WriteSnapshot(aPlayer);
     dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
 }
 
@@ -136,6 +138,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
     }
     if (change->stopped)
     {
+        host.magic.Stop(*change->stopped);
         host.combat.Gone(*change->stopped);
         host.StopPair(*change->stopped);
         host.Drive(host.mounts.Gone(*change->stopped));
@@ -173,7 +176,10 @@ void Game::Leave(PlayerId aPlayer)
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
+    {
+        m_live->magic.Leaving(loop, *body);
         m_live->host->Retire(*body);
+    }
 }
 
 void Game::Update(bool aFrozen)
@@ -207,6 +213,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.copies.Update(loop);
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
+        live.magic.Update(loop);
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
@@ -266,6 +273,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
+    m_live->magic.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->motion.OnNotice(loop, aNotice, m_now);
     m_live->physics.OnNotice(loop, aNotice, m_now);
     m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -409,11 +417,14 @@ void Game::BetweenFrames()
         const auto paired = m_live->kills.Paired(loop);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
+        m_live->magic.BeforeRetirement(loop);
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired, m_live->deaths.Retained(loop));
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
+        for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
+            m_live->combat.Spell(loop, attack.caster, attack.target, m_now);
         m_live->animation.BetweenFrames(loop, paired);
         if (m_ports.objects && m_live->session.AcceptingInput())
         {

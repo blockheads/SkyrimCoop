@@ -8,6 +8,7 @@
 #include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
+#include <Messages/SorceryMessages.h>
 #include <Messages/TravelMessages.h>
 #include <game/Game.h>
 
@@ -22,6 +23,7 @@ ActorFacts Game::Host::Facts(SubjectId aId) const
 
 void Game::Host::Retire(ActorLife aBody)
 {
+    magic.Gone(aBody);
     combat.Retire(aBody);
     StopPair(aBody);
     Drive(mounts.Gone(aBody));
@@ -66,6 +68,17 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
         physics.OnRequest(aSender, aRequest, aNow) || OnPair(aSender, aRequest))
         return;
+    if (const auto* cast = MessageAs<RequestHandCast>(aRequest))
+        return magic.Cast(aSender, *cast, Facts(cast->caster.actor), Facts(cast->target.actor));
+    if (const auto* shot = MessageAs<RequestSpellFlight>(aRequest))
+        return magic.Launch(aSender, *shot, Facts(shot->shooter.actor));
+    if (const auto* effect = MessageAs<RequestSpellLanding>(aRequest))
+        return magic.Land(aSender, *effect, Facts(effect->caster.actor), Facts(effect->target.actor),
+                          mounts.RideFor(effect->caster), mounts.RideFor(effect->target));
+    if (const auto* state = MessageAs<RequestAuraState>(aRequest))
+        return magic.Effects(aSender, *state, Facts(state->body.actor), Facts(state->commander.actor));
+    if (const auto* flash = MessageAs<RequestEffectBurst>(aRequest))
+        return magic.Flash(aSender, *flash, Facts(flash->body.actor));
     if (const auto* hit = MessageAs<RequestStrike>(aRequest))
         return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor),
                           mounts.RideFor(hit->attacker), mounts.RideFor(hit->victim));
@@ -135,6 +148,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
                 tools.Observe(loop, *record);
         if (report->state.dead && role && role->body == report->body && !role->alive)
         {
+            magic.Stop(role->body);
             combat.Gone(role->body);
             StopPair(role->body);
             Drive(mounts.Gone(role->body));
