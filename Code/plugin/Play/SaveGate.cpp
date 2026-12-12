@@ -11,6 +11,7 @@
 #include <core/Posted.h>
 #include <game/GameInput.h>
 #include <join/Images.h>
+#include <mutex>
 #include <scenes/SceneCallbacks.h>
 #include <spdlog/spdlog.h>
 #include <tools/PartyTools.h>
@@ -46,6 +47,57 @@ SavePublication s_access;
 Posted<Hooks::DeferredSave> s_deferred;
 Posted<Refusal> s_denied;
 std::array<Counts, static_cast<size_t>(SaveFailure::Count)> s_counts{};
+
+// Only one SKSE writer. Its file can finish on the save thread after that writer has returned.
+std::mutex s_lock;
+uint64_t s_latest{};
+std::optional<HostSave> s_pending;
+thread_local uint64_t s_observing{};
+
+void Created(uintptr_t aFile, const char* apName)
+{
+    if (!s_observing || !apName)
+    {
+        // A recycled address cannot complete an earlier, abandoned file.
+        const std::lock_guard lock(s_lock);
+        if (s_pending && AwaitsWrite(s_pending->receipt, aFile))
+            s_pending.reset();
+        return;
+    }
+    auto files = Native::Ordinary::Locate(OrdinaryStem(apName, false));
+    const std::lock_guard lock(s_lock);
+    if (!s_pending || s_pending->receipt.serial != s_observing)
+        return;
+    if (!files || s_pending->receipt.file)
+    {
+        s_pending.reset();
+        return;
+    }
+    s_pending->receipt.file = aFile;
+    s_pending->files = std::move(*files);
+}
+
+void Written(uintptr_t aFile)
+{
+    HostSave save;
+    {
+        const std::lock_guard lock(s_lock);
+        if (!s_pending || !AwaitsWrite(s_pending->receipt, aFile))
+            return;
+        save = *s_pending;
+    }
+    const auto after = save.files.Inspect();
+    const std::lock_guard lock(s_lock);
+    if (!s_pending || s_pending->receipt.serial != save.receipt.serial)
+        return;
+    if (!after || !ReplacedPair(save.files.stamp, *after))
+    {
+        s_pending.reset();
+        return;
+    }
+    s_pending->files.stamp = *after;
+    s_pending->receipt.written = true;
+}
 
 SaveRequest Request(Hooks::SaveCall aCall)
 {
@@ -142,7 +194,28 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         if (!record.bytes)
             return Refuse(request, *view, SaveFailure::RecordFailed);
     }
-    const auto reason = SaveWrite::Run(std::move(record), [&] { return aSave.Run(); });
+    uint64_t serial{};
+    const auto reason = SaveWrite::Run(std::move(record), [&] {
+        if (!transfer && view->mode == SaveMode::Host)
+        {
+            const std::lock_guard lock(s_lock);
+            serial = ++s_latest;
+            s_pending = HostSave{{serial, view->world}, {}, PinnedRecords().bytes};
+        }
+        const ScopedSet observing(s_observing, serial);
+        return aSave.Run();
+    });
+    if (serial)
+    {
+        const std::lock_guard lock(s_lock);
+        if (s_pending && s_pending->receipt.serial == serial)
+        {
+            if (reason == SaveFailure::None && s_pending->receipt.file)
+                s_pending->receipt.accepted = true;
+            else
+                s_pending.reset();
+        }
+    }
     if (reason != SaveFailure::None)
         return Refuse(request, *view, reason);
     if (transfer)
@@ -150,6 +223,27 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     return true;
 }
 } // namespace
+
+std::optional<HostSave> TakeWritten(uint64_t aWorld)
+{
+    const std::lock_guard lock(s_lock);
+    if (s_pending && ReadyToPrepare(s_pending->receipt, aWorld))
+        return std::exchange(s_pending, {});
+    return {};
+}
+
+uint64_t LatestSave()
+{
+    const std::lock_guard lock(s_lock);
+    return s_latest;
+}
+
+void ForgetWrites()
+{
+    const std::lock_guard lock(s_lock);
+    ++s_latest;
+    s_pending.reset();
+}
 
 SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept
 {
@@ -164,7 +258,7 @@ SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept
 void WatchSaveRequests()
 {
     Native::SetSaveRowSource([] noexcept { return s_access.Read()->mode == SaveMode::Guest; });
-    Hooks::SetSaveRequestCallbacks({&Save, &Forward});
+    Hooks::SetSaveRequestCallbacks({&Save, &Created, &Written, &Forward});
 }
 
 SavePublication::View Access()
@@ -176,6 +270,8 @@ void BeginSaves(SaveMode aMode, uint64_t aWorld)
 {
     const auto previous = Access();
     const bool changed = previous->mode != aMode || previous->world != aWorld;
+    if (changed)
+        ForgetWrites();
     if (changed || previous->records)
         s_access.Begin(aMode, aWorld);
 }

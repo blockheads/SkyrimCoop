@@ -1,10 +1,12 @@
 #pragma once
 #include <NoCopyMove.h>
 #include <ScopedSet.h>
+#include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
 #include <atomic>
 #include <join/SavePublication.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Ordinary.h>
 #include <utility>
 
 namespace Coop
@@ -20,6 +22,17 @@ void BeginSaves(SaveMode aMode, uint64_t aWorld);
 void PublishSaves(std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] SavePublication::View Access();
 void DrainSaves(PartyTools* apParty = nullptr);
+
+struct HostSave
+{
+    SaveReceipt receipt;
+    Native::Ordinary files;
+    std::shared_ptr<const std::string> records;
+};
+
+[[nodiscard]] std::optional<HostSave> TakeWritten(uint64_t aWorld);
+[[nodiscard]] uint64_t LatestSave();
+void ForgetWrites();
 
 struct SaveRefusals
 {

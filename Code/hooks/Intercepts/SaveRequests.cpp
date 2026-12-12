@@ -1,4 +1,5 @@
 #include <CallSites.h>
+#include <Functions/Core.h>
 #include <Functions/SaveLoad.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -50,6 +51,32 @@ struct SaveImpl : Hooks::Detour<35727>
     }
 };
 
+// 35727 has generated the name here, including for a queued quicksave or autosave.
+struct CreateSaveFile : Detour<35724>
+{
+    static BGSSaveLoadFile** Hook(BGSSaveLoadManager* apManager, BGSSaveLoadFile** appFile, const char* apName,
+                                  bool aTemporary, int32_t aDevice)
+    {
+        auto** result = Real(apManager, appFile, apName, aTemporary, aDevice);
+        if (s_callbacks.created && aTemporary && aDevice >= 2 && aDevice <= 5 && appFile && *appFile)
+            s_callbacks.created(reinterpret_cast<uintptr_t>(*appFile), apName);
+        return result;
+    }
+};
+
+struct WriteSaveFile : Detour<109353>
+{
+    static void* Hook(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest)
+    {
+        // The original dispatches 35773 (rename) and can release the file.
+        const auto file = appFile ? reinterpret_cast<uintptr_t>(*appFile) : 0;
+        auto* result = Real(apUtility, appFile, apRequest);
+        if (s_callbacks.written && file)
+            s_callbacks.written(file);
+        return result;
+    }
+};
+
 struct LoadImpl : Hooks::Detour<35728>
 {
     static bool Hook(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats,
@@ -93,6 +120,8 @@ Initializer s_requests([] {
         spdlog::warn("No verified console save site for Skyrim {}. Device 2 saves will run synchronously.",
                      SkyrimRuntime::Name);
 
+    Install<CreateSaveFile>();
+    Install<WriteSaveFile>();
     Install<SaveImpl>();
     Install<LoadImpl>();
     Install<QueueSaveLoad>();

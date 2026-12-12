@@ -42,6 +42,8 @@ struct DeferredSave
 struct SaveRequestCallbacks
 {
     bool (*save)(SaveCall, const SaveInvocation&, std::optional<uint64_t> aDeferredWorld);
+    void (*created)(uintptr_t aFile, const char* apName);
+    void (*written)(uintptr_t aFile);
     bool (*forward)(SaveCall, const char* apName); // Load or native queue request.
 };
 
