@@ -108,7 +108,8 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
 
 void NetworkGame::GuestConnection::Advance(uint64_t aNow)
 {
-    if (!host || offer || net.InParty())
+    // After preparation the old world is gone. Await a native result, then time installation separately.
+    if (!host || offer || net.InParty() || (net.m_game && net.m_game->Loading() == LoadResult::Reverting))
     {
         since.reset();
         return;

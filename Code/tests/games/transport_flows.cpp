@@ -101,12 +101,13 @@ TEST_CASE_METHOD(TransportGames,
     CHECK_FALSE(right.objects.at(cup));
     auto& arrival = Add(install);
     auto& late = arrival.items;
+    arrival.native.afterLoad = [&] {
+        REQUIRE_FALSE(late.objects.at(cup));
+        // A stale reference surfaces as the native world finishes loading, before the co-save is installed.
+        late.objects[cup] = true;
+    };
     Dial(arrival);
     Choose(arrival);
-    Until([&] { return arrival.net.Playing() && arrival.net.Playing()->Loading() == LoadResult::Loaded; });
-    REQUIRE_FALSE(late.objects.at(cup));
-    // A stale reference surfaces after the native load. The co-save must still retire it without credit.
-    late.objects[cup] = true;
     Until([&] { return arrival.net.InParty(); });
     REQUIRE(arrival.net.Playing());
     REQUIRE(arrival.files.loads == 1);

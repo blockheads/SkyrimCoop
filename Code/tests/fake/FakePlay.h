@@ -2,6 +2,7 @@
 #include <copy/rules/Population.h>
 #include <fake/FakeSave.h>
 #include <fake/Party.h>
+#include <functional>
 #include <game/GameInput.h>
 #include <game/PlayPort.h>
 #include <join/PartyArchive.h>
@@ -21,7 +22,8 @@ struct FakePlay final : PlayPort
     WorldId nextWorld{world};
     bool readable{true};
     bool pauseLoad{};
-    PartyArchive archive;
+    std::function<void()> afterLoad;
+    PartyArchive& archive = files.observations.Archive();
     SavePublication access;
     std::shared_ptr<GameInput> input;
     std::optional<Character> tracking;
@@ -75,7 +77,9 @@ struct FakePlay final : PlayPort
         if (files.loads != completed)
             CompleteLoad(apGame);
         frame.readingItems = files.inventory.reader;
-        frame.backup = backup.has_value();
+        frame.backup = files.observations.HasBackup();
+        frame.transferring = files.observations.Transferring();
+        frame.displaced = files.observations.Displaced();
         const auto observed = frame;
         frame.ordinary = LoadResult::Playing;
         return observed;
@@ -107,7 +111,7 @@ struct FakePlay final : PlayPort
     }
     std::optional<Character> TakeGuest() override
     {
-        return std::exchange(guest, {});
+        return files.observations.TakeGuest();
     }
     void Track(std::optional<Character> aCharacter) override
     {
@@ -119,25 +123,21 @@ struct FakePlay final : PlayPort
     }
     void BackUp()
     {
-        original = archive.Current();
-        REQUIRE(files.Save({}, original ? *original : "Solo"));
-        backup = files.saved;
-        restoration = LoadResult::Playing;
+        REQUIRE(files.observations.BackUp([this](const PartyArchive::Record& aRecord) {
+            REQUIRE(files.Save({}, *aRecord));
+            return std::optional{files.saved};
+        }));
     }
     LoadResult RestoreBackup() override
     {
-        REQUIRE(backup);
-        if (restoration == LoadResult::Playing)
-        {
-            ++restores;
-            restoration = files.Load({}, *backup);
-        }
-        return restoration;
+        const auto before = files.loads;
+        const auto result = files.observations.RestoreBackup(files, true);
+        restores += files.loads - before;
+        return result;
     }
     void ForgetBackup() override
     {
-        backup.reset();
-        original.reset();
+        files.observations.ForgetBackup();
     }
     void ClearFade() override
     {
@@ -149,9 +149,7 @@ struct FakePlay final : PlayPort
     }
     void EndVisit() override
     {
-        frame.displaced = false;
-        guest.reset();
-        ForgetBackup();
+        files.observations.EndVisit();
     }
     void Notify(std::string_view aMessage) override
     {
@@ -166,43 +164,25 @@ struct FakePlay final : PlayPort
             completed = files.loads;
             return;
         }
-        const bool restoring = files.key == SaveKey{};
-        if (!restoring)
-            frame.displaced = true;
+        if (!files.prepared)
+        {
+            if (input)
+                input->replaced = true;
+            const auto started = files.BeginLoad(FakeSave::kFile, apGame != nullptr);
+            if (apGame && started.transfer)
+                apGame->Loaded(*started.transfer);
+        }
         if (pauseLoad)
-        {
-            if (!frame.transferring && apGame)
-                apGame->Loaded({files.key, LoadResult::Reverting});
-            frame.transferring = true;
             return;
-        }
-        frame.transferring = false;
         completed = files.loads;
-        if (input)
-            input->replaced = true;
-        files.FinishLoad();
-        const auto proof = FakeSave::NativeLoad("SkyrimCoop123", "SkyrimCoop123.ess");
-        const auto result = CheckTransfer(proof, true, false);
-        if (restoring)
-        {
-            restoration = result;
-            archive.Replace(original);
-        }
-        else if (apGame)
-        {
-            auto records = ReadRecords(files.loaded);
-            REQUIRE(records);
-            REQUIRE(records->characters.size() == 1);
-            guest = std::move(records->characters.front());
-            apGame->Loaded({files.key, result});
-        }
+        const auto result = files.FinishLoad(FakeSave::kFile, apGame != nullptr);
+        if (afterLoad)
+            afterLoad();
+        if (apGame && result.transfer)
+            apGame->Loaded(*result.transfer);
     }
 
     int completed{};
     std::optional<FilePickup> pickup;
-    std::optional<Character> guest;
-    std::optional<NativeSave> backup;
-    PartyArchive::Record original;
-    LoadResult restoration{};
 };
 } // namespace Coop::Tests

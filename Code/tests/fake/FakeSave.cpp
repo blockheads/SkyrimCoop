@@ -44,9 +44,9 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
         return submitted;
     if (result == LoadResult::Failed)
     {
-        const auto failed = observations.Pump({{LoadEvent::Started, std::string(kFile)}, {LoadEvent::Preparing},
-                                               {LoadEvent::Finished, {}, false}},
-                                              {.attached = true});
+        const auto failed = observations.Pump(
+            {{LoadEvent::Started, std::string(kFile)}, {LoadEvent::Preparing}, {LoadEvent::Finished, {}, false}},
+            {.attached = true});
         return failed.transfer.value().result;
     }
     return FinishLoad().transfer.value().result;
@@ -192,8 +192,18 @@ EquipmentAccess FakeSave::Equip(const Quantity& aCarried, const Quantity& aWorn)
     return EquipmentAccess::Issued;
 }
 
-LoadUpdate FakeSave::FinishLoad(std::string_view aFile)
+LoadUpdate FakeSave::BeginLoad(std::string_view aFile, bool aAttached)
 {
+    prepared = true;
+    return observations.Pump({{LoadEvent::Started, std::string(aFile)}, {LoadEvent::Preparing}, {LoadEvent::Revert}},
+                             {.attached = aAttached});
+}
+
+LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
+{
+    if (!prepared)
+        static_cast<void>(BeginLoad(aFile, aAttached));
+    prepared = false;
     Wire::Buffer::Reader reader(loaded.game);
     inventory.bag.clear();
     inventory.objects.clear();
@@ -209,12 +219,9 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile)
     WorldRecord record;
     if (const auto bytes = ReadCoSave(loaded.coSave))
         record.bytes = std::make_shared<const std::string>(*bytes);
-    return observations.Pump({{LoadEvent::Started, std::string(aFile)},
-                              {LoadEvent::Preparing},
-                              {LoadEvent::Revert},
-                              {.kind = LoadEvent::Records, .record = std::move(record)},
+    return observations.Pump({{.kind = LoadEvent::Records, .record = std::move(record)},
                               {LoadEvent::World},
                               {LoadEvent::Finished, {}, true}},
-                             {.ready = true, .attached = true});
+                             {.ready = true, .attached = aAttached});
 }
 } // namespace Coop::Tests

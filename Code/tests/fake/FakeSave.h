@@ -81,6 +81,8 @@ struct FakeSave final : SavePort, CharacterPort
     {
         ++fades;
     }
-    [[nodiscard]] LoadUpdate FinishLoad(std::string_view aFile = kFile);
+    bool prepared{};
+    [[nodiscard]] LoadUpdate BeginLoad(std::string_view aFile, bool aAttached);
+    [[nodiscard]] LoadUpdate FinishLoad(std::string_view aFile = kFile, bool aAttached = true);
 };
 } // namespace Coop::Tests

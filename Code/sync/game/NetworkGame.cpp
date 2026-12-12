@@ -168,9 +168,12 @@ void NetworkGame::BetweenFrames()
         return;
     if (!m_line)
     {
-        // Loss can be detected inside the VM update. Only the main loop may release Havok bodies.
-        if (m_game->ReleaseWorld())
-            m_game.reset();
+        if (!m_game->ReleaseWorld())
+            return;
+        // A refused guest load closes the link before the next frame can clear the fade.
+        if (m_ports.saves && m_game->Loading() == LoadResult::Refused && m_game->Entry().phase == EntryPhase::Refused)
+            m_ports.saves->ClearFade();
+        m_game.reset();
         return;
     }
     if (m_resumeBag)
@@ -212,7 +215,8 @@ void NetworkGame::Close(JoinFailure aFailure)
     if (!m_line)
         return;
     Fail(std::move(aFailure));
-    if (m_input->replaced.exchange(true) && m_game)
+    const bool replaced = m_input->replaced.exchange(true);
+    if (m_game && (replaced || m_game->Loading() == LoadResult::Reverting))
         m_game->WorldReplaced();
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);
     m_line->link->Flush();
