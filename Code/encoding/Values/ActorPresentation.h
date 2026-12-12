@@ -72,9 +72,12 @@ struct Gaze
     std::optional<ActorLife> target;
     float yaw{};
     float pitch{};
+    uint32_t marker{}; // Only a placed non-actor reference.
+    uint8_t slot{};
+    bool aiming{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(target, yaw, pitch);
+        a(target, yaw, pitch, marker, slot, aiming);
     }
     bool operator==(const Gaze&) const = default;
 };

@@ -43,7 +43,7 @@ class Copies
         return m_view;
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void Capture(GameLoop, uint64_t aNow);
+    void Capture(GameLoop, uint64_t aNow, const Looks& aLooks = {});
     [[nodiscard]] std::span<const ActorSource> Sources(GameLoop) const
     {
         return m_sources;
@@ -58,7 +58,7 @@ class Copies
     void Publish(GameLoop);
 
   private:
-    void Discover();
+    void Discover(const Looks& aLooks);
     void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
 
     struct Result

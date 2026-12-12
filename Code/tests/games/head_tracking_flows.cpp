@@ -1,0 +1,97 @@
+#include <fake/FightGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t kSpeaker = 0x253;
+constexpr ActorLife kNpc{SubjectId{kSpeaker}, LifeId{1}};
+
+void Speaker(FightGames& aGames)
+{
+    aGames.home.actors.population = std::vector{NpcObservation{kSpeaker, 71, Dressed(kNpc)}};
+    aGames.Frames();
+}
+} // namespace
+
+TEST_CASE_METHOD(FightGames, "An idle NPC looks at the nearest detected player on its next glance",
+                 "[stealth][headtrack][req:features/head-tracking:R1][req:features/head-tracking:R2]")
+{
+    auto& read = home.tracking.sources[kNpc.actor];
+    read.canPick = true;
+    read.distant = true;
+    home.tracking.candidates = {{first, 200.f, true}, {second, 20.f, false}};
+    Speaker(*this);
+    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
+    home.tracking.candidates.back().eligible = true;
+    Frames(4);
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
+    Frames(30);
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+    read.distant = false;
+    read.slots[0] = Gaze{second};
+    read.hidden = true;
+    Frames();
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    CHECK(home.tracking.cleared > 0);
+}
+
+TEST_CASE_METHOD(FightGames, "A speaker's copy follows its conversation, scene turns and a placed marker",
+                 "[dialogue][ai][headtrack][req:features/head-tracking:R3][req:features/head-tracking:R4]")
+{
+    auto& seen = home.tracking.sources[kNpc.actor];
+    seen.slots[0] = Gaze{first};
+    seen.slots[2] = Gaze{.marker = 0x548};
+    seen.slots[4] = Gaze{second};
+    Speaker(*this);
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze == Gaze{.target = second, .slot = 4});
+    seen.slots[4].reset();
+    Frames();
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze == Gaze{.marker = 0x548, .slot = 2});
+    seen.choseDefault = true;
+    Frames();
+    CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
+    JoinThird();
+    CHECK(other.tracking.shown.at(kNpc.actor).gaze.target == first);
+    seen = {};
+    Frames();
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    CHECK_FALSE(other.tracking.shown.contains(kNpc.actor));
+}
+
+TEST_CASE_METHOD(FightGames, "A player copy keeps its owner's look without detecting the player it looks at",
+                 "[stealth][copies][headtrack][req:features/head-tracking:R5]")
+{
+    guest.actors.player = Dressed(second);
+    auto& owner = guest.tracking.sources[second.actor];
+    owner.firstPerson = true;
+    owner.canPick = true;
+    guest.tracking.ambient.target = first;
+    Frames(10);
+    CHECK(home.tracking.shown.at(second.actor).gaze.target == first);
+    CHECK(guest.tracking.picks == 1);
+    CHECK(StealthCallbacks::HidePass(true, true, true, true));
+    guest.tracking.ambient = {};
+    Frames(30);
+    CHECK(home.tracking.shown.at(second.actor).gaze.aiming);
+    owner.slots[3] = Gaze{guard};
+    Frames();
+    CHECK(home.tracking.shown.at(second.actor).gaze == Gaze{.target = guard, .slot = 3});
+    owner = {};
+    Frames();
+    CHECK_FALSE(home.tracking.shown.contains(second.actor));
+}
+
+TEST_CASE_METHOD(FightGames, "A late target wakes a retained look and a later life cannot inherit it",
+                 "[ai][headtrack][req:general/arriving-later:R2]")
+{
+    home.tracking.sources[kNpc.actor].slots[2] = Gaze{third};
+    Speaker(*this);
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    JoinThird();
+    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == third);
+    host.SetPlayer(cy, {{third.actor, LifeId{2}}});
+    other.game.Actors().Report(Dressed({third.actor, LifeId{2}}));
+    Frames(12);
+    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+}

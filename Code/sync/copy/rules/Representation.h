@@ -12,6 +12,7 @@ namespace Coop
 [[nodiscard]] std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, const ActorRole* apRole,
                                                            const ActorReport& aReport, bool aRetired);
 [[nodiscard]] bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorLife aBody);
+[[nodiscard]] bool ValidLook(ActorLife aBody, const Gaze& aLook);
 [[nodiscard]] Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState);
 // The native registry owns a copy from creation, before the serial view has its first binding.
 [[nodiscard]] bool AllowEngineActivity(bool aCopy, Activity aActivity, bool aReadyToRender = false);

@@ -50,6 +50,8 @@ bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
     aSeen.stamina = RoundReadback(aSeen.stamina, aTarget.stamina);
     if (!aTarget.mountOwner)
         aSeen.mountOwner.reset();
+    // ProcessTracking consumes gaze directly. A glance alone must never schedule actor-value writes.
+    aSeen.gaze = aTarget.gaze;
     return aSeen == aTarget;
 }
 
@@ -105,7 +107,7 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
         !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
         (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
-        !std::isfinite(state.gaze.pitch) || !std::isfinite(state.gaze.yaw))
+        !ValidLook(aReport.body, state.gaze))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
         std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
@@ -126,15 +128,23 @@ bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorL
     return aSender == aHost && apRole && !apRole->player && apRole->body == aBody;
 }
 
+bool ValidLook(ActorLife aBody, const Gaze& aLook)
+{
+    return std::isfinite(aLook.pitch) && std::isfinite(aLook.yaw) && aLook.slot < 6 && aLook.marker < 0xff000000 &&
+           !(aLook.aiming && (aLook.marker || aLook.target)) &&
+           (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->actor != SubjectId{} &&
+                              aLook.target->life != LifeId{}));
+}
+
 Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState)
 {
     if (aState.dead)
         return {};
-    for (auto it = aTracking.slots.rbegin(); it != aTracking.slots.rend(); ++it)
-        if (*it)
-            return {*it};
+    for (size_t i = aTracking.slots.size(); i-- > 0;)
+        if (aTracking.slots[i])
+            return {.target = aTracking.slots[i], .slot = static_cast<uint8_t>(i)};
     if (aTracking.firstPerson)
-        return {{}, aTracking.aimYaw, aTracking.aimPitch};
+        return {.yaw = aTracking.aimYaw, .pitch = aTracking.aimPitch, .aiming = true};
     return aState.gaze;
 }
 

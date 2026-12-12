@@ -76,7 +76,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
 }
 
-void Copies::Capture(GameLoop, uint64_t aNow)
+void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks)
 {
     if (!m_pPort)
         return;
@@ -86,11 +86,13 @@ void Copies::Capture(GameLoop, uint64_t aNow)
         return;
     m_nextRead = aNow + 100;
     if (m_view.here == m_view.host)
-        Discover();
+        Discover(aLooks);
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
     player->body = m_view.local;
+    if (const auto* look = Find(aLooks, player->body.actor); look && look->body == player->body)
+        player->state.gaze = look->gaze;
     if (player != m_report)
     {
         m_report = std::move(player);
@@ -98,9 +100,9 @@ void Copies::Capture(GameLoop, uint64_t aNow)
     }
 }
 
-void Copies::Discover()
+void Copies::Discover(const Looks& aLooks)
 {
-    const auto seen = m_pPort->ReadNpcs();
+    auto seen = m_pPort->ReadNpcs();
     if (!seen)
         return;
     if (m_population == Population::Waiting)
@@ -110,6 +112,15 @@ void Copies::Discover()
             if (!row.record.player)
                 m_residents.emplace(id, Resident{{row.record.actor.body}, row.record.actor});
         m_population = Population::Active;
+    }
+    for (auto& npc : *seen)
+    {
+        const auto id = NpcSubject(npc.form);
+        const auto* look = Find(aLooks, id);
+        const auto* resident = Find(m_residents, id);
+        if (npc.actor && look && resident && resident->source.body == look->body &&
+            resident->source.handle == npc.handle && !resident->report.state.dead)
+            npc.actor->state.gaze = look->gaze;
     }
     auto census = ComparePopulation(m_view, m_residents, *seen);
     for (const auto& body : census.retired)

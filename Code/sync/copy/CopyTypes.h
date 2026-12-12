@@ -46,6 +46,14 @@ struct NpcObservation
     bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
 };
 
+struct ActorLook
+{
+    ActorLife body;
+    Gaze gaze;
+    bool operator==(const ActorLook&) const = default;
+};
+using Looks = std::map<SubjectId, ActorLook>;
+
 struct Tracking
 {
     std::array<std::optional<ActorLife>, 6> slots{};
