@@ -90,7 +90,7 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
                 }
             }
             const SelectedSwing swing{attack, {pick->actor, target}, attacker->binding.player, attacker->binding.copy};
-            if (attack.swing && pick->input->Select(swing, PairSource::Selection))
+            if (attack.swing && pick->input->Select(swing, PairSource::Selection, m_canAct()))
             {
                 pick->deferred = true;
                 return 0;

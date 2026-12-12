@@ -44,7 +44,7 @@ bool FakeKillMoves::Pick(PairCallbacks& aInput, const Attack& aAttack, PairSourc
     if (!lead)
         return false;
     const SelectedSwing pick{aAttack, {lead->key, victim ? victim->key : ActorKey{}}, lead->player, lead->copy};
-    if (!aInput.Select(pick, aSource))
+    if (!aInput.Select(pick, aSource, true))
         return false;
     m_selected[aAttack.attacker.actor] = pick;
     auto& actor = actors.at(aAttack.attacker.actor);

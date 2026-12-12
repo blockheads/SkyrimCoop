@@ -5,10 +5,16 @@
 
 namespace Coop
 {
-bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource)
+bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct)
 {
     const auto view = Read();
-    if (!view || !view->accepting || !DeferPair(aPick.attack, aSource))
+    if (!view || !DeferPair(aPick.attack, aSource))
+        return false;
+    // Returning false passes through to native 32803. During travel or exit refuse
+    // the paired action even when the serial game has not seen the input close yet.
+    if (!aCanAct)
+        return true;
+    if (!view->accepting)
         return false;
     if (CanRequest(*view, aPick))
         Post(aPick);

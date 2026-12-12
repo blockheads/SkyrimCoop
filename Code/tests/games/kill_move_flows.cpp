@@ -1,4 +1,5 @@
 #include <fake/PairGames.h>
+#include <game/GameInput.h>
 #include <thread>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -330,7 +331,7 @@ TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing af
     REQUIRE(guest.Pick(swing));
     kills->Hit(swing.attacker, swing.swing);
     const SelectedSwing repeat{swing, {guest.native.At(second).key, guest.native.At(guard).key}, true};
-    REQUIRE(kills->Select(repeat, PairSource::Selection));
+    REQUIRE(kills->Select(repeat, PairSource::Selection, true));
     Frame(7);
     CHECK(guest.native.swings.size() == 1);
     CHECK(guest.native.calls.empty());
@@ -684,4 +685,26 @@ TEST_CASE_METHOD(PairGames, "A pending clip kill leaves the fallen player copy f
     CHECK(home.playback.positions.at(second.actor) == place);
     CHECK(home.playback.falls.empty());
     CHECK_FALSE(home.native.At(second).clipDeath);
+}
+}
+
+TEST_CASE_METHOD(PairGames, "A closed guest input cannot turn a native selection into a pair",
+                 "[kill-move][travel][session-exit][req:features/kill-moves:R2]")
+{
+    GameInput callbacks;
+    const auto input = guest.Input();
+    const SelectedSwing pick{Swing(), {guest.native.At(second).key, guest.native.At(guard).key}, true};
+    // The game view may still be accepting when travel or exit closes the native input.
+    REQUIRE(input->Read()->accepting);
+    CHECK_FALSE(callbacks.CanAct());
+    REQUIRE(input->Select(pick, PairSource::Selection, callbacks.CanAct()));
+    CHECK(guest.game.Kills().Settled());
+    Frame(6);
+    CHECK_FALSE(home.Input()->Protected(guard));
+    CHECK(guest.native.calls.empty());
+    callbacks.playing = true;
+    REQUIRE(callbacks.CanAct());
+    REQUIRE(guest.Pick(Swing(second, guard, 2)));
+    Frame(6);
+    CHECK(guest.native.calls.size() == 1);
 }

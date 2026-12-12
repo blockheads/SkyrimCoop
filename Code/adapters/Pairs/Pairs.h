@@ -27,7 +27,8 @@ struct PairBinding
 class Pairs final : public KillMovePort
 {
   public:
-    Pairs(ActorCopies& aCopies, const ActorAnimation& aAnimation) : m_copies(aCopies), m_animation(aAnimation)
+    Pairs(ActorCopies& aCopies, const ActorAnimation& aAnimation, bool (*aCanAct)())
+        : m_copies(aCopies), m_animation(aAnimation), m_canAct(aCanAct)
     {
     }
 
@@ -142,6 +143,7 @@ class Pairs final : public KillMovePort
     static thread_local Job* s_dispatch;
     ActorCopies& m_copies;
     const ActorAnimation& m_animation;
+    bool (*m_canAct)();
     // Hold only for value transfers. Never call the engine or a subscriber under this lock.
     mutable std::mutex m_lock;
     std::shared_ptr<PairCallbacks> m_input;
