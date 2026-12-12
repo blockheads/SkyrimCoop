@@ -67,6 +67,8 @@ struct FakeBodies final : BodyPort
         {
             auto& read = At(command.id);
             writes.push_back(command);
+            if (command.followNode)
+                read.nodeBehind = false;
             if (command.release && read.held)
             {
                 ++releases;
@@ -100,6 +102,11 @@ struct FakeBodies final : BodyPort
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
                 read.awake = neighborMoving;
         }
+    }
+    uint64_t ModelOf(SubjectId aId) const override
+    {
+        const auto seen = Inspect(aId);
+        return seen ? seen->model : 0;
     }
     bool SetMotion(const BodySetting& aSetting) override
     {

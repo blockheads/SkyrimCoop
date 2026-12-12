@@ -110,7 +110,9 @@ bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject,
             return false;
     aRead.model = reinterpret_cast<uintptr_t>(aModel.parts.front()->referencedObject);
     for (size_t i = 0; i < aModel.collisions.size(); ++i)
-        aRead.nodeBehind |= Behind(aModel.collisions[i]->sceneObject, sample.parts[i]);
+        if (Behind(aModel.collisions[i]->sceneObject, sample.parts[i]))
+            aModel.behind.push_back(aModel.collisions[i]);
+    aRead.nodeBehind = !aModel.behind.empty();
     return ValidBody(sample);
 }
 
@@ -122,6 +124,12 @@ std::optional<BodyRead> Simulation::Inspect(SubjectId aObject) const
     if (object && Observe(model, read, *object, {aObject}, BodyPhase::Loose))
         return read;
     return {};
+}
+
+uint64_t Simulation::ModelOf(SubjectId aId) const
+{
+    auto* object = m_canAct() ? Loose(aId) : nullptr;
+    return object && !object->IsDeleted() ? reinterpret_cast<uintptr_t>(object->GetNiNode()) : 0;
 }
 
 bool Simulation::SetMotion(const BodySetting& aSetting)

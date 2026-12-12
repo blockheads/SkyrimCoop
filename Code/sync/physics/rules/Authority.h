@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/BodyMotion.h>
+#include <cstddef>
 #include <optional>
 
 namespace Coop
@@ -15,7 +16,7 @@ struct BodyFacts
     PlayerId owner{};
     bool dead{};
     // For a loose object, the host has observed these parts in the world.
-    size_t parts{};
+    std::size_t parts{};
     const LooseItem* item{};
 };
 

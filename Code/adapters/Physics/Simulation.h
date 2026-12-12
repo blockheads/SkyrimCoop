@@ -24,6 +24,7 @@ class Simulation final : public BodyPort
     [[nodiscard]] BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
                                  std::span<const BodyId> aWatch) override;
     void Present(std::span<const BodyCommand> aCommands) override;
+    uint64_t ModelOf(SubjectId aId) const override;
     bool SetMotion(const BodySetting& aSetting) override;
     void Clear(bool aReplaced) override;
     void Detach();
@@ -69,6 +70,7 @@ class Simulation final : public BodyPort
         std::vector<bhkWorldObject*> parts;
         std::vector<bhkWorldObject*> held;
         std::vector<bhkNiCollisionObject*> collisions;
+        std::vector<bhkNiCollisionObject*> behind;
     };
     struct Filter
     {

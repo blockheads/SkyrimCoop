@@ -15,6 +15,7 @@ class BodyPort
     [[nodiscard]] virtual BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
                                          std::span<const BodyId> aWatch) = 0;
     virtual void Present(std::span<const BodyCommand> aCommands) = 0;
+    [[nodiscard]] virtual uint64_t ModelOf(SubjectId aId) const = 0;
     [[nodiscard]] virtual bool SetMotion(const BodySetting& aSetting) = 0;
     virtual void Clear(bool aReplaced) = 0;
 };

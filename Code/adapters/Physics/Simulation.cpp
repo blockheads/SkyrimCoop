@@ -187,7 +187,7 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
                 SleepBody(*part, &StillToSleep, busy, own);
     }
     if (place || aCommand.followNode)
-        for (auto* collision : aModel.collisions)
+        for (auto* collision : place ? aModel.collisions : aModel.behind)
             FollowBody(*collision);
 }
 

@@ -97,7 +97,10 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     else if (const auto* refused = MessageAs<NotifyBodyRefused>(aNotice))
     {
         auto& watch = m_watch[*refused];
-        watch.waiting = watch.released = false;
+        watch.waiting = false;
+        // Release and the first flight can arrive before the host's pinned copy
+        // has been freed between frames. Retry only that short, identified throw.
+        watch.released &= aNow - std::min(aNow, watch.first.tick) < 500;
         watch.refused = true;
     }
     else if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
@@ -113,7 +116,10 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     else if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
         OnItem({taken->object});
     else if (const auto* setting = MessageAs<NotifyBodySetting>(aNotice); setting && ValidSetting(*setting))
-        m_settings[setting->object] = *setting;
+    {
+        m_settings[setting->object] = {*setting};
+        m_newSetting = true;
+    }
 }
 
 bool Bodies::Owner(const CopyView& aActors, const Motion& aMotion, const BodySample& aSample) const
@@ -123,7 +129,7 @@ bool Bodies::Owner(const CopyView& aActors, const Motion& aMotion, const BodySam
     if (!row || row->record.actor.body != life || row->record.actor.state.dead != (aSample.phase == BodyPhase::Dead))
         return false;
     if (aSample.phase == BodyPhase::Dead)
-        if (const auto* root = aMotion.Current(life.actor); root && root->latest.body == life && root->latest.place.lying)
+        if (const auto* root = aMotion.Current(life.actor); root && root->latest.body == life)
             return root->writer == aActors.here;
     return row->record.owner == aActors.here;
 }
@@ -170,6 +176,7 @@ void Bodies::Read(const CopyView& aActors, const Motion& aMotion, const BodyRead
         aCommand.group = item->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
         return;
     }
+    aCommand.followNode = aRead.nodeBehind && !aRead.held;
     auto* play = Find(m_playing, id);
     const auto* track = Current(id);
     sample.action = track ? track->latest.action : (item ? item->action : ActionId{});
@@ -189,7 +196,9 @@ void Bodies::Read(const CopyView& aActors, const Motion& aMotion, const BodyRead
         return;
     if (track && track->latest.phase == BodyPhase::Standing)
         return Present(*play, aRead, aCommand, aNow);
-    const bool moved = InMotion(sample) || !SamePose(play && track->resting ? track->latest : watch.first, sample);
+    const bool moved = play && track->resting
+                           ? !SamePose(play->anchor, sample, 1.f, 0.05f)
+                           : InMotion(sample) || !SamePose(watch.first, sample);
     BodyEdit edit{{}, aActors.local, sample};
     for (const auto other : aRead.contacts)
         if (const auto grip = Moving(other); grip && grip->writer == aActors.here)
@@ -233,7 +242,7 @@ void Bodies::Read(const CopyView& aActors, const Motion& aMotion, const BodyRead
         aCommand.release = !loose;
         return;
     }
-    if (settling || !track->resting || track->latest.phase == BodyPhase::Standing)
+    if (settling || !track->resting)
         Present(*play, aRead, aCommand, aNow);
     else if (moved && !owner && !host)
     {
@@ -286,9 +295,13 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
         aCommand.parts = goal.parts;
         aPlay.placed = true;
     }
+    else if (track.resting && aCommand.write == BodyWrite::Sleep)
+        aPlay.placed = true;
     else if (track.resting && aCommand.write == BodyWrite::None)
+    {
+        aPlay.anchor = aRead.sample;
         aPlay.settled = true;
-    aCommand.followNode = aRead.nodeBehind;
+    }
 }
 
 void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
@@ -298,9 +311,19 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         return;
     if (!m_session.AcceptingInput())
         return m_pPort->Present({});
-    std::erase_if(m_settings, [&](const auto& aRow) { return m_pPort->SetMotion(aRow.second); });
     std::vector<BodyId> ids;
     const bool poll = aNow >= m_poll;
+    if (poll || m_newSetting)
+    {
+        // SetMotionType is a script command, not an update to repeat on the same 3D.
+        m_newSetting = false;
+        for (auto& [id, setting] : m_settings)
+        {
+            const auto model = m_pPort->ModelOf(id);
+            if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
+                setting.model = model;
+        }
+    }
     if (poll)
         m_poll = aNow + 1000;
     for (const auto& [id, play] : m_playing)
@@ -313,8 +336,13 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (grip.writer != PlayerId{})
             ids.push_back({id});
     const auto scene = m_pPort->Read(aActors, aSources, ids);
-    if (apHost)
+    if (apHost && !scene.settings.empty())
+    {
         apHost->Settings(scene.settings);
+        for (const auto& setting : scene.settings)
+            if (ValidSetting(setting))
+                m_settings[setting.object] = {setting, m_pPort->ModelOf(setting.object)};
+    }
     std::vector<BodyCommand> commands;
     for (const auto& [id, read] : scene.reads)
     {

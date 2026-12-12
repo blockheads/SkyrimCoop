@@ -32,6 +32,19 @@ TEST_CASE_METHOD(BodyGames, "A guest push stays dynamic and a later push takes a
     CHECK(away.Track(saucer).writer == ana);
 }
 
+TEST_CASE_METHOD(BodyGames, "Only a left-behind node gets a repair on its writer", "[physics][req:features/physics:E12]")
+{
+    auto& seen = away.native.At();
+    seen.touched = true;
+    Frame(6);
+    CHECK(std::ranges::none_of(away.native.writes, &BodyCommand::followNode));
+    seen.nodeBehind = true;
+    Frame(5);
+    CHECK(std::ranges::count(away.native.writes, true, &BodyCommand::followNode) == 1);
+    CHECK_FALSE(seen.nodeBehind);
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+}
+
 TEST_CASE_METHOD(BodyGames, "A missed blast, a quiet apex and a lost final sample still converge",
                  "[physics][still][req:features/physics:E4][req:features/physics:R1]")
 {
@@ -70,6 +83,7 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     CHECK(away.native.applied.empty());
     CHECK(away.native.Count(BodyWrite::Place) == 0);
     away.native.unloaded.clear();
+    now += 1000;
     away.native.neighborMoving = true;
     Frame(6);
     CHECK(away.native.applied.at(bucket.subject) == setting);
@@ -88,8 +102,10 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     CHECK(observer.native.At().sample.parts[0].position.x == 300);
     away.native.At().sample.parts[0].position.x = -26;
     ++away.native.At().model;
+    away.native.applied.clear();
     Frame(37);
     CHECK(away.native.Count(BodyWrite::Place) == 2);
+    CHECK(away.native.applied.at(bucket.subject) == setting);
 }
 
 TEST_CASE_METHOD(BodyGames, "A carrier can throw a sleeping item and a new pickup retires the stream",

@@ -81,6 +81,9 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     // They still cannot cross a grab, release or pickup.
     if (sample.action != seen && !(aEdit.change == BodyChange::Touch && sample.action < seen))
         return {};
+    if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
+        (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))
+        return {};
     const bool active = apTrack && !apTrack->resting;
     const bool ours = active && apTrack->writer == sender;
     const bool held = active && apTrack->dragger != ActorLife{};
@@ -112,6 +115,13 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     case BodyChange::Drag:
         if (!dead || !aFacts.eligible || aFacts.handBusy || held)
             return {};
+        if (apTrack)
+        {
+            // Preserve the accepted bones across the change of writer. The new
+            // holder keeps its local solver and supplies the next real sample.
+            next.latest = apTrack->latest;
+            next.latest.tick = sample.tick;
+        }
         next.dragger = aEdit.player;
         break;
     case BodyChange::Release:
