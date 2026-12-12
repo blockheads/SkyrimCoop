@@ -5,6 +5,7 @@
 #include <Play/Storage.h>
 #include <adapters/Saves/Install.h>
 #include <windows.h>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -136,6 +137,15 @@ void InstallAbortLogging(const std::filesystem::path& acPluginDirectory)
     s_abortLogPath = acPluginDirectory / "logs" / ("SkyrimCoopAbort" + PluginPaths::InstanceSuffix() + ".log");
     _set_abort_behavior(0, _CALL_REPORTFAULT); // Raise SIGABRT instead of fast-failing.
     signal(SIGABRT, [](int) { LogAbort("abort()"); });
+    // The static CRT's invalid-argument path fails fast before CrashLogger or SIGABRT runs.
+    // Keep its original terminal behaviour even if diagnostics themselves fail validation.
+    _set_invalid_parameter_handler([](const wchar_t* apExpression, const wchar_t* apFunction,
+                                      const wchar_t* apFile, unsigned aLine, uintptr_t aReserved) {
+        static std::atomic_flag logging;
+        if (!logging.test_and_set())
+            LogAbort("CRT invalid parameter");
+        _invoke_watson(apExpression, apFunction, apFile, aLine, aReserved);
+    });
     std::set_terminate([] {
         LogAbort("std::terminate");
         std::_Exit(3);
