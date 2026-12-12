@@ -20,6 +20,7 @@ struct CrimeCallbacks
                 ActorLife aDoer = {});
     [[nodiscard]] PendingWitness Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const;
     void Resolved(uintptr_t aProcess, uintptr_t aCrime);
+    [[nodiscard]] static Accusation Violence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim);
     [[nodiscard]] static bool Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);
     [[nodiscard]] static std::optional<TheftTarget> TheftAlarm(TheftTarget aItem, bool aCreated, bool aSameCell,
                                                                uint32_t aKeeper);

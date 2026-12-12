@@ -256,18 +256,25 @@ void Justice::Caught(uint32_t aOpening)
         world->caught = aOpening;
 }
 
-void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_t aValue,
-                      Engine::SignatureOf<37425>* apReal) const
+Accusation Justice::Accuse(Actor* apVictim, Actor* apAttacker, Actor* apPlayer) const
 {
     const auto world = m_world.load();
     if (!world)
-        return apReal(apVictim, apAttacker, aHostile, aValue);
-    if (!world->host || !m_canAct())
-        return;
+        return Accusation::Native;
+    if (!m_canAct())
+        return Accusation::Ignore;
+    return CrimeCallbacks::Violence(world->host, apPlayer && (apAttacker == apPlayer || Copy(apAttacker)),
+                                    apVictim == apPlayer || Copy(apVictim));
+}
+
+void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_t aValue,
+                      Engine::SignatureOf<37425>* apReal) const
+{
     auto* player = PlayerCharacter::Get();
-    if (!player || (apAttacker != player && !Copy(apAttacker)))
+    const auto route = Accuse(apVictim, apAttacker, player);
+    if (route == Accusation::Native)
         return apReal(apVictim, apAttacker, aHostile, aValue);
-    if (apVictim == player || Copy(apVictim))
+    if (route == Accusation::Ignore)
         return;
     const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
     apReal(apVictim, player, aHostile, aValue);
@@ -275,15 +282,11 @@ void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_
 
 void Justice::Murder(Actor* apVictim, Actor* apAttacker, Engine::SignatureOf<37426>* apReal) const
 {
-    const auto world = m_world.load();
-    if (!world)
-        return apReal(apVictim, apAttacker);
-    if (!world->host || !m_canAct())
-        return;
     auto* player = PlayerCharacter::Get();
-    if (!player || (apAttacker != player && !Copy(apAttacker)))
+    const auto route = Accuse(apVictim, apAttacker, player);
+    if (route == Accusation::Native)
         return apReal(apVictim, apAttacker);
-    if (apVictim == player || Copy(apVictim))
+    if (route == Accusation::Ignore)
         return;
     const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
     apReal(apVictim, player);
@@ -425,6 +428,8 @@ void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<
     const auto world = m_world.load();
     if (!world || !world->host)
         return apReal(apProcess, apActor);
+    if (!m_canAct())
+        return;
     ENGINE_FUNCTION(running, 39155);
     const auto* package = apProcess ? running(apProcess) : nullptr;
     if (!package || package->packType != TESPackage::kStealWarning || !package->packTarget ||

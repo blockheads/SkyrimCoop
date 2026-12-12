@@ -32,6 +32,15 @@ PendingWitness JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel, ActorLife a
     return {WitnessDecision::Drop, aNpc && aLevel == -1000 ? aDoer : ActorLife{}};
 }
 
+Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim)
+{
+    if (!aHost)
+        return Accusation::Ignore;
+    if (!aPlayerAttacker)
+        return Accusation::Native;
+    return aPlayerVictim ? Accusation::Ignore : Accusation::Party;
+}
+
 bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return aEnemy || aVictim || aAngry || aKnown;

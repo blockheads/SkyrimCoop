@@ -82,3 +82,13 @@ TEST_CASE("Serving clears the lowest positive skill XP first in skill order", "[
     CHECK(SentenceLoss(sheet, 3) == SkillUpdates{{5, 0}, {7, 0}, {15, 0}});
     CHECK(SentenceLoss(sheet, UINT32_MAX) == SkillUpdates{{2, 0}, {5, 0}, {7, 0}, {15, 0}});
 }
+
+TEST_CASE("Only violence by a party member against an NPC uses the party crime record",
+          "[CrimeRules][req:features/crime:E1][req:party/the-partys:R6]")
+{
+    CHECK(DecideViolence(false, true, false) == Accusation::Ignore);
+    CHECK(DecideViolence(true, true, false) == Accusation::Party);
+    CHECK(DecideViolence(true, true, true) == Accusation::Ignore);
+    CHECK(DecideViolence(true, false, true) == Accusation::Native);
+    CHECK(DecideViolence(true, false, false) == Accusation::Native);
+}

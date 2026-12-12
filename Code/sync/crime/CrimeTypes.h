@@ -44,6 +44,13 @@ struct TheftTarget
     bool operator==(const TheftTarget&) const = default;
 };
 
+enum class Accusation : uint8_t
+{
+    Native,
+    Ignore,
+    Party
+};
+
 enum class WitnessDecision : uint8_t
 {
     Native,

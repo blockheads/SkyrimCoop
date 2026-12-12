@@ -763,3 +763,34 @@ TEST_CASE_METHOD(CrimeGames, "Only the host keeps sight of both guest copies bet
     CHECK(guest.law.lines == home.law.lines);
     CHECK(home.law.thefts.size() == 2);
 }
+
+TEST_CASE_METHOD(CrimeGames,
+                 "A witnessed guest assault charges the violent bucket once and the guard can target the guest",
+                 "[crime][witness][party-aggro][req:features/crime:R1][req:features/crime:E1][req:general/once:R1]")
+{
+    Join();
+    guest.combat.input->Landed({second, guard, 18});
+    Frame();
+    REQUIRE(home.combat.hits == std::vector{Strike{second, guard, 18, 0, 1}});
+    REQUIRE(home.combat.retaliated == std::vector{second});
+    const auto& hit = home.combat.hits.front();
+    // 38626 on the victim's game raised 37425. The alarm was also attempted by a guest's copy.
+    guest.law.Assault(hit);
+    CHECK_FALSE(guest.law.pending);
+    home.law.detection[first.actor] = -18;
+    home.law.detection[second.actor] = 20;
+    home.law.Assault(hit);
+    REQUIRE(home.law.pending);
+    home.law.detection[second.actor] = -18;
+    home.law.Respond(true);
+    home.combat.local[guard.actor] = {guard, 1, 9, second, {second}};
+    Frame();
+    for (const auto* side : {&home, &guest, &other})
+    {
+        CHECK(side->law.state == PartyCrime{{{holdFaction, 40, 0}}});
+        CHECK(side->law.lines == std::vector<BountyLine>{{holdFaction, 40}});
+    }
+    CHECK(guest.combat.copies.at(guard.actor).target == second);
+    CHECK(other.combat.copies.at(guard.actor).target == second);
+    CHECK(home.combat.enemies.at(guard.actor).hostile);
+}

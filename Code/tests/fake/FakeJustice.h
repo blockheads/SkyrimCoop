@@ -44,10 +44,12 @@ struct FakeJustice final : CrimePort
     static constexpr uint32_t keeperHandle = 87;
     uintptr_t pending{};
 
+    bool host{};
     std::map<SubjectId, ActorLife> players;
     void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aView) override
     {
         input = std::move(aInput);
+        host = aView.here == aView.host;
         players.clear();
         for (const auto& [id, actor] : aView.actors)
             if (actor.record.player)
@@ -107,14 +109,15 @@ struct FakeJustice final : CrimePort
         REQUIRE(LoseProgress(aBounty));
         input->Served({aBounty, aLosses});
     }
-    void Report(uint32_t aPrice)
+    void Report(uint32_t aPrice, bool aViolent = false)
     {
         const BountyLine line{holdFaction, aPrice};
         Show(line);
         input->Report(line);
         if (state.holds.empty())
             state.holds.push_back({holdFaction});
-        state.holds.front().nonViolent += aPrice;
+        auto& hold = state.holds.front();
+        (aViolent ? hold.violent : hold.nonViolent) += aPrice;
         input->Changed();
     }
     std::vector<Quantity> failed;
@@ -133,19 +136,30 @@ struct FakeJustice final : CrimePort
             targets.push_back(*target);
         }
         thefts.push_back(aDeed);
-        pending = thefts.size();
-        const auto sight = detection.find(aDeed.player.actor);
-        input->Assign(keeperProcess, pending, keeperHandle, true, sight == detection.end() ? -1000 : sight->second,
-                      aDeed.player);
+        Assign(aDeed.player, thefts.size());
     }
-    void Respond()
+    void Assault(const Strike& aHit)
+    {
+        const auto route =
+            CrimeCallbacks::Violence(host, players.contains(aHit.attacker.actor), players.contains(aHit.victim.actor));
+        if (route == Accusation::Party)
+            Assign(aHit.attacker, aHit.sequence);
+    }
+    void Assign(ActorLife aPlayer, uintptr_t aCrime)
+    {
+        pending = aCrime;
+        const auto sight = detection.find(aPlayer.actor);
+        input->Assign(keeperProcess, pending, keeperHandle, true, sight == detection.end() ? -1000 : sight->second,
+                      aPlayer);
+    }
+    void Respond(bool aAssault = false)
     {
         const auto finding = input->Pending(keeperProcess, pending, keeperHandle);
         const auto doer = players.find(finding.awaiting.actor);
         if (doer != players.end() && doer->second == finding.awaiting && !detection.contains(doer->first))
             return;
         if (finding.decision == WitnessDecision::Seen)
-            Report(19);
+            Report(aAssault ? 40 : 19, aAssault);
         input->Resolved(keeperProcess, std::exchange(pending, 0));
     }
     void Pickpocket(ActorLife aPlayer, ActorLife aVictim) override

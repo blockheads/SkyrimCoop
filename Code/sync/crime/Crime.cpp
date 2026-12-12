@@ -31,6 +31,11 @@ void CrimeCallbacks::Resolved(uintptr_t aProcess, uintptr_t aCrime)
         m_pending.erase(it);
 }
 
+Accusation CrimeCallbacks::Violence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim)
+{
+    return DecideViolence(aHost, aPlayerAttacker, aPlayerVictim);
+}
+
 bool CrimeCallbacks::Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return HasGrudge(aEnemy, aVictim, aAngry, aKnown);

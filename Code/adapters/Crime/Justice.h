@@ -82,6 +82,7 @@ class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
     };
     [[nodiscard]] bool Copy(const Actor* apActor) const;
     [[nodiscard]] ActorLife Body(const Actor* apActor, bool aPlayer) const;
+    [[nodiscard]] Accusation Accuse(Actor* apVictim, Actor* apAttacker, Actor* apPlayer) const;
     [[nodiscard]] bool Grudge(Actor* apWitness, Actor* apTarget) const;
     [[nodiscard]] FinePaid StopFighting(TESFaction* apFaction) const;
     uint64_t m_failedDeposits{};
