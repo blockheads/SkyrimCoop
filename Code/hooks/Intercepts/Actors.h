@@ -4,6 +4,7 @@
 struct Actor;
 struct NiPoint3;
 struct BGSScene;
+struct ExtraTextDisplayData;
 struct TESPackage;
 struct TESObjectREFR;
 
@@ -17,6 +18,7 @@ struct ActorCallbacks
     uint16_t (*level)(const Actor*){};
     bool (*scene)(const Actor*, BGSScene*&){};
     bool (*currentPackage)(const Actor*, TESPackage*&){};
+    bool (*keepName)(const ExtraTextDisplayData*){};
     SuppressDecision combat{};
     SuppressDecision regenerate{};
     void (*value)(const Actor*, uint32_t){};

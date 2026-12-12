@@ -39,6 +39,14 @@ enum class CopyKind : uint8_t
     Created
 };
 
+// ExtraTextDisplayData::ClearCachedName (12769) discards the only copy of a custom name.
+struct NameCache
+{
+    bool message{}, quest{};
+    int32_t instance{};
+    [[nodiscard]] bool Keep() const;
+};
+
 struct SceneQuery
 {
     bool guest{}, player{};

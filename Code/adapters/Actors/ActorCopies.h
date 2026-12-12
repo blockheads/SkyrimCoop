@@ -18,6 +18,7 @@
 
 struct Actor;
 struct BGSScene;
+struct ExtraTextDisplayData;
 struct NiPoint3;
 struct BSAnimationGraphManager;
 struct TESPackage;
@@ -72,6 +73,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
     bool CurrentScene(const Actor* apActor, BGSScene*& aScene) const;
+    [[nodiscard]] bool KeepName(const ExtraTextDisplayData* apText) const;
     bool CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const;
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
     [[nodiscard]] std::optional<ActorKey> GuestCopy(uint32_t aForm, bool aNpcOnly) const;

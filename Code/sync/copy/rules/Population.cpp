@@ -3,6 +3,11 @@
 
 namespace Coop
 {
+bool NameCache::Keep() const
+{
+    return !message && !quest && instance == -2;
+}
+
 bool SceneQuery::FromReport() const
 {
     // A host scene can put a guest's body in a role, including a forced greeting.

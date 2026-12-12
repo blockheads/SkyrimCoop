@@ -118,6 +118,7 @@ void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
     m_waitingForSave.erase(key.registration);
+    customNames.erase(key.registration);
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
     {
@@ -136,6 +137,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     if (aCleanup != CopyCleanup::Leave)
         loading.clear();
     m_waitingForSave.clear();
+    customNames.clear();
     m_finished.clear();
     visible.clear();
     missing.clear();
@@ -244,7 +246,17 @@ void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
         Rebuild(actor->key.body.actor);
     }
     if (!aChoice.name.empty())
+    {
+        customNames.insert(actor->key.registration);
         actor->looks.name = names.try_emplace(NameKey(aChoice.name), aChoice.name).first->second;
+    }
+}
+
+void FakeCopies::ClearCachedName(NativeActor& aCopy)
+{
+    // An alias message regenerates on read. A custom name has no second copy.
+    if (customNames.contains(aCopy.key.registration) && !NameCache{false, false, -2}.Keep())
+        aCopy.looks.name.clear();
 }
 
 void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)

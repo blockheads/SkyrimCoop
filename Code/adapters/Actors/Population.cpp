@@ -142,6 +142,14 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
     return result;
 }
 
+bool ActorCopies::KeepName(const ExtraTextDisplayData* apText) const
+{
+    // 25111 walks every named alias, including a different alias of the same quest.
+    static_assert(ExtraTextDisplayData::kCustomName == -2);
+    return apText && m_jobs.Published() &&
+           NameCache{apText->pDisplayNameText != nullptr, apText->pOwnerQuest != nullptr, apText->iOwnerInstance}.Keep();
+}
+
 void ActorCopies::Entry::ReleaseName() const
 {
     if (name.empty())

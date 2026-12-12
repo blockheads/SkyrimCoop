@@ -377,3 +377,12 @@ TEST_CASE("A seated body's native interaction owns it until the interruption cle
     CHECK(DecideFurniture(false, {.mounted = true}) == FurnitureWork::Unlink);
     CHECK(DecideFurniture(true, {.paired = true}) == FurnitureWork::Unlink);
 }
+
+TEST_CASE("Only a custom display name has no source after 12769", "[names][copies]")
+{
+    CHECK((NameCache{false, false, -2}.Keep()));
+    CHECK_FALSE((NameCache{true, false, -2}.Keep()));
+    CHECK_FALSE((NameCache{false, true, -2}.Keep()));
+    CHECK_FALSE((NameCache{true, true, 1}.Keep()));
+    CHECK_FALSE((NameCache{false, false, -1}.Keep()));
+}

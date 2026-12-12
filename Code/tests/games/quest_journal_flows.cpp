@@ -802,3 +802,44 @@ TEST_CASE_METHOD(TransportGames, "Journal roles change between frames and discon
     CHECK(target.opened == opened);
     CHECK(input->Role(radiant, 4) == RoleAddress{});
 }
+
+TEST_CASE_METHOD(JournalGames, "The Stables role and a native alias fill keep the bought horse pickable",
+                 "[names][mounts][actor-alias][req:features/actors:E3]")
+{
+    constexpr uint32_t stables = 0x68d73, horse = 0xff001234, base = 0x109e3d;
+    const bool otherMessage = GENERATE(false, true);
+    const uint32_t flags = otherMessage ? 0x100 : 0x4102;
+    const uint32_t named = otherMessage ? 7 : 40;
+    home.records[stables] = {stables};
+    away.records[stables] = {stables};
+    auto animal = Dressed({});
+    animal.looks.base = base;
+    animal.looks.name = "Horse";
+    guests.bases[base] = {animal.looks};
+    animal.looks.name = "Prisoner's Horse";
+    hosts.population = std::vector<NpcObservation>{{horse, 55, animal}};
+    Frame(14);
+    auto& copy = guests.actors.at(NpcSubject(horse));
+    REQUIRE(copy.looks.name == animal.looks.name);
+    REQUIRE(guests.customNames.contains(copy.key.registration));
+
+    auto& row = home.records.at(stables);
+    row = {stables, 1, 10, {10}, {}, {{40, RoleKind::Reference, {horse}}}};
+    if (otherMessage)
+        row.roles.push_back({7, RoleKind::Reference, {horse}});
+    host.JournalInput()->Changed(stables);
+    Frame();
+    REQUIRE(guest.JournalInput()->Role(stables, 40) == RoleAddress{copy.key.form});
+    REQUIRE(guest.JournalInput()->Role(stables, named) == RoleAddress{copy.key.form});
+    CHECK(away.records.at(stables).roles.empty()); // A replicated role never runs 25052.
+    CHECK(copy.looks.name == animal.looks.name);
+
+    // A local stores-text fill can still run 25111 on any named alias in the quest.
+    // Check immediately, before the next copy update could mask an empty crosshair name.
+    if (flags & 0x100)
+        for (const auto& alias : row.roles)
+            if ((alias.slot == 40 && (flags & 0x4000)) || alias.slot == named)
+                guests.ClearCachedName(copy);
+    CHECK(copy.looks.name == "Prisoner's Horse");
+    CHECK(guests.bases.at(base).looks.name == "Horse");
+}

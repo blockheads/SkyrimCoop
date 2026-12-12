@@ -52,6 +52,15 @@ struct ReadPackage : Detour<37399>
     }
 };
 
+struct ClearCachedName : Detour<12769>
+{
+    static void Hook(ExtraTextDisplayData* apText)
+    {
+        if (!s_callbacks.keepName || !s_callbacks.keepName(apText))
+            Real(apText);
+    }
+};
+
 struct UpdateAI : Detour<37347>
 {
     static void Hook(Actor* apActor, float aDelta)
@@ -270,6 +279,7 @@ Initializer s_actors([] {
     Install<ReadLevel>();
     Install<ReadScene>();
     Install<ReadPackage>();
+    Install<ClearCachedName>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
     if constexpr (SkyrimRuntime::PhysicsSites)
