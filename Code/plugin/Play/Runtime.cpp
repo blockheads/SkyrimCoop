@@ -488,6 +488,7 @@ void ConnectHooks()
         {.level = &ReadLevel,
          .scene = [](const Actor* actor, BGSScene*& scene) { return s_actors.CurrentScene(actor, scene); },
          .currentPackage = [](const Actor* actor, TESPackage*& pkg) { return s_actors.CurrentPackage(actor, pkg); },
+         .keepName = [](const ExtraTextDisplayData* text) { return s_actors.KeepName(text); },
          .combat = &SuppressLocalAction,
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
