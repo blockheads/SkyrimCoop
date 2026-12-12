@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakePlayback.h>
+#include <functional>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
 #include <utility>
@@ -22,6 +23,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
     std::vector<Destination> follows;
     std::vector<Destination> arrivals;
     std::vector<TravelSignal> signals;
+    std::function<void(const TravelSignal&)> onDepart;
     mutable unsigned checks{}, gridReads{};
     unsigned nativeMoves{}, cancelled{}, alignments{};
     bool loading{}, unavailable{}, menu{}, dialogue{};
@@ -73,6 +75,8 @@ struct FakeTravel final : TravelPort, TravelCompanions
     void Departing(const TravelSignal& aSignal) override
     {
         signals.push_back(aSignal);
+        if (onDepart)
+            onDepart(aSignal);
     }
     void CancelIfQueued(const QueuedMove& aMove) override
     {

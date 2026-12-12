@@ -14,6 +14,13 @@ TEST_CASE_METHOD(RideGames, "A passenger links behind the driver and waits for b
     Frame(8);
     REQUIRE(home.Ride().passengers.at(ben).seatTick == 1040);
     CHECK(benGame.native.quick == 1);
+    CHECK(benGame.native.starts == 0);
+    CHECK(home.native.quick == 0);
+    CHECK(cyGame.native.quick == 0);
+    CHECK(benGame.native.controllers.contains(second.actor));
+    CHECK(home.native.steering.contains(first.actor));
+    for (auto* game : {&home, &benGame, &cyGame})
+        CHECK(game->native.slots.at(bay.actor).rider == first);
     REQUIRE(cyGame.native.links.at(second.actor).horse == bay);
     CHECK(cyGame.native.suppressed.contains(second.actor));
     CHECK_FALSE(cyGame.native.controllers.contains(second.actor));
@@ -266,4 +273,99 @@ TEST_CASE_METHOD(RideGames, "A driver and passenger dismount together and either
     JoinSeat(driver);
     CHECK(home.Ride().driver.player == passenger.player);
     CHECK(home.Ride().passengers.contains(driver.player));
+}
+
+TEST_CASE_METHOD(RideGames, "A stale passenger press after driver detach leaves the guest free to drive",
+                 "[mounts][passengers][req:features/mounts:R2]")
+{
+    Drive(home);
+    REQUIRE(benGame.game.Rides().Press(bay));
+    // The guest saw the old driver. Process the detach before delivering its request.
+    home.Dismount();
+    host.UpdateAt(now++);
+    Frame(8);
+    CHECK(benGame.native.quick == 0);
+    CHECK(benGame.native.links.empty());
+    CHECK(benGame.native.controllers.empty());
+    CHECK(benGame.native.slots.empty());
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    Drive(benGame);
+}
+
+TEST_CASE_METHOD(RideGames, "A seat overrides passenger movement only until detach, even without an exit clip",
+                 "[mounts][passengers][ride-end][req:features/mounts:R2][req:features/mounts:R3]")
+{
+    Drive(home);
+    JoinSeat(benGame);
+    const auto ride = home.HorseAt().ride;
+    const auto driver = home.native.links.at(first.actor);
+    const auto link = home.native.links.at(second.actor);
+    REQUIRE(home.native.controllers.contains(second.actor));
+    home.playback.positions[second.actor] = {hall, 51};
+    benGame.game.Movement().Change({MotionChange::Start, {second, {}, 1000, {hall, 211}}});
+    Frame(6);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == 211);
+    CHECK(home.playback.positions.at(second.actor).x == 51);
+    CHECK_FALSE(home.playback.targets.contains(second.actor));
+    CHECK(home.native.steering.contains(first.actor));
+    SECTION("The passenger gets off")
+    {
+        benGame.Dismount();
+        Frame(8);
+        for (auto* game : {&home, &benGame, &cyGame})
+        {
+            CHECK(game->HorseAt().ride == ride);
+            CHECK(game->Ride().passengers.empty());
+            CHECK(game->native.slots.at(bay.actor).rider == first);
+            CHECK_FALSE(game->native.links.contains(second.actor));
+            CHECK_FALSE(game->native.controllers.contains(second.actor));
+            CHECK_FALSE(game->native.graphs.contains(second.actor));
+        }
+        CHECK(home.native.links.at(first.actor) == driver);
+        CHECK(home.native.steering.contains(first.actor));
+        CHECK(home.native.stops == std::vector{link});
+        CHECK(home.playback.positions.at(second.actor).x == 211);
+        JoinSeat(benGame);
+    }
+    SECTION("The driver gets off")
+    {
+        home.Dismount();
+        Frame(8);
+        for (auto* game : {&home, &benGame, &cyGame})
+        {
+            CHECK(std::holds_alternative<Free>(game->HorseAt().state));
+            CHECK(game->native.slots.empty());
+            CHECK(game->native.links.empty());
+            CHECK(game->native.controllers.empty());
+            CHECK(game->native.graphs.empty());
+            REQUIRE(game->game.Movement().Current(bay.actor));
+            CHECK(game->game.Movement().Current(bay.actor)->writer == ana);
+        }
+        Drive(benGame);
+    }
+}
+
+TEST_CASE_METHOD(RideGames, "A late guest finds a guest driver already in the saddle",
+                 "[mounts][late-ride][join][save-sync][req:general/arriving-later:R2]")
+{
+    Drive(benGame);
+    guests.push_back(&late);
+    REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
+    Frame(3);
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    host.Files({home.files.key, home.files.saved});
+    Frame(28);
+    REQUIRE(late.game.Entry().phase == EntryPhase::Ready);
+    CHECK(late.Ride().driver.player == ben);
+    CHECK(late.native.starts == 0);
+    CHECK(late.native.quick == 0);
+    CHECK(late.playback.events.empty());
+    REQUIRE(late.native.seated.size() == 1);
+    CHECK(late.native.seated.front().link.rider == second);
+    CHECK(late.native.slots.at(bay.actor).rider == second);
+    CHECK(late.native.controllers.contains(second.actor));
+    CHECK(late.native.graphs.contains(second.actor));
+    REQUIRE(late.game.Movement().Current(bay.actor));
+    CHECK(late.game.Movement().Current(bay.actor)->writer == ben);
 }

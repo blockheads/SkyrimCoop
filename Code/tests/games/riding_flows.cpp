@@ -151,7 +151,9 @@ TEST_CASE_METHOD(RideGames, "A ride let go before the host's answer gives its ho
     CHECK(benGame.native.links.empty());
     CHECK(benGame.native.controllers.empty());
     CHECK(benGame.native.graphs.empty());
-    Drive(cyGame);
+    CHECK(home.native.links.empty());
+    CHECK_FALSE(benGame.game.Rides().Driving());
+    Drive(benGame);
 }
 
 TEST_CASE_METHOD(RideGames, "A seat granted after the player took a horse of its own is given back",
@@ -333,14 +335,32 @@ TEST_CASE_METHOD(RideGames, "The same horse passes from the host to a guest and 
 {
     Drive(home);
     const auto firstRide = home.HorseAt().ride;
+    for (auto* guest : {&benGame, &cyGame})
+    {
+        REQUIRE(guest->native.links.at(first.actor).horse == bay);
+        CHECK(guest->native.controllers.contains(first.actor));
+        CHECK(guest->native.graphs.contains(first.actor));
+        CHECK(guest->native.starts == 0);
+    }
     const auto old = home.Dismount();
     Frame(6);
-    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    for (auto* game : {&home, &benGame, &cyGame})
+    {
+        REQUIRE(std::holds_alternative<Free>(game->HorseAt().state));
+        CHECK(game->native.links.empty());
+        CHECK(game->native.controllers.empty());
+        REQUIRE(game->game.Movement().Current(bay.actor));
+        CHECK(game->game.Movement().Current(bay.actor)->writer == ana);
+    }
     Drive(benGame);
     REQUIRE(home.HorseAt().ride != firstRide);
+    REQUIRE(home.native.links.at(second.actor).horse == bay);
+    const auto copy = home.native.links.at(second.actor);
+    CHECK(benGame.native.steering.contains(second.actor));
     const auto other = benGame.Dismount();
     Frame(6);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    CHECK(home.native.horsePairs == std::vector{copy});
     Drive(home);
     const auto lastRide = home.HorseAt().ride;
     CHECK(lastRide != firstRide);
@@ -358,5 +378,85 @@ TEST_CASE_METHOD(RideGames, "The same horse passes from the host to a guest and 
     }
     CHECK(home.native.starts == 2);
     CHECK(benGame.native.starts == 1);
+    CHECK(home.native.steering.contains(first.actor));
+}
+
+TEST_CASE_METHOD(RideGames, "The same rider cannot restart a horse before its handback",
+                 "[mounts][ride-end][req:features/mounts:R3]")
+{
+    Drive(benGame);
+    const auto ride = home.HorseAt().ride;
+    const auto old = benGame.Dismount();
+    CHECK_FALSE(benGame.game.Rides().Inputs()->Begin(world, second, bay));
+    CHECK_FALSE(benGame.game.Rides().Press(bay));
+    CHECK(benGame.native.starts == 1);
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    CHECK_FALSE(benGame.game.Rides().Driving());
+    Drive(benGame);
+    benGame.game.Rides().Detached({old});
+    Frame(5);
+    CHECK(home.HorseAt().ride != ride);
+    CHECK(home.Ride().driver.player == ben);
+    CHECK(benGame.native.starts == 2);
+}
+
+TEST_CASE_METHOD(RideGames, "A driver's incomplete native seat gives the horse back and permits a clean retry",
+                 "[mounts][holds][req:features/mounts:R3]")
+{
+    auto& native = benGame.native;
+    native.controller = false;
+    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(native.links.contains(second.actor));
+    Frame(10);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    CHECK_FALSE(benGame.game.Rides().Driving());
+    CHECK(native.links.empty());
+    CHECK(native.graphs.empty());
+    CHECK(native.steering.empty());
+    CHECK(native.stops.size() == 1);
+    native.controller = true;
+    Drive(benGame);
+}
+
+TEST_CASE_METHOD(RideGames, "A refusal during approach lets the rider reach the saddle and finish before standing",
+                 "[mounts][holds][req:features/mounts:E8][req:general/own-game-first:R4]")
+{
+    auto& native = benGame.native;
+    const auto input = benGame.game.Rides().Inputs();
+    const auto press = input->Begin(world, second, bay);
+    REQUIRE(press);
+    native.attachStart = false;
+    native.gettingOnOff = true;
+    input->Started(world, *press, native.Start(*press), {});
+    Drive(home);
+    CHECK(input->Driving(world, bay));
+    CHECK(native.links.empty());
+    CHECK(native.pairs.empty());
+    CHECK(native.stops.empty());
+
+    native.FinishApproach(*press);
+    native.riderPairClip = true;
+    const auto original = native.links.at(second.actor);
+    Frame(4);
+    REQUIRE(native.links.at(second.actor) == original);
+    CHECK_FALSE(native.steering.contains(second.actor));
+    CHECK(native.pairs.empty());
+    native.gettingOnOff = false;
+    Frame(4);
+    CHECK(native.pairs == std::vector{original});
+    CHECK(native.stops.empty());
+    native.riderPairClip = false;
+    Frame(6);
+    CHECK(native.stops == std::vector{original});
+    CHECK_FALSE(input->Driving());
+    CHECK(native.starts == 1);
+    for (auto* game : {&home, &benGame, &cyGame})
+    {
+        CHECK(game->native.slots.at(bay.actor).rider == first);
+        CHECK_FALSE(game->native.links.contains(second.actor));
+        CHECK_FALSE(game->native.controllers.contains(second.actor));
+        CHECK_FALSE(game->native.graphs.contains(second.actor));
+    }
     CHECK(home.native.steering.contains(first.actor));
 }

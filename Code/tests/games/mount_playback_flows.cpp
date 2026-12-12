@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/RideGames.h>
+#include <fake/TravelGames.h>
 #include <game/GameInput.h>
 
 using namespace Coop;
@@ -102,6 +103,29 @@ TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back 
     Frame(5);
     CHECK(benGame.playback.graphs.at(bay.actor).state == "Grazing");
     CHECK(cyGame.playback.graphs.at(bay.actor).state == "Grazing");
+
+    // TrackHorses uses this playback writer to suppress the host's package while a guest drives.
+    const auto writer = [&] {
+        const auto& sources = home.playback.sources;
+        const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+        REQUIRE(horse != sources.end());
+        return horse->playback;
+    };
+    CHECK(writer() == PlayerId{});
+    CHECK_FALSE(benGame.game.Rides().Inputs()->Driving());
+    Drive(benGame);
+    CHECK(writer() == ben);
+    CHECK(benGame.game.Rides().Inputs()->Driving(world, bay));
+    host.Leave(ben);
+    guests = {&cyGame};
+    Frame(8);
+    CHECK(writer() == PlayerId{});
+    CHECK(home.native.links.empty());
+    CHECK(cyGame.native.links.empty());
+    CHECK(cyGame.actors.actors.contains(bay.actor));
+    REQUIRE(host.Movement().Current(bay.actor));
+    CHECK(host.Movement().Current(bay.actor)->writer == ana);
+    CHECK(host.Movement().Current(bay.actor)->latest.place.x == 16);
 }
 
 TEST_CASE_METHOD(RideGames, "Closing a world drains both seats even when only the driver's slot remains",
@@ -274,4 +298,45 @@ TEST_CASE_METHOD(RideGames, "A spectator relinks the same approved rider when Sk
     CHECK(home.native.slots.at(bay.actor) == next);
     CHECK(home.Ride().driver.player == ben);
     CHECK(benGame.native.starts == 1);
+}
+
+TEST_CASE("A mounted guest follows a host door and hands back the same horse at the destination",
+          "[mounts][travel][hand-back][req:features/mounts:R4][req:features/mounts:R1]")
+{
+    RideGames games{inn};
+    auto& driver = games.benGame;
+    const auto horse = driver.actors.actors.at(bay.actor).key;
+    games.Drive(driver);
+    REQUIRE(driver.playback.sources.back().body == bay);
+    const auto handle = driver.playback.sources.back().handle;
+    driver.playback.locations[handle] = inn.place;
+    games.Frame(6);
+    REQUIRE(games.host.Movement().Current(bay.actor));
+    REQUIRE(games.host.Movement().Current(bay.actor)->latest.place == inn.place);
+    driver.travel.onDepart = [&](const TravelSignal& aSignal) {
+        REQUIRE_FALSE(aSignal.leading);
+        REQUIRE(aSignal.target == cave);
+        REQUIRE(driver.native.slots.at(bay.actor).rider == second);
+        // PlayerTravel::Departing moves the driver's mount before Skyrim processes the follower move.
+        driver.playback.locations[handle] = aSignal.target.place;
+    };
+    games.home.travel.queue = QueuedMove{cave, 0, true};
+    games.Frame(18);
+    REQUIRE(driver.travel.signals.size() == 1);
+    REQUIRE(driver.travel.Here() == cave);
+    REQUIRE(driver.playback.locations.at(handle) == cave.place);
+    driver.Dismount();
+    games.Frame(10);
+    for (auto* game : {&games.home, &driver, &games.cyGame})
+    {
+        REQUIRE(std::holds_alternative<Free>(game->HorseAt().state));
+        CHECK(game->native.links.empty());
+        const auto* track = game->game.Movement().Current(bay.actor);
+        REQUIRE(track);
+        CHECK(track->writer == ana);
+        CHECK(track->latest.place == cave.place);
+    }
+    CHECK(driver.actors.actors.at(bay.actor).key == horse);
+    CHECK(games.home.playback.positions.at(bay.actor) == cave.place);
+    CHECK(games.cyGame.playback.positions.at(bay.actor) == cave.place);
 }
