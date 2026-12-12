@@ -1,0 +1,163 @@
+#pragma once
+#include <catch2/catch.hpp>
+#include <game/Game.h>
+#include <world/WorldPort.h>
+
+namespace Coop::Tests
+{
+struct FakeWorld final : WorldPort
+{
+    std::map<uint32_t, ObjectFacts> objects;
+    std::map<uint32_t, std::string> poses;
+    std::vector<ActorLife> activations, events;
+    std::vector<std::string> clips;
+    std::vector<TrapTouch> contacts;
+    std::vector<TrapBlow> hits;
+    std::vector<uint32_t> births;
+    std::vector<uint32_t> attached;
+    uint32_t next{0xff00f000};
+    int opens{}, snaps{}, picks{}, edits{}, damages{}, posesApplied{}, clipAttempts{};
+    bool refuse{}, busy{};
+
+    ObjectFacts& Put(uint32_t aForm, ObjectKind aKind)
+    {
+        auto& row = objects[aForm];
+        row = {{aForm, aForm + 12}, 0x1402, aKind};
+        row.model = true;
+        row.state.pose.cell = 0x12;
+        return row;
+    }
+    ObjectFacts& At(uint32_t aForm)
+    {
+        return objects.at(aForm);
+    }
+    PressStep Press(Game& aGame, uint32_t aForm)
+    {
+        auto& here = At(aForm);
+        const auto step = aGame.Objects().Inputs()->Press(
+            {aForm, here.base, here.kind, here.state.lock.locked, here.state.open, here.blocked, here.moving});
+        if (step == PressStep::Predict)
+            static_cast<void>(Pull(here));
+        return step;
+    }
+    std::vector<uint32_t> Attached() const override
+    {
+        return attached;
+    }
+    std::optional<ObjectFacts> Inspect(uint32_t aForm) const override
+    {
+        if (objects.contains(aForm))
+            return objects.at(aForm);
+        return {};
+    }
+    std::string Pose(ObjectAddress aObject) const override
+    {
+        return poses.contains(aObject.form) ? poses.at(aObject.form) : "";
+    }
+    std::optional<ObjectAddress> Create(const ObjectReport& aObject) override
+    {
+        auto& here = Put(next++, ObjectKind::Activator);
+        here.base = aObject.base;
+        here.state.pose = aObject.state.pose;
+        births.push_back(here.address.form);
+        return here.address;
+    }
+    void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) override
+    {
+        auto& here = At(aObject.form);
+        REQUIRE(here.address == aObject);
+        ++edits;
+        auto& state = here.state;
+        const auto& from = aReport.state;
+        if (aEdit.fields & ObjectFlags)
+        {
+            state.flags = from.flags;
+            if (from.flags.disabled)
+                here.model = false;
+        }
+        if (aEdit.fields & ObjectLocked)
+            state.lock = from.lock;
+        if (aEdit.fields & ObjectOpen)
+        {
+            state.open = from.open;
+            ++opens;
+            if (aEdit.snap && here.model)
+                ++snaps;
+        }
+        if (aEdit.fields & ObjectHarvest)
+            state.harvested = from.harvested;
+        if (aEdit.fields & ObjectScale)
+            state.scale = from.scale;
+        if (aEdit.fields & ObjectOwner)
+            state.owner = from.owner;
+        if (aEdit.fields & ObjectMove)
+            state.pose = from.pose;
+        if (aEdit.fields & ObjectHealth)
+        {
+            REQUIRE(here.model);
+            ++damages;
+            state.health = from.health;
+        }
+        if (aEdit.fields & ObjectGraph)
+        {
+            REQUIRE(here.model);
+            poses[aObject.form] = aReport.graph;
+            ++posesApplied;
+        }
+        if (aEdit.fields & ObjectPhysics)
+        {
+            REQUIRE(here.model);
+            state.motion = from.motion;
+        }
+        if (aEdit.fields & CellAccess)
+            state.access = from.access;
+    }
+    PullResult Pull(ObjectFacts& aObject)
+    {
+        if (refuse)
+            return {};
+        if (aObject.kind == ObjectKind::Door)
+        {
+            ++opens;
+            aObject.state.open = !aObject.state.open;
+        }
+        if (aObject.kind == ObjectKind::Lever)
+        {
+            clips.emplace_back("Lever_PlayerPush");
+            return {true, clips.back()};
+        }
+        if (aObject.kind == ObjectKind::Plant)
+        {
+            ++picks;
+            aObject.state.harvested = true;
+        }
+        return {true};
+    }
+    PullResult Activate(ObjectAddress aObject, ActorLife aPlayer, bool) override
+    {
+        activations.push_back(aPlayer);
+        return Pull(At(aObject.form));
+    }
+    void HarvestEvent(ObjectAddress, ActorLife aPlayer) override
+    {
+        events.push_back(aPlayer);
+    }
+    bool Play(ObjectAddress, const std::string& aEvent) override
+    {
+        ++clipAttempts;
+        if (busy)
+            return false;
+        clips.push_back(aEvent);
+        return true;
+    }
+    bool Touch(ObjectAddress, const TrapTouch& aTouch) override
+    {
+        contacts.push_back(aTouch);
+        return true;
+    }
+    void Hit(ObjectAddress, const TrapBlow& aHit) override
+    {
+        hits.push_back(aHit);
+    }
+};
+} // namespace Coop::Tests

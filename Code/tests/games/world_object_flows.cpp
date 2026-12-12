@@ -1,0 +1,330 @@
+#include <fake/FakeWorld.h>
+#include <fake/Party.h>
+#include <game/GameInput.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t door = 0x1a6f5, inside = 0x16607, lever = 0xaa8c3, plant = 0xec85c, web = 0x1fc43;
+constexpr ActorLife thirdLife{SubjectId{0x300000003}, LifeId{14}};
+
+struct ObjectGames
+{
+    FakeInventory a, b, c;
+    FakeWorld home, away, late;
+    Game host{world, ana, ana, first, {.inventory = a, .objects = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .objects = &away}};
+    Game third{world, cy, ana, thirdLife, {.inventory = c, .objects = &late}};
+    uint64_t now{};
+    bool three{};
+
+    ObjectGames()
+    {
+        for (auto* port : {&home, &away, &late})
+        {
+            port->Put(lever, ObjectKind::Lever);
+            port->Put(door, ObjectKind::Door);
+            port->Put(inside, ObjectKind::Passage).state.lock = {true, 25};
+            port->Put(plant, ObjectKind::Plant);
+            port->Put(web, ObjectKind::Other).state.health = 10.f;
+        }
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        Frame();
+    }
+
+    void Join()
+    {
+        REQUIRE(host.Join(cy, {thirdLife}));
+        three = true;
+        Frame();
+    }
+
+    void Send(Game& aFrom, PlayerId aPlayer)
+    {
+        for (auto& packet : aFrom.Outgoing())
+        {
+            auto& target = packet.destination == ana ? host : packet.destination == ben ? guest : third;
+            target.Bind(aPlayer).Receive(std::move(packet.bytes));
+        }
+    }
+
+    void Frame(int aCount = 8)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            guest.UpdateAt(++now);
+            Send(guest, ben);
+            if (three)
+            {
+                third.UpdateAt(now);
+                Send(third, cy);
+            }
+            host.UpdateAt(now);
+            host.BetweenFrames();
+            Send(host, ana);
+            guest.BetweenFrames();
+            if (three)
+                third.BetweenFrames();
+        }
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(ObjectGames, "The host orders competing pulls and plays each lever only once",
+                 "[objects][world][req:general/own-game-first:R4]")
+{
+    Join();
+    CHECK(away.Press(guest, lever) == PressStep::Predict);
+    CHECK(away.clips.size() == 1);
+    guest.UpdateAt(now);
+    Send(guest, ben);
+    CHECK(home.Press(host, lever) == PressStep::Order);
+    Frame();
+    REQUIRE(home.activations == std::vector<ActorLife>{second});
+    CHECK(home.clips.size() == 1);
+    CHECK(away.clips.size() == 1);
+    CHECK(late.clips == home.clips);
+    CHECK(late.activations.empty());
+
+    CHECK(home.Press(host, lever) == PressStep::Order);
+    Frame();
+    CHECK(home.activations == std::vector<ActorLife>{second, first});
+    CHECK(away.clips.size() == 2);
+    CHECK(late.clips.size() == 2);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays with travel",
+                 "[objects][world][travel]")
+{
+    CHECK(away.Press(guest, door) == PressStep::Predict);
+    CHECK(away.At(door).state.open);
+    Frame();
+    CHECK(home.At(door).state.open);
+    CHECK(away.opens == 1);
+    CHECK(home.Press(host, door) == PressStep::Order);
+    Frame();
+    CHECK_FALSE(away.At(door).state.open);
+    CHECK(away.opens == 2);
+
+    away.At(door).kind = home.At(door).kind = ObjectKind::Passage;
+    CHECK(away.Press(guest, door) == PressStep::Local);
+    away.At(inside).state.lock.locked = false;
+    guest.Objects().Inputs()->Unlock(inside, 25);
+    Frame();
+    CHECK_FALSE(home.At(inside).state.lock.locked);
+    CHECK(home.activations.size() == 2);
+    Join();
+    CHECK(late.At(inside).state.lock == ObjectLock{false, 25});
+    CHECK(late.activations.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
+                 "[objects][world][holders]")
+{
+    away.At(door).kind = home.At(door).kind = ObjectKind::Chest;
+    CHECK(away.Press(guest, door) == PressStep::Local);
+    guest.Objects().Inputs()->Lid(door, true);
+    Frame();
+    CHECK(home.At(door).state.open);
+    CHECK(home.activations.empty());
+    home.At(door).model = false;
+    home.At(door).state.flags.disabled = true;
+    home.At(door).state.open = false;
+    host.Objects().Inputs()->Changed(door, ObjectFlags | ObjectOpen);
+    Frame();
+    CHECK(away.At(door).state.flags.disabled);
+    CHECK_FALSE(away.At(door).state.open);
+    home.At(door).state.flags.disabled = false;
+    host.Objects().Inputs()->Changed(door, ObjectFlags);
+    Frame();
+    away.At(door).model = true;
+    guest.Objects().Appeared(door);
+    Frame();
+    CHECK(away.snaps == 1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Only the winning player harvests and the host can reset the plant",
+                 "[objects][world][req:general/once:R1]")
+{
+    CHECK(away.Press(guest, plant) == PressStep::Order);
+    guest.UpdateAt(now);
+    Send(guest, ben);
+    CHECK(home.Press(host, plant) == PressStep::Order);
+    Frame();
+    CHECK(home.picks == 0);
+    CHECK(away.picks == 1);
+    CHECK(home.At(plant).state.harvested);
+    CHECK(home.events == std::vector<ActorLife>{second});
+    Join();
+    CHECK(late.At(plant).state.harvested);
+    CHECK(late.picks == 0);
+    home.At(plant).state.harvested = false;
+    host.Objects().Inputs()->Changed(plant, ObjectHarvest);
+    Frame();
+    CHECK_FALSE(away.At(plant).state.harvested);
+    CHECK(home.Press(host, plant) == PressStep::Order);
+    Frame();
+    CHECK(home.picks == 1);
+    CHECK(away.picks == 1);
+    CHECK(late.At(plant).state.harvested);
+}
+
+TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host plant",
+                 "[objects][world][req:general/once:R4]")
+{
+    away.refuse = true;
+    CHECK(away.Press(guest, plant) == PressStep::Order);
+    SECTION("The native call failed")
+    {
+        Frame();
+        CHECK(away.activations.size() == 1);
+        CHECK(home.events.empty());
+    }
+    SECTION("The winner left before the grant")
+    {
+        Frame(1);
+        host.Leave(ben);
+    }
+    CHECK_FALSE(home.At(plant).state.harvested);
+    CHECK(home.Press(host, plant) == PressStep::Order);
+    Frame();
+    CHECK(home.picks == 1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair resolve to the latest health",
+                 "[objects][world][destruction]")
+{
+    Join();
+    late.At(web).model = false;
+    away.At(web).state.health = 2.2f;
+    guest.Objects().Inputs()->Damage(web, 2.2f);
+    Frame();
+    CHECK(home.At(web).state.health == 2.2f);
+    CHECK(away.damages == 0);
+    CHECK(late.damages == 0);
+    home.At(web).state.health = 0.f;
+    home.At(web).state.flags.destroyed = true;
+    host.Objects().Inputs()->Changed(web, ObjectFlags | ObjectHealth);
+    Frame();
+    CHECK(away.At(web).state.health == 0.f);
+    CHECK(away.At(web).state.flags.destroyed);
+    SECTION("The cut waits for 3D")
+    {
+        late.At(web).model = true;
+        third.Objects().Appeared(web);
+        Frame();
+        CHECK(late.At(web).state.health == 0.f);
+        CHECK(late.damages == 1);
+    }
+    SECTION("A repair beats the new model")
+    {
+        home.At(web).state.health = 10.f;
+        home.At(web).state.flags.destroyed = false;
+        host.Objects().Inputs()->Changed(web, ObjectFlags | ObjectHealth);
+        Frame();
+        late.At(web).model = true;
+        third.Objects().Appeared(web);
+        Frame();
+        CHECK(late.At(web).state.health == 10.f);
+        CHECK(late.damages == 0);
+        CHECK_FALSE(away.At(web).state.flags.destroyed);
+    }
+}
+
+TEST_CASE_METHOD(ObjectGames, "One pose per frame, the final scale and owner and no replay on arrival",
+                 "[objects][world][join]")
+{
+    auto& state = home.At(lever).state;
+    for (int i = 0; i < 10; ++i)
+    {
+        state.pose.position[2] += 1;
+        host.Objects().Inputs()->Changed(lever, ObjectMove);
+    }
+    state.pose.rotation[1] = 1.8f;
+    state.owner = 0x1002;
+    state.scale = 175;
+    host.Objects().Inputs()->Changed(lever, ObjectMove | ObjectScale | ObjectOwner);
+    host.Objects().Inputs()->Animate(lever, "Turn");
+    Frame();
+    CHECK(away.At(lever).state == state);
+    CHECK(away.edits == 1);
+    CHECK(away.clips == std::vector<std::string>{"Turn"});
+    home.poses[lever] = "RingAtStepThree";
+    Join();
+    CHECK(late.At(lever).state == state);
+    CHECK(late.poses.at(lever) == "RingAtStepThree");
+    CHECK(late.clips.empty());
+    CHECK(late.activations.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "Trap clips stay ordered and hold later changes for that trap only",
+                 "[objects][world][traps]")
+{
+    away.busy = true;
+    host.Objects().Inputs()->Animate(lever, "180For");
+    host.Objects().Inputs()->Animate(lever, "180Back");
+    host.Objects().Inputs()->Motion(lever, {4, true});
+    home.At(door).state.scale = 150;
+    host.Objects().Inputs()->Changed(door, ObjectScale);
+    Frame();
+    CHECK(away.At(door).state.scale == 150);
+    CHECK(away.At(lever).state.motion.type == 0);
+    away.busy = false;
+    Frame();
+    CHECK(away.clips == std::vector<std::string>{"180For", "180Back"});
+    CHECK(away.At(lever).state.motion == ObjectMotion{4, true});
+    Join();
+    CHECK(late.At(lever).state.motion == ObjectMotion{4, true});
+    CHECK(late.clips.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receives its scripted blow",
+                 "[world][traps][req:general/own-game-first:R3]")
+{
+    Join();
+    const TrapTouch touch{{lever}, second, TrapTouch::Hit, {1.f, 2.f, 5.f}, {3.f, 4.f, 6.f}, 8, 4, true};
+    guest.Objects().Inputs()->Touch(touch);
+    third.Objects().Inputs()->Touch(touch);
+    Frame();
+    CHECK(home.contacts == std::vector<TrapTouch>{touch});
+    TrapBlow hit{{lever}, second, 19.f, 2.f, .5f, touch.velocity, touch.position, 8};
+    host.Objects().Inputs()->Blow(hit);
+    Frame();
+    CHECK(away.hits == std::vector<TrapBlow>{hit});
+    CHECK(home.hits.empty());
+    CHECK(late.hits.empty());
+    host.Leave(ben);
+    host.Objects().Inputs()->Blow(hit);
+    Frame();
+    CHECK(away.hits.size() == 1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin", "[world][objects][create]")
+{
+    constexpr uint32_t form = 0xff010123;
+    auto& made = home.Put(form, ObjectKind::Activator);
+    made.state.pose.position = {123, 456, 789};
+    host.Objects().Inputs()->Created(made.address);
+    Frame();
+    REQUIRE(away.births.size() == 1);
+    const auto firstTwin = away.births.front();
+    CHECK(away.At(firstTwin).state.pose == made.state.pose);
+    made.address.handle += 5;
+    made.state.pose.position[0] = 88;
+    host.Objects().Inputs()->Created(made.address);
+    Frame();
+    REQUIRE(away.births.size() == 2);
+    CHECK(away.At(firstTwin).state.flags.deleted);
+    CHECK(away.At(away.births.back()).state.pose == made.state.pose);
+    late.Put(form, ObjectKind::Activator).state.pose = made.state.pose; // already in the transferred file
+    Join();
+    CHECK(late.births.empty());
+    made.state.scale = 75;
+    host.Objects().Inputs()->Changed(form, ObjectScale);
+    Frame();
+    CHECK(late.At(form).state.scale == 75);
+    CHECK(away.At(firstTwin).state.scale == 100);
+}
