@@ -20,8 +20,6 @@
 
 namespace Coop::Native
 {
-namespace
-{
 SubjectId CellKey(const TESObjectCELL& aCell)
 {
     if (!aCell.IsTemporary())
@@ -30,6 +28,8 @@ SubjectId CellKey(const TESObjectCELL& aCell)
     return aCell.worldspace && aCell.GetGrid(x, y) ? GeneratedCell(aCell.worldspace->formID, x, y) : SubjectId{};
 }
 
+namespace
+{
 TESObjectCELL* CopyDestination(SubjectId aTarget)
 {
     if (aTarget < SubjectId{0xff000000})

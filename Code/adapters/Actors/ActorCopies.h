@@ -29,6 +29,8 @@ struct TESObjectREFR;
 namespace Coop::Native
 {
 class Reference;
+[[nodiscard]] SubjectId CellKey(const TESObjectCELL& aCell);
+
 // 63355 can destroy a manager and Skyrim can reuse both addresses between frames.
 struct GraphLifetime
 {

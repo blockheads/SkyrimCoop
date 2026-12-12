@@ -92,7 +92,7 @@ bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject,
     sample.id = aId;
     sample.phase = aPhase;
     const auto& p = aObject.position;
-    sample.root = {SubjectId{aObject.parentCell->formID}, p.x, p.y, p.z, aObject.rotation.z, aObject.rotation.x};
+    sample.root = {CellKey(*aObject.parentCell), p.x, p.y, p.z, aObject.rotation.z, aObject.rotation.x};
     if (aPhase == BodyPhase::Standing)
         return true;
     if (aPhase == BodyPhase::Loose)
