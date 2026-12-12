@@ -1,0 +1,134 @@
+#include <cmath>
+#include <fake/PlaybackGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frames over the real motion wire",
+                 "[copies][copy-clock][wire][req:general/close-enough:R2][req:general/close-enough:R3]")
+{
+    const int frame = GENERATE(7, 17, 33);
+    auto sample = Start();
+    uint64_t sent = now;
+    for (unsigned i = 0; i < 150; ++i)
+    {
+        now += static_cast<unsigned>(frame);
+        while (sent <= now)
+        {
+            sample.tick = sent;
+            sample.place.x = static_cast<float>(sent - 900) * .125f;
+            host.Movement().Sample(world, sample);
+            host.UpdateAt(sent);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            sent += 16;
+        }
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+        CHECK(away.positions.at(guard.actor).x == Approx(static_cast<float>(guest.Movement().Playback() - 900) * .125f));
+    }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several frames and ends exactly at rest",
+                 "[copies][copy-clock][net][req:general/close-enough:R2][req:general/close-enough:R3]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Sample(world, sample);
+    Frame();
+    now = 1150;
+    Frame();
+    const auto guessed = away.positions.at(guard.actor);
+    REQUIRE(guessed.x > 15);
+    sample.tick = 1100;
+    sample.place.y = 10;
+    host.Movement().Sample(world, sample);
+    now += 10;
+    Frame();
+    auto last = away.positions.at(guard.actor);
+    CHECK(std::hypot(last.x - guessed.x, last.y - guessed.y) < 3.f);
+    sample.tick = 1200;
+    host.Movement().Change({MotionChange::Rest, sample});
+    for (int i = 0; i < 30; ++i)
+    {
+        now += 10;
+        Frame();
+        const auto at = away.positions.at(guard.actor);
+        CHECK(std::hypot(at.x - last.x, at.y - last.y) < 3.f);
+        last = at;
+    }
+    CHECK(last == sample.place);
+    REQUIRE(guest.Movement().Current(guard.actor)->resting);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Late samples, loss and a quiet line change delay without changing the path",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    uint64_t sent = now;
+    float previous{};
+    for (unsigned i = 0; i < 1500; ++i)
+    {
+        now += 7;
+        const uint64_t transit = i < 500 ? 130 + (i % 5) * 7 : 0;
+        while (sent + transit <= now)
+        {
+            sample.tick = sent;
+            sample.place.x = static_cast<float>(sent - 900) * .12f;
+            host.Movement().Sample(world, sample);
+            host.UpdateAt(sent);
+            for (auto& packet : host.Outgoing())
+                if (packet.reliable || sent % 80 != 8)
+                    guest.Bind(ana).Receive(std::move(packet.bytes));
+            sent += 16;
+        }
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+        const float x = away.positions.at(guard.actor).x;
+        CHECK(x >= previous - .001f);
+        previous = x;
+    }
+    CHECK(now - guest.Movement().Playback() == 60);
+    CHECK(previous == Approx(static_cast<float>(now - 960) * .12f));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A first airborne interval is placed and the jump rises and lands once",
+                 "[copies][copy-clock][copy-step][req:general/close-enough:R2]")
+{
+    auto sample = Start();
+    const auto send = [&](uint64_t aTick, float aHeight) {
+        sample.tick = aTick;
+        sample.place.z = aHeight;
+        sample.place.grounded = aHeight == 0;
+        host.Movement().Sample(world, sample);
+        Frame();
+    };
+    send(1000, 32);
+    CHECK(away.moves.back() == TravelStep::Place);
+    CHECK(away.positions.at(guard.actor).z == Approx(12.8f));
+    send(1100, 58);
+    float previous = away.positions.at(guard.actor).z;
+    for (now = 1010; now <= 1570; now += 10)
+    {
+        if (now == 1100)
+            send(1200, 74);
+        else if (now == 1200)
+            send(1300, 58);
+        else if (now == 1300)
+            send(1400, 32);
+        else if (now == 1400)
+            send(1500, 0);
+        else
+            Frame();
+        const auto z = away.positions.at(guard.actor).z;
+        if (now <= 1260)
+            CHECK(z >= previous);
+        else
+            CHECK(z <= previous);
+        CHECK(std::abs(z - previous) < 4.f);
+        previous = z;
+    }
+    CHECK(previous == 0);
+    CHECK(away.moves.back() == TravelStep::Drive);
+}
