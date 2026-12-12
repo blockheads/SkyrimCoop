@@ -1,159 +1,193 @@
 # Architecture
 
-How the code is organised, and why. One page; the details live in [docs/design/](design/).
+The host runs the world. Each player's game runs its character. The host orders actions that can change
+shared state, including its own player's inputs. [Requirements](requirements/README.md) define the results.
+The [rewrite design](design/rewrite.md) explains the engine constraints and gives worked examples.
 
-## The idea
+## Follow a pickup
 
-The host's game is the only authority. It owns every NPC and the world. Each guest owns only its own player.
-There is no server. The words (host, guest, owner, copy) are in [the glossary](design/glossary.md).
+Ana holds a cup. Ben taps it while another player reaches for the same cup. Follow one input from Skyrim
+to the host and back.
+
+1. The [intercept](../Code/hooks/Intercepts/Pickup.cpp) forwards the pickup. The
+   [plugin](../Code/plugin/Play/Runtime.cpp) posts a placed reference ID to the current world's queue.
+   The hook returns without running Skyrim's pickup yet. No engine pointer goes into the queue.
+2. [GameInput](../Code/plugin/Play/GameInput.cpp) drains the queue. [Inventory](../Code/sync/inventory/Pickup.cpp)
+   reads the stack the player saw. [Session](../Code/sync/core/Session.cpp) orders the host's own input with
+   guest requests from the corresponding ENet connections.
+3. [HostInventory](../Code/sync/inventory/HostInventory.cpp) looks up the player, any previous decision and
+   the host's native stack. [DecideTake](../Code/sync/inventory/rules/Take.cpp) compares the life, reference,
+   stack and count. The first valid take ends the grip, records the whole quantity and marks the object absent.
+   Later taps lose even while another game's model is still visible.
+4. Between frames, [Hand](../Code/sync/inventory/Hand.cpp) and [Objects](../Code/sync/inventory/Objects.cpp)
+   handle release and cleanup. A refused hold can release only that press. A taken cup must leave every hand.
+   If Ana is already holding a plate, the adapter leaves it alone.
+5. The winner calls [Skyrim's original pickup](../Code/adapters/Inventory/PlacedItems.cpp) once. The adapter
+   rechecks the placed reference, stack, menu readers and held object immediately before the call.
+   Everyone else removes their physical reference without collecting it. The winner compares all stacks of
+   that base before and after the call. A script may consume the item or change ownership. Report the
+   difference to the host. If the read must wait, repeat only the read.
+
+The [object record](../Code/sync/inventory/Inventory.h) keeps one pending operation per reference. The grip
+claim is separate within that record because a tap can arrive while the claim is in flight. A reply for
+the old press cannot clear a newer press. A late reference wakes its own work. A cup already taken in a
+different cell can wait for that cell to load while the guest enters the world.
+
+The [native adapter](../Code/adapters/Inventory/PlacedItems.cpp) reads position and orientation from a
+single rigid body. A stationary hand refreshes its pose every 250 ms to recover from packet loss.
+On the other games a keyframed body stays in place between samples. Release, pickup
+and disconnect restore the body's own motion type. Only the between-frame call may do that work. A
+newly loaded world discards old body identities.
+
+[Bag](../Code/sync/inventory/Bag.cpp) rereads the affected item type after equip and container events.
+When a host adjustment is pending, compare to the count before that adjustment. If the player has
+already spent eight of ten gold and another seven are due, the resulting balance is zero after the host
+correction. The [crossed debits test](../Code/tests/games/commerce_flows.cpp) checks both copies.
+
+Skyrim can roll two different books for one placed reference. A mismatch leaves the item available. Only
+a leveled reference with matching count and extras can use the host's base. After the native operation the
+guest reads the reference again and submits a fresh request. The host can award the book to another player
+in the meantime.
+
+A handler is a named pure function. Give it records and IDs and let it make the comparison. The feature
+owns the records, invokes the handler and acts on the result. An adapter reads native facts and performs
+approved operations. A feature that needs no engine work needs no port.
+
+Trace [the original cup flows](../Code/tests/games/pickup_flows.cpp), [stack and script cases](../Code/tests/games/stack_pickup_flows.cpp)
+and [the same path over ENet](../Code/tests/games/transport_flows.cpp). The tests use the production game,
+messages and decisions with a [fake inventory](../Code/tests/fake/FakeInventory.cpp). Pin the published
+view with `game.Items().Status()` in a callback. Only the host has `game.HostItems()`, and that access closes
+when the world is being replaced.
+
+### When Skyrim can refuse
+
+A quest may care about the exact item in a chest. The host records the requested transfer before calling
+the port. [HostAliases](../Code/sync/inventory/HostAliases.cpp) keeps competing requests in order for
+that one stack. [ResolveAlias](../Code/sync/inventory/rules/Alias.cpp) compares the pending move with
+the observation of both holders. An uncertain result schedules a read. Repeating the move could fire
+the quest twice. The [smoke case](../Code/tests/games/alias_flows.cpp) checks both the native call count
+and the result that reaches the guest.
+
+### When two transactions overlap
+
+[Commerce](../Code/sync/inventory/rules/Commerce.cpp) checks the player's offer against current stock,
+price and funds. A purchase either transfers both goods and gold or fails. For an amount already spent
+locally [Amounts](../Code/sync/inventory/rules/Amounts.cpp) computes the correction the host returns. [Party payment](../Code/sync/party/rules/Payment.cpp)
+chooses whose holdings count and splits the charge. [HostCommerce](../Code/sync/inventory/HostCommerce.cpp)
+applies the returned amounts to the players' bags.
+
+### When an actor's 3D changes
+
+[Copies](../Code/sync/copy/Copies.cpp) uses a world, actor life, local registration, model and graph to
+identify the object a callback saw. [Representation](../Code/sync/copy/rules/Representation.cpp) decides
+what to rebuild. A changed race can replace the model. A new health or aim sample can keep the installed
+actor visible. A retired life cannot start a new action.
+
+### When an actor moves and animates
+
+[Motion](../Code/sync/movement/Motion.cpp) samples a common clock. The serial update sends the newest
+valid sample for each actor. [Motion rules](../Code/sync/movement/rules/Motion.cpp) reject a previous
+driver's sample after a handoff. A reliable teleport or rest starts a fresh history at the given position.
+
+[Replay](../Code/sync/animation/rules/Replay.cpp) checks the next operation and update. Events wait for
+their update's playback time. A gap requests current state from the owner. Other games install that state
+without replaying the missing events. [ClipQueue](../Code/sync/animation/ClipQueue.cpp) keeps the
+requester's lock and callback alive after its actor is gone. The [lifetime cases](../Code/tests/games/clip_lifetime_flows.cpp)
+include a worker holding the lock and a callback that runs before the queue operation returns.
+
+### When a player joins mid-action
+
+[HostOutput](../Code/sync/core/Session.h) gives the caller a choice. Use `Publish` for durable edits that
+must catch up with the image in transit. Use `Broadcast` for live events. For example, a new player needs
+to see that the party has the claw. They should never hear the pickup sound for an earlier transfer.
+[This host test](../Code/tests/host_authority/pickup_tests.cpp) checks which packets reach the new player.
+
+[Visits](../Code/sync/join/Visits.cpp) matches the save files to the capture and transfers the image.
+[WorldLoad](../Code/sync/join/WorldLoad.cpp) assembles the incoming save, tracks the native load and
+acknowledges installation. [Game](../Code/sync/game/Game.cpp) connects the replacement world to the
+existing players after a successful load.
+The [arrival rules](../Code/sync/join/rules/Arrival.cpp) choose the character and its first missing reward.
+[Restore](../Code/sync/join/rules/Restore.cpp) checks the roster before native load. A character missing
+from the save keeps its own appearance and starts beside the host.
+
+### When a second player wants to ride
+
+Walk through [the passenger cases](../Code/tests/games/passenger_flows.cpp) alongside this path.
+
+1. [`Mounts::Press`](../Code/sync/mounts/Mounts.cpp) starts a free horse locally. For an occupied horse
+   it sends the rider, horse, ride and press number and waits for an offer.
+2. [`DecideBoard`](../Code/sync/mounts/rules/Boarding.cpp) compares those identities with the current
+   players and roles. [`HostMounts`](../Code/sync/mounts/HostMounts.cpp) holds the rider's place until
+   it receives a result for this offer or the ride ends.
+3. [`ReadyToBoard`](../Code/sync/mounts/rules/Passenger.cpp) checks the actual driver slot. A passenger
+   filling an empty slot could steal the controls. [`TryOffer`](../Code/sync/mounts/Seating.cpp) calls
+   the port, reads the link, controller and graph again and reports the result.
+4. On other games, `DecidePassengerSeat` links early and seats at the right animation tick. If only half
+   the seat installed, [`Track`](../Code/sync/mounts/Links.cpp) releases that half. A rebuilt model gives
+   the same rider a fresh attempt. [`DecideCleanup`](../Code/sync/mounts/rules/Dismount.cpp) checks
+   that a late detach belongs to the original interaction.
+
+### When Skyrim selects a kill move
+
+[`Game::SelectPair`](../Code/sync/game/Pair.cpp) looks up the attacker. [`ShouldWindUp`](../Code/sync/kill_moves/rules/Selection.cpp)
+lets the owner's game start one ordinary swing. [`HostPairs`](../Code/sync/kill_moves/HostPairs.cpp)
+uses the [same roles as mounts](../Code/sync/party/Activities.cpp) to claim the two actors. If the ordinary
+hit has already landed when the answer arrives, the game releases the grant and keeps the ordinary hit.
+
+On a grant, [`Start`](../Code/sync/kill_moves/Perform.cpp) observes both actors before and after the call.
+The rule checks for a new matching instance. A failed call can leave one half running. Read both actors
+again after stopping the first half, since that call may also stop the second. Read the partner again
+after restoring the lead. A [new interaction](../Code/tests/games/pair_recovery_flows.cpp) can already
+own the partner's camera and controls.
+
+The [death rules](../Code/sync/kill_moves/rules/Death.cpp) match the queued job to that instance even
+after the animation ends. The starter reports the blow. The host checks the current life and names the
+writer of the fall. A loaded save restores the body's position and ends the old writer's claim.
+[These tests](../Code/tests/games/blow_flows.cpp) put two pairs in progress at once, deliver their
+blows in reverse order and unload a victim before credit arrives.
 
 ## The layers
 
-```
-plugin    starts everything, wires the parts together
-   |
-hooks     what we do to Skyrim: hooks, bridges, our calls on engine objects
-   |  \
-   |   sync      what to send, what to accept, what to show
-   |     |
-engine   |  Skyrim as reversed: its structs and functions, nothing of ours
-         |
-      encoding  the messages and how they go on the wire
-```
+| Under `Code/` | Owns | Keep out |
+|---|---|---|
+| `sync/<feature>/rules/` | Pure decisions on values, including refusal and cleanup | Native handles, mutable stores, services, I/O |
+| `sync/<feature>/` | Entries, owned records, applying answers, ports | Skyrim headers and other features' private state |
+| `sync/party/` | Shared player selection, ownership and payment rules | Per-feature copies of the same rule |
+| `sync/core/` | Identities, order, scheduling and delivery | Feature dependencies |
+| `sync/game/` | Constructing and connecting features | Gameplay choices |
+| `sync/copy/` | Local representation of another game's actors | Independent simulation and rewards |
+| `encoding/` and `network/` | Wire values, codecs and transport | Gameplay and Skyrim |
+| `hooks/` | Intercepting, forwarding and calling the protected original | Decisions and feature records |
+| `adapters/` | Reading native facts and executing approved operations in the right context | Choosing winners, timing policy and authority |
+| `engine/` | Typed Skyrim layouts and entry points | Co-op concepts |
+| `plugin/` and `harness/` | Lifetime, UI, commands and observations | Special versions of production logic |
+| `tests/` | Unit and host cases, in-process games and fake operations | Dependencies from production code |
 
-**A layer may only use the layers below it.** That one rule is the architecture. `hooks` sits on both `engine` and
-`sync`; `engine` and `sync` never see each other.
+Run `scripts/check.sh --rewrite` to enforce the boundaries during the cutover. Each feature port has a
+consumer in `tests/fake/`. The layout check verifies the include. The compiler checks the overrides.
+Installed intercepts in `hooks/Intercepts/` and the load and inventory event sinks can include engine
+declarations, hook support and common or base headers. The plugin connects their callbacks. The layout check rejects direct imports of gameplay,
+adapters, transport, the plugin or harness from these files. It also rejects harness dependencies from
+`plugin/Play/` and direct imports of local admission by the plugin.
+The smoke cases establish what they actually do.
 
-| Layer      | Holds                                              | Knows about Skyrim? |
-|------------|----------------------------------------------------|---------------------|
-| `plugin`   | SKSE entry, start-up, crash handler, UI            | yes                 |
-| `hooks`    | our hooks, the ports' real side, event sinks       | yes                 |
-| `engine`   | typed engine structs and functions, thin wrappers  | yes                 |
-| `sync`     | every decision the mod makes                       | no                  |
-| `encoding` | messages, shared structs, the wire buffer          | no                  |
-| `network`  | the enet transport                                 | no                  |
+Construct host-only writers on the host. A guest cannot ask a port for a shared edit. Deliver accepted results to
+local presentation on the host as well. Only one serial update per game writes gameplay state. A synchronous
+callback reads published values. A main-loop task performs work such as a save between frames. A queued operation
+can still fail. See [execution and lifetime](design/rewrite.md#3-hooks-native-operations-and-copies).
 
-`sync` never sees Skyrim, so it builds and runs on Linux in seconds, with no game. Most work happens there.
+## Working through the cutover
 
-## How sync talks to Skyrim: ports
+`rewrite/handlers` replaces the previous sync implementation in place. The target layout above applies to new
+code. The [Windows build](../Code/plugin/xmake.lua) links the active hooks and adapters.
+Only the test harness builds [local admission](../Code/harness/TestHarness/Play/LocalSession.cpp).
+Unported plugin, UI, hook and harness files still refer to old interfaces and stay out of this build. For their previous wiring and the
+original acceptance cases, see `dc4d621a2`. The [implementation plan](design/rewrite.md#11-build-order-for-the-full-rewrite)
+lists the milestones and the point at which feature work can split.
 
-`sync` cannot call the engine, so each feature says what it needs in a small interface, a **port**.
-`hooks` implements it, on the engine. The tests implement it too, with a fake.
-
-```
-sync/crime/CrimeService       "did anyone see that theft?"
-        |  calls
-sync/crime/ICrimeBridge       the port: a few methods, no Skyrim types
-        ^  implemented by
-hooks/Bridges/CrimeBridge    the real one: asks Skyrim's witnesses
-tests/games/FakeCrime         the fake one: witnesses the test sets up
-```
-
-Hooks go the other way. A hook in `hooks` sees something happen and reports it as an event. It makes no decision.
-
-## One folder per feature
-
-Everything for a feature sits together:
-
-```
-sync/crime/
-  CrimeService.h/.cpp     runs in every game
-  HostCrime.h/.cpp        only the host runs this
-  HostEye.h/.cpp          only the host runs this
-  GuestEye.h/.cpp         only a guest runs this
-  ICrimeBridge.h          the port
-  CrimeRules.h            pure logic
-  CrimeRules_test.cpp     its unit tests
-```
-
-Host-only code is in `Host*` files and guest-only code in `Guest*` files. Neither asks "am I the host?".
-
-The folders in `sync`:
-
-| Folder        | Holds                                                     |
-|---------------|-----------------------------------------------------------|
-| `core`        | what every feature uses: transport, session, ids, records |
-| `game`        | wires the features into a host's or a guest's game        |
-| `join`        | joining, save transfer, saves, Steam                      |
-| `travel`      | the party travelling together, the map, markers           |
-| `characters`  | spawning, who owns an actor, claims, looks                |
-| `mounts`      | riding, riding along, getting off                         |
-| `movement`    | snapshots out, how a copy moves                           |
-| `animation`   | how a copy animates                                       |
-| `actorstate`  | actor values, actor state, AI state, perks                |
-| `followers`   | followers                                                 |
-| `combat`      | hits, aggro, kill moves, traps                            |
-| `magic`       | spells and their effects                                  |
-| `death`       | dying, spectating, respawning                             |
-| `items`       | inventory, containers, party items, recipes               |
-| `world`       | world state, doors, levers and other objects              |
-| `physics`     | loose bodies and ragdolls                                 |
-| `time`        | the clock, weather, time scale, waiting and sleeping      |
-| `dialogue`    | conversations                                             |
-| `scripts`     | Papyrus, quests, cutscenes                                |
-| `crime`       | crime, bounty, stealth                                    |
-| `tools`       | dev commands, bug reports                                 |
-
-Two rules keep this simple:
-
-- `core` uses no feature. A feature may use `core` and, sparingly, another feature. Only `game` uses them all.
-- Something goes in `core` only when three or more features need it.
-- Shared protocol pieces by sync kind (`properties/`, `requests/`) and how features declare what they sync are in [sync-kinds.md](design/sync-kinds.md).
-
-## How a message flows
-
-```
-a guest's service sends a request
-  -> the network -> the host's rule for it (a Host* file)
-  -> the host notifies the other games
-  -> each game's service applies it
-```
-
-The host's own game takes the same path, without the network.
-
-## The tests
-
-| Tier | What                                          | Needs Skyrim? | Time    |
-|------|-----------------------------------------------|---------------|---------|
-| 1    | unit tests of pure logic                      | no            | seconds |
-| 2    | whole games in one process, on a fake engine  | no            | seconds |
-| 3    | two real Skyrims side by side ("the duo")     | yes           | minutes |
-
-Tiers 1 and 2 run on every change (`scripts/check.sh`). More in [design/testing.md](design/testing.md).
-
-## Where things are
-
-| Layer    | Folder          | Target                                  |
-|----------|-----------------|-----------------------------------------|
-| `plugin` | `Code/plugin/`  | `SkyrimCoopPlugin` (with `hooks`)       |
-| `hooks`  | `Code/hooks/`   | built into the plugin                   |
-| `engine` | `Code/engine/`  | `SkyrimCoopEngine`, linked in the plugin |
-| `sync`   | `Code/sync/`    | `SkyrimCoopSync`, also in `GameTests`   |
-| harness  | `Code/harness/` | test builds of the plugin only          |
-
-- **A file's folder is its layer and its feature.** Includes say it: `<crime/CrimeService.h>`, `<core/World.h>`.
-- **`sync` cannot see Skyrim.** It builds with no engine folder on its include path, and `scripts/check.sh` fails on
-  an include that breaks a layer rule (`scripts/check_layout.py`).
-- **`engine` cannot see us.** It builds with no hooks, sync, plugin or harness folder on its include path, and
-  `check_layout.py` fails on an engine file that includes one or names our hooks' words (`Hooks::`, `World`, ...).
-- **One wiring.** `World` takes an `IEngine` (`Code/sync/core/IEngine.h`): every port in one place. The plugin passes
-  Skyrim (`Code/plugin/SkyrimEngine.cpp`); the tests pass the fake. The same `World`, `HostService` and `GuestService`
-  run in both.
-- **`engine` keeps Skyrim's own groups** (`Forms/`, `AI/`, `Magic/`, ...), not our features. `hooks` keeps the same
-  groups for now (`hooks/Combat/`, `hooks/Misc/`, a struct's hooks in `<Name>Hooks.cpp`); our side of each port is in
-  `hooks/Bridges/`.
-
-Not done yet:
-
-- `hooks` is in the engine's groups, not yet in feature folders like `sync` (`hooks/items/`, `hooks/combat/`, ...):
-  the move kept every file's path, so no include changed (`docs/design/engine-split.md`, PR B).
-- `IActorBridge` is eight parts, one per feature (`combat/IActorCombat.h`, `magic/IActorMagic.h`, ...), joined in
-  `sync/ports/IActorBridge.h`. Most services still take the whole of it, not their part.
-- Seven ports are one header with two `.cpp` files (the engine's and the tests', picked by the linker), not an
-  interface: `scripts/PartyNatives.h`, `PlayerNatives.h` and `SystemQuests.h`, `core/RunningGame.h`,
-  `MainLoopTasks.h` and `ItemIds.h` (`CreatedItems`), `combat/ActorUpkeep.h`. They work and are kept: a target
-  that links all of `sync` (`GameTests`) must define each, in `Code/tests/games/Seams.cpp` or `HostSeams.cpp`.
-- `CharacterService` (spawn, ownership, discovery, presence) is one class in four files (`CharacterServiceSpawn.cpp`,
-  `...Placement.cpp`, `...Looks.cpp`). Speech, mounts, movement and the graph stream are services of their own
-  (`dialogue/SpeechService`, `mounts/MountService`, `movement/MovementService`, `animation/GraphStreamService`); its
-  frame calls movement's two rounds in order. A player's looks stay: a spawn carries them, and they use its reads.
+Keep the production decisions in the code used by `GameTests`. Fakes supply observations and implement native
+operations. They must allow reentry, refusal and stale results. Keep tests under `Code/tests/` and use the
+[offline rewrite checks](design/testing.md#handler-rewrite) for each milestone. The harness currently connects
+already loaded games on one machine for placed pickups. The player DLL has no admission path yet. Steam admission, native save transfer,
+actor presentation, riding and paired animations still need their production connections. Prove those
+reference paths before splitting work across features.
