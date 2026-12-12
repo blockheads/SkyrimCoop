@@ -301,6 +301,28 @@ TEST_CASE_METHOD(ScriptGames, "A foreign order is refused and a departing picker
     CHECK(thirdBag.bag[goldStack] == 4);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A queued party fee outlives the buyer and a personal transfer ahead of it",
+                 "[script-items][req:party/party-payment:R4][req:features/session:R4]")
+{
+    const auto cause = Pick();
+    vm->Query(1, cause, 12, {});
+    vm->Start(1, 72);
+    holders.objects[innkeeper].handle = 22;
+    QueueItem(31, {{"ObjectReference", "RemoveItem"}, 0x14, 15, innkeeper});
+    holders.reading = true;
+    RunItem(31, {kGold, 5, homeActors.actors.at(second.actor).key.form, innkeeper});
+    vm->Removed(cause, kGold, 2);
+    Frames();
+    REQUIRE_FALSE(host.SavePoint());
+    host.Leave(ben);
+    holders.reading = false;
+    Frames();
+    CHECK(holders.writes == 0);
+    CHECK(homeBag.bag[goldStack] == 0);
+    CHECK(thirdBag.bag[goldStack] == 4);
+    CHECK(host.SavePoint());
+}
+
 TEST_CASE_METHOD(ScriptGames, "A causeless statue picks one living target when its cast runs",
                  "[scripts][req:party/who-the-player-is:R3][req:party/which-player:R1]")
 {

@@ -295,6 +295,7 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
     CHECK(DecideScriptOrder(host, host, request, back, {}).charge == Operation::WorldScript);
     CHECK(DecideScriptOrder(host, host, request, {}, {}).charge == Operation::WorldScript);
     request.item = ItemId{26};
+    CHECK(DecideScriptOrder(host, host, request, player, {}).charge == Operation::Personal);
     CHECK_FALSE(DecideScriptOrder(host, host, request, back, {}).charge);
     request.watch = {501, 0};
     CHECK(DecideScriptOrder(host, host, request, {}, {}).charge == Operation::WorldScript);
