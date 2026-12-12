@@ -269,11 +269,22 @@ TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared
     CHECK(input->Drain().moved == std::set{ref});
     guest.JournalInput()->Moved(ref);
     CHECK(guest.JournalInput()->Drain().moved.empty());
+    const auto luteReads = home.reads[lute];
+    const auto radiantReads = home.reads[radiant];
+    input->Moved(ref);
+    input->Changed(lute);
+    Frame();
+    CHECK(home.reads[lute] == luteReads + 1);
+    CHECK(home.reads[radiant] == radiantReads + 1);
     home.records[lute] = {lute};
     input->Changed(lute);
     Frame();
     input->Moved(ref);
     CHECK(input->Drain().moved == std::set{ref});
+    input->Moved(ref);
+    Frame();
+    CHECK(home.reads[lute] == luteReads + 2); // One explicit clear, no longer watching ref.
+    CHECK(home.reads[radiant] == radiantReads + 2);
     home.records[radiant] = {radiant};
     input->Changed(radiant);
     Frame();
@@ -563,6 +574,25 @@ TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tre
     judge->Changed(radiant);
     Frame();
     CHECK(away.records[radiant] == home.records[radiant]);
+}
+
+TEST_CASE_METHOD(JournalGames, "A departing guest leaves the location open for the next story arrival",
+                 "[story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]")
+{
+    Frame();
+    guest.JournalInput()->deeds.Post({second, enters});
+    Frame();
+    REQUIRE(home.raised.size() == 1);
+    const auto judge = host.JournalInput();
+    const auto copy = home.raised.front().second;
+    REQUIRE(judge->Begin({1, StorySource::Arrival, copy.form, 0x18a56}, *host.ScriptInput()->View()).process);
+    judge->Done(1);
+
+    host.Leave(ben);
+    Frame();
+    const StoryVisit next{2, StorySource::Arrival, home.PlayerHandle(), 0x18a56};
+    CHECK(judge->Begin(next, *host.ScriptInput()->View()).process);
+    judge->Done(next.id);
 }
 
 TEST_CASE_METHOD(JournalGames, "A late deed cannot use a replacement or fall back to the host's player",

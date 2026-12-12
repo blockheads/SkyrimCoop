@@ -928,6 +928,10 @@ TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without star
     CHECK(host.Actors().Status()->packageOnly == 0);
     CHECK(copy.state.package == package);
     CHECK(awayActors.localScene[kInnkeeper] == 0);
+    sourceState.scene = 0xc791b; // A replacement has already started when the first scene's end is observed.
+    Scan();
+    CHECK(awayActors.CurrentScene(kInnkeeper) == 0xc791b);
+    CHECK(copy.state.package == package);
     sourceState.scene = 0;
     Scan();
     CHECK(copy.state.scene == 0);

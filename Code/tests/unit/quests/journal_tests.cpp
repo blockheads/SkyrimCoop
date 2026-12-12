@@ -42,9 +42,14 @@ TEST_CASE("Quiet join copies only log entries missing from the transferred save"
     CHECK_FALSE(ValidJournal({true, {}, {}, {{123, 10, 1, true}}}));
 }
 
-TEST_CASE("A live stage can start and stop in one frame and still write the journal", "[world][quests]")
+TEST_CASE("A live stage can start and stop in one frame and still write the journal",
+          "[world][quests][req:party/the-partys:R1]")
 {
     CHECK(BeginJournal(0, kQuestStarting, false).dialogue);
+    CHECK(BeginJournal(kQuestComplete, kQuestRunning | kQuestStarting, false).dialogue);
+    CHECK_FALSE(BeginJournal(kQuestRunning, kQuestRunning, true).dialogue);
+    CHECK_FALSE(BeginJournal(kQuestRunning, 0, false).dialogue);
+    CHECK_FALSE(BeginJournal(0, kQuestComplete | kQuestFailed, false).dialogue);
     CHECK_FALSE(BeginJournal(kQuestStarting, kQuestRunning, true).dialogue);
     CHECK_FALSE(BeginJournal(0x10, kQuestRunning, true).dialogue);
     CHECK(BeginJournal(0, kQuestComplete, true).flags == kQuestRunning);
@@ -122,7 +127,8 @@ TEST_CASE("Only the guest's current character can report its deed and no actor c
     CHECK_FALSE(FitsStory(arrival.schema, *deed));
 }
 
-TEST_CASE("A mod's integer, a workbench and a plugin item follow the registered schema", "[story]")
+TEST_CASE("A mod's integer, a workbench and a plugin item follow the registered schema",
+          "[story][req:features/world:E5]")
 {
     ObservedStory event{{10, StorySource::Ordinary, {StoryField::Handle, StoryField::Integer, StoryField::Form}},
                         {43, 27, 89}};
@@ -132,6 +138,9 @@ TEST_CASE("A mod's integer, a workbench and a plugin item follow the registered 
     REQUIRE(deed);
     CHECK((deed->members == std::vector<StoryMember>{{StoryKind::Reference, 30}, {StoryKind::Number, 27},
                                                      {StoryKind::Form, 89}}));
+    refs[0].actor = true;
+    CHECK_FALSE(DescribeStory(event, {}, refs)); // A different game's actor cannot stand in for a workbench.
+    refs[0].actor = false;
     event.schema.source = StorySource::QuestStart;
     CHECK_FALSE(DescribeStory(event, {}, refs));
     event.schema.source = StorySource::Kill;
