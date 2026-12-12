@@ -4,6 +4,58 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE("The first of graph replay and body motion to knock or raise a copy does it once",
+          "[physics][animation][knock][req:features/physics:E8][req:features/animation:R3][req:general/once:R1]")
+{
+    const bool graphKnocks = GENERATE(true, false);
+    const bool graphRaises = GENERATE(true, false);
+    BodyGames games(true, true, true);
+    auto& home = games.home;
+    auto& away = games.away;
+    home.playback.local[guard.actor] = source;
+    away.playback.eventNames = {{40, GraphEvent::Ragdoll}, {41, GraphEvent::GetUpBegin}};
+    games.host.Actors().Report(Dressed(guard));
+    games.Frame(8);
+    away.native.Add(fallen, 10, BodyPhase::Standing);
+    const auto point = Loop(1, games.now - 100);
+    home.playback.captured = point;
+    home.playback.Emit(source, point);
+    games.Frame(4);
+    REQUIRE(away.playback.restores.size() == 1);
+
+    auto cursor = point.next;
+    const auto event = [&](uint16_t aEvent) {
+        home.playback.Emit(source, {cursor, {Event(aEvent), StepAt(games.now - 80)}});
+        cursor.operation += 2;
+        ++cursor.update;
+        games.Frame(6);
+        REQUIRE_FALSE(away.playback.events.empty());
+        REQUIRE(away.playback.events.back().first == aEvent);
+    };
+    if (graphKnocks)
+        event(40);
+    home.native.Add(fallen, 15, BodyPhase::Down).awake = true;
+    games.Frame(6);
+    REQUIRE(away.Track(fallen).latest.phase == BodyPhase::Down);
+    REQUIRE(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    if (!graphKnocks)
+        event(40);
+
+    if (graphRaises)
+        event(41);
+    home.native.At(fallen).sample.phase = BodyPhase::Rising;
+    games.Frame(6);
+    REQUIRE(away.Track(fallen).latest.phase == BodyPhase::Rising);
+    REQUIRE(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+    if (!graphRaises)
+        event(41);
+    CHECK(std::ranges::count(away.playback.bodyChanges, GraphEvent::Ragdoll) == (graphKnocks ? 1 : 0));
+    CHECK(std::ranges::count(away.playback.bodyChanges, GraphEvent::GetUpBegin) == (graphRaises ? 1 : 0));
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Knock, &BodyCommand::knock) == (graphKnocks ? 0 : 1));
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Rise, &BodyCommand::knock) == (graphRaises ? 0 : 1));
+    CHECK(away.native.Count(BodyWrite::Steer) > 0);
+}
+
 TEST_CASE_METHOD(BodyGames, "A living knockdown rests reliably through packet loss until the owner's get-up",
                  "[physics][knock-rest][req:features/physics:E14][req:features/physics:E8]")
 {

@@ -136,6 +136,9 @@ bool HoldKnock(uint8_t aState) noexcept
     return aState == 1 || aState == 3;
 }
 
+// The graph gets first use of a replayed event between frames. Physics observes the resulting
+// knock state and fills in a missing transition. If the body led, NeedsBodyChange skips that
+// transition when its event arrives. Only body playback corrects the individual bones.
 KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
 {
     if (aSeen == BodyPhase::Standing && (aGoal == BodyPhase::Down || aGoal == BodyPhase::Rising) && !aIssued)

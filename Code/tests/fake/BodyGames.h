@@ -12,6 +12,8 @@ constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{gu
 struct FakeBodies final : BodyPort
 {
     BodyScene scene;
+    // Graph events and physics presentation see the same native actor knock state.
+    std::map<SubjectId, uint8_t>* knock{};
     std::map<SubjectId, uint32_t> exteriors;
     uint32_t Exterior(SubjectId aCell) const override
     {
@@ -74,6 +76,14 @@ struct FakeBodies final : BodyPort
         result.settings.swap(scene.settings);
         for (auto& [id, read] : scene.reads)
         {
+            if (knock && id.life != LifeId{} && read.sample.phase != BodyPhase::Dead)
+            {
+                const auto state = (*knock)[id.subject];
+                if (state == 2 && read.sample.phase == BodyPhase::Standing)
+                    Add(id, read.sample.root.x, BodyPhase::Down);
+                if (state == 5)
+                    read.sample.phase = BodyPhase::Rising;
+            }
             if (id.life != LifeId{} && read.held)
                 result.grabbedActor = id;
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
@@ -107,9 +117,17 @@ struct FakeBodies final : BodyPort
                 read.held = false;
             }
             if (command.knock == KnockStep::Knock)
+            {
                 Add(command.id, read.sample.root.x, BodyPhase::Down);
+                if (knock)
+                    (*knock)[command.id.subject] = 2;
+            }
             if (command.knock == KnockStep::Rise)
+            {
                 read.sample.phase = BodyPhase::Rising;
+                if (knock)
+                    (*knock)[command.id.subject] = 5;
+            }
             if (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
             {
                 read.sample.parts = command.parts;
@@ -177,10 +195,11 @@ struct BodyGame
     FakeSave files{items, actors};
     FakePlayback playback{actors};
     Game game;
-    BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false)
+    BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
         : player(aPlayer), body(aBody),
           game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
-                .movement = aMovement ? &playback : nullptr, .saves = &files, .physics = &native, .objects = &objects})
+                .movement = aMovement ? &playback : nullptr, .animation = aAnimation ? &playback : nullptr,
+                .saves = &files, .physics = &native, .objects = &objects})
     {
         files.motions = &native.applied;
         items.objects[bucket.subject] = true;
@@ -207,9 +226,11 @@ struct BodyGames
     bool joined{};
     int lost{};
 
-    explicit BodyGames(bool aMovement = false, bool aGuestMovement = false)
-        : home(ana, first, aMovement), away(ben, second, aGuestMovement)
+    explicit BodyGames(bool aMovement = false, bool aGuestMovement = false, bool aAnimation = false)
+        : home(ana, first, aMovement, aAnimation), away(ben, second, aGuestMovement, aAnimation)
     {
+        if (aAnimation)
+            away.native.knock = &away.playback.knock;
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
         host.HostItems()->Place({bucket.subject, plainMug, true});
