@@ -21,6 +21,32 @@ struct FakeScenes final : ScenePort
         return view;
     }
 
+    ScenePlayer player{.cell = SubjectId{345}, .running = {.process = 1}};
+    unsigned starts{}, stops{};
+    ScenePlayer Stage() const override
+    {
+        auto result = player;
+        result.driven = view.driven;
+        return result;
+    }
+    std::optional<PackageSlot> StartPackage(uint32_t aForm) override
+    {
+        if (!view.driven || !player.running.process)
+            return {};
+        player.running.form = aForm;
+        player.running.data = ++starts;
+        return player.running;
+    }
+    void EndPackage(PackageSlot aSlot) override
+    {
+        if (player.running == aSlot)
+        {
+            player.running.form = 0;
+            player.running.data = 0;
+            ++stops;
+        }
+    }
+
     bool Play(const ScreenEffect& aEffect, const SceneTarget* apTarget) override
     {
         played.push_back(aEffect);

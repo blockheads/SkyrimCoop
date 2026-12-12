@@ -725,6 +725,7 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     REQUIRE(guest.Actors().Status()->actors.at(third.actor).record.actor.state.scene == held.state.scene);
     CHECK_FALSE(away.view.driven);
     held.body = first;
+    host.Movement().Change({MotionChange::Start, {first, {}, 800, {away.player.cell}}});
     away.busyPlayer = true;
     host.Actors().Report(held);
     Frames();
@@ -732,8 +733,8 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     away.busyPlayer = false;
     Frames();
     REQUIRE(away.view.driven);
-    REQUIRE_FALSE(away.played.empty());
-    CHECK(away.played.back().form == 0x5678);
+    REQUIRE(away.player.running.form == 0x5678);
+    CHECK(away.starts == 1);
     CHECK_FALSE(home.view.driven);
     report(Dressed(third));
     CHECK(away.view.driven);
@@ -746,9 +747,79 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
         away.busyPlayer = false;
         Frames();
     }
+    SECTION("The host dies during the walk")
+    {
+        host.SetPlayer(ana, {first, false});
+        Frames();
+    }
     SECTION("Disconnect releases the player's scene")
     {
         REQUIRE(guest.ReleaseWorld());
     }
+    SECTION("A new package with the same form belongs to Skyrim")
+    {
+        ++away.player.running.data;
+        REQUIRE(guest.ReleaseWorld());
+        CHECK_FALSE(away.view.driven);
+        CHECK(away.player.running.form == held.state.package);
+        CHECK(away.stops == 0);
+        return;
+    }
+    SECTION("A second package replaces the first without taking a script's hold")
+    {
+        vm->Post(quest, {.op = ScreenOp::Driven});
+        ++held.state.package;
+        host.Actors().Report(held);
+        Frames();
+        CHECK(away.player.running.form == held.state.package);
+        CHECK(away.starts == 2);
+        host.Actors().Report(Dressed(first));
+        Frames();
+        CHECK(away.view.driven);
+        CHECK(away.player.running.form == 0);
+        vm->Post(quest, {.op = ScreenOp::Driven, .release = true});
+        Frames();
+    }
     CHECK_FALSE(away.view.driven);
+    CHECK(away.player.running.form == 0);
+    CHECK(away.stops == away.starts);
+}
+
+TEST_CASE_METHOD(SceneGames, "A walk waits for the host's cell and yields to the guest's native activity",
+                 "[scene][cutscene][req:party/who-the-player-is:R6]")
+{
+    auto actor = Dressed(first);
+    actor.state.scene = 0x1234;
+    actor.state.package = 0x5678;
+    host.Actors().Report(actor);
+    Frames(12);
+    CHECK_FALSE(away.view.driven); // The copy can spawn beside us before the host has sent its place.
+    const auto ready = away.player;
+    host.Movement().Change({MotionChange::Start, {first, {}, 800, {ready.cell}}});
+    SECTION("Across the door") { away.player.cell = SubjectId{222}; }
+    SECTION("Dead") { away.player.dead = true; }
+    SECTION("On horseback") { away.player.mounted = true; }
+    SECTION("In a kill move") { away.player.paired = true; }
+    SECTION("At a workbench") { away.player.crafting = true; }
+    SECTION("Waiting to travel") { away.player.travelling = true; }
+    SECTION("Recovering from a fall") { away.player.knocked = true; }
+    SECTION("Another running package") { away.player.running.form = 0x4123; }
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    CHECK(away.starts == 0);
+    away.player = ready;
+    Frames();
+    REQUIRE(away.view.driven);
+    REQUIRE(away.player.running.form == actor.state.package);
+    away.player.mounted = true;
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    CHECK(away.player.running.form == 0);
+    CHECK(away.starts == 1);
+    CHECK(away.stops == 1);
+    host.Actors().Report(Dressed(first));
+    Frames();
+    away.player = ready;
+    Frames();
+    CHECK(away.starts == 1);
 }

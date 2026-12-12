@@ -115,3 +115,25 @@ TEST_CASE("Only a world timer's screen effects follow the wall, its question kee
     CHECK_FALSE(LocalRestriction({world}, {.op = ScreenOp::Controls, .flags = Control::move}));
     CHECK_FALSE(LocalRestriction({.world = world, .story = true}, {.op = ScreenOp::Controls, .flags = Control::fight}));
 }
+
+TEST_CASE("A scene walk must belong to the host body that sent the place",
+          "[screen][scene][req:party/who-the-player-is:R6]")
+{
+    CopyView copies{world, guest, host};
+    auto& leader = copies.actors[actor.actor].record;
+    leader.owner = host;
+    leader.player = true;
+    leader.actor.body = actor;
+    leader.actor.state.scene = 42;
+    leader.actor.state.package = 71;
+    MotionState place{{actor, {}, 100, {SubjectId{3}}}, host};
+    CHECK(PlayerScenePackage(copies, &place) == 71);
+    place.latest.body.life = LifeId{2};
+    CHECK(PlayerScenePackage(copies, &place) == 0);
+    place.latest.body = actor;
+    leader.owner = guest;
+    CHECK(PlayerScenePackage(copies, &place) == 0);
+    leader.owner = host;
+    leader.actor.state.dead = true;
+    CHECK(PlayerScenePackage(copies, &place) == 0);
+}
