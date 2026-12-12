@@ -111,7 +111,9 @@
     X(RequestCharacterSheet) \
     X(RequestChatLine) \
     X(RequestDifficulty) \
-    X(RequestHolder)
+    X(RequestHolder) \
+    X(RequestStrike) \
+    X(RequestFight)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -230,7 +232,9 @@
     X(NotifyChatLine) \
     X(NotifyPartyMember) \
     X(NotifyDifficulty) \
-    X(NotifyHolderContents)
+    X(NotifyHolderContents) \
+    X(NotifyStrike) \
+    X(NotifyFight)
 
 #define COOP_OPCODE(aName) k##aName,
 

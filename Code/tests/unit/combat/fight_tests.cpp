@@ -1,0 +1,91 @@
+#include <array>
+#include <catch2/catch.hpp>
+#include <combat/rules/Groups.h>
+#include <combat/rules/Hits.h>
+#include <combat/rules/Target.h>
+#include <limits>
+
+using namespace Coop;
+namespace
+{
+constexpr ActorLife first{SubjectId{1}, LifeId{4}}, next{SubjectId{2}, LifeId{5}}, wolf{SubjectId{3}, LifeId{6}};
+constexpr PlayerId guest{44}, host{29};
+} // namespace
+
+TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck player", "[HitRules]")
+{
+    using enum CombatSide;
+    for (auto other : {OtherPlayer, NpcCopy})
+    {
+        CHECK(JudgeHit(Here, other, false) == HitRoute::Relay);
+        CHECK(JudgeHit(World, other, false) == HitRoute::Ignore);
+        CHECK(JudgeHit(Npc, other, false) == HitRoute::Ignore);
+    }
+    CHECK(JudgeHit(Here, OtherPlayer, true) == HitRoute::Ignore);
+    CHECK(JudgeHit(OtherPlayer, Here, false) == HitRoute::Ignore);
+    CHECK(JudgeHit(OtherPlayer, Npc, false) == HitRoute::Ignore);
+    CHECK(JudgeHit(NpcCopy, Here, false) == HitRoute::Native);
+    CHECK(JudgeHit(World, Here, false) == HitRoute::Native);
+    CHECK(JudgeHit(NpcCopy, NpcCopy, false) == HitRoute::Ignore);
+    CHECK(JudgeHit(Npc, Npc, false) == HitRoute::Native);
+}
+
+TEST_CASE("Only a live player's fresh cross-owner strike is delivered", "[HitRules]")
+{
+    ActorFacts attacker{first, guest, true, true}, victim{wolf, host, false, true};
+    Strike hit{first, wolf, 20, .5f, 4};
+    CHECK(AcceptStrike(guest, hit, 3, attacker, victim));
+    CHECK_FALSE(AcceptStrike(host, hit, 3, attacker, victim));
+    CHECK_FALSE(AcceptStrike(guest, hit, 4, attacker, victim));
+    victim.use = Claim{Role::Victim, ActionId{10}};
+    CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
+    victim.use.reset();
+    hit.damage = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
+    hit.damage = 0;
+    CHECK(AcceptStrike(guest, hit, 3, attacker, victim));
+    attacker.body.life = LifeId{7};
+    CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
+}
+
+TEST_CASE("A friend's multiple effects count as one offence, forgotten after peace", "[combat]")
+{
+    FriendlyHits hits;
+    CHECK_FALSE(Retaliate(hits, 0, 1));
+    CHECK_FALSE(Retaliate(hits, 20, 1));
+    CHECK_FALSE(Retaliate(hits, 31000, 1));
+    CHECK(Retaliate(hits, 32000, 1));
+}
+
+TEST_CASE("Recent harm wins at any distance, except a close contest keeps its target", "[party-aggro]")
+{
+    Enemy enemy{wolf};
+    std::array players{Candidate{first, 10, true, false, 1}, Candidate{next, 3000, true, false, 1}};
+    CHECK(ChooseTarget(enemy, next, players, 0) == first);
+    Hurt(enemy, next, 20, 0);
+    CHECK(ChooseTarget(enemy, first, players, 0) == next);
+    Hurt(enemy, first, 22, 0);
+    CHECK(ChooseTarget(enemy, next, players, 0) == next);
+    Hurt(enemy, first, 10, 100);
+    CHECK(ChooseTarget(enemy, next, players, 100) == first);
+    Hurt(enemy, next, 12, 10000);
+    CHECK(ChooseTarget(enemy, first, players, 10000) == next);
+    players[1].invisible = true;
+    CHECK(ChooseTarget(enemy, next, players, 10000) == first);
+    players[1].invisible = false;
+    players[1].sneaking = true;
+    players[1].detection = 0;
+    players[1].visible = true;
+    CHECK(ChooseTarget(enemy, next, players, 10000) == first);
+    CHECK(ChooseTarget(enemy, next, {}, 10000) == ActorLife{});
+}
+
+TEST_CASE("A copy joins the owner's group, repairs a warp and drops a superseded controller", "[compass]")
+{
+    CHECK(MatchGroup(7, 0, false, true, true, true) == GroupStep::Join);
+    CHECK(MatchGroup(7, 7, false, false, true, true) == GroupStep::Start);
+    CHECK(MatchGroup(7, 7, false, false, false, true) == GroupStep::Empty);
+    CHECK(MatchGroup(7, 7, true, false, false, false) == GroupStep::Keep);
+    CHECK(MatchGroup(7, 8, true, false, true, true) == GroupStep::Stop);
+    CHECK(MatchGroup(0, 7, true, false, false, false) == GroupStep::Stop);
+}
