@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include <scripts/ScriptTypes.h>
+#include <scripts/SightCallbacks.h>
 #include <set>
 #include <span>
 
@@ -12,6 +13,7 @@ namespace Coop
 class ScriptCallbacks
 {
   public:
+    SightCallbacks sight;
     explicit ScriptCallbacks(ScriptView aView);
     [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
     void Publish(ScriptView aView);

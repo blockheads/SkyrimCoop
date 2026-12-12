@@ -81,6 +81,7 @@ void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
 
 void ScriptCallbacks::End(uintptr_t aStack)
 {
+    sight.End(aStack);
     std::lock_guard lock(m_lock);
     m_stacks.erase(aStack);
 }

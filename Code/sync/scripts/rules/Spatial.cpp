@@ -1,0 +1,150 @@
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <scripts/SpatialTypes.h>
+#include <scripts/rules/Invocation.h>
+
+namespace Coop
+{
+SpatialQuestion SpatialQuestion::Condition(uint16_t aFunction)
+{
+    switch (aFunction)
+    {
+    case 1: // GetDistance
+        return {SpatialTest::Distance, true};
+    case 27: // GetLineOfSight
+        return {SpatialTest::Sight, true};
+    case 32:  // GetInSameCell
+    case 639: // GetWithinDistance
+        return {SpatialTest::Place, true};
+    case 67:  // GetInCell
+    case 230: // GetInCellParam
+    case 310: // GetInWorldspace
+        return {SpatialTest::Place, false, true};
+    case 300: // IsInInterior
+    case 359: // GetInCurrentLoc
+    case 360: // GetInCurrentLocAlias
+    case 444: // GetInCurrentLocFormList
+        return {SpatialTest::Place};
+    default:
+        return {};
+    }
+}
+
+bool SpatialQuestion::Party(const ScriptCause& aCause)
+{
+    return !aCause.personal && (aCause.timer || aCause.line.player == PlayerId{});
+}
+
+const ScriptMember* SpatialQuestion::Player(const ScriptView& aView, uint32_t aForm)
+{
+    return ScriptPlayer(aView, aForm);
+}
+
+bool SpatialQuestion::Includes(const ScriptMember& aPlayer, ActorLife aOnly)
+{
+    return aOnly == ActorLife{} ? aPlayer.alive : aPlayer.body == aOnly;
+}
+
+std::optional<ScriptCause> SpatialQuestion::Event(const ScriptView& aView, uint32_t aLocalHandle,
+                                                 std::span<const uint32_t> aReferences)
+{
+    const ScriptMember* player{};
+    for (const auto ref : aReferences)
+        if (ref)
+            for (const auto& member : aView.party)
+                if (ref == (member.player == aView.local ? aLocalHandle : member.handle))
+                {
+                    if (player && player != &member)
+                        return {}; // An ambiguous pair needs an explicit doer from the sender.
+                    player = &member;
+                }
+    if (player)
+        return ScriptCause{aView.world, {{}, {}, player->player, player->body}};
+    return {};
+}
+
+SpatialAnswer::SpatialAnswer(SpatialTest aTest)
+    : test(aTest), value(aTest == SpatialTest::Distance ? std::numeric_limits<float>::max() : 0.)
+{
+}
+
+void SpatialAnswer::Include(double aReading)
+{
+    if (test == SpatialTest::Distance)
+    {
+        if (std::isfinite(aReading) && aReading >= 0.)
+            value = std::min(value, aReading);
+    }
+    else if (aReading != 0.)
+        value = 1.;
+}
+
+bool SpatialAnswer::Complete() const
+{
+    return test == SpatialTest::Distance ? value == 0. : value != 0.;
+}
+
+SightTarget SightQuestion::Target(const ScriptView& aView, uint32_t aForm)
+{
+    if (!aForm)
+        return {};
+    if (const auto* player = SpatialQuestion::Player(aView, aForm))
+        return {player->body};
+    if (const auto it = aView.targets.find(aForm); it != aView.targets.end())
+        return {it->second};
+    return aForm < 0xff000000 && aForm != 0x14 ? SightTarget{{}, aForm} : SightTarget{};
+}
+
+bool SightQuestion::Current(const ScriptView& aView) const
+{
+    if (target.placed)
+        return Target(aView, target.placed) == target;
+    if (target.body == ActorLife{})
+        return false;
+    return std::ranges::find(aView.party, target.body, &ScriptMember::body) != aView.party.end() ||
+           std::ranges::any_of(aView.targets, [&](const auto& row) { return row.second == target.body; });
+}
+
+bool SightQuestion::Asks(const ScriptMember& aMember) const
+{
+    return aMember.alive && SpatialQuestion::Includes(aMember, only);
+}
+
+void SightAnswer::Include(std::optional<bool> aReading)
+{
+    seen |= aReading.value_or(false);
+    waiting |= !aReading;
+}
+
+std::optional<bool> SightAnswer::Result() const
+{
+    if (!seen && waiting)
+        return {};
+    return seen;
+}
+
+std::optional<bool> ConditionPass::Replay(uintptr_t aItem, bool& aFlag)
+{
+    if (waiting)
+        return false;
+    if (next == prefix.size())
+        return {};
+    if (prefix[next].item != aItem)
+    {
+        prefix.resize(next);
+        return {};
+    }
+    aFlag = prefix[next].flag;
+    return prefix[next++].passed;
+}
+
+bool ConditionPass::Record(uintptr_t aItem, bool aPassed, bool aFlag)
+{
+    if (waiting)
+        return false;
+    prefix.push_back({aItem, aPassed, aFlag});
+    ++next;
+    return aPassed;
+}
+} // namespace Coop
