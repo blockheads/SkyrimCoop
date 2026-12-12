@@ -58,6 +58,12 @@ struct GameInput final : DialogueCallbacks, ScriptGate
         const auto calls = scripts.load();
         return calls ? calls->Revision() : 0;
     }
+    // The VM supplies the local player's verified cause, before any deferred native task.
+    void CastWeather(const WeatherSpell& aSpell)
+    {
+        if (CanAct())
+            weather.Post(aSpell);
+    }
     void Vote(DialogueVote aVote) override
     {
         if (CanAct())
@@ -71,6 +77,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     void Deliver(Game& aGame, bool aReady);
 
   private:
+    Posted<WeatherSpell> weather;
     Posted<DialogueVote> votes;
     Posted<NpcSpeech> speech;
 };

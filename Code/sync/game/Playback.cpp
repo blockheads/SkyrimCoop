@@ -11,6 +11,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
 #include <Messages/SorceryMessages.h>
+#include <Messages/TimeMessages.h>
 #include <Messages/TravelMessages.h>
 #include <game/Game.h>
 
@@ -78,6 +79,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
         physics.OnRequest(aSender, aRequest, aNow) || OnPair(aSender, aRequest))
         return;
+    if (const auto* weather = MessageAs<RequestSpellWeather>(aRequest))
+        return time.CastWeather(loop, aSender, *weather, Facts(weather->caster.actor));
     if (const auto* cast = MessageAs<RequestHandCast>(aRequest))
         return magic.Cast(aSender, *cast, Facts(cast->caster.actor), Facts(cast->target.actor));
     if (const auto* shot = MessageAs<RequestSpellFlight>(aRequest))

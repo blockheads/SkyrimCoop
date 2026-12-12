@@ -63,6 +63,45 @@ struct ClockGames
 };
 } // namespace
 
+TEST_CASE_METHOD(ClockGames, "A guest weather spell orders a real sky change and releases the override",
+                 "[magic][time][weather][join][req:features/magic:R3]")
+{
+    GameInput input;
+    const WeatherSpell clear{second, 0xfe001234, WeatherAction::Set, true, true};
+    input.CastWeather(clear);
+    input.playing = true;
+    input.Deliver(guest, true);
+    Settle();
+    CHECK(home.weather.empty());
+
+    input.CastWeather({first, 111, WeatherAction::Force});
+    input.CastWeather({{second.actor, LifeId{45}}, 222, WeatherAction::Force});
+    input.CastWeather({second, 0xff002345, WeatherAction::Set});
+    input.CastWeather(clear);
+    input.Deliver(guest, true);
+    Settle();
+    CHECK(home.weather == std::vector{clear});
+    CHECK(away.held == clear.weather);
+    CHECK(away.weather.empty());
+    last.local.sky.region = 22;
+    home.regions[22] = 303;
+    JoinThird();
+    CHECK(last.held == clear.weather);
+    CHECK(home.weather.size() == 1);
+
+    const WeatherSpell release{second, 0, WeatherAction::Release};
+    input.CastWeather(release);
+    input.Deliver(guest, true);
+    Settle();
+    CHECK(home.weather == std::vector{clear, release});
+    CHECK(last.held == 303);
+    input.CastWeather(clear);
+    input.replaced = true;
+    input.Deliver(guest, true);
+    Settle();
+    CHECK(home.weather.size() == 2);
+}
+
 TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from the host",
                  "[time][world][weather][join][req:features/tools:R6]")
 {

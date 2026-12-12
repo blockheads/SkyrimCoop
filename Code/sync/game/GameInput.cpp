@@ -66,6 +66,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Items().ReviewBag();
     for (const auto item : changed.Drain())
         aGame.Items().StackChanged(item);
+    for (const auto& spell : weather.Drain())
+        if (aReady && CanAct())
+            aGame.Time().CastWeather(spell);
     for (const auto choice : rest.Drain())
     {
         if (!aReady || !CanControl())

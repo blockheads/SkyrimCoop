@@ -129,7 +129,8 @@
     X(RequestScriptAction) \
     X(RequestOffence) \
     X(RequestFollowerPress) \
-    X(RequestExposure)
+    X(RequestExposure) \
+    X(RequestSpellWeather)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
