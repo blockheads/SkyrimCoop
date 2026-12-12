@@ -21,6 +21,10 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         if (visitor->status.phase != EntryPhase::Waiting)
             Reject(aPlayer, visitor->status.phase);
         break;
+    case ReplyStep::Loading:
+        // Transfer starts a fresh wait on the host clock after this frame's replies.
+        visitor->since.reset();
+        break;
     case ReplyStep::Reject:
         Reject(aPlayer, aReply.phase);
         break;

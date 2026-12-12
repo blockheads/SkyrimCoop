@@ -107,24 +107,33 @@ void WorldLoad::Depart(Session& aSession)
     m_departing = aSession.Outgoing();
 }
 
-std::vector<Packet> WorldLoad::Outgoing(Session& aSession)
+std::vector<Packet> WorldLoad::Outgoing(Session& aSession, uint64_t aNow)
 {
     auto result = std::exchange(m_departing, {});
-    if (!Paused())
-        for (auto& packet : aSession.Outgoing())
-            result.push_back(std::move(packet));
+    if (!m_host && ReportLoading(m_entry.phase, m_loading, m_lastReport, aNow))
+    {
+        // Echo this image's Transfer while Skyrim loads. Only Installed can admit the guest.
+        aSession.Send(MessageFrom<RequestEntry>(m_entry));
+        m_lastReport = aNow;
+    }
+    else if (Paused())
+        return result;
+    for (auto& packet : aSession.Outgoing())
+        result.push_back(std::move(packet));
     return result;
 }
 
 void WorldLoad::Replaced(WorldId aWorld)
 {
     m_used.insert(aWorld);
+    m_lastReport.reset();
     m_install.reset();
     m_assembly = {};
 }
 
 void WorldLoad::AwaitImage(Session& aSession)
 {
+    m_loading = LoadResult::Playing;
     m_entry = {{aSession.World(), {}}};
     Respond(aSession, EntryPhase::Waiting);
 }

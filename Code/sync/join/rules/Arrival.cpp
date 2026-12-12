@@ -176,6 +176,20 @@ EntryStep DecideEntry(WorldId aWorld, const EntryStatus& aCurrent, const EntrySt
     return EntryStep::Ignore;
 }
 
+bool InstallingEntry(EntryPhase aPhase, LoadResult aLoad) noexcept
+{
+    return aPhase == EntryPhase::Transfer && (aLoad == LoadResult::Reverting || aLoad == LoadResult::Loaded);
+}
+
+bool ReportLoading(EntryPhase aPhase, LoadResult aLoad, std::optional<uint64_t> aLast, uint64_t aNow) noexcept
+{
+    if (!InstallingEntry(aPhase, aLoad))
+        return false;
+    // Report preparation and completion immediately. Only the native wait can outlast the install budget.
+    constexpr uint64_t kReportMs = 30000;
+    return !aLast || (aLoad == LoadResult::Reverting && aNow >= *aLast && aNow - *aLast >= kReportMs);
+}
+
 ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aSent, size_t aSize,
                       const EntryStatus& aReply)
 {
@@ -185,8 +199,12 @@ ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aS
         return ReplyStep::Ignore;
     if (aReply.phase == EntryPhase::Failed || aReply.phase == EntryPhase::Refused)
         return ReplyStep::Reject;
-    if (aSent == aSize && aStatus.phase == EntryPhase::Transfer && aReply.phase == EntryPhase::Installed &&
-        aStatus.digest == aReply.digest)
+    if (aAwaitingWorld || aSize == 0 || aSent != aSize || aStatus.phase != EntryPhase::Transfer ||
+        aStatus.digest.size() != 32 || aStatus.digest != aReply.digest)
+        return ReplyStep::Ignore;
+    if (aReply.phase == EntryPhase::Transfer)
+        return ReplyStep::Loading;
+    if (aReply.phase == EntryPhase::Installed)
         return ReplyStep::Admit;
     return ReplyStep::Ignore;
 }

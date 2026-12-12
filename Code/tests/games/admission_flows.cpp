@@ -234,6 +234,24 @@ TEST_CASE_METHOD(AdmissionGames, "Time spent choosing never consumes the install
     CHECK_FALSE(reader.sheet);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "A failed native load ends the wait even after preparation",
+                 "[transport][join][load][req:features/session:R6]")
+{
+    reader.result = LoadResult::Pending;
+    Connect();
+    Until([&] { return reader.loads == 1; });
+    guest.Playing()->Loaded({reader.key, LoadResult::Reverting});
+    Step();
+    Step();
+    REQUIRE(host.HasGuests());
+    REQUIRE_FALSE(guest.InParty());
+    guest.Playing()->Loaded({reader.key, LoadResult::Failed});
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    CHECK(guest.Reason() == JoinReason::TransferFailed);
+    CHECK(host.Playing()->Preview(carried));
+    CHECK_FALSE(reader.sheet);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "An account change between offer and choice cannot bind a player",
                  "[transport][join][req:features/session:R2]")
 {

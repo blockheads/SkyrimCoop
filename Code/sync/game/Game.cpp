@@ -41,7 +41,7 @@ Game::~Game()
 
 std::vector<Packet> Game::Outgoing()
 {
-    return m_load.Outgoing(m_live->session);
+    return m_load.Outgoing(m_live->session, m_now);
 }
 
 void Game::Host::Present(PlayerId aPlayer)

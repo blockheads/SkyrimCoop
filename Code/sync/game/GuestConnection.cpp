@@ -108,8 +108,9 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
 
 void NetworkGame::GuestConnection::Advance(uint64_t aNow)
 {
-    // After preparation the old world is gone. Await a native result, then time installation separately.
-    if (!host || offer || net.InParty() || (net.m_game && net.m_game->Loading() == LoadResult::Reverting))
+    // Skyrim owns the prepared load. Installation has its own deadline from the actual load result.
+    if (!host || offer || net.InParty() ||
+        (net.m_game && InstallingEntry(net.m_game->Entry().phase, net.m_game->Loading())))
     {
         since.reset();
         return;

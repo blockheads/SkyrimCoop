@@ -109,9 +109,27 @@ TEST_CASE("Admission requires the installed image, and terminal replies cannot r
     CHECK(DecideEntry(world, ready, timeout) == EntryStep::Ignore);
     CHECK(DecideEntry(world, timeout, start) == EntryStep::Ignore);
     CHECK(DecideReply({key}, true, 0, 15, initial) == ReplyStep::BeginTransfer);
+    CHECK(DecideReply(start, false, 14, 15, start) == ReplyStep::Ignore);
+    CHECK(DecideReply(start, true, 15, 15, start) == ReplyStep::Ignore);
+    CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Transfer, "other"}) == ReplyStep::Ignore);
+    CHECK(DecideReply(start, false, 15, 15, start) == ReplyStep::Loading);
     CHECK(DecideReply(start, false, 14, 15, installed) == ReplyStep::Ignore);
     CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Installed, "other"}) == ReplyStep::Ignore);
     CHECK(DecideReply(start, false, 15, 15, installed) == ReplyStep::Admit);
+}
+
+TEST_CASE("Only a prepared load repeats its transfer acknowledgement", "[join][load]")
+{
+    constexpr auto transfer = EntryPhase::Transfer;
+    CHECK_FALSE(ReportLoading(transfer, LoadResult::Pending, {}, 50));
+    CHECK(ReportLoading(transfer, LoadResult::Reverting, {}, 50));
+    CHECK_FALSE(ReportLoading(transfer, LoadResult::Reverting, 50, 49));
+    CHECK_FALSE(ReportLoading(transfer, LoadResult::Reverting, 50, 30049));
+    CHECK(ReportLoading(transfer, LoadResult::Reverting, 50, 30050));
+    CHECK(ReportLoading(transfer, LoadResult::Loaded, {}, 50));
+    CHECK_FALSE(ReportLoading(transfer, LoadResult::Loaded, 50, 30050));
+    CHECK_FALSE(ReportLoading(transfer, LoadResult::Failed, 50, 30050));
+    CHECK_FALSE(ReportLoading(EntryPhase::Installed, LoadResult::Loaded, {}, 50));
 }
 
 TEST_CASE("A destination may replace only its own account's sheet and rejects invalid native values",

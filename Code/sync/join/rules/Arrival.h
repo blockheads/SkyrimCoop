@@ -1,5 +1,6 @@
 #pragma once
 #include <join/SaveTypes.h>
+#include <optional>
 #include <span>
 
 namespace Coop
@@ -24,10 +25,14 @@ enum class ReplyStep : uint8_t
 {
     Ignore,
     BeginTransfer,
+    Loading,
     Reject,
     Admit
 };
 [[nodiscard]] EntryStep DecideEntry(WorldId aWorld, const EntryStatus& aCurrent, const EntryStatus& aNotice);
+[[nodiscard]] bool InstallingEntry(EntryPhase aPhase, LoadResult aLoad) noexcept;
+[[nodiscard]] bool ReportLoading(EntryPhase aPhase, LoadResult aLoad, std::optional<uint64_t> aLast,
+                                 uint64_t aNow) noexcept;
 [[nodiscard]] ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aSent, size_t aSize,
                                     const EntryStatus& aReply);
 } // namespace Coop

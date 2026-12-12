@@ -48,6 +48,43 @@ TEST_CASE_METHOD(SaveGames, "An arrival cannot acknowledge another image or atta
     CHECK(host.HostItems()->CountStack(ben, plainMug) == 1);
 }
 
+TEST_CASE_METHOD(SaveGames, "Only the loading guest's current image renews its wait without admitting it",
+                 "[join][load][save-sync][req:features/session:R6]")
+{
+    reader.result = LoadResult::Pending;
+    REQUIRE(host.Enter(ben, brought));
+    Frame();
+    PickUp();
+    Frame(12);
+    REQUIRE(guest.Loading() == LoadResult::Pending);
+    REQUIRE(guest.Entry().phase == EntryPhase::Transfer);
+    const auto report = [&](const EntryStatus& aStatus) {
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestEntry>(aStatus));
+        sender.Send(MessageFrom<RequestTake>({cup, second}));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    };
+
+    now += 150000;
+    report(guest.Entry());
+    host.UpdateAt(now);
+    CHECK_FALSE(host.PlayingCharacter(ben));
+    CHECK(host.Items().Status()->objects.at(cup).present);
+    auto wrong = guest.Entry();
+    wrong.digest.front() ^= 1;
+    report(wrong);
+    wrong = guest.Entry();
+    wrong.key.action = ActionId{9999};
+    report(wrong);
+    host.UpdateAt(now + 179999);
+    REQUIRE_FALSE(host.Preview(brought));
+    host.UpdateAt(now + 180000);
+    CHECK(host.Preview(brought));
+    CHECK(host.Items().Status()->objects.at(cup).present);
+    CHECK(host.CanReceivePlayer());
+}
+
 TEST_CASE_METHOD(SaveGames, "A grant that overflows the arriving character advances no one", "[join][rewards]")
 {
     brought.bag[StackKey{token}] = INT32_MAX;

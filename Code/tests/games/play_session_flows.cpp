@@ -271,3 +271,35 @@ TEST_CASE_METHOD(TransportGames, "A prepared guest load outlives the join clock 
     Step();
     CHECK(visitor.play.Idle());
 }
+
+TEST_CASE_METHOD(TransportGames, "A long prepared load keeps only its own place while another guest enters",
+                 "[play][transport][join][load][req:features/session:R3][req:features/session:R6]")
+{
+    guestOffset = 900000;
+    Host();
+    Dial(visitor);
+    visitor.native.pauseLoad = true;
+    Choose(visitor);
+    Until([&] { return guest.Playing() && guest.Playing()->Loading() == LoadResult::Reverting; });
+    const auto joining = visitor.native.Current();
+    auto& other = Add(install);
+    Dial(other);
+    Choose(other);
+    Until([&] { return other.net.InParty(); });
+
+    for (int i = 0; i < 9; ++i)
+    {
+        now += 45000;
+        Step();
+        REQUIRE(guest.Playing());
+        REQUIRE_FALSE(host.Playing()->Preview(joining));
+        CHECK_FALSE(guest.InParty());
+        CHECK(other.net.InParty());
+        CHECK(host.Playing()->HostItems()->JoinOrder().size() == 2);
+    }
+    visitor.native.pauseLoad = false;
+    Until([&] { return guest.InParty(); });
+    CHECK(visitor.files.loads == 1);
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 3);
+    CHECK(guest.Reason() == JoinReason::None);
+}
