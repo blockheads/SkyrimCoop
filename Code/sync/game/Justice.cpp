@@ -44,6 +44,12 @@ void Game::ReturnEvidence(Host& aHost)
         const auto& bag = away ? away->bag : aHost.inventory.Contents(next->player);
         const auto* held = Find(bag, item);
         const auto count = held ? std::min(next->due.count, *held) : 0;
+        const auto target = next->destination.id;
+        if (!EvidenceTarget(target, aHost.Facts(target.object)))
+        {
+            aHost.crime.Returned(loop, count, 0);
+            continue;
+        }
         // As for a menu move, an engine callback may announce a departure inside Change.
         m_leaveAfterTransfer.emplace();
         const auto moved = aHost.holders.Deposit(loop, next->destination, item, count);

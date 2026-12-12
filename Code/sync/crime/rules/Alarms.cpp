@@ -92,6 +92,13 @@ SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses)
     return changes;
 }
 
+bool EvidenceTarget(HolderId aTarget, const ActorFacts& aCurrent)
+{
+    // A warning can wait behind a reader even as the same native reference gains a new life.
+    return aTarget.object != SubjectId{} &&
+           (aTarget.life == LifeId{} || (!aCurrent.player && aCurrent.body == ActorLife{aTarget.object, aTarget.life}));
+}
+
 bool Evidence(const StackKey& aItem, ItemId aOwner)
 {
     return aItem.WellFormed() && !aItem.HasBinding() && aItem.owner != ItemId{} &&

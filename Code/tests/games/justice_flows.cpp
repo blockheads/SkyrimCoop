@@ -644,9 +644,17 @@ TEST_CASE("A warning gives only the thief's unbound lists to the owner even whil
     CHECK(games.bags.CountStack(ben, bottle) == 2);
     CHECK(home.holders.objects.at(keeper).items.empty());
 
-    SECTION("A replaced handle cannot take the bottles")
+    SECTION("An expired recipient cannot take the bottles")
     {
-        home.holders.objects.at(keeper).handle = 90;
+        const bool sameHandle = GENERATE(false, true);
+        if (sameHandle)
+        {
+            home.actors.population->clear();
+            games.Frame();
+            REQUIRE_FALSE(games.other.actors.actors.contains(owner.actor));
+        }
+        else
+            home.holders.objects.at(keeper).handle = 90;
         home.holders.reading = false;
         games.Frame();
         CHECK(home.law.failed == std::vector<Quantity>{{bottle, 2}});
