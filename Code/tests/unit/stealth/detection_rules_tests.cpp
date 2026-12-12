@@ -5,6 +5,9 @@ using namespace Coop;
 
 TEST_CASE("Only simulated NPCs can detect a player and a copy's pass still installs", "[DetectionRules]")
 {
+    const DetectionPass seen{50, true, true, 1};
+    CHECK(InstallPass(HideDetection(true, false, true, true), seen) == DetectionPass{});
+    CHECK(InstallPass(HideDetection(true, false, true, false), seen) == seen);
     CHECK(HideDetection(true, false, true, true));
     CHECK(HideDetection(true, true, true, false));
     CHECK(HideDetection(false, true, true, false));

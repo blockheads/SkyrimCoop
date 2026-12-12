@@ -45,6 +45,12 @@ std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
     auto* target = ref.Get();
     if (!target || !target->currentProcess || target->IsDisabled() || !target->GetNiNode())
         return {};
+    if (view->exposure.contains(aTarget.actor))
+    {
+        const auto it = view->light.find(target->currentProcess);
+        if (it == view->light.end() || it->second != aTarget)
+            m_rebind = true;
+    }
     Detection reading;
     ENGINE_FUNCTION(fresh, 37758);
     const auto& handles = lists->highActorHandleArray;
@@ -84,8 +90,10 @@ void Senses::Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGue
     const auto actors = m_combat.Actors();
     if (!current || !actors || !m_canAct())
         return;
-    if (current->actors == actors && current->local == aLocal && current->eye == aEye && current->exposure == aPlayers)
+    if (!m_rebind && current->actors == actors && current->local == aLocal && current->eye == aEye &&
+        current->exposure == aPlayers)
         return;
+    m_rebind = false;
     auto view = std::make_shared<View>();
     view->actors = actors;
     view->local = aLocal;
@@ -115,7 +123,7 @@ void Senses::Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGue
         actor->ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, ActorValueInfo::kMovementNoiseMult,
                                owner.movementNoise);
         if (actor->currentProcess)
-            view->light.emplace(actor->currentProcess, static_cast<float>(owner.light));
+            view->light.emplace(actor->currentProcess, row.life);
         // 26365 applies these settings itself only for the real player.
         POINTER_SKYRIMSE(float, offset, 371398);
         POINTER_SKYRIMSE(float, multiplier, 371401);
@@ -136,6 +144,8 @@ void Senses::Clear(const StealthCallbacks& aInput)
         return;
     DetachJobs();
     m_input = nullptr;
+    m_rebind = false;
+    m_dirty.store(false, std::memory_order_relaxed);
     m_jobs.Reset();
 }
 } // namespace Coop::Native

@@ -4,6 +4,15 @@
 
 namespace Coop
 {
+struct DetectionPass
+{
+    int32_t level{EyeReading::kUnseen};
+    bool lineOfSight{};
+    bool seen{};
+    uint8_t flags{};
+    bool operator==(const DetectionPass&) const = default;
+};
+
 struct Witness
 {
     ActorLife body;

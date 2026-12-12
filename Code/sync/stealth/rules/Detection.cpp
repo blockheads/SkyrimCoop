@@ -43,6 +43,11 @@ bool HideDetection(bool aCopy, bool aPlayer, bool aTargetPlayer, bool aLocalTarg
     return (aPlayer && aTargetPlayer) || (aCopy && aLocalTarget);
 }
 
+DetectionPass InstallPass(bool aHidden, DetectionPass aValue)
+{
+    return aHidden ? DetectionPass{} : aValue;
+}
+
 bool AcceptNoise(bool aPlayerCopy)
 {
     return !aPlayerCopy;

@@ -1,6 +1,7 @@
 #include <Crime.h>
 #include <PlayerCharacter.h>
 #include <Misc/ActorKnowledge.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Stealth/Senses.h>
 
 namespace Coop::Native
@@ -12,16 +13,20 @@ void Senses::Pass(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apSt
         return;
     const auto from = apKnowledge->hOwner;
     const auto to = apKnowledge->hTarget;
-    if (!view->guest && to != view->here && view->players.contains(to))
+    if (!view->players.contains(to))
+        return;
+    if (!view->guest && to != view->here)
         m_dirty.store(true, std::memory_order_relaxed);
-    if (StealthCallbacks::HidePass(view->actors->copies.contains(from), view->players.contains(from),
-                                   view->players.contains(to), to == view->here))
-    {
-        apState->Level = EyeReading::kUnseen;
-        apState->LineOfSight = false;
-        apState->Seen = false;
-        apState->Unk16 = 0;
-    }
+    const bool hide = StealthCallbacks::HidePass(view->actors->copies.contains(from), view->players.contains(from),
+                                                 true, to == view->here);
+    const DetectionPass seen{apState->Level, apState->LineOfSight, apState->Seen, apState->Unk16};
+    const auto pass = StealthCallbacks::Pass(hide, seen);
+    if (pass == seen)
+        return;
+    apState->Level = pass.level;
+    apState->LineOfSight = pass.lineOfSight;
+    apState->Seen = pass.seen;
+    apState->Unk16 = pass.flags;
 }
 
 bool Senses::Player(TESObjectREFR* apActor) const
@@ -65,7 +70,11 @@ bool Senses::Light(void* apProcess, float& aLight) const
     const auto found = view->light.find(apProcess);
     if (found == view->light.end())
         return false;
-    aLight = found->second;
+    // A process can be replaced without a new actor life. Never give its next occupant the old light.
+    const auto target = view->actors->Resolve(found->second);
+    if (!target.Get() || target.Get()->currentProcess != apProcess)
+        return false;
+    aLight = static_cast<float>(view->exposure.at(found->second.actor).light);
     return true;
 }
 

@@ -41,7 +41,7 @@ class Senses final : public StealthPort
         Exposures exposure;
         std::set<uint32_t> players;
         uint32_t here{};
-        std::map<const void*, float> light;
+        std::map<const void*, ActorLife> light;
         std::map<const ActorValueOwner*, float> skill;
     };
     using Snapshot = WorkerView<View>::Snapshot;
@@ -52,5 +52,6 @@ class Senses final : public StealthPort
     WorkerView<View> m_jobs;
     std::atomic<bool> m_active{};
     mutable std::atomic<bool> m_dirty{};
+    mutable bool m_rebind{}; // Inspect and Publish run between frames.
 };
 } // namespace Coop::Native

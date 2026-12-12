@@ -14,6 +14,15 @@ struct FakeStealth final : StealthPort
     {
         return local && local->body == aPlayer ? local : std::nullopt;
     }
+    // 40593 truncates the combat group's stealth points before subtracting.
+    int Eye(bool aCombat) const
+    {
+        if (!eye)
+            return 0;
+        if (aCombat)
+            return 100 - static_cast<int>(eye->Stealth);
+        return eye->Level > 0 ? 100 : 0;
+    }
     bool dirty{};
     bool Changed() override
     {
