@@ -1,5 +1,4 @@
 #include <Messages/SceneMessages.h>
-#include <Messages/ScriptMessages.h>
 #include <algorithm>
 #include <fake/ConversationGames.h>
 #include <fake/FakeScenes.h>
@@ -262,14 +261,13 @@ TEST_CASE_METHOD(SceneGames, "A personal notice and an equip stay private before
     CHECK(away.played.back() == notice);
 }
 
-TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and old routed calls cannot invoke or resume a script",
+TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and unknown screen operations cannot invoke or resume a script",
                  "[messages][scripts][req:party/each-players-own:R9][req:general/once:R1]")
 {
     constexpr uintptr_t begin = 0x140000000, end = 0x143000000;
     CHECK(NativeKind::InImage(begin, begin, end));
     CHECK_FALSE(NativeKind::InImage(end, begin, end));
     CHECK_FALSE(NativeKind::InImage(0, begin, end));
-    const ScriptCall plugin{.Class = "JZCL_TCCHelperFunctions", .Function = "FillBookListSKSE"};
     // Outside Skyrim's image 104651 goes straight to the original, even for a familiar name.
     if (!NativeKind::InImage(0x7ff100000000, begin, end))
         REQUIRE(away.Play({.op = ScreenOp::Notice, .text = "local plugin"}, nullptr));
@@ -278,10 +276,11 @@ TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and old routed calls 
     CHECK(home.played == std::vector{notice});
     REQUIRE(away.played.size() == 2);
     CHECK(away.played.front().text == "local plugin");
-    for (const auto to : {CallTo::kOthers, CallTo::kOwner})
-        Deliver(guest, ana, MessageFrom<NotifyRoutedCall>({.To = to, .SessionId = 2, .ReplyId = 7001, .Call = plugin}));
-    Deliver(host, ben, MessageFrom<RoutedCallRequest>({.To = CallTo::kHost, .ReplyId = 7002, .Call = plugin}));
+    const ScreenEffect plugin{.op = static_cast<ScreenOp>(0xff), .text = "FillBookListSKSE"};
+    Deliver(guest, ana, MessageFrom<NotifyScreenChange>({.id = ActionId{7001}, .effect = plugin}));
+    Submit({ActionId{7002}, 1});
     Frames();
+    CHECK(away.played.size() == 2);
     CHECK_FALSE(vm->WaitingFor());
     CHECK_FALSE(guest.ScreenInput()->WaitingFor());
     CHECK(home.resumed.empty());

@@ -1,8 +1,7 @@
 #pragma once
-
 #include <Wire/Message.h>
-#include <Messages/WorldMessages.h>
 #include <Values/Rest.h>
+#include <Values/TimeModel.h>
 #include <Values/Weather.h>
 
 namespace Payloads
@@ -71,24 +70,6 @@ struct WeatherChange
     }
     bool operator==(const WeatherChange&) const = default;
 };
-
-// Only the completed shared rest asks for this refresh; ordinary cell loads use CellStateRequest.
-struct WaitWorldRequest
-{
-    uint32_t Id{};
-    CellState State;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, State); }
-    bool operator==(const WaitWorldRequest&) const noexcept = default;
-};
-
-struct WaitWorld
-{
-    uint32_t Id{};
-    bool Last{true}; // A cell may need several bounded messages.
-    ObjectChanges State;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Last, State); }
-    bool operator==(const WaitWorld&) const noexcept = default;
-};
 } // namespace Payloads
 
 struct NotifyTimeScale final : MessageOf<Payloads::TimeScale, kNotifyTimeScale> {};
@@ -101,5 +82,3 @@ struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWea
 struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};
 struct WaitRequest final : MessageOf<Payloads::RestInput, kWaitRequest> {};
 struct NotifyWaitState final : MessageOf<Payloads::RestState, kNotifyWaitState> {};
-struct WaitWorldRequest final : MessageOf<Payloads::WaitWorldRequest, kWaitWorldRequest> {};
-struct NotifyWaitWorld final : MessageOf<Payloads::WaitWorld, kNotifyWaitWorld> {};

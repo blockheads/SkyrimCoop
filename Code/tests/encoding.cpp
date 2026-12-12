@@ -1,47 +1,24 @@
-#include <Wire/Buffer.h>
-#include <Wire/Serialization.h>
-#include <deque>
-#include <list>
-#include <map>
-#include <memory>
-#include <queue>
-#include <string>
-#include <string_view>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include <optional>
-
-#include <glm/vec2.hpp>
-#include <glm/vec3.hpp>
-
-#include <catch2/catch.hpp>
-
 #include <Messages/AdmissionMessages.h>
 #include <Messages/BodyMessages.h>
 #include <Messages/FollowerMessages.h>
-#include <Messages/CharacterMessages.h>
-#include <Messages/CrimeMessages.h>
-#include <Messages/StealthMessages.h>
-#include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
-#include <Messages/MagicMessages.h>
-#include <Messages/MovementMessages.h>
-#include <Messages/PhysicsMessages.h>
-#include <Messages/ScriptMessages.h>
-#include <Messages/TimeMessages.h>
-#include <Messages/TravelMessages.h>
+#include <Messages/JusticeMessages.h>
+#include <Messages/PlaybackMessages.h>
+#include <Messages/StealthMessages.h>
 #include <Messages/WorldMessages.h>
-#include <Values/GraphOps.h>
-#include <Values/RecordPart.h>
+#include <Values/StackKey.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <Wire/RequestMessageFactory.h>
+#include <Wire/Serialization.h>
 
 #include <array>
 #include <bit>
+#include <catch2/catch.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <limits>
 #include <numbers>
+#include <string>
+#include <vector>
 
 TEST_CASE("Variable integers reject truncated and overflowing input", "[encoding.varint]")
 {
@@ -102,300 +79,6 @@ TEST_CASE("Buffer", "[encoding.buffer]")
         CHECK(value == 0x1234);
         CHECK(reader.Eof());
         CHECK_FALSE(reader.ReadBits(value, 1));
-    }
-}
-
-TEST_CASE("Static structures", "[encoding.static]")
-{
-    GIVEN("Vector3_NetQuantize keeps a walking copy's place to an eighth of a unit")
-    {
-        // Whole units made a walking copy step unevenly: 0 for a while, then a unit at once (smooth-movement baseline).
-        for (const glm::vec3 cAt : {glm::vec3{142.56f, -45687.7f, -142.37f}, glm::vec3{-0.3f, 0.62f, 7123.88f},
-                                    glm::vec3{250000.12f, -250000.9f, -30000.6f}})
-        {
-            Vector3_NetQuantize sent, received;
-            sent = cAt;
-            Buffer buff(100);
-            Buffer::Writer writer(&buff);
-            Wire::Write(writer, sent);
-            Buffer::Reader reader(&buff);
-            Wire::Read(reader, received);
-            for (int axis = 0; axis < 3; ++axis)
-                CHECK(std::abs(received[axis] - cAt[axis]) <= 0.125f);
-            CHECK(writer.Size() == 8);
-        }
-    }
-
-    GIVEN("Rotator2_NetQuantize decoded and encoded again (fuzzer: a relayed rotation lost a step)")
-    {
-        for (uint32_t step = 0; step <= 0xFFFF; ++step)
-        {
-            const uint64_t cBits = step | (0xFFFF - step) << 16;
-            Buffer sentBuffer(8), againBuffer(8);
-            Buffer::Writer sentWriter(&sentBuffer);
-            sentWriter.WriteBits(cBits, 32);
-            Buffer::Reader sentReader(&sentBuffer);
-            Rotator2_NetQuantize rotation;
-            Wire::Read(sentReader, rotation);
-            Buffer::Writer againWriter(&againBuffer);
-            Wire::Write(againWriter, rotation);
-            Buffer::Reader againReader(&againBuffer);
-            uint64_t again = 0;
-            againReader.ReadBits(again, 32);
-            REQUIRE(again == cBits);
-        }
-    }
-}
-
-TEST_CASE("Differential structures", "[encoding.differential]")
-{
-    GIVEN("Full ActionEvent")
-    {
-        ActionEvent sendAction, recvAction;
-
-        sendAction.ActionId = 42;
-        sendAction.State1 = 6547;
-        sendAction.Tick = 48;
-        sendAction.ActorId = 12345678;
-        sendAction.EventName = "test";
-        sendAction.IdleId = 87964;
-        sendAction.State2 = 8963;
-        sendAction.StateAfter1 = 6547 | 0x200;
-        sendAction.StateAfter2 = 8964;
-        sendAction.TargetEventName = "toast";
-        sendAction.TargetId = 963741;
-        sendAction.TargetActor = 0x1200003;
-        sendAction.Type = 4;
-        sendAction.GraphRandom = 0xC34A5C6E;
-
-        {
-            Buffer buff(1000);
-            Buffer::Writer writer(&buff);
-
-            WriteActionDiff(writer, sendAction, recvAction);
-
-            Buffer::Reader reader(&buff);
-            ReadActionDiff(reader, recvAction);
-
-            REQUIRE(sendAction == recvAction);
-        }
-
-        {
-            Buffer buff(1000);
-            Buffer::Writer writer(&buff);
-
-            sendAction.EventName = "Plot twist !";
-
-            WriteActionDiff(writer, sendAction, recvAction);
-
-            Buffer::Reader reader(&buff);
-            ReadActionDiff(reader, recvAction);
-
-            REQUIRE(sendAction == recvAction);
-        }
-    }
-}
-
-TEST_CASE("Packets", "[encoding.packets]")
-{
-    SECTION("RoutedCallRequest and NotifyRoutedCall: every destination")
-    {
-        Buffer buff(2000);
-
-        RoutedCallRequest toOwner, toHost, toOthers;
-        toOwner.To = CallTo::kOwner;
-        toOwner.SessionId = 0x21;
-        toOwner.ReplyId = 0x4D2;
-        toOwner.Call.Class = "Game";
-        toOwner.Call.Function = "QueryStat";
-        toOwner.Call.Arguments = {std::string("Speechcraft"),
-                                  2.5f,
-                                  int32_t(-3),
-                                  true,
-                                  ScriptForm{.SessionId = 0x22},
-                                  ScriptForm{.Form = GameId(1, 0x803)},
-                                  std::monostate{}};
-        toHost.To = CallTo::kHost;
-        toHost.Call.Class = "Quest";
-        toHost.Call.Function = "SetCurrentStageID";
-        toHost.Call.Self = ScriptForm{.Form = GameId(0, 0x1F258)};
-        toHost.Call.Arguments = {int32_t(15)};
-        toOthers.To = CallTo::kOthers;
-        toOthers.Call.Class = "ImageSpaceModifier";
-        toOthers.Call.Function = "ApplyCrossFade";
-        toOthers.Call.Self = ScriptForm{.Form = GameId(0, 0xF756D)};
-        toOthers.Call.Arguments = {2.5f};
-        NotifyRoutedCall sendNotify, recvNotify;
-        static_cast<Payloads::RoutedCall&>(sendNotify) = toOthers;
-        sendNotify.Source = 3;
-        sendNotify.Call.Class = "Game";
-        sendNotify.Call.Function = "DisablePlayerControls";
-        sendNotify.Controls = CallControls::kTakes; // a cutscene's, kept for a joiner
-
-        Buffer::Writer writer(&buff);
-        for (const RoutedCallRequest* cpRequest : {&toOwner, &toHost, &toOthers})
-            cpRequest->Serialize(writer);
-        sendNotify.Serialize(writer);
-
-        Buffer::Reader reader(&buff);
-        uint64_t trash = 0;
-        for (const RoutedCallRequest* cpRequest : {&toOwner, &toHost, &toOthers})
-        {
-            RoutedCallRequest received;
-            reader.ReadBits(trash, 8); // pop opcode
-            received.DeserializeRaw(reader);
-            CHECK(received == *cpRequest);
-        }
-        reader.ReadBits(trash, 8);
-        recvNotify.DeserializeRaw(reader);
-        CHECK(recvNotify == sendNotify);
-    }
-
-    SECTION("NotifyRespawn distinguishes a replacement from an in-place look change")
-    {
-        for (const bool cLooks : {false, true})
-        {
-            Buffer buff(1000);
-            NotifyRespawn sent, received;
-            sent.ActorId = 7;
-            if (cLooks)
-            {
-                sent.AppearanceBuffer = std::string("face\0race", 9);
-                sent.ChangeFlags = 0x3000800;
-                sent.FaceTints.Entries.push_back({"WarPaint", 0.75f, 0xABCDEF, 7});
-                sent.Weight = 0.f;
-            }
-            Buffer::Writer writer(&buff);
-            sent.Serialize(writer);
-            Buffer::Reader reader(&buff);
-            uint64_t opcode = 0;
-            reader.ReadBits(opcode, 8);
-            received.DeserializeRaw(reader);
-            REQUIRE(sent == received);
-        }
-    }
-
-    SECTION("NotifyObjectChanges")
-    {
-        NotifyObjectChanges sendMessage, recvMessage;
-        sendMessage.Cell = GameId(0, 0x133C6);
-        ObjectChange contents{ObjectChange::Kind::kContents, GameId(0, 0xA05B5)};
-        const ObjectChange::Contents cItems{{{GameId(0, 0xF), 120}, {GameId(2, 0x64B3D), 2}}};
-        contents.Data = Wire::ToBytes(cItems);
-        ObjectChange::Contents read;
-        REQUIRE(Wire::FromBytes(contents.Data, read));
-        REQUIRE(read == cItems);
-        sendMessage.Changes.push_back(contents);
-        ObjectChange base{ObjectChange::Kind::kBase, GameId(0, 0xE95D1)};
-        base.Item = GameId(0, 0xED5F7);
-        sendMessage.Changes.push_back(base);
-        ObjectChange create{ObjectChange::Kind::kCreate, GameId(ObjectChange::kCreatedModId, 0x1470)};
-        create.Item = GameId(0, 0x319E5);
-        const ObjectChange::Placement placement{GameId(0, 0x32AE7), {}, {-383.f, 2093.f, 6980.f}, {0.f, 0.f, 1.5f}};
-        create.Data = Wire::ToBytes(placement);
-        Inventory::Entry sword;
-        sword.BaseId = create.Item;
-        sword.Count = 1;
-        sword.ExtraEnchantId = GameId(ObjectChange::kCreatedModId, 0x88A);
-        sword.ExtraEnchantCharge = 2000;
-        sword.EnchantData.IsWeapon = true;
-        sword.EnchantData.Effects.push_back({25.f, 0, 1, 12.5f, GameId(0, 0x4605A)});
-        sword.ExtraCharge = 1450.f;
-        sword.ExtraHealth = 1.2f;
-        sword.ExtraPoisonId = GameId(0, 0x73F34);
-        sword.ExtraPoisonCount = 3;
-        sword.ExtraName = "Dawnfang's Cousin";
-        create.Stacks.push_back(sword);
-        ObjectChange::Placement unpacked;
-        REQUIRE(Wire::FromBytes(create.Data, unpacked));
-        CHECK(unpacked.Cell == placement.Cell);
-        CHECK(unpacked.Position[1] == 2093.f);
-        sendMessage.Changes.push_back(create);
-        ObjectChange graph{ObjectChange::Kind::kGraph, GameId(0, 0x847D3)};
-        graph.Data = std::string("\x02\x00graph", 7);
-        sendMessage.Changes.push_back(graph);
-        sendMessage.Changes.push_back(
-            {ObjectChange::Kind::kActivate, GameId(0, 0xC149D), GameId(0, 0xA05C4), 3, {}, {}});
-        sendMessage.Changes.push_back({ObjectChange::Kind::kAnimation, GameId(0, 0x847D3), {}, 0, {}, "Turn01"});
-        sendMessage.Changes.push_back({ObjectChange::Kind::kAnimation, GameId(0, 0x847D6), {}, 0, "Trigger01", "Done"});
-        ObjectChange pull{ObjectChange::Kind::kAnimation, GameId(0, 0x1B752), {}, 0, {}, "Pull"};
-        pull.Value = 7; // the puller's character
-        sendMessage.Changes.push_back(pull);
-        sendMessage.Changes.push_back({ObjectChange::Kind::kEnabled, GameId(0, 0xA05C0)});
-        ObjectChange enabled{ObjectChange::Kind::kEnabled, GameId(0, 0xA05AC)};
-        enabled.Value = 1;
-        sendMessage.Changes.push_back(enabled);
-        ObjectChange lock{ObjectChange::Kind::kLock, GameId(0, 0x1A2B)};
-        lock.Value = 0x132; // locked, level 50
-        sendMessage.Changes.push_back(lock);
-        ObjectChange harvested{ObjectChange::Kind::kHarvested, GameId(0, 0x10B14E)};
-        harvested.Value = 1;
-        sendMessage.Changes.push_back(harvested);
-        ObjectChange items{ObjectChange::Kind::kItems, GameId(0, 0xA05B5)};
-        items.Item = GameId(0, 0x64B3D);
-        items.Value = 300;
-        Inventory::Entry soulGem;
-        soulGem.BaseId = items.Item;
-        soulGem.Count = 4;
-        soulGem.ExtraSoulLevel = 3;
-        items.Stacks.push_back(soulGem);
-        sendMessage.Changes.push_back(items);
-        ObjectChange saveData{ObjectChange::Kind::kSaveData, GameId(0, 0x32AEC)};
-        saveData.Value = 0x11; // form flags, scale
-        saveData.Data = std::string("\x00\x08\x00\x00\xC8\x00", 6);
-        sendMessage.Changes.push_back(saveData);
-        ObjectChange open{ObjectChange::Kind::kOpenState, GameId(0, 0x200CAAC)};
-        open.Value = 1;
-        sendMessage.Changes.push_back(open);
-        ObjectChange move{ObjectChange::Kind::kMove, GameId(0, 0x40248BF)};
-        move.Data = Wire::ToBytes(std::array{-736.f, 1664.f, 7031.f, 0.f, 0.f, 4.71f});
-        sendMessage.Changes.push_back(move);
-        ObjectChange scale{ObjectChange::Kind::kScale, GameId(0, 0x32AEC)};
-        scale.Value = 200;
-        sendMessage.Changes.push_back(scale);
-        ObjectChange owner{ObjectChange::Kind::kOwner, GameId(0, 0xC2CE5)};
-        owner.Item = GameId(0, 0x7);
-        sendMessage.Changes.push_back(owner);
-        ObjectChange motion{ObjectChange::Kind::kMotion, GameId(0, 0x7998B)};
-        motion.Value = 0x104; // keyframed, allowActivate
-        sendMessage.Changes.push_back(motion);
-        ObjectChange cellFlags{ObjectChange::Kind::kCellFlags, GameId(0, 0x165B3)};
-        cellFlags.Value = 0x40; // its owner's door unlocked
-        sendMessage.Changes.push_back(cellFlags);
-
-        Buffer buff(1000);
-        Buffer::Writer writer(&buff);
-        sendMessage.Serialize(writer);
-
-        Buffer::Reader reader(&buff);
-        uint64_t trash = 0;
-        reader.ReadBits(trash, 8); // pop opcode
-        recvMessage.DeserializeRaw(reader);
-
-        REQUIRE(sendMessage == recvMessage);
-    }
-
-    GIVEN("A walking humanoid's movement snapshot")
-    {
-        Movement move;
-        move.CellId = GameId(0, 0x31D2E);
-        move.Position = glm::vec3(1234.56f, -9876.5f, 512.25f);
-        move.Rotation.x = 0.1f;
-        move.Rotation.y = 2.5f;
-        move.Direction = 1.5707f;
-        move.OnGround = true;
-
-        Buffer buff(1000);
-        Buffer::Writer writer(&buff);
-        Wire::Write(writer, move);
-        Buffer::Reader reader(&buff);
-        Movement received;
-        Wire::Read(reader, received);
-
-        CHECK(std::abs(received.Direction - move.Direction) < 0.001f);
-        CHECK(received.Position == move.Position);
-        INFO(writer.Size() << " bytes");
-        CHECK(writer.Size() <= 65); // with the bodies layer and GraphsStepPhysics (a byte)
     }
 }
 
@@ -464,7 +147,7 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
     }
 }
 
-TEST_CASE("Joining from the main menu", "[encoding.join]")
+TEST_CASE("Background save offers and chunks round-trip through their factories", "[encoding.join]")
 {
     const auto roundTrip = [](const auto& acMessage, const auto& acFactory) {
         Buffer buffer;
@@ -478,101 +161,12 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         CHECK(reader.GetBitPosition() == writer.GetBitPosition());
     };
 
-    SECTION("A player's character record goes whole")
+    SECTION("A full library carries sixteen binary digests, including embedded zeroes")
     {
-        PlayerRecordRequest request;
-        PlayerRecord& record = request.Record;
-        record.Account = "steam:76561198000000001";
-        record.CharacterId = 0x0123456789ABCDEF;
-        record.LastWorld = "id:00000000000000aa/0000BEEF";
-        record.WornParty = {{GameId(0, 0x12EB7), "[P] Iron Sword"}};
-        record.Name = "Lydia";
-        record.Level = 23;
-        record.Base = std::string("\x01\x02\x00\xFF", 4);
-        record.BaseFlags = 0x03000E36;
-        record.FaceTints.Entries.push_back({"SkinTone", 0.5f, 0xFF8080, 1});
-        record.Weight = 100.f;
-        record.LevelExperience = 140.5f;
-        record.LevelThreshold = 650.f;
-        record.Skills[0] = {35.f, 12.25f, 90.f, 0};
-        record.Skills[17] = {100.f, 0.f, 0.f, 2};
-        record.PerkPoints = 2;
-        record.Perks = {{GameId(0, 0xBABE4), 1}, {GameId(0, 0x79342), 3}};
-        record.Spells = {GameId(0, 0x12FCD), GameId(0, 0x12FD0)};
-        record.Values = {{24, 250.f}, {25, 110.f}, {26, 180.f}, {133, 3.f}};
-        record.PermanentValues = {{24, 275.f}, {25, 110.f}, {26, 180.f}, {32, 325.f}};
-        record.Words = {GameId(0, 0x13E22), GameId(0, 0x13E23)}; // WordFus, WordRo
-        record.Extras["racemenu"] = std::string(70000, 'm');     // past a string's 64 KB
-        Inventory::Entry sword;
-        sword.BaseId = GameId(0, 0x12EB7);
-        sword.Count = 1;
-        sword.ExtraWorn = true;
-        Inventory::Entry gold;
-        gold.BaseId = GameId(0, 0xF);
-        gold.Count = 1250;
-        const Recipe cFortify{false,
-                              {{25.f, 0, 60, 30.f, GameId(0, 0x3EAF3)}, {10.f, 0, 30, 12.f, GameId(0, 0x3EB15)}}};
-        Inventory::Entry potions;
-        potions.BaseId = GameId(Recipe::kModId, 0x5EED1234); // a player-made potion, by its recipe id
-        potions.Count = 3;
-        record.Items.Entries = {sword, gold, potions};
-        record.Recipes = {cFortify};
-        record.Cell = GameId(0, 0x31D2E);
-        record.WorldSpace = GameId(0, 0x3C);
-        record.Position = {1024.5f, -2048.25f, 64.f};
-        record.Own.Present = true;
-        record.Own.FavoriteItems = {{sword, 3}};
-        record.Own.Globals[PlayerOwnState::kMagicFavorites] = std::string("\x04\x00\xCD\x7F\x00", 5);
-        record.Own.Damage = {-40.f, 0.f, -7.5f};
-        record.Own.Effects = {{GameId(0, 0xFB99A), 0, 30.f, 1440.f}};
-        record.Own.Cooldowns = {{GameId(0, 0xE40C8), 900.f}};
-        record.Own.Trainings = 2;
-        roundTrip(request, RequestMessageFactory{});
-    }
-
-    SECTION("A record from before recipes has none, and reads whole")
-    {
-        PlayerRecord record;
-        record.Knowledge = {.Present = true};
-        Wire::Buffer buffer;
-        Wire::Buffer::Writer writer(&buffer);
-        Wire::Write(writer, record);
-        PlayerRecord read;
-        read.Recipes = {Recipe{true, {{1.f, 0, 1, 1.f, GameId(0, 1)}}}};
-        Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
-        Wire::Read(reader, read);
-        CHECK(read == record);
-    }
-
-    SECTION("A record an older build saved has no words, and reads whole")
-    {
-        PlayerRecord record;
-        record.Name = "Lydia";
-        record.Position = {1.f, 2.f, 3.f};
-        Wire::Buffer buffer;
-        Wire::Buffer::Writer writer(&buffer);
-        Wire::Write(writer, record);
-        // An older build wrote nothing past the place: omit the two trailing empty lists.
-        const size_t cOlder = writer.Size() - 2;
-        PlayerRecord read;
-        read.Words = {GameId(0, 1)};
-        Wire::Buffer::Reader reader(std::span(buffer.GetData(), cOlder));
-        Wire::Read(reader, read);
-        CHECK(read == record);
-    }
-
-    SECTION("A Dragonborn record with words predates permanent stat totals")
-    {
-        PlayerRecord record;
-        record.Words = {GameId(0, 0x13E22)};
-        Wire::Buffer buffer;
-        Wire::Buffer::Writer writer(&buffer);
-        Wire::Write(writer, record);
-        PlayerRecord read;
-        read.PermanentValues = {{24, 999.f}};
-        Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
-        Wire::Read(reader, read);
-        CHECK(read == record);
+        SaveHeldRequest held;
+        for (size_t i = 0; i < SaveHeldRequest::kMaxSaves; ++i)
+            held.Saves.emplace_back(32, static_cast<char>(i));
+        roundTrip(held, RequestMessageFactory{});
     }
 
     SECTION("A save chunk carries its place and bytes")
@@ -587,75 +181,6 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         chunk.Data = std::string(NotifySaveChunk::kMaxData, '\x7F');
         roundTrip(chunk, NotifyMessageFactory{});
     }
-}
-
-TEST_CASE("Physics bodies", "[encoding.physics]")
-{
-    BodyFrame frame;
-    frame.Key = {.Object = GameId(0, 0x1A0F3), .Index = 2};
-    frame.Position = {-182345.53f, 90211.2f, -1024.03f};
-    frame.Rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f));
-    frame.LinearVelocity = {120.4f, -310.9f, -686.f};
-    frame.AngularVelocity = {3.1f, -0.25f, 12.f};
-    frame.Gravity = true;
-
-    SECTION("A frame quantizes within a millimetre and a tenth of a degree, and to itself again")
-    {
-        const BodyFrame cQuantized = Wire::Quantized(frame);
-        CHECK(glm::distance(cQuantized.Position, frame.Position) < 1.f / 32);
-        CHECK(std::abs(glm::dot(cQuantized.Rotation, frame.Rotation)) > std::cos(0.002f));
-        CHECK(glm::distance(cQuantized.LinearVelocity, frame.LinearVelocity) < 0.25f);
-        CHECK(Wire::Quantized(cQuantized) == cQuantized);
-    }
-
-    SECTION("A frame takes about BodyFrame::kWireBytes")
-    {
-        Buffer buffer;
-        Buffer::Writer writer(&buffer);
-        Wire::Write(writer, frame);
-        CHECK(writer.Size() <= BodyFrame::kWireBytes);
-    }
-}
-
-TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encoding.physics]")
-{
-    const auto roundTrip = []<class TFactory = NotifyMessageFactory>(const auto& acMessage, TFactory aFactory = {}) {
-        Buffer buffer;
-        Buffer::Writer writer(&buffer);
-        acMessage.Serialize(writer);
-        Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
-        auto decoded = aFactory.Extract(reader);
-        REQUIRE(decoded);
-        using Message = std::remove_cvref_t<decltype(acMessage)>;
-        return *CastUnique<Message>(std::move(decoded));
-    };
-    const BodyState cMoving{.Frame = {.Key = {.Object = GameId(0, 0x1A0F3), .Index = 2},
-                                      .Position = {-182345.53f, 90211.2f, -1024.03f},
-                                      .Rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f)),
-                                      .LinearVelocity = {120.4f, -310.9f, -686.f},
-                                      .Gravity = true},
-                            .Author = BodyAuthor::kOther,
-                            .AuthSeq = 300,
-                            .GrabSeq = 2,
-                            .Grabbed = true};
-    const BodyState cRest{
-        .Frame = {.Key = {.Actor = 0x22, .Index = 14}, .Position = {1.000001f, 2.f, 3.f}, .Knocked = true},
-        .Author = BodyAuthor::kNone,
-        .AuthSeq = 65535,
-        .AtRest = true};
-    NotifyBodyStates states;
-    states.Tick = 123456789;
-    states.States = {cMoving, cRest};
-    const auto cDecoded = roundTrip(states);
-    REQUIRE(cDecoded.States.size() == 2);
-    CHECK(cDecoded.Tick == states.Tick);
-    CHECK(cDecoded.States[0] == Wire::Quantized(cMoving));
-    CHECK(cDecoded.States[1] == Wire::Quantized(cRest));
-    CHECK(cDecoded.States[1].Frame.Position == cRest.Frame.Position);
-    BodyStatesRequest request;
-    request.Tick = 7;
-    request.States = {cRest};
-    CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == Wire::Quantized(cRest));
 }
 
 TEST_CASE("Only in-flight loose parts lose precision across the request and notification", "[encoding.physics]")
@@ -794,136 +319,6 @@ TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock throu
     check(MessageFrom<NotifyBodySetting>({Coop::SubjectId{501}, 4, true}), NotifyMessageFactory{});
 }
 
-TEST_CASE("A player-made enchantment is the same item in every game", "[encoding.items]")
-{
-    // Each game makes its own form for it (a created 0xFF id): the same effects are the same enchantment.
-    Inventory::Entry host;
-    host.BaseId = GameId(0, 0x12EB7);
-    host.Count = 1;
-    host.ExtraEnchantId = GameId(ObjectChange::kCreatedModId, 0x88A);
-    host.EnchantData.IsWeapon = true;
-    host.EnchantData.Effects.push_back({25.f, 0, 1, 12.5f, GameId(0, 0x4605A)});
-    Inventory::Entry guest = host;
-    guest.ExtraEnchantId = GameId(ObjectChange::kCreatedModId, 0x913);
-    CHECK(host == guest);
-    CHECK(host.CanBeMerged(guest));
-
-    guest.EnchantData.Effects[0].Magnitude = 30.f;
-    CHECK_FALSE(host.CanBeMerged(guest));
-    // A plugin's enchantment is its id.
-    host.ExtraEnchantId = GameId(0, 0x49BB7);
-    guest = host;
-    guest.ExtraEnchantId = GameId(0, 0x45C2A);
-    CHECK_FALSE(host.CanBeMerged(guest));
-}
-
-TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]")
-{
-    // Each list holds at most kMaxEffects: a longer one goes out cut, the next field still read in its place.
-    ActiveEffectsRequest many;
-    many.SessionId = 9;
-    many.EffectIds.assign(257, GameId(0, 0x13CA9));
-    many.Held.assign(257, {GameId(0, 0x12FCD), GameId(0, 0x13CA9)});
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    many.Serialize(writer);
-    Buffer::Reader reader(&buffer);
-    const auto decoded = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(decoded);
-    const auto& cDecoded = static_cast<const ActiveEffectsRequest&>(*decoded);
-    CHECK(cDecoded.EffectIds.size() == Payloads::ActiveEffects::kMaxEffects);
-    CHECK(cDecoded.Held.size() == Payloads::ActiveEffects::kMaxEffects);
-}
-
-namespace
-{
-GraphOps GraphOpsBatch(uint64_t aFirstTick, uint32_t aActor, uint32_t aFirstUpdate, std::vector<GraphOp> aOps,
-                       size_t aFrames)
-{
-    GraphOps ops;
-    for (size_t i = 0; i < aFrames; ++i)
-        ops.Frames.push_back({aFirstTick + i, 0.0166f + 0.0001f * static_cast<float>(i)});
-    ops.Runs.push_back({aActor, aFirstUpdate, std::move(aOps)});
-    return ops;
-}
-} // namespace
-
-TEST_CASE("Graph ops round trip exactly", "[encoding.graph_ops]")
-{
-    const float cOdd = std::bit_cast<float>(0x7FC00001u); // a NaN's payload survives: values go as bits
-    GraphOps ops = GraphOpsBatch(
-        1000, 7, 0,
-        {{.Frame = 0, .Seed = GraphSeed{11, 12}, .Changed = {{0, 0x42A343EB}, {40, std::bit_cast<uint32_t>(cOdd)}}},
-         {.Event = true, .EventId = 513, .Changed = {{48, 1}}},
-         {.Event = true, .EventId = 77, .ClipSet = 4},  // a clip load: an instant interaction's set
-         {.Event = true, .EventId = 78, .ClipSet = 47}, // a movement idle's
-         {.Frame = 1},
-         {.Generate = true},                                                       // its generate pass, with the update
-         {.Frame = 2, .Changed = {{0, 0x42A343EC}}, .Picks = {{31, -1}, {40, 3}}}, // its nodes' picks
-         {.Generate = true},
-         {.Frame = 3, .Picks = {{31, 2}}}, // a pick alone is no empty update
-         {.Generate = true},
-         {.Frame = 4},
-         {.Event = true, .EventId = 6},
-         {.Generate = true}, // after something else: an op of its own
-         {.Frame = 5}},      // a skipped frame
-        6);
-    ops.Runs.push_back({9, 40, {{.Frame = 0, .Changed = {{0, 0x42A343EC}, {700, 9}}}, {.Frame = 1}}});
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer(&buffer);
-    Wire::Write(writer, ops);
-    Wire::Buffer::Reader reader(&buffer);
-    GraphOps read;
-    Wire::Read(reader, read);
-    REQUIRE_FALSE(reader.Failed());
-    CHECK(read == ops);
-}
-
-TEST_CASE("An update that changes nothing costs a bit", "[encoding.graph_ops]")
-{
-    // With its generate pass after it, as every frame a graph updates in has.
-    std::vector<GraphOp> idle{{.Frame = 0}, {.Generate = true}};
-    for (uint32_t i = 1; i < 60; ++i)
-    {
-        idle.push_back({.Frame = i});
-        idle.push_back({.Generate = true});
-    }
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer(&buffer);
-    WriteGraphRun(writer, {7, 0, idle});
-    CHECK(writer.Size() <= 3 + 3 + 8); // id, first update and count; the first op; then 59 bits
-    Wire::Buffer::Reader reader(&buffer);
-    GraphOpsRun read;
-    REQUIRE(ReadGraphRun(reader, read, 60));
-    CHECK(read.Ops == idle);
-}
-
-TEST_CASE("Graph ops reject truncated and impossible input", "[encoding.graph_ops]")
-{
-    const GraphOps cOps = GraphOpsBatch(
-        50, 3, 0, {{.Frame = 0, .Changed = {{2, 5}, {9, 0xFFFFFFFF}}}, {.Event = true, .EventId = 4}, {.Frame = 1}}, 2);
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer(&buffer);
-    Wire::Write(writer, cOps);
-    const size_t cBytes = writer.Size();
-    for (size_t size = 0; size + 1 < cBytes; ++size)
-    {
-        Wire::Buffer::Reader reader(std::span<const uint8_t>(buffer.GetData(), size));
-        GraphOps read;
-        Wire::Read(reader, read);
-        CHECK(reader.Failed());
-        CHECK(read == GraphOps{});
-    }
-    // An update in a frame the batch does not have.
-    Wire::Buffer bad;
-    Wire::Buffer::Writer badWriter(&bad);
-    Wire::Write(badWriter, GraphOpsBatch(50, 3, 0, {{.Frame = 3}}, 2));
-    Wire::Buffer::Reader badReader(&bad);
-    GraphOps read;
-    Wire::Read(badReader, read);
-    CHECK(badReader.Failed());
-}
-
 TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][stealth]")
 {
     for (const auto& [cLevel, cSeeing, cStealth] :
@@ -944,22 +339,6 @@ TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][
         REQUIRE(message);
         CHECK(*CastUnique<NotifyStealthEye>(std::move(message)) == eye);
     }
-}
-
-TEST_CASE("A record part longer than 64 KB round-trips whole", "[encoding][record-parts]")
-{
-    // A full items part of a large inventory (review of PR #83): WriteString's 16-bit length would cut it.
-    RecordPart part{RecordKind::kItems, 7, std::string(70000, '\x5A')};
-    part.Bytes[69999] = '\x01';
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    Wire::Write(writer, part);
-    Buffer::Reader reader(&buffer);
-    RecordPart read;
-    Wire::Read(reader, read);
-    CHECK(read.Kind == RecordKind::kItems);
-    CHECK(read.Version == 7);
-    CHECK(read.Bytes == part.Bytes);
 }
 
 namespace
@@ -1037,134 +416,119 @@ TEST_CASE("A count is bounded by its maximum and by the bits left", "[encoding.d
     }
 }
 
-TEST_CASE("A crafted count of 2^40 is dropped at once", "[encoding.decoder]")
-{
-    const uint64_t cHuge = uint64_t{1} << 40;
-    SECTION("references moved, both ways")
-    {
-        const auto cRequest = Crafted(kReferencesMoveRequest, {7, cHuge});
-        Buffer::Reader request{std::span(cRequest)};
-        CHECK_FALSE(RequestMessageFactory{}.Extract(request));
-        const auto cNotify = Crafted(kNotifyReferencesMove, {7, cHuge});
-        Buffer::Reader notify{std::span(cNotify)};
-        CHECK_FALSE(NotifyMessageFactory{}.Extract(notify));
-    }
-    SECTION("other messages sized by a count")
-    {
-        const auto cItems = Crafted(kNotifyPartyItems, {cHuge});
-        Buffer::Reader items{std::span(cItems)};
-        CHECK_FALSE(NotifyMessageFactory{}.Extract(items));
-        // A cell (two varints), then the count.
-        const auto cCell = Crafted(kCellStateRequest, {0, 1, cHuge});
-        Buffer::Reader cell{std::span(cCell)};
-        CHECK_FALSE(RequestMessageFactory{}.Extract(cell));
-        // A container, an item (two varints each) and a count, then the stacks.
-        const auto cContainer = Crafted(kContainerChangeRequest, {0, 1, 0, 2, 1, cHuge});
-        Buffer::Reader container{std::span(cContainer)};
-        CHECK_FALSE(RequestMessageFactory{}.Extract(container));
-    }
-    SECTION("a count within the message's maximum but past its bytes")
-    {
-        const auto cItems = Crafted(kNotifyPartyItems, {100});
-        Buffer::Reader items{std::span(cItems)};
-        CHECK_FALSE(NotifyMessageFactory{}.Extract(items));
-    }
-}
-
-TEST_CASE("A truncated message decodes to nothing, not zeros", "[encoding.decoder]")
-{
-    ReferencesMoveRequest move;
-    move.Tick = 12345;
-    auto& update = move.Updates[42];
-    update.UpdatedMovement.Position = {1.f, 2.f, 3.f};
-    update.ActionEvents.emplace_back().EventName = "attackStart";
-    CheckEveryCutFails(Written(move), RequestMessageFactory{});
-
-    NotifyPartyItems items;
-    items.Items.resize(2);
-    items.Items[0].BaseId = GameId(0, 0x12EB7);
-    items.Items[0].ExtraName = "[Q] Iron Sword";
-    items.Items[1].BaseId = GameId(0, 0x93B08);
-    CheckEveryCutFails(Written(items), NotifyMessageFactory{});
-
-    AuthenticationRequest join;
-    join.Username = "Lydia";
-    join.HeldSaves = {std::string(32, 'a')};
-    join.Choosing = true;
-    auto bytes = Written(join);
-    // Its last two bytes hold only Choosing and CharacterId (0): without them, it is another build's request (below),
-    // cut anywhere before.
-    bytes.resize(bytes.size() - 2);
-    CheckEveryCutFails(bytes, RequestMessageFactory{});
-}
-
-TEST_CASE("Another build's join request without Choosing still reads, for the version check's refusal",
+TEST_CASE("List sizes are rejected before allocation, including a short list with missing entries",
           "[encoding.decoder]")
 {
-    AuthenticationRequest join;
-    join.Version = "other-build";
-    join.HeldSaves = {std::string(32, 'a')};
-    join.Choosing = true;
-    join.CharacterId = 7;
-    auto bytes = Written(join);
-    bytes.resize(bytes.size() - 2); // Choosing and CharacterId
+    for (const uint64_t count : {uint64_t{8}, uint64_t{1} << 40})
+    {
+        const auto offer = Crafted(kSaveHeldRequest, {count});
+        Buffer::Reader saves{std::span(offer)};
+        CHECK_FALSE(RequestMessageFactory{}.Extract(saves));
+
+        for (const auto opcode : {kNotifyGlobals, kNotifyPartyCrime})
+        {
+            const auto rows = Crafted(opcode, {count});
+            Buffer::Reader reader{std::span(rows)};
+            CHECK_FALSE(NotifyMessageFactory{}.Extract(reader));
+        }
+    }
+}
+
+TEST_CASE("Every truncation of a save offer, chunk or publication fails", "[encoding.decoder]")
+{
+    SaveHeldRequest offer;
+    offer.Saves.emplace_back(32, 'h');
+    CheckEveryCutFails(Written(offer), RequestMessageFactory{});
+    NotifySaveChunk chunk;
+    chunk.Save = offer.Saves.front();
+    chunk.Base = std::string(32, 'b');
+    chunk.Size = 100;
+    chunk.Total = 3;
+    chunk.Ahead = true;
+    chunk.Data = "abc";
+    CheckEveryCutFails(Written(chunk), NotifyMessageFactory{});
+    NotifyPartyCrime crime;
+    crime.holds.emplace_back();
+    CheckEveryCutFails(Written(crime), NotifyMessageFactory{});
+}
+
+TEST_CASE("Actor samples keep the exact cell, place and life without forwarding the owner's light",
+          "[encoding.movement]")
+{
+    RequestActorSample sample;
+    sample.body = {Coop::SubjectId{174}, Coop::LifeId{8}};
+    sample.action = Coop::ActionId{798};
+    sample.tick = 99999;
+    sample.place = {Coop::SubjectId{0x100040a}, -45687.625f, 250000.125f, -30000.625f, 1.2f, -0.8f};
+    sample.light = -17;
+    const auto request = Written(sample);
+    Buffer::Reader reader{std::span(request)};
+    auto decoded = RequestMessageFactory{}.Extract(reader);
+    REQUIRE(decoded);
+    CHECK(*CastUnique<RequestActorSample>(std::move(decoded)) == sample);
+    const auto seen = MessageFrom<NotifyActorSample>(static_cast<const Coop::ActorSample&>(sample));
+    CHECK(Written(seen).size() < request.size());
+    CHECK(Written(seen).size() <= 65);
+    CheckEveryCutFails(Written(seen), NotifyMessageFactory{});
+}
+
+TEST_CASE("Created enchantments keep their ordered effect values and distinguish a changed magnitude",
+          "[encoding.items]")
+{
+    Coop::StackKey host{Coop::ItemId{0x12eb7}};
+    host.weapon = true;
+    host.effects.push_back({Coop::ItemId{0x4605a}, 25.f, 0, 1, 12.5f});
+    host.effects.push_back({Coop::ItemId{0x4605c}, 1.f, 5, 2, 2.5f});
+    Coop::StackKey guest;
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(host), guest));
+    CHECK(guest == host);
+    guest.effects.front().magnitude = 30.f;
+    CHECK_FALSE(guest == host);
+    host.enchantment = Coop::ItemId{0x49bb7};
+    guest = host;
+    guest.enchantment = Coop::ItemId{0x45c2a};
+    CHECK_FALSE(guest == host);
+}
+
+TEST_CASE("A graph restore preserves its binary state beyond 64 KB and rejects incomplete state",
+          "[encoding.graph]")
+{
+    const auto size = GENERATE(65536, 100000, 1024 * 1024);
+    RequestGraphPoint point;
+    point.state.assign(static_cast<size_t>(size), '\0');
+    point.state.back() = 'x';
+    point.variables.words = {0xff00ff00, 0, 1};
+    point.clips.push_back({1, "walk"});
+    auto bytes = Written(point);
     Buffer::Reader reader{std::span(bytes)};
-    const auto pMessage = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(pMessage);
-    const auto& cRead = static_cast<const AuthenticationRequest&>(*pMessage);
-    CHECK(cRead.Version == "other-build");
-    CHECK(cRead.HeldSaves == join.HeldSaves);
-    CHECK_FALSE(cRead.Choosing);
-    CHECK(cRead.CharacterId == 0);
+    auto decoded = RequestMessageFactory{}.Extract(reader);
+    REQUIRE(decoded);
+    CHECK(*CastUnique<RequestGraphPoint>(std::move(decoded)) == point);
+    bytes.pop_back();
+    Buffer::Reader cut{std::span(bytes)};
+    CHECK_FALSE(RequestMessageFactory{}.Extract(cut));
 }
 
-TEST_CASE("A join request's last flag reads from one left bit, its saves' ids only as digests", "[encoding][join]")
+TEST_CASE("Graph runs keep the baseline, node picks, ordered variable updates and clip loads",
+          "[encoding.graph]")
 {
-    Payloads::AuthenticationRequest sent;
-    sent.Username = "abc";
-    sent.Choosing = true;
-    sent.HeldSaves = {std::string(32, 'a'), std::string(32, 'b')};
-    // As a build before CharacterId wrote it: up to Choosing, the last byte padded.
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer(&buffer);
-    Wire::WriteArchive archive(writer);
-    archive(sent.Game, sent.Version, sent.UserMods, sent.Username, sent.WorldSpaceId, sent.CellId, sent.Level,
-            sent.PlayerTime, sent.PlayerKey, sent.WantsWorld, sent.HasCharacter,
-            Wire::List(sent.HeldSaves, Payloads::AuthenticationRequest::kMaxHeldSaves), sent.Choosing);
-    Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
-    Payloads::AuthenticationRequest read;
-    Wire::Read(reader, read);
-    CHECK(read.Choosing);
-    CHECK(read.CharacterId == 0);
-    CHECK(read.HeldSaves == sent.HeldSaves);
-
-    sent.HeldSaves[1] = "short";
-    CHECK(Wire::Quantized(sent).HeldSaves.empty());
-}
-
-TEST_CASE("A crime's owner quantity past 32 bits stays too large, and its lines share one budget", "[encoding][crime]")
-{
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer(&buffer);
-    Wire::Write(writer, GameId(0, 0x12EB7));
-    Wire::Serialization::WriteVarInt(writer, 0x1'0000'0005ull);
-    Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
-    CrimeItemOwner owner;
-    Wire::Read(reader, owner);
-    CHECK(owner.Count == UINT32_MAX);
-
-    // Two lines, the first with every owner the budget leaves: the second's list has room for none.
-    Payloads::Crime crime;
-    crime.Items.resize(2);
-    crime.Items[0].Owners.resize(Payloads::Crime::kMaxEntries - 2, CrimeItemOwner{GameId(0, 7), 1});
-    crime.Items[1].Owners.resize(1, CrimeItemOwner{GameId(0, 7), 1});
-    Wire::Buffer crimeBuffer;
-    Wire::Buffer::Writer crimeWriter(&crimeBuffer);
-    Wire::Write(crimeWriter, crime);
-    Wire::Buffer::Reader crimeReader(std::span(crimeBuffer.GetData(), crimeWriter.Size()));
-    Payloads::Crime read;
-    Wire::Read(crimeReader, read);
-    CHECK(crimeReader.Failed());
+    using namespace Coop;
+    GraphInput first{.kind = GraphOperation::Update, .tick = 42, .step = 1.f / 60.f};
+    first.variables.words.resize(40, 0x7faabbcc);
+    first.picks = {{12, -2}, {15, 22}};
+    GraphInput delta{.kind = GraphOperation::Event, .event = 0x1234, .incremental = true};
+    delta.variables.seed = 42;
+    delta.changes = {{0, 0}, {7, 1}};
+    const GraphInput load{.kind = GraphOperation::Load, .clip = {1, "walk"}};
+    CHECK(Wire::ToBytes(delta).size() < Wire::ToBytes(first).size());
+    NotifyGraphRun batch;
+    batch.inputs = {first, delta, load};
+    const auto bytes = Written(batch);
+    CheckEveryCutFails(bytes, NotifyMessageFactory{});
+    Buffer::Reader reader{std::span(bytes)};
+    auto decoded = NotifyMessageFactory{}.Extract(reader);
+    REQUIRE(decoded);
+    CHECK(*CastUnique<NotifyGraphRun>(std::move(decoded)) == batch);
 }
 
 TEST_CASE("Follower requests and observations preserve both actor lives", "[encoding.followers]")
