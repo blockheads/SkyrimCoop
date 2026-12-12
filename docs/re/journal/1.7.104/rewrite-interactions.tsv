@@ -1,0 +1,59 @@
+time	op	id	rva	item
+2026-12-12T18:13:52Z	read	37011	0x66cfa0	{"name":"sub_14066CFA0"}
+2026-12-12T18:13:52Z	read	78291	0x1066240	{"name":"bhkCharacterController__GetBumpedCharacterBody"}
+2026-12-12T18:13:52Z	read	40447	0x745200	{"name":"PlayerCharacter::Update"}
+2026-12-12T18:13:52Z	read	38627	0x6cd2f0	{"name":"DealDamage"}
+2026-12-12T18:13:52Z	read	38586	0x6ca640	{"name":"TESObjectREFR__ProcessHit"}
+2026-12-12T18:13:52Z	read	40488	0x7499e0	{"name":"PlayerCharacter::AddSkillExperience"}
+2026-12-12T18:13:52Z	read	34526	0x5d1da0	{"name":"coop_RealAddTarget"}
+2026-12-12T18:13:52Z	read	38786	0x6d7b90	{"name":"Actor__MagicTarget_AddTarget"}
+2026-12-12T18:14:38Z	read	19750	0x2eece0	{"name":"TESObjectREFR::FindReferenceFor3D"}
+2026-12-12T18:14:38Z	read	54746	0xa02200	{"name":"papyrus::Actor::SetAlpha"}
+2026-12-12T18:14:38Z	read	37615	0x6939e0	{"name":"Actor::SetCriticalStage"}
+2026-12-12T18:14:38Z	read	54655	0x9ffb50	{"name":"papyrus::Actor::AttachAshPile"}
+2026-12-12T18:14:38Z	read	24715	0x3c05c0	{"name":"TESNPC::Activate"}
+2026-12-12T18:14:38Z	read	24716	0x3c1000	{"name":"TESNPC::GetActivateText"}
+2026-12-12T18:14:38Z	read	40552	0x751870	{"name":"PlayerCharacter::StartGrabObject"}
+2026-12-12T18:14:38Z	read	40555	0x752630	{"name":"PlayerCharacter::sub_40555"}
+2026-12-12T18:14:38Z	read	40556	0x753580	{"name":"PlayerCharacter::UpdateGrab_40556"}
+2026-12-12T18:14:38Z	read	26020	0x4058f0	{"name":"NiAVObject::sub_26020"}
+2026-12-12T18:14:38Z	read	47297	0x867ca0	{"name":"Actor::sub_47297"}
+2026-12-12T18:14:38Z	read	44204	0x8009c0	{"name":"Projectile::Func190_44204"}
+2026-12-12T18:14:38Z	read	25931	0x3ff900	{"name":"hkpAllCdPointCollector::sub_25931"}
+2026-12-12T18:14:38Z	read	38628	0x6cd850	{"name":"Actor::CalculateCurrentHitTargetForWeaponSwing"}
+2026-12-12T18:14:38Z	read	37711	0x69fe50	{"name":"Actor__SetActionValue"}
+2026-12-12T18:14:38Z	read	37896	0x6a9e50	{"name":"Actor::KillImpl"}
+2026-12-12T18:14:38Z	read	35086	0x5e7630	{"name":"ValueModifierEffect::Func32_35086"}
+2026-12-12T18:15:22Z	read	40447	0x745200	{"at":"0x14074558b","size":5,"what":"bump lookup"}
+2026-12-12T18:15:22Z	read		0x1923a10	{"at":"0x141923a10","size":8,"what":"Character skill use slot 0xf7"}
+2026-12-12T18:15:22Z	read		0x1929e78	{"at":"0x141929e78","size":8,"what":"player skill use slot 0xf7"}
+2026-12-12T18:21:24Z	read	40548	0x751580	{"name":"PlayerCharacter::ActivatePickRef"}
+2026-12-12T18:21:24Z	read	19796	0x2f11b0	{"name":"TESObjectREFR::ActivateRef"}
+2026-12-12T18:21:24Z	read	42420	0x7b2660	{"name":"ActivateHandler::ProcessButton"}
+2026-12-12T18:21:24Z	read	37864	0x6a77c0	{"name":"Character::sub_37864"}
+2026-12-12T18:28:47Z	read	37647	0x6990e0	{"name":"Actor::AdvanceSkill"}
+2026-12-12T18:28:47Z	read	34062	0x5bb470	{"name":"ActiveEffect::EvaluateEntryConditions"}
+2026-12-12T18:28:47Z	read	34448	0x5cdf50	{"name":"ActorMagicCaster__MakeCastNoise"}
+2026-12-12T18:28:57Z	read	34526	0x5d1da0	{"at":"0x1405d201f","size":6,"what":"indirect caster skill call"}
+2026-12-12T18:29:26Z	read		0x5a0000	{"at":"0x1405a0000","size":393216,"what":"skill vcall +7B8 byte scan 0x1405bdab2 0x1405bfa12 0x1405c3c4d 0x1405c4447 0x1405cc32f 0x1405d201f"}
+2026-12-12T18:29:33Z	read	34100	0x5bd8f0	{"name":"sub_1405BD8F0"}
+2026-12-12T18:29:33Z	read	34143	0x5bf8d0	{"name":"ActorMagicCaster::Update"}
+2026-12-12T18:29:33Z	read	34229	0x5c39e0	{"name":"BoundItemEffect::Func4_34229"}
+2026-12-12T18:29:33Z	read	34243	0x5c41b0	{"name":"ActiveEffect::sub_34243"}
+2026-12-12T18:29:33Z	read	34412	0x5cbd90	{"name":"MagicCaster::ApplyAtImpact"}
+2026-12-12T18:30:35Z	read		0x17e5d08	{"at":"0x1417e5d08","size":8,"what":"SpellItem +300 skill data"}
+2026-12-12T18:30:35Z	read		0x18fd080	{"at":"0x1418fd080","size":16,"what":"ValueModifierEffect +B8 and +C0 use predicate and scale"}
+2026-12-12T18:30:35Z	read		0x18f74d0	{"at":"0x1418f74d0","size":16,"what":"DualValueModifierEffect +B8 and +C0"}
+2026-12-12T18:30:35Z	read		0x18fa150	{"at":"0x1418fa150","size":16,"what":"PeakValueModifierEffect +B8 and +C0"}
+2026-12-12T18:30:35Z	read		0x2076040	{"at":"0x142076040","size":4,"what":"value modifier archetype flags used by 34100"}
+2026-12-12T18:30:35Z	read		0x20760b8	{"at":"0x1420760b8","size":4,"what":"dual value modifier archetype flags used by 34100"}
+2026-12-12T18:30:40Z	read	11495	0x155540	{"name":"SpellItem::GetSkillUsageData"}
+2026-12-12T18:30:40Z	read	35087	0x5e7980	{"name":"ValueModifierEffect::Func23_35087"}
+2026-12-12T18:30:40Z	read	35088	0x5e79e0	{"name":"ValueModifierEffect::Func24_35088"}
+2026-12-12T18:30:40Z	read		0x2076028	{"at":"0x142076028","size":4,"what":"34100 flags for archetype 0"}
+2026-12-12T18:30:40Z	read		0x20760a0	{"at":"0x1420760a0","size":4,"what":"34100 flags for archetype 5"}
+2026-12-12T18:34:30Z	read	34100	0x5bd8f0	{"at":"0x1405bda50","size":6,"what":"native active effect scale vcall, return +166"}
+2026-12-12T18:37:35Z	read	47272	0x866260	{"name":"Actor::sub_47272"}
+2026-12-12T18:37:45Z	read	37616	0x693a00	{"name":"Actor::ApplyCriticalStage"}
+2026-12-12T18:39:21Z	read	41003	0x76a7a0	{"name":"sub_14076A7A0"}
+2026-12-12T18:40:16Z	read	40548	0x751580	{"at":"0x140751663","size":11,"what":"perk choice direct call and branch"}
