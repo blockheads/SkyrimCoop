@@ -162,6 +162,8 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
             }
             m_open = target;
             m_list = input.list;
+            if (m_list && !m_open)
+                m_refusal = Reason::Gone;
         }
         m_inputs.pop_front();
     }
@@ -178,15 +180,26 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             target = aCreated.Resolve(id);
         if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
             continue;
-        if (m_list && m_open && m_open->id == id)
+        const bool listed = m_list && m_open && m_open->id == id;
+        if (listed)
             m_list->ready = false;
         if (!target)
+        {
+            if (listed)
+                row.dirty = true;
             continue;
+        }
         row.binding = target->copy;
         auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareHolder(*target);
         row.dirty = !seen;
-        if (!seen || !seen->handle)
+        if (!seen)
             continue;
+        if (!seen->handle)
+        {
+            if (listed)
+                m_refusal = Reason::Gone;
+            continue;
+        }
         auto current = *target;
         current.handle = seen->handle;
         // Bound the work per frame even when a script puts the same item straight back.
@@ -195,8 +208,6 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             const auto edit = NextHolderEdit(*seen, row.contents.items);
             if (!edit)
             {
-                if (m_list && m_answered && SameMenu(current, m_open))
-                    m_list->ready = SameLoot(seen->items, row.contents.items);
                 row.dirty = false;
                 break;
             }
@@ -206,6 +217,13 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             if (!after || !row.dirty)
                 break;
             seen = std::move(after);
+        }
+        if (listed && m_answered && !row.dirty)
+        {
+            if (SameMenu(current, m_open) && SameLoot(seen->items, row.contents.items))
+                m_list->ready = true;
+            else
+                m_refusal = Reason::Gone;
         }
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.

@@ -1137,22 +1137,53 @@ TEST_CASE("Closing before a chest reply prevents it editing this or a replacemen
 {
     Players p;
     p.host.Contents()[sword] = 1;
-    p.one.Open();
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
     p.Step();
     p.Step();
     REQUIRE(p.one.receipts == 0);
     SECTION("The player closed before the host's reply reached the game")
     {
-        p.one.Open({});
+        input.OpenHolder({});
+        input.Deliver(p.one.game, true);
     }
     SECTION("The reference changed behind the menu")
     {
         ++p.one.menus.objects.at(chest.form).handle;
     }
     p.Settle();
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    CHECK_FALSE(input.CanTransfer(chest.handle + 1));
     CHECK(p.one.receipts == 1);
     CHECK(p.one.menus.writes == 0);
     CHECK(p.one.Contents().empty());
+}
+
+TEST_CASE("A refused list edit cannot unlock a guest's selection and reopening can recover",
+          "[loot][container-transfer][req:features/items:R1]")
+{
+    Players p;
+    p.host.Contents()[sword] = 1;
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    p.one.menus.refuse = true;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    CHECK(p.one.menus.notices.size() == 1);
+    CHECK(p.two.menus.notices.empty());
+    p.one.menus.refuse = false;
+    input.OpenHolder({});
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK(input.CanTransfer(chest.handle));
+    CHECK(p.one.Contents() == p.host.Contents());
 }
 
 TEST_CASE("A guest sees why the menu selection failed without another player getting the message",
