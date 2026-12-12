@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/TravelGames.h>
 using namespace Coop;
@@ -631,4 +632,129 @@ TEST_CASE_METHOD(TravelGames, "A door onto generated land settles by worldspace 
     CopiesAt(spot);
     for (const auto* game : {&home, &away, &other})
         CHECK(game->overlaps.groups.size() == 3);
+}
+
+TEST_CASE_METHOD(TravelGames, "A load leaves the placed resident behind and replaces only the temporary guard",
+                 "[travel][copies][req:general/same-on-every-game:R3][req:features/travel:R1]")
+{
+    constexpr uint32_t vilkas = 0x1a694;
+    constexpr uint32_t temporary = 0xff001122;
+    const auto resident = NpcSubject(vilkas);
+    const auto sentry = NpcSubject(temporary);
+    DressPlayers();
+    home.copies.population = std::vector<NpcObservation>{{vilkas, 21, Dressed({})}, {temporary, 22, Dressed({})}};
+    home.playback.locations[21] = inn.place;
+    home.playback.locations[22] = inn.place;
+    Frames(24);
+    const auto old = away.copies.visible.at(resident);
+    REQUIRE(old.form == vilkas);
+    REQUIRE(away.copies.created.at(sentry) == CopyKind::Created);
+    const auto original = away.copies.visible.at(sentry);
+    const auto creations = std::ranges::count(away.copies.calls, BuildStep::Create);
+
+    const bool guestLeads = GENERATE(false, true);
+    home.native.loading = guestLeads;
+    (guestLeads ? away : home).native.queue = QueuedMove{cave, 0, true};
+    Frames(10);
+    REQUIRE(away.native.Here() == cave);
+    if (guestLeads)
+    {
+        REQUIRE(home.native.Here() == inn);
+        CHECK(away.copies.visible.at(sentry) == original);
+        home.native.loading = false;
+    }
+    home.copies.population->clear();
+    Frames(24);
+    Together(cave);
+    CopiesAt(cave);
+    CHECK(std::ranges::count(away.copies.calls, BuildStep::Create) == creations);
+    CHECK_FALSE(away.copies.actors.contains(sentry));
+    CHECK_FALSE(guest.Movement().Current(sentry));
+    CHECK(away.copies.deleted.count(sentry) == 1);
+    CHECK(away.playback.positions.at(resident).cell == inn.place.cell);
+    CHECK(away.copies.hidden.contains(vilkas));
+    CHECK_FALSE(away.copies.deleted.contains(resident));
+    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
+
+    // The game can reuse a temporary form. It must have one new life in the new room.
+    home.copies.population->push_back({temporary, 23, Dressed({})});
+    home.playback.locations[23] = cave.place;
+    Frames(24);
+    CHECK(away.copies.visible.at(sentry).body != original.body);
+    CHECK(away.playback.positions.at(sentry) == cave.place);
+    CHECK(std::ranges::count(away.copies.calls, BuildStep::Create) == creations + 1);
+
+    home.native.queue = QueuedMove{inn, 0, true};
+    Frames(10);
+    *home.copies.population = {{vilkas, 24, Dressed({})}};
+    home.playback.locations[24] = inn.place;
+    home.playback.locations[24].x += 100;
+    Frames(24);
+    away.copies.FinishModel(vilkas);
+    Frames(12);
+    Together(inn);
+    const auto current = away.copies.visible.at(resident);
+    CHECK(current.form == old.form);
+    CHECK(current.registration != old.registration);
+    CHECK(away.playback.positions.at(resident) == home.playback.locations.at(24));
+    CHECK_FALSE(away.copies.actors.contains(sentry));
+}
+
+TEST_CASE_METHOD(TravelGames, "An NPC discovered on the host frame that receives a follower arrival reaches it once",
+                 "[travel][copies][req:general/same-on-every-game:R3]")
+{
+    constexpr uint32_t form = 0xff002200;
+    const auto id = NpcSubject(form);
+    DressPlayers();
+    away.native.loading = true;
+    home.native.queue = QueuedMove{cave, 0, true};
+    Frames(12);
+    REQUIRE(home.native.Here() == cave);
+    REQUIRE(away.native.Here() == inn);
+    const auto creations = std::ranges::count(away.copies.calls, BuildStep::Create);
+    away.native.loading = false;
+    Frames();
+    REQUIRE(away.native.Here() == cave);
+    // The guest has sent its landing. The host takes it on the same frame as its next census.
+    REQUIRE(host.ScriptInput()->View()->party.at(1).travelling);
+    home.copies.population = std::vector<NpcObservation>{{form, 35, Dressed({})}};
+    home.playback.locations[35] = cave.place;
+    home.playback.locations[35].x += 20;
+    now += 160;
+    Frames();
+    CHECK_FALSE(host.ScriptInput()->View()->party.at(1).travelling);
+    REQUIRE(host.ScriptInput()->View()->targets.at(form).actor == id);
+    Frames(24);
+    CHECK(std::ranges::count(away.copies.calls, BuildStep::Create) == creations + 1);
+    CHECK(away.copies.visible.contains(id));
+    CHECK(away.playback.positions.at(id) == home.playback.locations.at(35));
+}
+
+TEST_CASE_METHOD(TravelGames, "A follower appearing on a guest leader's landing spot yields until it steps away",
+                 "[travel][followers][req:features/travel:R3][req:party/between-players:R5]")
+{
+    constexpr uint32_t form = 0xff001122;
+    const auto id = NpcSubject(form);
+    away.native.queue = QueuedMove{cave, 0, true};
+    Frames(14);
+    Together(cave);
+    auto& npc = home.followers.Add(form, {});
+    npc.place = cave;
+    home.copies.population = std::vector<NpcObservation>{{form, npc.ref.handle, Dressed({}), true}};
+    auto& position = home.playback.locations[npc.ref.handle];
+    position = cave.place;
+    Frames(20);
+    REQUIRE(away.followers.tracked.at(id) == away.copies.actors.at(id).key.body);
+    const auto pair = std::pair{uint64_t{}, away.copies.actors.at(id).key.registration};
+    for (int i = 0; i < 30; ++i)
+    {
+        Frames();
+        CHECK(away.native.Here() == cave);
+        CHECK(away.playback.positions.at(id) == cave.place);
+        CHECK(away.overlaps.spots.contains(pair));
+        CHECK(away.overlaps.groups.size() == 1);
+    }
+    position.x += 120;
+    Frames(20);
+    CHECK(away.overlaps.groups.empty());
 }
