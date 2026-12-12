@@ -15,6 +15,7 @@
 #include <Intercepts/Pairs.h>
 #include <Intercepts/Quests.h>
 #include <Intercepts/SaveList.h>
+#include <Intercepts/Screen.h>
 #include <Intercepts/Scripts.h>
 #include <Intercepts/Spatial.h>
 #include <Intercepts/Stealth.h>
@@ -46,6 +47,7 @@
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
+#include <adapters/Scenes/PlayerScreen.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Stealth/Senses.h>
 #include <adapters/Travel/PlayerTravel.h>
@@ -84,13 +86,22 @@ Native::PlayerTravel s_travel(s_actors);
 Native::Companions s_followers(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
+std::shared_ptr<ScriptGate> ScriptInput()
+{
+    return s_input.load();
+}
 Native::Dispatch s_scripts(
-    s_actors, [] -> std::shared_ptr<ScriptGate> { return s_input.load(); },
+    s_actors, &ScriptInput,
     [] -> std::optional<CharacterSheet> {
         if (Native::Creation::RaceMenu() || Native::ReadingItems())
             return {};
         return ReadCharacter(Saves().Player()).sheet;
     });
+Native::PlayerScreen s_screen(s_actors, &ScriptInput, [](uint32_t aEnabled) {
+    const auto input = s_input.load();
+    const auto controls = input ? input->death.load() : nullptr;
+    return controls ? controls->WithoutDeath(aEnabled) : aEnabled;
+});
 Native::Conversations s_dialogue(s_actors, [] -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
                                  {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness});
 bool CanAct()
@@ -178,6 +189,8 @@ void ConnectScripts()
                 return s_scripts.Condition(apItem, aParams, apReal);
             },
     };
+    static constexpr Hooks::ScreenCalls screen{.box = &Native::Dispatch::Box, .hud = &Native::Dispatch::Notice};
+    Hooks::SetScreenCalls(&screen);
     Hooks::SetScriptCalls(&callbacks);
     static constexpr Hooks::SpatialCalls spatial{
         .phase = [](auto... args) { return s_scripts.Phase(args...); },
@@ -414,6 +427,8 @@ void PreparingLoad(bool aBeforeRevert)
         return;
     input->replaced = true;
     // 35779 still owns the old player's slot. A later world-change event must not touch the new one.
+    if (const auto screen = input->screen.exchange(nullptr))
+        screen->Detach(aBeforeRevert ? &s_screen : nullptr);
     if (const auto gate = input->travel.exchange(nullptr))
         gate->Close(aBeforeRevert ? &s_travel : nullptr);
     Riding::DetachJobs();
@@ -515,7 +530,8 @@ GamePorts Ports()
             .tracking = &s_heads,
             .rewards = &s_scripts,
             .quests = &QuestJournal(s_actors),
-            .maps = &Maps()};
+            .maps = &Maps(),
+            .scenes = &s_screen};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -603,6 +619,7 @@ void Stop()
     Hooks::SetSpatialCalls(nullptr);
     Hooks::SetScriptCalls(nullptr);
     DragonSouls::SetQuiet(nullptr);
+    Hooks::SetScreenCalls(nullptr);
     Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();
