@@ -8,6 +8,22 @@
 
 namespace Coop
 {
+PartyRecords::Progress::Progress(CharacterId aCharacter, uint64_t aThrough, uint64_t aAccount,
+                                 std::optional<CharacterSheet> aSheet)
+    : character(aCharacter), receivedThrough(aThrough), account(aAccount)
+{
+    SetSheet(std::move(aSheet));
+}
+
+void PartyRecords::Progress::SetSheet(std::optional<CharacterSheet> aSheet)
+{
+    if (!aSheet || aSheet->personal.counters.empty())
+        counters.reset();
+    else if (!counters || *counters != aSheet->personal.counters)
+        counters = std::make_shared<const std::map<uint32_t, float>>(aSheet->personal.counters);
+    sheet = std::move(aSheet);
+}
+
 void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
 {
     const auto* progress = Find(Read().playing, aPlayer);
@@ -16,9 +32,11 @@ void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
     const auto& current = progress->sheet->skills;
     if (std::ranges::all_of(aSkills, [&](const auto& row) { return current[row.first].experience == row.second; }))
         return;
-    auto& skills = Edit().playing.at(aPlayer).sheet->skills;
+    auto& destination = Edit().playing.at(aPlayer).sheet;
+    if (!destination)
+        return;
     for (const auto& [index, xp] : aSkills)
-        skills[index].experience = xp;
+        destination->skills[index].experience = xp;
 }
 
 Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)

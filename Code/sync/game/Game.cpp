@@ -132,7 +132,7 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     if (const auto saved = roster.offline.extract(aId))
     {
         progress.account = saved.mapped().account;
-        progress.sheet = std::move(saved.mapped().sheet);
+        progress.SetSheet(std::move(saved.mapped().sheet));
     }
     host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     host->actors.Join(aPlayer, aTaker.body, aTaker.alive);

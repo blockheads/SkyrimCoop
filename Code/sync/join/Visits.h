@@ -2,6 +2,7 @@
 #include <core/Session.h>
 #include <join/Images.h>
 #include <join/SavePort.h>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,10 +38,17 @@ class PartyRecords
   public:
     struct Progress
     {
+        Progress() = default;
+        Progress(CharacterId aCharacter, uint64_t aThrough, uint64_t aAccount = 0,
+                 std::optional<CharacterSheet> aSheet = {});
+        void SetSheet(std::optional<CharacterSheet> aSheet);
+
         CharacterId character{};
         uint64_t receivedThrough{};
         uint64_t account{};
         std::optional<CharacterSheet> sheet;
+        // Published with the accepted sheet. Frame and VM readers share this immutable subset.
+        std::shared_ptr<const std::map<uint32_t, float>> counters;
     };
     struct Roster
     {

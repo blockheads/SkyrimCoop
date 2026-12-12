@@ -106,7 +106,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
             record.receivedThrough = aThrough;
         if (changed)
         {
-            record.sheet = aSheet;
+            record.SetSheet(aSheet);
             tools.Sheet(loop, aSender, aSheet, inventory.Player(aSender).alive);
         }
     }
