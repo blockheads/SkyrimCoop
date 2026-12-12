@@ -2,6 +2,7 @@
 #include <cmath>
 #include <fake/ActorGames.h>
 #include <fake/ArrivalPackets.h>
+#include <fake/PairGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -9,6 +10,7 @@ TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:gener
 {
     ActorGames p;
     auto player = Dressed(second);
+    player.looks.weight = 100.f;
     player.state.gaze.aiming = true;
     p.guest.Actors().Report(player);
     p.Settle();
@@ -23,6 +25,15 @@ TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:gener
     }
     CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Ai));
     CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Render));
+    auto owner = Dressed(first);
+    owner.looks.weight = 100.f;
+    owner.looks.name = "Ana";
+    p.host.Actors().Report(owner);
+    p.Settle();
+    REQUIRE(p.home.actors.size() == 1);
+    REQUIRE(p.away.actors.size() == 1);
+    CHECK(shown.looks == player.looks);
+    CHECK(p.away.actors.at(first.actor).looks == owner.looks);
     const auto key = shown.key;
     p.host.Leave(ben);
     p.Settle();
@@ -31,7 +42,7 @@ TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:gener
 }
 
 TEST_CASE("A player's looks change on the existing copies",
-          "[copies][copy-looks][hand-spell][actor-state][req:features/head-tracking:R5]")
+          "[copies][copy-looks][hand-spell][actor-state][req:features/head-tracking:R5][req:features/actors:E16]")
 {
     ActorGames p;
     p.away.hasProcess = false;
@@ -57,7 +68,13 @@ TEST_CASE("A player's looks change on the existing copies",
     CHECK(shown.hands == owner.hands);
     CHECK(shown.state == owner.state);
     const auto before = shown.key;
-    ++owner.looks.race;
+    owner.state.health = {175, 0, 145};
+    p.host.Actors().Report(owner);
+    p.Settle();
+    REQUIRE(shown.state.health == owner.state.health);
+    owner.looks.race = 0x13745;
+    owner.looks.face.skin = {53, 35, 20};
+    owner.looks.weight = 0.f;
     owner.looks.name = "Farkas";
     ++owner.state.level;
     owner.state.gaze.target = second;
@@ -78,27 +95,27 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
           "[copies][copy-looks][outfit-rebuild][req:features/actors:E4]")
 {
     ActorGames p;
-    const auto owner = Dressed(guard);
+    const auto owner = Dressed(first);
     p.host.Actors().Report(owner);
     p.Settle();
     const auto pinned = p.guest.Actors().Status();
-    auto& shown = p.away.actors.at(guard.actor);
+    auto& shown = p.away.actors.at(first.actor);
     const auto old = shown.key;
-    p.away.Rebuild(guard.actor);
+    p.away.Rebuild(first.actor);
     p.guest.Actors().Changed(old);
     p.away.reenter = [&] {
-        CHECK_FALSE(p.guest.Actors().Allow(shown.key, true, Activity::Damage));
+        CHECK_FALSE(p.guest.Actors().Allow(shown.key, false, Activity::Damage));
         p.guest.Update();
         p.guest.BetweenFrames();
-        p.away.Rebuild(guard.actor);
+        p.away.Rebuild(first.actor);
         p.guest.Actors().Changed(old, shown.key);
     };
     p.Settle();
     CHECK(shown.looks == owner.looks);
     CHECK(shown.hands == owner.hands);
     CHECK(shown.state == owner.state);
-    CHECK(pinned->actors.at(guard.actor).binding == old);
-    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Render));
+    CHECK(pinned->actors.at(first.actor).binding == old);
+    CHECK_FALSE(p.guest.Actors().Allow(old, false, Activity::Render));
     shown.looks.tints.clear();
     p.away.calls.clear();
     p.guest.Actors().Changed(old);
@@ -614,4 +631,81 @@ TEST_CASE_METHOD(ActorGames, "A guest selects, switches and clears a shout witho
     guest.Actors().Report(owner);
     Settle();
     CHECK(home.actors.at(second.actor).hands.voice == 0);
+}
+
+TEST_CASE_METHOD(ActorGames, "Both players level on the existing copies without replacing their models",
+                 "[copies][actor-state][req:general/same-on-every-game:R4]")
+{
+    auto left = Dressed(first);
+    auto right = Dressed(second);
+    host.Actors().Report(left);
+    guest.Actors().Report(right);
+    Settle();
+    const auto guestKey = home.actors.at(second.actor).key;
+    const auto hostKey = away.actors.at(first.actor).key;
+    left.state.level = 31;
+    right.state.level = 77;
+    host.Actors().Report(left);
+    guest.Actors().Report(right);
+    Settle();
+    CHECK(home.actors.at(second.actor).state.level == 77);
+    CHECK(away.actors.at(first.actor).state.level == 31);
+    CHECK(home.actors.at(second.actor).key == guestKey);
+    CHECK(away.actors.at(first.actor).key == hostKey);
+}
+
+TEST_CASE_METHOD(PairGames, "An observer's victim waits for the attacker's model and exits alive after release",
+                 "[copies][actor-state][kill-move][req:features/kill-moves:R1]")
+{
+    auto missing = observer.native.actors.extract(guard.actor);
+    const auto started = Begin(home, Swing(guard, bay));
+    Frame(2);
+    REQUIRE(observer.Input()->Protected(bay));
+    REQUIRE(observer.native.calls.empty());
+    auto& victim = observer.native.At(bay);
+    CHECK_FALSE(victim.instance);
+    CHECK_FALSE(victim.killFlag);
+    observer.native.actors.insert(std::move(missing));
+    Frame(3);
+    REQUIRE(victim.instance);
+    CHECK(victim.instance->actors.attacker.body == guard);
+    CHECK(victim.instance == observer.native.At(guard).instance);
+    CHECK(victim.killFlag);
+    home.Input()->Ended(started);
+    Frame(8);
+    CHECK_FALSE(victim.instance);
+    CHECK_FALSE(victim.killFlag);
+    CHECK_FALSE(victim.dead);
+    CHECK_FALSE(observer.Input()->Protected(bay));
+}
+
+TEST_CASE_METHOD(PairGames, "A stale end cannot release a playing copy and a lost local clip restores both halves",
+                 "[copies][actor-state][kill-move][req:features/kill-moves:R1]")
+{
+    const auto started = Begin(guest, Swing());
+    Frame(3);
+    auto old = observer.Active();
+    old.instance.id = InstanceId{999};
+    observer.Input()->Ended(old);
+    Frame(5);
+    auto& victim = observer.native.At(guard);
+    REQUIRE(victim.instance);
+    REQUIRE(victim.killFlag);
+    SECTION("The local clip disappears without an end callback")
+    {
+        victim.instance.reset();
+        Frame(2);
+        CHECK_FALSE(victim.killFlag);
+        CHECK_FALSE(observer.native.At(second).instance);
+        CHECK(observer.Input()->Protected(guard));
+    }
+    SECTION("The starter finishes while this copy is still paired")
+    {
+        guest.Input()->Ended(started);
+        Frame(8);
+        CHECK_FALSE(victim.instance);
+        CHECK_FALSE(victim.killFlag);
+        CHECK_FALSE(observer.Input()->Protected(guard));
+    }
+    CHECK_FALSE(victim.dead);
 }

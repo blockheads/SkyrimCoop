@@ -49,6 +49,11 @@ TEST_CASE_METHOD(Inn, "The host's innkeeper keeps the guest's placed reference a
     REQUIRE(awayActors.actors.contains(kInnkeeper));
     const auto& npc = awayActors.actors.at(kInnkeeper);
     CHECK(npc.key.form == kOrgnar);
+    CHECK_FALSE(npc.state.dead);
+    CHECK(away.positions.at(kInnkeeper).cell == hall);
+    CHECK(std::ranges::count_if(awayActors.actors, [](const auto& aRow) {
+        return aRow.second.key.form == kOrgnar;
+    }) == 1);
     CHECK(awayActors.created.at(kInnkeeper) == CopyKind::Placed);
     CHECK(away.positions.at(kInnkeeper).x == 55);
     CHECK_FALSE(homeActors.actors.contains(kInnkeeper));
@@ -60,6 +65,23 @@ TEST_CASE_METHOD(Inn, "The host's innkeeper keeps the guest's placed reference a
     home.locations[22].x = 505;
     Scan();
     CHECK(away.positions.at(kInnkeeper).x == 505);
+}
+
+TEST_CASE_METHOD(Inn, "The host can unload a placed actor on the first frame the guest has its copy",
+                 "[copies][guest-own-npc][req:general/same-on-every-game:R3]")
+{
+    now += 160;
+    for (int i = 0; i < 12 && !awayActors.actors.contains(kInnkeeper); ++i)
+        Frame();
+    REQUIRE(awayActors.actors.contains(kInnkeeper));
+    const auto key = awayActors.actors.at(kInnkeeper).key;
+    REQUIRE(host.Actors().Status()->actors.at(kInnkeeper).record.owner == ana);
+    homeActors.population->clear();
+    Scan();
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    CHECK_FALSE(guest.Actors().Allow(key, true, Activity::Render));
+    CHECK_FALSE(guest.Movement().Current(kInnkeeper));
+    CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }
 
 TEST_CASE_METHOD(Inn, "A temporary actor has its own local form and disappears with its host reference",
@@ -783,6 +805,7 @@ TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before th
     Scan();
     CHECK(homeActors.visible.at(second.actor) == copy.key);
     CHECK(copy.key.registration == original.registration);
+    CHECK(copy.looks.tints == awayActors.player->looks.tints);
     CHECK(home.positions.at(second.actor) == *away.player);
 }
 
