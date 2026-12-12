@@ -37,8 +37,6 @@ struct Location
         ENGINE_FUNCTION(release, 90350);
         release(&value);
     }
-    Location(const Location&) = delete;
-    Location& operator=(const Location&) = delete;
 };
 
 struct Pieces
