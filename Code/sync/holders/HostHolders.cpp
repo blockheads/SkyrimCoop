@@ -42,10 +42,11 @@ Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aE
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
     if (!m_pPort)
-        return;
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aRequest.holder.object, Reason::TransferFailed}));
     auto& last = m_last[aSender];
     if (aRequest.press <= last)
-        return;
+        return m_out.SendTo(
+            aSender, MessageFrom<NotifyUnavailable>({aRequest.holder.object, Reason::StaleOffer, aRequest.press}));
     last = aRequest.press;
     m_pending.push_back({aSender, aRequest});
 }

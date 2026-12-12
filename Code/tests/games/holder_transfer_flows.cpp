@@ -268,6 +268,11 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     p.host.menus.reading = true;
     p.Step();
     CHECK(p.host.game.SavePoint()); // Waiting to start. No part of the move has run.
+    REQUIRE(p.one.menus.notices.size() == 1);
+    CHECK(p.one.menus.notices.front() == "That selection was already submitted.");
+    CHECK(p.host.menus.notices.empty());
+    CHECK(p.two.menus.notices.empty());
+    CHECK(p.host.menus.writes == 0);
     p.host.menus.reading = false;
     p.host.menus.duringWrite = [&] { p.host.game.BetweenFrames(); };
     p.Settle();
@@ -388,6 +393,9 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
     CHECK(p.host.items.bag.at(sword) == 1);
     CHECK(p.two.receipts == 0);
     CHECK(p.host.Contents() == Bag{{sword, 2}});
+    CHECK(p.host.menus.notices == std::vector<std::string>{"The container changed or closed. Open it again."});
+    CHECK(p.one.menus.notices.empty());
+    CHECK(p.two.menus.notices.empty());
 }
 
 TEST_CASE("The guest's open merchant list follows a host script without a second open",
@@ -584,4 +592,35 @@ TEST_CASE("Closing before a chest reply prevents it editing this or a replacemen
     CHECK(p.one.receipts == 1);
     CHECK(p.one.menus.writes == 0);
     CHECK(p.one.Contents().empty());
+}
+
+TEST_CASE("A guest sees why the menu selection failed without another player getting the message",
+          "[container-transfer][item-menu]")
+{
+    Players p;
+    p.one.Open();
+    p.Settle();
+    SECTION("A stack is no longer available")
+    {
+        p.one.Move(HolderAction::Take, 1);
+        p.Settle();
+        CHECK(p.one.menus.notices == std::vector<std::string>{"That stack is no longer available."});
+    }
+    SECTION("A selection names another handle")
+    {
+        auto other = chest;
+        ++other.handle;
+        p.one.Move(HolderAction::Take, 1, sword, other);
+        p.Settle();
+        CHECK(p.one.menus.notices == std::vector<std::string>{"The container changed or closed. Open it again."});
+    }
+    SECTION("The game could not read the selected list")
+    {
+        p.one.game.Holders().Use({chest, {}, true});
+        p.Settle();
+        CHECK(p.one.menus.notices == std::vector<std::string>{"This item cannot be moved."});
+    }
+    CHECK(p.host.menus.notices.empty());
+    CHECK(p.two.menus.notices.empty());
+    CHECK(p.host.menus.writes == 0);
 }

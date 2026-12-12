@@ -36,6 +36,7 @@ class Holders
     std::deque<HolderInput> m_inputs;
     std::optional<HolderTarget> m_open;
     uint64_t m_press{};
+    std::optional<Reason> m_refusal;
     std::set<uint32_t> m_changed;
     std::map<HolderId, Replica> m_replicas;
 };

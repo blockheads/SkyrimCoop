@@ -20,6 +20,11 @@ struct FakeHolders final : HolderPort
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
 
+    std::vector<std::string> notices;
+    void Notify(std::string_view aMessage) override
+    {
+        notices.emplace_back(aMessage);
+    }
     bool Hover()
     {
         if (pending)

@@ -78,6 +78,31 @@ bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const 
            row->second.record.actor.body == ActorLife{aId.object, aId.life};
 }
 
+bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen)
+{
+    // A repeated press can be refused after Take All has already closed the menu.
+    if (aRefusal.reason == Reason::StaleOffer)
+        return aRefusal.press != 0;
+    return aOpen && aRefusal.object == aOpen->id.object && !aRefusal.press;
+}
+
+std::string_view HolderRefusal(Reason aReason)
+{
+    switch (aReason)
+    {
+    case Reason::StaleOffer:
+        return "That selection was already submitted.";
+    case Reason::Gone:
+        return "The container changed or closed. Open it again.";
+    case Reason::Insufficient:
+        return "That stack is no longer available.";
+    case Reason::Ineligible:
+        return "You cannot move items right now.";
+    default:
+        return "This item cannot be moved.";
+    }
+}
+
 bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen)
 {
     if (!aOpen || aTarget.id != aOpen->id || aTarget.handle != aOpen->handle || aTarget.form != aOpen->form)

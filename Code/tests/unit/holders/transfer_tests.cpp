@@ -135,3 +135,15 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     CHECK_FALSE(MatchBoundTake(request, holder));
     CHECK_FALSE(PlanHolderMove(store, holder, {{key, 2}}));
 }
+
+TEST_CASE("A repeated container press gets a reason even after Take All has closed the menu", "[container-transfer]")
+{
+    const HolderTarget chest{{SubjectId{0x1800}}, 0x1800, 51};
+    const auto id = chest.id.object;
+    CHECK(FromHolderMenu({id, Reason::StaleOffer, 2}, {}));
+    CHECK(FromHolderMenu({id, Reason::Insufficient}, chest));
+    CHECK_FALSE(FromHolderMenu({SubjectId{0x1801}, Reason::Insufficient}, chest));
+    // An expired trade offer and a refused grab have their own callers.
+    CHECK_FALSE(FromHolderMenu({id, Reason::StaleOffer}, chest));
+    CHECK_FALSE(FromHolderMenu({id, Reason::Held, 2}, chest));
+}

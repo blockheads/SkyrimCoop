@@ -1,5 +1,6 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/InventoryMessages.h>
 #include <core/Session.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
@@ -24,9 +25,13 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && aView.local != *body)
     {
+        if (std::ranges::any_of(m_inputs, [](const HolderInput& aInput) { return aInput.move || aInput.unreadable; }))
+            m_refusal = Reason::Ineligible;
         m_inputs.clear();
         m_open.reset();
     }
+    if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
+        m_refusal = refusal->reason;
     if (aView.here == aView.host || !m_pPort)
         return;
     if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
@@ -51,10 +56,14 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
     {
         const auto& input = m_inputs.front();
         auto target = ResolveMenuHolder(input.menu, aView, aSources);
-        if (input.move)
+        if (input.unreadable)
+            m_refusal = Reason::TransferFailed;
+        else if (input.move)
         {
             if (target && SameMenu(*target, m_open))
                 m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
+            else
+                m_refusal = Reason::Gone;
         }
         else
         {
@@ -128,5 +137,8 @@ void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<con
     else
         Present(aView);
     m_changed.clear();
+    // One message for a whole batch of refused Take All rows.
+    if (const auto reason = std::exchange(m_refusal, {}))
+        m_pPort->Notify(HolderRefusal(*reason));
 }
 } // namespace Coop

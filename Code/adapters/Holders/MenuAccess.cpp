@@ -2,6 +2,7 @@
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
+#include <Utils.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -16,6 +17,11 @@ std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
 } // namespace
+
+void Containers::Notify(std::string_view aMessage)
+{
+    Utils::ShowHudMessage(std::string(aMessage));
+}
 
 void MenuReader(bool aBegin)
 {
@@ -83,16 +89,14 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     if (!handle || holder->GetHandle().handle.iBits != handle)
         return {};
 
-    if (aCount <= 0)
-        return {true};
-    auto stack = Stack(*apBase, apList);
+    const HolderMenu menu{holder->formID, handle, holder->formType == FormType::Character};
+    auto stack = aCount > 0 ? Stack(*apBase, apList) : std::nullopt;
     if (!stack)
-        return {true};
+        return {true, HolderInput{.menu = menu, .unreadable = true}};
     stack->count = aCount;
     const auto action = store                                   ? HolderAction::Store
                         : aReason == ITEM_REMOVE_REASON::kSteal ? HolderAction::Steal
                                                                 : HolderAction::Take;
-    return {true, HolderInput{{holder->formID, handle, holder->formType == FormType::Character},
-                              HolderMove{action, std::move(*stack)}}};
+    return {true, HolderInput{menu, HolderMove{action, std::move(*stack)}}};
 }
 } // namespace Coop::Native

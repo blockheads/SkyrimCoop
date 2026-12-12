@@ -3,6 +3,7 @@
 #include <holders/HolderTypes.h>
 #include <inventory/InventoryTypes.h>
 #include <span>
+#include <string_view>
 
 namespace Coop
 {
@@ -16,6 +17,8 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
                                                           const ActorRole* apRole,
                                                           std::span<const ActorSource> aSources);
+[[nodiscard]] bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen);
+[[nodiscard]] std::string_view HolderRefusal(Reason aReason);
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
 struct BoundTake
 {

@@ -18,6 +18,7 @@ struct HolderInput
 {
     HolderMenu menu;
     std::optional<HolderMove> move;
+    bool unreadable{};
 };
 
 struct HolderTarget

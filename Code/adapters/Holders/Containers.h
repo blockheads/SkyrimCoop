@@ -15,6 +15,7 @@ class Containers final : public HolderPort
     explicit Containers(ActorCopies& aActors) : m_actors(aActors)
     {
     }
+    void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
 
