@@ -34,10 +34,9 @@ class CrimeActions:
         """Turns crime reporting on in both games (Game.SetPlayerReportCrime), logging what it was."""
         for instance in ("", "client"):
             log(f"[{instance or 'host'}] crime reporting was {ctx.crime_command(instance, 'read')['reporting']}")
-            call = ctx.player_command(instance, {"cmd": "papyrus_call", "class": "Game", "function": "SetPlayerReportCrime",
-                                                 "args": [True]})
-            ctx.wait_for(f"[{instance or 'host'}] crime reporting is on", lambda: (ctx.player_command(
-                instance, {"cmd": "papyrus_result", "id": call["id"]}) or {}).get("done"), 10)
+            ctx.script_answer(instance, "Game", "SetPlayerReportCrime", [True], player_action=True)
+            ctx.wait_for(f"[{instance or 'host'}] crime reporting is on",
+                         lambda: ctx.crime_command(instance, "read")["reporting"], 5)
         return {"reporting": True}
 
     def own(ctx, target, owner):

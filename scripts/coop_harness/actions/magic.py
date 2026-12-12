@@ -28,8 +28,8 @@ class MagicActions:
         race = ctx.race_of(instance, 0x14)
         if race == WEREWOLF_BEAST_RACE:
             raise ctx.failure(f"[{instance or 'host'}] Beast Form fixture is already a werewolf")
-        ctx.player_command(instance, {"cmd": "script_var", "object": COMPANIONS_HOUSEKEEPING,
-                                  "script": "CompanionsHousekeepingScript", "var": "PlayerOriginalRace", "form": race})
+        ctx.script_var(instance, COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript",
+                       "PlayerOriginalRace", {"form": race})
         ctx.script_var(instance, COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerIsWerewolfVirgin", 0)
 
 
