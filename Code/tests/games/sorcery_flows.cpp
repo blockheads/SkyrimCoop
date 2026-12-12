@@ -176,7 +176,7 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     for (size_t i = 0; i < training.skills.size(); ++i)
     {
         const auto base = 21.f + static_cast<float>(i);
-        training.skills[i] = {base, base + 2, base + 6};
+        training.skills[i] = {base, 2, 4};
     }
     training.perks = {{0x581e7, 2}, {0xfe035123, 3}};
     // A scripted perk change need not have raised an effect callback.
@@ -212,8 +212,8 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
 
     auto hit = fire;
     hit.target = third;
-    training.skills[8].current = 90.f; // Lockpicking
-    training.skills[11].current = 72.f; // Speech
+    training.skills[8].temporary = 59.f; // Lockpicking
+    training.skills[11].temporary = 38.f; // Speech
     guest.magic.Set(caster);
     Frames(8);
     CHECK(home.magic.skillWrites == 3);
@@ -246,7 +246,7 @@ TEST_CASE_METHOD(FightGames, "A skill update while an earlier perk update is wai
     training.perks = {{259, 1}};
     guest.magic.Set(caster);
     Frames(6);
-    training.skills[9].current = 78.f; // Sneak
+    training.skills[9].base = 78.f; // Sneak
     guest.magic.Set(caster);
     guest.magic.input->Post(fire);
     Frames(5);
@@ -664,7 +664,7 @@ TEST_CASE_METHOD(FightGames, "Copies know the player's Speech, perks and learned
     constexpr uint32_t kBolt = 0x12fd0, kLight = 0x43323;
     AuraState owner{second};
     auto& training = owner.training.emplace();
-    training.skills[11] = {60, 60, 62}; // fortified Speech
+    training.skills[11] = {60, 0, 2}; // fortified Speech
     training.perks = {{0x581e7, 1}};
     training.spells = {kBolt};
     guest.magic.local[second.actor] = owner;
@@ -676,7 +676,7 @@ TEST_CASE_METHOD(FightGames, "Copies know the player's Speech, perks and learned
         {
             CHECK(side->magic.trained.at(second.actor) == training.perks);
             CHECK(side->magic.learned.at(second.actor) == training.spells);
-            CHECK(side->magic.skills.at(second.actor)[11] == SkillLevel{60, 60, 62});
+            CHECK(side->magic.skills.at(second.actor)[11].Current() == 62);
             CHECK(side->magic.casts.empty());
             CHECK(side->magic.applied.empty());
             CHECK_FALSE(side->magic.learned.contains(side->body.actor));
@@ -705,4 +705,27 @@ TEST_CASE_METHOD(FightGames, "Copies know the player's Speech, perks and learned
     check();
     CHECK(home.magic.spellWrites == 3);
     CHECK(other.magic.spellWrites == 3);
+}
+
+TEST_CASE_METHOD(FightGames, "A late fortify Speech effect reconciles the skill without reinstalling perks or spells",
+                 "[perks][values][req:party/who-the-player-is:R4][req:general/same-on-every-game:R4]")
+{
+    AuraState owner{second};
+    auto& training = owner.training.emplace();
+    training.skills[11] = {60, 3, 15, -4};
+    training.perks = {{0x581e7, 1}};
+    training.spells = {0x12fd0};
+    guest.magic.Set(owner);
+    Frames(8);
+    auto& speech = home.magic.skills.at(second.actor)[11];
+    REQUIRE(speech.Current() == 74);
+    speech.temporary += 15;
+    home.actors.changed.copies[second.actor].set(17);
+    Frames(2);
+    CHECK(speech == training.skills[11]);
+    Frames(20);
+    CHECK(home.magic.skillWrites == 2);
+    CHECK(home.magic.spellWrites == 1);
+    CHECK(home.magic.perkWrites == 1);
+    CHECK(guest.magic.skills.empty());
 }

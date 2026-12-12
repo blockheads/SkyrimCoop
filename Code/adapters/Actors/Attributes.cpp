@@ -32,7 +32,8 @@ void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask
         return;
     }
     const bool player = apActor->formID == 0x14;
-    if (apActor == s_writing || !aShared(body ? body->player : player).test(aValue) ||
+    // Player skills have a separate owner report. On a copy the same signal repairs training.
+    if (apActor == s_writing || !aShared(player).test(aValue) ||
         m_chooseMode(jobs && jobs->guest, player, body != nullptr) == ActorMode::Hidden)
         return;
     const std::lock_guard lock(m_valueLock);
@@ -56,15 +57,12 @@ std::optional<Attributes> ActorCopies::ReadValues(const ActorSource& aSource, co
     if (!actor)
         return {};
     const auto* form = aSkipDefaults ? Cast<TESNPC>(actor->baseForm) : nullptr;
-    const auto& owner = EngineVirtual(actor->actorValueOwner);
     Attributes values;
     for (uint32_t id = 0; id < kAttributeCount; ++id)
     {
         if (!aMask.test(id))
             continue;
-        const Attribute value{owner.GetBaseValue(id), actor->GetActorValueModifier(Modifier::PERMANENT, id),
-                              actor->GetActorValueModifier(Modifier::TEMPORARY, id),
-                              actor->GetActorValueModifier(Modifier::DAMAGE, id)};
+        const auto value = ReadAttribute(*actor, id);
         if (form && value == Attribute{EngineVirtual(form->actorValueOwner).GetValue(id)})
             continue;
         if (value.Finite())
@@ -79,24 +77,34 @@ bool ActorCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aVa
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return false;
-    const ScopedSet scope(s_writing, actor);
-    auto& owner = EngineVirtual(actor->actorValueOwner);
     for (const auto& [id, value] : aValues)
-    {
-        if (id >= aMask.size() || !aMask.test(id))
-            continue;
-        if (owner.GetBaseValue(id) != value.base)
-            owner.SetBaseValue(id, value.base);
-        // 38468 adds a delta to one modifier. A total would include the other two.
-        const auto set = [&](Modifier aMode, float aWanted) {
-            const float delta = aWanted - actor->GetActorValueModifier(aMode, id);
-            if (delta != 0 && std::isfinite(delta))
-                owner.ForceCurrent(aMode, id, delta);
-        };
-        set(Modifier::PERMANENT, value.permanent);
-        set(Modifier::TEMPORARY, value.temporary);
-        set(Modifier::DAMAGE, value.damage);
-    }
+        if (id < aMask.size() && aMask.test(id))
+            WriteAttribute(*actor, id, value);
     return true;
+}
+
+Attribute ActorCopies::ReadAttribute(const Actor& aActor, uint32_t aId)
+{
+    return {EngineVirtual(aActor.actorValueOwner).GetBaseValue(aId),
+            aActor.GetActorValueModifier(Modifier::PERMANENT, aId),
+            aActor.GetActorValueModifier(Modifier::TEMPORARY, aId),
+            aActor.GetActorValueModifier(Modifier::DAMAGE, aId)};
+}
+
+void ActorCopies::WriteAttribute(Actor& aActor, uint32_t aId, const Attribute& aValue)
+{
+    const ScopedSet scope(s_writing, &aActor);
+    auto& owner = EngineVirtual(aActor.actorValueOwner);
+    if (owner.GetBaseValue(aId) != aValue.base)
+        owner.SetBaseValue(aId, aValue.base);
+    // 38468 adds a delta to one modifier. A total would include the other two.
+    const auto set = [&](Modifier aMode, float aWanted) {
+        const float delta = aWanted - aActor.GetActorValueModifier(aMode, aId);
+        if (delta != 0 && std::isfinite(delta))
+            owner.ForceCurrent(aMode, aId, delta);
+    };
+    set(Modifier::PERMANENT, aValue.permanent);
+    set(Modifier::TEMPORARY, aValue.temporary);
+    set(Modifier::DAMAGE, aValue.damage);
 }
 } // namespace Coop::Native

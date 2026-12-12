@@ -12,8 +12,16 @@ void Copies::ReadValues()
 {
     const auto changed = m_pPort->ChangedValues();
     for (const auto& [id, mask] : changed.copies)
+    {
+        auto* row = Find(m_view.actors, id);
+        if (!row || !PresentHere(m_view.here, row->record))
+            continue;
+        const auto& shared = SharedValues(row->record.player);
+        if (row->record.player && (mask & SharedValues(false) & ~shared).any())
+            ++row->skillRevision;
         if (auto* copy = Find(m_values, id))
-            copy->pending |= mask;
+            copy->pending |= mask & shared;
+    }
     if (changed.local.empty() && m_reads.empty())
         return;
 

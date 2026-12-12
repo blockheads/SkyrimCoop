@@ -71,7 +71,8 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         const auto* row = Current(aView, state.body);
         if (!row || !row->ready || !row->binding || (state.raised && row->record.actor.state.dead))
             continue;
-        if (shown.binding == *row->binding && aNow < shown.check)
+        const bool skillsChanged = state.training && shown.skillRevision != row->skillRevision;
+        if (shown.binding == *row->binding && !skillsChanged && aNow < shown.check)
             continue;
         if (shown.binding != *row->binding)
         {
@@ -80,6 +81,8 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
             shown.binding = *row->binding;
         }
         shown.check = aNow + 500;
+        shown.needed.skills |= skillsChanged;
+        shown.skillRevision = row->skillRevision;
         if (state.training && !m_port->Trained(state.body))
             shown.needed = {true, true, true};
         if (state.training && shown.needed.Any())

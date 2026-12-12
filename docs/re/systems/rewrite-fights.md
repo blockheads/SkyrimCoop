@@ -19,7 +19,8 @@
 The initial NPC sample omits an entry only if the actor base equals the base form's own value and all
 three modifiers are zero. This assumes both games start with the same form. A later reset to default must
 travel too. A player can have a custom base, so its initial shared table is complete. Vitals still use
-pool reconciliation, and player skills travel with training. Each discrete entry costs a key and four floats.
+pool reconciliation. Player skills travel with training, using the same four floats as a discrete attribute.
+A copy's skill change or equipment readback wakes skill repair and leaves the perk and spell lists alone.
 
 A completed dress or equip step invalidates the installed table. A later 38470 from the copy requests
 another comparison for that value only. The owner supplies the base and three modifiers. Subtracting

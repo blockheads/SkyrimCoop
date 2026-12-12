@@ -102,6 +102,7 @@ struct Representation
     std::optional<ActorKey> binding;
     bool ready{};
     uint64_t installed{}; // The first usable model completes any revival for this registration.
+    uint64_t skillRevision{}; // A native skill change can invalidate training on this copy.
 };
 
 struct RegistrationChange

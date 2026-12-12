@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/Identity.h>
+#include <Values/ActorPresentation.h>
 #include <Values/StackKey.h>
 #include <Wire/Archive.h>
 #include <array>
@@ -127,20 +127,10 @@ struct HeldEffect
     bool operator==(const HeldEffect&) const = default;
 };
 using PerkRanks = std::map<uint32_t, uint8_t>;
-struct SkillLevel
-{
-    float base{}, permanent{}, current{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(base, permanent, current);
-    }
-    bool operator==(const SkillLevel&) const = default;
-};
-
 // Character level already travels on ActorCondition. Only players supply training.
 struct PlayerTraining
 {
-    std::array<SkillLevel, 18> skills{};
+    std::array<Attribute, 18> skills{};
     PerkRanks perks;
     std::vector<uint32_t> spells;
     template <class T> void Fields(T& a) noexcept

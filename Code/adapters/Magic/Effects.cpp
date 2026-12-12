@@ -84,13 +84,12 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
     if (auto* player = PlayerCharacter::Get(); player && player == actor)
     {
         auto& training = state.training.emplace();
-        const auto& values = EngineVirtual(player->actorValueOwner);
         static_assert(ActorValueInfo::kEnchanting - ActorValueInfo::kOneHanded + 1 ==
                       std::tuple_size_v<decltype(training.skills)>);
         for (uint32_t i = 0; i < training.skills.size(); ++i)
         {
             const auto id = ActorValueInfo::kOneHanded + i;
-            training.skills[i] = {values.GetBaseValue(id), values.GetPermanentValue(id), values.GetValue(id)};
+            training.skills[i] = ActorCopies::ReadAttribute(*player, id);
         }
         ReadPerksAndSpells(*player, training.perks, training.spells);
     }
@@ -192,18 +191,8 @@ std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTr
     }
     if (!skipped || !aChanges.skills)
         return skipped;
-    // Write the actor's values, never the shared race or class. ForceActorValue
-    // takes the desired total and accounts for any equipment already on the copy.
-    auto& values = EngineVirtual(copy.actorValueOwner);
     for (uint32_t i = 0; i < aTraining.skills.size(); ++i)
-    {
-        const auto id = ActorValueInfo::kOneHanded + i;
-        const auto& skill = aTraining.skills[i];
-        if (values.GetBaseValue(id) != skill.base)
-            values.SetBaseValue(id, skill.base);
-        copy.ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, id, skill.permanent);
-        copy.ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, id, skill.current);
-    }
+        ActorCopies::WriteAttribute(copy, ActorValueInfo::kOneHanded + i, aTraining.skills[i]);
     return skipped;
 }
 bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPrevious)

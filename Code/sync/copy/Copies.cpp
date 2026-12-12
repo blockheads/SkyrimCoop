@@ -197,8 +197,12 @@ void Copies::Update(GameLoop, uint64_t aNow)
             continue;
         // Real clothing or hands can apply enchantments after the owner's value arrived.
         if (EquipmentInstalled(result.attempted, next))
+        {
+            if (row->record.player)
+                ++row->skillRevision;
             if (auto* copy = Find(m_values, result.body.actor))
                 copy->installed.reset();
+        }
         const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
         const bool ready = CanRender(next);
         if (ready && binding)
