@@ -491,6 +491,19 @@ TEST_CASE_METHOD(AdmissionGames, "A host load ending without a world closes the 
     CHECK(host.Problem().contains("could not load"));
     CHECK(guest.Reason() == JoinReason::LostConnection);
     CHECK(here.freeAttempts == 0);
+    CHECK_FALSE(host.Hosting());
+
+    here.objects[cup] = true;
+    here.stacks[cup] = {plainMug, 1};
+    const auto retry = host.Host(nextWorld, local);
+    REQUIRE(retry);
+    REQUIRE(guest.Connect(retry));
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->world == nextWorld);
+    Select();
+    Until([&] { return guest.InParty(); });
+    CHECK(guest.Playing()->World() == nextWorld);
+    CHECK(there.objects.at(cup));
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cleaning up old handles in the new world",

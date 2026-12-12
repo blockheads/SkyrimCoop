@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <array>
 #include <fake/TransportGames.h>
+#include <tools/rules/Difficulty.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -55,6 +57,18 @@ TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused lat
     CHECK(local.native.publications == before + 1);
     CHECK(local.native.access.Read()->records == local.native.archive.Current());
     CHECK(host.Reason() == JoinReason::None);
+
+    // R3 permits another playthrough. Skyrim has not reverted anything on refusal.
+    CHECK(DecideSaveRequest(SaveRequest::Load, *local.native.access.Read()) == SaveAction::Forward);
+    Prepare(local);
+    Step();
+    REQUIRE(host.Held());
+    local.native.archive.Replace({});
+    local.native.nextWorld = WorldId{42};
+    Loaded(local);
+    Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+    CHECK(visitor.files.loads == 2);
+    CHECK(host.Playing()->Story() == StoryId{42});
 }
 
 TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the replacement with a new input",
@@ -857,4 +871,138 @@ TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit a
     Step();
     CHECK_FALSE(host.HasGuests());
     CHECK(guest.Closed());
+}
+
+TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three guests and the world on the same listener",
+                 "[play][load][saves][transport][arrival-stack][req:features/session:R3][req:party/between-players:R5]")
+{
+    const Location anchor{SubjectId{123}, 10};
+    local.playback.player = anchor;
+    here.objects[cup] = true;
+    here.stacks[cup] = {plainMug, 1};
+    const bool together = GENERATE(true, false);
+    const std::array guests{&visitor, &Add(install), &Add(install)};
+    Host();
+    std::array<Location, 3> places;
+    for (size_t i = 0; i < guests.size(); ++i)
+    {
+        auto& player = *guests[i];
+        player.native.afterLoad = [&player, anchor] { player.playback.player = anchor; };
+        Dial(player);
+        Choose(player);
+        Until([&] { return player.net.InParty(); });
+        places[i] = together ? anchor : Location{anchor.cell, static_cast<float>(i + 1) * 500};
+        player.playback.player = places[i];
+    }
+
+    Until([&] {
+        if (ManualSave(local) != SaveAction::Write)
+            return false;
+        const auto access = local.native.access.Read();
+        return std::ranges::all_of(guests, [&](const auto* player) {
+            return std::ranges::any_of(access->positions, [&](const auto& position) {
+                return position.account == player->account && position.place == player->playback.player;
+            });
+        });
+    });
+    const auto chosen = WriteParty(*local.native.access.Read());
+    REQUIRE(chosen);
+    const auto saved = ReadRecords(*chosen);
+    REQUIRE(saved);
+    REQUIRE(saved->characters.size() == 4);
+
+    host.Callbacks()->pickups.Post(cup);
+    for (auto* player : guests)
+    {
+        REQUIRE(player->files.sheet);
+        player->files.sheet->level = 22;
+        ++player->native.revision;
+    }
+    Until([&] {
+        return ManualSave(local) == SaveAction::Write && std::ranges::all_of(guests, [&](const auto* player) {
+                   const auto current =
+                       host.Playing()->PlayingCharacter(player->net.Playing()->Items().Status()->player);
+                   return current && current->sheet && current->sheet->level == 22 && !player->items.objects.at(cup);
+               });
+    });
+    const auto newer = WriteParty(*local.native.access.Read());
+    REQUIRE(newer);
+    CHECK(*newer != *chosen);
+
+    for (const auto next : {WorldId{42}, WorldId{43}})
+    {
+        Prepare(local);
+        Step();
+        REQUIRE(host.Held());
+        here.objects[cup] = true;
+        here.stacks[cup] = {plainMug, 1};
+        here.bag.clear();
+        local.native.archive.Replace(chosen);
+        local.native.nextWorld = next;
+        const auto before = local.files.saves;
+        Loaded(local);
+        Until([&] {
+            return std::ranges::all_of(guests, [&](const auto* player) {
+                return player->net.InParty() && player->net.Playing()->World() == next;
+            });
+        });
+        CHECK(local.files.saves == before + 1);
+        CHECK(host.Playing()->HostItems()->JoinOrder().size() == 4);
+        CHECK(local.playback.player == anchor);
+        for (size_t i = 0; i < guests.size(); ++i)
+        {
+            const auto& player = *guests[i];
+            REQUIRE(player.files.sheet);
+            CHECK(player.files.sheet->name == std::to_string(player.account));
+            CHECK(player.files.sheet->level == 12);
+            CHECK(player.items.objects.at(cup));
+            CHECK(player.playback.player == places[i]);
+        }
+    }
+}
+
+TEST_CASE_METHOD(TransportGames, "Two visitors follow host difficulty and the returning one keeps its own preference",
+                 "[session][settings][transport][req:features/tools:R4][req:features/session:R4]")
+{
+    auto& other = Add(install);
+    Host();
+    host.Playing()->Tools().ChooseDifficulty(4);
+    for (auto* player : {&visitor, &other})
+    {
+        Dial(*player);
+        Choose(*player);
+        Until([&] { return player->net.InParty() && player->net.Playing()->Tools().Difficulty() == 4; });
+    }
+    auto setting = FollowDifficulty(1, guest.Playing()->Tools().Difficulty(), {});
+    CHECK(setting.apply == 4);
+    host.Playing()->Tools().ChooseDifficulty(5);
+    Until([&] { return guest.Playing()->Tools().Difficulty() == 5 && other.net.Playing()->Tools().Difficulty() == 5; });
+    guest.Playing()->Tools().ChooseDifficulty(0);
+    Step();
+    Step();
+    setting = FollowDifficulty(0, guest.Playing()->Tools().Difficulty(), setting.previous);
+    CHECK(setting.apply == 5);
+    CHECK(setting.previous == 1);
+    guest.Close();
+    Until([&] { return guest.Closed() && host.Playing()->HostItems()->JoinOrder().size() == 2; });
+    const auto restored = FollowDifficulty({}, {}, setting.previous);
+    REQUIRE(restored.apply == 1);
+    CHECK(host.Playing()->Tools().Difficulty() == 5);
+    CHECK(other.net.Playing()->Tools().Difficulty() == 5);
+
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle(); });
+    visitor.native.frame.mainMenu = false;
+    std::erase_if(accounts, [&](const auto& row) { return row.second == visitor.account; });
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({world, guest.Offer()->records.front()}));
+    visitor.play.Selected();
+    Until([&] { return guest.InParty() && guest.Playing()->Tools().Difficulty() == 5; });
+    const auto again = FollowDifficulty(restored.apply, guest.Playing()->Tools().Difficulty(), {});
+    CHECK(again.apply == 5);
+    guest.Close();
+    Until([&] { return guest.Closed(); });
+    CHECK(FollowDifficulty({}, {}, again.previous).apply == 1);
 }
