@@ -19,7 +19,8 @@ def views(driver=None, passenger=False):
             riders[player] = dict(body, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
                                    target=base if seated else 0, pending=False, sit=3 if seated else 0, pose=seated,
                                    serial=handle + 10 if seated else 0, slot=horse["driver"] + 10 if driver else 0,
-                                   graph=seated, controller=seated, installed=seated, readers=0)
+                                   graph=seated, controller=seated, installed=seated, readers=0,
+                                   third_controllers=int(seated), first_controllers=0)
         result[who] = dict(world=11, player=int(number), horse=horse, riders=riders,
                            mount_camera=passenger or number == driver)
     return result
@@ -57,6 +58,18 @@ class NativeSeats(unittest.TestCase):
                 rows = views()
                 rows["guest"]["riders"]["1"][key] = 1
                 self.assertFalse(mounts.agree(rows))
+
+    def test_controllers_on_either_root_even_without_a_link(self):
+        rows = views("2", True)
+        passenger = rows["host"]["riders"]["1"]
+        passenger["first_controllers"] = 1
+        self.assertTrue(mounts.agree(rows, "2", True))
+        passenger["third_controllers"] = 2
+        self.assertFalse(mounts.agree(rows, "2", True))
+        for root in ("third_controllers", "first_controllers"):
+            rows = views()
+            rows["host"]["riders"]["1"][root] = 1
+            self.assertFalse(mounts.agree(rows))
 
     def test_replacement_and_different_world(self):
         rows = views()

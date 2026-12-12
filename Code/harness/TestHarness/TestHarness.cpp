@@ -19,6 +19,7 @@
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
+#include <TestHarness/Play/MountStatus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
@@ -366,6 +367,13 @@ Json Command(const Json& aRequest)
     }
     if (command == "retirement")
         return Departure(aRequest, s_frames);
+    if (command == "mount_status")
+    {
+        const auto& subject = aRequest.at("subject");
+        if (!subject.is_number_unsigned())
+            return Error("expected an unsigned horse subject");
+        return MountStatus(subject.get<uint64_t>());
+    }
     if (command == "population")
         return Population(s_frames,
                           std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - s_firstFrame).count());

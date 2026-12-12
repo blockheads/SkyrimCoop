@@ -106,6 +106,16 @@ Json Body(Actor& aActor)
             {"dead", aActor.IsDead()}};
 }
 
+// 20312 can install on either rider root. Count the live chains independently of link bookkeeping.
+unsigned Controllers(NiAVObject* apRoot)
+{
+    unsigned count{};
+    for (auto* item = apRoot ? apRoot->controllers : nullptr; item; item = item->next)
+        if (Coop::Native::Riding::IsSyncController(*item))
+            ++count;
+    return count;
+}
+
 Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife aHorse, Coop::ActorLife aBody,
            Actor& aActor, std::optional<Coop::Saddle>& aLast)
 {
@@ -123,6 +133,10 @@ Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife a
     row["serial"] = seen.link ? seen.link->serial : 0;
     row["slot"] = seen.slot ? seen.slot->serial : 0;
     row["controller"] = seen.controller.has_value();
+    auto* third = aActor.Get3D1(false);
+    auto* first = aActor.Get3D1(true);
+    row["third_controllers"] = Controllers(third);
+    row["first_controllers"] = first != third ? Controllers(first) : 0;
     row["graph"] = seen.graph.has_value();
     row["installed"] = seen.nodes && seen.link && seen.controller == Coop::Saddle{*seen.link, *seen.nodes} &&
                        seen.graph == seen.controller;

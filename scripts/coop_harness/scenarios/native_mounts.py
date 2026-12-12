@@ -63,6 +63,9 @@ def riding(row, driver, passenger):
         if (not ready(rider) or not rider["nodes"] or rider["pending"]
                 or rider["slot"] != (riders[driver]["serial"] if driver else 0)):
             return False
+        roots = rider["third_controllers"], rider["first_controllers"]
+        if max(roots) != int(number in aboard):
+            return False
         if number in aboard:
             if not (rider["interaction"] and rider["rider"] == rider["handle"] and rider["target"] == horse["handle"]
                     and rider["sit"] == 3 and rider["pose"] and rider["serial"] and rider["installed"]
