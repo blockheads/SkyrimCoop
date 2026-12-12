@@ -241,9 +241,10 @@ class Game
     {
         m_live->session.SetPlaying(false);
     }
-    [[nodiscard]] bool CanReceivePlayer() const
+    [[nodiscard]] bool CanReceivePlayer(CharacterId aCharacter = {}) const
     {
-        return m_live->host && !Paused() && (!m_live->host->visits.capture || m_live->host->Wiped());
+        return m_live->host && !Paused() && !m_live->host->crime.Returning(aCharacter) &&
+               (!m_live->host->visits.capture || m_live->host->Wiped());
     }
     [[nodiscard]] bool HasSeat(PlayerId aPlayer) const
     {

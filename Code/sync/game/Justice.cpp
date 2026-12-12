@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/Lookup.h>
 #include <game/Game.h>
 #include <utility>
 
@@ -20,7 +21,8 @@ void Game::Live::UpdateCrime(Host& aHost)
     }
     for (const auto& order : input.confiscations.Drain())
         for (const auto player : bags.JoinOrder())
-            aHost.crime.Collect(loop, order, player, bags.Player(player).body, bags.Contents(player));
+            aHost.crime.Collect(loop, order, player, aHost.visits.records.Read().playing.at(player).character,
+                                bags.Player(player).body, bags.Contents(player));
 }
 
 void Game::ReturnEvidence(Host& aHost)
@@ -31,15 +33,22 @@ void Game::ReturnEvidence(Host& aHost)
         if (!next)
             break;
         const auto& item = next->due.item;
-        const auto count = std::min(next->due.count, aHost.inventory.CountStack(next->player, item));
+        // The connection can disappear while a menu borrows the chest. Its character then lives in the roster.
+        auto& records = aHost.visits.records;
+        const auto* away = Find(records.Read().offline, next->character);
+        const auto& bag = away ? away->bag : aHost.inventory.Contents(next->player);
+        const auto* held = Find(bag, item);
+        const auto count = held ? std::min(next->due.count, *held) : 0;
         // As for a menu move, an engine callback may announce a departure inside Change.
         m_leaveAfterTransfer.emplace();
         const auto moved = aHost.holders.Deposit(loop, next->destination, item, count);
         if (moved)
         {
-            if (*moved)
+            if (*moved && away)
+                records.Edit().offline.at(next->character).bag.at(item) -= *moved;
+            else if (*moved)
                 aHost.inventory.Reward(loop, next->player, {item, -*moved});
-            aHost.crime.Returned(loop, *moved);
+            aHost.crime.Returned(loop, count, *moved);
         }
         if (const auto leaving = std::exchange(m_leaveAfterTransfer, {}))
             for (const auto id : *leaving)

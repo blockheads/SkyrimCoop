@@ -12,6 +12,8 @@ struct NotifyMessage;
 
 namespace Coop
 {
+enum class CharacterId : uint64_t;
+
 struct CrimeInput final : CrimeCallbacks
 {
     void Changed() override
@@ -66,10 +68,13 @@ class HostCrime
                  const Amount& aMoved);
     void Update(GameLoop, CrimeInput& aInput);
     void Alarm(GameLoop);
-    void Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, ActorLife aBody, const Bag& aBag);
+    void Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,
+                 const Bag& aBag);
+    [[nodiscard]] bool Returning(CharacterId aCharacter) const;
     struct Return
     {
         PlayerId player{};
+        CharacterId character{};
         HolderTarget destination;
         Quantity due;
     };
@@ -77,7 +82,7 @@ class HostCrime
     {
         return m_evidence.empty() ? nullptr : &m_evidence.front();
     }
-    void Returned(GameLoop, int32_t aCount);
+    void Returned(GameLoop, int32_t aRequested, int32_t aCount);
     void Snapshot(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     [[nodiscard]] bool Settled() const

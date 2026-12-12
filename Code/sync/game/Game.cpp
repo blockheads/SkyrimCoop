@@ -124,7 +124,10 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     if (aId == CharacterId{})
         aId = static_cast<CharacterId>(aTaker.body.actor);
     if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
-        !session.Admit(aPlayer))
+        host->crime.Returning(aId))
+        return false;
+    UpdateCrime(*host);
+    if (!session.Admit(aPlayer))
         return false;
     auto& roster = host->visits.records.Edit();
     auto& progress = roster.playing[aPlayer];
@@ -183,6 +186,8 @@ void Game::Leave(PlayerId aPlayer)
     auto& visits = m_live->host->visits;
     if (visits.Playing(aPlayer))
     {
+        // A native fine or sentence applies to the party which received it.
+        m_live->UpdateCrime(*m_live->host);
         auto current = m_live->host->Current(aPlayer);
         auto& roster = visits.records.Edit();
         roster.offline[current.id] = std::move(current);
@@ -248,7 +253,13 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         {
             if (input.request && live.host)
             {
-                if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
+                if (const auto* reply = MessageAs<RequestEntry>(*input.request))
+                {
+                    // An arriving player owes nothing for an earlier payment.
+                    live.UpdateCrime(*live.host);
+                    live.host->Reply(input.sender, *reply);
+                }
+                else if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
                     OrderScript(*live.host, input.sender, *order);
                 else if (const auto* report = MessageAs<RequestReportSight>(*input.request))
                     live.scripts.Input()->sight.Report(input.sender, live.host->Facts(report->check.viewer.actor),

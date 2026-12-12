@@ -482,11 +482,15 @@ TEST_CASE("A guest leaving a fine owes its share and only the evidence the host 
     }
     games.Frame();
     CHECK_FALSE(host.SavingRecords());
+    const auto character = static_cast<CharacterId>(second.actor);
+    CHECK_FALSE(host.CanReceivePlayer(character));
+    CHECK(host.CanReceivePlayer(static_cast<CharacterId>(third.actor)));
     CHECK(games.bags.CountItem(ana, kGold) == 4);
     home.holders.reading = false;
     games.Frame();
     REQUIRE(home.law.failed.empty());
     CHECK(box.items == Bag{{stolen, 3}});
+    CHECK(host.CanReceivePlayer(character));
     const auto bytes = host.SavingRecords();
     REQUIRE(bytes);
     const auto saved = ReadRecords(*bytes);

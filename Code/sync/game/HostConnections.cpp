@@ -183,7 +183,7 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
         break;
     }
     // A capture serializes entries. Everyone can still choose or correct a stale pick.
-    if (!game.CanReceivePlayer())
+    if (!game.CanReceivePlayer(choice.shown.id))
     {
         aJoin.queued = true;
         return true;
@@ -226,7 +226,8 @@ void NetworkGame::HostConnections::Advance(uint64_t aNow)
             continue;
         }
         const bool refresh = join->offered.world != net.m_game->World();
-        if (!refresh && (!join->selected || (join->queued && !net.m_game->CanReceivePlayer())))
+        if (!refresh &&
+            (!join->selected || (join->queued && !net.m_game->CanReceivePlayer(join->selected->shown.id))))
             continue;
         if (Account(peer) == join->account && (refresh ? Offer(peer, *join) : Admit(peer, *join)))
             continue;

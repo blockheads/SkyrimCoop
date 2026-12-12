@@ -1,4 +1,3 @@
-#include <Messages/ArrivalMessages.h>
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/ConversationMessages.h>
 #include <Messages/CopyMessages.h>
@@ -45,8 +44,6 @@ void Game::Host::Retire(ActorLife aBody)
 
 void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow)
 {
-    if (const auto* reply = MessageAs<RequestEntry>(aRequest))
-        return Reply(aSender, *reply);
     if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
         return RecordPractice(aSender, practice->id, practice->body, practice->skills);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))

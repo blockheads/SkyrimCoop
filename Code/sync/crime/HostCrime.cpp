@@ -1,4 +1,5 @@
 #include <Messages/JusticeMessages.h>
+#include <algorithm>
 #include <crime/Crime.h>
 #include <utility>
 
@@ -38,13 +39,19 @@ void HostCrime::Update(GameLoop, CrimeInput& aInput)
         m_out.Broadcast(MessageFrom<NotifyServedTime>(sentence), m_host);
 }
 
-void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, ActorLife aBody, const Bag& aBag)
+void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,
+                        const Bag& aBag)
 {
     if (aPlayer == m_host || (aOrder.thief != ActorLife{} && aOrder.thief != aBody))
         return;
     for (const auto& [key, count] : aBag)
         if (count > 0 && Evidence(key, aOrder.owner))
-            m_evidence.push_back({aPlayer, aOrder.destination, {key, count}});
+            m_evidence.push_back({aPlayer, aCharacter, aOrder.destination, {key, count}});
+}
+
+bool HostCrime::Returning(CharacterId aCharacter) const
+{
+    return std::ranges::find(m_evidence, aCharacter, &Return::character) != m_evidence.end();
 }
 
 void HostCrime::Alarm(GameLoop)
@@ -71,15 +78,16 @@ void HostCrime::Alarm(GameLoop)
     }
 }
 
-void HostCrime::Returned(GameLoop, int32_t aCount)
+void HostCrime::Returned(GameLoop, int32_t aRequested, int32_t aCount)
 {
     auto& next = m_evidence.front();
-    if (!aCount)
-        m_port->FailedDeposit(next.destination, next.due);
-    if (!aCount || aCount >= next.due.count)
+    // A crossing spend or another confiscation can have consumed some or all of this key.
+    if (aRequested && !aCount)
+        m_port->FailedDeposit(next.destination, {next.due.item, aRequested});
+    if (!aCount || aCount >= aRequested)
         m_evidence.pop_front();
     else
-        next.due.count -= aCount;
+        next.due.count = aRequested - aCount;
 }
 
 bool HostCrime::Observe(PartyCrime aState)
@@ -107,6 +115,5 @@ void HostCrime::Leave(GameLoop, PlayerId aPlayer)
         const auto* proposal = std::get_if<Proposal>(&aRow);
         return proposal && proposal->sender == aPlayer;
     });
-    std::erase_if(m_evidence, [=](const auto& aRow) { return aRow.player == aPlayer; });
 }
 } // namespace Coop
