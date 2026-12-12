@@ -14,6 +14,7 @@ enum class GraphEvent : uint8_t
     GetUpBegin
 };
 
+[[nodiscard]] bool CanTakePoint(bool aPaired, bool aKillMove);
 [[nodiscard]] bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock);
 [[nodiscard]] int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t aFallback);
 

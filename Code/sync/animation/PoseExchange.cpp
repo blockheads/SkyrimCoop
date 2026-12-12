@@ -59,13 +59,14 @@ std::span<const PoseBone> PoseTimeline::Shown(uint64_t aPlayback)
     return Back(m_count - 1).bones;
 }
 
-void PoseTimeline::Show(uint64_t aPlayback, std::span<std::byte> aBones)
+bool PoseTimeline::Show(uint64_t aPlayback, std::span<std::byte> aBones)
 {
     if (aBones.empty())
-        return;
+        return false;
     const auto shown = std::as_bytes(Shown(aPlayback));
     if (!shown.empty())
         std::memcpy(aBones.data(), shown.data(), std::min(aBones.size(), shown.size()));
+    return true;
 }
 
 void PoseTimeline::Blend(std::span<const PoseBone> aFrom, std::span<const PoseBone> aTo, float aWeight,

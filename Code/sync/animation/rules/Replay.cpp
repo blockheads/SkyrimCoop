@@ -15,6 +15,11 @@ bool ValidClip(const ClipSet& aClip)
 }
 } // namespace
 
+bool CanTakePoint(bool aPaired, bool aKillMove)
+{
+    return !aPaired && !aKillMove;
+}
+
 bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock)
 {
     if (aEvent == GraphEvent::Ragdoll)

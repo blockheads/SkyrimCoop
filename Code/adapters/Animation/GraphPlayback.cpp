@@ -186,11 +186,8 @@ class SkyrimGraph final : public GraphTarget
     {
         // 63589 must not generate again. With an empty pose, 63581's foot IK reads invalid scratch.
         m_graph.behaviourUpdated = false;
-        const auto* tracks = m_graph.generatorOutputs[0] ? m_graph.generatorOutputs[0]->tracks : nullptr;
-        if (tracks && tracks->numTracks > 2 && !(tracks->headers[2].onFraction > 0.f))
+        if (!m_poses.Show(aTick, Bones()))
             m_graph.lod = 0;
-        else
-            m_poses.Show(aTick, Bones());
         return m_result;
     }
 
@@ -257,7 +254,10 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
     {
         const ScopedSet replay(s_replaying, apGraph);
         const auto result = job->Execute(channel->binding.key, target);
-        channel->active.store(result == GraphResult::Applied);
+        // A failed later operation leaves the copy on its last pose until a fresh point.
+        // ResumeNative replaces the channel when this registration really leaves replay.
+        if (result == GraphResult::Applied)
+            channel->active.store(true);
     }
     return target.Present(channel->tick.load(std::memory_order_relaxed));
 }
@@ -272,7 +272,8 @@ void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, 
     const auto* owner = s_owner;
     std::optional<GraphPoint> point;
     auto& actor = *owner->graph.holder;
-    if (owner->recorder.WantsPoint() && !actor.InPair() && !actor.IsInKillMove() && !actor.InPairClip())
+    // Query bIsSynced only after the native pair and kill flags have both cleared.
+    if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove()) && !actor.InPairClip())
     {
         point.emplace();
         point->state = GraphInternalState::Take(owner->graph);

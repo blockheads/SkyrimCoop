@@ -23,7 +23,8 @@ class PoseTimeline
   public:
     void Clear();
     void Add(uint64_t aTick, std::span<const std::byte> aBones);
-    void Show(uint64_t aPlayback, std::span<std::byte> aBones);
+    // An empty track after load must leave the skeleton untouched (63581, foot IK).
+    [[nodiscard]] bool Show(uint64_t aPlayback, std::span<std::byte> aBones);
     [[nodiscard]] std::span<const PoseBone> Shown(uint64_t aPlayback);
     static void Blend(std::span<const PoseBone> aFrom, std::span<const PoseBone> aTo, float aWeight,
                       std::vector<PoseBone>& aOut);

@@ -779,3 +779,59 @@ TEST_CASE_METHOD(PlaybackGames, "A worker's ragdoll event cannot knock down the 
     Frames(4);
     CHECK(away.bodyChanges.empty());
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A restored graph holds the skeleton until a new generate refills the pose track",
+                 "[animation][audio][replay-graph][req:features/animation:E14]")
+{
+    Point(Loop());
+    auto cursor = Loop().next;
+    auto& skeleton = away.skeletons.at(guard.actor);
+    for (int i = 0; i < 5; ++i)
+    {
+        home.Emit(source, {cursor, {StepAt(now - 80), {GraphOperation::Generate}}});
+        Frames(3);
+        REQUIRE_FALSE(skeleton.cleared);
+        const auto written = skeleton.writes;
+        REQUIRE(written > 0);
+        const auto last = skeleton.bone.translation[0];
+        skeleton.cleared = true; // 63602 clears both outputs while the old skeleton is still visible.
+        now += 25;
+        Frame();
+        CHECK(skeleton.writes == written);
+        CHECK(skeleton.bone.translation[0] == last);
+        cursor.operation += 2;
+        ++cursor.update;
+    }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A point waits past pair teardown for both the kill and clip to end",
+                 "[animation][kill-move][req:features/animation:R3]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& graph = *home.recorder;
+    RecordStep(graph, 900, .025f, {}, Loop());
+    Frames(4);
+    REQUIRE(away.restores.size() == 1);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    guest.Actors().Changed(old);
+    Frames(8);
+    REQUIRE(graph.WantsPoint());
+    const auto capture = [&](bool aPair, bool aKill, bool aClip) {
+        now += 100;
+        const bool take = graph.WantsPoint() && CanTakePoint(aPair, aKill) && !aClip;
+        RecordStep(graph, now - 100, .1f, {}, take ? std::optional(Loop()) : std::nullopt);
+        Frames(3);
+    };
+    capture(true, true, true);
+    for (int i = 0; i < 10; ++i)
+        capture(false, true, false);
+    capture(false, false, true);
+    CHECK(away.restores.size() == 1);
+    CHECK(guest.Graphs().Played().empty());
+    REQUIRE(graph.WantsPoint());
+    capture(false, false, false);
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.restores.back().tick == now - 100);
+    CHECK(guest.Graphs().Played().size() == 1);
+}

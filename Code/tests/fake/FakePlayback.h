@@ -65,9 +65,13 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         PoseBone bone;
         float elapsed{};
         uint64_t playback{};
+        bool cleared{};
+        int writes{};
         void Present()
         {
-            poses.Show(playback, std::as_writable_bytes(std::span(&bone, 1)));
+            const auto track = std::span(&bone, cleared ? 0 : 1);
+            if (poses.Show(playback, std::as_writable_bytes(track)))
+                ++writes;
         }
     };
     std::map<SubjectId, Skeleton> skeletons;

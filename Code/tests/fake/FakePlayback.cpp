@@ -179,6 +179,7 @@ bool FakePlayback::Generate(const ActorKey& aActor, uint64_t aTick)
     if (onInput)
         onInput(aActor.body, {GraphOperation::Generate, aTick});
     auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.cleared = false;
     skeleton.bone.translation[0] = skeleton.elapsed;
     skeleton.poses.Add(aTick, std::as_bytes(std::span(&skeleton.bone, 1)));
     return true;
