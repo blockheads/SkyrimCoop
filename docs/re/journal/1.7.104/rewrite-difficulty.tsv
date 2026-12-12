@@ -1,0 +1,13 @@
+time	op	id	rva	item
+2026-12-12T13:14:55Z	read	40563	0x754640	{"name": "coop_RealSetDifficulty"}
+2026-12-12T13:15:04Z	read	6258	0xa6110	{"name": "sub_1400A6110"}
+2026-12-12T13:15:04Z	read	36598	0x65b520	{"name": "sub_14065B520"}
+2026-12-12T13:15:04Z	read	36622	0x65ca50	{"name": "sub_14065CA50"}
+2026-12-12T13:15:04Z	read	36624	0x65cdf0	{"name": "BSTEventSink_BSGamerProfileEvent_::Handle_0"}
+2026-12-12T13:15:04Z	read	40411	0x73f670	{"name": "sub_14073F670"}
+2026-12-12T13:15:04Z	read	53307	0x9a8f30	{"name": "sub_1409A8F30"}
+2026-12-12T13:15:04Z	read	53310	0x9ab260	{"name": "sub_1409AB260"}
+2026-12-12T13:15:04Z	read	15868	0x223650	{"name": "sub_140223650"}
+2026-12-12T13:19:12Z	read	75940	0xfd0c20	{"name": "INISettingCollection::WriteSetting"}
+2026-12-12T13:19:12Z	read	12992	0x192450	{"name": "sub_140192450"}
+2026-12-12T13:19:12Z	read	68523	0xceddf0	{"name": "sub_140CEDDF0"}
