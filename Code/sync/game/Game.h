@@ -23,8 +23,6 @@
 #include <kill_moves/KillMoves.h>
 #include <magic/HostMagic.h>
 #include <magic/Magic.h>
-#include <stealth/HostStealth.h>
-#include <stealth/Stealth.h>
 #include <mounts/HostMounts.h>
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
@@ -32,6 +30,8 @@
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
 #include <scripts/Scripts.h>
+#include <stealth/HostStealth.h>
+#include <stealth/Stealth.h>
 #include <time/HostTime.h>
 #include <time/PartyTime.h>
 #include <tools/HostTools.h>
@@ -270,9 +270,10 @@ class Game
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession), travel(aSession),
-              dialogue(aSession), physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession),
-              crime(aSession, aPorts.crime), followers(aSession, aPorts.followers)
+              tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
+              stealth(aSession), travel(aSession), dialogue(aSession),
+              physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession), crime(aSession, aPorts.crime),
+              followers(aSession, aPorts.followers)
         {
         }
         Session& session;
