@@ -1,0 +1,108 @@
+#include <Messages/StoryCallMessages.h>
+#include <algorithm>
+#include <scripts/Scripts.h>
+#include <scripts/rules/Orders.h>
+#include <utility>
+
+namespace Coop
+{
+Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort* apPort)
+    : m_session(aSession), m_port(apPort),
+      m_input(std::make_shared<ScriptCallbacks>(ScriptView{aSession.World(), aSession.Local(), aHost,
+                                                          {{aSession.Local(), aLocal}}}))
+{
+}
+
+void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                      std::span<const ScriptProfile> aProfiles, uint64_t aVersion, int64_t aGold)
+{
+    const auto old = m_input->View();
+    if (aView.here != aView.host)
+    {
+        if (old->party.front().body != aView.local)
+            m_input->Publish({aView.world, aView.here, aView.host, {{aView.here, aView.local}}});
+        return;
+    }
+
+    ScriptView next{aView.world, aView.here, aView.host};
+    next.balances = old->balances;
+    if (!next.balances || next.balances->version != aVersion)
+    {
+        auto amounts = std::make_shared<ScriptBalances>();
+        amounts->version = aVersion;
+        amounts->gold = aGold;
+        for (const auto& player : aProfiles)
+        {
+            auto& bag = amounts->bags[player.player];
+            for (const auto& [key, count] : player.bag)
+                if (count > 0)
+                    bag[key.base] += count;
+        }
+        next.balances = std::move(amounts);
+    }
+    for (const auto& profile : aProfiles)
+    {
+        ScriptMember member{profile.player, profile.body};
+        if (const auto it = aView.actors.find(member.body.actor); it != aView.actors.end() && it->second.binding &&
+            it->second.binding->body == member.body && it->second.record.player && it->second.record.owner == member.player)
+        {
+            member.copy = it->second.binding;
+            const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);
+            if (previous != old->party.end() && previous->copy == member.copy)
+                member.handle = previous->handle;
+            if (!member.handle && m_port)
+                member.handle = m_port->Handle(*member.copy);
+        }
+        if (const auto* sheet = profile.sheet)
+        {
+            member.level = sheet->level;
+            member.speech = sheet->skills[11].level;
+            member.perks = sheet->perks;
+        }
+        next.party.push_back(std::move(member));
+    }
+    // Source zero is the local character. NPCs are resolved by their live form on this game only.
+    size_t actors{};
+    bool changed{};
+    for (const auto& source : aSources)
+        if (source.form && source.handle)
+        {
+            ++actors;
+            const auto it = old->targets.find(source.form);
+            if (it == old->targets.end() || it->second != source.body)
+                changed = true;
+        }
+    if (!changed && actors == old->targets.size() && next.balances == old->balances && next.party == old->party)
+        return;
+    for (const auto& source : aSources)
+        if (source.form && source.handle)
+            next.targets.emplace(source.form, source.body);
+    m_input->Publish(std::move(next));
+}
+
+void Scripts::Submit(GameLoop)
+{
+    for (const auto& order : m_input->Drain())
+        if (m_session.AcceptingInput())
+            m_session.Send(MessageFrom<RequestScriptAction>(order));
+}
+
+void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
+{
+    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice); menu && IsScriptMenu(menu->operation) &&
+        m_session.AcceptingInput())
+        m_open = *menu;
+}
+
+void Scripts::Present(GameLoop, const CopyView& aView)
+{
+    const auto menu = std::exchange(m_open, {});
+    if (!menu || !m_port || !m_session.AcceptingInput() || menu->character != aView.local)
+        return;
+    const auto it = aView.actors.find(menu->target.actor);
+    if (it == aView.actors.end() || !it->second.binding || it->second.binding->body != menu->target ||
+        it->second.record.player || it->second.record.actor.state.dead || !it->second.ready)
+        return;
+    m_port->Show(*menu, *it->second.binding);
+}
+} // namespace Coop
