@@ -194,7 +194,7 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
     // Wait for the completion signal. Never issue MoveTo twice while Skyrim owns this move.
     const bool waiting = aMove.issued || (aMove.arrived && AwaitingLeader(trip.order));
     auto here = waiting ? std::nullopt : m_port->Here();
-    switch (DecideLanding(aMove, here, aNow))
+    switch (DecideLanding(aMove, here, aNow, here && m_port->Riding()))
     {
     case LandingStep::Wait:
         return;

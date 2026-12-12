@@ -46,7 +46,10 @@ struct RiderGame
     {
         magic.player = body;
         if (aStart)
+        {
             travel.Stand(*aStart);
+            travel.riding = [this] { return native.links.contains(body.actor); };
+        }
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }
     void Pose(uint64_t aTick = 900)

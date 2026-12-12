@@ -133,10 +133,12 @@ TEST_CASE("Settling never revives a superseded trip or sends a follower through 
     move.arrived = room;
     move.journey = trip;
     CHECK(DecideLanding(move, room, 120) == LandingStep::Align);
+    CHECK(DecideLanding(move, room, 120, true) == LandingStep::Done);
     CHECK(DecideLanding(move, trip.target, 121) == LandingStep::Done);
     move.journey.target.place.cell = SubjectId{15};
     move.attempts = 1;
     CHECK(DecideLanding(move, room, 130) == LandingStep::Follow);
+    CHECK(DecideLanding(move, room, 130, true) == LandingStep::Follow);
     move.attempts = 2;
     move.retry = 5100;
     CHECK(DecideLanding(move, room, 131) == LandingStep::Wait);

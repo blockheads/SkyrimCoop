@@ -407,3 +407,45 @@ TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and thei
     CHECK(cyGame.playback.restores.size() == 2);
     CHECK(cyGame.playback.resumed.empty());
 }
+
+TEST_CASE("A door settles both riders before either dismounts, and a refused map trip leaves them there",
+          "[mounts][travel][req:features/mounts:R4][req:features/travel:R1]")
+{
+    RideGames games{inn};
+    auto& driver = games.benGame;
+    auto& passenger = games.cyGame;
+    games.Drive(driver);
+    games.JoinSeat(passenger);
+    driver.travel.signals.clear();
+    passenger.travel.signals.clear();
+    const auto alignDriver = driver.travel.alignments;
+    const auto alignPassenger = passenger.travel.alignments;
+    const auto ride = games.home.HorseAt().ride;
+    games.home.travel.queue = QueuedMove{cave, 0, true};
+    games.Frame(20);
+    const auto view = games.host.ScriptInput()->View();
+    REQUIRE(view->party.size() == 3);
+    for (const auto& member : view->party)
+        CHECK_FALSE(member.travelling);
+    CHECK(driver.travel.alignments == alignDriver);
+    CHECK(passenger.travel.alignments == alignPassenger);
+    for (auto* rider : {&driver, &passenger})
+    {
+        CHECK(rider->travel.Riding());
+        CHECK(rider->travel.Here() == cave);
+        CHECK(rider->native.slots.at(bay.actor).rider == second);
+    }
+
+    passenger.travel.conditions->combat = true;
+    games.home.travel.markers[7] = road;
+    games.home.travel.queue = QueuedMove{{}, 7};
+    games.Frame(20);
+    REQUIRE(games.home.travel.cancelled == 1);
+    for (auto* rider : {&driver, &passenger})
+    {
+        CHECK(rider->travel.signals.size() == 1);
+        CHECK(rider->travel.nativeMoves == 1);
+        CHECK(rider->travel.Here() == cave);
+        CHECK(rider->HorseAt().ride == ride);
+    }
+}

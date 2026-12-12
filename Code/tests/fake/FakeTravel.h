@@ -24,6 +24,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
     std::vector<Destination> arrivals;
     std::vector<TravelSignal> signals;
     std::function<void(const TravelSignal&)> onDepart;
+    std::function<bool()> riding;
     mutable unsigned checks{}, gridReads{};
     unsigned nativeMoves{}, cancelled{}, alignments{}, fallbacks{};
     std::optional<Destination> missing;
@@ -71,9 +72,13 @@ struct FakeTravel final : TravelPort, TravelCompanions
     {
         ++fallbacks;
     }
+    bool Riding() const override
+    {
+        return riding && riding();
+    }
     bool Align(const Destination& aTarget) override
     {
-        if (queue || unavailable)
+        if (queue || unavailable || Riding())
             return false;
         ++alignments;
         Stand(aTarget);

@@ -20,6 +20,7 @@ struct TravelPort
     [[nodiscard]] virtual std::optional<TravelConditions> Conditions() const = 0;
     [[nodiscard]] virtual MoveAttempt Follow(const Destination& aTarget, TravelCell aCell) = 0;
     virtual void MissingDestination(const Destination& aTarget) = 0;
+    [[nodiscard]] virtual bool Riding() const = 0;
     [[nodiscard]] virtual bool Align(const Destination& aTarget) = 0;
     virtual void CancelIfQueued(const QueuedMove& aMove) = 0;
     virtual void Arriving(const Destination& aTarget) = 0;

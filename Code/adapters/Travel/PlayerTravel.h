@@ -33,6 +33,7 @@ class PlayerTravel final : public TravelPort, public TravelCompanions
     [[nodiscard]] std::optional<TravelConditions> Conditions() const override;
     [[nodiscard]] MoveAttempt Follow(const Destination& aTarget, TravelCell aCell) override;
     void MissingDestination(const Destination& aTarget) override;
+    [[nodiscard]] bool Riding() const override;
     [[nodiscard]] bool Align(const Destination& aTarget) override;
     void Departing(const TravelSignal& aSignal) override;
     void CancelIfQueued(const QueuedMove& aMove) override;

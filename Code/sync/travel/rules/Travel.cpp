@@ -181,7 +181,8 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
     return aOrder.leader == aLocal ? OrderStep::Lead : OrderStep::Follow;
 }
 
-LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow)
+LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow,
+                          bool aRiding)
 {
     if (!aHere || aMove.issued || (!aMove.attempts && aNow < aMove.retry))
         return LandingStep::Wait;
@@ -198,10 +199,15 @@ LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>
         // The first load settled on the terrain. Correct in place, without replaying the load.
         if (aHere->space == target.space &&
             (target.space ? GridCell(aHere->place) == GridCell(target.place) : aHere->place.cell == target.place.cell))
-            return LandingStep::Align;
+            return aRiding ? LandingStep::Done : LandingStep::Align;
     }
     if (OnDestination(*aHere, target) && (!target.space || GridCell(aHere->place) == GridCell(target.place)))
+    {
+        // The saddle owns the rider's position. Never warp it independently or wait for a dismount.
+        if (aRiding)
+            return AwaitingLeader(aMove.journey.order) ? LandingStep::Wait : LandingStep::Done;
         return LandingStep::Align;
+    }
     // A long load or a second redirect is not evidence that the trip ended.
     return aNow < aMove.retry ? LandingStep::Wait : LandingStep::Follow;
 }

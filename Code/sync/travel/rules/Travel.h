@@ -41,5 +41,6 @@ enum class LandingStep : uint8_t
     Align,
     Done
 };
-[[nodiscard]] LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow);
+[[nodiscard]] LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow,
+                                        bool aRiding = false);
 } // namespace Coop

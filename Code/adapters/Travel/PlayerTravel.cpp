@@ -205,6 +205,12 @@ MoveAttempt PlayerTravel::Follow(const Destination& aTarget, TravelCell aCell)
     return {QueuedTravel(*player)};
 }
 
+bool PlayerTravel::Riding() const
+{
+    const auto* player = PlayerCharacter::Get();
+    return player && player->GetRiddenMount();
+}
+
 bool PlayerTravel::Align(const Destination& aTarget)
 {
     const auto here = Here();
@@ -222,8 +228,11 @@ void PlayerTravel::Departing(const TravelSignal& aSignal)
     if (aSignal.leading || !player || !player->GetRiddenMount())
         return;
     auto* cell = Resolve(aSignal.target, aSignal.grid);
+    // Resolving the exterior can load a cell. Reacquire the interaction afterwards.
+    if (!cell || player != PlayerCharacter::Get())
+        return;
     const auto* link = player->GetOwnInteraction();
-    if (!cell || !link)
+    if (!link)
         return;
     const Reference mount(link->targetHandle);
     auto* horse = mount.Get();
