@@ -31,6 +31,12 @@ from .utilities import log
 from dataclasses import dataclass
 
 
+def report_text(name, result):
+    """Fit one /bug line in the 200-byte chat limit, including the five-byte command prefix."""
+    text = "".join(c if c.isprintable() else " " for c in f"{name}: {result}")
+    return text.encode("utf-8")[:195].decode("utf-8", errors="ignore").strip()
+
+
 def passed(result):
     """A run's verdict without its notes: "PASS [broke the baseline: duo booted again]" passed."""
     return result.split(" [", 1)[0] == "PASS"
@@ -190,7 +196,7 @@ class Runner:
         snapshot, the host's save) and its status as the failure was raised (at-failure.json, before the scenario's
         cleanup), then coop_report.py reads them as one timeline. Returns the report's id."""
         before = set(ctx.reports_folder("").glob("*"))
-        ctx.player_command("", {"cmd": "bug_report", "text": f"{name}: {result}"})
+        ctx.player_command("", {"cmd": "bug_report", "text": report_text(name, result)})
         folder = ctx.wait_for("[host] the failure's bug report is written",
                           lambda: next((p for p in set(ctx.reports_folder("").glob("*")) - before if any(p.glob("host-*/note.txt"))), None), 30)
         with contextlib.suppress(TestFailure):
@@ -198,7 +204,7 @@ class Runner:
                      lambda: any((ctx.reports_folder("client") / folder.name).glob("guest-*/note.txt")), 15)
         for game, status in error.status.items():
             for part in (ctx.reports_folder(game) / folder.name).glob("*-*"):
-                if status:
+                if status and not part.is_symlink() and (part / "note.txt").is_file():
                     (part / "at-failure.json").write_text(json.dumps(status))
         sys.path.insert(0, str(ROOT / "scripts"))
         import coop_report

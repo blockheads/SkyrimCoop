@@ -353,8 +353,10 @@ class Smoothness(unittest.TestCase):
         self.assertLess(found["mean"], 0.5)
 
     def test_message_bytes_per_second(self):
-        perf = {"messages": {"window_s": 2.0, "top": [{"name": "ReferencesMoveRequest", "way": "o", "count": 60, "bytes": 7200}]}}
-        self.assertEqual(smoothness.message_bytes(perf)["ReferencesMoveRequest o"], {"bytes_s": 3600, "count_s": 30.0, "bytes_each": 120.0})
+        before = (9, 0, 0, {"sent RequestActorSample bytes": {"count": 5, "sum": 300}})
+        after = (11, 0, 0, {"sent RequestActorSample bytes": {"count": 65, "sum": 7500}})
+        self.assertEqual(smoothness.message_bytes(before, after)["RequestActorSample"],
+                         {"bytes_s": 3600, "count_s": 30.0, "bytes_each": 120.0})
 
     @staticmethod
     def posed(frames, feet_at, yaw_at=lambda f: 0.0):

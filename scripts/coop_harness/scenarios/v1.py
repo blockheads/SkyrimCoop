@@ -260,11 +260,14 @@ def reload_host_save(ctx, name):
 
 def save_does_not_update_frozen_world(ctx):
     """Saving drains a frozen VM: that drain must not run the full co-op world update."""
-    _game = ctx.game()
     before = ctx.player_command("", {"cmd": "memory_sites"})["updates"]
     save = ctx.save_game("", "SkyrimCoopUpdateFreeze")
     ctx.wait_for("the host save and co-save are written", ctx.saves_written(save), 30)
     after = ctx.player_command("", {"cmd": "memory_sites"})["updates"]
+    if after["total"] <= before["total"]:
+        raise ctx.failure("no between-frame session pump observed across the save")
+    if after["vm_missing"] != before["vm_missing"]:
+        raise ctx.failure("the VM was unavailable during the save measurement")
     if after["frozen"] != before["frozen"]:
         raise ctx.failure(f"the save ran {after['frozen'] - before['frozen']} full world updates while the VM was frozen")
     if after["update_overlaps"] != before["update_overlaps"]:

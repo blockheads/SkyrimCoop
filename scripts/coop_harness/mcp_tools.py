@@ -471,8 +471,9 @@ def profile(seconds: float = 60, route: str = "", budget: str = "", stacks: bool
 
 @tool
 def counters(game: str = "host", reset: bool = False) -> dict:
-    """That game's named counters (sync/core/Counters.h): count, sum, max each; reset zeroes them after reading."""
-    return {"ok": True, "counters": (session.player_command(_game(game), {"cmd": "counters", "reset": reset}) or {}).get("counters")}
+    """Read the game's pump time, native outcomes and sent payload sizes. Reset clears counts, sums and maxima after reading."""
+    from . import probes
+    return probes.read(session, _game(game), reset=reset)
 
 
 @tool
@@ -507,7 +508,7 @@ def smoothness(mover: str = "host") -> dict:
 @tool
 def wire_cost(wolves: int = 8, seconds: float = 15.0) -> dict:
     """Wolves fight both players (god mode) at the host's for `seconds`: each game's bytes/s on the wire (after
-    compression) and per movement message before it, and the graph state actions saved (coop_harness/smoothness.py)."""
+    compression) and sent movement, body and graph payload rates before it (coop_harness/smoothness.py)."""
     from . import smoothness as measures
     return {"ok": True, **measures.run_fight(session, wolves, seconds)}
 

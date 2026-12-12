@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from . import probes
 from .common import (
     VERSIONLIB_NAME,
     DLL,
@@ -80,7 +81,7 @@ class Profiling:
         fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
-    def perf_sample(ctx, game, window_ms=60000):
+    def perf_sample(ctx, game, window_ms=60000, *, reset=False):
         """What the profile compares before and after: the plugin's perf readout, frames, the process's CPU time."""
         status = game.read_status() or {}
         if status.get("vanilla"):  # the vanilla stand-in: its frame histogram, no perf command (VanillaHarness.cpp)
@@ -94,14 +95,14 @@ class Profiling:
         if not response.get("ok"):
             raise ctx.failure(f"[{game.name or 'host'}] no perf readout ({response.get('error', 'no answer')}); "
                               f"is the deployed build current? (`duo --keep-running` deploys it)")
-        # The rewrite returns the cumulative counters with perf. Older builds put them in status.
-        frames = response.get("frames") or status.get("frames") or {}
+        frames = response.get("frames") or {}
         if "frames" not in frames or "stalls" not in frames:
             raise ctx.failure(f"[{game.name or 'host'}] missing frame counters")
+        counters = probes.read(ctx, game.name, reset=reset)["counters"]
         pid = ctx.game_process(game.name)
         return {"time": time.monotonic(), "perf": response["perf"], "frames": frames["frames"],
                 "stalls": frames["stalls"], "cpu": ctx.process_cpu_seconds(pid),
-                "memory": ctx.process_memory(pid), "line": status.get("line") or {}, "counters": status.get("counters") or {},
+                "memory": ctx.process_memory(pid), "line": status.get("line") or {}, "counters": counters,
                 "network": status.get("network") or {}}
 
     def add_fight_load(ctx, wolves):
@@ -123,13 +124,10 @@ class Profiling:
             budget = parse_budget(args.budget) if args.budget else None
         except ValueError as error:
             raise ctx.failure(str(error))
-        counter_games = []
         for game in games:
             status = game.read_status()
             if not status:
                 raise ctx.failure(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
-            if "counters" in status:
-                counter_games.append(game)
         run_dir = PROFILES / time.strftime("%Y%m%d-%H%M%S")
         run_dir.mkdir(parents=True, exist_ok=True)
         ctx.profile_run = run_dir  # this call's folder, for the MCP's profile tool
@@ -155,9 +153,7 @@ class Profiling:
                 if not response.get("ok"):
                     raise ctx.failure(f"[{game.name or 'host'}] sampling refused: {response.get('error', 'no answer')}")
                 samples[game.name] = response
-        for game in counter_games:  # the window's own counts and maxima (sync/core/Counters.h)
-            game.rpc({"cmd": "counters", "reset": True})
-        before = {game.name: ctx.perf_sample(game) for game in games}
+        before = {game.name: ctx.perf_sample(game, reset=True) for game in games}
         log(f"Profiling {', '.join(game.name or 'host' for game in games)} for {args.seconds:.0f}s")
 
         started = time.monotonic()
@@ -434,7 +430,7 @@ class Profiling:
                           "| call | /s |", "|---|---|"]
                 lines += [f"| {hook} | {rate:,.0f} |" for rate, hook in rates[:12] if rate > 0]
             if counters := last.get("counters"):
-                lines += ["", "Counters (sync/core/Counters.h, this window)", "", "| counter | count | /s | mean | max |", "|---|---|---|---|---|"]
+                lines += ["", "Counters for this window", "", "| counter | count | /s | mean | max |", "|---|---|---|---|---|"]
                 lines += [f"| {name} | {c['count']} | {c['count'] / seconds:.1f} | {c['sum'] / c['count'] if c['count'] else 0:.1f} | {c['max']} |"
                           for name, c in sorted(counters.items()) if c["count"]]
             if network := last.get("network"):

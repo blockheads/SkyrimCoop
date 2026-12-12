@@ -5,6 +5,7 @@ import math
 import re
 import time
 from pathlib import Path
+from .. import probes
 from ..comparisons import is_close
 from ..common import (
     FIREBOLT,
@@ -598,9 +599,8 @@ class CombatActions:
         return rows
 
     def counter(ctx, instance, name):
-        """How many times that game's named counter (sync/core/Counters.h) was bumped; 0 before its first use."""
-        counters = (ctx.player_command(instance, {"cmd": "counters"}) or {}).get("counters") or {}
-        return (counters.get(name) or {}).get("count", 0)
+        """Read an observed native outcome, including a genuine zero before its first use."""
+        return probes.value(ctx, instance, name)
 
     def closes_in(ctx, npc, back_seconds=6.0, within=300.0, seconds=15.0):
         """The guest's player walks back and the host's `npc` must come to within `within` of the guest's copy while
@@ -917,7 +917,7 @@ class CombatActions:
             ctx.place_before(attacker, copy, SPELL_GAP)
         ctx.draw(attacker)
         before = ctx.player_health(victim)
-        ctx.player_command(attacker, {"cmd": "counters", "reset": True})
+        initial = probes.value(ctx, attacker, "health asked", "sum")
         if weapon == "sword":
             ctx.attack(attacker)
         elif weapon == "arrow":
@@ -933,8 +933,7 @@ class CombatActions:
         ctx.wait_for(f"[{victim or 'host'}] one second with no second hit",
                      lambda: ctx.player_health(victim) < after - 0.5 or time.monotonic() - settled >= 1, 2)
         after = ctx.player_health(victim)
-        counters = (ctx.player_command(attacker, {"cmd": "counters"}) or {}).get("counters") or {}
-        asked = (counters.get("health asked") or {}).get("sum", 0) / 100
+        asked = (probes.value(ctx, attacker, "health asked", "sum") - initial) / 100
         log(f"[{victim or 'host'}] player health {before:.1f} -> {after:.1f}; the attacker's game asked {asked:.1f}")
         # Once, not twice: the two games reckon one hit a little apart (the duo: 6.1 asked, 5.3 taken).
         if weapon != "firebolt" and not (asked > 0 and 0.5 * asked < before - after < 1.5 * asked):
