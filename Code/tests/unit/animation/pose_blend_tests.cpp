@@ -105,3 +105,19 @@ TEST_CASE("A copy's shown pose moves on with its frames whether its owner's upda
         last = out[0].translation[0];
     }
 }
+
+TEST_CASE("A cleared or truncated pose cannot overwrite part of a bone", "[pose-blend]")
+{
+    PoseTimeline poses;
+    Add(poses, 20);
+    Add(poses, 40);
+    std::array<PoseBone, 2> bones{};
+    bones[1].translation[0] = 7.f;
+    const auto bytes = std::as_writable_bytes(std::span(bones));
+    CHECK_FALSE(poses.Show(100, {}));
+    CHECK_FALSE(poses.Show(100, bytes.first(sizeof(PoseBone) - 1)));
+    CHECK(bones[0].translation[0] == 0.f);
+    REQUIRE(poses.Show(100, bytes));
+    CHECK(bones[0].translation[0] == 40.f);
+    CHECK(bones[1].translation[0] == 7.f);
+}

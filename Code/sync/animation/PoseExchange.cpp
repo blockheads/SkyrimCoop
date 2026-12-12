@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <animation/PoseExchange.h>
 #include <cmath>
-#include <cstring>
 
 namespace Coop
 {
@@ -33,7 +32,7 @@ void PoseTimeline::Add(uint64_t aTick, std::span<const std::byte> aBones)
     auto& pose = m_poses[m_next];
     pose.tick = aTick;
     pose.bones.resize(aBones.size() / sizeof(PoseBone));
-    std::memcpy(std::as_writable_bytes(std::span(pose.bones)).data(), aBones.data(), aBones.size());
+    std::ranges::copy(aBones, std::as_writable_bytes(std::span(pose.bones)).begin());
     m_next = (m_next + 1) % m_poses.size();
     m_count = std::min(m_count + 1, m_poses.size());
 }
@@ -61,11 +60,11 @@ std::span<const PoseBone> PoseTimeline::Shown(uint64_t aPlayback)
 
 bool PoseTimeline::Show(uint64_t aPlayback, std::span<std::byte> aBones)
 {
-    if (aBones.empty())
+    if (aBones.empty() || aBones.size() % sizeof(PoseBone))
         return false;
     const auto shown = std::as_bytes(Shown(aPlayback));
     if (!shown.empty())
-        std::memcpy(aBones.data(), shown.data(), std::min(aBones.size(), shown.size()));
+        std::ranges::copy(shown.first(std::min(aBones.size(), shown.size())), aBones.begin());
     return true;
 }
 
