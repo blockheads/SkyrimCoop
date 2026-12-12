@@ -11,8 +11,11 @@ void Game::Live::UpdateCrime()
     host->crime.Update(loop, input);
     for (const auto& fine : input.fines.Drain())
     {
-        const auto picker = host->dialogue.Current().target;
-        bags.Charge(bags.FindPlayer(picker) ? picker : session.Local(), kGold, fine.gold, {Operation::Fine});
+        if (fine.gold)
+        {
+            const auto picker = host->dialogue.Current().target;
+            bags.Charge(bags.FindPlayer(picker) ? picker : session.Local(), kGold, fine.gold, {Operation::Fine});
+        }
         combat.Pardoned(loop, fine.fighters);
     }
     for (const auto& order : input.confiscations.Drain())
