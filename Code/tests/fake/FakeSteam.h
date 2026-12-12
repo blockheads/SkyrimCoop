@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace Coop::Tests
 {
@@ -43,6 +44,9 @@ class FakeSteam final : public SteamPort
     NO_COPY_MOVE(FakeSteam);
 
     LaunchArguments launch;
+    std::optional<FriendList> friends{std::in_place}; // Independent of which games are running.
+    bool overlayEnabled{true};
+    std::vector<SteamId> inviteDialogs;
     std::vector<std::pair<SteamId, SteamId>> invites; // lobby and sender
     SteamId delayedMember{};                          // Missing from this game's view of the lobby.
     std::optional<SteamId> reportedPeer;              // Force a stale connection observation.
@@ -54,6 +58,7 @@ class FakeSteam final : public SteamPort
     [[nodiscard]] bool IsReady() noexcept override;
     [[nodiscard]] SteamId GetUserId() noexcept override;
     [[nodiscard]] std::string GetPersonaName() noexcept override;
+    [[nodiscard]] std::optional<FriendList> GetFriends() noexcept override;
     [[nodiscard]] LaunchArguments GetLaunchArguments() noexcept override;
     [[nodiscard]] Events Poll() noexcept override;
 
@@ -66,6 +71,7 @@ class FakeSteam final : public SteamPort
                                     const std::string& acValue) noexcept override;
     [[nodiscard]] std::string GetLobbyData(SteamId aLobby, const std::string& acKey) noexcept override;
     [[nodiscard]] bool InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept override;
+    [[nodiscard]] bool OpenInviteOverlay(SteamId aLobby) noexcept override;
     void LeaveLobby(SteamId aLobby) noexcept override;
 
     [[nodiscard]] bool Listen() noexcept override;

@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +14,7 @@ namespace Coop
 struct SteamPort
 {
     using SteamId = uint64_t;
+    using FriendList = std::map<SteamId, std::string>;
     using Connection = uint32_t;
     // Drain a full ENet window inside a frame, before ENet starts retransmitting.
     static constexpr int32_t kSendRate = 4 * 1024 * 1024;
@@ -62,6 +65,8 @@ struct SteamPort
     [[nodiscard]] virtual bool IsReady() noexcept = 0;
     [[nodiscard]] virtual SteamId GetUserId() noexcept = 0;
     [[nodiscard]] virtual std::string GetPersonaName() noexcept = 0;
+    // Read on demand. An unavailable directory is different from an empty one.
+    [[nodiscard]] virtual std::optional<FriendList> GetFriends() noexcept = 0;
     [[nodiscard]] virtual LaunchArguments GetLaunchArguments() noexcept = 0;
     [[nodiscard]] virtual Events Poll() noexcept = 0;
 
@@ -76,6 +81,8 @@ struct SteamPort
                                             const std::string& acValue) noexcept = 0;
     [[nodiscard]] virtual std::string GetLobbyData(SteamId aLobby, const std::string& acKey) noexcept = 0;
     [[nodiscard]] virtual bool InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept = 0;
+    // For the current owner. True means the dialog was requested, with no delivery receipt.
+    [[nodiscard]] virtual bool OpenInviteOverlay(SteamId aLobby) noexcept = 0;
     virtual void LeaveLobby(SteamId aLobby) noexcept = 0;
 
     [[nodiscard]] virtual bool Listen() noexcept = 0;

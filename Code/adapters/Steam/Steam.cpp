@@ -21,6 +21,7 @@ namespace
 {
 constexpr uint32_t kSkyrimAppId = 489830;
 constexpr int kLobbyTypeFriendsOnly = 1; // ELobbyType
+constexpr int kFriendFlagImmediate = 0x04; // EFriendFlags
 
 // Callback payloads (isteammatchmaking.h, isteamfriends.h; Windows packs them to 8).
 #pragma pack(push, 8)
@@ -110,8 +111,13 @@ struct Api
     uint64_t (*GetSteamId)(void*){};
     void* (*Friends)(){};
     const char* (*GetPersonaName)(void*){};
+    int (*GetFriendCount)(void*, int){};
+    uint64_t (*GetFriendByIndex)(void*, int, int){};
+    const char* (*GetFriendPersonaName)(void*, uint64_t){};
+    void (*ActivateGameOverlayInviteDialog)(void*, uint64_t){};
     void* (*Utils)(){};
     uint32_t (*GetAppId)(void*){};
+    bool (*IsOverlayEnabled)(void*){};
     void* (*Apps)(){};
     int (*GetLaunchCommandLine)(void*, char*, int){};
     bool (*IsCallCompleted)(void*, uint64_t, bool*){};
@@ -194,6 +200,13 @@ struct Api
             // Optional: older wrappers can still join invites handed to a running game.
             Resolve(Apps, "SteamAPI_SteamApps_v008");
             Resolve(GetLaunchCommandLine, "SteamAPI_ISteamApps_GetLaunchCommandLine");
+
+            // The directory and the overlay are independent of each other and of lobby transport.
+            Resolve(GetFriendCount, "SteamAPI_ISteamFriends_GetFriendCount");
+            Resolve(GetFriendByIndex, "SteamAPI_ISteamFriends_GetFriendByIndex");
+            Resolve(GetFriendPersonaName, "SteamAPI_ISteamFriends_GetFriendPersonaName");
+            Resolve(IsOverlayEnabled, "SteamAPI_ISteamUtils_IsOverlayEnabled");
+            Resolve(ActivateGameOverlayInviteDialog, "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog");
         }
         return Loaded;
     }
@@ -463,6 +476,31 @@ std::string Steam::GetPersonaName() noexcept
     return pName ? pName : "";
 }
 
+std::optional<SteamPort::FriendList> Steam::GetFriends() noexcept
+{
+    const auto& api = m_pImpl->api;
+    if (!IsReady() || !api.GetFriendCount || !api.GetFriendByIndex || !api.GetFriendPersonaName)
+        return std::nullopt;
+    void* pFriends = api.Friends();
+    if (!pFriends)
+        return std::nullopt;
+    const int count = api.GetFriendCount(pFriends, kFriendFlagImmediate);
+    if (count < 0)
+        return std::nullopt;
+
+    FriendList friends;
+    for (int i = 0; i < count; ++i)
+    {
+        const auto id = api.GetFriendByIndex(pFriends, i, kFriendFlagImmediate);
+        if (!Account(id) || id == m_pImpl->user)
+            continue;
+        const char* pName = api.GetFriendPersonaName(pFriends, id);
+        if (pName && *pName && std::string_view(pName) != "[unknown]")
+            friends.emplace(id, pName);
+    }
+    return friends;
+}
+
 SteamPort::LaunchArguments Steam::GetLaunchArguments() noexcept
 {
     LaunchArguments result;
@@ -593,6 +631,21 @@ bool Steam::InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept
     const auto& impl = *m_pImpl;
     return aLobby && aLobby == impl.lobby && Account(aFriend) && IsReady() &&
            impl.api.InviteUserToLobby(impl.matchmaking, aLobby, aFriend);
+}
+
+bool Steam::OpenInviteOverlay(SteamId aLobby) noexcept
+{
+    const auto& impl = *m_pImpl;
+    const auto& api = impl.api;
+    const auto owner = GetLobbyOwner(aLobby);
+    if (!owner || owner != impl.user || !api.ActivateGameOverlayInviteDialog || !api.IsOverlayEnabled ||
+        !api.IsOverlayEnabled(impl.utils))
+        return false;
+    void* pFriends = api.Friends();
+    if (!pFriends)
+        return false;
+    api.ActivateGameOverlayInviteDialog(pFriends, aLobby);
+    return true;
 }
 
 void Steam::LeaveLobby(SteamId aLobby) noexcept

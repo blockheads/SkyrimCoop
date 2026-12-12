@@ -42,6 +42,11 @@ std::string FakeSteam::GetPersonaName() noexcept
     return IsReady() ? m_name : std::string{};
 }
 
+std::optional<SteamPort::FriendList> FakeSteam::GetFriends() noexcept
+{
+    return IsReady() ? friends : std::nullopt;
+}
+
 SteamPort::LaunchArguments FakeSteam::GetLaunchArguments() noexcept
 {
     return launch;
@@ -147,6 +152,14 @@ bool FakeSteam::InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept
     if (!Current(aLobby) || !pFriend || pFriend == this)
         return false;
     pFriend->invites.emplace_back(aLobby, m_user);
+    return true;
+}
+
+bool FakeSteam::OpenInviteOverlay(SteamId aLobby) noexcept
+{
+    if (!IsReady() || GetLobbyOwner(aLobby) != m_user || !overlayEnabled)
+        return false;
+    inviteDialogs.push_back(aLobby);
     return true;
 }
 

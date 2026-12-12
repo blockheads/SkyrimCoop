@@ -3,6 +3,7 @@
 #include <NoCopyMove.h>
 #include <join/SteamPort.h>
 #include <memory>
+#include <optional>
 
 namespace Coop::Native
 {
@@ -17,6 +18,7 @@ class Steam final : public SteamPort
     [[nodiscard]] bool IsReady() noexcept override;
     [[nodiscard]] SteamId GetUserId() noexcept override;
     [[nodiscard]] std::string GetPersonaName() noexcept override;
+    [[nodiscard]] std::optional<FriendList> GetFriends() noexcept override;
     [[nodiscard]] LaunchArguments GetLaunchArguments() noexcept override;
     [[nodiscard]] Events Poll() noexcept override;
 
@@ -29,6 +31,7 @@ class Steam final : public SteamPort
                                     const std::string& acValue) noexcept override;
     [[nodiscard]] std::string GetLobbyData(SteamId aLobby, const std::string& acKey) noexcept override;
     [[nodiscard]] bool InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept override;
+    [[nodiscard]] bool OpenInviteOverlay(SteamId aLobby) noexcept override;
     void LeaveLobby(SteamId aLobby) noexcept override;
 
     [[nodiscard]] bool Listen() noexcept override;
