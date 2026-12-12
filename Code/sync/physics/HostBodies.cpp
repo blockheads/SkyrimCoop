@@ -34,18 +34,18 @@ bool HostBodies::Available(BodyId aId) const
     }
     const auto* item = m_items.Object(aId.subject);
     const auto* track = Find(m_tracks, aId);
-    return PlacedBody(aId.subject) && (!item || (item->present && !item->grip &&
-                                                 (!track || track->latest.action > item->pose.action)));
+    return PlacedBody(aId.subject) &&
+           (!item || (item->present && !item->grip && (!track || track->latest.action > item->pose.action)));
 }
 
 bool HostBodies::Moving(PlayerId aSender, const BodyEdit& aEdit) const
 {
-    if (const auto* item = m_items.Object(aEdit.source.subject); item && aEdit.source.life == LifeId{} &&
-        item->present && item->grip == Grip{aSender, aEdit.sourceAction})
+    if (const auto* item = m_items.Object(aEdit.source.subject);
+        item && aEdit.source.life == LifeId{} && item->present && item->grip == Grip{aSender, aEdit.sourceAction})
         return true;
     const auto* source = Find(m_tracks, aEdit.source);
-    return source && !source->resting && source->latest.action == aEdit.sourceAction &&
-           source->writer == aSender && Available(aEdit.source);
+    return source && !source->resting && source->latest.action == aEdit.sourceAction && source->writer == aSender &&
+           Available(aEdit.source);
 }
 
 void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
@@ -68,7 +68,8 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
 {
     const auto id = aEdit.sample.id;
     const auto* player = m_items.FindPlayer(aSender);
-    BodyFacts facts{m_host, aSender, Eligible(player, aEdit.player), m_items.Holding(aSender) || Dragging(aSender),
+    BodyFacts facts{m_host, aSender, Eligible(player, aEdit.player),
+                    m_items.CarryingObject(aSender) || Dragging(aSender),
                     aEdit.change == BodyChange::Spread && Moving(aSender, aEdit)};
     const auto* track = Find(m_tracks, id);
     if (id.life == LifeId{} && PlacedBody(id.subject))
@@ -78,7 +79,8 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
             track = nullptr;
         if (track)
             facts.parts = track->latest.parts.size();
-        else if (const auto seen = m_pPort->Inspect(id.subject); seen && seen->sample.root.cell == aEdit.sample.root.cell)
+        else if (const auto seen = m_pPort->Inspect(id.subject);
+                 seen && seen->sample.root.cell == aEdit.sample.root.cell)
             facts.parts = seen->sample.parts.size();
     }
     else if (const auto* actor = m_actors.Role(id.subject); actor && actor->body.life == id.life)
@@ -165,8 +167,8 @@ void HostBodies::Tick(uint64_t aNow)
             m_heard.erase(id);
             continue;
         }
-        const bool lostHand = track.dragger != ActorLife{} &&
-                              !Eligible(m_items.FindPlayer(track.writer), track.dragger);
+        const bool lostHand =
+            track.dragger != ActorLife{} && !Eligible(m_items.FindPlayer(track.writer), track.dragger);
         if (lostHand || (aNow > heard && aNow - heard > 2000))
             Close(track.latest);
     }

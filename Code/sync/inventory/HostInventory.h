@@ -33,7 +33,7 @@ class HostInventory
     void Place(LooseItem aItem);
     [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
     [[nodiscard]] const LooseItem* Object(SubjectId aObject) const;
-    [[nodiscard]] bool Holding(PlayerId aPlayer) const;
+    [[nodiscard]] bool CarryingObject(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<ItemId> TakeKeys(GameLoop);
 
     [[nodiscard]] std::span<const PlayerId> JoinOrder() const
@@ -62,7 +62,8 @@ class HostInventory
     void Restore(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
-    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal, bool aDragging = false);
+    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
+                   bool aDragging = false);
     void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal);
     void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
     {

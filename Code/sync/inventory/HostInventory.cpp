@@ -47,7 +47,7 @@ const LooseItem* HostInventory::Object(SubjectId aObject) const
     return Find(m_objects, aObject);
 }
 
-bool HostInventory::Holding(PlayerId aPlayer) const
+bool HostInventory::CarryingObject(PlayerId aPlayer) const
 {
     const auto* hand = Find(m_hands, aPlayer);
     return hand && hand->holding != SubjectId{};
@@ -217,7 +217,8 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     }
 }
 
-void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal, bool aDragging)
+void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
+                              bool aDragging)
 {
     if (const auto* trade = MessageAs<RequestTrade>(aMessage))
         return OnTrade(aSender, *trade);
