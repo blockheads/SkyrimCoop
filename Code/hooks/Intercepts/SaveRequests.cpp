@@ -58,8 +58,8 @@ struct CreateSaveFile : Detour<35724>
                                   bool aTemporary, int32_t aDevice)
     {
         auto** result = Real(apManager, appFile, apName, aTemporary, aDevice);
-        if (s_callbacks.created && aTemporary && aDevice >= 2 && aDevice <= 5 && appFile && *appFile)
-            s_callbacks.created(reinterpret_cast<uintptr_t>(*appFile), apName);
+        if (s_callbacks.created && appFile && *appFile)
+            s_callbacks.created(reinterpret_cast<uintptr_t>(*appFile), apName, aTemporary, aDevice);
         return result;
     }
 };

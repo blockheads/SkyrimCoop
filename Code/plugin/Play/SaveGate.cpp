@@ -54,9 +54,9 @@ uint64_t s_latest{};
 std::optional<HostSave> s_pending;
 thread_local uint64_t s_observing{};
 
-void Created(uintptr_t aFile, const char* apName)
+void Created(uintptr_t aFile, const char* apName, bool aTemporary, int32_t aDevice)
 {
-    if (!s_observing || !apName)
+    if (!s_observing || !apName || !aTemporary || aDevice < 2 || aDevice > 5)
     {
         // A recycled address cannot complete an earlier, abandoned file.
         const std::lock_guard lock(s_lock);

@@ -98,3 +98,27 @@ the cost of per-frame publication, check console attribution with other detours,
 keeps the previous file on a failed or missing party record. Check that a guest sees
 a refusal with the Journal open. A HUD line may be covered. A second fade after a delayed first one also
 needs a live check.
+
+## Sending an ordinary save during play
+
+On Steam 1.7.104, 35727 calls 35724 at RVA 0x6229be with the generated stem, temporary flag
+and device. At 0x622521 the stem goes to the new file. The inline write calls slot 0x68 at
+0x622e09. The deferred path transfers that same file into the request at +0x148 at 0x622d71.
+109353 dispatches the completion event at 0x159c664 before returning. See the 1.7.104 journal.
+
+Match the output file to the accepted host write and the WRLD bytes pinned for SKSE. The inline
+write can finish first, the deferred write last. Neither a successful return nor a matching filename
+is sufficient on its own. Check the identities of both files before and after reading. A worker reads
+and compresses the ordinary pair. All private transfers and solo writes bypass distribution.
+
+The library retains at most 16 images and 256 MiB of plain world data in RAM. A shared image excludes
+the whole SKCP block. Other plugins retain their ordinary records. A guest advertises SHA-256 digests
+as 32 binary bytes. Prefer an exact image, then the newest common image as a zstd prefix, then a full
+transfer. An exact hit still needs the fresh private WRLD record. Rebuild and verify the complete
+projected pair before native load. One retry without a prefix handles missing or damaged data.
+
+Background transfers use the existing reliable channel, one 32 KiB piece per 125 ms across all
+recipients. The next save supersedes any unfinished background image. Joining and loading use the
+foreground transfer. A skipped or interrupted background transfer only affects how many bytes the
+next foreground transfer needs. Verify the two completion orders and ordinary overwrite in Skyrim
+before treating the native file correlation as tested.

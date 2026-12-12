@@ -143,3 +143,10 @@ time	op	id	rva	item
 2026-12-12T19:07:33Z	read	76120	0xfd9760	{"name":"Assign graph and release retained root"}
 2026-12-12T21:21:55Z	read	43830	0x7e45b0	{"name":"Explosion::Func162_43830"}
 2026-12-12T21:21:55Z	comment		0x7e46b9	{"addr":"0x1407e46b9","comment":"Only 43830+0x109 returns here from 13723. Store *rax at Explosion+0x100 and resolve it at 0x1407E46D4. Other 13723 callers create independent references."}
+2026-12-12T22:12:32Z	read	35724	0x622390	{"name":"BGSSaveLoadManager::CreateSaveFile, generated stem and output file"}
+2026-12-12T22:12:32Z	read	35727	0x6227f0	{"name":"BGSSaveLoadManager::Save_Impl, output file on inline and deferred paths"}
+2026-12-12T22:12:32Z	read	109353	0x159c580	{"name":"BSWin32SaveDataSystemUtility::WriteSaveFile, dispatch before return"}
+2026-12-12T22:12:32Z	comment	35724	0x622521	{"addr":"0x140622521","comment":"35724 copies the generated stem to the new output file. Use the returned object to correlate completion."}
+2026-12-12T22:12:32Z	comment	35727	0x622d71	{"addr":"0x140622d71","comment":"35727 moves the same save file into the queued request at +0x148. The writer can finish after Save_Impl returns."}
+2026-12-12T22:12:32Z	comment	35727	0x622e09	{"addr":"0x140622e09","comment":"35727 inline path enters the save writer through vtable slot 0x68. Completion may precede the return of Save_Impl."}
+2026-12-12T22:12:32Z	comment	109353	0x159c664	{"addr":"0x14159c664","comment":"109353 sends the write completion event synchronously. Inspect both final file identities after this call returns."}
