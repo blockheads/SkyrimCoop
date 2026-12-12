@@ -8,6 +8,10 @@ TEST_CASE("The player's spell is judged at the caster, an NPC or object at the s
     CHECK(JudgeLanding({Player, OtherPlayer}) == SpellLandingStep::AskOwner);
     CHECK(JudgeLanding({Player, NpcCopy}) == SpellLandingStep::AskOwner);
     CHECK(JudgeLanding({Player, Npc}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({Npc, Player}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({World, Npc}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({World, NpcCopy}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({OtherPlayer, NpcCopy}) == SpellLandingStep::Ignore);
     CHECK(JudgeLanding({NpcCopy, Player}) == SpellLandingStep::Native);
     CHECK(JudgeLanding({World, Player}) == SpellLandingStep::Native);
     CHECK(JudgeLanding({Npc, OtherPlayer}) == SpellLandingStep::Ignore);
@@ -82,6 +86,7 @@ TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot",
     CHECK(FlashVisual(true, false, false, 500, true));
     CHECK_FALSE(FlashVisual(true, false, true, 0, false));
     CHECK_FALSE(FlashVisual(true, false, true, 1, true));
+    CHECK_FALSE(FlashVisual(true, true, true, 0, true));
     CHECK_FALSE(FlashVisual(true, true, false, 0, true));
     CHECK_FALSE(FlashVisual(false, false, false, 0, true));
 }

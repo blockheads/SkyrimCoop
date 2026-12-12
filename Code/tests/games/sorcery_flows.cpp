@@ -31,6 +31,30 @@ TEST_CASE_METHOD(FightGames, "Held Flames follows its caster to a late arrival a
         CHECK(side->magic.casts.size() == 1);
     }
 }
+TEST_CASE_METHOD(FightGames, "Ending one held spell leaves the other hand and its target intact on every copy",
+                 "[magic][join][req:features/magic:R1][req:general/arriving-later:R2]")
+{
+    const HandCast left{second, 0x12fcc, 0, false, true, second};
+    const HandCast right{second, flames.spell, 1, false, true, guard};
+    guest.magic.input->Post(right);
+    guest.magic.input->Post(left);
+    Frames(8);
+    JoinThird();
+    for (const auto* side : {&home, &other})
+    {
+        REQUIRE(side->magic.Casting(left));
+        REQUIRE(side->magic.Casting(right));
+    }
+    guest.magic.input->Post(HandCast{second, 0, 0});
+    Frames(8);
+    for (const auto* side : {&home, &other})
+    {
+        CHECK(side->magic.stops == std::vector{left});
+        CHECK_FALSE(side->magic.Casting(left));
+        CHECK(side->magic.Casting(right));
+        CHECK(side->magic.casts.size() == 2);
+    }
+}
 TEST_CASE_METHOD(FightGames,
                  "An NPC channel waits for its actor, resumes after interruption and never starts after release",
                  "[magic][join][req:features/magic:R1]")
@@ -988,6 +1012,23 @@ TEST_CASE_METHOD(FightGames, "One fire rune leaves one hazard on each game even 
     CHECK(guest.refs.At(guest.refs.births.front()).state.flags.disabled);
     CHECK_FALSE(guest.refs.At(guestFire).state.flags.disabled);
     CHECK(other.refs.At(other.refs.births.front()).state.flags.disabled);
+}
+
+TEST_CASE_METHOD(FightGames, "Copies keep distinct spells with the same effect in the owner's list order",
+                 "[magic][effects][req:features/magic:R1][req:general/arriving-later:R1]")
+{
+    // The keyword visitor (34576) returns the first matching spell, even if its form number is higher.
+    constexpr HeldEffect higher{0xb0002, 0x9f28f}, lower{0xa0001, 0x9f28f};
+    guest.magic.Set({second, {}, false, {higher, lower}});
+    Frames(8);
+    JoinThird();
+    for (const auto* side : {&home, &other})
+        REQUIRE(side->magic.known.at(second.actor).held == std::vector{higher, lower});
+
+    guest.magic.Set({second, {}, false, {lower, higher}});
+    Frames(8);
+    for (const auto* side : {&home, &other})
+        CHECK(side->magic.known.at(second.actor).held == std::vector{lower, higher});
 }
 
 TEST_CASE_METHOD(FightGames, "A guest judges fire and poison locally and its copy answers the host's effect checks",
