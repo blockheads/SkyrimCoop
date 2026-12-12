@@ -1784,6 +1784,42 @@ TEST_CASE("Guests and the host race for one merchant item while a reader delays 
     CHECK(p.host.menus.speech.empty());
 }
 
+TEST_CASE("Two seven-gold barter presses spend once and only the buyer sees the refusals",
+          "[barter][item-menu][req:party/each-players-own:R4][req:general/own-game-first:R2]")
+{
+    Players p({{coins, 10}});
+    OpenShops(p, {{sword, 2}});
+    const auto handle = p.one.menus.objects.at(shopkeeper.form).handle;
+    HolderInput buy{{shopkeeper.form, handle, true}, HolderMove{HolderActions::Take, {sword, 1}}, false,
+                    BarterPrice{{}, 7, 10}, 16.f};
+    GameInput input;
+    input.playing = true;
+    input.holders.Post(buy);
+    input.holders.Post(buy);
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK(p.one.items.bag == Bag{{coins, 3}, {sword, 1}});
+    CHECK(p.host.Contents() == Bag{{coins, 14}, {sword, 1}});
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.two.Contents() == p.host.Contents());
+    REQUIRE(p.one.menus.notices == std::vector<std::string>{"The merchant's stock changed. Choose again."});
+
+    // The refreshed menu still has a sword and now shows 3 carried and 14 stored gold.
+    const auto writes = p.host.menus.writes;
+    buy.barter->till = 17;
+    input.holders.Post(buy);
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    REQUIRE(p.one.menus.notices.size() == 2);
+    CHECK(p.one.menus.notices.back() == "You no longer have enough gold or items.");
+    CHECK(p.host.menus.writes == writes);
+    CHECK(p.host.game.HostItems()->CountStack(ben, coins) == 3);
+    CHECK(p.host.game.HostItems()->CountStack(ben, sword) == 1);
+    CHECK(p.one.menus.speech == std::vector<float>{16});
+    CHECK(p.host.menus.notices.empty());
+    CHECK(p.two.menus.notices.empty());
+}
+
 TEST_CASE("Merchant stock is re-read before charging and a short native exchange is returned",
           "[barter][req:general/once:R4]")
 {
