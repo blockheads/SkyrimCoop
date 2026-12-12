@@ -313,3 +313,24 @@ TEST_CASE("Only unsettled hands need a delayed correction", "[copies][weapon-dra
     target.dead = true;
     CHECK_FALSE(CorrectDraw(copy, target, &due, 500));
 }
+
+TEST_CASE("Only a different temporary roll can change a placed base", "[copies][npc-choice][req:features/actors:E2]")
+{
+    const Appearance target{.base = 0x23abe, .name = "Wolf"};
+    NativeActor actor;
+    actor.npcBase = 0xff000f00;
+    actor.looks.base = 0x23ab7;
+    actor.looks.name = "Ice Wolf";
+    CHECK(ChooseNpc(actor, target).pick == target.base);
+    actor.npcBase = actor.looks.base;
+    CHECK_FALSE(ChooseNpc(actor, target).pick);
+    actor.npcBase = 0xff000f00;
+    actor.looks.base = target.base;
+    CHECK_FALSE(ChooseNpc(actor, target).pick);
+    CHECK(ChooseNpc(actor, target).name == "Wolf");
+    actor.looks.name = "wolf";
+    CHECK(ChooseNpc(actor, target).name.empty());
+    actor.looks.name = "Ice Wolf";
+    CHECK(ChooseNpc(actor, {.base = 0xff000123}).name.empty());
+    CHECK_FALSE(ChooseNpc(actor, {.base = 0xff000123}).pick);
+}

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/ArrivalPackets.h>
 #include <fake/PlaybackGames.h>
@@ -450,4 +451,121 @@ TEST_CASE_METHOD(Inn, "A retired resident stays hidden until a new host announce
         CHECK_FALSE(awayActors.hidden.contains(kOrgnar));
         CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
     }
+}
+
+TEST_CASE_METHOD(Inn, "A resolved Chief keeps its pooled reference name on the Outlaw face through refresh",
+                 "[copies][npc-choice][npc-name-pool][req:features/actors:E3][req:general/same-on-every-game:R5]")
+{
+    const bool placed = GENERATE(false, true);
+    const bool pooled = GENERATE(false, true);
+    constexpr uint32_t face = 0x3dee0;
+    const uint32_t form = placed ? 0xd8c56 : kSummon;
+    const auto id = NpcSubject(form);
+    auto chief = Dressed({});
+    chief.looks.base = face;
+    chief.looks.name = "Bandit Chief";
+    auto outlaw = chief.looks;
+    outlaw.name = "Bandit Outlaw";
+    awayActors.bases[face] = {outlaw};
+    if (pooled)
+        awayActors.names.emplace("bandit chief", "bandit chief");
+    homeActors.population = std::vector<NpcObservation>{{form, 22, chief}};
+    Scan();
+    const auto& actor = awayActors.actors.at(id);
+    const auto key = actor.key;
+    REQUIRE(actor.npcBase == face);
+    CHECK((key.form == form) == placed);
+    CHECK(actor.looks.name == (pooled ? "bandit chief" : "Bandit Chief"));
+    CHECK(actor.looks.race == chief.looks.race);
+    CHECK(awayActors.bases.at(face).looks == outlaw);
+    CHECK(guest.Actors().Status()->actors.at(id).ready);
+    const auto count = awayActors.actors.size();
+    awayActors.changes.push_back({key, key});
+    awayActors.calls.clear();
+    Scan();
+    CHECK(awayActors.actors.size() == count);
+    CHECK(awayActors.actors.at(id).key == key);
+    CHECK(std::ranges::count(awayActors.calls, BuildStep::Appearance) == 0);
+    // A stores-text quest alias can clear a custom name without touching the base.
+    awayActors.actors.at(id).looks.name.clear();
+    awayActors.changes.push_back({key, key});
+    Scan();
+    CHECK(awayActors.actors.at(id).looks.name == (pooled ? "bandit chief" : "Bandit Chief"));
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(awayActors.bases.contains(face));
+    CHECK(awayActors.deleted.contains(id) == !placed);
+}
+
+TEST_CASE_METHOD(Inn, "Onmund's saved attributes leave his dialogue base in place",
+                 "[copies][npc-choice][req:features/actors:E3]")
+{
+    constexpr uint32_t onmund = 0x1c194;
+    auto actor = Dressed({});
+    actor.looks.base = onmund;
+    actor.looks.name = "Onmund";
+    actor.state.health = {335, 5, 301};
+    awayActors.bases[onmund] = {actor.looks};
+    homeActors.population = std::vector<NpcObservation>{{kSummon, 22, actor}};
+    Scan();
+    const auto& seen = awayActors.actors.at(NpcSubject(kSummon));
+    CHECK(seen.npcBase == onmund);
+    CHECK(seen.looks.name == "Onmund");
+    CHECK(seen.state.health == actor.state.health);
+    CHECK(awayActors.bases.size() == 1);
+}
+
+TEST_CASE_METHOD(Inn, "A matching guard keeps its resolved level multiplier across adoption",
+                 "[copies][npc-choice][copy-level][req:features/actors:E1][req:general/same-on-every-game:R5]")
+{
+    constexpr uint32_t face = 0x3dee0, resolved = 0xff000f00;
+    auto guardActor = Dressed({});
+    guardActor.looks.base = face;
+    guardActor.looks.name = "Whiterun Guard";
+    guardActor.state.level = 44;
+    awayActors.bases[face] = {guardActor.looks, 1};
+    awayActors.bases[resolved] = {guardActor.looks, 1000};
+    awayActors.placedBase[kOrgnar] = resolved;
+    homeActors.population->front().actor = guardActor;
+    Scan();
+    const auto& seen = awayActors.actors.at(kInnkeeper);
+    CHECK(seen.npcBase == resolved);
+    CHECK(seen.state.level == 44);
+    CHECK(awayActors.bases.at(seen.npcBase).looks.base == face);
+    CHECK(awayActors.bases.at(seen.npcBase).level == 1000);
+    CHECK(awayActors.bases.at(face).level == 1);
+}
+
+TEST_CASE_METHOD(Inn, "A rerolled placed predator takes the host's wolf on a disposable leveled base every time",
+                 "[copies][npc-choice][copy-level][req:features/actors:E2][req:general/same-on-every-game:R5]")
+{
+    constexpr uint32_t wolf = 0x23abe, ice = 0x23ab7, resolved = 0xff000f00, placed = 0xdc8e3;
+    constexpr SubjectId id{placed};
+    auto owner = Dressed({});
+    owner.looks.base = wolf;
+    owner.looks.name = "Wolf";
+    auto local = owner.looks;
+    local.base = ice;
+    local.name = "Ice Wolf";
+    awayActors.bases[wolf] = {owner.looks};
+    awayActors.bases[ice] = awayActors.bases[resolved] = {local};
+    awayActors.placedBase[placed] = resolved;
+    homeActors.population = std::vector<NpcObservation>{{placed, 22, owner}};
+    Scan();
+    auto& actor = awayActors.actors.at(id);
+    REQUIRE(actor.npcBase >= 0xff000000);
+    CHECK(actor.npcBase != resolved);
+    CHECK(awayActors.bases.at(actor.npcBase).looks.base == wolf);
+    const auto before = actor.key;
+    // 36460 destroys whatever base is attached before installing the local roll.
+    awayActors.bases.erase(actor.npcBase);
+    actor.npcBase = resolved;
+    actor.looks = local;
+    awayActors.changes.push_back({before, before});
+    Scan();
+    REQUIRE(awayActors.bases.contains(wolf));
+    REQUIRE(actor.npcBase >= 0xff000000);
+    CHECK(awayActors.bases.at(actor.npcBase).looks.base == wolf);
+    CHECK(actor.key.form == placed);
+    CHECK(actor.key.registration == before.registration);
+    CHECK(actor.looks.name == "Wolf");
 }
