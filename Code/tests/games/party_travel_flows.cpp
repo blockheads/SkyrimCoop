@@ -460,7 +460,7 @@ TEST_CASE_METHOD(TravelGames, "A player's copy holds its owner's spell after par
     Together(jail);
     away.copies.Rebuild(first.actor);
     REQUIRE(shown.hands.leftSpell == 0);
-    guest.Actors().Changed(key, shown.key);
+    guest.Actors().Changed({key, shown.key});
     Frames(12);
     CHECK(shown.key.registration == key.registration);
     CHECK(shown.key.model != key.model);
@@ -693,7 +693,7 @@ TEST_CASE_METHOD(TravelGames, "A load leaves the placed resident behind and repl
     CHECK(away.playback.positions.at(resident).cell == inn.place.cell);
     CHECK(away.copies.hidden.contains(vilkas));
     CHECK_FALSE(away.copies.deleted.contains(resident));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Ai));
 
     // The game can reuse a temporary form. It must have one new life in the new room.
     home.copies.population->push_back({temporary, 23, Dressed({})});

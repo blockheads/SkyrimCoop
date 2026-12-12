@@ -96,7 +96,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy whose graph is replaced starts again fro
     Frames(3);
     CHECK(away.events.empty());
     CHECK(away.steps.empty());
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     away.project = 96;
     Frames(9);
     CHECK(away.restores.size() == 1);
@@ -204,7 +204,7 @@ TEST_CASE_METHOD(PlaybackGames, "A graph refresh survives a temporarily unavaila
     Frames(3);
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     home.captured.reset();
     Frames(10);
     home.captured = point;
@@ -308,7 +308,7 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
     away.picks.clear();
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     Frames(12);
     REQUIRE(graph.WantsPoint());
     RecordStep(graph, 921, 0.016f, {}, {});
@@ -562,7 +562,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy whose owner turns back from a werewolf p
     CHECK(shown.state.drawn);
     CHECK(shown.looks.race == 0xCDD84);
     awayActors.refuse.reset();
-    guest.Actors().Changed(wolf);
+    guest.Actors().Changed({wolf, wolf});
     Frames(12);
     ++local.graph;
     ++point.next.stream.generation;
@@ -818,7 +818,7 @@ TEST_CASE_METHOD(PlaybackGames, "A worker's ragdoll event cannot knock down the 
     const auto key = awayActors.actors.at(guard.actor).key;
     REQUIRE(job->Execute(key, away) == GraphResult::Applied);
     awayActors.Rebuild(guard.actor);
-    guest.Actors().Changed(key);
+    guest.Actors().Changed({key, key});
     Frames(4);
     CHECK(away.bodyChanges.empty());
 }
@@ -857,7 +857,7 @@ TEST_CASE_METHOD(PlaybackGames, "A point waits past pair teardown for both the k
     REQUIRE(away.restores.size() == 1);
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     Frames(8);
     REQUIRE(graph.WantsPoint());
     const auto capture = [&](bool aPair, bool aKill, bool aClip) {

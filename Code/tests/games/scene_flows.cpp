@@ -644,7 +644,7 @@ TEST_CASE_METHOD(SceneGames, "A camera waits for its actor and follows the repla
     REQUIRE_FALSE(away.targets.empty());
     CHECK(away.targets.back().copy == before);
     replicas.Rebuild(guard.actor);
-    guest.Actors().Changed(before);
+    guest.Actors().Changed({before, before});
     Frames(12);
     const auto after = replicas.actors.at(guard.actor).key;
     REQUIRE(after.model != before.model);

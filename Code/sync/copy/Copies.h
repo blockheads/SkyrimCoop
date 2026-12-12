@@ -5,12 +5,12 @@
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/GameLoop.h>
-#include <core/Posted.h>
 #include <functional>
 #include <map>
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
 struct NotifyMessage;
 namespace Coop
@@ -35,13 +35,12 @@ class Copies
     void Report(const ActorReport& aReport);
     void RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture = {});
 
-    // Callback threads use one pinned view and post the registration they observed.
+    // Callback threads read a pinned view. Only the frame thread receives registration changes.
     [[nodiscard]] std::shared_ptr<const CopyView> Status() const
     {
         return m_published.load();
     }
-    [[nodiscard]] bool Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const;
-    void Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement = {});
+    void Changed(const RegistrationChange& aChange);
 
     void Unpublish(GameLoop)
     {
@@ -110,7 +109,7 @@ class Copies
     CopyPort* m_pPort;
     CopyView m_view;
     std::atomic<std::shared_ptr<const CopyView>> m_published{std::make_shared<const CopyView>(m_view)};
-    Posted<RegistrationChange> m_changes;
+    std::vector<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
     // Only new models wait. An ordinary outfit or value change never hides a live actor.
     std::map<SubjectId, uint64_t> m_unseen;

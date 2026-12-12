@@ -241,7 +241,7 @@ TEST_CASE_METHOD(PlaybackGames, "A replacement model starts on the live path dur
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
     const auto fresh = awayActors.actors.at(guard.actor).key;
-    guest.Actors().Changed(old, fresh);
+    guest.Actors().Changed({old, fresh});
     Frames(10);
     CHECK(awayActors.visible.at(guard.actor) == fresh);
     const auto tick = guest.Movement().Playback();

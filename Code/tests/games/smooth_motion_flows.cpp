@@ -290,7 +290,7 @@ TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while
     const Location spot{hall, 888, 42, 6, .8f};
     host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
     arriving.process = true;
-    guest.Actors().Changed(arriving.key);
+    guest.Actors().Changed({arriving.key, arriving.key});
     Frames(10);
     REQUIRE(awayActors.visible.contains(first.actor));
     CHECK(away.positions.at(first.actor) == spot);

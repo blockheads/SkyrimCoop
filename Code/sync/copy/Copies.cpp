@@ -27,15 +27,9 @@ void Copies::RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture)
     m_session.Send(MessageFrom<RequestRetireActor>({aBody, aDeparture}));
 }
 
-bool Copies::Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const
+void Copies::Changed(const RegistrationChange& aChange)
 {
-    return AllowActivity(Status().get(), aActor, aNpc, aActivity);
-}
-
-void Copies::Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement)
-{
-    // A graph or equipment callback refreshes the same registration by default.
-    m_changes.Post({aPrevious, aReplacement.value_or(aPrevious)});
+    m_changes.push_back(aChange);
 }
 
 void Copies::Publish(GameLoop)
@@ -160,7 +154,7 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
     if (!m_pPort)
         return;
     for (const auto& change : m_pPort->Changes())
-        m_changes.Post(change);
+        Changed(change);
     if (!m_session.AcceptingInput() || aNow < m_nextRead)
         return;
     m_nextRead = aNow + 100;
@@ -328,7 +322,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
     for (const auto& [id, retry] : m_retries)
         if (aNow >= retry.due)
             m_pending[id].reset();
-    for (const auto& change : m_changes.Drain())
+    for (const auto& change : m_changes)
     {
         const auto& key = change.previous;
         if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
@@ -357,6 +351,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
             m_pending[key.body.actor].reset();
         }
     }
+    m_changes.clear();
 }
 
 void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,

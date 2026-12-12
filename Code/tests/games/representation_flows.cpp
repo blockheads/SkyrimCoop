@@ -18,14 +18,14 @@ TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:gener
     REQUIRE(p.away.actors.empty());
     const auto& shown = p.home.actors.at(second.actor);
     CHECK(p.host.Actors().Status()->actors.at(second.actor).record.actor.state.gaze.aiming);
-    CHECK(p.host.Actors().Allow(shown.key, false, Activity::Render));
+    CHECK(AllowActivity(p.host.Actors().Status().get(), shown.key, false, Activity::Render));
     for (const auto action : {Activity::Ai, Activity::Damage, Activity::Script, Activity::Award})
     {
-        CHECK_FALSE(p.host.Actors().Allow(shown.key, false, action));
-        CHECK(p.guest.Actors().Allow({world, second}, false, action));
+        CHECK_FALSE(AllowActivity(p.host.Actors().Status().get(), shown.key, false, action));
+        CHECK(AllowActivity(p.guest.Actors().Status().get(), {world, second}, false, action));
     }
-    CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Ai));
-    CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), {world, guard}, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), {world, guard}, true, Activity::Render));
     auto owner = Dressed(first);
     owner.looks.weight = 100.f;
     owner.looks.name = "Ana";
@@ -39,7 +39,7 @@ TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:gener
     p.host.Leave(ben);
     p.Settle();
     CHECK(p.home.actors.empty());
-    CHECK_FALSE(p.host.Actors().Allow(key, false, Activity::Script));
+    CHECK_FALSE(AllowActivity(p.host.Actors().Status().get(), key, false, Activity::Script));
 }
 
 TEST_CASE("A player's looks change on the existing copies",
@@ -60,11 +60,11 @@ TEST_CASE("A player's looks change on the existing copies",
     CHECK(p.away.calls.empty());
     shown.process = true;
     p.away.refuse = BuildStep::Hands;
-    p.guest.Actors().Changed(shown.key);
+    p.guest.Actors().Changed({shown.key, shown.key});
     p.Settle();
     CHECK(p.away.calls == std::vector{BuildStep::Hands});
     p.away.refuse.reset();
-    p.guest.Actors().Changed(shown.key);
+    p.guest.Actors().Changed({shown.key, shown.key});
     p.Settle();
     CHECK(shown.hands == owner.hands);
     CHECK(shown.state == owner.state);
@@ -103,26 +103,26 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
     auto& shown = p.away.actors.at(first.actor);
     const auto old = shown.key;
     p.away.Rebuild(first.actor);
-    p.guest.Actors().Changed(old);
+    p.guest.Actors().Changed({old, old});
     p.away.reenter = [&] {
-        CHECK_FALSE(p.guest.Actors().Allow(shown.key, false, Activity::Damage));
+        CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), shown.key, false, Activity::Damage));
         p.guest.Update();
         p.guest.BetweenFrames();
         p.away.Rebuild(first.actor);
-        p.guest.Actors().Changed(old, shown.key);
+        p.guest.Actors().Changed({old, shown.key});
     };
     p.Settle();
     CHECK(shown.looks == owner.looks);
     CHECK(shown.hands == owner.hands);
     CHECK(shown.state == owner.state);
     CHECK(pinned->actors.at(first.actor).binding == old);
-    CHECK_FALSE(p.guest.Actors().Allow(old, false, Activity::Render));
+    CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), old, false, Activity::Render));
     shown.looks.tints.clear();
     p.away.calls.clear();
-    p.guest.Actors().Changed(old);
+    p.guest.Actors().Changed({old, old});
     auto stale = shown.key;
     stale.world = WorldId{2};
-    p.guest.Actors().Changed(stale);
+    p.guest.Actors().Changed({stale, stale});
     p.Settle();
     CHECK(p.away.calls.empty());
     CHECK(shown.looks.tints.empty());
@@ -146,10 +146,10 @@ TEST_CASE("A registration replaced during an equip needs a new binding, even at 
     p.host.Actors().Report(changed);
     p.Settle();
     CHECK(p.away.actors.at(guard.actor).hands == Hands{});
-    p.guest.Actors().Changed(old, now);
+    p.guest.Actors().Changed({old, now});
     p.Settle();
     CHECK(p.away.actors.at(guard.actor).hands == changed.hands);
-    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), old, true, Activity::Render));
     p.away.reenter = [&] { p.away.actors.erase(guard.actor); };
     ++changed.state.level;
     p.host.Actors().Report(changed);
@@ -167,9 +167,9 @@ TEST_CASE("Retirement ends one life and late work cannot touch its successor", "
     p.away.refuse = BuildStep::Retire;
     p.host.Actors().RetireNpc(guard);
     p.Settle();
-    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), old, true, Activity::Ai));
     p.away.refuse.reset();
-    p.guest.Actors().Changed(old);
+    p.guest.Actors().Changed({old, old});
     p.Settle();
     CHECK(p.away.actors.empty());
     const ActorLife next{guard.actor, LifeId{43}};
@@ -182,7 +182,7 @@ TEST_CASE("Retirement ends one life and late work cannot touch its successor", "
     CHECK(key.registration != old.registration);
     CHECK(key.body == next);
     p.away.calls.clear();
-    p.guest.Actors().Changed(old);
+    p.guest.Actors().Changed({old, old});
     p.Settle();
     CHECK(p.away.calls.empty());
 }
@@ -248,14 +248,14 @@ TEST_CASE("New aim and health samples keep an installed actor visible", "[copies
     p.host.Actors().Report(actor);
     p.Settle();
     const auto key = p.away.actors.at(first.actor).key;
-    REQUIRE(p.guest.Actors().Allow(key, false, Activity::Render));
+    REQUIRE(AllowActivity(p.guest.Actors().Status().get(), key, false, Activity::Render));
     for (int i = 0; i < 12; ++i)
     {
         actor.state.health.current += 1.0f;
         actor.state.gaze.aiming = !actor.state.gaze.aiming;
         p.host.Actors().Report(actor);
         p.Step();
-        CHECK(p.guest.Actors().Allow(key, false, Activity::Render));
+        CHECK(AllowActivity(p.guest.Actors().Status().get(), key, false, Activity::Render));
     }
     p.Settle();
     CHECK(p.away.actors.at(first.actor).state == actor.state);
@@ -266,15 +266,15 @@ TEST_CASE("A retired NPC is distinct from a local NPC the host has never shared"
 {
     ActorGames p;
     const ActorKey stale{world, guard, 1, 2, 3, 4};
-    REQUIRE(p.host.Actors().Allow(stale, true, Activity::Script));
+    REQUIRE(AllowActivity(p.host.Actors().Status().get(), stale, true, Activity::Script));
     p.host.Actors().Report(Dressed(guard));
     p.Settle();
     p.host.Actors().RetireNpc(guard);
     p.Settle();
-    CHECK_FALSE(p.host.Actors().Allow(stale, true, Activity::Script));
+    CHECK_FALSE(AllowActivity(p.host.Actors().Status().get(), stale, true, Activity::Script));
     auto next = stale;
     next.body.life = LifeId{99};
-    CHECK(p.host.Actors().Allow(next, true, Activity::Script));
+    CHECK(AllowActivity(p.host.Actors().Status().get(), next, true, Activity::Script));
 }
 
 TEST_CASE_METHOD(ActorGames, "An equip can finish after its call without replacing the copy or its graph",
@@ -324,7 +324,7 @@ TEST_CASE_METHOD(ActorGames, "Fortified magicka above the copy's maximum cannot 
     Settle();
     const auto& shown = home.actors.at(second.actor);
     CHECK(shown.state.magicka == mage.state.magicka);
-    CHECK(host.Actors().Allow(shown.key, false, Activity::Render));
+    CHECK(AllowActivity(host.Actors().Status().get(), shown.key, false, Activity::Render));
 
     home.valueWrites.clear();
     mage.state.magicka.current = 140;
@@ -376,7 +376,7 @@ TEST_CASE_METHOD(ActorGames, "A missed stat write leaves the graph playable and 
     Settle();
     const auto& shown = away.actors.at(first.actor);
     REQUIRE(shown.state != report.state);
-    CHECK(guest.Actors().Allow(shown.key, false, Activity::Render));
+    CHECK(AllowActivity(guest.Actors().Status().get(), shown.key, false, Activity::Render));
     away.refuse.reset();
     away.changes.push_back({shown.key, shown.key});
     Settle();
@@ -400,7 +400,7 @@ TEST_CASE_METHOD(ActorGames, "The last rounding bit of a restored pool cannot ke
     away.changes.push_back({copy.key, copy.key});
     Settle();
     CHECK(away.valueWrites.empty());
-    CHECK(guest.Actors().Allow(copy.key, true, Activity::Render));
+    CHECK(AllowActivity(guest.Actors().Status().get(), copy.key, true, Activity::Render));
     copy.state.magicka.current -= .01f;
     away.changes.push_back({copy.key, copy.key});
     Settle();
@@ -593,7 +593,7 @@ TEST_CASE_METHOD(ActorGames, "A guard equips after the spawn snapshot and before
     auto& shown = away.actors.at(guard.actor);
     const auto old = shown.key;
     shown.key.model = 0;
-    guest.Actors().Changed(old, shown.key);
+    guest.Actors().Changed({old, shown.key});
     npc.hands.right = ItemId{0x12eb7};
     host.Actors().Report(npc);
     for (int i = 0; i < 120; ++i)
@@ -601,7 +601,7 @@ TEST_CASE_METHOD(ActorGames, "A guard equips after the spawn snapshot and before
     CHECK(shown.hands == Hands{});
     const auto pending = shown.key;
     shown.key.model = old.model + 1;
-    guest.Actors().Changed(pending, shown.key);
+    guest.Actors().Changed({pending, shown.key});
     Settle();
     CHECK(shown.hands == npc.hands);
     CHECK(guest.Actors().Status()->actors.at(guard.actor).ready);
@@ -626,7 +626,7 @@ TEST_CASE_METHOD(ActorGames, "A model rebuild repairs missing process hands and 
     if (wanted.left == torch)
         copy.hands = wanted;
     home.calls.clear();
-    host.Actors().Changed(old, copy.key);
+    host.Actors().Changed({old, copy.key});
     for (int i = 0; i < 300; ++i)
         Step();
     CHECK(copy.inventory == owner.inventory);
@@ -757,7 +757,7 @@ TEST_CASE_METHOD(ActorGames, "A copy's name, magicka and mid-sheathe faults are 
         copy.weaponChanging = true;
         CHECK(compare() == BuildStep::State);
     }
-    guest.Actors().Changed(key);
+    guest.Actors().Changed({key, key});
     Settle();
     CHECK(compare() == BuildStep::Ready);
     CHECK(copy.key == key);
@@ -777,7 +777,7 @@ TEST_CASE_METHOD(ActorGames, "A refused package repair asks the host once and re
     copy.state.package = 0;
     away.refuse = BuildStep::State;
     away.calls.clear();
-    guest.Actors().Changed(key);
+    guest.Actors().Changed({key, key});
     Step();
     REQUIRE(copy.state.package == 0);
     guest.Update(); // Observe the refused write. No new actor sample from the host.
@@ -805,7 +805,7 @@ TEST_CASE_METHOD(ActorGames, "A refused package repair asks the host once and re
     {
         CHECK(copy.state.package == 0);
         away.refuse.reset();
-        guest.Actors().Changed(key);
+        guest.Actors().Changed({key, key});
         Settle();
     }
     CHECK(copy.state.package == owner.state.package);

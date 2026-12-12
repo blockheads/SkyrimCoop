@@ -473,7 +473,7 @@ TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live
 
     // The registration becomes usable without another change to the quest.
     native.process = true;
-    guest.Actors().Changed(native.key);
+    guest.Actors().Changed({native.key, native.key});
     Frame(10);
     REQUIRE(guest.Actors().Status()->actors.at(id).ready);
     REQUIRE(away.roles.size() == 1);
@@ -512,7 +512,7 @@ TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy be
     host.JournalInput()->Changed(radiant);
     auto& native = guests.actors.at(id);
     native.process = true;
-    guest.Actors().Changed(native.key);
+    guest.Actors().Changed({native.key, native.key});
     Frame(16);
     REQUIRE(guest.Actors().Status()->actors.at(id).ready);
     REQUIRE(away.roles.size() == 1);
@@ -532,7 +532,7 @@ TEST_CASE_METHOD(JournalGames, "A guest arriving before the host copy has a proc
     CHECK(home.raised.empty());
     auto& player = hosts.actors.at(second.actor);
     player.process = true;
-    host.Actors().Changed(player.key);
+    host.Actors().Changed({player.key, player.key});
     Frame(16);
     REQUIRE(home.raised.size() == 1);
     CHECK(home.raised.front().second == player.key);

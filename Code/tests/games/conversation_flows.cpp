@@ -565,7 +565,7 @@ TEST_CASE_METHOD(ConversationGames, "An unloaded speaker stays silent without lo
     CHECK(guest.menu.heard == std::vector<NpcSpeech>{words, reply});
     speaker.process = true;
     guest.copies.Rebuild(vilkas.actor);
-    guest.game.Actors().Changed(registered, speaker.key);
+    guest.game.Actors().Changed({registered, speaker.key});
     Frame();
     CHECK(guest.menu.heard.size() == 2);
     host.Spoken(line);

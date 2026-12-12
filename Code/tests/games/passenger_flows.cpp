@@ -138,7 +138,7 @@ TEST_CASE_METHOD(RideGames, "The passenger's rebuilt 3D gets a fresh controller 
     const auto count = observer.seated.size();
     observer.reading = old;
     cyGame.actors.Rebuild(second.actor);
-    cyGame.game.Actors().Changed(old.nodes.rider);
+    cyGame.game.Actors().Changed({old.nodes.rider, old.nodes.rider});
     Frame(12);
     CHECK(observer.unbound == std::vector{old});
     CHECK(observer.released == std::vector{old});

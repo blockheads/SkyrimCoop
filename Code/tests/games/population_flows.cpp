@@ -83,7 +83,7 @@ TEST_CASE_METHOD(Inn, "The host can unload a placed actor on the first frame the
     homeActors.population->clear();
     Scan();
     CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
-    CHECK_FALSE(guest.Actors().Allow(key, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), key, true, Activity::Render));
     CHECK_FALSE(guest.Movement().Current(kInnkeeper));
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }
@@ -140,7 +140,7 @@ TEST_CASE_METHOD(Inn, "A replacement at the same form gets a new life before old
     CHECK(current.form == old.form);
     CHECK(current.registration != old.registration);
     CHECK(!awayActors.deleted.contains(kInnkeeper));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Render));
     Scan();
     CHECK(away.positions.at(kInnkeeper).x == 321);
 }
@@ -473,7 +473,7 @@ TEST_CASE_METHOD(ActorGames, "A guest's ranks reach the host and a later arrival
     actors.factions[other.key.form].clear();
     const auto previous = other.key;
     actors.Rebuild(second.actor);
-    later.Actors().Changed(previous, other.key);
+    later.Actors().Changed({previous, other.key});
     for (int i = 0; i < 10; ++i)
     {
         later.Update();
@@ -500,7 +500,7 @@ TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades 
     {
         CHECK(copy.state.alpha == 1.f);
         copy.process = true;
-        guest.Actors().Changed(key, key);
+        guest.Actors().Changed({key, key});
         Frames(5);
     }
     REQUIRE(copy.state.alpha == 2.25f);
@@ -594,8 +594,8 @@ TEST_CASE_METHOD(Inn, "A refused model still in the loader at adoption queues on
     REQUIRE(awayActors.guest);
     REQUIRE_FALSE(awayActors.StartModel(kOrgnar));
     const ActorKey local{world, {kInnkeeper, LifeId{1}}};
-    CHECK_FALSE(guest.Actors().Allow(local, true, Activity::Ai));
-    CHECK_FALSE(guest.Actors().Allow(local, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), local, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), local, true, Activity::Render));
     Scan();
     const auto& copy = awayActors.actors.at(kInnkeeper);
     const auto registration = copy.key.registration;
@@ -615,7 +615,7 @@ TEST_CASE_METHOD(Inn, "A refused model still in the loader at adoption queues on
     CHECK(copy.state == homeActors.population->front().actor->state);
     CHECK(awayActors.visible.at(kInnkeeper) == copy.key);
     CHECK_FALSE(awayActors.hidden.contains(kOrgnar));
-    CHECK_FALSE(guest.Actors().Allow(copy.key, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), copy.key, true, Activity::Ai));
 }
 
 TEST_CASE("A model started before joining cannot appear as a guest NPC after attachment",
@@ -631,8 +631,8 @@ TEST_CASE("A model started before joining cannot appear as a guest NPC after att
     party.Settle();
     CHECK(party.away.hidden.contains(kOrgnar));
     CHECK_FALSE(party.away.actors.contains(kInnkeeper));
-    CHECK_FALSE(party.guest.Actors().Allow({world, {kInnkeeper, LifeId{1}}}, true, Activity::Ai));
-    CHECK(party.guest.Actors().Allow({world, second}, false, Activity::Ai));
+    CHECK_FALSE(AllowActivity(party.guest.Actors().Status().get(), {world, {kInnkeeper, LifeId{1}}}, true, Activity::Ai));
+    CHECK(AllowActivity(party.guest.Actors().Status().get(), {world, second}, false, Activity::Ai));
     REQUIRE(party.guest.ReleaseWorld());
     CHECK_FALSE(party.away.hidden.contains(kOrgnar));
     CHECK(party.away.StartModel(kOrgnar));
@@ -649,7 +649,7 @@ TEST_CASE_METHOD(Inn, "A retired resident stays hidden until a new host announce
     CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
     CHECK_FALSE(awayActors.visible.contains(kInnkeeper));
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Ai));
     CHECK_FALSE(awayActors.StartModel(kOrgnar));
     awayActors.FinishModel(kOrgnar);
     Scan();
@@ -671,7 +671,7 @@ TEST_CASE_METHOD(Inn, "A retired resident stays hidden until a new host announce
         CHECK(next.body != old.body);
         CHECK(next.registration != old.registration);
         CHECK(away.positions.at(kInnkeeper) == home.locations.at(31));
-        CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
+        CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Render));
     }
     SECTION("Leave")
     {
@@ -813,7 +813,7 @@ TEST_CASE_METHOD(Inn, "A reference in a generated exterior cell waits for the gu
     Scan();
     CHECK(away.positions.at(kInnkeeper) == summit);
     CHECK(awayActors.visible.at(kInnkeeper).form == kOrgnar);
-    CHECK_FALSE(guest.Actors().Allow(awayActors.visible.at(kInnkeeper), true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), awayActors.visible.at(kInnkeeper), true, Activity::Ai));
 }
 
 TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before the new model is visible",
@@ -827,7 +827,7 @@ TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before th
     REQUIRE(home.positions.at(second.actor).cell == hall);
     copy.key.model = 0;
     homeActors.visible.erase(second.actor);
-    host.Actors().Changed(original, copy.key);
+    host.Actors().Changed({original, copy.key});
     away.player = Location{GeneratedCell(0x3c, 3, 0), 16084, 100, 0};
     Scan();
     CHECK(home.positions.at(second.actor) == *away.player);
@@ -835,7 +835,7 @@ TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before th
     const auto unloaded = copy.key;
     homeActors.Rebuild(second.actor);
     copy.key.model = original.model + 1;
-    host.Actors().Changed(unloaded, copy.key);
+    host.Actors().Changed({unloaded, copy.key});
     Scan();
     CHECK(homeActors.visible.at(second.actor) == copy.key);
     CHECK(copy.key.registration == original.registration);
@@ -854,8 +854,8 @@ TEST_CASE_METHOD(Inn, "A retired placed actor can unload without a guest hold an
     CHECK_FALSE(guest.Actors().Status()->actors.contains(kInnkeeper));
     CHECK_FALSE(awayActors.questTargets.contains(kOrgnar));
     CHECK(awayActors.hidden.contains(kOrgnar));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Script));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Script));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Ai));
     CHECK_FALSE(awayActors.StartModel(kOrgnar));
     awayActors.FinishModel(kOrgnar);
     Scan();
@@ -876,7 +876,7 @@ TEST_CASE_METHOD(Inn, "A retired placed actor can unload without a guest hold an
     CHECK(fresh.body != old.body);
     CHECK(fresh.registration != old.registration);
     CHECK(away.positions.at(kInnkeeper) == home.locations.at(31));
-    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
+    CHECK_FALSE(AllowActivity(guest.Actors().Status().get(), old, true, Activity::Render));
     REQUIRE(guest.ReleaseWorld());
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }

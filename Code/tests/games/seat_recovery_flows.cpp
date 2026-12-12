@@ -54,7 +54,7 @@ TEST_CASE_METHOD(RideGames, "A failed spectator seat releases both halves and wa
 
     viewer.graph = viewer.controller = true;
     cyGame.actors.Rebuild(second.actor);
-    cyGame.game.Actors().Changed(failed.nodes.rider);
+    cyGame.game.Actors().Changed({failed.nodes.rider, failed.nodes.rider});
     Frame(12);
     REQUIRE(viewer.seated.size() == before + 2);
     const auto fresh = viewer.seated.back();

@@ -164,7 +164,7 @@ TEST_CASE_METHOD(PlaybackGames, "The controller is resolved again after the rend
     host.Movement().Change({MotionChange::Teleport, sample});
     Frames(2);
     CHECK(away.positions.at(guard.actor).x == 0);
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     Frames(8);
     CHECK(away.positions.at(guard.actor).x == 800);
     host.Actors().RetireNpc(guard);

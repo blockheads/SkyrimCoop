@@ -104,7 +104,7 @@ TEST_CASE_METHOD(PlaybackGames, "A stale file result cannot bind to a rebuilt gr
     REQUIRE(away.jobs.size() == 1);
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
-    guest.Actors().Changed(old);
+    guest.Actors().Changed({old, old});
     away.TakeJob().Complete(71);
     Frame();
     CHECK(away.released == std::vector<uint64_t>{71});
