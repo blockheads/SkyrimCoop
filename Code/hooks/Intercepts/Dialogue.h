@@ -11,7 +11,7 @@ struct DialogueCallbacks
 {
     bool (*activate)(TESObjectREFR*, TESObjectREFR*);
     bool (*otherPlayer)(Actor*);
-    bool (*start)(Actor*, bool, TESTopicInfo*);
+    bool (*start)(Actor*, bool, TESTopicInfo*, bool&);
     bool (*starting)();
     uint64_t (*begin)(TESTopicInfo*, int32_t, uint32_t*, bool, Engine::SignatureOf<25616>*);
     uint64_t (*build)(MenuTopicManager*, Engine::SignatureOf<35287>*);
@@ -35,7 +35,9 @@ template <auto& aPort> void BindDialogue()
     static constexpr DialogueCallbacks callbacks{
         .activate = [](auto... args) { return aPort.Activate(args...); },
         .otherPlayer = [](Actor* apActor) { return aPort.OtherPlayer(apActor); },
-        .start = [](auto... args) { return aPort.Asked(args...); },
+        .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued) {
+            return aPort.Asked(apActor, aForced, apInfo, aQueued);
+        },
         .starting = [] { return aPort.Starting(); },
         .begin = [](auto... args) { return aPort.Begin(args...); },
         .build = [](auto... args) { return aPort.Build(args...); },

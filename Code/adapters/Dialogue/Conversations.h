@@ -53,7 +53,7 @@ class Conversations final : public DialoguePort
 
     bool Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser);
     bool OtherPlayer(Actor* apActor) const;
-    bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo);
+    bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued);
     static bool Starting();
     uint64_t Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny, Engine::SignatureOf<25616>* apReal);
     uint64_t Build(MenuTopicManager* apManager, Engine::SignatureOf<35287>* apReal);

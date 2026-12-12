@@ -196,7 +196,7 @@ bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
     return true;
 }
 
-bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo)
+bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued)
 {
     if (s_starting)
         return false;
@@ -210,6 +210,7 @@ bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo)
     const bool player = std::ranges::any_of(roster->players, [&](const auto& aRow) { return aRow.second == actor; });
     const auto press = m_decide.talk(input->CanAct(), roster->local == roster->host, aForced, player,
                                      actor.actor != SubjectId{});
+    aQueued = press == TalkPress::Force;
     if (press != TalkPress::Consume)
         input->Vote({press == TalkPress::Force ? DialogueAction::Force : DialogueAction::Talk,
                      roster->player, actor, {}, 0, 0, Id(apInfo)});

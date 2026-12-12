@@ -33,8 +33,9 @@ struct StartDialogue : Detour<37200>
 {
     static bool Hook(Actor* apActor, bool aStart, bool aForced, TESTopicInfo* apInfo)
     {
-        if (const auto* calls = s_calls.load(); aStart && calls && calls->start(apActor, aForced, apInfo))
-            return false;
+        bool queued{};
+        if (const auto* calls = s_calls.load(); aStart && calls && calls->start(apActor, aForced, apInfo, queued))
+            return queued;
         return Real(apActor, aStart, aForced, apInfo);
     }
 };
