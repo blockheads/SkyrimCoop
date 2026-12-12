@@ -3,7 +3,8 @@
 
 using namespace Coop;
 
-TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a witness", "[CrimeRules]")
+TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a witness",
+          "[CrimeRules][req:features/crime:R1][req:features/crime:E2]")
 {
     const ActorLife thief{SubjectId{19}, LifeId{4}};
     CHECK(JudgeWitness(true, true, -1000, thief).awaiting == thief);
@@ -21,7 +22,7 @@ TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a
     CHECK(HasGrudge(false, false, false, true));
 }
 
-TEST_CASE("A made item's owner can be another cell away, a placed target cannot", "[CrimeRules]")
+TEST_CASE("A made item's owner can be another cell away, a placed target cannot", "[CrimeRules][req:features/crime:R1]")
 {
     constexpr TheftTarget dropped{0xff004444, ItemId{0x13479}}, placed{0x34d, dropped.owner};
     constexpr TheftTarget keeper{0x13486, dropped.owner};
@@ -34,11 +35,13 @@ TEST_CASE("A made item's owner can be another cell away, a placed target cannot"
     CHECK_FALSE(LooseAlarm({placed.form}, false, true, keeper.form));
 }
 
-TEST_CASE("Only a real withdrawal carries the host's owner, including stolen gold", "[CrimeRules]")
+TEST_CASE("Only a real withdrawal carries the host's owner, including stolen gold",
+          "[CrimeRules][req:features/crime:R1]")
 {
     HolderTarget box{{SubjectId{72}}, 72, 51};
     constexpr ItemId owner{72};
     Amount moved{StackKey{kGold}, 3};
+    CHECK_FALSE(ContainerAlarm({}, box, HolderActions::Steal, {}, moved));
     const auto alarm = ContainerAlarm({}, box, HolderActions::Steal, owner, moved);
     REQUIRE(alarm);
     CHECK(alarm->stack.item.owner == owner);
@@ -55,7 +58,8 @@ TEST_CASE("Only a real withdrawal carries the host's owner, including stolen gol
     CHECK_FALSE(ContainerAlarm({}, box, HolderActions::Steal, owner, moved));
 }
 
-TEST_CASE("A warning selects one owner and evidence protects a quest's exact list", "[CrimeRules]")
+TEST_CASE("A warning selects one owner and evidence protects a quest's exact list",
+          "[CrimeRules][req:features/crime:E5]")
 {
     StackKey item{ItemId{0x12eb7}};
     CHECK_FALSE(Evidence(item, {}));
@@ -84,7 +88,7 @@ TEST_CASE("Serving clears the lowest positive skill XP first in skill order", "[
 }
 
 TEST_CASE("Only violence by a party member against an NPC uses the party crime record",
-          "[CrimeRules][req:features/crime:E1][req:party/the-partys:R6]")
+          "[CrimeRules][req:features/crime:E1][req:party/between-players:R3]")
 {
     CHECK(DecideViolence(false, true, false) == Accusation::Ignore);
     CHECK(DecideViolence(true, true, false) == Accusation::Party);

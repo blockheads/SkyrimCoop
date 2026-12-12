@@ -1,3 +1,4 @@
+#include <Messages/HolderMessages.h>
 #include <Messages/JusticeMessages.h>
 #include <fake/FakeJustice.h>
 
@@ -26,7 +27,8 @@ TEST_CASE_METHOD(CrimeGames, "A late witness completion cannot erase the next as
     CHECK(law.Pending(12, 81, 55).decision == WitnessDecision::Native);
 }
 
-TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a caught pickpocket's NPC", "[crime]")
+TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a caught pickpocket's NPC",
+                 "[crime][req:features/crime:R1]")
 {
     const auto submit = [&](Offence aAlarm, WorldId aWorld = world) {
         Session sender(aWorld, ben, ana);
@@ -34,6 +36,10 @@ TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a ca
         for (auto& packet : sender.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
     };
+    submit({second, 0, guard});
+    submit({second, 2});
+    submit({second, 3, {}, 1234});
+    submit({second, 4, guard, 0, 1});
     submit({first, 5, guard});
     submit({{second.actor, LifeId{4}}, 6, guard});
     submit({second, 7, first});
@@ -41,6 +47,7 @@ TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a ca
     submit({second, 9, guard, 78, 1});
     submit({second, 10, guard}, WorldId{777});
     submit({second, 11, {}, 0xff000042, 1});
+    home.law.input->Alarm({.player = first, .victim = guard}); // No guest request for a host-native alarm.
     Frame();
     CHECK(home.law.pockets.empty());
     CHECK(home.law.checks.empty());
@@ -51,7 +58,8 @@ TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a ca
     CHECK(home.law.pockets.front() == std::pair{second, guard});
 }
 
-TEST_CASE_METHOD(CrimeGames, "Crime writers wake one read, including an enemy flag without a bounty", "[crime]")
+TEST_CASE_METHOD(CrimeGames, "Crime writers wake one read, including an enemy flag without a bounty",
+                 "[crime][req:party/the-partys:R6]")
 {
     const auto hostReads = home.law.reads;
     const auto guestReads = guest.law.reads;
@@ -73,7 +81,8 @@ TEST_CASE_METHOD(CrimeGames, "Crime writers wake one read, including an enemy fl
     CHECK(home.law.reads == hostReads + 2);
 }
 
-TEST_CASE_METHOD(CrimeGames, "An empty authoritative crime snapshot clears private crime on a late join", "[crime]")
+TEST_CASE_METHOD(CrimeGames, "An empty authoritative crime snapshot clears private crime on a late join",
+                 "[crime][req:general/arriving-later:R1]")
 {
     other.law.Write({{{holdFaction, 22, 7, 42, 66, true}}, 2});
     Join();
@@ -85,7 +94,7 @@ TEST_CASE_METHOD(CrimeGames, "An empty authoritative crime snapshot clears priva
     CHECK(other.law.lines.empty());
 }
 
-TEST_CASE("Only an unprocessed inventory consequence holds a save", "[crime][save]")
+TEST_CASE("Only an unprocessed inventory consequence holds a save", "[crime][save][req:features/crime:R2]")
 {
     CrimeInput input;
     input.Report({holdFaction, 12});
@@ -98,4 +107,72 @@ TEST_CASE("Only an unprocessed inventory consequence holds a save", "[crime][sav
     CHECK(input.BagChangesPending());
     REQUIRE(input.confiscations.Drain().size() == 1);
     CHECK_FALSE(input.BagChangesPending());
+}
+
+TEST_CASE_METHOD(CrimeGames, "A broken pick retries only the same lock until that opening is caught",
+                 "[crime][req:features/crime:E6][req:general/once:R3]")
+{
+    home.law.catchOn = 2;
+    const auto send = [&](uint64_t sequence, uint32_t lock, uint32_t opening) {
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestOffence>({second, sequence, {}, lock, opening}));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    };
+    send(1, 44, 7);
+    send(1, 44, 7);
+    send(2, 45, 7);
+    send(3, 44, 6);
+    Frame();
+    REQUIRE(home.law.checks == std::vector{std::pair{second, 44u}});
+    CHECK(guest.law.caught.empty());
+
+    send(4, 44, 7);
+    send(5, 44, 7);
+    Frame();
+    CHECK(home.law.checks.size() == 2);
+    CHECK(guest.law.caught == std::vector<uint32_t>{7});
+    send(6, 45, 8);
+    Frame();
+    CHECK(home.law.checks.back() == std::pair{second, 45u});
+    CHECK(guest.law.caught == std::vector<uint32_t>{7, 8});
+}
+
+TEST_CASE_METHOD(CrimeGames, "Only an exact host withdrawal can price a theft regardless of the guest count",
+                 "[crime][container-transfer][req:features/crime:R1][req:general/once:R4]")
+{
+    auto item = Stolen(ItemId{0x13479});
+    item.health = 1.15f;
+    item.name = "Keeper's lot";
+    home.holders.objects.at(strongbox.form).items[item] = 7;
+    guest.game.Holders().Use({strongbox});
+    Frame();
+    const auto request = [&](uint64_t press, Quantity amount, HolderAction action = HolderActions::Steal) {
+        Session sender(world, ben, ana);
+        const HolderRequest order{second, {SubjectId{strongbox.form}}, press, HolderMove{action, amount}};
+        sender.Send(MessageFrom<RequestHolder>(order));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    };
+    auto forged = item;
+    forged.owner = shopOwner;
+    request(2, {item, 0});
+    request(3, {item, -1});
+    request(4, {item, INT32_MIN});
+    request(5, {forged, 7});
+    request(6, {item, 1}, {false, static_cast<HolderReason>(255)});
+    Frame();
+    CHECK(home.law.thefts.empty());
+    CHECK(home.holders.writes == 0);
+
+    // The wire carries one list per press. Only the observed removal supplies a native quantity.
+    const auto count = GENERATE(7, 0x8000, 0x10001, INT32_MAX);
+    request(7, {item, count});
+    request(7, {item, count});
+    Frame();
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().stack == Quantity{item, 7});
+    CHECK(home.holders.writes == 1);
+    CHECK(guest.items.CountStack(item) == 7);
+    CHECK(bags.CountStack(ben, item) == 7);
 }
