@@ -13,6 +13,7 @@ class PartyTime
         : m_session(aSession), m_guest(aSession.Local() != aHost), m_port(apPort)
     {
     }
+    void CastWeather(const WeatherSpell& aSpell);
     void Choose(RestChoice aChoice);
     void Cancel();
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);

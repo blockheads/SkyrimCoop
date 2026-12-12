@@ -14,7 +14,7 @@ struct TimePort
     virtual void Advance(float aHours) = 0;
     virtual void LimitRate(float aOtherPlayers) = 0;
     [[nodiscard]] virtual uint32_t RegionWeather(uint32_t aRegion, uint32_t aShown) = 0;
-    virtual void ForceWeather(uint32_t aWeather) = 0;
+    virtual void ChangeWeather(const WeatherSpell& aSpell) = 0;
     virtual void HoldWeather(uint32_t aWeather) = 0;
 
     virtual void OpenRest(bool aSleep) = 0;

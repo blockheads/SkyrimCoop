@@ -7,6 +7,12 @@
 
 namespace Coop
 {
+void PartyTime::CastWeather(const WeatherSpell& aSpell)
+{
+    if (m_guest && m_port && m_session.AcceptingInput())
+        m_session.Send(MessageFrom<RequestSpellWeather>(aSpell));
+}
+
 void PartyTime::Choose(RestChoice aChoice)
 {
     if (!m_port || !m_session.AcceptingInput() || m_pending || m_rest || !ValidHours(aChoice.hours))

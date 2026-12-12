@@ -1,4 +1,5 @@
 #pragma once
+#include <party/ActivityTypes.h>
 #include <time/TimeTypes.h>
 
 namespace Coop
@@ -12,6 +13,8 @@ namespace Coop
                              float aRate);
 [[nodiscard]] float HoursUntil(float aHour, uint32_t aMinutes);
 [[nodiscard]] bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t aTrip, float aHours);
+[[nodiscard]] bool AcceptWeatherSpell(PlayerId aSender, PlayerId aHost, const WeatherSpell& aSpell,
+                                      const ActorFacts& aCaster);
 [[nodiscard]] bool WeatherCommand(uint32_t aForm);
 [[nodiscard]] bool StaticWeatherForm(uint32_t aForm);
 [[nodiscard]] bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion);

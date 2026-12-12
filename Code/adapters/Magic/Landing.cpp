@@ -1,8 +1,7 @@
 #include <Components/TESCondition.h>
 #include <Effects/ActiveEffect.h>
 #include <Events.h>
-#include <Forms/SpellItem.h>
-#include <Forms/TESShout.h>
+#include <Forms/MagicItem.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -19,20 +18,12 @@ namespace
 thread_local MagicTarget::AddTargetData* s_add{};
 thread_local Actor* s_playerCaster{};
 
-LandingKind Kind(const MagicItem& aSpell, const EffectSetting& aEffect)
+LandingKind Kind(const EffectSetting& aEffect)
 {
     if (aEffect.eArchetype == EffectArchetypes::kSummonCreature)
         return LandingKind::Summon;
     if (aEffect.eArchetype == EffectArchetypes::kReanimate)
         return LandingKind::Raise;
-    if (aSpell.formType == FormType::Spell)
-    {
-        const auto* form = TESForm::GetById(0x3cd34);
-        if (form && form->formType == FormType::Shout)
-            for (const auto& word : static_cast<const TESShout*>(form)->variations)
-                if (word.spell == &aSpell)
-                    return LandingKind::ClearSkies;
-    }
     return LandingKind::Ordinary;
 }
 } // namespace
@@ -47,7 +38,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     auto* caster = ::Cast<Actor>(aData.pCaster);
     auto* spell = aData.pSpell;
     const auto* setting = aData.pEffectItem ? aData.pEffectItem->pEffectSetting : nullptr;
-    const auto kind = spell && setting ? Kind(*spell, *setting) : LandingKind::Ordinary;
+    const auto kind = setting ? Kind(*setting) : LandingKind::Ordinary;
     const auto step = MagicCallbacks::Landing({Side(*view, caster), Side(*view, target), caster == target, view->guest,
                                                Personal(setting),
                                                caster && caster != target && m_combat.Together(caster, target), kind});
@@ -113,15 +104,8 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Refused;
     auto* item = spell->listOfEffects[e.entry];
     if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
-        Kind(*spell, *item->pEffectSetting) != e.kind)
+        Kind(*item->pEffectSetting) != e.kind)
         return SpellResult::Refused;
-    // The shout's player-only script must run on the weather authority.
-    if (e.kind == LandingKind::ClearSkies)
-    {
-        caster = target = PlayerCharacter::Get();
-        if (!caster)
-            return SpellResult::Missing;
-    }
     MagicTarget::AddTargetData data{};
     data.pCaster = caster;
     data.pSpell = spell;
@@ -148,7 +132,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     const bool hostile = spell->iHostileCount > 0 && caster != target;
     {
         const ScopedSet scope(s_add, &data);
-        const ScopedSet player(s_playerCaster, caster == PlayerCharacter::Get() ? nullptr : caster);
+        const ScopedSet player(s_playerCaster, caster);
         ENGINE_FUNCTION(add, 34526);
         if (!add(&target->magicTarget, data))
             return SpellResult::Refused;

@@ -15,7 +15,7 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
     };
     post(first, first, LandingKind::Summon);
     post(second, guard, LandingKind::Summon);
-    post(second, first, LandingKind::ClearSkies);
+    post(second, first, static_cast<LandingKind>(3));
     post(second, old, LandingKind::Ordinary);
     post(second, guard, LandingKind::Raise);
     post(second, second, LandingKind::Ordinary);

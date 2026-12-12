@@ -17,15 +17,14 @@ TEST_CASE("The player's spell is judged at the caster, an NPC or object at the s
     CHECK(JudgeLanding({Hidden, Player}) == SpellLandingStep::Ignore);
     CHECK(JudgeLanding({Player, OtherPlayer, false, false, false, true}) == SpellLandingStep::Ignore);
 }
-TEST_CASE("Summoning and clearing the sky are shared only after a guest's own successful add", "[EffectRules]")
+TEST_CASE("Summoning is shared only after a guest's own successful add", "[EffectRules]")
 {
     using enum SpellSide;
-    for (const auto kind : {LandingKind::Summon, LandingKind::ClearSkies})
-    {
-        CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == SpellLandingStep::ShareSuccess);
-        CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == SpellLandingStep::Native);
-        CHECK(JudgeLanding({OtherPlayer, OtherPlayer, true, false, false, false, kind}) == SpellLandingStep::Ignore);
-    }
+    const auto kind = LandingKind::Summon;
+    CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == SpellLandingStep::ShareSuccess);
+    CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({OtherPlayer, OtherPlayer, true, false, false, false, kind}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({Player, Player, true, true}) == SpellLandingStep::Native);
     CHECK(JudgeLanding({Player, Player, true, true, true}) == SpellLandingStep::Native);
     CHECK(JudgeLanding({Player, OtherPlayer, false, false, true}) == SpellLandingStep::Ignore);
     CHECK(ShowCast({.concentration = true, .personal = true}) == CastingStep::None);

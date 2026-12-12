@@ -50,7 +50,7 @@ SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
         return SpellLandingStep::Native;
     if (aFacts.privateEffect)
         return aFacts.to == Player && aFacts.from != OtherPlayer ? SpellLandingStep::Native : SpellLandingStep::Ignore;
-    if (aFacts.kind == LandingKind::Summon || aFacts.kind == LandingKind::ClearSkies)
+    if (aFacts.kind == LandingKind::Summon)
     {
         if (aFacts.same && aFacts.from == Player && aFacts.guest)
             return SpellLandingStep::ShareSuccess;
@@ -122,7 +122,7 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
         aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !Form(aEffect.effect) || !std::isfinite(aEffect.magnitude) ||
         !std::isfinite(aEffect.strength) || !Finite(aEffect.point) || aEffect.hand > 4 || aEffect.source >= 0xff000000)
         return false;
-    if (aEffect.kind == LandingKind::Summon || aEffect.kind == LandingKind::ClearSkies)
+    if (aEffect.kind == LandingKind::Summon)
         return aFrom != aHost && aEffect.caster == aEffect.target;
     if (aTarget.owner == aFrom || (aRide != ActionId{} && aRide == aOther) ||
         (aTarget.use && aTarget.use->role == Role::Victim))

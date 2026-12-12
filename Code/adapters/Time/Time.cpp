@@ -165,14 +165,28 @@ void Time::Updating(Sky& aSky)
         aSky.lastWeatherUpdate = aSky.currentGameHour;
 }
 
-void Time::ForceWeather(uint32_t aWeather)
+void Time::ChangeWeather(const WeatherSpell& aSpell)
 {
     auto* sky = Sky::Get();
-    auto* weather = Cast<TESWeather>(TESForm::GetById(aWeather));
-    if (sky && weather)
+    if (!sky)
+        return;
+    if (aSpell.action == WeatherAction::Release)
+    {
+        sky->ReleaseWeatherOverride();
+        return;
+    }
+    auto* weather = Cast<TESWeather>(TESForm::GetById(aSpell.weather));
+    if (!weather)
+        return;
+    if (aSpell.action == WeatherAction::Force)
     {
         ENGINE_FUNCTION(force, 26243);
-        force(sky, weather, false);
+        force(sky, weather, aSpell.overrideWeather);
+    }
+    else
+    {
+        ENGINE_FUNCTION(set, 26241);
+        set(sky, weather, aSpell.overrideWeather, aSpell.accelerate);
     }
 }
 

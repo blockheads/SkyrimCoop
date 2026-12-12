@@ -71,7 +71,7 @@ bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequ
     else if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
     {
         if (WeatherCommand(set->weather))
-            m_weather = set->weather;
+            m_weather.push_back({{}, set->weather, WeatherAction::Force});
         else if (!set->weather && set->minutes < 1440)
             m_minutes = set->minutes;
     }
@@ -154,6 +154,12 @@ void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, c
     }
 }
 
+void HostTime::CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpell, const ActorFacts& aCaster)
+{
+    if (m_players.contains(aSender) && AcceptWeatherSpell(aSender, m_host, aSpell, aCaster))
+        m_weather.push_back(aSpell);
+}
+
 void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
 {
     if (!StaticWeatherForm(aSky.shown))
@@ -173,8 +179,8 @@ void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
 
 void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
 {
-    if (m_weather)
-        aPort.ForceWeather(std::exchange(m_weather, 0));
+    for (const auto& spell : std::exchange(m_weather, {}))
+        aPort.ChangeWeather(spell);
     // A movie may have stepped even on an interrupt. Only the movie-free host needs a step here.
     auto counter = m_rest && m_rest->phase == RestPhase::Running ? aPort.Remaining() : std::nullopt;
     if (counter && DriveRest(*counter, aNow, m_nextStep, m_interrupted))

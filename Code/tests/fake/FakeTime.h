@@ -70,10 +70,17 @@ struct FakeTime final : TimePort
         REQUIRE(guest);
         held = local.sky.shown = aWeather;
     }
-    void ForceWeather(uint32_t aWeather) override
+    std::vector<WeatherSpell> weather;
+    void ChangeWeather(const WeatherSpell& aSpell) override
     {
         REQUIRE_FALSE(guest);
-        local.sky = {0, aWeather, 0, aWeather};
+        weather.push_back(aSpell);
+        if (aSpell.action == WeatherAction::Release)
+            local.sky.overrideWeather = 0;
+        else if (aSpell.overrideWeather)
+            local.sky.shown = local.sky.overrideWeather = aSpell.weather;
+        else
+            local.sky = {0, aSpell.weather, 0, aSpell.weather};
     }
     void OpenRest(bool aSleep) override
     {

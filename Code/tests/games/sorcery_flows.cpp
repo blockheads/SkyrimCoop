@@ -354,16 +354,13 @@ TEST_CASE_METHOD(FightGames,
     puff.object = 0x444;
     puff.spell = 0x12fcd;
     puff.projectile = 0x12345;
-    const SpellLanding skies{second, second, 0x1234, 0x2345, 0,     1,     1,
-                             {},     2,      false,  false,  LandingKind::ClearSkies};
     guest.magic.input->Post(bolt);
     guest.magic.input->Post(modded);
     guest.magic.input->Post(puff);
     home.magic.input->Post(puff);
     home.magic.input->Post(puff);
-    guest.magic.input->Post(skies);
     Frames(9);
-    CHECK(home.magic.applied == std::vector{skies});
+    CHECK(home.magic.applied.empty());
     CHECK(home.magic.launches == std::vector{bolt, modded});
     CHECK(guest.magic.launches == std::vector{puff, puff});
     CHECK(guest.magic.applied.empty());

@@ -1,6 +1,7 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <party/ActivityTypes.h>
 #include <time/TimePort.h>
 #include <vector>
 
@@ -15,6 +16,7 @@ class HostTime
     void Join(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     void Interrupt(GameLoop);
+    void CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpell, const ActorFacts& aCaster);
     [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest);
     // Called only for an accepted trip, with the leader's increasing trip number in this world.
     void Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours);
@@ -35,7 +37,7 @@ class HostTime
     uint64_t m_since{};
     uint64_t m_nextStep{};
     std::optional<uint32_t> m_minutes;
-    uint32_t m_weather{};
+    std::vector<WeatherSpell> m_weather;
     std::vector<float> m_trips;
 };
 } // namespace Coop

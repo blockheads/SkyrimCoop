@@ -3,11 +3,13 @@
 #include <Wire/Message.h>
 #include <Messages/WorldMessages.h>
 #include <Values/Rest.h>
+#include <Values/Weather.h>
 
 namespace Payloads
 {
 using Coop::RestInput;
 using Coop::RestState;
+using Coop::WeatherSpell;
 
 struct LocalClock
 {
@@ -94,6 +96,7 @@ struct NotifyTimeScale final : MessageOf<Payloads::TimeScale, kNotifyTimeScale> 
 struct TimeScaleRequest final : MessageOf<Payloads::LocalClock, kTimeScaleRequest> {};
 struct NotifyTimeSettings final : MessageOf<Payloads::TimeSettings, kNotifyTimeSettings> {};
 struct SetTimeCommandRequest final : MessageOf<Payloads::SetTimeCommand, kSetTimeCommandRequest> {};
+struct RequestSpellWeather final : MessageOf<Payloads::WeatherSpell, kRequestSpellWeather> {};
 struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWeatherChange> {};
 struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};
 struct WaitRequest final : MessageOf<Payloads::RestInput, kWaitRequest> {};

@@ -67,6 +67,23 @@ bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t 
     return aHost != aLeader && aTrip > aPrevious && aHours > 0 && aHours <= 24.f * 31;
 }
 
+bool AcceptWeatherSpell(PlayerId aSender, PlayerId aHost, const WeatherSpell& aSpell, const ActorFacts& aCaster)
+{
+    if (aSender == aHost || !aCaster.player || !aCaster.alive || aCaster.owner != aSender ||
+        aCaster.body != aSpell.caster || aSpell.caster.actor == SubjectId{} || aSpell.caster.life == LifeId{})
+        return false;
+    switch (aSpell.action)
+    {
+    case WeatherAction::Set:
+        return StaticWeatherForm(aSpell.weather);
+    case WeatherAction::Force:
+        return StaticWeatherForm(aSpell.weather) && !aSpell.accelerate;
+    case WeatherAction::Release:
+        return !aSpell.weather && !aSpell.overrideWeather && !aSpell.accelerate;
+    }
+    return false;
+}
+
 bool WeatherCommand(uint32_t aForm)
 {
     return std::ranges::find(kWeatherPresets, aForm, &WeatherPreset::form) != std::end(kWeatherPresets);

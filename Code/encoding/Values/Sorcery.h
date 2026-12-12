@@ -28,8 +28,7 @@ enum class LandingKind : uint8_t
 {
     Ordinary,
     Summon,
-    Raise,
-    ClearSkies
+    Raise
 };
 enum class RecipeKind : uint8_t
 {

@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Rest.h>
+#include <Values/Weather.h>
 #include <array>
 #include <map>
 #include <optional>
