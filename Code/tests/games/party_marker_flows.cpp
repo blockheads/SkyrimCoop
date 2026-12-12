@@ -1,6 +1,6 @@
 #include "FakeMapMovie.h"
 #include <Interface/PartyMarkerLabel.h>
-#include <fake/ActorGames.h>
+#include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
 
@@ -105,6 +105,12 @@ TEST_CASE_METHOD(TravelGames, "Only the host can reveal a location without disco
     FindPlace(home, grey, false);
     Frames(6);
     CHECK(other.map.places.at(grey.reference) == grey);
+    // Irrelevant shared change bit, then a reference present only on the guest.
+    const auto reads = home.map.reads;
+    host.Maps().Changed({1235, false});
+    Frames(3);
+    CHECK(home.map.reads == reads + 1);
+    CHECK_FALSE(other.map.places.contains(1235));
     FindPlace(away, {1234, true, true}, true);
     Frames(6);
     CHECK_FALSE(home.map.places.contains(1234));
@@ -244,4 +250,40 @@ TEST_CASE_METHOD(TravelGames, "A corpse keeps its last position until that playe
     Frames(5);
     CHECK_FALSE(home.map.shown.contains(ben));
     CHECK_FALSE(other.map.shown.contains(ben));
+}
+
+TEST_CASE("A load withdraws both displays and starts from the loaded game's map",
+          "[party-markers][load][req:features/tools:R5][req:party/the-partys:R9]")
+{
+    FakeMap home, away;
+    home.pin = west;
+    home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};
+    SaveGames games(&home, &away);
+    games.host.Movement().Change({MotionChange::Start, {first, {}, 800, {hall, 15}}});
+    const auto before = games.SaveNow();
+    games.Arrive();
+    CHECK(away.pin == west);
+    games.guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 51}}});
+    games.guest.Actors().Report(Dressed(second));
+    away.places[discovered.reference] = discovered;
+    games.guest.Maps().Changed({discovered.reference, true});
+    games.guest.Maps().Pick(east);
+    games.Frame(12);
+    REQUIRE(home.shown.contains(ben));
+    CHECK(home.pin == east);
+    CHECK(home.places.at(discovered.reference) == discovered);
+
+    const auto clears = away.clears;
+    REQUIRE(games.host.Load(rewindWorld, before));
+    // FakeSave transfers the co-save. Supply the native marker state restored by the earlier ESS.
+    home.pin = west;
+    home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};
+    games.Frame(24);
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    CHECK(home.clears > 0);
+    CHECK(away.clears > clears);
+    CHECK(away.pin == west);
+    CHECK_FALSE(away.places.at(discovered.reference).fastTravel);
+    REQUIRE(home.shown.size() == 1);
+    CHECK(home.shown.at(ben).at.place.x == Approx(15));
 }
