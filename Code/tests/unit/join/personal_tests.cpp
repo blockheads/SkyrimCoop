@@ -1,7 +1,7 @@
+#include <Wire/Archive.h>
 #include <catch2/catch.hpp>
 #include <join/rules/Personal.h>
 #include <join/rules/Sheet.h>
-#include <limits>
 #include <limits>
 #include <string>
 
@@ -52,9 +52,6 @@ TEST_CASE("Private counter keys travel by plugin form and values must be finite"
     PersonalState player;
     player.counters.emplace(0xfe001822, 5.f);
     REQUIRE(Personal::Valid(player));
-    for (uint32_t id = 0x11000000; id < 0x11000100; ++id)
-        player.counters.emplace(id, 0.f);
-    REQUIRE(Personal::Valid(player));
     player.counters[0x38] = 8.f;
     CHECK_FALSE(Personal::Valid(player));
     player.counters.erase(0x38);
@@ -63,6 +60,22 @@ TEST_CASE("Private counter keys travel by plugin form and values must be finite"
     player.counters.clear();
     player.counters[0xed06d] = std::numeric_limits<float>::infinity();
     CHECK_FALSE(Personal::Valid(player));
+}
+
+TEST_CASE("A full personal counter set round trips and one extra entry fails at the wire boundary", "[join][globals]")
+{
+    PersonalState player;
+    for (uint32_t id = 1; id <= 256; ++id)
+        player.counters.emplace(0xfe001000 + id, 0.f);
+    PersonalState received;
+    REQUIRE(Personal::Valid(player));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(player), received));
+    CHECK(received == player);
+
+    player.counters.emplace(0xfe003000, 1.f);
+    CHECK_FALSE(Personal::Valid(player));
+    CHECK_FALSE(Wire::FromBytes(Wire::ToBytes(player), received));
+    CHECK(received.counters.empty());
 }
 
 TEST_CASE("A malformed global prevents a personal restore before any native changes", "[join][records][own-state]")

@@ -112,6 +112,11 @@ TEST_CASE("An incomplete or lossy guest capture leaves the last playable snapsho
     const auto guest = Guest();
     REQUIRE(folder.files.Store(guest));
     auto next = guest;
+    SECTION("Too many personal counters")
+    {
+        for (uint32_t i = 0; i < 257; ++i)
+            next.sheet->personal.counters.emplace(0xfe000800 + i, 1.f);
+    }
     SECTION("An invalid stack")
     {
         next.bag[StackKey{kGold}] = -1;

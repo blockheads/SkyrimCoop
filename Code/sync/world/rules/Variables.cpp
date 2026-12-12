@@ -1,3 +1,4 @@
+#include <Values/CharacterSheet.h>
 #include <algorithm>
 #include <bit>
 #include <iterator>
@@ -5,6 +6,32 @@
 
 namespace Coop
 {
+bool CounterIds::Learn(uint32_t aForm)
+{
+    if (forms.contains(aForm))
+        return false;
+    if (forms.size() >= kMaxPersonalCounters)
+    {
+        overflow = true;
+        return false;
+    }
+    forms.insert(aForm);
+    return true;
+}
+
+void CounterIds::Seed(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved)
+{
+    // Solo callbacks may precede identification of the loaded character. Preserve the record first.
+    std::set<uint32_t> early;
+    early.swap(forms);
+    for (const auto form : aDefaults)
+        static_cast<void>(Learn(form));
+    for (const auto& [form, _] : aSaved)
+        static_cast<void>(Learn(form));
+    for (const auto form : early)
+        static_cast<void>(Learn(form));
+}
+
 bool GlobalReading::Mutable() const
 {
     return form && form < 0xff000000 && !constant && !calendar;

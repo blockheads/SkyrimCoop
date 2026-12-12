@@ -89,7 +89,7 @@ bool Valid(const PersonalState& aState)
     for (const auto form : {aState.leftSpell, aState.rightSpell, aState.voice})
         if (form && !PluginForm(form))
             return false;
-    if (aState.counters.size() > UINT16_MAX)
+    if (aState.counters.size() > kMaxPersonalCounters)
         return false;
     for (const auto& [id, value] : aState.counters)
         if (!PluginForm(id) || (id >= 0x35 && id <= 0x3a) || !std::isfinite(value))

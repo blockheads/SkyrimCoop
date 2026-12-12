@@ -66,6 +66,7 @@ struct TimedEffect
 };
 
 inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
+inline constexpr uint32_t kMaxPersonalCounters = 256;
 
 // These clocks run only while the character is playing. File time and party time never age them.
 struct PersonalState
@@ -86,7 +87,7 @@ struct PersonalState
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
           Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,
-          Wire::List(counters, 65535));
+          Wire::List(counters, kMaxPersonalCounters));
     }
     bool operator==(const PersonalState&) const = default;
 };

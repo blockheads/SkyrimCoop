@@ -2,12 +2,15 @@
 #include <Forms/Script.h>
 #include <TES.h>
 #include <TimeManager.h>
+#include <Values/CharacterSheet.h>
 #include <adapters/World/GlobalForms.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <set>
+#include <spdlog/spdlog.h>
+#include <utility>
 
 namespace Coop::Native
 {
@@ -16,7 +19,8 @@ namespace
 // VM writers and frame captures share only the installed character's ID set. Leaf lock:
 // no engine calls, callbacks or progress notifications while held.
 std::mutex s_counterLock;
-std::set<uint32_t> s_counters;
+CounterIds s_counters;
+bool s_warned{};
 
 TESGlobal* Global(TESForm* apForm)
 {
@@ -58,15 +62,25 @@ bool Personal(uint32_t aForm)
     if (std::ranges::find(defaults, aForm) != defaults.end())
         return true;
     const std::lock_guard lock(s_counterLock);
-    return s_counters.contains(aForm);
+    return s_counters.forms.contains(aForm);
 }
 
 std::set<uint32_t> Snapshot(const ModManager& aData)
 {
     const auto& defaults = Defaults(aData);
-    const std::lock_guard lock(s_counterLock);
-    s_counters.insert(defaults.begin(), defaults.end());
-    return s_counters;
+    bool warn{};
+    std::set<uint32_t> result;
+    {
+        const std::lock_guard lock(s_counterLock);
+        if (!std::ranges::all_of(defaults, [](uint32_t id) { return s_counters.forms.contains(id); }))
+            s_counters.Seed(defaults, {});
+        result = s_counters.forms;
+        warn = s_counters.overflow && !std::exchange(s_warned, true);
+    }
+    if (warn)
+        spdlog::warn("Reached {} personal globals. Additional counters remain local to this save.",
+                     kMaxPersonalCounters);
+    return result;
 }
 } // namespace
 
@@ -117,23 +131,25 @@ bool ObserveCounter(const TESGlobal& aGlobal, bool aPersonal, float aBefore)
         return false;
     const auto write = Read(aGlobal, aPersonal);
     const std::lock_guard lock(s_counterLock);
-    if (!write.Progress(s_counters.contains(write.form), aBefore))
-        return false;
-    s_counters.insert(write.form);
-    return true;
+    const bool known = s_counters.forms.contains(write.form);
+    return write.Progress(known, aBefore) && (known || s_counters.Learn(write.form));
 }
 
 void ForgetCounters()
 {
     const std::lock_guard lock(s_counterLock);
-    s_counters.clear();
+    s_counters = {};
+    s_warned = false;
 }
 
 void RememberCounters(const std::map<uint32_t, float>& aValues)
 {
+    const auto* data = ModManager::Get();
+    if (!data || !data->globals.length)
+        return;
+    const auto& defaults = Defaults(*data);
     const std::lock_guard lock(s_counterLock);
-    for (const auto& [form, _] : aValues)
-        s_counters.insert(form);
+    s_counters.Seed(defaults, aValues);
 }
 
 std::optional<std::map<uint32_t, float>> ReadCounters()
@@ -155,7 +171,7 @@ std::optional<std::map<uint32_t, float>> ReadCounters()
 bool RestoreCounters(const std::map<uint32_t, float>& aValues)
 {
     const auto* data = ModManager::Get();
-    if (!data || !data->globals.length)
+    if (!data || !data->globals.length || aValues.size() > kMaxPersonalCounters)
         return false;
     for (const auto form : Defaults(*data))
         if (!aValues.contains(form))
@@ -163,18 +179,19 @@ bool RestoreCounters(const std::map<uint32_t, float>& aValues)
 
     // Learned counters can be new to this game. Check every destination before the first write.
     std::vector<std::pair<TESGlobal*, float>> pending;
-    std::set<uint32_t> ids;
+    CounterIds ids;
     for (const auto& [id, value] : aValues)
     {
         auto* item = Global(TESForm::GetById(id));
         if (!item || item->IsDeleted() || !Read(*item, true).Mutable() || !std::isfinite(value))
             return false;
         pending.emplace_back(item, value);
-        ids.insert(id);
+        ids.forms.insert(id);
     }
     {
         const std::lock_guard lock(s_counterLock);
-        s_counters.swap(ids);
+        std::swap(s_counters, ids);
+        s_warned = false;
     }
     for (const auto& [item, value] : pending)
         item->f = value;

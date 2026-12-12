@@ -19,6 +19,31 @@ TEST_CASE("A set instruction marks only the global it assigns", "[world][globals
     CHECK_FALSE(GlobalTarget(std::array<uint8_t, 3>{'G', 0, 0}, 0x15, 0, false, false));
 }
 
+TEST_CASE("Counter growth preserves the installed defaults, saved IDs and the first learned slots",
+          "[world][globals][req:party/each-players-own:R9]")
+{
+    CounterIds ids;
+    for (uint32_t i = 0; i < 1024; ++i)
+        static_cast<void>(ids.Learn(0x11001000 + i));
+    CHECK(ids.forms.size() == 256);
+    CHECK(ids.overflow);
+    CHECK_FALSE(ids.Learn(0x11001000));
+    CHECK_FALSE(ids.Learn(0x11001000 + 256));
+    const std::array<uint32_t, 2> defaults{0x2006938, 0x2006939};
+    ids.Seed(defaults, {{0xfe001234, 6.f}, {0xfe001235, 8.f}});
+    REQUIRE(ids.forms.size() == 256);
+    CHECK(ids.forms.contains(defaults[0]));
+    CHECK(ids.forms.contains(defaults[1]));
+    CHECK(ids.forms.contains(0xfe001234));
+    CHECK(ids.forms.contains(0xfe001235));
+    CHECK(ids.forms.contains(0x11001000));
+    const auto full = ids.forms;
+    ids.Seed(defaults, {{0xfe001234, 6.f}, {0xfe001235, 8.f}});
+    CHECK(ids.forms == full);
+    CHECK_FALSE(ids.Learn(0xfe001236));
+    CHECK(ids.forms == full);
+}
+
 TEST_CASE("A first personal write learns even an unchanged counter, later writes signal only changes",
           "[world][globals][req:party/each-players-own:R9]")
 {
