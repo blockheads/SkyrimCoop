@@ -1,5 +1,6 @@
 #include <ExtraData/ExtraDataList.h>
 #include <ExtraData/ExtraLeveledCreature.h>
+#include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/References.h>
@@ -36,13 +37,15 @@ TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
     auto* extra = static_cast<ExtraLeveledCreature*>(aActor.extraData.GetByType(ExtraDataType::LeveledCreature));
     auto* original = extra ? Cast<TESNPC>(extra->originalBase) : nullptr;
     auto* pick = Cast<TESNPC>(TESForm::GetById(aPick));
-    if (!original || !pick || pick->IsTemporary())
+    if (!original || !pick || pick->IsTemporary() || pick->IsDeleted())
         return nullptr;
     auto* built = TESNPC::BuildLeveled(original, pick);
-    if (!built)
+    if (!built || !built->IsTemporary())
         return nullptr;
     extra->templateBase = pick;
     aActor.SetBaseForm(built);
+    if (aActor.baseForm != built)
+        return nullptr;
     aActor.UnsetChanged(TESObjectREFR::CHANGE_REFR_BASEOBJECT);
     if (aActor.GetNiNode() && !aActor.IsDisabled())
         aActor.Reload3D();
@@ -109,18 +112,76 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
             face = std::move(found->second);
         else
             face = {npc, model, NpcLooks(*npc)};
-        if (!face.looks.base || !face.looks.race)
+        if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
         {
             faces.erase(handle);
             continue;
         }
+        // Quest aliases can rename a reference independently of its base or 3D.
+        face.looks.name = actor->GetDisplayFullName();
         row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor, false)};
     }
     m_faces = std::move(faces);
     return result;
 }
 
-void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks)
+void ActorCopies::Entry::ReleaseName() const
+{
+    if (name.empty())
+        return;
+    const auto ref = Resolve();
+    auto* actor = ref.Get();
+    if (!actor)
+        return;
+    auto& extras = actor->extraData;
+    const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByType(ExtraDataType::TextDisplayData));
+    if (!text || text->pOwnerQuest || text->pDisplayNameText ||
+        text->iOwnerInstance != ExtraTextDisplayData::kCustomName || name != actor->GetDisplayFullName())
+        return; // A later native rename owns the reference now.
+    if (previousName)
+        extras.SetCustomName(previousName->c_str());
+    else
+        extras.RemoveByType(ExtraDataType::TextDisplayData);
+}
+
+void ActorCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
+{
+    auto* entry = Find(aActor.Key());
+    if (!entry || entry->kind == CopyKind::Player)
+        return;
+    const auto ref = entry->Resolve();
+    auto* actor = ref.Get();
+    auto* base = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
+    if (!base)
+        return;
+    if (aChoice.pick && entry->kind == CopyKind::Placed)
+    {
+        auto* built = MatchTemplate(*actor, *base, aChoice.pick);
+        if (!built || actor->baseForm != built)
+            return;
+        entry->base = built;
+        Refresh(*entry, *actor);
+        Publish();
+    }
+    if (aChoice.name.empty() || aChoice.name == actor->GetDisplayFullName())
+    {
+        if (entry->name != actor->GetDisplayFullName())
+        {
+            entry->name.clear();
+            entry->previousName.reset();
+        }
+        return;
+    }
+    auto& extras = actor->extraData;
+    if (entry->name.empty() && extras.GetByType(ExtraDataType::TextDisplayData))
+        entry->previousName = actor->GetDisplayFullName();
+    if (extras.SetCustomName(aChoice.name.c_str()))
+        entry->name = actor->GetDisplayFullName();
+    else
+        entry->name.clear(); // Preserve an active quest or message override.
+}
+
+void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)
 {
     const auto form = static_cast<uint32_t>(aBody.actor);
     auto* actor = Cast<Actor>(TESForm::GetById(form));
@@ -139,8 +200,6 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLook
     entry.body = {actor, form};
     entry.base = base;
     Publish();
-    if (const auto* resolved = MatchTemplate(*actor, *base, aLooks.base))
-        entry.base = resolved;
     if (actor->IsDisabled())
         actor->EnableImpl();
     UpdateModel(*actor);

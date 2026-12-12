@@ -9,6 +9,14 @@ namespace Coop::Tests
 {
 struct FakeCopies final : CopyPort
 {
+    struct Base
+    {
+        Appearance looks;
+        uint16_t level{1};
+    };
+    std::map<uint32_t, Base> bases;
+    std::map<uint32_t, uint32_t> placedBase;
+    std::map<std::string, std::string> names;
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
     bool guest{};
@@ -107,6 +115,7 @@ struct FakeCopies final : CopyPort
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
     void Retire(const PlaybackActor& aActor) override;
+    void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     bool hasDeathPort{}, dying{};

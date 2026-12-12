@@ -1,3 +1,4 @@
+#include <EngineNames.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/FakeCopies.h>
@@ -88,6 +89,12 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
     actor.state.dead = m_corpses.erase(aBody.actor) != 0;
+    const auto base = placedBase.contains(form) ? placedBase.at(form) : aLooks.base;
+    if (aKind != CopyKind::Player && bases.contains(base))
+    {
+        actor.npcBase = base;
+        actor.looks = bases.at(base).looks;
+    }
     actors.emplace(aBody.actor, actor);
     if (aKind != CopyKind::Placed)
         spawned.emplace(form, actor.key.registration);
@@ -189,6 +196,22 @@ void FakeCopies::Rebuild(SubjectId aId)
     actor.state = {};
     actor.state.dead = prior.dead;
     actor.state.raised = prior.raised;
+}
+
+void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
+{
+    auto* actor = Resolve(aActor, BuildStep::Appearance);
+    if (!actor)
+        return;
+    if (aChoice.pick)
+    {
+        actor->npcBase = nextForm++;
+        bases[actor->npcBase] = bases.at(aChoice.pick);
+        actor->looks = bases.at(actor->npcBase).looks;
+        Rebuild(actor->key.body.actor);
+    }
+    if (!aChoice.name.empty())
+        actor->looks.name = names.try_emplace(NameKey(aChoice.name), aChoice.name).first->second;
 }
 
 void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)

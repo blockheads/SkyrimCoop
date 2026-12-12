@@ -45,6 +45,7 @@ enum class BuildWork : uint8_t
 };
 [[nodiscard]] BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
                                    const std::optional<ActorKey>& aAfter);
+[[nodiscard]] NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget);
 [[nodiscard]] BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                                     const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
                                     bool aStartingNpc = false);

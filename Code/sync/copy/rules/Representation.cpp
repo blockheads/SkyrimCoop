@@ -2,6 +2,7 @@
 #include <cmath>
 #include <copy/rules/Representation.h>
 #include <limits>
+#include <string_view>
 
 namespace Coop
 {
@@ -231,8 +232,7 @@ bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorL
 
 bool ValidLook(ActorLife aBody, const Gaze& aLook)
 {
-    return aLook.slot < 6 && aLook.marker < 0xff000000 &&
-           !(aLook.aiming && (aLook.marker || aLook.target)) &&
+    return aLook.slot < 6 && aLook.marker < 0xff000000 && !(aLook.aiming && (aLook.marker || aLook.target)) &&
            (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->actor != SubjectId{} &&
                               aLook.target->life != LifeId{}));
 }
@@ -318,6 +318,28 @@ bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Acti
                                row.ready && CurrentCallback(&row, aKey));
 }
 
+namespace
+{
+// BSFixedString returns the first spelling interned on this game.
+bool SameDisplayName(std::string_view aLeft, std::string_view aRight)
+{
+    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; };
+    return std::ranges::equal(aLeft, aRight, {}, fold, fold);
+}
+} // namespace
+
+NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
+{
+    NpcChoice result;
+    if (!aTarget.base || aTarget.base >= 0xff000000)
+        return result;
+    if (aSeen.npcBase >= 0xff000000 && aSeen.looks.base != aTarget.base)
+        result.pick = aTarget.base;
+    if (!aTarget.name.empty() && (result.pick || !SameDisplayName(aSeen.looks.name, aTarget.name)))
+        result.name = aTarget.name;
+    return result;
+}
+
 BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                       const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
                                     bool aStartingNpc)
@@ -334,7 +356,8 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
 
     const auto& seen = aSeen->looks;
     const auto& want = apTarget->looks;
-    if (seen.base != want.base || seen.race != want.race || seen.name != want.name || seen.female != want.female ||
+    const bool nameChanged = (!aSeen->npcBase || !want.name.empty()) && !SameDisplayName(seen.name, want.name);
+    if (seen.base != want.base || seen.race != want.race || nameChanged || seen.female != want.female ||
         seen.weight != want.weight || seen.face != want.face)
         return BuildStep::Appearance;
     if (!key.model)

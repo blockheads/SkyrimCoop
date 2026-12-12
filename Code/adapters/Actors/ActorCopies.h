@@ -102,6 +102,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
     void Retire(const PlaybackActor& aActor) override;
+    void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
@@ -208,6 +209,9 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool waitingForMenu{};
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
+        std::string name;
+        std::optional<std::string> previousName;
+        void ReleaseName() const;
     };
 
     [[nodiscard]] bool DeleteSpawned(Actor& aActor);
@@ -215,7 +219,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Publish();
     [[nodiscard]] bool SharesSpot(const Entry& aEntry) const;
     void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
-    void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
+    void Adopt(WorldId aWorld, ActorLife aBody);
     void ServiceModels(std::vector<RegistrationChange>& aChanges);
     void UpdateModel(Actor& aActor);
     void ReleaseGuest(bool aReplaced);

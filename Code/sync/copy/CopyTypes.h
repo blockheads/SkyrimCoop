@@ -94,6 +94,13 @@ struct NativeActor
     ActorCondition state;
     bool awaitingDeath{};
     bool weaponChanging{};
+    uint32_t npcBase{}; // The actual local base. looks.base is the portable face.
+};
+
+struct NpcChoice
+{
+    uint32_t pick{}; // Rebuild from this template. Never attach the template itself.
+    std::string name;
 };
 
 struct Representation

@@ -305,7 +305,11 @@ std::vector<RegistrationChange> ActorCopies::Changes()
                                 ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeDying;
         if (finalDeath)
             entry.awaitingDeath = false;
-        if (resume || changed || finalDeath || before != entry.key ||
+        const bool rerolled = entry.kind == CopyKind::Placed && entry.base != actor->baseForm;
+        if (rerolled)
+            entry.base = Cast<TESNPC>(actor->baseForm);
+        const bool lostName = !entry.name.empty() && entry.name != actor->GetDisplayFullName();
+        if (resume || changed || finalDeath || rerolled || lostName || before != entry.key ||
             hadProcess != entry.process || hadMaterial != entry.material ||
             hands != entry.hands || weapon != entry.weaponState || lostPaint)
             result.push_back({before, entry.key});
@@ -337,7 +341,10 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
     // Read back the whole body below, including synchronous changes from our own equip.
     // A callback during or after the read must still wake the next frame.
     static_cast<void>(entry.body.changed->exchange(false, std::memory_order_acquire));
-    auto looks = entry.kind == CopyKind::Player ? ReadLooks(*npc) : NpcLooks(*npc);
+    const bool player = entry.kind == CopyKind::Player;
+    auto looks = player ? ReadLooks(*npc) : NpcLooks(*npc);
+    if (!player)
+        looks.name = actor->GetDisplayFullName();
     if (!entry.painted.empty() && IsPainted(actor))
         looks.tints = entry.painted;
     return NativeActor{entry.key,
@@ -345,9 +352,10 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
                        std::move(looks),
                        Clothing(*actor),
                        HeldItems(*actor),
-                       Condition(*actor, entry.kind == CopyKind::Player),
+                       Condition(*actor, player),
                        entry.awaitingDeath,
-                       actor->actorState.IsWeaponChanging()};
+                       actor->actorState.IsWeaponChanging(),
+                       player ? 0U : npc->formID};
 }
 
 void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)
@@ -355,7 +363,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     if (m_entries.contains(aBody.actor) || !InWorld() || !ModManager::Get())
         return;
     if (aKind == CopyKind::Placed)
-        return Adopt(aWorld, aBody, aLooks);
+        return Adopt(aWorld, aBody);
     auto* npc = aKind == CopyKind::Player ? CreateBase(aLooks) : Cast<TESNPC>(TESForm::GetById(aLooks.base));
     if (!npc)
         return;
@@ -424,6 +432,8 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
         if (owner.Get())
             ClearPerks(key.body, *owner.Get());
     }
+    if (entry->kind == CopyKind::Placed)
+        entry->ReleaseName();
     if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
     {
         if (!std::exchange(entry->warned, true))
@@ -483,7 +493,11 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
         if (!replaced)
             entry.Release();
         if (entry.kind == CopyKind::Placed)
+        {
+            if (!replaced)
+                entry.ReleaseName();
             continue;
+        }
         if (!replaced && entry.perks)
         {
             const auto owner = entry.Resolve();
