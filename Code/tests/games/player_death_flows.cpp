@@ -1,0 +1,211 @@
+#include <Messages/FightMessages.h>
+#include <fake/DeathGames.h>
+#include <fake/SaveGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and one credited line on every game",
+                 "[death][friendly-fire][items][req:features/death:R1][req:features/death:R2]")
+{
+    REQUIRE(away.death.reloadHeld);
+    away.copies.player->looks.name = "Ben";
+    Frames(9);
+    away.death.Die(first, LifeStage::Dying);
+    Frames(10);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    CHECK(away.death.enabled == 0xe0);
+    CHECK_FALSE(away.death.watching);
+    CHECK(guest.Life().Screen().visible);
+    for (const auto* native : {&home, &witness})
+    {
+        const auto& copy = native->copies.actors.at(second.actor);
+        CHECK(copy.state.dead);
+        CHECK(copy.hands == away.copies.player->hands);
+        CHECK(native->death.deaths == 1);
+    }
+    for (auto* game : {&host, &guest, &witness.game})
+        CHECK(game->Tools().DrainChat() == std::vector<ChatLine>{{{}, {}, "Ben was killed by Ria.", true, true}});
+    away.death.observation.stage = LifeStage::Dead;
+    Frames(3);
+    REQUIRE(away.death.watching);
+    CHECK(away.death.watching->body == first);
+    CHECK(guest.Tools().Submit("Still here").action == ChatAction::Ignore);
+    Frames(4);
+    REQUIRE(host.Tools().DrainChat() == std::vector<ChatLine>{{ben, "Ben", "Still here"}});
+    away.copies.player->state.health.current = 100;
+    Frames(9);
+    CHECK_FALSE(host.PlayingCharacter(ben)->alive);
+    CHECK(home.death.deaths == 1);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 47);
+    REQUIRE(guest.ReleaseWorld());
+    CHECK_FALSE(away.death.reloadHeld);
+    CHECK_FALSE(away.death.watching);
+    CHECK(away.death.enabled == 0xff);
+}
+
+TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to a story and resume on a rebuilt copy",
+                 "[death][cutscene][req:features/spectating:R1][req:features/spectating:R2]")
+{
+    auto far = inn;
+    far.place.x += 450;
+    away.death.positions[first.actor] = far;
+    away.death.positions[third.actor] = inn;
+    away.death.Die();
+    Frames(8);
+    REQUIRE(guest.Life().Screen().watching == cy);
+    guest.Life().Cycle(1);
+    Frames();
+    REQUIRE(guest.Life().Screen().watching == ana);
+    away.death.inHead = true;
+    Frames();
+    CHECK_FALSE(away.death.inHead);
+    const auto before = away.death.watching;
+    away.death.observation.storyCamera = true;
+    Frames();
+    CHECK_FALSE(away.death.watching);
+    guest.Life().Cycle(-1);
+    away.copies.Rebuild(first.actor);
+    away.death.observation.storyCamera = false;
+    Frames(5);
+    REQUIRE(away.death.watching);
+    CHECK(away.death.watching != before);
+    CHECK(away.death.watching->body == first);
+    home.death.Die();
+    Frames(7);
+    CHECK(guest.Life().Screen().watching == cy);
+    host.Leave(cy);
+    Frames(4);
+    CHECK_FALSE(away.death.watching);
+    CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
+}
+
+TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight counts and revival keeps permanent traits",
+                 "[death][physics][req:features/respawn:R1][req:features/respawn:R2][req:features/spectating:R4]")
+{
+    away.death.abilities = {7, 11};
+    away.death.timed = {4};
+    away.death.Die();
+    Frames(4);
+    now += 8100;
+    Send(cy, MessageFrom<RequestFight>({third, 1}));
+    Frames(4);
+    REQUIRE(guest.Life().Screen().stage == RecoveryStage::Fighting);
+    now += 15000;
+    Frames(3);
+    CHECK(away.death.revives == 0);
+    Send(cy, MessageFrom<RequestFight>({third}));
+    Frames(3);
+    REQUIRE(guest.Life().Screen().seconds == 10);
+    now += 5000;
+    Frames(2);
+    CHECK(guest.Life().Screen().seconds == 5);
+    home.death.observation.paused = true;
+    Frames();
+    now += 60000;
+    Frames(3);
+    home.death.observation.paused = false;
+    Frames(3);
+    CHECK(guest.Life().Screen().seconds == 5);
+    CHECK(away.death.revives == 0);
+    const auto controls = guest.Life().Controls();
+    CHECK(controls->Filter(1, false) == 1);
+    CHECK(controls->Filter(2, true) == 0);
+    away.death.refuseRemoval = true;
+    now += 5100;
+    Frames(10);
+    CHECK(away.death.revives == 1);
+    away.death.refuseRemoval = false;
+    Frames(20);
+    REQUIRE(host.PlayingCharacter(ben)->alive);
+    CHECK(host.PlayingCharacter(ben)->body != second);
+    CHECK(guest.Actors().Status()->local == host.PlayingCharacter(ben)->body);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.removals == 1);
+    CHECK_FALSE(away.death.ragdoll);
+    CHECK_FALSE(guest.Life().Screen().visible);
+    CHECK(away.death.enabled == 0xfe);
+    CHECK(away.death.abilities == std::vector<uint32_t>{7, 11});
+    CHECK(away.death.timed.empty());
+    CHECK(away.death.stood == inn);
+    CHECK(home.copies.actors.at(second.actor).hands == away.copies.player->hands);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+}
+
+TEST_CASE_METHOD(DeathGames, "A dead host follows a guest's door and returns only after the new cell settles",
+                 "[death][travel][req:features/spectating:R3][req:features/respawn:R2]")
+{
+    home.death.Die();
+    Frames(6);
+    away.travel.queue = QueuedMove{cave, 0, true};
+    home.travel.loading = true;
+    Frames(8);
+    now += 11000;
+    Frames(4);
+    CHECK(home.death.revives == 0);
+    home.travel.loading = false;
+    Frames(20);
+    REQUIRE(home.death.revives == 1);
+    CHECK(home.death.stood == cave);
+    CHECK_FALSE(home.death.watching);
+}
+
+TEST_CASE_METHOD(DeathGames, "A wipe never promotes a queued return or reloads the last save",
+                 "[death][travel][req:features/respawn:R3]")
+{
+    away.death.Die();
+    Frames(5);
+    away.travel.Stand(jail);
+    away.travel.loading = true;
+    now += 11000;
+    Frames(5);
+    REQUIRE(away.travel.queue);
+    home.death.Die();
+    witness.death.Die();
+    Frames(5);
+    away.travel.loading = false;
+    now += 200000;
+    Frames(20);
+    CHECK(away.death.revives == 0);
+    CHECK(home.death.revives == 0);
+    CHECK(host.World() == world);
+    CHECK(host.Life().Screen().stage == RecoveryStage::Wiped);
+    CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
+}
+
+TEST_CASE_METHOD(SaveGames, "A mid-wipe guest chats immediately and loads only the host's chosen world",
+                 "[death][join][req:features/respawn:R3][req:features/respawn:R4]")
+{
+    REQUIRE(host.Grant({token, 3}));
+    const auto before = SaveNow();
+    host.SetPlayer(ana, {first, false});
+    Frame(3);
+    REQUIRE(host.Life().Screen().stage == RecoveryStage::Wiped);
+    guest.WaitForEntry();
+    REQUIRE(host.Enter(ben, brought));
+    Frame(3);
+    REQUIRE(guest.Life().Waiting());
+    CHECK_FALSE(guest.AcceptingInput());
+    CHECK_FALSE(host.PlayingCharacter(ben));
+    CHECK(guest.Tools().Submit("Wait for me").action == ChatAction::Ignore);
+    CHECK(host.Tools().Submit("Ready").action == ChatAction::Ignore);
+    now += 210000;
+    Frame(5);
+    CHECK(host.HasSeat(ben));
+    CHECK(writer.saves == 1);
+    CHECK(reader.loads == 0);
+    const auto chat = guest.Tools().DrainChat();
+    REQUIRE(chat.size() == 2);
+    CHECK(chat.front().text == "Ready");
+    CHECK(chat.back().text == "Wait for me");
+    REQUIRE(host.Load(rewindWorld, before));
+    Frame(30);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.World() == rewindWorld);
+    CHECK_FALSE(guest.Life().Screen().visible);
+    CHECK(host.PlayingCharacter(ana)->alive);
+    CHECK(host.PlayingCharacter(ben)->alive);
+    CHECK(awayBag.bag.at(StackKey{token}) == 3);
+    CHECK(awayBag.bag.at(goldStack) == 41);
+    CHECK(reader.loads == 1);
+}
