@@ -266,7 +266,7 @@ TEST_CASE_METHOD(BodyGames, "An unloaded settled corpse leaves the snapshot and 
 }
 
 TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it through a second fall",
-                 "[physics][corpse-rest][corpse-drag][req:features/physics:E11]")
+                 "[physics][corpse-rest][corpse-drag][req:features/physics:E11][req:party/between-players:R6]")
 {
     Fall(true);
     REQUIRE(away.Track(fallen).writer == ana);
@@ -338,7 +338,8 @@ TEST_CASE_METHOD(BodyGames, "Any living player can drag a dead player and leave 
 {
     JoinObserver();
     Frame(6);
-    const auto route = GENERATE(0, 1, 2);
+    // Guest to host, host to guest, guest to guest, then the same with a disconnect.
+    const auto route = GENERATE(0, 1, 2, 3);
     auto& victim = route == 0 ? home : away;
     auto& dragger = route == 0 ? away : route == 1 ? home : observer;
     const BodyId corpse{victim.body.actor, victim.body.life};
@@ -360,22 +361,18 @@ TEST_CASE_METHOD(BodyGames, "Any living player can drag a dead player and leave 
     dragger.native.Move(corpse, 270);
     Frame(9);
     CHECK(victim.Track(corpse).latest.parts.front().position.x == 270);
-    if (&dragger == &observer)
+    if (route == 3)
     {
-        SECTION("The guest leaves while holding the other guest")
+        host.Leave(cy);
+        joined = false;
+        Frame(12);
+        for (auto* side : {&home, &away})
         {
-            host.Leave(cy);
-            joined = false;
-            Frame(12);
-            for (auto* side : {&home, &away})
-            {
-                CHECK(side->Track(corpse).resting);
-                CHECK(side->Track(corpse).dragger == ActorLife{});
-                CHECK(side->native.At(corpse).sample.parts.front().position.x == 270);
-            }
-            return;
+            CHECK(side->Track(corpse).resting);
+            CHECK(side->Track(corpse).dragger == ActorLife{});
+            CHECK(side->native.At(corpse).sample.parts.front().position.x == 270);
         }
-        SECTION("The guest releases normally") {}
+        return;
     }
     dragger.native.At(corpse).held = false;
     Frame(6);

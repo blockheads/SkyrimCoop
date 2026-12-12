@@ -80,6 +80,11 @@ bool WritesMoving(bool aAnyPlayed) noexcept
 // moves: its owner's game never hit that one, or it would be moving too.
 Meet Decide(uint32_t aFilterA, uint32_t aFilterB) noexcept
 {
+    // A dead player's held weapon shares the bones' group. Keep its noncollidable layer
+    // even against another moving or played body.
+    constexpr uint32_t nonCollidable = 15;
+    if ((aFilterA & 0x7F) == nonCollidable || (aFilterB & 0x7F) == nonCollidable)
+        return Meet::kEngine;
     const uint32_t cGroupA = aFilterA >> 16, cGroupB = aFilterB >> 16;
     const bool cPlayedA = cGroupA == kPlayed, cPlayedB = cGroupB == kPlayed;
     const bool cMovingA = IsMoving(cGroupA), cMovingB = IsMoving(cGroupB);

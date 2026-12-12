@@ -156,6 +156,22 @@ TEST_CASE("Place once for rest, preserving the collision step and the get-up eve
     CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Standing, true) == KnockStep::Rise);
 }
 
+TEST_CASE("Dragging keeps dead players' gear on its noncollidable layer",
+          "[physics][corpse-drag][req:party/between-players:R6]")
+{
+    using namespace Coop::BodyGroups;
+    constexpr auto held = (uint32_t{kMovingFirst} << 16) | 15;
+    constexpr auto bone = (uint32_t{kMovingFirst} << 16) | 32;
+    for (const auto group : {uint32_t{kPlayed}, uint32_t{kMovingFirst + 1}})
+    {
+        const auto other = (group << 16) | 32;
+        CHECK(Decide(held, other) == Meet::kEngine);
+        CHECK(Decide(other, held) == Meet::kEngine);
+        CHECK(Decide(bone, other) == Meet::kCollide);
+    }
+    CHECK(Decide((uint32_t{kPlayed} << 16) | 15, bone) == Meet::kEngine);
+}
+
 TEST_CASE("Shared collision groups stay together and preserve the native filter", "[physics]")
 {
     using namespace Coop::BodyGroups;
