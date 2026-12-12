@@ -253,3 +253,24 @@ TEST_CASE_METHOD(CrimeGames, "A shop keeper's unlock, closing and house ownershi
     CHECK(guest.objects.At(cell).state.owner == 7);
     CHECK(guest.objects.At(cell).state.access == 0);
 }
+
+TEST_CASE("A posted sentence or fine prevents a save from capturing yesterday's purse",
+          "[crime][save][req:features/crime:R2][req:party/party-payment:R4]")
+{
+    CrimeGames games({{goldStack, 4}}, {{goldStack, 2}});
+    auto& host = games.host;
+    auto& law = games.home.law;
+    REQUIRE(host.SavingRecords());
+    SECTION("The payment has not reached the party yet")
+    {
+        law.input->Paid({4, {guard}});
+    }
+    SECTION("The evidence list is still in the native callback queue")
+    {
+        law.input->Confiscate({{}, {}, evidenceChest});
+    }
+    CHECK_FALSE(host.SavingRecords());
+    CHECK_FALSE(host.SavePoint());
+    games.Frame();
+    CHECK(host.SavingRecords());
+}
