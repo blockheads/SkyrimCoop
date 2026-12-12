@@ -1,0 +1,108 @@
+#pragma once
+
+#include <NoCopyMove.h>
+#include <join/SteamPort.h>
+#include <map>
+#include <optional>
+#include <plugin/Play/Tunnel.h>
+#include <string>
+#include <vector>
+
+namespace Coop
+{
+// One game thread. The caller owns the local ENet link and keeps it bound until Stop.
+class SteamRoom
+{
+  public:
+    enum class State : uint8_t
+    {
+        Idle,
+        Creating,
+        Joining,
+        Connecting,
+        Hosting,
+        Connected,
+        Failed
+    };
+    struct Status
+    {
+        State state{};
+        uint64_t lobby{};
+        uint64_t owner{};
+        std::string reason;
+    };
+    struct Endpoint
+    {
+        uint16_t port{};
+        uint64_t account{};
+    };
+    struct Closed
+    {
+        uint16_t port{};
+        uint64_t account{};
+        std::string reason;
+    };
+    struct Events
+    {
+        std::vector<uint64_t> joinRequests;
+        std::optional<Endpoint> opened; // Guest only. Dial this loopback port once.
+        std::vector<Closed> closed;
+    };
+
+    explicit SteamRoom(SteamPort& aSteam) : m_steam(aSteam)
+    {
+    }
+    ~SteamRoom();
+    NO_COPY_MOVE(SteamRoom);
+    [[nodiscard]] bool Host(uint16_t aLocalPort);
+    [[nodiscard]] bool Join(uint64_t aLobby, uint16_t aLocalPort);
+    void Stop();
+    [[nodiscard]] bool Invite(uint64_t aSteamFriend);
+    // Update before servicing ENet, including while idle. A Steam close is reported on the next
+    // update so the link can consume its last datagrams. Flush after flushing ENet.
+    [[nodiscard]] Events Update(uint64_t aNowMs);
+    void Flush();
+    [[nodiscard]] uint64_t Account(uint16_t aPeerPort) const;
+    void Disconnect(uint16_t aPeerPort);
+    [[nodiscard]] const Status& GetStatus() const
+    {
+        return m_status;
+    }
+    [[nodiscard]] bool Ready() const
+    {
+        return m_status.state == State::Hosting || m_status.state == State::Connected;
+    }
+    [[nodiscard]] bool Failed() const
+    {
+        return m_status.state == State::Failed;
+    }
+
+  private:
+    using Connection = SteamPort::Connection;
+    struct Route
+    {
+        Route(SteamPort& aSteam, uint64_t aStarted) : tunnel(aSteam), started(aStarted)
+        {
+        }
+        Tunnel tunnel;
+        uint64_t started;
+        Endpoint endpoint;
+        std::string closing;
+    };
+
+    [[nodiscard]] bool Begin(uint16_t aLocalPort);
+    void Fail(std::string aReason);
+    void LobbyResult(uint64_t aNowMs);
+    void Open(Connection aHandle, Route& aRoute, Events& aEvents);
+    void Remove(Connection aHandle);
+    void Retire(Events& aEvents);
+
+    SteamPort& m_steam;
+    Status m_status;
+    uint64_t m_user{};
+    uint16_t m_localPort{};
+    bool m_launchRead{};
+    std::optional<uint64_t> m_started;
+    std::map<Connection, Route> m_routes;
+};
+} // namespace Coop
