@@ -72,30 +72,9 @@ struct NotifyCrimeConfiscation
     bool operator==(const NotifyCrimeConfiscation&) const noexcept = default;
 };
 
-// What the host's NPCs see of a guest's player, to that guest only on change (stealth.md "The eye is the host's"):
-// its copy's highest detection level and seeing count (41408), lowest stealth points (46877).
-struct StealthEye
-{
-    static constexpr int32_t kUnseen = -1000; // 41408 with nobody judging it, the floor sent
-
-    int32_t Level{kUnseen};
-    uint32_t Seeing{};
-    float Stealth{100.f};
-
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept
-    {
-        // Level above kUnseen: a short varint.
-        uint32_t above = TArchive::kReading ? 0 : static_cast<uint32_t>(std::max(Level, kUnseen) - kUnseen);
-        aArchive(above, Seeing, Stealth);
-        if constexpr (TArchive::kReading)
-            Level = static_cast<int32_t>(above & 0x7FFFFFFF) + kUnseen;
-    }
-    bool operator==(const StealthEye&) const noexcept = default;
-};
 } // namespace Payloads
 
 struct CrimeRequest final : MessageOf<Payloads::Crime, kCrimeRequest> {};
 struct NotifyCrimeState final : MessageOf<Payloads::CrimeState, kNotifyCrimeState> {};
 struct NotifyLockCrime final : MessageOf<Payloads::LockCrime, kNotifyLockCrime> {};
 struct NotifyCrimeConfiscation final : MessageOf<Payloads::NotifyCrimeConfiscation, kNotifyCrimeConfiscation> {};
-struct NotifyStealthEye final : MessageOf<Payloads::StealthEye, kNotifyStealthEye> {};

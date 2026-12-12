@@ -249,11 +249,6 @@ inline void FillValue(FillArchive& aFill, CrimeRequest& aValue)
         item.Owners.back().Count = 7;
     }
 }
-inline void FillValue(FillArchive& aFill, NotifyStealthEye& aValue)
-{
-    aFill(aValue.Seeing, aValue.Stealth);
-    aValue.Level = 2;
-}
 inline void FillValue(FillArchive& aFill, Payloads::RoutedCall& aValue)
 {
     aFill(aValue.SessionId, aValue.Source, aValue.ReplyId, aValue.Call);

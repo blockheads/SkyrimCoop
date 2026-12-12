@@ -128,7 +128,8 @@
     X(RequestEffectBurst) \
     X(RequestScriptAction) \
     X(RequestOffence) \
-    X(RequestFollowerPress)
+    X(RequestFollowerPress) \
+    X(RequestExposure)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

@@ -33,6 +33,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <Messages/SessionMessages.h>
 #include <Messages/SorceryMessages.h>
+#include <Messages/StealthMessages.h>
 #include <Messages/TimeMessages.h>
 #include <Messages/ToolMessages.h>
 #include <Messages/TravelMessages.h>

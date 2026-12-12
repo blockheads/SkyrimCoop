@@ -23,6 +23,7 @@
 #include <Messages/FollowerMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <Messages/CrimeMessages.h>
+#include <Messages/StealthMessages.h>
 #include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
 #include <Messages/MagicMessages.h>
@@ -822,6 +823,8 @@ TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][
          {std::tuple{NotifyStealthEye::kUnseen, 0u, 100.f}, std::tuple{146, 2u, 0.f}, std::tuple{-7, 1u, 79.5f}})
     {
         NotifyStealthEye eye;
+        eye.body = {Coop::SubjectId{5}, Coop::LifeId{1}};
+        eye.detected = {{Coop::SubjectId{133}, Coop::LifeId{16}}};
         eye.Level = cLevel;
         eye.Seeing = cSeeing;
         eye.Stealth = cStealth;
