@@ -115,11 +115,33 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     CHECK(away.played.size() == 3);
 }
 
+TEST_CASE_METHOD(SceneGames, "A world listener shares sleep notices and keeps the guest's separate update",
+                 "[scripts][party-rest][req:party/who-the-player-is:R1][req:party/the-partys:R10]")
+{
+    const auto scripts = host.ScriptInput();
+    const auto listener = lever.owner;
+    scripts->Registered(listener, NativeKind{"Form", "RegisterForSleep"}.timer, lever.cause);
+    scripts->Registered(listener, NativeKind{"Form", "RegisterForSingleUpdate"}.timer, lever.cause);
+    for (const auto* name : {"OnSleepStart", "onsleepstop"})
+    {
+        const auto event = scripts->Event({listener, name}, {});
+        REQUIRE(event);
+        REQUIRE(vm->Post({*event, listener}, notice));
+        Frames();
+    }
+    CHECK(home.played == std::vector{notice, notice});
+    CHECK(away.played == home.played);
+    const auto update = scripts->Event({listener, "OnUpdate"}, {});
+    REQUIRE(update);
+    CHECK(update->line.character == second);
+}
+
 TEST_CASE_METHOD(SceneGames, "A startup query bypassing SendEvent and its later timer stay on the loading screen",
                  "[screen][scripts][messages][req:party/the-partys:R10][req:party/each-players-own:R8]")
 {
     const auto scripts = host.ScriptInput();
-    scripts->Query(11, {}, 99, {}, "oNiNiT");
+    const auto event = GENERATE("oNiNiT", "onplayerloadgame", "OnGameReload");
+    scripts->Query(11, {}, 99, {}, event);
     scripts->Start(11, 12);
     const auto startup = scripts->Native(12, 99);
     const SceneSource local{startup.cause, 99};
@@ -335,6 +357,39 @@ TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then
     CHECK(home.resumed.size() == 1);
 }
 
+TEST_CASE_METHOD(SceneGames, "A busy viewer gets the first answer before opening the next story box",
+                 "[messages][req:party/who-the-player-is:R7][req:general/once:R1]")
+{
+    const WaitingStack next{322, 457};
+    away.refuse = true;
+    REQUIRE(vm->Ask(quest, waiting, box));
+    REQUIRE(vm->Ask(other, next, {"Take the key?", {{"Yes"}}}));
+    Frames();
+    REQUIRE(home.shown.size() == 1);
+    REQUIRE(away.attempts > 0);
+    const auto firstId = home.shown.front().id;
+    home.answer = ScreenAnswer{firstId, 2};
+    Frames();
+    REQUIRE(home.resumed.size() == 1);
+    CHECK(home.resumed.front() == std::pair{waiting, 2});
+    REQUIRE(away.played.size() == 1);
+    CHECK(away.played.front().text == "Offer the sword? No");
+    CHECK(away.shown.empty());
+
+    away.refuse = false;
+    home.answer = ScreenAnswer{firstId, 0}; // Late callback from the previous box.
+    Frames();
+    REQUIRE(home.shown.size() == 2);
+    REQUIRE(away.shown.size() == 1);
+    CHECK(away.shown.front() == home.shown.back());
+    CHECK(home.resumed.size() == 1);
+    home.answer = ScreenAnswer{home.shown.back().id, 0};
+    Frames();
+    REQUIRE(home.resumed.size() == 2);
+    CHECK(home.resumed.back() == std::pair{next, 0});
+    CHECK_FALSE(vm->WaitingFor());
+}
+
 TEST_CASE_METHOD(SceneGames, "A forced greeting suspends an old story box and can ask its own question",
                  "[messages][dialogue][force-greet][req:features/dialogue:R8][req:party/who-the-player-is:R7]")
 {
@@ -507,6 +562,28 @@ TEST_CASE_METHOD(SceneGames, "The host plays its own two control holds through t
     CHECK(away.view.enabled == home.view.enabled);
     CHECK(home.played.size() == 3);
     CHECK(home.played == away.played);
+}
+
+TEST_CASE_METHOD(SceneGames, "Repeated control holds release once, one part at a time",
+                 "[cutscene][screen][req:party/the-partys:R10]")
+{
+    const ScreenEffect combat{.op = ScreenOp::Controls, .release = true, .flags = fight};
+    const ScreenEffect movement{.op = ScreenOp::Controls, .release = true, .flags = walk};
+    vm->Post(quest, take);
+    vm->Post(quest, take);
+    vm->Post(other, give);
+    Frames();
+    REQUIRE(home.played == std::vector{take});
+    vm->Post(quest, combat);
+    Frames();
+    CHECK(home.view.enabled == (UINT32_MAX & ~walk));
+    CHECK(away.view.enabled == home.view.enabled);
+    vm->Post(quest, give);
+    Frames();
+    CHECK(home.view.enabled == UINT32_MAX);
+    CHECK(away.view.enabled == UINT32_MAX);
+    CHECK(home.played == std::vector{take, combat, movement});
+    CHECK(away.played == home.played);
 }
 
 TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give back only what they took",
