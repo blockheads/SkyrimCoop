@@ -1,8 +1,12 @@
 #pragma once
 #include <Play/Character.h>
 #include <Play/CoSave.h>
+#include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
+#include <future>
+#include <join/SaveLibrary.h>
 #include <join/SaveObservations.h>
+#include <string_view>
 #include <vector>
 
 namespace Coop
@@ -15,6 +19,8 @@ class Storage final : public SavePort
 {
   public:
     [[nodiscard]] bool CanSave() const override;
+    [[nodiscard]] SharedImage LoadedWorld() override;
+    void StartingLoad(std::string_view aFile);
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
     [[nodiscard]] CharacterPort& Player() override
@@ -63,6 +69,28 @@ class Storage final : public SavePort
     [[nodiscard]] bool Idle() const;
 
   private:
+    struct ImageJob
+    {
+        Native::Ordinary files;
+        std::shared_ptr<const std::string> records;
+        uint64_t serial{};
+        uint64_t world{};
+    };
+    struct Result
+    {
+        ImageJob job;
+        PreparedWorld prepared;
+    };
+
+    [[nodiscard]] bool FreeSlot() const;
+    [[nodiscard]] static Result Read(ImageJob aJob);
+    void Start(ImageJob aJob);
+    void Collect(Game* apGame, uint64_t aHost);
+    std::future<Result> m_worker;
+    std::optional<Result> m_recent;
+    std::optional<Native::Ordinary> m_loading;
+    bool m_resumed{};
+
     SaveObservations m_loads;
     PlayerState m_player;
     Native::Scratch m_files;
