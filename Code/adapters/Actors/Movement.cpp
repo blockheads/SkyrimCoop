@@ -88,6 +88,12 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
     auto* cell = TESForm::GetById(static_cast<uint32_t>(aPlace.cell));
     if (!cell || cell->formType != FormType::Cell)
         return;
+    // The copy spawned on our player. Its first owner position can land on another copy instead.
+    if (entry->kind == CopyKind::Player && !entry->placed)
+    {
+        entry->placed = true;
+        RefreshOverlaps(aKey.registration, &aPlace);
+    }
     if (actor->parentCell != cell)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
@@ -112,6 +118,7 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
             const auto ref = entry.Resolve();
             if (auto* actor = ref.Get())
             {
+                entry.placed = true;
                 goal = target->place;
                 if (actor->rotation.z != goal->yaw || actor->rotation.x != goal->pitch)
                     Turn(*actor, *goal);
@@ -125,6 +132,8 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
     }
     if (changed)
         Publish();
+    // A stationary player's controller can be rebuilt between frames.
+    RefreshOverlaps();
 }
 
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.

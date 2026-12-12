@@ -177,7 +177,10 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         ++it;
     }
     if (!result.empty())
+    {
+        RefreshOverlaps();
         Publish();
+    }
     return result;
 }
 
@@ -241,14 +244,19 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
         return;
     }
 
+    entry.body.form = actor->formID;
+    entry.key = {aWorld, aBody, actor->formID, ++m_generation};
+    entry.handle = handle;
+    if (aKind == CopyKind::Player)
+    {
+        const Location spot{SubjectId{cell->formID}, position.x, position.y, position.z};
+        RefreshOverlaps(entry.key.registration, &spot);
+    }
     actor->SetPosition(position, true);
     actor->GetMagicCaster(MagicSystem::CastingSource::LEFT_HAND);
     actor->GetMagicCaster(MagicSystem::CastingSource::RIGHT_HAND);
     actor->GetMagicCaster(MagicSystem::CastingSource::OTHER);
     actor->formFlags &= 0xFFDFFFFF;
-    entry.body.form = actor->formID;
-    entry.key = {aWorld, aBody, actor->formID, ++m_generation};
-    entry.handle = handle;
     Refresh(entry, **actor);
     Publish();
 }
@@ -261,6 +269,7 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
         return;
     const auto ref = entry->Resolve();
     m_entries.erase(key.body.actor);
+    RefreshOverlaps();
     Publish();
     if (auto* actor = ref.Get())
         UpdateModel(*actor);
@@ -279,6 +288,7 @@ bool ActorCopies::Remove(Entry& aEntry)
 
 bool ActorCopies::Clear(bool aReplaced)
 {
+    ClearOverlaps();
     ReleaseGuest(aReplaced);
     if (aReplaced)
         m_entries.clear();

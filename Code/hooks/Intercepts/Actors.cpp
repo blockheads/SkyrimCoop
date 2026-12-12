@@ -1,6 +1,7 @@
 #include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/Havok.h>
 #include <Functions/References.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -37,6 +38,16 @@ struct ApplyMovement : Detour<37356>
     {
         if (!s_callbacks.move || !s_callbacks.move(apActor, aDelta))
             Real(apActor, aDelta);
+    }
+};
+
+struct CompareFilterInfo : Detour<78553>
+{
+    static bool Hook(void* apFilter, uint32_t aFirst, uint32_t aSecond)
+    {
+        if (s_callbacks.passThrough && s_callbacks.passThrough(aFirst, aSecond))
+            return false;
+        return Real(apFilter, aFirst, aSecond);
     }
 };
 
@@ -120,6 +131,7 @@ Initializer s_actors([] {
     Install<ReadLevel>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
+    Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();
     Install<DoDamage>();

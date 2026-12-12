@@ -1,0 +1,84 @@
+#include <catch2/catch.hpp>
+#include <movement/rules/Overlap.h>
+using namespace Coop;
+
+namespace
+{
+constexpr Location kInn{SubjectId{1}, 10, 20, 30};
+constexpr PlayerCapsule kLocal{kInn, 18, 11};
+constexpr PlayerCapsule kCopy{kInn, 18, 22};
+} // namespace
+
+TEST_CASE("Players can stand on their arrival spot until either steps away", "[arrival-overlap]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}};
+    CHECK(DecideOverlaps({}, players, 0).spots.empty());
+    auto pairs = DecideOverlaps({}, players, 1);
+    REQUIRE(pairs.Contains(11, 22));
+    CHECK(pairs.Contains(22, 11));
+    CHECK_FALSE(pairs.Contains(11, 33));
+    CHECK_FALSE(pairs.Contains(11, 11));
+    CHECK_FALSE(pairs.Contains(0, 22));
+    CHECK(DecideOverlaps(pairs, players, 0) == pairs);
+
+    const auto walking = GENERATE(0u, 1u);
+    players.at(walking).place.x += 80;
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK(pairs.spots.empty());
+    players.at(walking).place = kInn;
+    CHECK_FALSE(DecideOverlaps(pairs, players, 0).Contains(11, 22));
+}
+
+TEST_CASE("An arriving copy exempts only its own overlapping pairs", "[arrival-overlap]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}, {2, {kInn, 18, 33}}, {3, {kInn, 18, 44}}};
+    players.at(3).place.x += 50;
+    auto pairs = DecideOverlaps({}, players, 2);
+    CHECK(pairs.Contains(11, 33));
+    CHECK(pairs.Contains(22, 33));
+    CHECK_FALSE(pairs.Contains(11, 22));
+    CHECK_FALSE(pairs.Contains(33, 44));
+    players.at(1).place.cell = SubjectId{2};
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK_FALSE(pairs.Contains(22, 33));
+    CHECK(pairs.Contains(11, 33));
+    players.at(0).place.x += 80;
+    players.at(2).place.x += 80;
+    CHECK(DecideOverlaps(pairs, players, 0).spots.empty());
+}
+
+TEST_CASE("A first placement can take a copy from our feet to another player's spot", "[arrival-overlap]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}, {2, {kInn, 18, 33}}};
+    players.at(2).place.x += 300;
+    const auto spawn = DecideOverlaps({}, players, 1);
+    REQUIRE(spawn.Contains(11, 22));
+    players.at(1).place = players.at(2).place;
+    const auto placed = DecideOverlaps(spawn, players, 1);
+    CHECK_FALSE(placed.Contains(11, 22));
+    CHECK(placed.Contains(22, 33));
+    players.at(1).place.x += 20;
+    players.at(2).place.x -= 20;
+    CHECK(DecideOverlaps(placed, players, 0).spots.empty());
+}
+
+TEST_CASE("Controller changes refresh groups only for the original registrations", "[arrival-overlap]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, {kInn}}};
+    auto pairs = DecideOverlaps({}, players, 1);
+    REQUIRE_FALSE(pairs.spots.empty());
+    CHECK(pairs.groups.empty());
+    players.at(1) = kCopy;
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK(pairs.Contains(11, 22));
+    players.at(1).group = 11;
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK(pairs.groups.empty());
+    players.at(1).group = 33;
+    pairs = DecideOverlaps(pairs, players, 0);
+    CHECK_FALSE(pairs.Contains(11, 22));
+    CHECK(pairs.Contains(11, 33));
+    players.emplace(2, players.at(1));
+    players.erase(1);
+    CHECK(DecideOverlaps(pairs, players, 0).spots.empty());
+}

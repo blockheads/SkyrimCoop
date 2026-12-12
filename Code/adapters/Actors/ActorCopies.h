@@ -3,6 +3,7 @@
 #include <copy/CopyPort.h>
 #include <memory>
 #include <movement/MovementPort.h>
+#include <movement/OverlapTypes.h>
 #include <mutex>
 
 struct Actor;
@@ -36,7 +37,9 @@ class ActorCopies final : public CopyPort, public MovementPort
 {
   public:
     using ChooseMode = ActorMode (*)(bool, bool, bool);
-    explicit ActorCopies(ChooseMode aChooseMode) : m_chooseMode(aChooseMode)
+    using ChooseOverlaps = PlayerOverlaps (*)(const PlayerOverlaps&, const PlayerCapsules&, uint64_t);
+    explicit ActorCopies(ChooseMode aChooseMode, ChooseOverlaps aChooseOverlaps = nullptr)
+        : m_chooseMode(aChooseMode), m_chooseOverlaps(aChooseOverlaps)
     {
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
@@ -68,6 +71,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
+    [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
+    void ClearOverlaps();
 
   private:
     struct Body
@@ -93,12 +98,14 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool process{};
         bool material{};
         bool warned{};
+        bool placed{};
         Hands hands;
         std::vector<Tints::Entry> painted;
     };
 
     [[nodiscard]] static bool Remove(Entry& aEntry);
     void Publish();
+    void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
     void ServiceModels(std::vector<RegistrationChange>& aChanges);
     void UpdateModel(Actor& aActor);
@@ -112,6 +119,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
+    ChooseOverlaps m_chooseOverlaps;
+    std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;
     struct NpcFace
     {
         const TESNPC* base{};

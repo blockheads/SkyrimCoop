@@ -1,0 +1,83 @@
+#include <AI/AIProcess.h>
+#include <Forms/TESObjectCELL.h>
+#include <Havok/bhkCharacterController.h>
+#include <Misc/MiddleProcess.h>
+#include <PlayerCharacter.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
+
+namespace Coop::Native
+{
+namespace
+{
+// 78553 compares every Havok query. Other bodies can share the actor's group.
+uint16_t CapsuleGroup(uint32_t aFilter)
+{
+    if ((aFilter & 0x7fu) != bhkCharacterController::kCapsuleLayer)
+        return 0;
+    return static_cast<uint16_t>(aFilter >> 16);
+}
+
+PlayerCapsule Capsule(const Actor& aActor)
+{
+    const auto& at = aActor.position;
+    PlayerCapsule result{{SubjectId{aActor.parentCell->formID}, at.x, at.y, at.z}};
+    // SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
+    if (aActor.GetRiddenMount())
+        return result;
+    const auto* process = aActor.currentProcess;
+    if (const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr)
+    {
+        uint32_t filter{};
+        controller->GetCollisionFilterInfo(filter);
+        result.group = CapsuleGroup(filter);
+        result.radius = controller->radius * bhkCharacterController::kHavokToGame;
+    }
+    return result;
+}
+} // namespace
+
+bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
+{
+    const auto first = CapsuleGroup(aFirst);
+    const auto second = CapsuleGroup(aSecond);
+    if (!first || !second || first == second)
+        return false;
+    const auto pairs = m_overlaps.load();
+    return pairs && pairs->Contains(first, second);
+}
+
+void ActorCopies::ClearOverlaps()
+{
+    m_overlaps.store(nullptr);
+}
+
+void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
+{
+    const auto previous = m_overlaps.load();
+    if (!m_chooseOverlaps || (!previous && !aArriving))
+        return;
+    PlayerCapsules players;
+    if (const auto* player = PlayerCharacter::Get(); player && player->parentCell)
+        players.emplace(0, Capsule(*player));
+    for (const auto& [id, entry] : m_entries)
+    {
+        if (entry.kind != CopyKind::Player || !entry.key.registration)
+            continue;
+        const auto ref = entry.Resolve();
+        if (const auto* actor = ref.Get(); actor && actor->parentCell)
+        {
+            auto capsule = Capsule(*actor);
+            if (entry.key.registration == aArriving && apTarget)
+                capsule.place = *apTarget;
+            players.emplace(entry.key.registration, capsule);
+        }
+    }
+    const PlayerOverlaps empty;
+    auto next = m_chooseOverlaps(previous ? *previous : empty, players, aArriving);
+    if (next.spots.empty())
+        ClearOverlaps();
+    else if (!previous || *previous != next)
+        m_overlaps.store(std::make_shared<const PlayerOverlaps>(std::move(next)));
+}
+} // namespace Coop::Native

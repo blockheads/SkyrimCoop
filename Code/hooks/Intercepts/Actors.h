@@ -21,6 +21,7 @@ struct ActorCallbacks
     MoveCopy move;
     bool (*refuseModel)(TESObjectREFR*);
     void (*loaded)(uint32_t);
+    bool (*passThrough)(uint32_t, uint32_t){};
 };
 void SetActorCallbacks(ActorCallbacks aCallbacks);
 } // namespace Hooks
