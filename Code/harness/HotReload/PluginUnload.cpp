@@ -2,6 +2,7 @@
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <Plugin.h>
+#include <PluginPaths.h>
 #include <Startup.h>
 #include <TestHarness/TestHarness.h>
 #include <hotreload/Exports.h>
@@ -15,6 +16,12 @@
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
 // the main thread from the loader's own main-loop hook, so none of our frames are on that stack;
 // the loader then waits until no other thread is inside our code before FreeLibrary.
+
+// The resident loader runs the client from a copy outside Plugins.
+extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
+{
+    PluginPaths::SetDirectory(apDirectory);
+}
 
 // The rewrite keeps co-op state outside Skyrim's actors. Refuse swaps from an extended layout.
 extern "C" uint32_t SkyrimCoop_ExtensionLayout()

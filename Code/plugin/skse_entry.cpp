@@ -29,7 +29,7 @@
 #include <hotreload/Exports.h>
 #include "RuntimeVersion.h"
 #if COOP_TEST_HARNESS
-#include "TestHarness/TestHarness.h"
+#include <TestHarness/TestHarness.h>
 #endif
 
 #define MAKE_EXE_VERSION_EX(major, minor, build, sub) \
@@ -87,22 +87,6 @@ const SKSEPluginVersionData SKSEPlugin_Version = {
     { SkyrimRuntime::PackedVersion, 0 },
     0,
 };
-
-
-namespace
-{
-// The resident hot-reload loader (Code/loader) loads a copy of this DLL from elsewhere and tells it
-// where the SKSE plugin directory is.
-std::filesystem::path s_pluginDirectory;
-} // namespace
-
-#if COOP_TEST_HARNESS
-// The hot reload loader (Code/hotreload/Loader.cpp) runs the client from a copy outside Plugins.
-extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
-{
-    s_pluginDirectory = apDirectory;
-}
-#endif
 
 namespace
 {
@@ -166,26 +150,17 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     }
 
     // Data/SKSE/Plugins/SkyrimCoop.dll -> Skyrim root
-    std::filesystem::path pluginDirectory = s_pluginDirectory;
-    if (pluginDirectory.empty())
+    if (PluginPaths::GetDirectory().empty())
     {
         wchar_t dllPath[MAX_PATH]{};
         GetModuleFileNameW(s_dllInstance, dllPath, MAX_PATH);
-        pluginDirectory = std::filesystem::path(dllPath).parent_path();
+        PluginPaths::SetDirectory(std::filesystem::path(dllPath).parent_path());
     }
+    const auto& pluginDirectory = PluginPaths::GetDirectory();
     InstallAbortLogging(pluginDirectory);
     const std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
-    PluginPaths::SetDirectory(pluginDirectory);
 #if COOP_TEST_HARNESS
-    // SKSETaskInterface (kTask = 4): { version, AddTask, AddUITask }.
-    struct TaskInterface
-    {
-        uint32_t Version;
-        void (*AddTask)(void*);
-        void (*AddUITask)(void*);
-    };
-    const auto* pTasks = static_cast<const TaskInterface*>(apSkse->QueryInterface(4));
-    TestHarness::Configure(pluginDirectory, pTasks ? pTasks->AddUITask : nullptr);
+    TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);
 #endif
 
     const auto handoff = CoopReload::TakeHandoff("skse_plugin_handle");

@@ -95,6 +95,13 @@ void Plugin::Update()
 
 namespace
 {
+// Poll drives exactly one local or online frame before serving commands.
+#if COOP_TEST_HARNESS
+constexpr auto kPoll = &TestHarness::Poll;
+#else
+constexpr auto kPoll = &Coop::Runtime::OnlineFrame;
+#endif
+
 void BetweenFrames()
 {
     using Clock = std::chrono::steady_clock;
@@ -102,11 +109,7 @@ void BetweenFrames()
     static auto previous = start;
     CrashHandler::OnMainLoopTick();
     (void)Coop::Runtime::FinishNativeJobs();
-#if COOP_TEST_HARNESS
-    TestHarness::Poll();
-#else
-    Coop::Runtime::OnlineFrame();
-#endif
+    kPoll();
     const auto end = Clock::now();
     if (previous != start)
     {

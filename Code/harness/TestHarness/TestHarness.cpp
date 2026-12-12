@@ -18,7 +18,7 @@
 #include <Magic/EffectItem.h>
 #include <Misc/MiddleProcess.h>
 #include <Intercepts/Objects.h>
-#include <Intercepts/Screen.h>
+#include <Intercepts/Observers.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
@@ -51,7 +51,7 @@
 #include <TestHarness/Play/BaselineFixture.h>
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
-#include <Ui/UiService.h>
+#include <Ui/LayoutObserver.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/QuestFixtures.h>
 #include <TestHarness/Play/QuestStatus.h>
@@ -67,7 +67,6 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Scripts/Body.h>
-#include <adapters/Scripts/Dispatch.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <bit>
 #include <chrono>
@@ -218,7 +217,7 @@ Json Status()
     Play::ReadJoin(game);
     Play::ReadTraffic(game);
     game["personal_scripts"] = Diagnostics::ScriptSnapshot(Coop::Runtime::PersonalScriptStatus());
-    game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
+    game["unclassified_player_calls"] = UnclassifiedPlayerCalls();
     const auto moves = Coop::Native::ReadMoveIssues();
     game["script_moves"] = {{"unsupported_absolute", moves.absolute}, {"missing_marker", moves.marker},
                             {"stale_mover", moves.mover}, {"recalls", moves.recalls}};
@@ -618,13 +617,21 @@ CommandServer::Reply Dispatch(const std::string& aLine)
 }
 } // namespace
 
-void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITask)(void*))
+void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryInterface)(uint32_t))
 {
+    // SKSETaskInterface (kTask = 4): { version, AddTask, AddUITask }.
+    struct TaskInterface
+    {
+        uint32_t Version;
+        void (*AddTask)(void*);
+        void (*AddUITask)(void*);
+    };
+    const auto* pTasks = static_cast<const TaskInterface*>(apQueryInterface(4));
     s_files.Configure(acPluginDirectory);
     ConsoleOutput::Connect();
-    UiService::observer.store(&ObserveControlUi);
-    Hooks::SetHudObserver(&HudMessages::Shown);
-    EngineCalls::SetUITaskQueue(apAddUITask);
+    Ui::g_layoutObserver.store(&ObserveControlUi);
+    Hooks::g_hudObserver.store(&HudMessages::Shown);
+    EngineCalls::SetUITaskQueue(pTasks ? pTasks->AddUITask : nullptr);
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
 }
 
@@ -678,13 +685,13 @@ bool Shutdown()
     StopGraphFixture();
     StopQuestStatus();
     StopPairStatus();
-    UiService::observer.store(nullptr);
+    Ui::g_layoutObserver.store(nullptr);
     StopControls();
     StopBodyFixture();
     if (!Play::Finish())
         return false;
     s_commands.Stop();
-    Hooks::SetHudObserver(nullptr);
+    Hooks::g_hudObserver.store(nullptr);
 #if COOP_PROFILER
     Profiling::StopSampler();
 #endif
