@@ -13,7 +13,9 @@ MenuStep DecideMenu(const DialogueMenuState& aMenu, const Conversation& aCurrent
         return aCurrent.forced && aMenu.interrupted != id ? MenuStep::Interrupt : MenuStep::Suspend;
     if (!aScreen.open)
         return aCurrent.goodbye || aMenu.pending ? MenuStep::Wait : MenuStep::Open;
-    if (aMenu.opened != id || !aScreen.ready)
+    if (aMenu.opened != id)
+        return MenuStep::Dismiss;
+    if (!aScreen.ready)
         return MenuStep::Wait;
     if (!aCurrent.rows.empty() && (aMenu.restore || aMenu.drawn.list != aCurrent.turn.list ||
                                    aMenu.drawn.step != aCurrent.turn.step))

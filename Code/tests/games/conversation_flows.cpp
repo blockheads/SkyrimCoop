@@ -445,3 +445,32 @@ TEST_CASE_METHOD(ConversationGames, "A blocked game resumes the active forced st
     CHECK(witness.menu.answer == "Work?");
     CHECK(witness.Current() == home.Current());
 }
+
+TEST_CASE_METHOD(ConversationGames, "A leave and rejoin in one delivery do not latch the menu closed",
+                 "[dialogue][dialogue-race][dialogue-walk][req:features/dialogue:R1]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame();
+    const auto turn = guest.Current().turn;
+    guest.Press(DialogueAction::Leave);
+    guest.Ask();
+    Frame();
+    CHECK(guest.Current().turn == turn);
+    CHECK(guest.menu.screen.open);
+    CHECK(guest.menu.display.turn == turn);
+    CHECK(home.menu.starts.size() == 1);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A forced greeting replaces a leftover native dialogue movie",
+                 "[dialogue][force-greet][req:features/dialogue:R8]")
+{
+    guest.menu.screen.open = guest.menu.screen.ready = true;
+    guest.menu.answer = "An old speaker";
+    home.Ask(guard, true);
+    Frame(8);
+    CHECK(guest.menu.screen.open);
+    CHECK(guest.menu.answer.empty());
+    CHECK(guest.menu.drawn == home.menu.drawn);
+    CHECK(guest.menu.display.turn == home.Current().turn);
+}

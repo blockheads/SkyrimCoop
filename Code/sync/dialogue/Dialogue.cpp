@@ -11,6 +11,8 @@ void Dialogue::Vote(const DialogueVote& aVote)
 {
     if (aVote.action == DialogueAction::Leave)
         m_leaving = aVote.turn.conversation;
+    else if (aVote.action == DialogueAction::Talk && aVote.speaker == m_current.speaker)
+        m_leaving = {};
     m_session.Send(MessageFrom<RequestDialogueVote>(aVote));
 }
 
@@ -53,6 +55,10 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
     case MenuStep::Hide:
         Hide();
         break;
+    case MenuStep::Dismiss:
+        if (m_menu.waiting % 30 == 0)
+            m_pPort->Hide();
+        return ++m_menu.waiting == 180;
     case MenuStep::Interrupt:
         if (m_menu.waiting % 30 == 0)
             m_pPort->CloseWindows();
