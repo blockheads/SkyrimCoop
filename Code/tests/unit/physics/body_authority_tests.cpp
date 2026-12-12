@@ -18,6 +18,9 @@ TEST_CASE("Touching chains wait together and a leaning capsule holds them for at
     CHECK(ReadyPiles(pile, 6449) == std::set<BodyId>{apart});
     CHECK(ReadyPiles(pile, 6450).size() == 4);
     pile.erase(b);
+    // With b gone, a's own five seconds have already elapsed.
+    CHECK(ReadyPiles(pile, 6449) == std::set<BodyId>{a, c, apart});
+    pile[a].stillSince = 5000;
     CHECK(ReadyPiles(pile, 6449) == std::set<BodyId>{c, apart});
 }
 

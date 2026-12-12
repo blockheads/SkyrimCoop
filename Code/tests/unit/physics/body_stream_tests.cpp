@@ -16,9 +16,10 @@ TEST_CASE("A viewer's motion allowance caps a burst and refills over elapsed tim
     CHECK(SelectBodies(first.left, shelf, 1300).send.size() == 3);
     CHECK(SelectBodies(first.left, shelf, 5000).send.size() == 10);
     shelf.back().priority = 80;
+    const auto urgent = shelf.back().id;
     const auto next = SelectBodies(first.left, shelf, 1200);
     REQUIRE(next.send.size() == 2);
-    CHECK(next.send.front() == shelf.back().id);
+    CHECK(next.send.front() == urgent);
 }
 
 TEST_CASE("A visible body with the largest error goes first and a waiting one gets a turn",
