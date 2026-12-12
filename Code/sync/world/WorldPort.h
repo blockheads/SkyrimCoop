@@ -12,7 +12,7 @@ struct SpawnPoint
     bool npc{};
 };
 
-enum class ObjectScan
+enum class ObjectScan : uint8_t
 {
     Poses,
     PosesAndAccess,

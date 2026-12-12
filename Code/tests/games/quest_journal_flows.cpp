@@ -694,7 +694,7 @@ TEST_CASE_METHOD(JournalGames, "A frame of quest writes arrives whole and a sing
     REQUIRE(away.records.at(radiant) == journal);
     REQUIRE(away.roles.size() == 4);
     CHECK(away.roles.front().role == row.roles.front());
-    auto input = guest.JournalInput();
+    const auto input = guest.JournalInput();
     CHECK(input->Role(radiant, 3) == RoleAddress{0x1a677});
     CHECK((input->Role(radiant, 5) == RoleAddress{0, 0x18a56}));
 
@@ -719,7 +719,7 @@ TEST_CASE_METHOD(JournalGames, "A frame of quest writes arrives whole and a sing
     host.JournalInput()->Changed(radiant);
     Frame();
     CHECK(away.records.at(radiant) == row);
-    for (uint32_t slot : {3u, 4u, 5u, 6u})
+    for (const uint32_t slot : {3u, 4u, 5u, 6u})
         CHECK(input->Role(radiant, slot) == RoleAddress{});
 }
 

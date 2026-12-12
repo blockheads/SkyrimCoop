@@ -514,6 +514,6 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
             break;
         }
     }
-    actor->state = std::move(next);
+    actor->state = next;
 }
 } // namespace Coop::Tests

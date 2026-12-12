@@ -561,7 +561,7 @@ TEST_CASE("A guest walks before the copy finishes getting up without replacing i
     REQUIRE(viewer.native.At(body).sample.phase == BodyPhase::Down);
     owner.native.At(body).sample.phase = BodyPhase::Rising;
     games.Frame(6);
-    auto& copy = viewer.native.At(body).sample;
+    const auto& copy = viewer.native.At(body).sample;
     REQUIRE(copy.phase == BodyPhase::Rising);
     REQUIRE_FALSE(copy.parts.empty());
 

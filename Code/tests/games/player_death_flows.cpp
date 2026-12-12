@@ -186,7 +186,7 @@ TEST_CASE_METHOD(DeathGames, "An NPC only turns to ash while the disintegrating 
     REQUIRE(home.magic.applied == std::vector{shout});
     if (expired)
         now += 1100;
-    auto controls = host.Life().Controls();
+    const auto controls = host.Life().Controls();
     ash.Dying(*controls, false, now);
     if (ash.stage == kDisintegrateStart)
         ash.End(*controls, false);

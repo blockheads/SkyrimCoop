@@ -91,7 +91,7 @@ void WriteFile(const std::filesystem::path& acPath, const std::string& acText)
 std::map<std::string, std::string> ReadZip(const std::filesystem::path& acZip)
 {
     std::ifstream in(acZip, std::ios::binary);
-    const std::string cZip((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string cZip((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const auto u16 = [&](size_t i) { return uint32_t(uint8_t(cZip[i])) | uint32_t(uint8_t(cZip[i + 1])) << 8; };
     const auto u32 = [&](size_t i) { return u16(i) | u16(i + 2) << 16; };
     const size_t cEnd = cZip.size() - 22;
@@ -107,7 +107,7 @@ std::map<std::string, std::string> ReadZip(const std::filesystem::path& acZip)
         std::string data(cSize, '\0');
         z_stream stream{};
         inflateInit2(&stream, -15);
-        stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(cZip.data() + cData));
+        stream.next_in = reinterpret_cast<Bytef*>(cZip.data() + cData);
         stream.avail_in = cCompressed;
         stream.next_out = reinterpret_cast<Bytef*>(data.data());
         stream.avail_out = cSize;

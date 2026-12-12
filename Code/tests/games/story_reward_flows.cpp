@@ -526,7 +526,7 @@ TEST_CASE_METHOD(RewardGames, "Teaching and unlocking a word in the guest consol
 {
     Start();
     Join(away);
-    auto input = away.game.Objects().Inputs();
+    const auto input = away.game.Objects().Inputs();
     REQUIRE_FALSE(input->Console("TeachWord", "player.teachword 13E22", 0x14));
     REQUIRE(away.native.Apply({Award::TeachWord, word}, false, std::make_shared<std::atomic_bool>(false)));
     REQUIRE_FALSE(input->Console("UnlockWord", "player.unlockword 13E22", 0x14));

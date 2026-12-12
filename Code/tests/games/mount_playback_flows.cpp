@@ -237,7 +237,7 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
         CHECK(std::holds_alternative<Free>(home.HorseAt(horse).state));
         CHECK(benGame.magic.shown.at(horse.actor).commander == caster);
     }
-    for (auto* game : {&home, &benGame})
+    for (const auto* game : {&home, &benGame})
     {
         CHECK(game->native.links.empty());
         CHECK(game->native.controllers.empty());

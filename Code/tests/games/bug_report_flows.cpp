@@ -51,7 +51,7 @@ TEST_CASE_METHOD(SaveGames, "A diagnostic snapshot keeps only the host's matchin
                  "[bug_report][infrastructure]")
 {
     const auto files = SaveNow();
-    CharacterDirectory folder;
+    const CharacterDirectory folder;
     const auto root = folder.root / "reports";
     const auto saves = folder.root / "saves";
     REQUIRE(std::filesystem::create_directory(saves));

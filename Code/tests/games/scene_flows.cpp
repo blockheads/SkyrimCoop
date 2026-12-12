@@ -712,7 +712,7 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     otherGuest = &thirdGame.game;
     REQUIRE(host.Join(cy, {third}));
     Frames();
-    const auto report = [&](ActorReport actor) {
+    const auto report = [&](const ActorReport& actor) {
         thirdGame.game.Actors().Report(actor);
         for (auto& packet : thirdGame.game.Outgoing())
             host.Bind(cy).Receive(std::move(packet.bytes));

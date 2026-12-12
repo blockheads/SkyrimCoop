@@ -36,7 +36,7 @@ bool Number(std::string_view aWord, auto& aValue, int aBase)
     if (aWord.empty())
         return false;
     const auto* end = std::to_address(aWord.end());
-    const auto parsed = std::from_chars(aWord.data(), end, aValue, aBase);
+    const auto parsed = std::from_chars(std::to_address(aWord.begin()), end, aValue, aBase);
     return parsed.ec == std::errc{} && parsed.ptr == end;
 }
 } // namespace

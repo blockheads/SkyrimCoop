@@ -20,7 +20,7 @@ struct MessageEntry
 {
     int64_t TimeMs{};
     uint64_t SessionTick{};
-    MessageWay Way{};
+    MessageWay Way{MessageWay::Sent};
     const char* Name{}; // An opcode literal, never a packet buffer.
     uint64_t Peer{};
     uint32_t Size{};

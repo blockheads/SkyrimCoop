@@ -63,7 +63,10 @@ void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView, const Motion
         Change(aPort, {{}, scene, {.op = ScreenOp::Driven, .release = !walk}});
     }
     else if (m_retryDriven)
-        Play(aPort, *std::exchange(m_retryDriven, {}));
+    {
+        const auto retry = *m_retryDriven; // Play clears the pending request before it calls the engine.
+        Play(aPort, retry);
+    }
 
     if (m_detached)
         return;

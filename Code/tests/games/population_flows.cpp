@@ -901,7 +901,7 @@ TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without star
     constexpr uint32_t scene = 0xc791a, package = 0x10ff42;
     Scan();
     auto& sourceState = homeActors.population->front().actor->state;
-    auto& copy = awayActors.actors.at(kInnkeeper);
+    const auto& copy = awayActors.actors.at(kInnkeeper);
     auto& stored = awayActors.storedPackage[kInnkeeper];
     stored = {package, 0x1234}; // ExtraPackage can outlive the running package.
     sourceState.scene = scene;
