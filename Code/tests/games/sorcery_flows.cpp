@@ -595,7 +595,7 @@ TEST_CASE_METHOD(FightGames, "Only the caster learns from an effective heal on a
     JoinThird();
     const bool hosting = GENERATE(false, true);
     auto& caster = hosting ? home : guest;
-    auto& bystander = hosting ? guest : home;
+    const auto& bystander = hosting ? guest : home;
     const SpellLanding heal{caster.body, third, 0x12fcc, 0x1cea4, 1, 18.f};
     const HealUse use{caster.body, third, heal.spell, heal.effect, heal.entry, .25f};
     other.magic.onApply = [&](const SpellLanding&) {

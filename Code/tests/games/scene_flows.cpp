@@ -86,7 +86,7 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
 TEST_CASE_METHOD(SceneGames, "A startup query bypassing SendEvent and its later timer stay on the loading screen",
                  "[screen][scripts][messages][req:party/the-partys:R10][req:party/each-players-own:R8]")
 {
-    auto scripts = host.ScriptInput();
+    const auto scripts = host.ScriptInput();
     scripts->Query(11, {}, 99, {}, "oNiNiT");
     scripts->Start(11, 12);
     const auto startup = scripts->Native(12, 99);

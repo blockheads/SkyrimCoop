@@ -30,7 +30,7 @@ TEST_CASE("A guest gets the current globals once, then only exact changes", "[Ho
                     result.insert(result.end(), changes->Values.begin(), changes->Values.end());
         return result;
     };
-    auto input = host.Objects().Inputs();
+    const auto input = host.Objects().Inputs();
     engine.globals[friends] = {friends};
     engine.globals[encounters] = {encounters, std::numeric_limits<float>::quiet_NaN()};
     engine.globals[0x38] = {.form = 0x38, .calendar = true};

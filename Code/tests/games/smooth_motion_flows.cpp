@@ -183,7 +183,7 @@ TEST_CASE_METHOD(PlaybackGames, "A slow grant does not turn a continuous guest r
     awayActors.player = Dressed(second);
     away.player = Location{hall};
     Frames(6);
-    auto step = [&] {
+    const auto step = [&] {
         now += 20;
         guest.UpdateAt(now);
         guest.BetweenFrames();

@@ -1,5 +1,6 @@
 #include <Values/CharacterSheet.h>
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <iterator>
 #include <world/rules/Variables.h>
@@ -56,7 +57,7 @@ bool GlobalReading::CharacterCounter(std::string_view aEditorId, bool aBeastPoin
 {
     // Seed a first join from an existing save even when no personal script has run yet.
     // Exact GLOB editor IDs. Story milestones and merchant investments can have very similar names.
-    static constexpr std::string_view counters[]{
+    static constexpr auto counters = std::to_array<std::string_view>({
         "PlayerIsVampire", "PlayerIsWerewolf", "PlayerWerewolfShiftBackTime", "VampireFeedReady",
         "VampireDiseaseApply", "DLC1VampireFeedStartTime", "DLC1PlayerVampireShiftBackTime",
         "DLC1WerewolfFeedPoints", "DLC1VampireBloodPoints", "DLC1WerewolfNextPerk", "DLC1VampireNextPerk",
@@ -64,7 +65,7 @@ bool GlobalReading::CharacterCounter(std::string_view aEditorId, bool aBeastPoin
         "DLC1ReflexesCount", "DLC1MistformCount", "DLC1BatsCount", "DLC1NightPower", "DLC1BloodMagic",
         "PerkAvoidDeathTimer", "PerkMasterTrader", "PerkGoldenTouch", "PerkDaedricMind", "ImperialLuck",
         "Survival_ExhaustionAttributePenaltyPercent", "Survival_HungerAttributePenaltyPercent",
-        "Survival_ColdAttributePenaltyPercent", "Survival_TemperatureLevel"};
+        "Survival_ColdAttributePenaltyPercent", "Survival_TemperatureLevel"});
     return aBeastPoints || std::ranges::find(counters, aEditorId) != std::end(counters);
 }
 

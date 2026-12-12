@@ -648,8 +648,8 @@ TEST_CASE_METHOD(ObjectGames, "Each flash plays once but an arrival only sees th
 {
     const auto handle = home.At(lever).address.handle;
     home.anchors[43] = {0xff001124, true, second};
-    VisualCue flash{handle, 0, 0x92dec, 0.f};
-    VisualCue shader{handle, 43, 0x1bee0, -1.f};
+    const VisualCue flash{handle, 0, 0x92dec, 0.f};
+    const VisualCue shader{handle, 43, 0x1bee0, -1.f};
     VisualCue art{handle, 0, 0x1bee1, 10.f};
     for (const auto& cue : {flash, flash, shader, art})
         host.Objects().Inputs()->Visual(cue);
@@ -703,7 +703,7 @@ TEST_CASE_METHOD(ObjectGames, "Scripted effects address a player's own body and 
     home.anchors[43] = {0xff001124, true, second};
     guest.Objects().Inputs()->Visual({43, 0, 0x99, -1.f});
     host.Objects().Inputs()->Visual({43, 0, 0x111, -1.f});
-    auto& made = home.Put(0xff010123, ObjectKind::Activator);
+    const auto& made = home.Put(0xff010123, ObjectKind::Activator);
     host.Objects().Inputs()->Created(made.address);
     host.Objects().Inputs()->Visual({made.address.handle, 0, 0x222, -1.f});
     Frame();

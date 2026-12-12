@@ -32,9 +32,9 @@ SkillExperience ExperienceOf(const CharacterSheet& aSheet)
 SkillUpdates ChangedSkills(const SkillExperience& aBefore, const SkillExperience& aAfter)
 {
     SkillUpdates changes;
-    for (uint8_t i = 0; i < aAfter.size(); ++i)
+    for (size_t i = 0; i < aAfter.size(); ++i)
         if (aAfter[i] != aBefore[i])
-            changes.emplace(i, aAfter[i]);
+            changes.emplace(static_cast<uint8_t>(i), aAfter[i]);
     return changes;
 }
 

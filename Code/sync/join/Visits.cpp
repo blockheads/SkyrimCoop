@@ -26,17 +26,15 @@ void PartyRecords::Progress::SetSheet(std::optional<CharacterSheet> aSheet)
 
 void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
 {
-    const auto* progress = Find(Read().playing, aPlayer);
+    auto* progress = Find(m_roster.playing, aPlayer);
     if (!progress || !progress->sheet || !ValidPractice(aSkills))
         return;
     const auto& current = progress->sheet->skills;
     if (std::ranges::all_of(aSkills, [&](const auto& row) { return current[row.first].experience == row.second; }))
         return;
-    auto& destination = Edit().playing.at(aPlayer).sheet;
-    if (!destination)
-        return;
+    m_published.reset();
     for (const auto& [index, xp] : aSkills)
-        destination->skills[index].experience = xp;
+        progress->sheet->skills[index].experience = xp;
 }
 
 Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)

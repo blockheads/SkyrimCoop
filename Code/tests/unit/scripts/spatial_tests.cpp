@@ -202,7 +202,7 @@ TEST_CASE("Spells preserve the victim and read explicit and implicit player fact
 
 TEST_CASE("An unloaded target, a quiet renewal and an idle camera do not keep a positive answer", "[questions][sight]")
 {
-    auto view = Party();
+    const auto view = Party();
     SightCallbacks sight;
     const ActorFacts viewer{second, guest, true, true};
     REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
