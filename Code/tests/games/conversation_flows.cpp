@@ -256,15 +256,15 @@ TEST_CASE_METHOD(ConversationGames, "Forced dialogue retires old offers and lets
 {
     auto& inventory = *host.HostItems();
     const OfferKey key{plate, mug};
-    inventory.Restock(key, 2, 100);
-    inventory.Quote(ben, key, {4, 1});
+    InventoryOrders::Restock(inventory, key, 2, 100);
+    InventoryOrders::Quote(inventory, ben, key, {4, 1});
     Frame();
-    guest.game.Items().TradeAt(guest.game.Items().Status()->offers.at(key), Side::Buy);
+    InventoryOrders::TradeAt(guest.game.Items(), guest.game.Items().Status()->offers.at(key), Side::Buy);
     Frame();
     const auto offer = guest.game.Items().Status()->offers.at(key);
     guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
     home.Ask(guard, true);
-    guest.game.Items().TradeAt(offer, Side::Buy);
+    InventoryOrders::TradeAt(guest.game.Items(), offer, Side::Buy);
     Frame();
     CHECK(inventory.CountItem(ben, mug) == 1);
     CHECK(inventory.CountItem(ben, kGold) == 6);

@@ -39,10 +39,8 @@ class Inventory
         m_view.offers.clear();
         m_dirty = true;
     }
-    void TradeAt(const Stock& aOffer, Side aSide);
     void Applied(const Amount& aAmount);
     void Trained(ActorLife aTrainer, int32_t aPaid);
-    void TakeAlias(SubjectId aSource, SubjectId aStack);
     [[nodiscard]] std::shared_ptr<const InventoryView> Status() const
     {
         return m_published.load();
@@ -60,6 +58,7 @@ class Inventory
     void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow);
 
   private:
+    friend struct InventoryOrders;
     friend class HostInventory;
     [[nodiscard]] std::optional<LooseItem> InspectLoose(SubjectId aObject)
     {

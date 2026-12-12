@@ -72,7 +72,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     host.Movement().Change({MotionChange::Start, {guard, {}, 901, {hall, 44}}});
     home.captured = Loop();
     home.Emit(source, Loop());
-    host.HostItems()->Restock({plate, boots}, 4, 36);
+    InventoryOrders::Restock(*host.HostItems(), {plate, boots}, 4, 36);
     Tap(guest);
     Frame(12);
     const auto earlier = SaveNow();
@@ -83,7 +83,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     const auto track = guest.Movement().Current(second.actor);
     REQUIRE(track);
     guest.Movement().Change({MotionChange::Teleport, {second, track->latest.action, 950, {hall, 93}}});
-    host.HostItems()->Restock({plate, boots}, 100, 77);
+    InventoryOrders::Restock(*host.HostItems(), {plate, boots}, 100, 77);
     Frame(5);
     CHECK(awayBag.bag[StackKey{token}] == 26);
     CHECK(awayBag.bag[StackKey{boots}] == 11);
@@ -114,7 +114,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         CHECK(away.restores.back() == pose);
         CHECK(awayActors.actors.at(guard.actor).key.world == stamp);
         CHECK(away.events.empty());
-        host.HostItems()->Quote(ben, {plate, boots}, {7, 4});
+        InventoryOrders::Quote(*host.HostItems(), ben, {plate, boots}, {7, 4});
         REQUIRE(host.Grant({token, 1}));
         Frame(3);
         CHECK(awayBag.bag[StackKey{token}] == 7);

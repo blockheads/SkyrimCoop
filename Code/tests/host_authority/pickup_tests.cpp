@@ -110,7 +110,7 @@ TEST_CASE("Disconnect between approval and execution cancels a queued alias move
     const AliasStack list{plate, cup, mug};
     p.authority.RegisterAlias(list);
     p.home.holders[plate] = cup;
-    p.guest.Items().TakeAlias(cup, plate);
+    InventoryOrders::TakeAlias(p.guest.Items(), cup, plate);
     p.Receive();
     p.host.Update();
     p.host.Leave(ben);
@@ -118,7 +118,7 @@ TEST_CASE("Disconnect between approval and execution cancels a queued alias move
     p.host.Update();
     CHECK(p.home.operations.empty());
     CHECK(p.home.holders.at(plate) == cup);
-    p.host.Items().TakeAlias(cup, plate);
+    InventoryOrders::TakeAlias(p.host.Items(), cup, plate);
     p.Settle();
     CHECK(p.home.aliasEvents == 1);
 }

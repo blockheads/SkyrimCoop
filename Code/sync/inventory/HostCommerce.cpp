@@ -17,24 +17,6 @@ void HostInventory::InterruptOffers(GameLoop)
     }
 }
 
-void HostInventory::Restock(OfferKey aKey, int32_t aCount, int32_t aTill)
-{
-    auto& listing = m_stock[aKey];
-    listing.count = aCount;
-    ++listing.revision;
-    m_tills[aKey.merchant] = aTill;
-    SendOffers(aKey, listing);
-}
-
-void HostInventory::Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices)
-{
-    auto* listing = Find(m_stock, aKey);
-    if (!listing || !FindPlayer(aPlayer))
-        return;
-    listing->quotes[aPlayer] = aPrices;
-    m_out.SendTo(aPlayer, MessageFrom<NotifyStock>(listing->Offer(aKey, aPrices)));
-}
-
 Stock HostInventory::Listing::Offer(OfferKey aKey, Prices aPrices) const
 {
     return {aKey.merchant, aKey.item, revision, count, aPrices.buy, aPrices.sell};

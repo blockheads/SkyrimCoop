@@ -264,7 +264,7 @@ TEST_CASE_METHOD(Party, "Arvel's journal goes to the floor and back with the ori
     home.bound[list.stack] = away.bound[list.stack] = journal;
     authority.RegisterAlias(list);
     Settle();
-    guest.Items().TakeAlias(list.source, list.stack);
+    InventoryOrders::TakeAlias(guest.Items(), list.source, list.stack);
     Settle();
     Settle();
     REQUIRE(authority.CountStack(ana, journal) == 1);

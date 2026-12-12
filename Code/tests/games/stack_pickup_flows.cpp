@@ -223,7 +223,7 @@ TEST_CASE_METHOD(Party, "A game without alias transfer support rejects the move 
 {
     home.aliases = false;
     authority.RegisterAlias({plate, cup, mug});
-    guest.Items().TakeAlias(cup, plate);
+    InventoryOrders::TakeAlias(guest.Items(), cup, plate);
     Settle();
     CHECK(home.operations.empty());
     CHECK_FALSE(guest.Items().Status()->aliases.at(plate).inParty);

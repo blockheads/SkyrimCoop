@@ -25,17 +25,6 @@ void Inventory::Publish(GameLoop)
     m_published.store(std::make_shared<const InventoryView>(m_view));
 }
 
-void Inventory::TradeAt(const Stock& aOffer, Side aSide)
-{
-    const auto price = aSide == Side::Buy ? aOffer.buy : aOffer.sell;
-    m_session.Send(MessageFrom<RequestTrade>({m_actor, aOffer.merchant, aOffer.item, aOffer.revision, price, aSide}));
-}
-
-void Inventory::TakeAlias(SubjectId aSource, SubjectId aStack)
-{
-    m_session.Send(MessageFrom<RequestAlias>({m_actor, aSource, aStack}));
-}
-
 void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))

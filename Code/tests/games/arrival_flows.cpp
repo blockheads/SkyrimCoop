@@ -235,7 +235,7 @@ TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record befo
     host.HostItems()->RegisterAlias(claw);
     homeBag.holders[claw.stack] = claw.source;
     homeBag.uncertain = true;
-    host.Items().TakeAlias(claw.source, claw.stack);
+    InventoryOrders::TakeAlias(host.Items(), claw.source, claw.stack);
     REQUIRE(host.Enter(ben, brought));
     Frame(5);
     CHECK(homeBag.aliasEvents == 1);

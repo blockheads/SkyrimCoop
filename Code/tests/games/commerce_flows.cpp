@@ -8,7 +8,7 @@ TEST_CASE("The seller alone receives the price and every open list follows stock
 {
     Party p({{goldStack, 5}}, {{plainMug, 1}});
     p.OpenShop(mug, 0, 10, {6, 3});
-    p.guest.Items().TradeAt(p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
+    InventoryOrders::TradeAt(p.guest.Items(), p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
     CHECK(p.away.bag[plainMug] == 1);
     p.Settle();
     CHECK(p.away.bag[goldStack] == 3);
@@ -23,11 +23,11 @@ TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][
 {
     Party p({{goldStack, 10}}, {{goldStack, 10}});
     const auto offer = p.OpenShop(mug, 1, 10, {7, 3});
-    p.guest.Items().TradeAt(offer, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
     const bool guestFirst = GENERATE(true, false);
     if (guestFirst)
         p.Receive();
-    p.host.Items().TradeAt(offer, Side::Buy);
+    InventoryOrders::TradeAt(p.host.Items(), offer, Side::Buy);
     p.Settle();
     CHECK(p.away.bag[goldStack] == (guestFirst ? 3 : 10));
     CHECK(p.home.bag[goldStack] == (guestFirst ? 10 : 3));
@@ -110,23 +110,23 @@ TEST_CASE("Speech changes one player's offer while both see the same stock",
     Party p({{goldStack, 12}}, {{goldStack, 12}});
     const OfferKey key{plate, mug};
     const auto original = p.OpenShop(mug, 2, 50, {10, 5});
-    p.authority.Quote(ben, key, {7, 6});
+    InventoryOrders::Quote(p.authority, ben, key, {7, 6});
     p.Settle();
     const auto discount = p.guest.Items().Status()->offers.at(key);
     CHECK(p.host.Items().Status()->offers.at(key) == original);
     CHECK(discount.buy == 7);
-    p.host.Items().TradeAt(discount, Side::Buy);
+    InventoryOrders::TradeAt(p.host.Items(), discount, Side::Buy);
     p.Settle();
     CHECK(p.home.bag[goldStack] == 12);
     CHECK(p.home.bag[plainMug] == 0);
-    p.host.Items().TradeAt(original, Side::Buy);
+    InventoryOrders::TradeAt(p.host.Items(), original, Side::Buy);
     p.Settle();
     CHECK(p.home.bag[plainMug] == 1);
     CHECK(p.home.bag[goldStack] == 2);
     const auto current = p.guest.Items().Status()->offers.at(key);
     CHECK(current.count == 1);
     CHECK(current.buy == 7);
-    p.guest.Items().TradeAt(current, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), current, Side::Buy);
     p.Settle();
     CHECK(p.away.bag[goldStack] == 5);
     CHECK(p.away.bag[plainMug] == 1);
@@ -139,11 +139,11 @@ TEST_CASE("Restocking refreshes the merchant's purse and retires open offers", "
 {
     Party p({}, {{plainMug, 1}});
     const auto old = p.OpenShop(mug, 0, 0, {9, 6});
-    p.authority.Restock({plate, mug}, 0, 100);
-    p.guest.Items().TradeAt(old, Side::Sell);
+    InventoryOrders::Restock(p.authority, {plate, mug}, 0, 100);
+    InventoryOrders::TradeAt(p.guest.Items(), old, Side::Sell);
     p.Settle();
     CHECK(p.away.bag[plainMug] == 1);
-    p.guest.Items().TradeAt(p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
+    InventoryOrders::TradeAt(p.guest.Items(), p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
     p.Settle();
     CHECK(p.away.bag[plainMug] == 0);
     CHECK(p.away.bag[goldStack] == 6);
@@ -233,7 +233,7 @@ TEST_CASE("A merchant accepts the same spendable gold the menu counted", "[item-
     Party p({}, {{goldStack, 3}, {owned, 4}});
     const auto offer = p.OpenShop(mug, 1, 40, {6, 2});
     REQUIRE(p.authority.QuantityFor(ben, kGold, {Operation::Menu}) == 7);
-    p.guest.Items().TradeAt(offer, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
     p.Settle();
     CHECK(p.authority.CountItem(ben, kGold) == 1);
     CHECK(p.away.bag.at(owned) == 1);
@@ -319,7 +319,7 @@ TEST_CASE("A purchase equipped or consumed by its add callback cannot be granted
             p.away.bag[worn] = 1;
         p.away.reader = true;
     };
-    p.guest.Items().TradeAt(offer, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
     p.Settle();
     REQUIRE(adds == 1);
     p.away.reader = false;

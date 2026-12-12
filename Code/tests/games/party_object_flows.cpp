@@ -165,7 +165,7 @@ TEST_CASE_METHOD(Party, "A targeted take moves the exact journal and leaves pers
     authority.RegisterAlias({book.alias, arvel, journal});
     home.bag[StackKey{journal}] = 2;
     host.Items().StackChanged(journal);
-    guest.Items().TakeAlias(arvel, book.alias);
+    InventoryOrders::TakeAlias(guest.Items(), arvel, book.alias);
     Settle();
     CHECK(home.aliasEvents == 1);
     CHECK(home.holders.at(book.alias) == first.actor);

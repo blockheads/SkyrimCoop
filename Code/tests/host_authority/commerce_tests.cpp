@@ -20,8 +20,8 @@ TEST_CASE("The first seven-gold purchase wins and stale or forged offers refresh
     Party p({}, {{goldStack, 10}});
     const auto a = p.OpenShop(mug, 2, 0, {7, 3});
     const auto b = p.OpenShop(ItemId{9}, 1, 0, {7, 3});
-    p.guest.Items().TradeAt(a, Side::Buy);
-    p.guest.Items().TradeAt(b, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), a, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), b, Side::Buy);
     p.Settle();
     CHECK(p.authority.CountStack(ben, goldStack) == 3);
     CHECK(p.authority.CountStack(ben, plainMug) == 1);
@@ -30,8 +30,8 @@ TEST_CASE("The first seven-gold purchase wins and stale or forged offers refresh
     CHECK(p.guest.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::Insufficient);
     auto cheap = b;
     cheap.buy = 1;
-    p.guest.Items().TradeAt(cheap, Side::Buy);
-    p.guest.Items().TradeAt(a, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), cheap, Side::Buy);
+    InventoryOrders::TradeAt(p.guest.Items(), a, Side::Buy);
     p.Settle();
     CHECK(p.authority.CountStack(ben, goldStack) == 3);
     CHECK(p.guest.Items().Status()->offers.at({plate, mug}).count == 1);
@@ -54,8 +54,8 @@ TEST_CASE("A sale pays only the seller and cannot be repeated from the old list"
 {
     Party p({{goldStack, 3}}, {{plainMug, 2}});
     const auto offer = p.OpenShop(mug, 0, 10, {20, 10});
-    p.guest.Items().TradeAt(offer, Side::Sell);
-    p.guest.Items().TradeAt(offer, Side::Sell);
+    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Sell);
+    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Sell);
     p.Settle();
     CHECK(p.authority.CountStack(ben, goldStack) == 10);
     CHECK(p.authority.CountStack(ana, goldStack) == 3);

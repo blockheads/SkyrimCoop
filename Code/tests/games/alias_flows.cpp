@@ -15,7 +15,7 @@ struct Chest : Party
     }
     void TakeClaw(Game& aGame)
     {
-        aGame.Items().TakeAlias(claw.source, claw.stack);
+        InventoryOrders::TakeAlias(aGame.Items(), claw.source, claw.stack);
     }
 };
 } // namespace
@@ -71,7 +71,7 @@ TEST_CASE_METHOD(Chest, "A refused list move wakes the next request while a seco
     TakeClaw(guest);
     Receive();
     TakeClaw(host);
-    host.Items().TakeAlias(book.source, book.stack);
+    InventoryOrders::TakeAlias(host.Items(), book.source, book.stack);
     host.Update();
     host.BetweenFrames();
     CHECK(home.operations.size() == 2);

@@ -46,9 +46,9 @@ struct Party
     Stock OpenShop(ItemId aItem, int32_t aCount, int32_t aTill, Prices aPrices)
     {
         const OfferKey key{plate, aItem};
-        authority.Restock(key, aCount, aTill);
-        authority.Quote(ana, key, aPrices);
-        authority.Quote(ben, key, aPrices);
+        InventoryOrders::Restock(authority, key, aCount, aTill);
+        InventoryOrders::Quote(authority, ana, key, aPrices);
+        InventoryOrders::Quote(authority, ben, key, aPrices);
         Settle();
         return guest.Items().Status()->offers.at(key);
     }

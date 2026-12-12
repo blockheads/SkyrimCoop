@@ -1,8 +1,43 @@
+#include <Messages/InventoryMessages.h>
 #include <algorithm>
+#include <core/Lookup.h>
 #include <fake/FakeInventory.h>
+#include <inventory/HostInventory.h>
+#include <inventory/Inventory.h>
 #include <utility>
+
 namespace Coop
 {
+void InventoryOrders::Restock(HostInventory& aHost, OfferKey aKey, int32_t aCount, int32_t aTill)
+{
+    auto& listing = aHost.m_stock[aKey];
+    listing.count = aCount;
+    ++listing.revision;
+    aHost.m_tills[aKey.merchant] = aTill;
+    aHost.SendOffers(aKey, listing);
+}
+
+void InventoryOrders::Quote(HostInventory& aHost, PlayerId aPlayer, OfferKey aKey, Prices aPrices)
+{
+    auto* listing = Find(aHost.m_stock, aKey);
+    if (!listing || !aHost.FindPlayer(aPlayer))
+        return;
+    listing->quotes[aPlayer] = aPrices;
+    aHost.m_out.SendTo(aPlayer, MessageFrom<NotifyStock>(listing->Offer(aKey, aPrices)));
+}
+
+void InventoryOrders::TradeAt(const Inventory& aItems, const Stock& aOffer, Side aSide)
+{
+    const auto price = aSide == Side::Buy ? aOffer.buy : aOffer.sell;
+    const Trade order{aItems.m_actor, aOffer.merchant, aOffer.item, aOffer.revision, price, aSide};
+    aItems.m_session.Send(MessageFrom<RequestTrade>(order));
+}
+
+void InventoryOrders::TakeAlias(const Inventory& aItems, SubjectId aSource, SubjectId aStack)
+{
+    aItems.m_session.Send(MessageFrom<RequestAlias>({aItems.m_actor, aSource, aStack}));
+}
+
 std::optional<GroundStack> FakeInventory::InspectDrop(NativeDrop aRef)
 {
     if (loose.contains(aRef))

@@ -501,7 +501,7 @@ TEST_CASE("An ordinary save sees guest pickups, bag reports and purchases withou
     }
     SECTION("Purchase")
     {
-        party.guest.Items().TradeAt(offer, Side::Buy);
+        InventoryOrders::TradeAt(party.guest.Items(), offer, Side::Buy);
     }
     party.Settle();
     const auto after = party.host.SavingRecords();

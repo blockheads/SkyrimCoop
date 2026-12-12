@@ -19,8 +19,6 @@ class HostInventory
     {
     }
     void InterruptOffers(GameLoop);
-    void Restock(OfferKey aKey, int32_t aCount, int32_t aTill);
-    void Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
     void RegisterAlias(const AliasStack& aList);
@@ -123,6 +121,7 @@ class HostInventory
     [[nodiscard]] const Bag* FindBag(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
+    friend struct InventoryOrders;
     friend class Inventory;
     void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared);
     void BetweenFrames(Inventory& aLocal);
