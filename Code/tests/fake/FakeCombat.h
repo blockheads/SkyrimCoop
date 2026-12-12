@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <combat/CombatPort.h>
 #include <fake/ActorGames.h>
 
 namespace Coop::Tests

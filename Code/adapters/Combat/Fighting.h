@@ -110,9 +110,9 @@ class Fighting final : public CombatPort
         Detached
     };
     std::atomic<State> m_state{State::Idle};
-    std::atomic<bool> m_hostility{};
-    std::atomic<bool> m_riders{};
-    std::atomic<uint64_t> m_now{};
+    std::atomic<bool> m_hostility;
+    std::atomic<bool> m_riders;
+    std::atomic<uint64_t> m_now;
     WorkerView<View> m_jobs;
     std::vector<Body> m_rows;
     std::shared_ptr<CombatCallbacks> m_input;

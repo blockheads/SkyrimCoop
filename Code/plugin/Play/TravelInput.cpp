@@ -35,7 +35,7 @@ uintptr_t ProcessTravel(PlayerCharacter* apPlayer, Engine::SignatureOf<40438>* a
             return 0;
     }
     // 40438 also builds moves internally (jail). Its return is set only after a native move.
-    Native::TravelClock clock;
+    const Native::TravelClock clock;
     const auto moved = apReal(apPlayer);
     if (moved && input->CanAct())
     {

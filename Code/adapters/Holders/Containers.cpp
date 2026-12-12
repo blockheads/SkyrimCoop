@@ -113,7 +113,7 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
 int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval,
               PlayerCharacter* apPlayer)
 {
-    if (apPlayer)
+    if (apPlayer && aEdit.player)
     {
         // 16059 supplies both references to 16149 and moves the source's real list.
         const bool store = aEdit.player->store;
@@ -200,7 +200,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
         return before;
 
-    if (player && apEdit->player->store)
+    if (player && apEdit->player && apEdit->player->store)
     {
         // A put selects from the player's lists, even if the chest already has the same stack.
         removal = {};
