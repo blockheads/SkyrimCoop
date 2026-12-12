@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 
-#include <TestHarness/JsonReply.h>
-#include <TestHarness/ReplyQueue.h>
+#include <harness/TestHarness/JsonReply.h>
+#include <harness/TestHarness/ReplyQueue.h>
 
 #include <atomic>
 #include <thread>

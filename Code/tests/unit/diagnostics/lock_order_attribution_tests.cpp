@@ -1,4 +1,4 @@
-#include <BSCore/LockOrderAttribution.h>
+#include <hooks/BSCore/LockOrderAttribution.h>
 #include <catch2/catch.hpp>
 
 #include <array>

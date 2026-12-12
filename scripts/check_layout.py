@@ -30,8 +30,11 @@ TEST_ROOTS = ("tests", "sync", "encoding", "network", "common", "")
 FILE_HEADERS = {"fstream", "cstdio", "stdio.h", "filesystem", "experimental/filesystem"}
 TEST_HELPERS = {
     "harness/TestHarness/GaitMeasure.h",
+    "harness/TestHarness/JsonReply.h",
+    "harness/TestHarness/ReplyQueue.h",
     "harness/TestHarness/Play/Session.h",
     "hooks/Hooks/HookName.h",
+    "hooks/BSCore/LockOrderAttribution.h",
     "plugin/Play/CoSave.h",
     "plugin/Play/LocalCharacters.h",
     "plugin/Play/SaveGate.h",
@@ -201,7 +204,7 @@ def import_error(source, origin, included, target):
     # Narrow native helpers. ProcAddress resolves typed exports from an already loaded module.
     if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h", "common/ProcAddress.h",
                                              "common/WorkerView.h", "common/DeferredRelease.h",
-                                             "common/DeleteSignal.h"}:
+                                             "common/DeleteSignal.h", "common/WornStacks.h"}:
         return None
     if origin == "adapters" and target not in ("adapters", "engine"):
         if target == "sync/game" or not (value or INTERFACE.match(included)):

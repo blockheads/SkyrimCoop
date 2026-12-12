@@ -7,6 +7,7 @@ target("UnitTests")
     add_files("../unit/holders/transfer_tests.cpp", "../unit/inventory/ownership_tests.cpp")
     add_files("../unit/inventory/stack_tests.cpp", "../unit/hook_name_tests.cpp")
     add_files("../unit/holders/item_menu_gate_tests.cpp", "../unit/holders/item_menu_rebuild_tests.cpp")
+    add_files("../unit/holders/worn_stacks_tests.cpp")
     add_files("../unit/holders/freed_worn_list_tests.cpp", "../unit/holders/game_list_unlink_tests.cpp")
     add_deps("SkyrimCoopRules", "SkyrimSaveTransfer", "Network")
     add_packages("enet6")
@@ -54,12 +55,13 @@ target("UnitTests")
     add_files("../unit/death/recovery_tests.cpp", "../unit/death/critical_stage_tests.cpp")
     add_files("../unit/world/variable_tests.cpp", "../unit/world/visual_tests.cpp")
     add_files("../unit/world/physical_object_tests.cpp", "../unit/animation/clip_holds_tests.cpp")
+    add_files("../unit/diagnostics/lock_order_attribution_tests.cpp", "../unit/diagnostics/reply_queue_tests.cpp")
     add_files("../unit/diagnostics/diagnostics_tests.cpp", "../../plugin/Diagnostics/CrashReports.cpp",
               "../../plugin/Diagnostics/Export.cpp", "../../plugin/Diagnostics/Zip.cpp",
               "../../plugin/Diagnostics/ReportPaths.cpp", "../../plugin/Diagnostics/Perf.cpp",
               "../../plugin/Diagnostics/MessageTrail.cpp")
     add_includedirs("../../plugin")
-    add_packages("zlib", "spdlog", "catch2")
+    add_packages("zlib", "spdlog", "catch2", "nlohmann_json")
 target_end()
 
 -- Compare actual save pairs offline, with the game's own image and encoding.

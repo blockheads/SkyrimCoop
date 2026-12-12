@@ -10,6 +10,7 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/Unequip.h>
 #include <adapters/Saves/Progress.h>
 #include <game/GameInput.h>
 #include <inventory/rules/Take.h>
@@ -159,7 +160,7 @@ void ConnectItems()
     });
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move, &CopySignal});
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move, &CopySignal, &Native::UnequipAll});
     Hooks::SetDropCallback(&Dropping);
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }

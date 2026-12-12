@@ -1,4 +1,5 @@
 #include <Actor.h>
+#include <EquipManager.h>
 #include <FreedWornList.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -111,12 +112,29 @@ struct RemoveFromChanges : Detour<16059>
     }
 };
 
-struct Unequip : Detour<38934>
+// Every worker reaches 38557 even if its queued actor has disappeared.
+template <uint32_t Id, class Data> struct EquipmentTask : Detour<Id>
 {
-    static void* Hook(EquipManager* apManager, Actor* apActor, TESForm* apItem, EquipData* apData)
+    static void* Hook(EquipManager* apManager, Actor* apActor, TESForm* apItem, Data* apData)
     {
-        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
-        return Real(apManager, apActor, apItem, apData);
+        if (!apActor)
+            return nullptr;
+        if constexpr (Id == 38934)
+        {
+            const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+            return Detour<Id>::Real(apManager, apActor, apItem, apData);
+        }
+        return Detour<Id>::Real(apManager, apActor, apItem, apData);
+    }
+};
+
+struct UnequipAll : Detour<38899>
+{
+    static void Hook(EquipManager* apManager, Actor* apActor)
+    {
+        if (apManager && apActor && s_callbacks.unequipAll)
+            return s_callbacks.unequipAll(*apManager, *apActor, &Real);
+        Real(apManager, apActor);
     }
 };
 
@@ -248,7 +266,13 @@ Initializer s_holders([] {
     Install<RemoveItem>();
     Install<RemoveFromChanges>();
     Install<UnequipForRemove>();
-    Install<Unequip>();
+    Install<EquipmentTask<38928, MagicEquipData>>();
+    Install<EquipmentTask<38929, EquipData>>();
+    Install<EquipmentTask<38930, ShoutEquipData>>();
+    Install<EquipmentTask<38933, MagicEquipData>>();
+    Install<EquipmentTask<38934, EquipData>>();
+    Install<EquipmentTask<38935, ShoutEquipData>>();
+    Install<UnequipAll>();
     Install<ResetInventory>();
     Install<ResetOutfit>();
     Install<ContainerMessages>();

@@ -103,6 +103,7 @@ def register_flows(registry):
     registry.add("return-guest", ["session", "save"], visit_exit.return_guest, fixture="loaded")
     registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")
     registry.add("native-death", ["death", "save", "travel"], native_death.run, fixture="loaded")
+    registry.add("native-unequip", ["inventory", "hands"], inventory.scenario_native_unequip, fixture="loaded")
     registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest

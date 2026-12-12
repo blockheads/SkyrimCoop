@@ -1,5 +1,6 @@
 #include <Messages/InventoryMessages.h>
 #include <algorithm>
+#include <fake/FakeWorn.h>
 #include <fake/SaveGames.h>
 #include <join/Images.h>
 
@@ -546,4 +547,45 @@ TEST_CASE_METHOD(SaveGames, "An unloaded roll awaiting a new tap does not hold a
     Frame(5);
     CHECK(writer.saves == 1);
     CHECK(homeBag.pickups.empty());
+}
+
+TEST_CASE("Unequip all rechecks each worn stack and the host sees both guest slots clear",
+          "[inventory][worn-stacks][req:features/items:E15][req:features/items:R2]")
+{
+    StackKey coat{ItemId{0x12e49}}, hat{ItemId{0x12e4d}};
+    coat.worn = hat.worn = true;
+    Party party;
+    for (const auto& item : {coat, hat})
+    {
+        party.away.bag[item] = 1;
+        party.guest.Items().StackChanged(item.base);
+    }
+    party.Settle();
+    REQUIRE(party.authority.CountStack(ben, coat) == 1);
+    REQUIRE(party.authority.CountStack(ben, hat) == 1);
+    Worn::FakeChanges native;
+    native.Add(0x12e49, 0);
+    native.Add(0x12e4d, 0);
+    const auto unequip = [&](const Worn::Stack& stack) {
+        StackKey item{ItemId{static_cast<uint32_t>(stack.pItem->Item)}};
+        item.worn = true;
+        REQUIRE(party.away.bag.erase(item) == 1);
+        native.Unequip(stack.pItem, stack.pList);
+        item.worn = false;
+        party.away.bag[item] = 1;
+        party.guest.Items().StackChanged(item.base);
+    };
+    REQUIRE(WornStacks::UnequipAllThenEngine([&] { return native.Worn(); }, unequip,
+                                             [&] { native.EngineUnequipAll(); }));
+    party.Settle();
+    CHECK(native.FreedReads == 0);
+    CHECK(native.Unequips == 2);
+    for (auto item : {coat, hat})
+    {
+        CHECK(party.authority.CountStack(ben, item) == 0);
+        item.worn = false;
+        CHECK(party.authority.CountStack(ben, item) == 1);
+        CHECK(party.away.bag.at(item) == 1);
+        CHECK(party.authority.CountStack(ana, item) == 0);
+    }
 }

@@ -2,13 +2,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include <functional>
 #include <string>
 
 namespace TestHarness
 {
-// A reply built and written off the game thread; a JSON error (a non-UTF-8 name) answers as a refusal. Pure: UnitTests.
-inline std::string DumpReply(const std::function<nlohmann::json()>& acBuild)
+// Refuse a malformed request or non-UTF-8 response without losing the next command.
+inline std::string DumpReply(const auto& acBuild)
 {
     try
     {

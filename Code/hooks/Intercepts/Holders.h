@@ -4,6 +4,7 @@
 #include <memory>
 
 struct Actor;
+struct EquipManager;
 struct ExtraDataList;
 struct FxDelegateArgs;
 struct TESBoundObject;
@@ -12,6 +13,7 @@ enum class ITEM_REMOVE_REASON;
 
 namespace Hooks
 {
+using ClearEquipment = void (*)(EquipManager*, Actor*);
 using PayGold = uintptr_t (*)(TESObjectREFR*, TESObjectREFR*, uint32_t);
 struct HolderCallbacks
 {
@@ -23,6 +25,7 @@ struct HolderCallbacks
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
     std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};
+    void (*unequipAll)(EquipManager&, Actor&, ClearEquipment){};
 };
 
 void SetHolderCallbacks(HolderCallbacks aCallbacks);

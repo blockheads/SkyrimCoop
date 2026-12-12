@@ -3,7 +3,9 @@
 #include <Diagnostics/LogRing.h>
 #include <copy/CopyTypes.h>
 #include <Effects/ActiveEffect.h>
+#include <EquipManager.h>
 #include <Forms/ActorValueInfo.h>
+#include <Functions/Core.h>
 #include <Forms/EffectSetting.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESRace.h>
@@ -29,6 +31,7 @@
 #include <TestHarness/ControlFiles.h>
 #include <TestHarness/GaitWatch.h>
 #include <TestHarness/HudMessages.h>
+#include <TestHarness/JsonReply.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/DialogueStatus.h>
@@ -491,6 +494,17 @@ Json Command(const Json& aRequest)
         return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
     if (command == "save_records")
         return SaveRecords();
+    if (command == "unequip_all")
+    {
+        const auto id = aRequest.value("actor", 0x14u);
+        auto* actor = Cast<Actor>(TESForm::GetById(id));
+        auto* manager = EquipManager::Get();
+        if (!manager || !actor || actor->IsDeleted() || Coop::Native::ReadingItems())
+            return Error("actor or equipment unavailable");
+        ENGINE_FUNCTION(removeAll, 38899);
+        removeAll(manager, actor);
+        return {{"ok", true}};
+    }
     if (command == "character")
     {
         const auto read = Coop::ReadCharacter(Coop::Runtime::Saves().Player());
@@ -603,14 +617,7 @@ Json Command(const Json& aRequest)
 
 CommandServer::Reply Dispatch(const std::string& aLine)
 {
-    try
-    {
-        return {Command(Json::parse(aLine, nullptr, false)).dump(), {}};
-    }
-    catch (const Json::exception& error)
-    {
-        return {Error(error.what()).dump(), {}};
-    }
+    return {DumpReply([&] { return Command(Json::parse(aLine, nullptr, false)); }), {}};
 }
 } // namespace
 

@@ -331,3 +331,22 @@ def scenario_guest_swaps_armor_after_join(ctx):
             ctx.wait_for("[client] a menu closes", lambda: menus() < open_menus, 5)
         ctx.console_on("client", f"player.removeitem {HIDE_ARMOR:X} 1")
         ctx.console_on("client", f"player.removeitem {IRON_ARMOR:X} 1")
+
+def scenario_native_unequip(ctx):
+    """A guest removes a whole outfit and its host keeps wearing the same clothes."""
+    from .pickup import connect
+
+    connect(ctx)
+
+    def worn(who):
+        return ctx.player_command(who, {"cmd": "character"})["worn"]
+
+    before = worn("host")
+    for form in (IRON_ARMOR, 0x12E4D):
+        ctx.console_on("guest", f"player.additem {form:08X} 1")
+        ctx.console_on("guest", f"player.equipitem {form:08X}")
+    ctx.wait_for("the guest wears two or more pieces", lambda: worn("guest") >= 2, 12)
+    ctx.player_command("guest", {"cmd": "unequip_all"})
+    ctx.wait_for("every guest stack came off", lambda: worn("guest") == 0, 12)
+    if worn("host") != before:
+        raise ctx.failure("The guest's unequip changed the host's worn set")
