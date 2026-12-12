@@ -69,3 +69,9 @@ the inventory. A late return can only wake the registration it entered with. An 
 consumes the signal before reading the actual clothing, hands and condition, so synchronous
 equip events already covered by readback do not start another repair. Model and process
 changes also wake the copy. There is no periodic clothing scan of idle copies.
+
+Queued hands can settle after the equip notification, and a canceled draw can keep the
+same item in each hand. The frame check compares only the two equipped form IDs from
+`AIProcess::equippedObject` (+0xF0) and the weapon state bits. A matching pair of weapons
+needs no form lookup or slot checks (23605) until readback. An unchanged registration
+also keeps its worker view when equipment or vitals trigger a readback.

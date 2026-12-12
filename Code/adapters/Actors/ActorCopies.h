@@ -1,7 +1,8 @@
 #pragma once
 #include <DeferredRelease.h>
-#include <WorkerView.h>
 #include <DeleteSignal.h>
+#include <WorkerView.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <copy/CopyPort.h>
@@ -202,7 +203,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         void Hold(Actor& aActor);
         void Show(Actor& aActor);
         void Release();
-        Hands hands;
+        std::array<uint32_t, 2> hands{};
         uint8_t weaponState{};
         bool waitingForMenu{};
         std::optional<PerkBinding> perks;

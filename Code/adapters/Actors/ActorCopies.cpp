@@ -284,15 +284,20 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         const auto before = entry.key;
         const bool hadMaterial = entry.material;
         const bool hadProcess = entry.process;
-        const auto hands = entry.hands;
         Refresh(entry, *actor);
-        entry.hands = HeldItems(*actor);
-        const bool weaponChanged = entry.weaponState != actor->actorState.GetWeaponState();
-        entry.weaponState = actor->actorState.GetWeaponState();
+        // Queued hand changes can finish after the equip event. Only resolve slots on readback.
+        std::array<uint32_t, 2> hands{};
+        if (const auto* process = actor->currentProcess)
+            for (size_t i = 0; i < hands.size(); ++i)
+                if (const auto* form = process->equippedObject[i])
+                    hands[i] = form->formID;
+        const auto weapon = actor->actorState.GetWeaponState();
         const bool lostPaint = !entry.painted.empty() && !IsPainted(actor);
         if (lostPaint)
             entry.painted.clear();
-        const bool changed = entry.body.changed->exchange(false, std::memory_order_acquire);
+        auto& signal = *entry.body.changed;
+        const bool changed =
+            signal.load(std::memory_order_relaxed) && signal.exchange(false, std::memory_order_acquire);
         const bool resume = entry.waitingForMenu && !ReadingItems();
         if (resume)
             entry.waitingForMenu = false;
@@ -300,12 +305,17 @@ std::vector<RegistrationChange> ActorCopies::Changes()
                                 ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeDying;
         if (finalDeath)
             entry.awaitingDeath = false;
-        if (resume || changed || finalDeath || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
-            hands != entry.hands || weaponChanged || lostPaint)
+        if (resume || changed || finalDeath || before != entry.key ||
+            hadProcess != entry.process || hadMaterial != entry.material ||
+            hands != entry.hands || weapon != entry.weaponState || lostPaint)
             result.push_back({before, entry.key});
+        entry.hands = hands;
+        entry.weaponState = weapon;
         ++it;
     }
-    if (!result.empty())
+    // A readback on the same registration leaves the immutable worker view intact.
+    if (std::ranges::any_of(result,
+                            [](const RegistrationChange& aChange) { return aChange.replacement != aChange.previous; }))
     {
         RefreshOverlaps();
         Publish();
