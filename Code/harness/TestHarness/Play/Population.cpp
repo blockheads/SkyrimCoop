@@ -321,7 +321,11 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     const auto motion = Coop::LocalPlay::SentMotion();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
-            {"copy_waits", {{"count", waits.count}, {"oldest_ms", waits.oldestMs}, {"timeouts", waits.timeouts}}},
+            {"copy_waits",
+             {{"count", waits.count},
+              {"oldest_ms", waits.oldestMs},
+              {"timeouts", waits.timeouts},
+              {"draw_corrections", waits.drawCorrections}}},
             {"sent_motion", {{"samples", motion.samples}, {"bytes", motion.bytes}}},
             {"spell_landings",
              {{"unsupported", hits.unsupported},
