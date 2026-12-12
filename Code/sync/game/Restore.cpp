@@ -2,6 +2,7 @@
 #include <Messages/CopyMessages.h>
 #include <game/Game.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Equipment.h>
 #include <join/rules/Restore.h>
 
 namespace Coop
@@ -60,9 +61,16 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         const auto& selected = aJob.roster.at(player);
         auto& returning = roster[player];
         returning.selected = selected;
+        if (player != m_hostId)
+        {
+            auto bag = ArrivalBag(selected.bag, aJob.roster.at(m_hostId).bag, retained.contains(selected.id));
+            if (!bag)
+                return m_load.Fail();
+            returning.selected.bag = std::move(*bag);
+        }
         returning.body =
             PlaceOnLoad(saved, selected, aPrevious.actors.Record(selected.body.actor), aJob.roster.at(m_hostId));
-        retained[selected.id] = selected;
+        retained[selected.id] = returning.selected;
     }
 
     // Deliver only the transition on the old connection. New packets wait for the new-world acknowledgement.
@@ -85,7 +93,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     host.visits.offline = std::move(retained);
     if (!Join(m_hostId, {local.selected.body, local.selected.alive}, local.selected.bag, local.selected.id))
         return m_load.Fail();
-    m_load.Install(local.selected.bag);
+    m_load.Install(local.selected);
     host.RestoreBody(local);
     for (const auto& actor : saved.actors)
         if (!actor.player)

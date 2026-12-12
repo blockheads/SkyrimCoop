@@ -26,7 +26,16 @@ struct FakeSave final : SavePort
     }
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
-    [[nodiscard]] std::optional<Bag> RestoreActorStacks(const Bag& aSelected) override;
+    bool refuseEquipment{}, refusePersonal{};
+    int characters{}, personal{}, equipmentCalls{};
+    std::optional<CharacterSheet> sheet;
+    Bag whenPersonal;
+    [[nodiscard]] bool ApplyCharacter(const CharacterSheet& aSelected) override;
+    [[nodiscard]] EquipmentRead Equipment() override;
+    [[nodiscard]] EquipmentAccess Unequip(const Quantity& aWorn) override;
+    [[nodiscard]] EquipmentAccess Supply(const Quantity& aCarried, const Quantity& aWorn) override;
+    [[nodiscard]] EquipmentAccess Equip(const Quantity& aCarried, const Quantity& aWorn) override;
+    [[nodiscard]] bool ApplyPersonal(const PersonalState& aState) override;
     void ClearFade() override
     {
         ++fades;

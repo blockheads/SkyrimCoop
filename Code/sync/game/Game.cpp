@@ -198,7 +198,7 @@ void Game::BetweenFrames()
     if (m_running)
         return;
     m_running = true;
-    const auto bag = m_load.BetweenFrames();
+    const auto bag = m_load.BetweenFrames(m_live->session);
     if (!Paused())
     {
         if (bag)

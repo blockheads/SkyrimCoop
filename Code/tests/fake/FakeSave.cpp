@@ -42,16 +42,59 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
     return result;
 }
 
-std::optional<Bag> FakeSave::RestoreActorStacks(const Bag& aSelected)
+bool FakeSave::ApplyCharacter(const CharacterSheet& aSelected)
+{
+    ++characters;
+    sheet = aSelected;
+    return true;
+}
+
+EquipmentRead FakeSave::Equipment()
 {
     if (inventory.reader)
-        return {};
-    // Model the install performed by the save adapter, outside ordinary add/remove calls.
-    std::erase_if(inventory.bag, [](const auto& aRow) { return aRow.first.RequiresActorState(); });
-    for (const auto& [key, count] : aSelected)
-        if (key.RequiresActorState())
-            inventory.bag.emplace(key, count);
-    return inventory.bag;
+        return {EquipmentAccess::Busy};
+    return {EquipmentAccess::Observed, inventory.bag};
+}
+
+EquipmentAccess FakeSave::Unequip(const Quantity& aWorn)
+{
+    ++equipmentCalls;
+    if (refuseEquipment)
+        return EquipmentAccess::Issued;
+    auto carried = aWorn.item;
+    carried.worn = carried.wornLeft = carried.cannotWear = false;
+    inventory.bag.erase(aWorn.item);
+    inventory.bag[carried] += aWorn.count;
+    return EquipmentAccess::Issued;
+}
+
+EquipmentAccess FakeSave::Supply(const Quantity& aCarried, const Quantity& aWorn)
+{
+    ++equipmentCalls;
+    if (!refuseEquipment)
+        inventory.Adjust(aCarried.item, aCarried.count, aWorn.count - aCarried.count);
+    return EquipmentAccess::Issued;
+}
+
+EquipmentAccess FakeSave::Equip(const Quantity& aCarried, const Quantity& aWorn)
+{
+    ++equipmentCalls;
+    if (refuseEquipment)
+        return EquipmentAccess::Issued;
+    auto& count = inventory.bag.at(aCarried.item);
+    count -= aWorn.count;
+    if (!count)
+        inventory.bag.erase(aCarried.item);
+    inventory.bag[aWorn.item] += aWorn.count;
+    return EquipmentAccess::Issued;
+}
+
+bool FakeSave::ApplyPersonal(const PersonalState& aState)
+{
+    ++personal;
+    whenPersonal = inventory.bag;
+    sheet->personal = aState;
+    return !refusePersonal;
 }
 
 void FakeSave::FinishLoad()

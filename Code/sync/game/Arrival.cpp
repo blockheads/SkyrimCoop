@@ -51,7 +51,7 @@ void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
     Replace(World(), selected.body);
-    m_load.Install(selected.bag);
+    m_load.Install(selected);
     for (const auto& actor : aRecords.actors)
         Notice(MessageFrom<NotifyActorRecord>(actor));
     for (const auto& item : aRecords.inventory.objects)

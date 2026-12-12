@@ -8,7 +8,10 @@ namespace Coop
 {
 bool WorldLoad::Paused() const
 {
-    return m_installBag || m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
+    if (m_install && m_install->Current() != Installation::Step::Inventory &&
+        m_install->Current() != Installation::Step::Finished)
+        return true;
+    return m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
            m_loading == LoadResult::Reverting || m_loading == LoadResult::Failed;
 }
 
@@ -34,7 +37,7 @@ bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, con
     return true;
 }
 
-std::optional<BagInstall> WorldLoad::BetweenFrames()
+std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession)
 {
     if (std::exchange(m_clearFade, false))
         m_port->ClearFade();
@@ -43,14 +46,20 @@ std::optional<BagInstall> WorldLoad::BetweenFrames()
         m_loading = LoadResult::Pending;
         Observe({m_load->key, m_port->Load(m_load->key, m_load->files)});
     }
-    if (!m_installBag || m_loading != LoadResult::Loaded)
+    if (!m_install || m_loading != LoadResult::Loaded)
         return {};
-    auto observed = m_port->RestoreActorStacks(*m_installBag);
-    if (!observed)
-        return {};
-    BagInstall install{std::move(*m_installBag), std::move(*observed)};
-    m_installBag.reset();
-    return install;
+    auto bag = m_install->Apply(*m_port);
+    if (m_install->Current() == Installation::Step::Failed)
+    {
+        Fail();
+        if (!m_host)
+        {
+            Respond(aSession, EntryPhase::Failed);
+            Depart(aSession);
+        }
+        m_install.reset();
+    }
+    return bag;
 }
 
 std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
@@ -109,8 +118,7 @@ std::vector<Packet> WorldLoad::Outgoing(Session& aSession)
 void WorldLoad::Replaced(WorldId aWorld)
 {
     m_used.insert(aWorld);
-    m_installBag.reset();
-    m_installing = false;
+    m_install.reset();
     m_assembly = {};
 }
 
@@ -120,18 +128,24 @@ void WorldLoad::AwaitImage(Session& aSession)
     Respond(aSession, EntryPhase::Waiting);
 }
 
-void WorldLoad::Install(Bag aSelected)
+void WorldLoad::Install(Character aSelected)
 {
-    m_installBag = std::move(aSelected);
-    m_installing = !m_host;
+    // Skyrim has already restored the host's own character from the chosen save.
+    if (m_host)
+        aSelected.sheet.reset();
+    m_install.emplace(std::move(aSelected));
 }
 
 void WorldLoad::Finish(Session& aSession, bool aSettled)
 {
-    if (m_installing && !m_installBag && aSettled)
+    if (!m_install || !aSettled)
+        return;
+    m_install->InventorySettled();
+    if (m_install->Current() == Installation::Step::Finished)
     {
-        m_installing = false;
-        Respond(aSession, EntryPhase::Installed);
+        m_install.reset();
+        if (!m_host)
+            Respond(aSession, EntryPhase::Installed);
     }
 }
 
@@ -163,15 +177,14 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
         }
         m_entry = aStatus;
         m_assembly = {};
-        m_installBag.reset();
-        m_installing = false;
+        m_install.reset();
         return;
     }
 }
 
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 {
-    if (m_host || m_entry.phase != EntryPhase::Transfer || m_load || m_installing || aChunk.Ahead ||
+    if (m_host || m_entry.phase != EntryPhase::Transfer || m_load || m_install || aChunk.Ahead ||
         aChunk.Save != m_entry.digest)
         return;
     if (!m_port || !m_assembly.Add(aChunk))

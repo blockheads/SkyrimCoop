@@ -1,6 +1,7 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Equipment.h>
 #include <party/rules/Rewards.h>
 
 namespace Coop
@@ -117,7 +118,15 @@ void Game::CaptureSave(Host& aHost)
     }
     if (batch->recipient != PlayerId{})
     {
-        const auto& visitor = visits.visitors.at(batch->recipient);
+        auto& visitor = visits.visitors.at(batch->recipient);
+        auto bag = ArrivalBag(std::move(visitor.selected.bag), aHost.inventory.Contents(m_hostId),
+                              visits.offline.contains(visitor.selected.id));
+        if (!bag)
+        {
+            visits.saving = SaveResult::Failed;
+            return visits.Reject(batch->recipient, EntryPhase::Failed);
+        }
+        visitor.selected.bag = std::move(*bag);
         batch->projection = ForGuest(records, visitor.selected, key);
         m_live->session.Retain(batch->recipient);
     }

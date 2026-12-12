@@ -2,7 +2,7 @@
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <join/Images.h>
-#include <join/SavePort.h>
+#include <join/Installation.h>
 
 namespace Coop
 {
@@ -13,12 +13,6 @@ struct LoadJob
     NativeSave files;
     WorldSave records;
     CharacterRoster roster;
-};
-
-struct BagInstall
-{
-    Bag selected;
-    Bag loaded;
 };
 
 // Survives replacement of the live world. Never retain a Session across that boundary.
@@ -46,12 +40,12 @@ class WorldLoad
         m_observations.Post(aObservation);
     }
     [[nodiscard]] std::optional<LoadJob> Complete(Session& aSession);
-    [[nodiscard]] std::optional<BagInstall> BetweenFrames();
+    [[nodiscard]] std::optional<BagInstall> BetweenFrames(Session& aSession);
     void Depart(Session& aSession);
     [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession);
     void Replaced(WorldId aWorld);
     void AwaitImage(Session& aSession);
-    void Install(Bag aSelected);
+    void Install(Character aSelected);
     void Finish(Session& aSession, bool aSettled);
     void Fail()
     {
@@ -69,8 +63,7 @@ class WorldLoad
     LoadResult m_loading{LoadResult::Playing};
     EntryStatus m_entry;
     SaveTransfer::Assembly m_assembly;
-    std::optional<Bag> m_installBag;
-    bool m_installing{};
+    std::optional<Installation> m_install;
     bool m_clearFade{};
 };
 } // namespace Coop

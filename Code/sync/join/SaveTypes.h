@@ -6,6 +6,21 @@
 
 namespace Coop
 {
+enum class EquipmentAccess : uint8_t
+{
+    Busy,
+    Unavailable,
+    Observed,
+    Issued
+};
+
+struct EquipmentRead
+{
+    EquipmentAccess access{};
+    Bag bag;
+    Bag aliases; // Ordinary-looking copies that carry an alias without the quest-object flag.
+};
+
 using CharacterRoster = std::map<PlayerId, Character>;
 
 struct RestoredBody

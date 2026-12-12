@@ -22,6 +22,50 @@ StackKey Carried(StackKey aItem)
 }
 } // namespace
 
+std::optional<Bag> ArrivalBag(Bag aSelected, const Bag& aWorld, bool aSameStory)
+{
+    // A saved outfit can refer to a bound stack, but cannot manufacture that stack in another world.
+    Bag wanted;
+    for (auto it = aSelected.begin(); it != aSelected.end();)
+    {
+        const auto& item = it->first;
+        if (!item.quest)
+        {
+            ++it;
+            continue;
+        }
+        if (aSameStory && !item.cannotWear && (item.worn || item.wornLeft))
+            wanted.emplace(*it);
+        it = aSelected.erase(it);
+    }
+    for (const auto& [item, count] : aWorld)
+    {
+        if (!item.quest || !count)
+            continue;
+        auto carried = item;
+        if (!item.cannotWear)
+        {
+            carried.worn = false;
+            carried.wornLeft = false;
+        }
+        auto& amount = aSelected[carried];
+        if (count < 0 || amount > INT32_MAX - count)
+            return {};
+        amount += count;
+    }
+    for (const auto& [item, count] : wanted)
+    {
+        const auto carried = Carried(item);
+        auto held = aSelected.find(carried);
+        if (held == aSelected.end() || count <= 0 || held->second < count)
+            continue;
+        if ((held->second -= count) == 0)
+            aSelected.erase(held);
+        aSelected[item] += count;
+    }
+    return aSelected;
+}
+
 EquipmentStep DecideEquipment(const Bag& aSelected, const Bag& aObserved, std::optional<size_t> aPrevious,
                               const Bag& aAliases)
 {

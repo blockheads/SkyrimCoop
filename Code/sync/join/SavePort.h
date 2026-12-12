@@ -10,9 +10,13 @@ struct SavePort
     [[nodiscard]] virtual bool CanSave() const = 0;
     [[nodiscard]] virtual bool Save(SaveKey aKey, const std::string& aRecords) = 0;
     [[nodiscard]] virtual LoadResult Load(SaveKey aKey, const NativeSave& aFiles) = 0;
-    // Restore equipment and quest bindings, then return the actual bag for ordinary count corrections.
-    // A missing observation keeps installation pending. Repeated calls must be safe.
-    [[nodiscard]] virtual std::optional<Bag> RestoreActorStacks(const Bag& aSelected) = 0;
+    // Each submitted change invalidates the previous observation.
+    [[nodiscard]] virtual bool ApplyCharacter(const CharacterSheet& aSelected) = 0;
+    [[nodiscard]] virtual EquipmentRead Equipment() = 0;
+    [[nodiscard]] virtual EquipmentAccess Unequip(const Quantity& aWorn) = 0;
+    [[nodiscard]] virtual EquipmentAccess Supply(const Quantity& aCarried, const Quantity& aWorn) = 0;
+    [[nodiscard]] virtual EquipmentAccess Equip(const Quantity& aCarried, const Quantity& aWorn) = 0;
+    [[nodiscard]] virtual bool ApplyPersonal(const PersonalState& aState) = 0;
     virtual void ClearFade() = 0;
 };
 } // namespace Coop

@@ -85,7 +85,12 @@ TEST_CASE_METHOD(SaveGames, "An arriving bag replaces the native image by exact 
     brought.bag[worn] = 1;
     StackKey quest{keepsake};
     quest.quest = true;
-    brought.bag[quest] = 1;
+    // The host's save already has this world's bound list. A private record cannot create one.
+    homeBag.bag[quest] = 1;
+    host.Items().Applied({quest, 1});
+    auto foreign = quest;
+    foreign.name = "Other world's quest";
+    brought.bag[foreign] = 1;
     awayBag.Adjust(worn, 0, 1);
     awayBag.Adjust(quest, 0, 1);
     CHECK(awayBag.bag.empty());
@@ -96,6 +101,7 @@ TEST_CASE_METHOD(SaveGames, "An arriving bag replaces the native image by exact 
     CHECK(awayBag.bag[inherited] == 0);
     CHECK(awayBag.bag.at(made) == 3);
     CHECK(awayBag.bag.at(worn) == 1);
+    CHECK_FALSE(awayBag.bag.contains(foreign));
     CHECK(awayBag.bag.at(quest) == 1);
     CHECK(awayBag.bag.at(StackKey{sword}) == 4);
     guest.Items().PickUp(plate);

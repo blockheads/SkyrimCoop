@@ -5,6 +5,9 @@
 
 namespace Coop
 {
+// Quest bindings travel with the world. A returning player may still wear a bound stack that exists there.
+[[nodiscard]] std::optional<Bag> ArrivalBag(Bag aSelected, const Bag& aWorld, bool aSameStory);
+
 enum class EquipmentAction : uint8_t
 {
     Ready,

@@ -199,3 +199,21 @@ TEST_CASE("A fresh read after an unequip can retire several conflicts and keep a
     CHECK(next.worn.item == wanted);
     CHECK(DecideEquipment(selected, selected, next.remaining).action == EquipmentAction::Ready);
 }
+
+TEST_CASE("A character can wear this world's quest item but cannot import a bound copy", "[join][equipment]")
+{
+    auto claw = Named();
+    claw.quest = true;
+    auto worn = claw;
+    worn.wornLeft = true;
+    auto foreign = claw;
+    foreign.name = "Foreign";
+    Bag world{{claw, 1}};
+    Bag selected{{foreign, 1}, {worn, 1}};
+    CHECK(ArrivalBag(selected, world, false) == world);
+    CHECK(ArrivalBag(selected, world, true) == Bag{{worn, 1}});
+    CHECK(ArrivalBag(world, {{worn, 1}}, false) == world);
+    world[claw] = INT32_MAX;
+    world[worn] = 1;
+    CHECK_FALSE(ArrivalBag(selected, world, true));
+}
