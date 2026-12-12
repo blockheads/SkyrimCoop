@@ -15,6 +15,7 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded;
     bool neighborMoving{};
+    bool blocked{};
     int releases{};
     int clears{};
     BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
@@ -53,6 +54,9 @@ struct FakeBodies final : BodyPort
                    std::span<const BodyId> aSleeping) override
     {
         BodyScene result;
+        if (blocked)
+            return result;
+        result.observed = true;
         result.settings.swap(scene.settings);
         for (auto& [id, read] : scene.reads)
         {

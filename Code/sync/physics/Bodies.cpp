@@ -341,8 +341,6 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
                 setting.model = model;
         }
     }
-    if (poll)
-        m_poll = aNow + 1000;
     for (const auto& [id, play] : m_playing)
         if (!play.settled || poll)
             ids.push_back(id);
@@ -355,6 +353,10 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (grip.writer != PlayerId{})
             ids.push_back({id});
     const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
+    if (!scene.observed)
+        return m_pPort->Present({});
+    if (poll)
+        m_poll = aNow + 1000;
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings);
     const auto stopped = [&](BodyId aId) {

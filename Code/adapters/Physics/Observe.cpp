@@ -161,6 +161,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     const auto jobs = m_jobs.Read();
     if (!jobs)
         return scene;
+    scene.observed = true;
     m_next->events = jobs->events ? jobs->events : std::make_shared<Events>();
     const auto* player = PlayerCharacter::Get();
     m_next->local = Controller(player);

@@ -27,6 +27,7 @@ struct ModelSetting
 
 struct BodyScene
 {
+    bool observed{}; // A gated frame provides no evidence of a model unloading.
     std::map<BodyId, BodyRead> reads;
     std::vector<ModelSetting> settings;
     std::optional<BodyId> grabbedActor; // The springs can outlive the observed ragdoll.

@@ -246,6 +246,12 @@ TEST_CASE_METHOD(BodyGames, "An unloaded settled corpse leaves the snapshot and 
     Fall(true);
     Frame(50);
     REQUIRE(home.Track(fallen).resting);
+    // A travel or exit gate can mask the entire scene. Only an actual full
+    // observation without this corpse proves that its model disappeared.
+    home.native.blocked = true;
+    Frame(35);
+    CHECK(host.Physics().Current(fallen));
+    home.native.blocked = false;
     home.native.unloaded.insert(fallen);
     Frame(35);
     CHECK_FALSE(host.Physics().Current(fallen));
