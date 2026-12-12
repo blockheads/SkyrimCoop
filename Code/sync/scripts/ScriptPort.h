@@ -10,7 +10,7 @@ struct ScriptPort
 {
     virtual ~ScriptPort() = default;
     [[nodiscard]] virtual std::vector<uint32_t> PersonalQuests(bool (*aMatch)(std::string_view)) const = 0;
-    [[nodiscard]] virtual bool Invoke(BodyAction aAction) = 0;
+    [[nodiscard]] virtual bool Invoke(const BodyMethod& aMethod) = 0;
     virtual void Stage(const ScriptCause& aCause, const StageRequest& aStage) = 0;
     // The frame thread supplies a stable reference for a published registration.
     [[nodiscard]] virtual uint32_t Handle(const ActorKey& aCopy) = 0;

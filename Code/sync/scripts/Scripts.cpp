@@ -155,7 +155,7 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
     {
         const auto view = m_input->View();
         if (view->local != view->host && !view->party.empty() && view->party.front().body == call->body &&
-            call->action > BodyAction::None && call->action <= BodyAction::Cure)
+            ValidMethod(call->method) && m_input->BodyQuest(call->method.quest))
             m_calls.push_back(*call);
     }
     if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
@@ -199,8 +199,8 @@ bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
         m_port->Stage(story, order.stage);
     }
     for (const auto& call : std::exchange(m_calls, {}))
-        if (m_port && m_session.AcceptingInput() && call.body == aView.local)
-            static_cast<void>(m_port->Invoke(call.action));
+        if (m_port && m_session.AcceptingInput() && call.body == aView.local && m_input->BodyQuest(call.method.quest))
+            static_cast<void>(m_port->Invoke(call.method));
     const auto menu = std::exchange(m_open, {});
     if (!menu || !m_port || !m_session.AcceptingInput() || menu->character != aView.local)
         return true;

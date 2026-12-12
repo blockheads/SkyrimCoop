@@ -33,7 +33,7 @@ class ScriptCallbacks
     void End(uintptr_t aStack);
     [[nodiscard]] std::optional<ScriptCause> Stack(uintptr_t aStack) const;
     [[nodiscard]] bool SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const;
-    [[nodiscard]] ScriptInvocation Native(uintptr_t aStack, uint64_t aCaller) const;
+    [[nodiscard]] ScriptInvocation Native(uintptr_t aStack, uint64_t aCaller, uint32_t aQuest = 0) const;
     [[nodiscard]] static const ScriptMember* Character(const ScriptView& aView, const ScriptCause& aCause);
     void Registered(uint64_t aHandle, TimerChange aChange, const ScriptCause& aCause);
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
@@ -44,7 +44,7 @@ class ScriptCallbacks
     [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
-    [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, BodyAction aAction);
+    [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod);
     [[nodiscard]] std::vector<BodyCall> DrainBodies();
     void RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage);
     void Granted(ScriptGrant aGrant);

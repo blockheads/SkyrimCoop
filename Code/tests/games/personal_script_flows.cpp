@@ -11,6 +11,10 @@ using namespace Coop::Tests;
 
 namespace
 {
+constexpr uint32_t cure = 0x5c625;
+const BodyMethod change{kVampireQuest, "PlayerVampireQuestScript", "VampireChange", {{ArgumentKind::Player}}};
+const BodyMethod feed{kVampireQuest, "PlayerVampireQuestScript", "VampireFeed", {}};
+const BodyMethod falion{kVampireQuest, "PlayerVampireQuestScript", "VampireCure", {{ArgumentKind::Player}}};
 constexpr uint32_t vampire = 0xed06d, firstPower = 0x2e1c3, secondPower = 0x2e1c4;
 constexpr uint32_t nord = 0x13746, khajiit = 0x13745, nordVampire = 0x88794, khajiitVampire = 0x88845;
 constexpr uint64_t quest = 0xffff000eafd5, disease = 0x2001200000014;
@@ -36,7 +40,7 @@ struct Body
         const auto& spells = Sheet().spells;
         return std::ranges::find(spells, aSpell) != spells.end();
     }
-    void Run(BodyAction aAction)
+    void Run(const BodyMethod& aAction)
     {
         const auto vm = player.game.ScriptInput();
         const auto self = vm->Native(11, quest).cause;
@@ -44,7 +48,7 @@ struct Body
         REQUIRE(self.line.character == player.profile.body);
         auto& sheet = Sheet();
         auto& state = sheet.personal.vampire;
-        if (aAction == BodyAction::Cure)
+        if (aAction == falion)
         {
             if (state.cureRace)
                 Race(state.cureRace);
@@ -54,7 +58,7 @@ struct Body
         }
         else
         {
-            if (aAction == BodyAction::Change)
+            if (aAction == change)
             {
                 const auto race = player.copies.player->looks.race;
                 state.cureRace = race;
@@ -76,8 +80,8 @@ struct Body
         const auto vm = player.game.ScriptInput();
         const auto cause = vm->Event({disease, "OnEffectStart"}, {});
         REQUIRE(cause);
-        REQUIRE(vm->InvokeBody(*cause, BodyAction::Change));
-        Run(BodyAction::Change);
+        REQUIRE(vm->InvokeBody(*cause, change));
+        Run(change);
     }
     void Hunger()
     {
@@ -122,7 +126,7 @@ struct VampireVisit
         games.Frame(12);
         REQUIRE(games.home.copies.actors.at(second.actor).looks.race == khajiit);
     }
-    void Deliver(BodyAction aAction)
+    void Deliver(const BodyMethod& aAction)
     {
         games.Frame(5);
         REQUIRE(native.actions == std::vector{aAction});
@@ -164,9 +168,9 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     vm->Query(1, {}, 0xffff000cf02c, args);
     vm->Start(1, 2);
     games.Frame();
-    CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, ScriptMethod{{}, "VampireFeed"}.Vampire()));
+    CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, feed));
     vm->End(2);
-    Deliver(BodyAction::Feed);
+    Deliver(feed);
     CHECK(guest.Has(firstPower));
     CHECK_FALSE(guest.Has(secondPower));
     CHECK(guest.Sheet().personal.vampire.stage == 1);
@@ -178,9 +182,9 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
         CHECK(games.home.copies.player->looks.race == nordVampire);
         host.Hunger();
     }
-    REQUIRE(vm->InvokeBody({world}, ScriptMethod{{}, "VampireCure"}.Vampire()));
-    host.Run(BodyAction::Cure);
-    Deliver(BodyAction::Cure);
+    REQUIRE(vm->InvokeBody({world}, falion));
+    host.Run(falion);
+    Deliver(falion);
     CHECK(games.away.copies.player->looks.race == khajiit);
     CHECK(games.home.copies.actors.at(second.actor).looks.race == khajiit);
     CHECK(games.home.copies.player->looks.race == nord);
@@ -254,14 +258,14 @@ TEST_CASE("A guest joins with an already running Dawnguard quest and receives it
     constexpr uint32_t lord = 0x050071d0; // This guest installed the master in a different slot from the fragment ID.
     constexpr uint64_t alias = (uint64_t{3} << 32) | lord;
     FakeScripts device;
-    device.installed = {{lord, "DLC1PlayerVampireQuest"}, {kCureQuest, "VC01"}};
+    device.installed = {{lord, "DLC1PlayerVampireQuest"}, {cure, "VC01"}};
     RewardGames games{nullptr, nullptr, &device};
     games.Start();
     games.Join(games.away);
     const auto vm = games.away.game.ScriptInput();
     CHECK_FALSE(games.away.game.JournalInput()->Shared(lord));
-    CHECK(games.away.game.JournalInput()->Shared(kCureQuest));
-    CHECK_FALSE(vm->Event({(uint64_t{3} << 32) | kCureQuest, "OnLocationChange"}, {}));
+    CHECK(games.away.game.JournalInput()->Shared(cure));
+    CHECK_FALSE(vm->Event({(uint64_t{3} << 32) | cure, "OnLocationChange"}, {}));
     const auto event = vm->Event({alias, "OnLocationChange"}, {});
     REQUIRE(event);
     vm->Query(1, event, alias, {}, "OnLocationChange");

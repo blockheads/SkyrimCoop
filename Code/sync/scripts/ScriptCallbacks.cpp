@@ -125,23 +125,25 @@ bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRig
     return actor && actor->copy && actor->copy->form == (aLeft == playerRef ? aRight : aLeft);
 }
 
-ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) const
+ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller, uint32_t aQuest) const
 {
     const auto view = View();
+    bool owned{};
     {
-        std::lock_guard lock(m_lock);
+        const std::lock_guard lock(m_lock);
+        owned = aQuest && OwnsQuest(aQuest);
         const auto it = m_stacks.find(aStack);
         if (it != m_stacks.end() && it->second.cause.personal)
-            return {view, it->second.cause, it->second.seller};
+            return {view, it->second.cause, it->second.seller, owned};
         if (OwnsQuest(aCaller))
-            return {view, LocalScript(*view, {})};
+            return {view, LocalScript(*view, {}), {}, owned};
         if (it != m_stacks.end())
-            return {view, it->second.cause, it->second.seller};
+            return {view, it->second.cause, it->second.seller, owned};
     }
     // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
     auto cause = Invocation(*view, {}, aCaller, 0);
     cause.untracked = true;
-    return {view, cause};
+    return {view, cause, {}, owned};
 }
 
 void ScriptCallbacks::RememberSeller(uintptr_t aStack, PlayerId aSeller)
@@ -271,19 +273,21 @@ bool ScriptCallbacks::OwnsQuest(uint64_t aHandle) const
     return m_bodyQuests.contains(quest);
 }
 
-bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, BodyAction aAction)
+bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod)
 {
+    if (!ValidMethod(aMethod) || !BodyQuest(aMethod.quest))
+        return true; // No remote work. Leave an unsupported call to its local VM.
     const auto view = View();
     bool here{};
     for (const auto& member : view->party)
-        if (ReceivesBody(*view, member, aCause, aAction))
+        if (ReceivesBody(*view, member, aCause, aMethod))
         {
             if (member.player == view->local)
                 here = true;
             else
             {
                 std::lock_guard lock(m_lock);
-                m_bodies.push_back({member.body, aAction});
+                m_bodies.push_back({member.body, aMethod});
             }
         }
     return here;

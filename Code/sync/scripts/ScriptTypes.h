@@ -119,7 +119,7 @@ enum class NativeTask : uint8_t
 };
 
 // Skyrim.esm. Add-on quests are identified by their installed records.
-inline constexpr uint32_t kVampireQuest = 0xeafd5, kWerewolfQuest = 0x2ba16, kCureQuest = 0x5c625;
+inline constexpr uint32_t kVampireQuest = 0xeafd5, kWerewolfQuest = 0x2ba16;
 
 // Names are borrowed only for the synchronous script call.
 struct ScriptMethod
@@ -127,7 +127,6 @@ struct ScriptMethod
     std::string_view type, name;
     [[nodiscard]] bool Equipment() const;
     [[nodiscard]] bool Helper() const;
-    [[nodiscard]] BodyAction Vampire() const;
 };
 
 struct ShapeChange
@@ -201,6 +200,8 @@ struct ScriptInvocation
     std::shared_ptr<const ScriptView> view;
     ScriptCause cause;
     PlayerId seller{};
+    bool bodyQuest{};
+    [[nodiscard]] bool PlayerArgument(uint32_t aActor);
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,

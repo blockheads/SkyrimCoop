@@ -7,6 +7,7 @@
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <spdlog/spdlog.h>
 
@@ -259,21 +260,95 @@ bool ReferencesQuest(uint32_t aSource, uint32_t aTarget)
     return false;
 }
 
-bool Dispatch::Invoke(BodyAction aAction)
+namespace
 {
-    if (!Active())
-        return false;
-    Vampire quest;
-    bool sent{};
-    switch (aAction)
+struct CallArguments final : BSScript::IFunctionArguments
+{
+    CallArguments(BSScript::IVirtualMachine& aVm, const BodyMethod& aMethod) : vm(aVm), method(aMethod) {}
+    BSScript::IVirtualMachine& vm;
+    const BodyMethod& method;
+
+    bool Prepare(Statement* apArguments) const noexcept override
     {
-    case BodyAction::Feed: sent = quest.Queue("VampireFeed"); break;
-    case BodyAction::Change: sent = quest.Queue("VampireChange", true); break;
-    case BodyAction::Cure: sent = quest.Queue("VampireCure", true); break;
-    default: return false;
+        if (!apArguments->SetSize(static_cast<uint32_t>(method.arguments.size())))
+            return false;
+        for (size_t i = 0; i < method.arguments.size(); ++i)
+        {
+            const auto& arg = method.arguments[i];
+            auto& value = apArguments->vars[i];
+            switch (arg.kind)
+            {
+            case ArgumentKind::Player:
+                if (!PlayerCharacter::Get())
+                    return false;
+                value.SetActor(PlayerCharacter::Get(), &vm);
+                if (!value.GetObject())
+                    return false;
+                break;
+            case ArgumentKind::Boolean: value.Set(arg.bits != 0); break;
+            case ArgumentKind::Integer: value.Set(std::bit_cast<int32_t>(arg.bits)); break;
+            case ArgumentKind::Float: value.Set(std::bit_cast<float>(arg.bits)); break;
+            default: return false;
+            }
+        }
+        return true;
     }
-    if (!sent)
-        spdlog::warn("Could not queue personal vampire action {}", static_cast<int>(aAction));
-    return sent;
+};
+
+bool Matches(BSScript::IFunction& aFunction, const BodyMethod& aMethod)
+{
+    using Value = BSScript::Variable;
+    if (aFunction.GetIsNative() || aFunction.GetIsStatic() || aFunction.GetIsEmpty() ||
+        aFunction.GetFunctionType() != BSScript::FunctionType::kNormal ||
+        aFunction.GetReturnType().type != Value::kEmpty || aFunction.GetParamCount() != aMethod.arguments.size() ||
+        !aFunction.GetObjectTypeName().Is(aMethod.script) || !aFunction.GetName().Is(aMethod.name))
+        return false;
+    for (uint32_t i = 0; i < aMethod.arguments.size(); ++i)
+    {
+        BSFixedString name;
+        Value::Type type{};
+        aFunction.GetParam(i, name, type);
+        switch (aMethod.arguments[i].kind)
+        {
+        case ArgumentKind::Player:
+            if (type <= Value::kMax || (type & 1) != 0 ||
+                !reinterpret_cast<const BSScript::ObjectTypeInfo*>(type)->name.Is("Actor"))
+                return false;
+            break;
+        case ArgumentKind::Boolean: if (type != Value::kBoolean) return false; break;
+        case ArgumentKind::Integer: if (type != Value::kInteger) return false; break;
+        case ArgumentKind::Float: if (type != Value::kFloat) return false; break;
+        default: return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+bool Dispatch::Invoke(const BodyMethod& aMethod)
+{
+    const auto calls = Active();
+    if (!calls || !calls->BodyQuest(aMethod.quest) || calls->View()->local == calls->View()->host)
+        return false;
+    const QuestScripts quest(aMethod.quest);
+    for (const auto& name : quest.names)
+    {
+        if (!SameName(name, aMethod.script))
+            continue;
+        const BoundScript script(quest, name);
+        auto* type = script.object ? script.object->pType : nullptr;
+        if (!type || !type->name.Is(name) || type->namedStateCount)
+            return false;
+        // Only a method the bound script itself declares. Never resolve an inherited native, event or
+        // state override by a name from the packet. Dispatch using the installed function's own names.
+        for (auto* member : type->GetMemberFunctions())
+            if (member && Matches(*member, aMethod) && Active() == calls)
+            {
+                CallArguments args(*quest.vm, aMethod);
+                void* callback{};
+                return quest.vm->DispatchMethodCall(quest.handle, type->name, member->GetName(), &args, &callback);
+            }
+    }
+    return false;
 }
 } // namespace Coop::Native

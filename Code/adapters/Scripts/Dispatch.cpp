@@ -24,6 +24,8 @@
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <core/ProfileTypes.h>
 #if COOP_TEST_HARNESS
 #include <mutex>
 #include <set>
@@ -475,69 +477,130 @@ bool Dispatch::Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, 
     return calls && calls->SamePlayer(Key(apTask->pStack), left, right);
 }
 
+namespace
+{
+struct MethodKind
+{
+    bool equipment{}, helper{}, relay{};
+};
+
+MethodKind ClassifyMethod(BSScript::IFunction& aFunction, const BSScript::ObjectTypeInfo* apType)
+{
+    // No borrowed string survives a call. Invalidate a recycled function on a changed receiver or pooled name.
+    struct Entry
+    {
+        BSScript::IFunction* function{};
+        const BSScript::ObjectTypeInfo* type{};
+        const char* name{};
+        MethodKind kind;
+    };
+    static thread_local std::array<Entry, 256> entries{};
+    auto& entry = entries[(Key(&aFunction) >> 4) % entries.size()];
+    const auto* name = aFunction.GetName().AsAscii();
+    if (entry.function == &aFunction && entry.type == apType && entry.name == name)
+        return entry.kind;
+    const ScriptMethod method{Text(aFunction.GetObjectTypeName()), name ? name : ""};
+    MethodKind kind{method.Equipment()};
+    if (apType && method.Helper() && aFunction.GetFunctionType() == BSScript::FunctionType::kNormal)
+        for (const auto* type = apType->pParent; type; type = type->pParent)
+            if (type->name.Is("Quest"))
+            {
+                kind.helper = true;
+                kind.relay = !apType->namedStateCount && !aFunction.GetIsStatic() && !aFunction.GetIsNative() &&
+                             aFunction.GetReturnType().type == BSScript::Variable::kEmpty &&
+                             aFunction.GetParamCount() <= kBodyArguments && apType->name.Is(method.type);
+                break;
+            }
+    entry = {&aFunction, apType, name, kind};
+    return kind;
+}
+
+bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::StackFrame& aTop,
+             BSScript::Stack& aStack, BSScript::IVirtualMachine& aVm)
+{
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::scriptMethod);
+    const auto* object = aTop.self.GetObject();
+    const auto kind = ClassifyMethod(aFunction, object ? object->pType : nullptr);
+    if (!aTop.pPrevious)
+    {
+        if (!kind.equipment)
+            return true;
+        ScriptArguments args(aTop, aFunction.GetParamCount());
+        return aCalls.View()->DeliverEquipment(args.FirstForm());
+    }
+    if (!kind.helper)
+        return true;
+    const auto quest = Form(&aTop.self);
+    if (!quest || quest >= 0xff000000)
+        return true;
+    const auto caller = HandleOf(&aTop.pPrevious->self);
+    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
+        return true;
+    auto invocation = aCalls.Native(Key(&aStack), caller, quest);
+    if (invocation.cause.personal)
+    {
+        if (!invocation.bodyQuest && !invocation.cause.setup)
+            if (const auto* form = TESForm::GetById(quest); form && form->formType == FormType::Quest)
+            {
+                const auto* helper = static_cast<const TESQuest*>(form);
+                if (helper->objectives.Empty() && helper->type == TESQuest::Type::None &&
+                    !(helper->flags & TESQuest::HasDialogueData))
+                    aCalls.StartedQuest(quest, true);
+            }
+        return true;
+    }
+    if (!invocation.bodyQuest || !kind.relay)
+        return true;
+    const auto count = aFunction.GetParamCount();
+    ScriptArguments args(aTop, count);
+    BodyMethod method{quest, std::string(Text(aFunction.GetObjectTypeName())),
+                      std::string(Text(aFunction.GetName())), {}};
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const auto* value = args.Argument(i);
+        if (!value)
+            return true;
+        switch (value->type)
+        {
+        case BSScript::Variable::kInteger:
+            method.arguments.push_back({ArgumentKind::Integer, std::bit_cast<uint32_t>(value->data.i)});
+            break;
+        case BSScript::Variable::kBoolean:
+            method.arguments.push_back({ArgumentKind::Boolean, value->data.b ? 1u : 0u});
+            break;
+        case BSScript::Variable::kFloat:
+            method.arguments.push_back({ArgumentKind::Float, std::bit_cast<uint32_t>(value->data.f)});
+            break;
+        default:
+            if (!invocation.PlayerArgument(Form(value)))
+                return true; // An explicit NPC, None or other object keeps its original meaning.
+            method.arguments.push_back({ArgumentKind::Player});
+            break;
+        }
+    }
+    if (!aCalls.InvokeBody(invocation.cause, method))
+        return false;
+    for (uint32_t i = 0; i < count; ++i)
+        if (method.arguments[i].kind == ArgumentKind::Player && Form(args.Argument(i)) != kPlayer)
+        {
+            if (!PlayerCharacter::Get())
+                return false;
+            args.Argument(i)->SetActor(PlayerCharacter::Get(), &aVm);
+        }
+    SignalProgress();
+    return true;
+}
+} // namespace
+
 BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                                       BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<105466>* apReal)
 {
-    const auto original = [&] { return apReal(apFunction, appStack, apLogger, apVm, aFlag); };
     auto* stack = appStack ? *appStack : nullptr;
     auto* top = stack ? stack->pTop : nullptr;
-    if (!top || !apFunction || !apVm)
-        return original();
-    const auto calls = Active();
-    if (!calls)
-        return original();
-    const ScriptMethod method{Text(apFunction->GetObjectTypeName()), Text(apFunction->GetName())};
-    if (!top->pPrevious)
-    {
-        if (method.Equipment())
-        {
-            ScriptArguments args(*top, apFunction->GetParamCount());
-            if (!calls->View()->DeliverEquipment(args.FirstForm()))
-                return Empty(*stack);
-        }
-        return original();
-    }
-    const auto quest = Form(&top->self);
-    if (!quest || quest == kPlayer || quest >= 0xff000000 || !method.Helper())
-        return original();
-    const auto caller = HandleOf(&top->pPrevious->self);
-    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
-        return original();
-    const auto invocation = calls->Native(Key(stack), caller);
-    if (quest != kVampireQuest)
-    {
-        // Only learn a helper from its own character. A stage or objective on a story quest is not evidence.
-        if (invocation.cause.personal && !invocation.cause.setup && !calls->BodyQuest(quest))
-            if (const auto* form = TESForm::GetById(quest); form && form->formType == FormType::Quest &&
-                static_cast<const TESQuest*>(form)->objectives.Empty())
-                calls->StartedQuest(quest, true);
-        return original();
-    }
-    const auto action = method.Vampire();
-    if (action == BodyAction::None || apFunction->GetReturnType().type != BSScript::Variable::kEmpty ||
-        apFunction->GetParamCount() != (action == BodyAction::Feed ? 0U : 1U))
-        return original();
-
-    auto cause = invocation.cause;
-    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == kCureQuest)
-    {
-        cause.line.quest = kCureQuest;
-        cause.personal = false;
-    }
-    if (!calls->InvokeBody(cause, action))
-        return Empty(*stack);
-    // A common cure may have received the doer's copy from Game.GetPlayer. The callee owns this frame.
-    if (action != BodyAction::Feed)
-    {
-        ScriptArguments args(*top, 1);
-        auto* actor = args.Argument(0);
-        if (!actor || !PlayerCharacter::Get())
+    if (top && apFunction && apVm)
+        if (const auto calls = Active(); calls && !RunHere(*calls, *apFunction, *top, *stack, *apVm))
             return Empty(*stack);
-        if (Form(actor) != kPlayer)
-            actor->SetActor(PlayerCharacter::Get(), apVm);
-    }
-    SignalProgress();
-    return original();
+    return apReal(apFunction, appStack, apLogger, apVm, aFlag);
 }
 
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,

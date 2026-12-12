@@ -17,7 +17,7 @@ struct FakeScripts final : ScriptPort
         bool operator==(const Change&) const = default;
     };
     std::map<uint32_t, std::string> installed;
-    std::vector<BodyAction> actions;
+    std::vector<BodyMethod> actions;
     std::vector<uint32_t> PersonalQuests(bool (*aMatch)(std::string_view)) const override
     {
         std::vector<uint32_t> quests;
@@ -26,9 +26,9 @@ struct FakeScripts final : ScriptPort
                 quests.push_back(form);
         return quests;
     }
-    bool Invoke(BodyAction aAction) override
+    bool Invoke(const BodyMethod& aMethod) override
     {
-        actions.push_back(aAction);
+        actions.push_back(aMethod);
         return true;
     }
     std::set<std::pair<uint32_t, uint32_t>> links, stages;

@@ -1,24 +1,52 @@
 #pragma once
 #include <Values/Identity.h>
+#include <Wire/Archive.h>
+#include <string>
+#include <vector>
 
 namespace Coop
 {
-// A live call into the recipient's own instance. No VM names, pointers or saved calls cross games.
-enum class BodyAction : uint8_t
+// No VM handles, raw form arguments or function pointers. Player means the receiving game's local character.
+enum class ArgumentKind : uint8_t
 {
-    None,
-    Feed,
-    Change,
-    Cure
+    Player,
+    Boolean,
+    Integer,
+    Float
+};
+
+struct BodyArgument
+{
+    ArgumentKind kind{};
+    uint32_t bits{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(kind, bits);
+    }
+    bool operator==(const BodyArgument&) const = default;
+};
+
+inline constexpr uint32_t kBodyArguments = 8;
+
+struct BodyMethod
+{
+    uint32_t quest{};
+    std::string script, name;
+    std::vector<BodyArgument> arguments;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(quest, Wire::Blob(script, 128), Wire::Blob(name, 128), Wire::List(arguments, kBodyArguments));
+    }
+    bool operator==(const BodyMethod&) const = default;
 };
 
 struct BodyCall
 {
     ActorLife body{};
-    BodyAction action{};
+    BodyMethod method;
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, action);
+        a(body, method);
     }
     bool operator==(const BodyCall&) const = default;
 };

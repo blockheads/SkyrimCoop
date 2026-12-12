@@ -1109,3 +1109,29 @@ TEST_CASE_METHOD(ScriptGames, "Only a live guest's body quest can request a stag
     CHECK(away.advanced.empty());
     CHECK(guest.JournalInput()->Shared(target));
 }
+
+TEST_CASE_METHOD(ScriptGames, "A deed reaches a mod's personal helper only on a guest that owns that quest",
+                 "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const BodyMethod method{0x04000072, "FormShift", "BeginShift",
+                            {{ArgumentKind::Player}, {ArgumentKind::Integer, 3}, {ArgumentKind::Boolean, 1}}};
+    const auto guestVm = guest.ScriptInput();
+    vm->StartedQuest(method.quest, true);
+    auto invocation = vm->Native(1, lever, method.quest);
+    REQUIRE(invocation.bodyQuest);
+    REQUIRE(invocation.PlayerArgument(homeActors.actors.at(second.actor).key.form));
+    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
+    Frames();
+    CHECK(away.actions.empty()); // The message alone cannot grant ownership.
+    guestVm->StartedQuest(method.quest, true);
+    Frames();
+    CHECK(away.actions.empty());
+    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
+    Frames();
+    CHECK(home.actions.empty());
+    CHECK(away.actions == std::vector{method});
+    guestVm->StartedQuest(method.quest, false);
+    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
+    Frames();
+    CHECK(away.actions.size() == 1);
+}

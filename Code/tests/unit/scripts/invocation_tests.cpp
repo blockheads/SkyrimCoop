@@ -560,25 +560,27 @@ TEST_CASE("Only a live deed may send a feeding to another player's body",
 {
     ScriptCallbacks vm(Party());
     const ScriptCause picked{world, {{}, npc, guest, second}};
-    CHECK_FALSE(vm.InvokeBody(picked, BodyAction::Feed));
+    const BodyMethod feed{kVampireQuest, "PlayerVampireQuestScript", "VampireFeed", {}};
+    const BodyMethod cure{kVampireQuest, "PlayerVampireQuestScript", "VampireCure", {{ArgumentKind::Player}}};
+    CHECK_FALSE(vm.InvokeBody(picked, feed));
     const auto sent = vm.DrainBodies();
     REQUIRE(sent.size() == 1);
     CHECK(sent.front().body == second);
-    CHECK(sent.front().action == BodyAction::Feed);
+    CHECK(sent.front().method == feed);
     auto gone = picked;
     gone.line.character = npc;
-    CHECK_FALSE(vm.InvokeBody(gone, BodyAction::Feed));
+    CHECK_FALSE(vm.InvokeBody(gone, feed));
     gone.departed = true;
     gone.line.player = {};
-    CHECK_FALSE(vm.InvokeBody(gone, BodyAction::Feed));
+    CHECK_FALSE(vm.InvokeBody(gone, feed));
     CHECK(vm.DrainBodies().empty());
     auto personal = picked;
     personal.personal = true;
     personal.line.player = host;
     personal.line.character = first;
-    CHECK(vm.InvokeBody(personal, BodyAction::Cure));
+    CHECK(vm.InvokeBody(personal, cure));
     CHECK(vm.DrainBodies().empty());
-    CHECK(vm.InvokeBody({world}, BodyAction::Cure));
+    CHECK(vm.InvokeBody({world}, cure));
     REQUIRE(vm.DrainBodies().size() == 1);
 }
 
@@ -685,4 +687,40 @@ TEST_CASE("A stage request must be the living sender's own and cannot carry an i
     request.count = 0;
     request.stage.quest = 0xff000321;
     CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}).stage);
+}
+
+TEST_CASE("The body relay rejects events, wrappers, invalid scalars and unrelated actors",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    ScriptCallbacks vm(Party());
+    auto invocation = vm.Native(9, lever);
+    CHECK_FALSE(invocation.PlayerArgument(0x13486));
+    CHECK_FALSE(invocation.PlayerArgument(0));
+    CHECK(invocation.PlayerArgument(copy));
+    CHECK(invocation.cause.line.character == second);
+    CHECK(invocation.PlayerArgument(0x14));
+    CHECK(invocation.cause.line.character == second);
+    invocation.cause.line.character = first;
+    CHECK_FALSE(invocation.PlayerArgument(copy));
+
+    BodyMethod method{0x4000032, "ShiftQuest", "BeginShift", {{ArgumentKind::Player}}};
+    REQUIRE(ValidMethod(method));
+    for (const auto* name : {"OnUpdate", "oninit", "Fragment_1", "::State", ""})
+    {
+        auto event = method;
+        event.name = name;
+        CHECK_FALSE(ValidMethod(event));
+    }
+    method.arguments = {{ArgumentKind::Player, 0xff123456}};
+    CHECK_FALSE(ValidMethod(method));
+    method.arguments = {{ArgumentKind::Boolean, 2}};
+    CHECK_FALSE(ValidMethod(method));
+    method.arguments = {{ArgumentKind::Float, 0x7fc00000}};
+    CHECK_FALSE(ValidMethod(method));
+    method.arguments.clear();
+    method.script = "Quest";
+    CHECK_FALSE(ValidMethod(method));
+    method.script = "ShiftQuest";
+    method.quest = 0xff123456;
+    CHECK_FALSE(ValidMethod(method));
 }
