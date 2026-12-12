@@ -258,12 +258,38 @@ TEST_CASE_METHOD(PairGames, "A frozen host NPC rejects a guest selection before 
 {
     home.native.eligibility.at(guard.actor).processMe = false;
     REQUIRE(guest.native.Pick(*guest.Input(), Swing()));
-    Frame(6);
+    guest.RecordPlainSwing(now);
+    Frame(8);
+    for (auto* watcher : {&home, &observer})
+    {
+        REQUIRE(watcher->playback.events.size() == 1);
+        CHECK(watcher->playback.events.front().first == 71);
+    }
     CHECK(guest.native.swings.size() == 1);
-    CHECK(guest.native.calls.empty());
-    CHECK(home.native.calls.empty());
-    CHECK_FALSE(home.Input()->Protected(guard));
+    for (auto* game : {&home, &guest, &observer})
+    {
+        CHECK(game->native.calls.empty());
+        CHECK_FALSE(game->Input()->Protected(guard));
+    }
     CHECK(guest.game.Kills().Settled());
+
+    // Controls kept the ordinary swing. Its hit and kill use normal combat attribution.
+    guest.combat.input->Landed({second, guard, 200});
+    Frame(6);
+    REQUIRE(home.combat.hits.size() == 1);
+    const auto& hit = home.combat.hits.front();
+    REQUIRE(hit.attacker == second);
+    REQUIRE(hit.victim == guard);
+    REQUIRE(home.combat.health.at(guard.actor) <= 0);
+    home.combat.input->Killed({hit.attacker, hit.victim});
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    host.Actors().Report(dead);
+    Frame(8);
+    CHECK(Dead(guard));
+    CHECK(guest.combat.awards == std::vector{guard});
+    CHECK(guest.native.awards.empty());
 }
 
 TEST_CASE_METHOD(PairGames, "The confirmed local statistics update retries only an unavailable native target",
@@ -299,4 +325,52 @@ TEST_CASE_METHOD(PairGames, "A disconnect withdraws the published pair before re
     CHECK_FALSE(input->Permitted(queued.task));
     CHECK_FALSE(guest.native.At(second).instance);
     CHECK_FALSE(guest.native.At(guard).clipDeath);
+}
+
+TEST_CASE_METHOD(PairGames, "A held guard survives ordinary blows until the clip ends or its starter leaves",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:R1][req:features/kill-moves:E4]")
+{
+    const auto active = Begin(guest, Swing());
+    // No animation end callback while the graph is stopped, even past the clip's duration.
+    now += 8000;
+    Frame();
+    for (auto* game : {&home, &guest, &observer})
+    {
+        REQUIRE(game->Input()->Protected(guard));
+        REQUIRE(game->native.At(guard).instance);
+    }
+    // Even hits already in transit when protection went up are spent.
+    guest.combat.input->Landed({second, guard, 25});
+    observer.combat.input->Landed({third, guard, 10});
+    Frame(5);
+    CHECK(home.combat.hits.empty());
+    SECTION("The graph steps to the end without a killing task")
+    {
+        guest.Input()->Ended(active);
+    }
+    SECTION("The starter leaves mid-clip")
+    {
+        host.Leave(ben);
+    }
+    Frame(8);
+    REQUIRE_FALSE(Dead(guard));
+    for (auto* game : {&home, &observer})
+    {
+        CHECK_FALSE(game->Input()->Protected(guard));
+        CHECK_FALSE(game->native.At(guard).instance);
+        CHECK_FALSE(game->native.At(guard).killFlag);
+        CHECK(game->native.deaths.empty());
+    }
+    observer.combat.input->Landed({third, guard, 200});
+    Frame(6);
+    REQUIRE(home.combat.hits.size() == 1);
+    CHECK(home.combat.hits.front().attacker == third);
+    REQUIRE(home.combat.health.at(guard.actor) <= 0);
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    host.Actors().Report(dead);
+    Frame(6);
+    CHECK(Dead(guard));
+    CHECK(observer.native.awards.empty());
 }

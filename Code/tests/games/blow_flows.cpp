@@ -469,3 +469,101 @@ TEST_CASE_METHOD(PairGames, "One placement on entry and one at rest leave a fall
     CHECK(observer.playback.falls.size() == 2);
     CHECK(home.playback.falls.size() == 2);
 }
+
+TEST_CASE_METHOD(PairGames, "Weapon pairs drop the guard at the killing task on either starter and release every half",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6][req:party/each-players-own:R5]")
+{
+    // The measured human clips end in the blow update. The wolf task runs before the clip ends.
+    const std::string name = GENERATE("KillMoveI", "KillMoveD", "KillMoveShortA", "KillMove1HMBackStab",
+                                      "KillMove1HMGrappleStab", "KillMove2HM3Slash", "KillMove2HWChopKick",
+                                      "KillMoveH2HBodySlam", "KillMove1HMWolfA");
+    auto& starter = GENERATE(true, false) ? guest : home;
+    const bool wolf = name == "KillMove1HMWolfA";
+    auto attack = Swing(starter.body);
+    attack.selection.lead = "pa_" + name;
+    attack.selection.partner = name;
+    const auto active = Begin(starter, attack);
+    for (auto* game : {&home, &guest, &observer})
+    {
+        REQUIRE(game->native.calls.size() == 1);
+        const auto& call = game->native.calls.front();
+        CHECK(call.lead == attack.selection.lead);
+        CHECK(call.partner == name);
+        CHECK(call.actors.attacker.body == starter.body);
+        REQUIRE(game->native.At(guard).instance);
+        CHECK(game->native.At(guard).instance == game->native.At(starter.body).instance);
+    }
+    const auto replay = observer.Queue(observer.Active());
+    CHECK_FALSE(observer.Input()->Permitted(replay.task));
+    observer.Execute(replay);
+    CHECK_FALSE(observer.native.At(guard).dead);
+
+    const auto job = starter.Queue(active);
+    REQUIRE(starter.Input()->Permitted(job.task));
+    CHECK_FALSE(job.credit);
+    if (!wolf)
+        starter.Input()->Ended(active);
+    starter.Execute(job);
+    REQUIRE(starter.native.At(guard).dead);
+    Frame(4);
+    REQUIRE(Dead(guard));
+    for (auto* game : {&home, &guest, &observer})
+    {
+        CHECK(game->native.At(guard).dead);
+        if (game != &starter)
+        {
+            REQUIRE(game->native.credits.size() == 1);
+            CHECK(game->native.credits.front() == starter.body);
+            CHECK(game->native.awards.empty());
+        }
+    }
+    if (wolf)
+        starter.Input()->Ended(active);
+    Frame(6);
+    REQUIRE(starter.native.awards.size() == 1);
+    CHECK(starter.native.awards.front().reward == starter.player);
+    for (auto* game : {&home, &guest, &observer})
+    {
+        CHECK_FALSE(game->Input()->Protected(guard));
+        for (const auto actor : {starter.body, guard})
+        {
+            CHECK_FALSE(game->native.At(actor).killFlag);
+            CHECK_FALSE(game->native.At(actor).instance);
+        }
+    }
+}
+
+TEST_CASE_METHOD(PairGames, "A host clip ending early still takes the guest's confirmed blow",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
+{
+    const auto active = Begin(guest, Swing());
+    home.Input()->Ended(home.Active());
+    Frame(3);
+    REQUIRE_FALSE(home.native.At(guard).instance);
+    REQUIRE(home.Input()->Protected(guard));
+    REQUIRE_FALSE(Dead(guard));
+    guest.Execute(guest.Queue(active));
+    Frame(4);
+    REQUIRE(Dead(guard));
+    REQUIRE(home.native.credits.size() == 1);
+    CHECK(home.native.credits.front() == second);
+    CHECK(guest.native.At(guard).clipDeath);
+    guest.Input()->Ended(active);
+    Frame(6);
+    CHECK_FALSE(guest.native.At(guard).clipDeath);
+}
+
+TEST_CASE_METHOD(PairGames, "A death outside the clip cannot supply its queued kill",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E7]")
+{
+    const auto active = Begin(guest, Swing());
+    const auto job = guest.Queue(active);
+    guest.native.At(guard).dead = true;
+    guest.Execute(job);
+    Frame(10);
+    CHECK(guest.native.At(guard).dead);
+    CHECK_FALSE(Dead(guard));
+    CHECK(home.native.deaths.empty());
+    CHECK(guest.native.awards.empty());
+    CHECK(guest.game.Kills().Totals().delivered == 0);
+}

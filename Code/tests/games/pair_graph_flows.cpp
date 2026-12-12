@@ -59,3 +59,26 @@ TEST_CASE_METHOD(PairGames, "The latest equipment change waits for native pair c
     CHECK(home.actors.actors.at(second.actor).hands == report.hands);
     CHECK(observer.actors.actors.at(second.actor).hands == report.hands);
 }
+
+TEST_CASE_METHOD(PairGames, "A guest pair overtakes an earlier swing still loading on the host",
+                 "[kill-move][animation][replay][req:features/kill-moves:E4]")
+{
+    const auto key = guest.playback.local.at(second.actor);
+    home.playback.deferGraph = true;
+    guest.playback.Emit(key, Loop(key.graph, now - 100));
+    Frame(5);
+    REQUIRE_FALSE(home.playback.scheduled.expired());
+    REQUIRE(guest.Pick(Swing()));
+    Frame(2);
+    CHECK(observer.native.calls.empty());
+    Frame(6);
+    REQUIRE(home.playback.scheduled.expired());
+    for (auto* watcher : {&home, &observer})
+    {
+        REQUIRE(watcher->native.calls.size() == 1);
+        const auto& call = watcher->native.calls.front();
+        CHECK(call.source == PairSource::Replay);
+        CHECK(watcher->Input()->OwnsGraph(call.actors.attacker));
+        CHECK(watcher->Input()->OwnsGraph(call.actors.victim));
+    }
+}

@@ -60,6 +60,15 @@ struct PairGame
     {
         return native.input && native.Pick(*native.input, aAttack, aSource);
     }
+    // The ordinary controls retry is a graph event, independent of the pair grant.
+    void RecordPlainSwing(uint64_t aTick)
+    {
+        REQUIRE(native.swings.size() == 1);
+        const auto key = playback.local.at(body.actor);
+        const auto point = Loop(key.graph, aTick - 100);
+        playback.Emit(key, point);
+        playback.Emit(key, {point.next, {Event(71), StepAt(aTick)}});
+    }
     PairEnded Active()
     {
         REQUIRE_FALSE(native.calls.empty());

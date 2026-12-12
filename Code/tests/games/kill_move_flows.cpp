@@ -54,7 +54,15 @@ TEST_CASE_METHOD(PairGames, "Two guests compete for one NPC, the other keeps a s
 {
     REQUIRE(guest.Pick(Swing()));
     REQUIRE(observer.Pick(Swing(third)));
-    Frame(6);
+    observer.RecordPlainSwing(now);
+    Frame(8);
+    REQUIRE(home.playback.events.size() == 1);
+    CHECK(home.playback.events.front().first == 71);
+    CHECK_FALSE(home.native.At(third).instance);
+    observer.combat.input->Landed({third, guard, 20});
+    Frame(5);
+    CHECK(home.combat.hits.empty());
+    CHECK_FALSE(Dead(guard));
     CHECK(guest.native.swings.size() == 1);
     CHECK(observer.native.swings.size() == 1);
     for (auto* game : {&home, &guest, &observer})
@@ -403,9 +411,16 @@ TEST_CASE_METHOD(PairGames, "A copied selection or an unknown target cannot requ
     const auto input = guest.Input();
     CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Replay));
     CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Granted));
+    REQUIRE(guest.native.Eligibility(second));
+    CHECK_FALSE(guest.native.Eligibility(second)->copy);
+    REQUIRE(guest.native.Eligibility(guard));
+    CHECK(guest.native.Eligibility(guard)->copy);
+    REQUIRE(home.native.Eligibility(guard));
+    CHECK_FALSE(home.native.Eligibility(guard)->copy);
     REQUIRE(guest.native.Pick(*input, Swing(third)));
     CHECK(guest.native.swings.empty());
     guest.native.actors.erase(guard.actor);
+    CHECK_FALSE(guest.native.Eligibility(guard));
     REQUIRE(guest.native.Pick(*input, Swing()));
     CHECK(guest.native.swings == std::vector{Swing()});
     CHECK(guest.game.Kills().Settled());
