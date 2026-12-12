@@ -38,13 +38,20 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
     actors.emplace(aBody.actor, actor);
+    if (aKind != CopyKind::Placed)
+        spawned.emplace(form, actor.key.registration);
 }
 
 void FakeCopies::Remove(const NativeActor& aActor)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
-    if (created[aActor.key.body.actor] != CopyKind::Placed)
-        deleted.insert(aActor.key.body.actor);
+    const auto& key = aActor.key;
+    const auto live = spawned.find(key.form);
+    if (live != spawned.end() && live->second == key.registration)
+    {
+        spawned.erase(live);
+        deleted.insert(key.body.actor);
+    }
 }
 
 bool FakeCopies::Clear(bool aReplaced)

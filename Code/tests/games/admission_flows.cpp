@@ -520,6 +520,9 @@ TEST_CASE_METHOD(AdmissionGames, "After an ordinary reload both games rebuild pl
     Until([&] { return guest.InParty() && home.actors.size() == 1 && away.actors.size() == 1; });
     const auto visitor = home.actors.begin()->second.key;
     const auto owner = away.actors.begin()->second.key;
+    const bool reused = GENERATE(false, true);
+    if (reused)
+        home.spawned.at(visitor.form) = 101; // The loaded world uses that form for a different actor.
     const auto saved = host.Playing()->SavePoint();
     REQUIRE(saved);
     const auto player = host.Playing()->PlayingCharacter(PlayerId{1});
@@ -546,6 +549,12 @@ TEST_CASE_METHOD(AdmissionGames, "After an ordinary reload both games rebuild pl
     CHECK(companion.key.registration > owner.registration);
     CHECK(person.looks == away.player->looks);
     CHECK(companion.looks == home.player->looks);
-    CHECK(home.deleted.empty());
-    CHECK(away.deleted.empty());
+    CHECK(home.spawned.contains(visitor.form) == reused);
+    if (reused)
+        CHECK(home.spawned.at(visitor.form) == 101);
+    CHECK(home.deleted.count(visitor.body.actor) == (reused ? 0 : 1));
+    CHECK_FALSE(away.spawned.contains(owner.form));
+    CHECK(away.deleted.count(owner.body.actor) == 1);
+    CHECK(away.spawned.size() == 1);
+    CHECK(home.spawned.size() == (reused ? 2 : 1));
 }
