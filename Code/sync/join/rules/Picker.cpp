@@ -70,7 +70,7 @@ std::optional<Selection> Pick(const PickRow& aRow, const Catalogue& aOffer, std:
         record = FindRecord(aLocal, aRow.shown.id);
         break;
     }
-    if (!record || !record->sheet || DescribeCharacter(*record) != aRow.shown)
+    if (!record || DescribeCharacter(*record) != aRow.shown || !record->sheet)
         return {};
     pick.carried = Import{record->lastWorld, record->bag, *record->sheet};
     return pick;

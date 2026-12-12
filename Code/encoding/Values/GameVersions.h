@@ -13,3 +13,8 @@ struct GameVersions
     bool operator==(const GameVersions&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Runtime, Skse); }
 };
+
+namespace Coop
+{
+inline constexpr uint32_t kProtocol = 13;
+} // namespace Coop

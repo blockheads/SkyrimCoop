@@ -1,5 +1,6 @@
 #include <Opcodes.h>
 #include <PartySize.h>
+#include <Values/GameVersions.h>
 #include <Wire/Archive.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
@@ -15,7 +16,6 @@ namespace Coop
 namespace
 {
 constexpr PlayerId kHost{1};
-constexpr uint32_t kProtocol = 12;
 constexpr uint64_t kHandshakeMs = 15000;
 
 struct Hello
@@ -120,7 +120,7 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
 #endif
     {
         aLocal.body = Body(kHost);
-        if (apSaved || !game->Join(kHost, {aLocal.body}, aLocal.bag, aLocal.id, BagSource::AlreadyLoaded))
+        if (!game->OpenHost(aLocal, apSaved))
             return 0;
         m_bag = std::move(aLocal.bag);
     }

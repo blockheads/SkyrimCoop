@@ -1,11 +1,13 @@
 #pragma once
+#include <Values/GameVersions.h>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace Coop
 {
-// Version 1 required a Steam control handshake. Version 2 carries only ENet datagrams.
-inline constexpr std::string_view kLobbyProtocol = "2";
+// Compare the actual wire version before opening a route.
+inline const std::string kLobbyProtocol = std::to_string(kProtocol);
 
 [[nodiscard]] bool LobbyTimedOut(uint64_t aStartedMs, uint64_t aNowMs) noexcept;
 [[nodiscard]] bool ValidLobbyOwner(uint64_t aLocal, uint64_t aOwner, bool aHosting) noexcept;
