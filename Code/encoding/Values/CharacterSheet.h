@@ -66,6 +66,7 @@ struct TimedEffect
 };
 
 inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
+inline constexpr uint32_t kMaxPersonalGlobalBytes = 1U << 20;
 inline constexpr uint32_t kMaxPersonalCounters = 256;
 
 inline constexpr uint32_t kMaxPersonalQuests = 16, kMaxScriptFields = 64;
@@ -150,7 +151,7 @@ struct PersonalState
     template <class T> void Fields(T& a) noexcept
     {
         const auto global = [](auto& archive, uint32_t& id, std::string& data) {
-            archive(id, Wire::Blob(data, 1U << 20));
+            archive(id, Wire::Blob(data, kMaxPersonalGlobalBytes));
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
           Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,

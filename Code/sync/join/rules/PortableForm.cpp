@@ -141,7 +141,7 @@ std::optional<size_t> InspectBase(std::string_view aBytes, References& aForms)
 
 bool InspectGlobal(uint32_t aType, std::string_view aBytes, std::vector<uint32_t>& aFavorites)
 {
-    if (aBytes.size() > (1u << 20))
+    if (aBytes.size() > kMaxPersonalGlobalBytes)
         return false;
     Reader bytes{aBytes};
     std::vector<uint32_t> favorites;

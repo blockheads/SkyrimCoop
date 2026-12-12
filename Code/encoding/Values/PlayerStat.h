@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/CharacterSheet.h>
 #include <Values/Identity.h>
 #include <Wire/Archive.h>
 #include <string>
@@ -15,7 +16,8 @@ enum class StatKind : uint8_t
     Achievement
 };
 
-// A stat name or a numeric achievement. Neither endpoint accepts a script or function name.
+// BodyCall targets a bound quest method and has no reply. These statics must resume one stack
+// with a value or a completed write. Neither endpoint accepts a script or function name.
 struct PlayerStat
 {
     StatKind kind{};
@@ -38,7 +40,7 @@ struct StatResult
     std::string stats; // Only after IncrementStat, the same global block as the character sheet.
     template <class T> void Fields(T& a) noexcept
     {
-        a(ticket, body, value, Wire::Blob(stats, 1u << 20));
+        a(ticket, body, value, Wire::Blob(stats, kMaxPersonalGlobalBytes));
     }
     bool operator==(const StatResult&) const = default;
 };
