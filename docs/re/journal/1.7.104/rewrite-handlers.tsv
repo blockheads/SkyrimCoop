@@ -110,3 +110,27 @@ time	op	id	rva	item
 2026-12-12T18:40:55Z	comment	76117	0xfd9598	{"addr":"0x140fd9598","comment":"BSPortalGraphEntry::ClearRooms has released the retained room refs. Reset count, retain array storage."}
 2026-12-12T18:40:55Z	comment	67707	0xcccd26	{"addr":"0x140cccd26","comment":"Audio emitter vfunc 0x0F consumes the node world translation at +0xA0. Copy before testing finite coordinates."}
 2026-12-12T18:40:55Z	comment	106385	0x1511eaf	{"addr":"0x141511eaf","comment":"Replacement portal graph on ShadowSceneNode. The camera room list is refreshed separately by TES 13408."}
+2026-12-12T18:52:58Z	read	13316	0x1a28a0	{"name":"TES::SetCurrentCell calls 106385"}
+2026-12-12T18:52:58Z	read	13317	0x1a30a0	{"name":"TES cell transition calls 106385"}
+2026-12-12T18:52:58Z	read	18976	0x2bcef0	{"name":"TESObjectCELL installs portal graph"}
+2026-12-12T18:52:58Z	read	19170	0x2cb090	{"name":"TESObjectCELL drops portal graph"}
+2026-12-12T18:52:58Z	read	20515	0x30fa00	{"name":"TESWorldSpace drops portal graph"}
+2026-12-12T18:52:58Z	read	390951	0x20d68b0	{"name":"BSShaderManager::singleton first scene node"}
+2026-12-12T18:52:58Z	read	76120	0xfd9760	{"name":"BSPortalGraphEntry::ReplaceGraph"}
+2026-12-12T18:52:58Z	read	36550	0x654480	{"name":"MainLoop update call"}
+2026-12-12T18:52:58Z	read	36555	0x6565b0	{"name":"Main render dispatch"}
+2026-12-12T18:52:58Z	read	36558	0x656d10	{"name":"Main Draw caller"}
+2026-12-12T18:52:58Z	read	36559	0x656e60	{"name":"Main::Draw"}
+2026-12-12T18:52:58Z	read	67727	0xccf5a0	{"name":"Audio update follows nodes"}
+2026-12-12T18:52:58Z	read	67746	0xcd1030	{"name":"BSAudioManagerThread"}
+2026-12-12T18:52:58Z	read	77851	0x104ac30	{"name":"bhkWorld::Step, ordinary time reader"}
+2026-12-12T18:52:58Z	read	77921	0x104f260	{"name":"bhkWorld::sub_77921"}
+2026-12-12T18:52:58Z	read	77932	0x10501e0	{"name":"bhkWorld::sub_77932"}
+2026-12-12T18:52:58Z	read	40438	0x743090	{"name":"PlayerCharacter::ProcessQueuedTravel"}
+2026-12-12T18:52:58Z	read	524257	0x1048aa0	{"name":"Havok settings copy"}
+2026-12-12T18:52:58Z	read	77830	0x1048b60	{"name":"Havok setting clamp"}
+2026-12-12T18:52:58Z	read	389102	0x20d1778	{"name":"fMaxTime and value readers"}
+2026-12-12T18:52:58Z	read	389144	0x20d1910	{"name":"fMaxTimeComplex and value readers"}
+2026-12-12T18:52:58Z	comment	77851	0x104ae37	{"addr":"0x14104ae37","comment":"bhkWorld::Step reads fMaxTime again after 77850 to derive the substep ratio."}
+2026-12-12T18:52:58Z	comment	36577	0x659da8	{"addr":"0x140659da8","comment":"Third argument to 77850 in r8b. Current callee ignores the flag. Forward all three."}
+2026-12-12T18:52:58Z	comment	76120	0xfd9763	{"addr":"0x140fd9763","comment":"BSPortalGraphEntry graph assignment. Clears and releases the old root at +0x30."}

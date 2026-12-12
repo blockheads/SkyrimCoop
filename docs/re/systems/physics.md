@@ -332,8 +332,27 @@ The community fix (HIGGS `UpdatePhysicsTimesHook`, HavokFix, SSE Display Tweaks'
 `fMaxTime` to the frame, split into equal steps no longer than 1/60 when the frame is long. Ours is
 `Code/adapters/World/FrameGuards.cpp` with `Coop::HavokStep`. On Steam 1.7.104, 36577 calls 77850
 at 0x140659DB6 with the frame seconds and a complex flag. The callee reads the setting data at +8
-from 389102 or 389144 and stores the scaled result in the frame timer. Keep the ratio, override the
-selected setting for this call and restore on return. The older hook declared an unused third argument.
+from 389102 or 389144 and stores the scaled result in the frame timer. At 0x140659DA8 the caller
+sets R8B, then sets DL and calls at 0x140659DB6. The current callee tests only DL and consumes
+the frame's seconds in XMM0. Preserve all three arguments for the original and any wrapper.
+
+The ordinary and complex values must remain in effect after the call. The direct references
+to 389102+8 (0x1420D1780) on Steam 1.7.104 are as follows.
+
+| Instruction | Use |
+|---|---|
+| 0x140743997 | 40438 passes the step to the cell animation and physics update during travel |
+| 0x141048AF0 | 524257 copies the setting |
+| 0x141048DAC, 0x141048DBC | 77830 reads and clamps it |
+| 0x14104AB88 | 77850 reads the ordinary step |
+| 0x14104AE37 | 77851 uses the step to derive the substep ratio |
+| 0x14104F39D | 77921 seeds the simulation interval |
+| 0x141050200 | 77932 reads it again for the ratio |
+
+389144+8 (0x1420D1918) has one direct reader at 0x14104ABB1 in 77850. The settings themselves
+also have registration and teardown references. Keep both step settings updated, preserving
+the original complex-to-ordinary ratio. A scoped override would give the later readers a
+different step. This list covers direct references in the executable, excluding mod code.
 `UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
 Skyrim check"); no GameTests flow (the fake has no physics).
 

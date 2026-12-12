@@ -111,11 +111,11 @@ void ConnectHooks() noexcept
     Coop::Runtime::InstallOnline();
     Hooks::SetFrameGuards({
         &Coop::Native::PositionEmitter,
-        [](float aSeconds, bool aComplex, Engine::SignatureOf<77850>* apReal) {
-            const auto step = Coop::HavokStep(aSeconds, Coop::Native::MaxPhysicsSteps());
-            Coop::Native::StepPhysics(aSeconds, aComplex, step, apReal);
+        [](float aSeconds) {
+            if (const auto step = Coop::HavokStep(aSeconds, Coop::Native::MaxPhysicsSteps()))
+                Coop::Native::SetPhysicsStep(*step);
         },
-        &Coop::Native::ChangePortalGraph,
+        &Coop::Native::ClearStaleRooms,
     });
     Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,

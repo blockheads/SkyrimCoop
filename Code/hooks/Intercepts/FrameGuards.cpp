@@ -11,25 +11,34 @@ FrameGuards s_calls{};
 
 struct SetEmitterPosition : Detour<68007>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BSXAudio2GameSound* apSound, const NiPoint3* apPosition)
     {
-        s_calls.emitter(apSound, apPosition, &Real);
+        if (s_calls.emitter)
+            return s_calls.emitter(apSound, apPosition, &Real);
+        Real(apSound, apPosition);
     }
 };
 
 struct UpdatePhysicsTimes : Detour<77850>
 {
-    static void Hook(float aSeconds, bool aComplex)
+    static constexpr bool kRecorded = false;
+    static void Hook(float aSeconds, bool aComplex, bool aVats)
     {
-        s_calls.step(aSeconds, aComplex, &Real);
+        if (s_calls.step)
+            s_calls.step(aSeconds);
+        Real(aSeconds, aComplex, aVats);
     }
 };
 
-struct SetPortalGraph : Detour<106385>
+struct Draw : Detour<36559>
 {
-    static void Hook(ShadowSceneNode* apScene, void* apGraph)
+    static constexpr bool kRecorded = false;
+    static uint64_t Hook(Main* apMain, uint32_t aMode, bool aMenu)
     {
-        s_calls.graph(apScene, apGraph, &Real);
+        if (s_calls.beforeDraw)
+            s_calls.beforeDraw();
+        return Real(apMain, aMode, aMenu);
     }
 };
 
@@ -37,7 +46,7 @@ Initializer s_guards([] {
     const HookGate gate(__FILE__);
     Install<SetEmitterPosition>();
     Install<UpdatePhysicsTimes>();
-    Install<SetPortalGraph>();
+    Install<Draw>();
 });
 } // namespace
 

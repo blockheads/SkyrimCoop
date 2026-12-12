@@ -1,12 +1,12 @@
 #include <Audio/BSXAudio2GameSound.h>
 #include <NetImmerse/BSPortalGraphEntry.h>
-#include <ScopedSet.h>
 #include <TES.h>
 #include <VersionDb.h>
 #include <adapters/World/FrameGuards.h>
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -32,55 +32,56 @@ uint32_t MaxPhysicsSteps()
     return static_cast<uint32_t>(count->data);
 }
 
-void StepPhysics(float aSeconds, bool aComplex, std::optional<float> aStep, Engine::SignatureOf<77850>* apReal)
+void SetPhysicsStep(float aSeconds)
 {
     POINTER_SKYRIMSE(Setting, ordinary, 389102);
     POINTER_SKYRIMSE(Setting, complexTime, 389144);
-    if (!aStep)
-        return apReal(aSeconds, aComplex);
-
-    // 77850 reads one of these two INI values into the engine's frame timer. Preserve
-    // the user's ratio and leave both settings intact for the next reader or reload.
-    auto& setting = aComplex ? *complexTime.Get() : *ordinary.Get();
     const auto seconds = [](const Setting& aSetting) {
         return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
     };
-    if (aComplex && seconds(*ordinary.Get()) <= 0.f)
-        return apReal(aSeconds, aComplex);
-    const auto value = aComplex ? *aStep * (seconds(setting) / seconds(*ordinary.Get())) : *aStep;
-    if (!std::isfinite(value) || value <= 0.f)
-        return apReal(aSeconds, aComplex);
-    const auto data = (setting.data & ~uint64_t{UINT32_MAX}) | std::bit_cast<uint32_t>(value);
-    const ScopedSet overrideTime(setting.data, data);
-    apReal(aSeconds, aComplex);
+    // Capture the configured ratio once. Travel and bhkWorld read the ordinary step
+    // after 77850 has returned. Both values must last for the rest of the frame.
+    const auto original = seconds(*ordinary.Get());
+    if (!std::isfinite(original) || original <= 0.f)
+        return;
+    static const float ratio = seconds(*complexTime.Get()) / original;
+    const float complexStep = aSeconds * ratio;
+    if (!std::isfinite(complexStep) || complexStep <= 0.f)
+        return;
+    std::memcpy(&ordinary->data, &aSeconds, sizeof(aSeconds));
+    std::memcpy(&complexTime->data, &complexStep, sizeof(complexStep));
 }
 
-void ChangePortalGraph(ShadowSceneNode* apScene, void* apGraph, Engine::SignatureOf<106385>* apReal)
+void ClearStaleRooms()
 {
-    const bool changed = apScene->portalGraph != apGraph;
-    apReal(apScene, apGraph);
-    if (!changed)
+    // Only Draw touches the camera here. SetPortalGraph can run from cell teardown.
+    // A teleport after 13408 can delete an interior's portals before culling starts.
+    POINTER_SKYRIMSE(ShadowSceneNode*, scene, 390951);
+    auto* node = *scene.Get();
+    if (!node)
         return;
-
-    // A teleport during Update can delete an interior's portals before Draw uses the camera's old rooms.
     POINTER_SKYRIMSE(CameraCuller**, current, 415022);
     POINTER_SKYRIMSE(void, portalEntryTable, 238263);
     auto** slot = *current.Get();
     auto* entry = slot && *slot ? (*slot)->entry : nullptr;
-    if (!entry || entry->pVTable != portalEntryTable.Get())
+    if (!entry)
+        return;
+    if (entry->pVTable != portalEntryTable.Get())
     {
         static std::atomic_flag warned;
         if (!warned.test_and_set(std::memory_order_relaxed))
-            spdlog::warn("Could not clear camera rooms after a portal graph change");
+            spdlog::warn("Unrecognized camera portal entry before culling");
         return;
     }
-    // Use the same order as 13408. Skyrim releases the room references and retains the array.
+    auto* graph = node->portalGraph;
+    if (entry->pPortalGraph == graph)
+        return;
+    // Follow 13408. Skyrim releases retained references and preserves the room array.
     ENGINE_FUNCTION(clearVisibility, 76119);
     ENGINE_FUNCTION(clearRooms, 76117);
-    ENGINE_FUNCTION(setRoot, 76116);
+    ENGINE_FUNCTION(replaceGraph, 76120);
     clearVisibility(entry);
     clearRooms(entry);
-    entry->pPortalGraph = apScene->portalGraph;
-    setRoot(entry, nullptr);
+    replaceGraph(entry, graph);
 }
 } // namespace Coop::Native

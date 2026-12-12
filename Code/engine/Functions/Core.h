@@ -55,7 +55,6 @@ struct ProcessLists;
 struct ObjectiveEvent;
 struct QuestStatusEvent;
 struct Script;
-struct NiRefObject;
 struct ShadowSceneNode;
 struct ShoutEquipData;
 namespace AnimationObjects
@@ -120,6 +119,7 @@ ENGINE_SIGNATURE(30640, BSPathingLocation*(void*, BSPathingLocation*, const NiPo
 ENGINE_SIGNATURE(32953, uint32_t(uint8_t* apResult, BShkbAnimationGraph** appGraph)); // AnimationGraphVisitor_AddRagdollToWorld
 ENGINE_SIGNATURE(35503, bool(void*, uint32_t formId, TESForm::ChangeFlags& changeFlags));
 ENGINE_SIGNATURE(36291, void(TimeData*, float)); // Calendar::Update
+ENGINE_SIGNATURE(36559, uint64_t(Main*, uint32_t, bool)); // Draw, called by 36558
 ENGINE_SIGNATURE(36564, short(Main*)); // ProcessEvents_Enter
 ENGINE_SIGNATURE(36581, uint64_t(void*)); // Main::sub_36581
 ENGINE_SIGNATURE(36609, NiCamera*()); // Main::WorldRootCamera
@@ -201,10 +201,10 @@ ENGINE_SIGNATURE(68542, void(void*, InputEvent*)); // ControlMap::MapUserEvents
 ENGINE_SIGNATURE(68617, void(BSInputDeviceManager*, float)); // BSInputDeviceManager::PollInputDevices
 ENGINE_SIGNATURE(68655, void(void*, InputEvent* const*)); // BSTEventSource_InputEvent__SendEvent
 ENGINE_SIGNATURE(70640, bool(float*, const NiRect<float>*, const NiPoint3*, float*, float*, float*, float)); // WorldPtToScreenPt3_Internal
-ENGINE_SIGNATURE(76116, void(BSPortalGraphEntry*, NiRefObject*)); // SetRoot
 ENGINE_SIGNATURE(76117, void(BSPortalGraphEntry*)); // ClearRooms
 ENGINE_SIGNATURE(76119, void(BSPortalGraphEntry*)); // BSPortalGraphEntry::ClearVisibility
-ENGINE_SIGNATURE(77850, void(float aSeconds, bool aComplex));
+ENGINE_SIGNATURE(76120, void(BSPortalGraphEntry*, void*)); // Replace graph and release the old root
+ENGINE_SIGNATURE(77850, void(float aSeconds, bool aComplex, bool aVats));
 ENGINE_SIGNATURE(90396, bool(void*, PathingRequest**, BSPathingSolution**)); // Pathing::BuildPathNow
 ENGINE_SIGNATURE(104184, void(BSScript::ObjectBindPolicy*, BSScript::Object**, uint64_t aHandle)); // ObjectBindPolicy::BindObject
 ENGINE_SIGNATURE(104247, uint64_t(BSScript::Object*)); // Object::GetHandle

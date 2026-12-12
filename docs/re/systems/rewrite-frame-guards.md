@@ -13,16 +13,29 @@ releases the previous rooms (76117). This second routine decrements the retained
 resets the count at +0x28, and retains the allocation. 76118 fills the list. 76116 owns the
 strong assignment of the root room at +0x30. 76115 destroys the entry itself.
 
-After a graph change, first verify the entry's vtable against 238263. Reuse 76119 and 76117 in
-that order, update the graph slot and use 76116 to clear the root. The next camera refresh
-repopulates the list. This replaces the direct reference-count loop in the previous hook.
+Five direct callers of 106385 exist at 0x1401A2C1C (13316), 0x1401A3118 (13317),
+0x1402BD030 (18976), 0x1402CB0FD (19170) and 0x14030FA43 (20515). This includes teardown
+during unload and destruction. The call sites do not prove a single calling thread.
+
+Check at Draw instead. The Update path calls 36555, then 36558 invokes 36559 at 0x140656E2D
+with Main, a 32-bit render argument and a flag in R8B. The culling job is queued later in
+36559 at 0x140656FAF. Before entering Draw, verify the camera entry's vtable against 238263
+and compare the graph that 13408 recorded with the current one. The latter is read exactly as
+at 0x1401A9824, from the first scene node at 390951 and its +0x228 slot. Only if it changed,
+call 76119 and 76117 in order, then 76120 to assign the graph and release the old root. Never
+dereference the previous graph. This avoids touching the camera on an arbitrary cell thread.
+
+This comparison depends on the old and new graph having distinct addresses. Reuse of the
+same address before the next camera refresh is a residual risk to check in rapid interior
+changes. There is no assertion here that a loader can safely change a graph during a draw.
 
 ## Sound and time
 
 The audio follow update at 0x140CCCD26 (67707) passes the node's translation at +0xA0
-through slot 15 (68007). Snapshot all three coordinates before checking for non-finite data.
-See [audio](audio.md) for the original mixer failure and [physics](physics.md) for 77850 and
-the short-lived setting override.
+through slot 15 (68007). 67746 on BSAudioManagerThread calls 67727 at 0x140CD109C. It calls
+67707 at 0x140CCF860. Snapshot all three coordinates before checking for non-finite data.
+The audio, frame step and draw intercepts bypass the per-call crash recorder. See
+[audio](audio.md) for the mixer failure and [physics](physics.md) for all the step readers.
 
 The observations above are static. At integration, change from an interior to an exterior
 and back, check the renderer and audio after a physics fall, and inspect resting small objects
