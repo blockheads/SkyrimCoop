@@ -36,6 +36,7 @@ class ScriptCallbacks
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
+    [[nodiscard]] bool PaymentPending() const;
     [[nodiscard]] std::vector<ScriptAction> Drain();
 
   private:

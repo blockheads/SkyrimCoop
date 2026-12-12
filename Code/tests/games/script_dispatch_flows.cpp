@@ -168,6 +168,22 @@ TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued 
     CHECK(thirdBag.bag[goldStack] == 0);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A host save cannot capture the old balance after Skyrim finishes charging",
+                 "[scripts][save][req:party/party-payment:R4]")
+{
+    REQUIRE(host.SavingRecords());
+    vm->Removed({world}, kGold, 3, true);
+    CHECK(vm->PaymentPending());
+    CHECK_FALSE(host.SavingRecords());
+    CHECK_FALSE(host.SavePoint());
+    Frames();
+    CHECK_FALSE(vm->PaymentPending());
+    CHECK(host.SavingRecords());
+    CHECK(homeBag.bag[goldStack] == 0);
+    CHECK(awayBag.bag[goldStack] == 4);
+    CHECK(thirdBag.bag[goldStack] == 4);
+}
+
 TEST_CASE_METHOD(ScriptGames, "A change of purse invalidates the old pick even when the same row is still visible",
                  "[scripts][req:features/dialogue:R3][req:party/party-payment:R3]")
 {

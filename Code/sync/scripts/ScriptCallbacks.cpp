@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Invocation.h>
 #include <utility>
@@ -164,6 +165,13 @@ void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t
                                                      : ScriptOp::Barter;
     std::lock_guard lock(m_lock);
     m_pending.push_back({op, actor->player, actor->body, target->second});
+}
+
+bool ScriptCallbacks::PaymentPending() const
+{
+    // A pending menu or a VM job that has not run is not a completed native deduction.
+    std::lock_guard lock(m_lock);
+    return std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
 }
 
 std::vector<ScriptAction> ScriptCallbacks::Drain()
