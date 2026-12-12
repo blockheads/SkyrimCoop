@@ -25,7 +25,10 @@ OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered
             return CancelCreation;
         return aStatus.loading && aExpired ? TimedOut : Pump;
     }
-    if (aStatus.leaving || !aOffered)
+    // Once a seat is assigned, no further catalogue can arrive on this connection.
+    if (aStatus.hasGame || aStatus.leaving)
+        return Retire;
+    if (!aOffered)
         return aPhase == MenuPhase::Choosing ? Clear : None;
 
     if (!CanPick(aStatus))

@@ -42,6 +42,7 @@ TEST_CASE("Offer waits belong to loading and never limit time spent choosing", "
     CHECK(DecideOffer(Choosing, status, true, false, false) == OfferStep::Offer);
     CHECK(DecideOffer(Choosing, status, false, false, false) == OfferStep::Clear);
     CHECK(DecideOffer(Sent, status, true, false, false) == OfferStep::Offer);
+    CHECK(DecideOffer(Sent, {.hasGame = true}, false, false, false) == OfferStep::Retire);
     CHECK(DecideOffer(Creating, status, true, false, false) == OfferStep::CancelCreation);
     CHECK(DecideOffer(Creating, status, false, false, false) == OfferStep::LostHost);
     status.loading = true;

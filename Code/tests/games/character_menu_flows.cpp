@@ -137,6 +137,8 @@ TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current pr
     port.status.worldLoad = LoadResult::Pending;
     Frame();
     CHECK(Panel().state == JoinState::Loading);
+    CHECK_FALSE(menu.Facts(RoomState::Connected).choiceSent);
+    CHECK(port.departures.empty());
     port.status.entry = EntryPhase::Ready;
     Frame();
     CHECK(Panel().state == JoinState::Joined);

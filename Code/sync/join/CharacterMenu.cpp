@@ -22,16 +22,21 @@ void CharacterMenu::ClearOffer()
     m_warning.clear();
 }
 
-void CharacterMenu::Start(uint64_t aAccount)
+void CharacterMenu::Reset(MenuPhase aPhase)
 {
-    if (Creating())
-        return Stop();
     ClearOffer();
     m_current.reset();
     m_created.reset();
     m_loadingSince.reset();
+    m_phase = aPhase;
+}
+
+void CharacterMenu::Start(uint64_t aAccount)
+{
+    if (Creating())
+        return Stop();
+    Reset(MenuPhase::Waiting);
     m_account = aAccount;
-    m_phase = MenuPhase::Waiting;
     Notice(JoinReason::None);
 }
 
@@ -39,12 +44,8 @@ void CharacterMenu::End(GuestDeparture aCause)
 {
     if (m_phase == MenuPhase::Cancelling)
         return;
-    m_phase = Creating() ? MenuPhase::Cancelling : MenuPhase::Idle;
+    Reset(Creating() ? MenuPhase::Cancelling : MenuPhase::Idle);
     ++m_revision;
-    ClearOffer();
-    m_current.reset();
-    m_created.reset();
-    m_loadingSince.reset();
     if (Creating())
         m_port.CancelCreation();
     m_port.Leave(aCause);
@@ -174,9 +175,10 @@ void CharacterMenu::Observe()
     {
     case OfferStep::None:
         return;
+    case OfferStep::Retire:
+        return Reset(MenuPhase::Idle);
     case OfferStep::Clear:
-        ClearOffer();
-        m_phase = MenuPhase::Waiting;
+        Reset(MenuPhase::Waiting);
         ++m_revision;
         return;
     case OfferStep::WaitForLoad:

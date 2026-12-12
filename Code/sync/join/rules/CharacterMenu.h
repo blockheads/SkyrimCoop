@@ -18,6 +18,7 @@ enum class OfferStep : uint8_t
 {
     None,
     Clear,
+    Retire,
     WaitForLoad,
     TimedOut,
     Offer,

@@ -32,6 +32,7 @@ class CharacterMenu
     [[nodiscard]] bool SameOffer() const;
     [[nodiscard]] JoinFacts View(RoomState aRoom, const MenuStatus& aStatus) const;
     void ClearOffer();
+    void Reset(MenuPhase aPhase);
     void Refresh(bool aInGame);
     [[nodiscard]] bool Select(const PickRow& aRow);
     void Create(bool aBackUp);
