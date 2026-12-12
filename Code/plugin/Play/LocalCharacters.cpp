@@ -4,7 +4,14 @@
 #include <fstream>
 #include <join/PortableRecord.h>
 #include <plugin/Play/LocalCharacters.h>
+#include <string_view>
 #include <system_error>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace Coop
 {
@@ -37,29 +44,38 @@ bool Read(const fs::path& aPath, uint64_t aAccount, size_t& aRemaining, Characte
     return true;
 }
 
-// The Windows CRT used by the plugin aborts on ios::noreplace. Claim a fresh directory
-// instead. A second writer that draws the same name must never open or remove the first one's file.
-bool Replace(const fs::path& aTarget, const std::string& aBytes)
+// The plugin CRT aborts on ios::noreplace. Only the writer that creates the file may clean it up.
+bool Replace(const fs::path& aTarget, std::string_view aBytes)
 {
-    std::error_code error;
     const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto staging = aTarget.parent_path() / std::format(".{:016x}.tmp", tick);
-    if (!fs::create_directory(staging, error))
+    const auto temporary = aTarget.parent_path() / std::format(".{:016x}.tmp", tick);
+#if defined(_WIN32)
+    const HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
+                                    nullptr);
+    if (file == INVALID_HANDLE_VALUE)
         return false;
-    const auto temporary = staging / "record";
-    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-    if (file)
+    DWORD count{};
+    const bool written = WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
+                         count == aBytes.size();
+    const bool closed = CloseHandle(file) != 0;
+#else
+    const int file = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (file < 0)
+        return false;
+    const bool written = ::write(file, aBytes.data(), aBytes.size()) == static_cast<ssize_t>(aBytes.size());
+    const bool closed = ::close(file) == 0;
+#endif
+
+    // Rename publishes a complete file without forcing a disk flush. The digest rejects damage after power loss.
+    std::error_code error;
+    if (written && closed)
     {
-        file.write(aBytes.data(), static_cast<std::streamsize>(aBytes.size()));
-        file.close();
-    }
-    if (file)
         fs::rename(temporary, aTarget, error);
-    const bool replaced = file && !error;
-    if (!replaced)
-        fs::remove(temporary, error);
-    fs::remove(staging, error);
-    return replaced;
+        if (!error)
+            return true;
+    }
+    fs::remove(temporary, error);
+    return false;
 }
 } // namespace
 
@@ -89,14 +105,18 @@ std::vector<Character> LocalCharacters::Load(uint64_t aAccount, Skipped aSkipped
     return characters;
 }
 
-bool LocalCharacters::Store(const Character& aCharacter) const
+bool LocalCharacters::Store(const Character& aCharacter, size_t* apEncodedBytes) const
 {
+    if (apEncodedBytes)
+        *apEncodedBytes = 0;
     if (m_directory.empty())
         return false;
 
     const auto bytes = EncodePortable(aCharacter);
     if (!bytes)
         return false;
+    if (apEncodedBytes)
+        *apEncodedBytes = bytes->size();
     std::error_code error;
     fs::create_directories(m_directory, error);
     return !error && Replace(m_directory / Filename(aCharacter), *bytes);

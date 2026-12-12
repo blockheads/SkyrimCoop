@@ -5,11 +5,14 @@
 #include <array>
 #include <bcrypt.h>
 #include <bit>
+#include <chrono>
 #include <copy/rules/Population.h>
 #include <filesystem>
 #include <join/Installation.h>
 #include <join/rules/Arrival.h>
+#include <mutex>
 #include <spdlog/spdlog.h>
+#include <string>
 #include <utility>
 #include <windows.h>
 
@@ -123,6 +126,11 @@ const LocalCharacters* Travelers::Profiles()
         m_problem = "Skyrim could not locate the local character folder.";
         return nullptr;
     }
+    static std::once_flag s_logged;
+    std::call_once(s_logged, [&directory] {
+        const auto path = directory.u8string();
+        spdlog::info("Local character directory {}", std::string(path.begin(), path.end()));
+    });
     return &m_profiles.emplace(std::move(directory));
 }
 
@@ -140,18 +148,21 @@ std::vector<Character> Travelers::Load(uint64_t aAccount)
 
 bool Travelers::Store(const Character& aCharacter)
 {
+    using namespace std::chrono;
+    const auto start = steady_clock::now();
+    size_t bytes{};
+    bool stored = false;
     m_problem = {};
     if (!OwnsTraveler(m_account, aCharacter))
-    {
         m_problem = "This character does not belong to the local Steam account.";
-        return false;
+    else if (const auto* profiles = Profiles())
+    {
+        stored = profiles->Store(aCharacter, &bytes);
+        if (!stored)
+            m_problem = "The local character could not be saved.";
     }
-    const auto* profiles = Profiles();
-    if (!profiles)
-        return false;
-    if (profiles->Store(aCharacter))
-        return true;
-    m_problem = "The local character could not be saved.";
-    return false;
+    const auto elapsed = duration_cast<microseconds>(steady_clock::now() - start);
+    spdlog::debug("Local character store took {} us, encoded {} bytes, saved {}", elapsed.count(), bytes, stored);
+    return stored;
 }
 } // namespace Coop::Runtime

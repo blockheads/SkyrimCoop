@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/WorldSave.h>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <utility>
@@ -16,7 +17,8 @@ class LocalCharacters
     {
     }
     [[nodiscard]] std::vector<Character> Load(uint64_t aAccount, Skipped aSkipped = nullptr) const;
-    [[nodiscard]] bool Store(const Character& aCharacter) const;
+    // Report encoded size even if the disk write fails. Zero means encoding did not complete.
+    [[nodiscard]] bool Store(const Character& aCharacter, size_t* apEncodedBytes = nullptr) const;
 
   private:
     std::filesystem::path m_directory;

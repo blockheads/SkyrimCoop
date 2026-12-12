@@ -63,8 +63,10 @@ TEST_CASE("Local characters survive reopening and only the matching account and 
     auto other = guest;
     other.account += 1;
     REQUIRE(folder.files.Store(second));
-    REQUIRE(folder.files.Store(guest));
+    size_t encoded{};
+    REQUIRE(folder.files.Store(guest, &encoded));
     REQUIRE(fs::is_regular_file(folder.record));
+    CHECK(encoded == fs::file_size(folder.record));
     REQUIRE(folder.files.Store(other));
 
     guest.sheet->name = "Returning";
@@ -115,7 +117,9 @@ TEST_CASE("An incomplete or lossy guest capture leaves the last playable snapsho
         }
         REQUIRE(ValidCharacter(next));
     }
-    CHECK_FALSE(folder.files.Store(next));
+    size_t encoded = 1;
+    CHECK_FALSE(folder.files.Store(next, &encoded));
+    CHECK(encoded == 0);
     CHECK(folder.files.Load(kAccount) == std::vector<Character>{guest});
 }
 
@@ -176,10 +180,31 @@ TEST_CASE("A failed atomic rename preserves the destination and removes only the
     const Folder folder;
     REQUIRE(fs::create_directories(folder.record));
     Write(folder.record / "existing", "keep");
-    CHECK_FALSE(folder.files.Store(Guest()));
+    size_t encoded{};
+    CHECK_FALSE(folder.files.Store(Guest(), &encoded));
+    CHECK(encoded > 0);
     CHECK(fs::is_regular_file(folder.record / "existing"));
     for (const auto& entry : fs::directory_iterator(folder.directory))
         CHECK(entry.path() == folder.record);
+}
+
+TEST_CASE("Replacing a character leaves other writers' temporary files and directories alone", "[join][records]")
+{
+    const Folder folder;
+    const auto temporary = folder.directory / ".0000000000000001.tmp";
+    const auto legacy = folder.directory / ".0000000000000002.tmp";
+    REQUIRE(fs::create_directories(legacy));
+    Write(temporary, "busy");
+    Write(legacy / "record", "staged");
+
+    auto guest = Guest();
+    REQUIRE(folder.files.Store(guest));
+    ++guest.receivedThrough;
+    REQUIRE(folder.files.Store(guest));
+    CHECK(folder.files.Load(kAccount) == std::vector<Character>{guest});
+    CHECK(fs::file_size(temporary) == 4);
+    CHECK(fs::file_size(legacy / "record") == 6);
+    CHECK(std::ranges::distance(fs::directory_iterator(folder.directory)) == 3);
 }
 
 TEST_CASE("Loading many small guest records bounds the picker without deleting any files", "[join][records]")
