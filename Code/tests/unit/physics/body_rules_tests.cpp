@@ -150,6 +150,7 @@ TEST_CASE("Place once for rest, preserving the collision step and the get-up eve
     CHECK(FollowGroup(seen, corpse, false, true, false, 0) == BodyWrite::None);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, false) == KnockStep::Knock);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, true) == KnockStep::None);
+    CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Rising, false) == KnockStep::Knock);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Rising, true) == KnockStep::None);
     CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Down, true) == KnockStep::Hold);
     CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Standing, true) == KnockStep::Rise);

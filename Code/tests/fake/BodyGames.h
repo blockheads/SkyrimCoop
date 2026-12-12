@@ -24,6 +24,8 @@ struct FakeBodies final : BodyPort
         read = {{{aId.subject, aId.life}, {}, 0, aPhase, {hall, aX}}, 1};
         if (aPhase != BodyPhase::Standing)
             read.sample.parts = {{{aX, 0, 0}}};
+        else
+            read.model = 2; // Standing identifies the node, lying identifies the first bone.
         if (aPhase == BodyPhase::Down || aPhase == BodyPhase::Dead)
         {
             read.sample.root.lying = true;

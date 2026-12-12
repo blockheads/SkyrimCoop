@@ -317,8 +317,16 @@ TEST_CASE_METHOD(BodyGames, "A knocked actor waits for its owner and keeps the r
     home.native.At(fallen).sample.phase = BodyPhase::Rising;
     Frame(5);
     CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
-    home.native.Add(fallen, 150, BodyPhase::Standing);
+    observer.native.Add(fallen, 150, BodyPhase::Standing);
+    JoinObserver();
     away.native.Add(fallen, 150, BodyPhase::Standing);
+    Frame(5);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Standing);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Knock, &BodyCommand::knock) == 1);
+    CHECK(observer.native.At(fallen).sample.phase == BodyPhase::Rising);
+    CHECK(std::ranges::count(observer.native.writes, KnockStep::Knock, &BodyCommand::knock) == 1);
+    observer.native.Add(fallen, 150, BodyPhase::Standing);
+    home.native.Add(fallen, 150, BodyPhase::Standing);
     Frame(6);
     CHECK(std::ranges::count(away.native.writes, KnockStep::Knock, &BodyCommand::knock) == 1);
     CHECK_FALSE(away.game.Physics().Current(fallen));

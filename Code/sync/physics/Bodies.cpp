@@ -61,6 +61,8 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
         if (m_taken.contains(id.subject) || (item && (item->writer != PlayerId{} || item->action >= aTrack.latest.action)))
             return;
     }
+    const auto* previous = Find(m_playing, id);
+    const bool alreadyDown = previous && previous->knocked && aTrack.latest.phase == BodyPhase::Rising;
     bool refused = false;
     if (const auto* watch = Find(m_watch, id))
         refused = watch->refused;
@@ -70,6 +72,7 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
         m_watch[id].refused = true;
     auto& play = m_playing[id];
     play.track = aTrack;
+    play.knocked = alreadyDown;
     play.anchor = play.sent = aTrack.latest;
     auto point = aTrack.latest;
     if (!aTrack.resting)
@@ -276,12 +279,14 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
     {
         aPlay.started = aNow;
         aPlay.model = aRead.model;
-        aPlay.placed = aPlay.settled = aPlay.knocked = false;
+        aPlay.placed = aPlay.settled = false;
+        // Standing replaces the first bone's identity with the scene node.
+        // A late viewer may start a get-up once, even across this change.
+        if (track.latest.phase != BodyPhase::Rising)
+            aPlay.knocked = false;
     }
     const auto phase = aRead.sample.phase;
     aCommand.knock = ReplayKnock(phase, track.latest.phase, aPlay.knocked);
-    // On a new rising track the local get-up can finish before the owner sends Standing.
-    // Once we have seen this model fall, never knock it down again to replay that get-up.
     if (aCommand.knock == KnockStep::Knock || phase == BodyPhase::Down || phase == BodyPhase::Rising)
         aPlay.knocked = true;
     if (track.latest.phase == BodyPhase::Standing)
