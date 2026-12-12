@@ -50,6 +50,7 @@ struct Element
 
 using Elements = std::map<std::string, Element>;
 std::atomic<std::shared_ptr<const Elements>> s_elements;
+std::atomic<bool> s_listening{};
 
 void ReadVisible(Rml::Element& aElement, Elements& aOut)
 {
@@ -138,12 +139,31 @@ Json Input(const Json& aRequest)
 
 void ObserveControlUi(Rml::Context& aContext)
 {
-    // A loading frame can draw on another thread. Never lend the command thread a DOM pointer.
-    auto shown = std::make_shared<Elements>();
+    if (!s_listening.load())
+        return;
+
+    // The picker needs a one-shot read on its first visible frame. Inspect only the join subtree,
+    // reached from the top-level backdrop in join.rml. No DOM pointers cross the draw boundary.
     for (int i = 0; i < aContext.GetNumDocuments(); ++i)
-        if (auto* document = aContext.GetDocument(i))
-            ReadVisible(*document, *shown);
-    s_elements.store(std::move(shown));
+    {
+        auto* document = aContext.GetDocument(i);
+        if (!document)
+            continue;
+        for (int j = 0; j < document->GetNumChildren(); ++j)
+        {
+            auto* root = document->GetChild(j);
+            if (root->GetId() != "join-backdrop" || !root->IsVisible(true))
+                continue;
+            auto shown = std::make_shared<Elements>();
+            ReadVisible(*root, *shown);
+            s_elements.store(std::move(shown));
+            return;
+        }
+    }
+
+    static const auto empty = std::make_shared<const Elements>();
+    if (s_elements.load() != empty)
+        s_elements.store(empty);
 }
 
 std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aRequest)
@@ -185,6 +205,7 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
 
 void PollControls()
 {
+    s_listening.store(true);
     const bool ready = Coop::Runtime::Ready();
     Controls::WatchSwings(ready);
     if (!ready)
@@ -199,6 +220,7 @@ void PollControls()
 
 void StopControls()
 {
+    s_listening.store(false);
     Controls::WatchSwings(false);
     s_action.Cancel();
     Controls::ReleaseButtons();
