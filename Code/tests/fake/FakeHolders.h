@@ -15,7 +15,7 @@ struct FakeHolders final : HolderPort
     std::map<uint32_t, HolderRead> objects;
     // 16059 keeps a chest's leveled list and its entry even at zero.
     std::map<uint32_t, Bag> rolls;
-    bool reading{}, refuse{}, pending{};
+    bool reading{}, refuse{}, pending{}, refuseBinding{};
     uint32_t untouched{};
     int reads{}, writes{}, generation{}, listed{};
     int32_t chunk{INT32_MAX};
@@ -94,6 +94,42 @@ struct FakeHolders final : HolderPort
         if (!before || !before->handle || refuse)
             return before;
         auto& row = objects.at(aTarget.form);
+        if (aEdit.item.HasBinding())
+        {
+            const auto id = aEdit.item.alias;
+            const auto stack = m_inventory.bound.find(id);
+            if (!aEdit.player || refuseBinding || stack == m_inventory.bound.end() || stack->second != aEdit.item)
+                return before;
+            if (aEdit.delta == 1)
+            {
+                const auto carried = m_inventory.bag.find(aEdit.item);
+                if (carried == m_inventory.bag.end() || carried->second != 1 ||
+                    std::ranges::find(before->bindings, Quantity{aEdit.item, 1}) != before->bindings.end())
+                    return before;
+                m_inventory.bag.erase(carried);
+                m_inventory.holders[id] = SubjectId{aTarget.form};
+            }
+            else if (aEdit.delta == -1 && m_inventory.holders[id] == SubjectId{aTarget.form})
+            {
+                if (aEdit.player == HolderActions::Steal && stack->second.owner == ItemId{})
+                    stack->second.owner = row.owner;
+                ++m_inventory.bag[stack->second];
+                m_inventory.holders[id] = SubjectId{0x14};
+            }
+            else
+                return before;
+            ++m_inventory.aliasEvents;
+            ++generation;
+            pending = true;
+            if (duringWrite)
+                duringWrite();
+            auto after = Inspect(aTarget.form);
+            after.attempted = 1;
+            for (const auto& [item, count] : m_inventory.bag)
+                if (item.HasBinding() && count)
+                    after.playerBindings.push_back({item, count});
+            return after;
+        }
         const auto it = before->items.find(aEdit.item);
         const auto count = it == before->items.end() ? 0 : it->second;
         if (count != aEdit.before)

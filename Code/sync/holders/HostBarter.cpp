@@ -14,7 +14,7 @@ std::optional<ShopStock> HostHolders::ReadShop(Storefront& aShop, bool aOpening)
         return {};
     if (!actor->handle || actor->handle != aShop.merchant.handle)
         return ShopStock{};
-    ShopStock stock{aShop.merchant.id, aShop.view.stock.revision, std::move(actor->items), actor->vendorChest};
+    ShopStock stock{aShop.merchant.id, aShop.view.stock.revision, ShopItems(*actor), actor->vendorChest};
     if (!stock.chest)
         return aShop.chest.form ? ShopStock{} : stock;
     if (aOpening)
@@ -27,7 +27,7 @@ std::optional<ShopStock> HostHolders::ReadShop(Storefront& aShop, bool aOpening)
     if (!chest->handle || (aShop.chest.handle && aShop.chest.handle != chest->handle))
         return ShopStock{};
     aShop.chest.handle = chest->handle;
-    stock.stored = std::move(chest->items);
+    stock.stored = ShopItems(*chest);
     return stock;
 }
 
@@ -144,8 +144,20 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
             return finish(Reason::TransferFailed);
         Remember(holder, std::move(before));
     }
+    HolderResult result;
+    if (sale.binding)
+    {
+        // A quest event cannot be undone. Move this list last and never synthesize a replacement.
+        const auto& holder = sale.binding->chest ? shop->chest : shop->merchant;
+        result = MoveBinding(holder, sale.binding->move);
+        if (result.waiting && m_returns.empty())
+            return result;
+        if (!result.amount)
+            return finish(Reason::TransferFailed);
+        result.source.reset(); // A barter has no theft or key-discovery leg.
+    }
     m_returns.clear();
-    auto result = finish();
+    finish();
     result.purchase = std::move(sale.player);
     return result;
 }

@@ -60,24 +60,59 @@ bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest)
     return aPlayer.body == aRequest.actor && aPlayer.alive && !aPlayer.controlsLocked && aRequest.press;
 }
 
-std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder)
+HolderEdit BindingEdit(const HolderMove& aMove)
 {
-    // The alias mover resolves a placed source and moves one entire list to the player.
-    // It cannot stamp a theft or recreate a binding in another container.
-    const auto source = aRequest.holder.object;
-    if (!aHolder.handle || source == SubjectId{} || source >= SubjectId{0xff000000} || !aRequest.move ||
-        aRequest.move->action.store || aRequest.move->action.reason == HolderReason::Steal ||
-        !ValidReason(aRequest.move->action.reason))
+    const auto count = aMove.stack.count;
+    const bool store = aMove.action.store;
+    return {aMove.stack.item, store ? 0 : count, store ? count : -count, aMove.action};
+}
+
+bool MovableBinding(const Quantity& aStack)
+{
+    const auto& item = aStack.item;
+    return item.alias != SubjectId{} && item.base != kGold && item.base < ItemId{0xff000000} && item.WellFormed() &&
+           !item.worn && !item.wornLeft && !item.cannotWear && aStack.count > 0 && aStack.count <= INT16_MAX;
+}
+
+bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder, std::span<const Quantity> aPlayer)
+{
+    const auto from = aMove.action.store ? aPlayer : aHolder;
+    const auto to = aMove.action.store ? aHolder : aPlayer;
+    const auto same = [&](const Quantity& aRow) { return aRow.item.alias == aMove.stack.item.alias; };
+    return MovableBinding(aMove.stack) && std::ranges::count_if(from, same) == 1 &&
+           std::ranges::find(from, aMove.stack) != from.end() && std::ranges::none_of(to, same);
+}
+
+bool CanMoveBinding(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)
+{
+    const auto action = aMove.action;
+    if (!aHolder.handle || !ValidReason(action.reason) || (action.gift && !IsGift(action)) ||
+        (action.store && action.reason == HolderReason::Steal))
+        return false;
+    std::vector<Quantity> player;
+    for (const auto& [item, count] : aBag)
+        if (item.alias == aMove.stack.item.alias && count > 0)
+            player.push_back({item, count});
+    return BindingFits(aMove, aHolder.bindings, player);
+}
+
+std::optional<Amount> MovedBinding(const HolderEdit& aEdit, uint32_t aHandle, const HolderRead& aAfter)
+{
+    if (!aHandle || aHandle != aAfter.handle || !aEdit.player || aAfter.attempted <= 0 ||
+        (aEdit.player->store ? aAfter.attempted : -aAfter.attempted) != aEdit.delta)
         return {};
-    const auto& stack = aRequest.move->stack;
-    const auto& item = stack.item;
-    if (!item.WellFormed() || item.alias == SubjectId{} || item.worn || item.wornLeft || item.cannotWear ||
-        stack.count <= 0)
-        return {};
-    const auto actual = std::ranges::find(aHolder.bindings, stack);
-    if (actual == aHolder.bindings.end())
-        return {};
-    return BoundTake{aRequest.actor, source, actual->item};
+    // 16059 can stamp the thief's list with its former owner. Read the actual destination.
+    const bool store = aEdit.player->store;
+    const auto& dest = store ? aAfter.bindings : aAfter.playerBindings;
+    for (const auto& stack : dest)
+    {
+        if (stack.item.alias != aEdit.item.alias || stack.item.base != aEdit.item.base || stack.count != aAfter.attempted)
+            continue;
+        const HolderMove reverse{{!store}, stack};
+        if (BindingFits(reverse, aAfter.bindings, aAfter.playerBindings))
+            return Amount{store ? aEdit.item : stack.item, -aEdit.delta};
+    }
+    return {};
 }
 
 bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited)
@@ -180,7 +215,8 @@ std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aW
     // The copy's outfit owns wearing. Match quantities without manufacturing worn lists.
     std::map<StackKey, int64_t> needed;
     for (const auto& [key, count] : aWanted)
-        needed[Unworn(key)] += count;
+        if (!key.HasBinding()) // The original list moves only on a holder receipt.
+            needed[Unworn(key)] += count;
     for (const auto& [key, count] : aLocal.items)
         needed[Unworn(key)] -= count;
     for (const auto& [key, count] : aLocal.items)

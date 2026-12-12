@@ -20,6 +20,7 @@ enum class HolderReason : uint8_t
 {
     Remove = 0,
     Steal = 1,
+    Sale = 2,
     Container = 4,
     Teammate = 5
 };
@@ -54,6 +55,18 @@ struct HolderMove
         a(action, stack);
     }
     bool operator==(const HolderMove&) const = default;
+};
+
+// Receipt for a single native transfer. The holder can be an actor or its vendor chest.
+struct HolderBinding
+{
+    HolderId holder;
+    HolderMove move;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(holder, move);
+    }
+    bool operator==(const HolderBinding&) const = default;
 };
 
 // The price is the player's own Speech/perk result. The host owns what is available.

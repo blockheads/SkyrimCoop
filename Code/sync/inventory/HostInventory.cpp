@@ -109,6 +109,8 @@ void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmoun
     // Neither side of a scripted handoff between players has had a native change yet.
     if (aOther != PlayerId{})
         Change(aOther, {aAmount.item, -aAmount.delta});
+    if (aAmount.item.HasBinding())
+        aPlayer = m_host; // The real list always crosses Skyrim's player, whoever pressed.
     if (aPlayer != m_host)
         return Change(aPlayer, aAmount);
 

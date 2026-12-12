@@ -298,7 +298,8 @@
     X(NotifyAttributes) \
     X(NotifyAliasEdit) \
     X(NotifyDress) \
-    X(NotifyActorFactions)
+    X(NotifyActorFactions) \
+    X(NotifyHolderBinding)
 
 #define COOP_OPCODE(aName) k##aName,
 

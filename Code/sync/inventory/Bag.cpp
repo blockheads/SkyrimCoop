@@ -144,6 +144,8 @@ void Inventory::Transferred(const Amount& aAmount)
     const auto& [item, delta] = aAmount;
     AccountLocal(item, delta);
     m_view.amounts[item] += delta;
+    if (delta > 0 && item.HasBinding())
+        m_marks.insert(item);
     m_dirty = true;
     // A reader may have interrupted an earlier pickup's readback of this same base.
     if (const auto pending = m_readbacks.find(item.base); pending != m_readbacks.end())

@@ -13,6 +13,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
+#include <holders/rules/Transfer.h>
 
 namespace Coop::Native
 {
@@ -70,7 +71,11 @@ void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts
         if (stack->item.HasBinding())
         {
             if (stack->count == count)
+            {
                 aRead.bindings.push_back(*stack);
+                if (apSelected && *apSelected == stack->item)
+                    aRemoval = {list, count};
+            }
             continue;
         }
         aRead.items[stack->item] += count;
@@ -183,6 +188,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     const auto handle = apRef->GetHandle().handle.iBits;
     if (!handle || (aTarget.handle && handle != aTarget.handle))
         return HolderRead{};
+    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSelling) == HolderReason::Sale);
     Removal removal;
     if (aPrepare && !apRef->FindContainerChanges())
     {
@@ -199,11 +205,12 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return Inspect(*apRef, handle, nullptr, removal);
 
     const auto& item = apEdit->item;
-    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.HasBinding() || item.cannotWear)
+    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.cannotWear ||
+        (item.HasBinding() && (!apEdit->player || item.worn || item.wornLeft)))
         return HolderRead{};
 
     auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
-    if (apEdit->player && (!player || aTarget.copy))
+    if (apEdit->player && (!player || (aTarget.copy && !item.HasBinding())))
         return HolderRead{};
     if (player && !CanEditPlayerBag())
         return {};
@@ -222,6 +229,29 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     auto before = Inspect(*apRef, handle, &item, removal);
     if (ReadingMenu())
         return {};
+    if (item.HasBinding())
+    {
+        // Recheck both physical lists while the two menus are unlinked. Never pass a loose selection.
+        if (!player || !player->currentProcess || !player->GetContainerChanges())
+            return before;
+        Removal carriedList;
+        const auto playerHandle = player->GetHandle().handle.iBits;
+        const auto bag = Inspect(*player, playerHandle, &item, carriedList);
+        const auto action = *apEdit->player;
+        const auto count = action.store ? apEdit->delta : -apEdit->delta;
+        const auto selected = action.store ? carriedList : removal;
+        if (!selected.list || selected.count != count ||
+            !BindingFits({action, {item, count}}, before.bindings, bag.bindings))
+            return before;
+        if (ReadingMenu())
+            return {};
+        const auto attempted = Write(*apRef, *base, *apEdit, selected, player);
+        Removal unused;
+        auto after = Inspect(*apRef, handle, nullptr, unused);
+        after.attempted = attempted;
+        after.playerBindings = Inspect(*player, playerHandle, nullptr, unused).bindings;
+        return after;
+    }
     const auto row = before.items.find(item);
     if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))

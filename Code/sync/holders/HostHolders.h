@@ -52,7 +52,6 @@ struct HolderResult
 {
     bool waiting{};
     std::optional<Amount> amount;
-    std::optional<BoundTake> bound;
     std::vector<Amount> purchase;
     std::optional<HolderTarget> source;
     ItemId owner{};
@@ -119,6 +118,7 @@ class HostHolders
         int32_t submitted{};
     };
     Payment m_fee;
+    [[nodiscard]] HolderResult MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);

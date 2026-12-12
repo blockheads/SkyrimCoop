@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <holders/rules/Barter.h>
+#include <holders/rules/Transfer.h>
 #include <inventory/rules/Commerce.h>
 
 namespace
@@ -50,16 +51,41 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
     REQUIRE(sale.writes.size() == 3);
     CHECK(sale.writes[0].edit.delta + sale.writes[1].edit.delta == -5);
     CHECK(sale.writes.back().chest);
-    for (int i = 0; i != 4; ++i)
+    for (int i = 0; i != 3; ++i)
     {
         auto item = knife;
         item.worn = i == 0;
         item.quest = i == 1;
         item.cannotWear = i == 2;
-        item.alias = i == 3 ? SubjectId{0x100000001} : SubjectId{};
         CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}})));
     }
 }
+TEST_CASE("The merchant never splits a quest list or pays a second time for a mirror",
+          "[barter][req:party/the-partys:R4]")
+{
+    auto book = knife;
+    book.alias = SubjectId{0x100000001};
+    ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74};
+    const BarterPrice price{shop.revision, 1, 3};
+    const HolderMove sell{HolderActions::Store, {book, 1}};
+    const HolderMove buy{HolderActions::Take, {book, 1}};
+    const Bag carried{{book, 1}};
+    const auto sale = std::get<Sale>(PlanBarter(shop, price, sell, carried));
+    REQUIRE(sale.binding);
+    CHECK(sale.binding->chest);
+    CHECK(sale.player == std::vector<Amount>{{gold, 1}});
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, {{book, 2}})));
+    shop.stored = carried;
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, carried)));
+    const auto purchase = std::get<Sale>(PlanBarter(shop, price, buy, {{gold, 1}}));
+    REQUIRE(purchase.binding);
+    CHECK(purchase.binding->chest);
+    CHECK(purchase.player == std::vector<Amount>{{gold, -1}});
+    CHECK_FALSE(NextHolderEdit({1}, shop.stored));
+    book.quest = true;
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {book, 1}}, {{book, 1}})));
+}
+
 TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch protected gold", "[barter]")
 {
     auto marked = gold;

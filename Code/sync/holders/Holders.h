@@ -19,7 +19,7 @@ class Holders
     void Use(HolderInput aInput);
     void Changed(uint32_t aForm);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
-    void BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+    [[nodiscard]] ItemId BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                        HostHolders* apHost);
 
   private:
@@ -31,6 +31,8 @@ class Holders
     };
     void Send(const CopyView& aView, std::span<const ActorSource> aSources);
     void Present(const CopyView& aView);
+    [[nodiscard]] ItemId PresentBinding(const CopyView& aView);
+    std::deque<HolderBinding> m_bindings;
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;

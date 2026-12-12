@@ -74,6 +74,7 @@ struct HolderRead
     // Whole native lists. Never reconcile a binding by deleting or synthesizing its items.
     std::vector<Quantity> bindings;
     uint32_t vendorChest{}; // placed reference, zero when the merchant holds the till
+    std::vector<Quantity> playerBindings; // only on readback of an attempted bound move
 };
 
 struct HolderEdit
@@ -81,7 +82,7 @@ struct HolderEdit
     StackKey item;
     int32_t before{};
     int32_t delta{};
-    // Only the host's own press moves directly between this holder and the native player.
+    // Host personal transfers and all quest lists move directly to or from Skyrim's player.
     std::optional<HolderAction> player;
 };
 } // namespace Coop

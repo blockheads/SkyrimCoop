@@ -4,6 +4,7 @@
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeWorld.h>
+#include <fake/FakeQuests.h>
 #include <game/GameInput.h>
 
 namespace
@@ -29,11 +30,12 @@ struct Player
     FakeInventory items;
     FakeCopies actors;
     FakeHolders menus{items};
+    FakeQuests journal;
     Game game;
     int receipts{};
     Player(PlayerId aPlayer, ActorLife aBody, WorldPort* apObjects = nullptr)
         : game(world, aPlayer, ana, aBody,
-               {.inventory = items, .copies = &actors, .holders = &menus, .objects = apObjects})
+               {.inventory = items, .copies = &actors, .holders = &menus, .objects = apObjects, .quests = &journal})
     {
         menus.objects[chest.form].handle = chest.handle;
     }
@@ -122,7 +124,7 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
 }
 
 TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack",
-          "[container-transfer][req:features/items:E1][req:features/items:E2]")
+          "[container-transfer][req:features/items:E1][req:features/items:E2][req:party/the-partys:R5]")
 {
     Players p;
     auto owned = sword;
@@ -142,6 +144,9 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     CHECK(p.host.menus.rolls.at(chest.form).at(sword) == 0);
     CHECK(p.host.menus.rolls.at(chest.form).at(goldStack) == 0);
     CHECK(p.one.items.bag == Bag{{stolen, 1}, {owned, 1}, {goldStack, 20}});
+    CHECK(p.host.game.HostItems()->CountStack(ben, stolen) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(ben, goldStack) == 20);
+    CHECK(p.host.game.HostItems()->CountStack(ana, goldStack) == 0);
     CHECK(p.host.items.bag.empty());
     CHECK(p.two.items.bag.empty());
     CHECK(p.host.Contents().empty());
@@ -189,6 +194,8 @@ TEST_CASE("Host and guests share one order while reading the last item", "[conta
     p.Settle();
     CHECK(p.host.menus.writes == 1);
     CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.one.Contents().empty());
+    CHECK(p.host.Contents().empty());
     CHECK(p.two.Contents().at(sword) == 1);
     CHECK(p.host.items.bag.empty());
     CHECK(p.two.items.bag.empty());
@@ -349,7 +356,7 @@ TEST_CASE("An NPC's visible equipment follows its owner and the loot menu reads 
 }
 
 TEST_CASE("Looting a created corpse uses its life and each game's own form",
-          "[container-transfer][req:general/same-on-every-game:E4]")
+          "[container-transfer][item-menu][req:general/same-on-every-game:E4][req:features/items:E8]")
 {
     Players p;
     constexpr uint32_t form = 0xFF123456;
@@ -593,8 +600,6 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
     p.Settle();
     REQUIRE(p.one.game.Items().Status()->lastMove);
     CHECK(p.one.game.Items().Status()->lastMove.value_or(AliasMoved{}).finder == ben);
-    p.one.Move(HolderActions::Store, 1, book);
-    p.Settle();
     for (auto* player : {&p.host, &p.one, &p.two})
     {
         CHECK(player->items.aliasEvents == 1);
@@ -602,6 +607,97 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
         CHECK(player->Contents() == Bag{{journal, 1}});
     }
     CHECK(p.host.menus.writes == 0);
+    SECTION("Another action has already taken the original from the host's player")
+    {
+        p.host.items.bag.clear();
+        p.one.Move(HolderActions::Store, 1, book);
+        p.Settle();
+        CHECK(p.host.items.aliasEvents == 1);
+        CHECK_FALSE(p.host.items.holders.at(book.alias) == SubjectId{chest.form});
+        CHECK_FALSE(p.one.items.holders.at(book.alias) == SubjectId{chest.form});
+        CHECK(p.host.Contents() == Bag{{journal, 1}});
+        CHECK(p.one.Contents() == p.host.Contents());
+        CHECK_FALSE(p.one.menus.notices.empty());
+    }
+    SECTION("The guest puts the original away and takes it back")
+    {
+        p.one.Move(HolderActions::Store, 1, book);
+        p.one.Move(HolderActions::Store, 1, book);
+        p.Settle();
+        for (auto* player : {&p.host, &p.one, &p.two})
+        {
+            CHECK(player->items.bag.empty());
+            CHECK(player->items.aliasEvents == 2);
+            CHECK(player->items.holders.at(book.alias) == SubjectId{chest.form});
+            CHECK(player->Contents() == Bag{{journal, 1}});
+            CHECK(player->menus.Hover());
+        }
+        p.one.Move(HolderActions::Take, 1, book);
+        p.Settle();
+        for (auto* player : {&p.host, &p.one, &p.two})
+        {
+            CHECK(player->items.aliasEvents == 3);
+            CHECK(player->items.bag == Bag{{book, 1}});
+            CHECK(player->items.marked.contains(book));
+            CHECK(player->items.holders.at(book.alias) == SubjectId{0x14});
+        }
+    }
+}
+
+TEST_CASE("A real list from Arvel reaches every player and advances the host journal once",
+          "[container-transfer][party-items][req:features/items:E4][req:party/the-partys:R4]")
+{
+    Players p;
+    constexpr uint32_t quest = 0x39645, arvel = 0x39646;
+    const bool atHost = GENERATE(false, true);
+    const auto base = GENERATE(0x39647u, 0x39654u, 0xabb00u);
+    const bool steal = base == 0x39654 && !atHost;
+    const uint16_t stage = base == 0x39647 ? 40 : 37;
+    StackKey item{ItemId{base}};
+    item.alias = SubjectId{(uint64_t{quest} << 32) | 16};
+    item.quest = base == 0x39647;
+    auto actor = Dressed(guard);
+    actor.state.dead = !steal;
+    p.host.actors.population = std::vector<NpcObservation>{{arvel, 77, actor}};
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        side->journal.records[quest] = {quest, 1, 30, {10, 30}};
+        side->items.holders[item.alias] = SubjectId{arvel};
+        side->items.bound[item.alias] = item;
+        if (base == 0xabb00)
+            side->items.keys.insert(item.base);
+        side->menus.objects[arvel] = {77, ItemId{arvel}, {}, true};
+    }
+    p.host.game.JournalInput()->Changed(quest);
+    p.Settle();
+    const HolderMenu menu{arvel, 77, true};
+    auto& finder = atHost ? p.host : p.one;
+    finder.Open(menu);
+    p.Settle();
+    // Model the quest script listening for the original list reaching PlayerRef (16149).
+    int events{};
+    p.host.menus.duringWrite = [&] {
+        if (p.host.items.holders.at(item.alias) != SubjectId{0x14})
+            return;
+        ++events;
+        p.host.journal.records[quest] = {quest, 1, stage, {10, 30, stage}};
+        p.host.game.JournalInput()->Changed(quest);
+    };
+    finder.Move(steal ? HolderActions::Steal : HolderActions::Take, 1, item, menu);
+    p.Settle();
+    REQUIRE(events == 1);
+    if (steal)
+        item.owner = ItemId{arvel};
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        CHECK(side->journal.records.at(quest).stage == stage);
+        CHECK(side->items.holders.at(item.alias) == SubjectId{0x14});
+        CHECK(side->items.bag == Bag{{item, 1}});
+        CHECK(side->items.marked.contains(item));
+        CHECK(side->items.aliasEvents == 1);
+    }
+    for (const auto player : {ana, ben, cy})
+        CHECK(p.host.game.HostItems()->CountStack(player, item) == 1);
 }
 
 TEST_CASE("The guest keeps both Breezehome keys and the party receives only missing keys",
@@ -884,6 +980,97 @@ TEST_CASE("The merchant buys the exact named stack and pays only the seller from
     CHECK(p.two.Contents() == p.host.Contents());
     CHECK(p.one.menus.speech.size() == 2);
     CHECK(p.host.menus.speech.empty());
+}
+
+TEST_CASE("A guest sells a bound sword and buys the original back from its actual holder",
+          "[barter][party-items][req:party/the-partys:R4][req:party/each-players-own:R4]")
+{
+    Players p;
+    auto blade = sword;
+    blade.alias = SubjectId{(uint64_t{0x39645} << 32) | 11};
+    blade.name = "Ash";
+    blade.health = 1.25f;
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        side->items.holders[blade.alias] = SubjectId{chest.form};
+        side->items.bound[blade.alias] = blade;
+    }
+    p.one.Open();
+    p.Settle();
+    p.one.Move(HolderActions::Take, 1, blade);
+    p.Settle();
+    for (const auto player : {ana, ben, cy})
+        REQUIRE(p.host.game.HostItems()->CountStack(player, blade) == 1);
+    OpenShops(p, {{sword, 1}});
+    const bool vendorChest = GENERATE(true, false);
+    if (!vendorChest)
+    {
+        auto& merchant = p.host.menus.objects.at(shopkeeper.form);
+        merchant.vendorChest = 0;
+        merchant.items[coins] = 10;
+        Shop(p.host);
+        Shop(p.one);
+        Shop(p.two);
+        p.Settle();
+    }
+    const auto destination = SubjectId{vendorChest ? chest.form : shopkeeper.form};
+    const HolderMove sell{HolderActions::Store, {blade, 1}};
+    const HolderMove buy{HolderActions::Take, {blade, 1}};
+    SECTION("A stale native list after withdrawing gold returns the till")
+    {
+        p.host.menus.refuseBinding = true;
+        Shop(p.one, sell, 8);
+        p.Settle();
+        CHECK(p.one.menus.speech.empty());
+        CHECK_FALSE(p.one.menus.notices.empty());
+        CHECK_FALSE(p.one.items.bag.contains(coins));
+        CHECK(p.host.menus.objects.at(shopkeeper.form).items.at(coins) == (vendorChest ? 3 : 10));
+        CHECK(p.host.Contents().at(coins) == 7);
+        for (auto* side : {&p.host, &p.one, &p.two})
+        {
+            CHECK(side->items.aliasEvents == 1);
+            CHECK(side->items.bag.at(blade) == 1);
+        }
+    }
+    SECTION("The other shopper's hover delays that game's move, then buyback follows in order")
+    {
+        p.two.menus.reading = true;
+        Shop(p.one, sell, 8);
+        Shop(p.one, sell, 8);
+        p.Settle();
+        CHECK(p.one.items.bag == Bag{{coins, 8}});
+        CHECK(p.one.menus.speech == std::vector<float>{16});
+        CHECK(p.two.items.bag.at(blade) == 1);
+        p.two.menus.reading = false;
+        p.Settle();
+        for (auto* side : {&p.host, &p.one, &p.two})
+        {
+            CHECK_FALSE(side->items.bag.contains(blade));
+            CHECK(side->items.holders.at(blade.alias) == destination);
+            CHECK(side->items.aliasEvents == 2);
+            CHECK(side->menus.Hover());
+        }
+        for (const auto player : {ana, ben, cy})
+            CHECK(p.host.game.HostItems()->CountStack(player, blade) == 0);
+        Shop(p.one, buy, 7, 2);
+        p.one.game.Holders().Use({});
+        p.Settle();
+        for (auto* side : {&p.host, &p.one, &p.two})
+        {
+            CHECK(side->items.holders.at(blade.alias) == SubjectId{0x14});
+            CHECK(side->items.aliasEvents == 3);
+            CHECK(side->items.bag.at(blade) == 1);
+        }
+        for (const auto player : {ana, ben, cy})
+            CHECK(p.host.game.HostItems()->CountStack(player, blade) == 1);
+        CHECK(p.one.items.bag.at(coins) == 1);
+        CHECK(p.host.Contents().at(sword) == 1);
+        CHECK(p.host.items.bag == Bag{{blade, 1}});
+        CHECK(p.two.items.bag == Bag{{blade, 1}});
+        CHECK(p.one.menus.speech == std::vector<float>{16, 16});
+        CHECK(p.host.menus.speech.empty());
+        CHECK(p.two.menus.speech.empty());
+    }
 }
 
 TEST_CASE("Guests and the host race for one merchant item while a reader delays the original press",

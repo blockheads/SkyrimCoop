@@ -37,6 +37,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     {
         const HolderId id{gone->actor, gone->life};
         m_replicas.erase(id);
+        std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
         if (m_open && m_open->id == id)
         {
             m_open.reset();
@@ -46,6 +47,8 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
         return;
+    if (const auto* binding = MessageAs<NotifyHolderBinding>(aNotice); binding && MovableBinding(binding->move.stack))
+        m_bindings.push_back(*binding);
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
         if (!ShowContents(contents->holder, m_open, aView))
@@ -157,11 +160,35 @@ void Holders::Present(const CopyView& aView)
     });
 }
 
-void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                            HostHolders* apHost)
+ItemId Holders::PresentBinding(const CopyView& aView)
+{
+    if (m_bindings.empty() || !m_session.AcceptingInput())
+        return {};
+    // A late actor blocks only its own list. Preserve store and buyback order for each binding.
+    std::set<SubjectId> waiting;
+    for (auto it = m_bindings.begin(); it != m_bindings.end(); ++it)
+    {
+        if (!waiting.insert(it->move.stack.item.alias).second)
+            continue;
+        const auto target = LocalTarget(it->holder, aView);
+        if (!target)
+            continue;
+        const auto edit = BindingEdit(it->move);
+        const auto after = m_pPort->Change(*target, edit);
+        if (!after)
+            return {};
+        // Only a wait before submission can retry the move. The bag reports the actual result.
+        m_bindings.erase(it);
+        return edit.item.base;
+    }
+    return {};
+}
+
+ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                              HostHolders* apHost)
 {
     if (!m_pPort)
-        return;
+        return {};
     Send(aView, aSources);
     if (apHost)
         apHost->Refresh(aLoop, m_changed);
@@ -176,5 +203,6 @@ void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<con
     // One message for a whole batch of refused Take All rows.
     if (const auto reason = std::exchange(m_refusal, {}))
         m_pPort->Notify(HolderRefusal(*reason));
+    return PresentBinding(aView);
 }
 } // namespace Coop

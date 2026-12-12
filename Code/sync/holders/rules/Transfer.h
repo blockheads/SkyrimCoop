@@ -24,13 +24,12 @@ namespace Coop
 [[nodiscard]] std::string_view BarterRefusal(Reason aReason);
 [[nodiscard]] std::string_view HolderRefusal(Reason aReason);
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
-struct BoundTake
-{
-    ActorLife actor;
-    SubjectId source{};
-    StackKey item;
-};
-[[nodiscard]] std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder);
+[[nodiscard]] HolderEdit BindingEdit(const HolderMove& aMove);
+[[nodiscard]] bool MovableBinding(const Quantity& aStack);
+[[nodiscard]] bool CanMoveBinding(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag);
+[[nodiscard]] bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder,
+                               std::span<const Quantity> aPlayer);
+[[nodiscard]] std::optional<Amount> MovedBinding(const HolderEdit& aEdit, uint32_t aHandle, const HolderRead& aAfter);
 [[nodiscard]] bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited);
 struct HolderTransfer
 {

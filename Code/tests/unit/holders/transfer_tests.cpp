@@ -125,28 +125,34 @@ TEST_CASE("A replaced copy with the same form cannot receive its predecessor's m
     CHECK(SameMenu(original, original));
 }
 
-TEST_CASE("Only a complete matching host binding may take the native alias path", "[container-transfer][party-items]")
+TEST_CASE("Only a complete matching host binding may take the native alias path",
+          "[container-transfer][party-items][req:features/items:E4]")
 {
     auto key = ring;
     key.alias = SubjectId{(uint64_t{0x39645} << 32) | 5};
     HolderRead holder{24};
     holder.bindings.push_back({key, 2});
-    const ActorLife player{SubjectId{45}, LifeId{1}};
-    HolderRequest request{player, {SubjectId{0x39655}, LifeId{2}}, 1, HolderMove{HolderActions::Take, {key, 2}}};
-    const auto bound = MatchBoundTake(request, holder);
-    REQUIRE(bound);
-    CHECK(bound->source == request.holder.object);
-    CHECK(bound->actor == player);
-    CHECK(bound->item == key);
-    CHECK_FALSE(ValidContents({request.holder, ActionId{1}, {{key, 2}}}));
-    request.move = HolderMove{HolderActions::Take, {key, 1}};
-    CHECK_FALSE(MatchBoundTake(request, holder));
-    request.move = HolderMove{HolderActions::Steal, {key, 2}};
-    CHECK_FALSE(MatchBoundTake(request, holder));
+    const HolderMove take{HolderActions::Take, {key, 2}};
     const HolderMove store{HolderActions::Store, {key, 2}};
-    request.move = store;
-    CHECK_FALSE(MatchBoundTake(request, holder));
+    CHECK(CanMoveBinding(take, holder, {}));
+    CHECK(CanMoveBinding({HolderActions::Steal, {key, 2}}, holder, {}));
+    CHECK_FALSE(ValidContents({{SubjectId{24}}, ActionId{1}, {{key, 2}}}));
+    CHECK_FALSE(CanMoveBinding({HolderActions::Take, {key, 1}}, holder, {}));
+    CHECK_FALSE(CanMoveBinding(take, holder, {{key, 1}}));
+    CHECK_FALSE(CanMoveBinding(store, holder, {{key, 2}}));
     CHECK_FALSE(PlanHolderMove(guest, host, store, holder, {{key, 2}}));
+    holder.bindings.clear();
+    CHECK(CanMoveBinding(store, holder, {{key, 2}}));
+    const HolderEdit edit{key, 2, -2, HolderActions::Steal};
+    holder.attempted = 2;
+    CHECK_FALSE(MovedBinding(edit, 24, holder));
+    auto stolen = key;
+    stolen.owner = ItemId{23};
+    holder.playerBindings.push_back({stolen, 2});
+    CHECK(MovedBinding(edit, 24, holder) == Amount{stolen, 2});
+    CHECK_FALSE(MovedBinding(edit, 25, holder));
+    holder.bindings.push_back({key, 2});
+    CHECK_FALSE(MovedBinding(edit, 24, holder));
 }
 
 TEST_CASE("A repeated container press gets a reason even after Take All has closed the menu", "[container-transfer]")
