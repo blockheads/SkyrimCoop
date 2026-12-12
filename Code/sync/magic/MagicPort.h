@@ -10,7 +10,7 @@ struct MagicPort
 {
     virtual ~MagicPort() = default;
     virtual void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, bool aGuest,
-                         const SpellBook& aCopies) = 0;
+                         std::shared_ptr<const SpellBook> aCopies) = 0;
     virtual void Clear(const MagicCallbacks& aInput, bool aReplaced) = 0;
     virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
     virtual SpellResult Cast(const HandCast& aCast) = 0;

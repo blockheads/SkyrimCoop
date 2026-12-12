@@ -37,6 +37,7 @@ TEST_CASE_METHOD(FightGames, "No borrowed channels, fake commanders, forged obje
     guest.magic.input->Post(HandCast{second, 0x12fcd, 4, false, true});
     guest.magic.input->Post(SpellFlight{.object = 0x123, .projectile = 0x444, .cell = 0x321, .spell = 0x12fcd});
     guest.magic.input->Post(SpellFlight{.shooter = guard, .projectile = 0x444, .cell = 0x321});
+    guest.magic.input->Post(SpellFlight{.projectile = 0xe4cb5, .cell = 0x321, .weapon = 0x123, .spell = 0xe4cb7});
     guest.magic.Set({second, first});
     Session stale(WorldId{0x10019}, ben, ana);
     stale.Send(MessageFrom<RequestEffectBurst>({second, 0x13ca9}));

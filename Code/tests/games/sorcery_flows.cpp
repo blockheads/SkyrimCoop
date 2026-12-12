@@ -55,7 +55,7 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
 {
     const HandCast once{second, 0x27eb6, 0, false, false, second};
     const EffectBurst flash{second, 0x13ca9};
-    const AuraState held{second, {}, false, {{once.spell, flash.effect}}, {}};
+    const AuraState held{second, {}, false, {{once.spell, flash.effect}}, {}, true};
     for (int i = 0; i < 2; ++i)
     {
         guest.magic.input->Post(once);
@@ -70,11 +70,13 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
     CHECK(guest.magic.bursts.empty());
     JoinThird();
     CHECK(other.magic.known.at(second.actor) == held);
+    CHECK(other.magic.shown.at(second.actor).invisible);
     CHECK(other.magic.casts.empty());
     CHECK(other.magic.bursts.empty());
     guest.magic.Set({second});
     Frames();
     CHECK(other.magic.known.at(second.actor).held.empty());
+    CHECK_FALSE(other.magic.shown.at(second.actor).invisible);
 }
 TEST_CASE_METHOD(FightGames, "Landing carries the exact entry and cast inputs to the NPC owner, only success provokes",
                  "[magic][combat][req:features/magic:R1][req:general/own-game-first:R3]")
@@ -146,7 +148,8 @@ TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through deat
         home.magic.Set(command);
     };
     home.magic.onDismiss = [&](ActorLife aBody) {
-        CHECK(aBody == second);
+        if (aBody != second)
+            return;
         CHECK(home.actors.actors.contains(second.actor));
         host.Actors().RetireNpc(familiar);
     };
@@ -168,8 +171,33 @@ TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through deat
     host.Leave(ben);
     guests = {&other};
     Frames(12);
+    home.magic.onDismiss = {};
     CHECK(home.magic.dismissed == std::vector{second});
     CHECK_FALSE(other.actors.actors.contains(familiar.actor));
+}
+TEST_CASE_METHOD(FightGames, "The same servant can follow the returning caster's new life without another summon",
+                 "[magic][summon][req:features/magic:R2]")
+{
+    host.Actors().Report(Dressed(familiar));
+    Frames(8);
+    home.magic.Set({familiar, second});
+    Frames(9);
+    REQUIRE(guest.magic.shown.at(familiar.actor).commander == second);
+    host.SetPlayer(ben, {second, false});
+    Frames();
+    const ActorLife back{second.actor, LifeId{93}};
+    host.SetPlayer(ben, {back});
+    guest.game.Actors().Report(Dressed(back));
+    Frames(10);
+    home.magic.Set({familiar, back});
+    Frames(10);
+    CHECK(guest.magic.shown.at(familiar.actor).commander == back);
+    CHECK(home.magic.dismissed.empty());
+    CHECK(home.magic.applied.empty());
+    host.Leave(ben);
+    guests.clear();
+    Frames();
+    CHECK(home.magic.dismissed == std::vector{back});
 }
 TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the new life, separately from its holder",
                  "[magic][reanimate][req:features/magic:R2]")

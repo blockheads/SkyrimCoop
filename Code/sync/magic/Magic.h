@@ -19,7 +19,7 @@ class Magic
     void Leaving(GameLoop, ActorLife aCaster);
     void BeforeRetirement(GameLoop);
     [[nodiscard]] std::vector<SpellLanding> BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
-    void Shutdown(GameLoop, bool aReplaced);
+    void Shutdown(GameLoop, const CopyView& aView, bool aReplaced);
 
   private:
     struct Input final : MagicCallbacks
@@ -59,6 +59,7 @@ class Magic
     MagicPort* m_port;
     std::shared_ptr<Input> m_input{std::make_shared<Input>()};
     SpellBook m_seen, m_copies;
+    std::shared_ptr<const SpellBook> m_published;
     std::map<SpellHand, Channel> m_channels;
     std::map<SubjectId, Shown> m_shown;
     std::vector<HandCast> m_stop;

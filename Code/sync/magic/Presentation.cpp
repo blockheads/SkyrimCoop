@@ -91,7 +91,7 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         if (m_port->Present(state, shown.drawn))
         {
             shown.drawn = state.drawn;
-            if (state.drawn.empty() && state.commander == ActorLife{} && !state.raised)
+            if (state.drawn.empty() && state.commander == ActorLife{} && !state.raised && !state.invisible)
                 shown.check = UINT64_MAX;
         }
     }
@@ -102,7 +102,9 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
     std::vector<SpellLanding> attacks;
     if (!m_port || !m_session.AcceptingInput())
         return attacks;
-    m_port->Publish(m_input, aView.world, aView.here != aView.host, m_copies);
+    if (!m_published)
+        m_published = std::make_shared<const SpellBook>(m_copies);
+    m_port->Publish(m_input, aView.world, aView.here != aView.host, m_published);
     Observe(aView, aNow);
     Present(aView, aNow);
     std::erase_if(m_pending, [&](Delivery& aWork) {

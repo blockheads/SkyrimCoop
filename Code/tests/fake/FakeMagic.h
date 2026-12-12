@@ -18,10 +18,11 @@ struct FakeMagic final : MagicPort
     std::function<void(ActorLife)> onDismiss;
     SpellResult outcome{SpellResult::Applied};
     bool waiting{};
-    void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId, bool, const SpellBook& aCopies) override
+    void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId, bool,
+                 std::shared_ptr<const SpellBook> aCopies) override
     {
         input = std::move(aInput);
-        known = aCopies;
+        known = *aCopies;
     }
     void Clear(const MagicCallbacks& aInput, bool) override
     {

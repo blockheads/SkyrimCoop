@@ -1,4 +1,5 @@
 #include <Forms/EffectSetting.h>
+#include <Forms/EnchantmentItem.h>
 #include <Forms/SpellItem.h>
 #include <Magic/EffectItem.h>
 #include <RTTI.h>
@@ -16,7 +17,8 @@ Spells::Snapshot Spells::Read() const
     auto view = m_jobs.Read();
     return view && view->input ? view : nullptr;
 }
-void Spells::Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, bool aGuest, const SpellBook& aCopies)
+void Spells::Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, bool aGuest,
+                     std::shared_ptr<const SpellBook> aCopies)
 {
     if (m_input && m_input != aInput)
         return;
@@ -40,14 +42,10 @@ void Spells::DetachJobs()
     if (m_active.exchange(false))
         m_jobs.Detach();
 }
-void Spells::Clear(const MagicCallbacks& aInput, bool aReplaced)
+void Spells::Clear(const MagicCallbacks& aInput, bool)
 {
     if (m_input && m_input.get() != &aInput)
         return;
-    if (const auto view = Read(); view && !aReplaced)
-        for (const auto& [id, row] : view->actors->actors)
-            if (row.side == (view->guest ? CombatSide::Here : CombatSide::OtherPlayer))
-                Dismiss(row.life);
     DetachJobs();
     m_input.reset();
     m_jobs.Reset();
@@ -78,13 +76,23 @@ SpellSide Spells::Side(const View& aView, const Actor* apActor) const
 }
 bool Spells::Personal(const EffectSetting* apEffect)
 {
-    return apEffect && (apEffect->eArchetype == EffectArchetypes::kNightEye ||
-                        apEffect->eArchetype == EffectArchetypes::kDetectLife);
+    if (!apEffect)
+        return false;
+    if (apEffect->eArchetype == EffectArchetypes::kNightEye || apEffect->eArchetype == EffectArchetypes::kDetectLife)
+        return true;
+    if (!apEffect->keywordForm.count)
+        return false;
+    auto* night = ::Cast<BGSKeyword>(TESForm::GetById(0xad7c6));
+    return night && EngineVirtual(apEffect->keywordForm).Contains(night);
 }
 bool Spells::Channel(MagicItem* apSpell)
 {
-    const auto* spell = ::Cast<SpellItem>(apSpell);
-    return spell && spell->eCastingType == MagicSystem::CONCENTRATION;
+    if (!apSpell)
+        return false;
+    if (const auto* spell = ::Cast<SpellItem>(apSpell))
+        return spell->eCastingType == MagicSystem::CONCENTRATION;
+    const auto* staff = ::Cast<EnchantmentItem>(apSpell);
+    return staff && staff->eCastingType == MagicSystem::CONCENTRATION;
 }
 namespace
 {
@@ -164,9 +172,9 @@ SpellResult Spells::Cast(const HandCast& aCast)
     auto* caster = EngineVirtual(*actor).GetMagicCaster(static_cast<MagicSystem::CastingSource>(aCast.hand));
     if (!caster)
         return SpellResult::Missing;
-    if (aCast.dual && aCast.hand != MagicSystem::RIGHT_HAND)
+    if (aCast.hand != MagicSystem::RIGHT_HAND)
         if (auto* right = EngineVirtual(*actor).GetMagicCaster(MagicSystem::RIGHT_HAND))
-            EngineVirtual(*right).SetDualCasting(true);
+            EngineVirtual(*right).SetDualCasting(aCast.dual);
     EngineVirtual(*caster).SetDualCasting(aCast.dual);
     EngineVirtual(*caster).CastSpellImmediate(spell, false, desired.Get(), 1.f, false, 0.f);
     if (!aCast.channel && caster->pCurrentSpell == spell)

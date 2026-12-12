@@ -12,7 +12,7 @@ class Spells final : public MagicPort
         : m_combat(aCombat), m_copies(aCopies), m_canAct(aCanAct)
     {
     }
-    void Publish(std::shared_ptr<MagicCallbacks>, WorldId, bool, const SpellBook&) override;
+    void Publish(std::shared_ptr<MagicCallbacks>, WorldId, bool, std::shared_ptr<const SpellBook>) override;
     void Clear(const MagicCallbacks&, bool) override;
     void DetachJobs();
     std::optional<AuraState> Observe(ActorLife) const override;
@@ -44,7 +44,7 @@ class Spells final : public MagicPort
     {
         std::shared_ptr<MagicCallbacks> input;
         WorkerView<Fighting::View>::Snapshot actors;
-        SpellBook copies;
+        std::shared_ptr<const SpellBook> copies;
         bool guest{};
     };
     using Snapshot = WorkerView<View>::Snapshot;

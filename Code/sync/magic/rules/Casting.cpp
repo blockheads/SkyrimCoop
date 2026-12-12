@@ -86,7 +86,7 @@ bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
 {
     if (aShot.shooter == ActorLife{})
     {
-        if (aFrom != aHost && !Storm(aShot.spell))
+        if (aFrom != aHost && (!Storm(aShot.spell) || aShot.projectile != 0xe4cb5 || aShot.weapon || aShot.ammo))
             return false;
     }
     else if (!Owns(aFrom, aShot.shooter, aSource) || !aSource.alive || aShot.object)
@@ -129,6 +129,7 @@ bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFac
 
 bool EmptyEffects(const AuraState& aState)
 {
-    return !aState.raised && aState.commander == ActorLife{} && aState.held.empty() && aState.drawn.empty();
+    return !aState.invisible && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
+           aState.drawn.empty();
 }
 } // namespace Coop

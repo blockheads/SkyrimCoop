@@ -1,6 +1,9 @@
+#include <AI/AIProcess.h>
 #include <Effects/ActiveEffect.h>
 #include <Effects/DrawnEffects.h>
+#include <Forms/ActorValueInfo.h>
 #include <Forms/MagicItem.h>
+#include <Misc/MiddleProcess.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <Utils.h>
@@ -72,7 +75,7 @@ void Spells::Visual(ActiveEffect* apEffect, bool aStart, bool aStop) const
 std::optional<AuraState> Spells::Observe(ActorLife aBody) const
 {
     const auto view = Read();
-    if (!view)
+    if (!view || !m_canAct())
         return {};
     const auto ref = view->actors->Resolve(aBody);
     auto* actor = ref.Get();
@@ -80,8 +83,14 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
     if (!actor || !lists)
         return {};
     AuraState state{aBody};
-    if (const auto* commander = view->actors->Find(actor->GetCommandingActor()))
-        state.commander = commander->life;
+    state.invisible = actor->GetActorValue(ActorValueInfo::kInvisibility) > 0;
+    if (actor->currentProcess && actor->currentProcess->middleProcess &&
+        actor->currentProcess->middleProcess->commandingActor)
+    {
+        const Reference leader(actor->currentProcess->middleProcess->commandingActor.handle.iBits);
+        if (const auto* commander = view->actors->Find(leader.Get()))
+            state.commander = commander->life;
+    }
     state.raised = ActorState::LifeStateOf(actor->actorState.flags1) == ActorState::kLifeReanimated;
     if (auto* effects = actor->GetActiveEffects())
         for (const auto* effect : *effects)
@@ -113,8 +122,8 @@ std::optional<bool> Spells::Has(MagicTarget* apTarget, MagicItem* apSpell, Effec
         return {};
     if (appFound)
         *appFound = nullptr;
-    const auto it = view->copies.find(body->life.actor);
-    if (it == view->copies.end() || it->second.body != body->life)
+    const auto it = view->copies->find(body->life.actor);
+    if (it == view->copies->end() || it->second.body != body->life)
         return false;
     for (const auto& held : it->second.held)
     {
@@ -156,12 +165,21 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     auto* lists = ProcessLists::Get();
     if (!actor || !lists)
         return false;
+    // Combat target selection reads the copy's actor value. A flash alone cannot hide it.
+    if ((actor->GetActorValue(ActorValueInfo::kInvisibility) > 0) != aState.invisible)
+        actor->ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, ActorValueInfo::kInvisibility,
+                               aState.invisible ? 1.f : 0.f);
     const auto leader = view->actors->Resolve(aState.commander);
-    if (actor->GetCommandingActor() != leader.Get())
+    if (actor->currentProcess && actor->currentProcess->middleProcess)
     {
+        const auto& previous = actor->currentProcess->middleProcess->commandingActor;
         if (leader.Get())
-            actor->SetCommandingActor(leader.Get()->GetHandle());
-        else
+        {
+            const auto handle = leader.Get()->GetHandle();
+            if (previous.handle.iBits != handle.handle.iBits)
+                actor->SetCommandingActor(handle);
+        }
+        else if (previous && aState.commander == ActorLife{})
             actor->SetCommandingActor({});
     }
     if (aState.raised && ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeReanimated)

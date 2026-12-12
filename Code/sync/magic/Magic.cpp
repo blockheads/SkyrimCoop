@@ -59,7 +59,8 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         for (uint8_t hand = 0; hand < 4; ++hand)
             Stop({body->actor, hand});
         m_seen.erase(body->actor);
-        m_copies.erase(body->actor);
+        if (m_copies.erase(body->actor))
+            m_published.reset();
         m_shown.erase(body->actor);
     }
     if (const auto* cast = MessageAs<NotifyHandCast>(aNotice))
@@ -88,6 +89,7 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         if (!row || row->record.actor.body != state->body || row->record.owner == aView.here)
             return;
         m_copies[state->body.actor] = *state;
+        m_published.reset();
         m_shown[state->body.actor].check = 0;
     }
 }
@@ -109,18 +111,26 @@ void Magic::BeforeRetirement(GameLoop)
         m_port->Stop(cast);
 }
 
-void Magic::Shutdown(GameLoop aLoop, bool aReplaced)
+void Magic::Shutdown(GameLoop aLoop, const CopyView& aView, bool aReplaced)
 {
     if (!m_port)
         return;
     if (!aReplaced)
     {
         BeforeRetirement(aLoop);
+        // End the guests' timers locally and their commanding effects on the host.
+        if (aView.here != aView.host)
+            m_port->Dismiss(aView.local);
+        else
+            for (const auto& [id, row] : aView.actors)
+                if (row.record.player && row.record.owner != aView.here)
+                    m_port->Dismiss(row.record.actor.body);
         for (const auto& [key, channel] : m_channels)
             if (channel.binding)
                 m_port->Stop(channel.cast);
         for (const auto& [id, shown] : m_shown)
-            if (!shown.drawn.empty())
+            if (shown.binding.body.actor != SubjectId{} &&
+                (!shown.drawn.empty() || m_copies.at(id).invisible || m_copies.at(id).commander != ActorLife{}))
                 m_port->Present({shown.binding.body}, shown.drawn);
     }
     m_port->Clear(*m_input, aReplaced);
