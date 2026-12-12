@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 #include <game/Game.h>
 #include <world/WorldPort.h>
+#include <world/rules/State.h>
 
 namespace Coop::Tests
 {
@@ -69,6 +70,21 @@ struct FakeWorld final : WorldPort
     int opens{}, snaps{}, picks{}, edits{}, damages{}, posesApplied{}, clipAttempts{};
     mutable int inspections{};
     bool refuse{}, busy{};
+    std::map<uint32_t, float> caps;
+    std::set<uint32_t> broken;
+    // 14158 stops at a capped stage, even with allowDestroyed. The model changes at zero.
+    void Cut(uint32_t aForm, float aTarget)
+    {
+        auto& state = At(aForm).state;
+        if (const auto it = caps.find(aForm); it != caps.end() && state.health > it->second && aTarget < it->second)
+            aTarget = it->second;
+        state.health = aTarget;
+        if (aTarget == 0)
+        {
+            state.flags.destroyed = true;
+            broken.insert(aForm);
+        }
+    }
 
     ObjectFacts& Put(uint32_t aForm, ObjectKind aKind)
     {
@@ -161,7 +177,20 @@ struct FakeWorld final : WorldPort
         {
             REQUIRE(here.model);
             ++damages;
-            state.health = from.health;
+            if (from.health > state.health)
+            {
+                broken.erase(aObject.form);
+                state.health = from.health;
+            }
+            else
+            {
+                float before;
+                do
+                {
+                    before = state.health;
+                    Cut(aObject.form, from.health);
+                } while (NextDamage(before, state.health, from.health));
+            }
         }
         if (aEdit.fields & ObjectGraph)
         {
@@ -174,7 +203,7 @@ struct FakeWorld final : WorldPort
     }
     PullResult Pull(ObjectFacts& aObject)
     {
-        if (refuse)
+        if (refuse || aObject.blocked)
             return {};
         if (aObject.kind == ObjectKind::Door)
         {

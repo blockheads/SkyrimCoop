@@ -188,7 +188,9 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
         break;
     }
     aPort.Apply(here->address, result, {result.fields});
-    Capture(aPort, {form, result.fields});
+    // 19526 can also change the destroyed bit. A guest with no model must see that bit now.
+    const auto changed = result.fields == ObjectHealth ? ObjectHealth | ObjectFlags : result.fields;
+    Capture(aPort, {form, changed});
 }
 
 void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources)

@@ -2,6 +2,8 @@
 #include <fake/Party.h>
 #include <fake/RideGames.h>
 #include <game/GameInput.h>
+#include <spdlog/sinks/ringbuffer_sink.h>
+#include <spdlog/spdlog.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -236,6 +238,9 @@ TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other game
     guest.Objects().Appeared(door);
     Frame();
     CHECK(away.snaps == 1);
+    CHECK_FALSE(away.At(door).state.open);
+    CHECK_FALSE(home.At(door).state.open);
+    CHECK_FALSE(away.At(door).state.flags.disabled);
 }
 
 TEST_CASE_METHOD(ObjectGames, "Only the winning player harvests and the host can reset the plant",
@@ -262,6 +267,7 @@ TEST_CASE_METHOD(ObjectGames, "Only the winning player harvests and the host can
     CHECK(home.picks == 1);
     CHECK(away.picks == 1);
     CHECK(late.At(plant).state.harvested);
+    CHECK(away.At(plant).state.harvested);
 }
 
 TEST_CASE_METHOD(ObjectGames, "A delayed grant cannot make a second harvest available",
@@ -349,6 +355,8 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
     Frame();
     CHECK(away.At(web).state.health == 0.f);
     CHECK(away.At(web).state.flags.destroyed);
+    CHECK(away.broken.contains(web));
+    CHECK_FALSE(late.broken.contains(web));
     SECTION("The cut waits for 3D")
     {
         late.At(web).model = true;
@@ -356,6 +364,7 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
         Frame();
         CHECK(late.At(web).state.health == 0.f);
         CHECK(late.damages == 1);
+        CHECK(late.broken.contains(web));
     }
     SECTION("The replacement model and the repair meet on the same frame")
     {
@@ -381,6 +390,9 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
         CHECK(late.At(web).state.health == 10.f);
         CHECK(late.damages == 0);
         CHECK_FALSE(away.At(web).state.flags.destroyed);
+        CHECK(away.At(web).state.health == 10.f);
+        CHECK_FALSE(away.broken.contains(web));
+        CHECK_FALSE(late.broken.contains(web));
     }
 }
 
@@ -748,4 +760,166 @@ TEST_CASE("A late join keeps the save baseline and catches a counter restored wh
     CHECK(games.late.globalEdits == 1);
     CHECK(games.away.globals.at(restored).value == 4.f);
     CHECK(games.home.scans == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Only the host runs a guest's scripted lever and both guests play its result",
+                 "[objects][activation][req:general/once:R1][req:party/who-the-player-is:R1]")
+{
+    Join();
+    for (auto* port : {&home, &away, &late})
+        port->At(lever).kind = ObjectKind::Activator;
+    REQUIRE(away.Press(guest, inside) == PressStep::Local);
+    REQUIRE(away.Press(guest, lever) == PressStep::Predict);
+    Frame();
+    REQUIRE(home.activations == std::vector<ActorLife>{second});
+    CHECK(home.At(inside).state.lock.locked);
+    CHECK(away.clips.empty());
+    CHECK(late.clips.empty());
+    host.Objects().Inputs()->Animate(lever, "FullPull");
+    home.At(inside).state.lock.locked = false;
+    host.Objects().Inputs()->Changed(inside, ObjectLocked);
+    Frame();
+    CHECK_FALSE(late.At(inside).state.lock.locked);
+    for (auto* port : {&away, &late})
+    {
+        CHECK(port->activations.empty());
+        CHECK(port->clips == std::vector<std::string>{"FullPull"});
+    }
+    CHECK(home.activations.size() == 1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Blocked lever furniture receives both activations without moving",
+                 "[objects][activation][req:features/world:E2]")
+{
+    Join();
+    for (auto* port : {&home, &away, &late})
+        port->At(lever).blocked = true;
+    REQUIRE(away.Press(guest, lever) == PressStep::Order);
+    Frame();
+    REQUIRE(home.Press(host, lever) == PressStep::Order);
+    Frame();
+    CHECK(home.activations == std::vector<ActorLife>{second, first});
+    for (auto* port : {&home, &away, &late})
+        CHECK(port->clips.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A script moving a reference every frame neither floods the log nor grows its history",
+                 "[objects][world][req:features/world:E13]")
+{
+    struct Log
+    {
+        std::shared_ptr<spdlog::logger> previous{spdlog::default_logger()};
+        std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> lines{std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(512)};
+        Log()
+        {
+            auto logger = std::make_shared<spdlog::logger>("object moves", lines);
+            logger->set_level(spdlog::level::info);
+            spdlog::set_default_logger(logger);
+        }
+        ~Log()
+        {
+            spdlog::set_default_logger(previous);
+        }
+    } log;
+    for (int i = 1; i <= 60; ++i)
+    {
+        home.At(lever).state.pose.position[0] = 100.f + i;
+        host.Objects().Inputs()->Changed(lever, ObjectMove);
+        Frame(1);
+    }
+    Frame();
+    CHECK(away.At(lever).state.pose.position[0] == 160.f);
+    CHECK(away.edits == 60);
+    CHECK(host.CountObjects().records == 1);
+    for (const auto& line : log.lines->last_formatted())
+        CHECK_FALSE(line.contains("object changes"));
+}
+
+TEST_CASE_METHOD(ObjectGames, "Disabling an open chest under the host's menu closes both rebuilt lids",
+                 "[objects][world][req:features/world:E12]")
+{
+    auto& chest = home.Put(door, ObjectKind::Chest);
+    away.Put(door, ObjectKind::Chest);
+    REQUIRE(home.Press(host, door) == PressStep::Local);
+    chest.state.open = true;
+    host.Objects().Inputs()->Changed(door, ObjectOpen);
+    Frame();
+    REQUIRE(away.At(door).state.open);
+    chest.model = false;
+    chest.state.flags.disabled = true;
+    chest.state.open = false;
+    host.Objects().Inputs()->Changed(door, ObjectOpen | ObjectFlags);
+    Frame();
+    REQUIRE(away.At(door).state.flags.disabled);
+    chest.state.flags.disabled = false;
+    host.Objects().Inputs()->Changed(door, ObjectFlags);
+    Frame();
+    chest.model = away.At(door).model = true;
+    host.Objects().Appeared(door);
+    guest.Objects().Appeared(door);
+    Frame();
+    for (auto* port : {&home, &away})
+    {
+        CHECK_FALSE(port->At(door).state.open);
+        CHECK_FALSE(port->At(door).state.flags.disabled);
+        CHECK(port->snaps == 1);
+    }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A scripted destruction flag leaves the guest's chest enabled",
+                 "[objects][world][req:general/same-on-every-game:R2]")
+{
+    home.Put(door, ObjectKind::Chest).state.flags.destroyed = true;
+    away.Put(door, ObjectKind::Chest);
+    host.Objects().Inputs()->Changed(door, ObjectFlags);
+    Frame();
+    CHECK(away.At(door).state.flags.destroyed);
+    CHECK_FALSE(away.At(door).state.flags.disabled);
+    CHECK(away.damages == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Host and guest cuts cross a web's cap and the last hit replaces the model",
+                 "[objects][destruction][req:features/world:E10][req:general/same-on-every-game:R2]")
+{
+    Join();
+    for (auto* port : {&home, &away, &late})
+        port->caps[web] = 9.9f;
+    const auto hostCut = [&](float target) {
+        home.Cut(web, target);
+        host.Objects().Inputs()->Changed(web, ObjectHealth | ObjectFlags);
+        Frame();
+    };
+    const auto guestCut = [&](float target) {
+        away.Cut(web, target);
+        guest.Objects().Inputs()->Damage(web, away.At(web).state.health);
+        Frame();
+    };
+    late.At(web).model = false;
+    SECTION("Two host blows")
+    {
+        hostCut(0.f);
+        REQUIRE(away.At(web).state.health == 9.9f);
+        hostCut(0.f);
+    }
+    SECTION("The host strikes between guest hits")
+    {
+        guestCut(6.f);
+        REQUIRE(home.At(web).state.health == 9.9f);
+        guestCut(6.f);
+        REQUIRE(home.At(web).state.health == 6.f);
+        hostCut(4.f);
+        REQUIRE(away.At(web).state.health == 4.f);
+        guestCut(0.f);
+    }
+    CHECK(late.At(web).state.flags.destroyed);
+    CHECK_FALSE(late.broken.contains(web));
+    late.At(web).model = true;
+    third.Objects().Appeared(web);
+    Frame();
+    for (auto* port : {&home, &away, &late})
+    {
+        CHECK(port->At(web).state.health == 0.f);
+        CHECK(port->At(web).state.flags.destroyed);
+        CHECK(port->broken.contains(web));
+    }
 }
