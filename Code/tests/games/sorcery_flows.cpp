@@ -227,9 +227,14 @@ TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the
     Frames(15);
     CHECK(guest.magic.shown.at(raised.actor) == glow);
     CHECK_FALSE(guest.magic.shown.contains(second.actor));
-    home.magic.Set({raised});
-    Frames();
+    dead.body = raised;
+    host.Actors().Report(dead);
+    Frames(8);
+    CHECK_FALSE(guest.magic.known.at(raised.actor).raised);
+    host.Actors().RetireNpc(raised);
+    Frames(8);
     CHECK(guest.magic.shown.at(raised.actor).drawn.empty());
+    CHECK_FALSE(guest.magic.known.contains(raised.actor));
 }
 TEST_CASE_METHOD(FightGames,
                  "Storm Call bolts and an object's successive jets travel separately from the guest's weather shout",

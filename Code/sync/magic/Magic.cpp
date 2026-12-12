@@ -61,7 +61,8 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         m_seen.erase(body->actor);
         if (m_copies.erase(body->actor))
             m_published.reset();
-        m_shown.erase(body->actor);
+        if (auto shown = m_shown.extract(body->actor); shown && shown.mapped().installed)
+            m_remove.push_back(std::move(shown.mapped()));
     }
     if (const auto* cast = MessageAs<NotifyHandCast>(aNotice))
     {
@@ -109,6 +110,8 @@ void Magic::BeforeRetirement(GameLoop)
         m_port->Dismiss(caster);
     for (const auto& cast : std::exchange(m_stop, {}))
         m_port->Stop(cast);
+    for (const auto& shown : std::exchange(m_remove, {}))
+        m_port->Present({shown.binding.body}, shown.drawn);
 }
 
 void Magic::Shutdown(GameLoop aLoop, const CopyView& aView, bool aReplaced)
@@ -129,8 +132,7 @@ void Magic::Shutdown(GameLoop aLoop, const CopyView& aView, bool aReplaced)
             if (channel.binding)
                 m_port->Stop(channel.cast);
         for (const auto& [id, shown] : m_shown)
-            if (shown.binding.body.actor != SubjectId{} &&
-                (!shown.drawn.empty() || m_copies.at(id).invisible || m_copies.at(id).commander != ActorLife{}))
+            if (shown.installed)
                 m_port->Present({shown.binding.body}, shown.drawn);
     }
     m_port->Clear(*m_input, aReplaced);

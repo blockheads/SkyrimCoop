@@ -32,6 +32,15 @@ void HostMagic::Cast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aC
 }
 void HostMagic::Stop(ActorLife aCaster)
 {
+    // A raised actor can die again before the next active effect scan.
+    const auto state = m_effects.find(aCaster.actor);
+    if (state != m_effects.end() && state->second.body == aCaster && state->second.raised)
+    {
+        state->second.raised = false;
+        m_out.Publish(MessageFrom<NotifyAuraState>(state->second));
+        if (EmptyEffects(state->second))
+            m_effects.erase(state);
+    }
     std::erase_if(m_channels, [&](const auto& aRow) {
         const auto& cast = aRow.second;
         if (cast.caster != aCaster && cast.target != aCaster)
@@ -42,8 +51,8 @@ void HostMagic::Stop(ActorLife aCaster)
 }
 void HostMagic::Gone(ActorLife aBody)
 {
-    Stop(aBody);
     m_effects.erase(aBody.actor);
+    Stop(aBody);
     for (auto& [id, state] : m_effects)
         if (state.commander == aBody)
         {

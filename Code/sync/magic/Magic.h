@@ -50,6 +50,7 @@ class Magic
     {
         ActorKey binding;
         std::vector<uint32_t> drawn;
+        bool installed{};
         uint64_t check{};
     };
     void Observe(const CopyView& aView, uint64_t aNow);
@@ -63,6 +64,7 @@ class Magic
     std::map<SpellHand, Channel> m_channels;
     std::map<SubjectId, Shown> m_shown;
     std::vector<HandCast> m_stop;
+    std::vector<Shown> m_remove;
     std::vector<ActorLife> m_departed;
     std::vector<Delivery> m_pending;
     SubjectId m_cursor{};

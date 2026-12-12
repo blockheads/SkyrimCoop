@@ -78,20 +78,22 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
     {
         const auto& state = m_copies.at(id);
         const auto* row = Current(aView, state.body);
-        if (!row || !row->ready || !row->binding)
+        if (!row || !row->ready || !row->binding || (state.raised && row->record.actor.state.dead))
             continue;
         if (shown.binding == *row->binding && aNow < shown.check)
             continue;
         if (shown.binding != *row->binding)
         {
+            if (shown.binding.registration != row->binding->registration)
+                shown = {};
             shown.binding = *row->binding;
-            shown.drawn.clear();
         }
         shown.check = aNow + 500;
         if (m_port->Present(state, shown.drawn))
         {
             shown.drawn = state.drawn;
-            if (state.drawn.empty() && state.commander == ActorLife{} && !state.raised && !state.invisible)
+            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisible;
+            if (!shown.installed && !state.raised)
                 shown.check = UINT64_MAX;
         }
     }
