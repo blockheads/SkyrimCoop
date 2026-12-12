@@ -25,6 +25,17 @@ at 0x1401A9824, from the first scene node at 390951 and its +0x228 slot. Only if
 call 76119 and 76117 in order, then 76120 to assign the graph and release the old root. Never
 dereference the previous graph. This avoids touching the camera on an arbitrary cell thread.
 
+The mode and menu arguments do not select a different portal graph. 36555 passes 14 at
+0x140656834 and 0 at 0x140656A78. 36557 passes 14 at 0x140656CC8. The third argument of
+36559 comes from the Main Menu query at 0x140656E1F (InterfaceStrings+0xA8). Draw uses it
+for a player visibility decision. Before either the map query at 0x1406571D2 or the use of
+the mode at 0x1406578D1, Draw sets each culler's camera to world root+0x128 at 0x140656F0B.
+It queues the same 36643 job in all these cases. That job reads culler+0x30190 at 0x14065E679,
+the scene's graph at 0x14065EA64, and checks its pointer and generation via 76144. A mismatch
+can clear visibility and the old root while leaving the room list intact. That is the list the
+guard releases before the job starts. Skipping it on a menu transition would expose the same
+stale-room path. The map and loading screens still need a live transition check.
+
 This comparison depends on the old and new graph having distinct addresses. Reuse of the
 same address before the next camera refresh is a residual risk to check in rapid interior
 changes. There is no assertion here that a loader can safely change a graph during a draw.

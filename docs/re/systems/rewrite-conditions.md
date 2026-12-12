@@ -57,15 +57,18 @@ releases outstanding stacks, replacement drops them with the old VM.
 
 The reliable ticket is now a subscription. Guests sample locally every 100 ms and send only the first
 answer and changes. A fresh ticket every three seconds of demand confirms liveness even with no change.
-A missed confirmation invalidates the previous answer after one second and the expired ticket can no
-longer answer. Each side drops idle watches after ten seconds. The payload is unchanged. Inside one
+After a second without a reply the current answer becomes no. A late reply updates later reads
+only while its ticket is current. A finished VM call stays finished. Both sides retire an unrenewed
+ticket at four seconds, measured from the send or first sample respectively. Inside one
 ticket the reliable lane supplies ordering. The leaf lock covers value lookup by viewer and target lives,
 stack retirement and outgoing work only. VM access, camera reads and transport happen outside it.
 
 For two guests and thirty steadily requested targets the old 10 Hz exchange could send 600 checks and
 600 reports per second. With stable visibility the new cadence is 60 initial checks and replies, then
 20 of each per second on average, plus actual changes. These are message counts from the schedule.
-No Whiterun packet capture or solo profile of 29889, 29924 or the command detours was run.
+An isolated request now costs at most 40 guest samples when renewals stop. Enable the harness
+command `actor_timings` and take the difference of the population's `actor_calls.sight` calls and ns
+over the interval to measure guest work in Dispatch::See. No Whiterun packet capture or solo profile of 29889, 29924 or the command detours was run.
 
 54037 polls the registration at VM+720 hex. It calls 53829 at `1409E39D7`, sends an edge at
 `1409E3A4A` and writes state at `1409E3A62`. Unknown repeats the last state. On the first unknown the
@@ -77,6 +80,13 @@ false, including any later OR alternatives. The next natural walk rechecks dista
 other conditions from scratch. I scanned the five masters below for CTDA 27 and GetRandomPercent
 (77, see [dev commands](dev-commands.md)) anywhere in the same winning PACK, QUST or SCEN record.
 No record contained both. A mod combining them could reroll on a later walk.
+
+One-shot engine conditions are synchronous. For a quest start event, dialogue choice or perk
+application, the host cannot replay the caller once the event or choice has passed. A cold
+guest camera therefore cannot make that first walk pass, even for a negative test. A subsequent
+event or reopened menu can use a fresh answer. A host camera that already satisfies the query
+still wins immediately. The repeatable phase and registration paths below have their own retry
+points. This restriction applies specifically to player camera tests, not guest position checks.
 
 24126 calls phase start 24304 at `1403A7A6C`. A false return with no pending
 fragment would skip the phase at `1403A7B23`. A deferred start returns true to keep the phase selected.

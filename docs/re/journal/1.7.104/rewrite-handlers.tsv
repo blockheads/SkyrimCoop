@@ -134,3 +134,10 @@ time	op	id	rva	item
 2026-12-12T18:52:58Z	comment	77851	0x104ae37	{"addr":"0x14104ae37","comment":"bhkWorld::Step reads fMaxTime again after 77850 to derive the substep ratio."}
 2026-12-12T18:52:58Z	comment	36577	0x659da8	{"addr":"0x140659da8","comment":"Third argument to 77850 in r8b. Current callee ignores the flag. Forward all three."}
 2026-12-12T18:52:58Z	comment	76120	0xfd9763	{"addr":"0x140fd9763","comment":"BSPortalGraphEntry graph assignment. Clears and releases the old root at +0x30."}
+2026-12-12T19:07:33Z	read	36555	0x6565b0	{"name":"Main render step passes mode 14 or 0 to 36558"}
+2026-12-12T19:07:33Z	read	36557	0x656c50	{"name":"Draw setup also passes mode 14 into 36558"}
+2026-12-12T19:07:33Z	read	36558	0x656d10	{"name":"Main Menu query before 36559"}
+2026-12-12T19:07:33Z	read	36559	0x656e60	{"name":"World camera for each culling process before the map query"}
+2026-12-12T19:07:33Z	read	36643	0x65e610	{"name":"DrawWorld_BuildSceneLists reads camera rooms and scene graph"}
+2026-12-12T19:07:33Z	read	76144	0xfdadb0	{"name":"Compare graph pointer and visibility generation"}
+2026-12-12T19:07:33Z	read	76120	0xfd9760	{"name":"Assign graph and release retained root"}
