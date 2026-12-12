@@ -306,6 +306,52 @@ class Harness(unittest.TestCase):
             self.session.guest.rpc = Mock(return_value={"ok": True, "status": {"guest": True}})
             self.assertEqual(self.session.guest.read_status(), {"guest": True})
 
+    def test_an_actor_and_session_id_coexist_on_direct_and_wrapped_heartbeats(self):
+        ctx = self.session
+        player = dict(has_3d=True, position=[2, 3, 4], health=89, character_state=1, equipped=[91])
+        status = dict(session=dict(world_ready=True), player=player, player_id=2, game=dict(cursor=[50, 60]),
+                      menus=["HUD Menu"], line=dict(online=True))
+        for reply in (dict(status, ok=True), dict(ok=True, status=status)):
+            ctx.guest.rpc = Mock(return_value=reply)
+            self.assertEqual(ctx.local_player("guest"), player)
+            self.assertEqual(ctx.guest.read_status()["player_id"], 2)
+            self.assertEqual(ctx.game_state("guest"), dict(cursor=[50, 60], online=True, main_menu=False))
+            self.assertEqual(status["game"], dict(cursor=[50, 60]))
+        ctx.guest.rpc.return_value = dict(ok=True, player_id=0, menus=["Main Menu"], line=dict(online=False))
+        self.assertEqual(ctx.local_player("guest"), {})
+        self.assertEqual(ctx.game_state("guest"), dict(online=False, main_menu=True))
+        ctx.guest.read_status = Mock(return_value=None)
+        self.assertNotIn("online", ctx.game_state("guest"))
+        self.assertNotIn("main_menu", ctx.game_state("guest"))
+
+    def test_input_requires_a_loaded_actor_and_explicit_camera_and_animation_readings(self):
+        ctx = self.session
+        actor = dict(has_3d=True, equipping=False, unequipping=False)
+        ready = dict(session=dict(world_ready=True), player_id=0, player=actor, menus=["HUD Menu", "LoadWaitSpinner"])
+        ctx.host.read_status = Mock(return_value=dict(ready, kill_camera=False))
+        self.assertTrue(ctx.takes_input("host"))
+        self.assertTrue(ctx.hands_settled("host"))
+        for bad in (None, ready, dict(ready, kill_cam=False), dict(ready, kill_camera=True),
+                    dict(ready, kill_camera=False, menus=["HUD Menu", "Fader Menu"]),
+                    dict(ready, kill_camera=False, menus=None), dict(ready, kill_camera=False, player=None)):
+            ctx.host.read_status.return_value = bad
+            self.assertFalse(ctx.takes_input("host"), bad)
+        for busy in (None, dict(has_3d=True), dict(actor, equipping=True), dict(actor, unequipping=True)):
+            ctx.host.read_status.return_value = dict(ready, player=busy)
+            self.assertFalse(ctx.hands_settled("host"), busy)
+
+    def test_a_rendered_npc_cannot_stand_in_for_the_other_player(self):
+        ctx = self.session
+        copy = dict(actual=[10, 20, 30], has_3d=True, other_player=True)
+        npc = dict(copy, other_player=False)
+        ctx.guest.read_status = Mock(return_value={"actors": {"125": copy, "127": npc}})
+        for missing in (npc, dict(copy, has_3d=False), dict(copy, actual=None), dict(has_3d=True, actual=[1, 2, 3])):
+            ctx.host.read_status = Mock(return_value={"actors": {"126": missing}})
+            self.assertIsNone(ctx.both_see_each_other())
+        ctx.host.read_status.return_value = {"actors": {"126": copy}}
+        self.assertEqual(ctx.both_see_each_other(), {"host": {126: [10, 20, 30]}, "client": {125: [10, 20, 30]}})
+        self.assertEqual(ctx.remote_npcs(ctx.actors_on("guest")), {127})
+
     def test_race_readout_uses_the_requested_games_status(self):
         self.session.host.read_status = Mock(return_value={"world": {"20": {"identity": {"race": 0x13746}}}})
         self.session.guest.read_status = Mock(return_value={"world": {"20": {"identity": {"race": 0x13741}}}})
@@ -1112,9 +1158,10 @@ class PlacedPickup(unittest.TestCase):
         host_id, guest_id = "a" * 32, "b" * 32
         hosting = self.status(1, host_id)
         joining = self.status(2, guest_id + " join 4141")
-        host.rpc.side_effect = [self.status(), self.status(1, "stale"), hosting, hosting,
+        host.rpc.side_effect = [self.status(), self.status(1, "stale"), dict(hosting, player=None), hosting, hosting,
                                 self.fresh, self.gone, self.gone, hosting]
-        guest.rpc.side_effect = [self.status(), joining, joining, dict(self.fresh, expected=0, carried=0, expected_base=2, carried_base=2),
+        guest.rpc.side_effect = [self.status(), dict(joining, player_id=1), joining, joining,
+                                 dict(self.fresh, expected=0, carried=0, expected_base=2, carried_base=2),
                                  {"ok": True}, dict(self.gone, carried=None, carried_base=None),
                                  dict(self.gone, expected=20, carried=20, expected_base=22, carried_base=22), joining]
         with patch("coop_harness.runtime.uuid.uuid4", side_effect=[Mock(hex=host_id), Mock(hex=guest_id)]):
@@ -1188,6 +1235,37 @@ class PlacedPickup(unittest.TestCase):
                 with self.subTest(who=who, after=change):
                     self.assertFalse(pickup.taken(before, {**after, who: {**after[who], **change}}, "guest", 20))
         self.assertFalse(pickup.taken(before, dict(host=self.gone, guest=self.gone), "guest", 20))
+
+    def test_launch_waits_for_the_expected_menu_or_loaded_actor(self):
+        ctx = self.ctx
+        menu = dict(ok=True, pid=40, player_id=0, menus=["Main Menu"], session=dict(world_ready=False))
+        solo = self.status()
+        vanilla = dict(pid=40, vanilla=True, game=dict(main_menu=False), session=dict(world_ready=True))
+
+        def wait(label, observe, timeout, launcher, **kwargs):
+            sample = observe() or observe()
+            self.assertTrue(sample, label)
+            return sample
+
+        for at_menu, baseline, loading, ready in (
+                (True, False, dict(menu, menus=["Main Menu", "Loading Menu"]), menu),
+                (False, False, dict(solo, player=None), solo),
+                (False, True, dict(vanilla, session=dict(world_ready=False)), vanilla)):
+            args = argparse.Namespace(save="Inn", main_menu=at_menu, vanilla=baseline, boot_timeout=1, world_timeout=1)
+            with self.subTest(main_menu=at_menu, vanilla=baseline), patch("coop_harness.runtime.VANILLA_HARNESS"), \
+                    patch.multiple(ctx, wait_for=wait, run_console=Mock(), apply_pack_world_memcap=Mock()), \
+                    patch.object(ctx.host, "read_status", side_effect=[loading, loading, ready]) as read:
+                ctx.await_launch(args, Mock(), _game=ctx.host)
+                self.assertEqual(read.call_count, 3)
+                self.assertEqual(ctx.run_console.call_count, int(not at_menu))
+
+    def test_creation_and_early_disconnect_do_not_wait_for_a_joined_player(self):
+        ctx = self.ctx
+        for state, command in (("creating", "create 4141"), ("disconnected", "join 4141")):
+            session = dict(request=f"nonce {command}", state=state, world_ready=False)
+            ctx.guest.rpc.side_effect = [dict(ok=True, session=session, player_id=0)]
+            with patch("coop_harness.runtime.uuid.uuid4", return_value=Mock(hex="nonce")):
+                self.assertEqual(ctx.start_session(command, _game=ctx.guest, until=state), session)
 
     def test_load_only_uses_both_world_heartbeats_without_actor_setup(self):
         ctx = self.ctx

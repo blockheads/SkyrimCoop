@@ -66,6 +66,7 @@ def late_save_sources():
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
+from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
     atomic_write,
     log,
@@ -903,17 +904,26 @@ class Runtime:
         _game = ctx.game(_game)
         main_menu = getattr(args, "main_menu", False)
         command = None if main_menu else f"load {args.save}" if args.save else f"coc {args.cell}"
-        if getattr(args, "vanilla", False) and not VANILLA_HARNESS.exists():
+        vanilla = getattr(args, "vanilla", False)
+        if vanilla and not VANILLA_HARNESS.exists():
             log(f"Vanilla run (no plugin): at the main menu, open the console (~) and type `{command}`")
             return launcher
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", _game.read_status,
                           args.boot_timeout, launcher, _game=_game)
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
+
+        def arrived():
+            sample = _game.read_status() or {}
+            if vanilla:
+                # VanillaHarness writes only a menu flag and world readiness.
+                section, flag = ("game", "main_menu") if main_menu else ("session", "world_ready")
+                return sample.get("vanilla") is True and sample.get(section, {}).get(flag) is True
+            return main_menu_ready(sample) if main_menu else player_loaded(sample)
+
+        target = "the main menu" if main_menu else f"the player to be in the world ({command})"
+        ctx.wait_for(f"Waiting for {target}", arrived, args.world_timeout, launcher, _game=_game)
         if main_menu:
-            ctx.wait_for("Waiting for the main menu", lambda: ((_game.read_status() or {}).get("game") or {}).get("main_menu"), args.world_timeout, launcher, _game=_game)
             return launcher
-        ctx.wait_for(f"Waiting for the player to be in the world ({command})",
-                 lambda: (_game.read_status() or {}).get("session", {}).get("world_ready"), args.world_timeout, launcher, _game=_game)
         log("Player is in the world")
         # The Survival Mode prompt opens on the first exterior and pauses the game until answered.
         ctx.run_console("set Survival_PlayerHasBeenPrompted to 1", _game=_game)
@@ -1022,6 +1032,7 @@ class Runtime:
         """Both session spellings transfer a world. Allow the harness its full 190s deadline."""
         _game = ctx.game(_game)
         request = uuid.uuid4().hex
+        joining = command.startswith(("join ", "create "))
         atomic_write(_game.control / "session.txt", f"{request} {command}".strip() + "\n")
 
         def ready():
@@ -1035,14 +1046,19 @@ class Runtime:
                 return None
             if session.get("state") == "failed":
                 raise ctx.failure(f"Session failed: {session.get('error')}")
+            if until == "ready" and not playing_as(status, guest=joining):
+                return None
             return session if session.get("state") == until else None
-        return ctx.wait_for(f"{_game.name or 'host'}: {'joining' if 'join ' in command else 'hosting'}", ready, timeout, _game=_game)
+        action = "joining" if joining else "hosting"
+        return ctx.wait_for(f"{_game.name or 'host'}: {action}", ready, timeout, _game=_game)
 
     def other_players(ctx, *, _game=None):
-        """Remote actors this instance shows in the engine with 3D: {form id: position}."""
+        """Return the positions of other players rendered in this game, keyed by form ID."""
         _game = ctx.game(_game)
         status = _game.read_status() or {}
-        return {int(actor): sample["actual"] for actor, sample in status.get("actors", {}).items() if sample.get("has_3d")}
+        return {int(actor): sample["actual"] for actor, sample in status.get("actors", {}).items()
+                if sample.get("other_player") is True and sample.get("has_3d") is True
+                and isinstance(sample.get("actual"), list) and len(sample["actual"]) == 3}
 
     def both_see_each_other(ctx):
         """{"host"/"client": remote players} once each game shows the other's player, else None."""

@@ -214,11 +214,12 @@ class Commands:
                     ctx.run_console(f"player.setlevel {args.level}", _game=_game)
             # Both players spawn on the same spot: step the client aside so each can see the other.
             _game = ctx.game('')
-            host_position = ((_game.read_status() or {}).get("player") or {}).get("position")
             if args.save:
                 ctx.wait_for("Late-save players see each other before placement", ctx.both_see_each_other, args.seconds, _game=_game)
                 ctx.place_before("client", ctx.player_copy("client"), 100)
-            elif host_position:
+            else:
+                host_position = ctx.wait_for("Host position for guest placement",
+                                             lambda: ctx.local_player("host").get("position"), args.seconds)
                 _game = ctx.game('client')
                 ctx.run_console(f"player.setpos x {host_position[0] + 200:.0f}", _game=_game)
                 ctx.run_console(f"player.setpos y {host_position[1]:.0f}", _game=_game)
@@ -229,13 +230,13 @@ class Commands:
                     log(f"{name} shows remote player {actor:08X} at ({position[0]:.0f}, {position[1]:.0f}, {position[2]:.0f})")
             if args.npc:
                 # Host-owned NPC: spawned in the host's game, must be replicated to the client.
-                _game = ctx.game('client')
-                before = set(ctx.other_players(_game=_game))
-                _game = ctx.game('')
-                ctx.run_console(f"player.placeatme {args.npc} 1", _game=_game)
-                _game = ctx.game('client')
-                new_actors = ctx.wait_for(f"Client shows the host's new NPC (base {args.npc})",
-                                      lambda: set(ctx.other_players(_game=_game)) - before, args.seconds, _game=_game)
+                actors = ctx.actors_on("guest")
+                if ctx.other_player(actors) is None:
+                    raise ctx.failure("The guest lost sight of the host before spawning the NPC")
+                before = ctx.remote_npcs(actors)
+                ctx.console_on("host", f"player.placeatme {args.npc} 1")
+                new_actors = ctx.wait_on("guest", f"shows the host's new NPC (base {args.npc})",
+                                         lambda actors: ctx.remote_npcs(actors) - before, args.seconds)
                 for actor in new_actors:
                     log(f"client shows host NPC {actor:08X}")
             passed = True

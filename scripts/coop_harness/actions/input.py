@@ -18,6 +18,7 @@ from ..common import (
     WEAPON_SHEATHED,
 )
 from ..comparisons import distance
+from ..game import player_loaded
 from ..utilities import log
 
 # Key names as xdotool's keysyms spell them, by any case.
@@ -68,7 +69,7 @@ class InputActions:
 
 
     def remote_npcs(ctx, actors):
-        return {int(a) for a, s in actors.items() if not s.get("other_player") and s.get("has_3d")}
+        return {int(a) for a, s in actors.items() if s.get("other_player") is False and s.get("has_3d") is True}
 
 
     def comes_to_rest(ctx, read, still=0.5, within=2.0):
@@ -114,7 +115,9 @@ class InputActions:
         _game = ctx.game(instance)
         status = _game.read_status() or {}
         # LoadWaitSpinner can stay listed after a coc with nothing on screen, and keys still move the player.
-        return not set(status.get("menus") or []) - {"HUD Menu", "LoadWaitSpinner"} and not status.get("kill_cam")
+        menus = status.get("menus")
+        return (player_loaded(status) and status.get("kill_camera") is False
+                and isinstance(menus, list) and set(menus) <= {"HUD Menu", "LoadWaitSpinner"})
 
 
     def press(ctx, instance, button):
@@ -141,7 +144,7 @@ class InputActions:
         """No draw or sheathe animation playing: until it ends, the game ignores Ready Weapon (a player's
         press as much as ours)."""
         me = ctx.local_player(instance)
-        return not me.get("equipping") and not me.get("unequipping")
+        return me.get("equipping") is False and me.get("unequipping") is False
 
 
     def ready_weapon(ctx, instance, state, what):

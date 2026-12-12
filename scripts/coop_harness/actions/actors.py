@@ -326,7 +326,14 @@ class ActorsActions:
 
     def game_state(ctx, instance):
         _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("game") or {}
+        status = _game.read_status() or {}
+        game = dict(status.get("game") or {})
+        online = status.get("line", {}).get("online")
+        if isinstance(online, bool):
+            game.setdefault("online", online)
+        if isinstance(status.get("menus"), list):
+            game.setdefault("main_menu", "Main Menu" in status["menus"])
+        return game
 
 
     def session_players(ctx, instance):
