@@ -33,6 +33,12 @@ bool FakePlayback::PlaceFallen(const ActorSource& aSource, const Location& aPlac
     if (!key || key->body != aSource.body)
         return false;
     Place(*key, aPlace);
+    if (Resolve(aSource.body.actor) != key)
+        return false;
+    if (aSource.handle)
+        locations[aSource.handle] = aPlace;
+    else
+        player = aPlace;
     return true;
 }
 

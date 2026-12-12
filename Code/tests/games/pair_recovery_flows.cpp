@@ -93,6 +93,7 @@ TEST_CASE_METHOD(PairGames, "A failed victim replay still receives the confirmed
     REQUIRE(Dead(third));
     REQUIRE(observer.native.deaths.size() == 1);
     CHECK(observer.native.At(third).place == done.place);
+    CHECK(observer.playback.player == done.place);
     CHECK(observer.native.At(third).controls == 31);
     CHECK(observer.native.At(third).camera == 2);
     guest.Input()->Ended(active);

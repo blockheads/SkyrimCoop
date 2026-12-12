@@ -40,8 +40,9 @@ void Motion::Send(const MovementReport& aReport)
     m_sent[aReport.sample.body.actor] = aReport;
     if (aReport.edit)
         Change({*aReport.edit, aReport.sample});
-    else
-        Sample(m_session.World(), aReport.sample);
+    else if (AcceptSample(Current(aReport.sample.body.actor), m_session.Local(), aReport.sample))
+        // Capture already runs on the serial thread. Only worker samples need the next inbox drain.
+        m_session.SendPose(MessageFrom<RequestActorSample>(aReport.sample));
 }
 
 std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, const CopyView& aActors,
@@ -196,12 +197,13 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             const auto source = std::ranges::find(aSources, latest.body, &ActorSource::body);
             if (source != aSources.end())
             {
-                if (track.state.writer != aActors.here || (track.state.resting && track.jump))
-                {
-                    const auto at = m_pPort->ReadLocation(*source);
-                    if (at && (Reached(*at, target) || m_pPort->PlaceFallen(*source, target)))
-                        track.jump = false;
-                }
+                if (track.state.writer == aActors.here && !(track.state.resting && track.jump))
+                    continue;
+                // The first authoritative placement only needs the resolved dead actor.
+                // Subsequent samples can skip writes once the root has reached the target.
+                const auto at = m_pPort->ReadLocation(*source);
+                if (track.jump || (at && !Reached(*at, target)))
+                    track.jump = !m_pPort->PlaceFallen(*source, target);
                 continue;
             }
         }

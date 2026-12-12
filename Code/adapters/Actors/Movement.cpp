@@ -173,10 +173,12 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
 
 bool ActorCopies::PlaceFallen(const ActorSource& aSource, const Location& aPlace)
 {
+    if (!InWorld())
+        return false;
     const Reference ref(aSource);
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || SubjectId{actor->parentCell->formID} != aPlace.cell || !actor->IsDead() ||
-        !actor->LiesInRagdoll() || actor->IsInKillMove())
+    if (!actor || !actor->parentCell || !actor->GetNiNode() || SubjectId{actor->parentCell->formID} != aPlace.cell ||
+        !actor->IsDead() || !actor->LiesInRagdoll() || actor->IsInKillMove())
         return false;
     actor->SetPosition(Point(aPlace), true);
     return true;
