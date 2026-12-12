@@ -109,7 +109,14 @@ void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue)
     }
     const auto jobs = m_jobs.Read();
     if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
-        body->pools->store(true, std::memory_order_relaxed);
+        body->changed->store(true, std::memory_order_release);
+}
+
+std::shared_ptr<std::atomic<bool>> ActorCopies::ChangeSignal(const Actor* apActor) const
+{
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs && apActor ? jobs->Find(apActor) : nullptr;
+    return body ? body->changed : nullptr;
 }
 
 bool ActorCopies::Owns(const Actor* apActor) const
@@ -212,7 +219,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
     entry.model = nullptr;
     entry.placed = false;
     entry.body.goal.reset();
-    entry.body.pools = std::make_shared<std::atomic<bool>>();
+    entry.body.changed = std::make_shared<std::atomic<bool>>();
     ClearPerks(aKey.body, *actor);
     entry.key = {aKey.world, aNext, aKey.form, ++m_generation};
     Refresh(entry, *actor);
@@ -281,19 +288,6 @@ std::vector<RegistrationChange> ActorCopies::Changes()
 {
     std::vector<RegistrationChange> result;
     ServiceModels(result);
-    // Outfit scripts can remove only armor without an equip event. Check one inventory per frame.
-    const auto now = std::chrono::steady_clock::now();
-    SubjectId check{};
-    if (!m_entries.empty() && now >= m_nextOutfit)
-    {
-        auto next = m_entries.upper_bound(m_outfitCursor);
-        if (next == m_entries.end())
-            next = m_entries.begin();
-        check = next->first;
-        m_outfitCursor = check;
-        if (++next == m_entries.end())
-            m_nextOutfit = now + std::chrono::milliseconds(250);
-    }
     for (auto it = m_entries.begin(); it != m_entries.end();)
     {
         auto& entry = it->second;
@@ -313,18 +307,10 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         entry.hands = HeldItems(*actor);
         const bool weaponChanged = entry.weaponState != actor->actorState.GetWeaponState();
         entry.weaponState = actor->actorState.GetWeaponState();
-        bool outfitChanged = false;
-        if (it->first == check && entry.process && entry.model)
-        {
-            auto worn = Clothing(*actor);
-            outfitChanged = entry.worn != worn;
-            if (outfitChanged)
-                entry.worn = std::move(worn);
-        }
         const bool lostPaint = !entry.painted.empty() && !IsPainted(actor);
         if (lostPaint)
             entry.painted.clear();
-        const bool changed = entry.body.pools->exchange(false, std::memory_order_relaxed);
+        const bool changed = entry.body.changed->exchange(false, std::memory_order_acquire);
         const bool resume = entry.waitingForMenu && !ReadingItems();
         if (resume)
             entry.waitingForMenu = false;
@@ -333,7 +319,7 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (finalDeath)
             entry.awaitingDeath = false;
         if (resume || changed || finalDeath || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
-            hands != entry.hands || weaponChanged || outfitChanged || lostPaint)
+            hands != entry.hands || weaponChanged || lostPaint)
             result.push_back({before, entry.key});
         ++it;
     }
@@ -356,14 +342,16 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
     auto* npc = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
     if (!npc)
         return {};
+    // Read back the whole body below, including synchronous changes from our own equip.
+    // A callback during or after the read must still wake the next frame.
+    static_cast<void>(entry.body.changed->exchange(false, std::memory_order_acquire));
     auto looks = entry.kind == CopyKind::Player ? ReadLooks(*npc) : NpcLooks(*npc);
     if (!entry.painted.empty() && IsPainted(actor))
         looks.tints = entry.painted;
-    entry.worn = Clothing(*actor);
     return NativeActor{entry.key,
                        entry.process,
                        std::move(looks),
-                       entry.worn,
+                       Clothing(*actor),
                        HeldItems(*actor),
                        Condition(*actor),
                        entry.awaitingDeath,

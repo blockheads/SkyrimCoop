@@ -52,3 +52,20 @@ The 104-case native batch passes the full claw hand-in and both gold turn-ins, b
 2026-11-23, hand-slots.md; this note first said ExtraWorn). The equip helper now passes an explicit hand only for weapons (type 41); lights, ammo and armor use slot 0. GameTests `[torch-repair]` reproduces a lost torch beside a retained weapon and fails before the correction; `[repair-slot]` units fail twice first. Inventory counts and the other weapon survive repair.
 
 The short follow-up host-load checks pass3/3, but Aela had no torch in retained samples. A dedicated `npc-torch-repairs-in-default-slot` scenario (deleted 2026-12-02 for GameTests `[torch-repair]`) requires the owner to wear the torch, then verifies initial copy equipment and repair after deliberate copy drift. That controlled scenario passes on the final build in5.7s, including the complete repaired worn set and normal desync check. Specific torch acceptance is complete. Latest gate and combined failures: [batch report](../../reports/2026-10-30-copy-desync.md).
+
+## Rewrite on Steam 1.7.104
+
+The Lucan hand-in above lost four worn pieces while the owner still wore them. The 1.7.104
+read in `docs/re/journal/1.7.104/agent-piece-3-items.tsv` lines 12–23 identifies
+`TESNPC::InitWornOn3D` (24725) and `TESNPC::ResetWornToOutfit` (418622, RVA 0x3C4440).
+The latter also runs for ResetInventory and SetLevel. It calls `InventoryChanges::UnequipAllWorn`
+(16100, RVA 0x237BE0), which clears both worn flags via 16067 directly. Observing 38934 alone
+misses that removal. An empty default outfit need not equip any replacement, and unchanged
+hands cannot show the loss of a helmet.
+
+The existing 418622 intercept pins the copy's registration signal before the call and sets
+it at return. Ordinary equips use the existing TESEquipEvent sink. Neither callback walks
+the inventory. A late return can only wake the registration it entered with. An observation
+consumes the signal before reading the actual clothing, hands and condition, so synchronous
+equip events already covered by readback do not start another repair. Model and process
+changes also wake the copy. There is no periodic clothing scan of idle copies.

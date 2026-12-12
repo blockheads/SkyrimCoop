@@ -65,6 +65,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
+    [[nodiscard]] std::shared_ptr<std::atomic<bool>> ChangeSignal(const Actor* apActor) const;
     void ValueChanged(const Actor* apActor, uint32_t aValue);
     [[nodiscard]] ValueChanges ChangedValues() override;
     [[nodiscard]] std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&) override;
@@ -151,7 +152,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         uint16_t level{};
         bool player{};
         // A per-registration signal. A late worker only wakes its original body.
-        std::shared_ptr<std::atomic<bool>> pools = std::make_shared<std::atomic<bool>>();
+        std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Spawn
@@ -196,7 +197,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         void Release();
         Hands hands;
         uint8_t weaponState{};
-        mutable std::vector<Garment> worn; // Last actual readback, including one immediately after an equip.
         bool waitingForMenu{};
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
@@ -250,8 +250,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     std::map<SubjectId, HorseController> m_horses;
     std::map<SubjectId, Entry> m_entries;
-    SubjectId m_outfitCursor{};
-    std::chrono::steady_clock::time_point m_nextOutfit{};
     DeferredRelease<Spawn> m_pending;
     struct Deletion
     {
