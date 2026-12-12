@@ -3,6 +3,7 @@
 #include <Functions/Interface.h>
 #include <Functions/References.h>
 #include <Misc/ScriptJobs.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>
@@ -12,10 +13,12 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
+#include <adapters/Scripts/Rewards.h>
 #include <algorithm>
 #include <array>
 #include <new>
 #include <scripts/DirectTypes.h>
+#include <utility>
 #include <vector>
 
 namespace Coop::Native
@@ -107,10 +110,10 @@ class Frame
     }
 
     // A missing copy aborts an operation addressing the player. A world-only operation can still run.
-    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm)
+    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm, uint32_t aFrom = kPlayer)
     {
         const auto replace = [&](BSScript::Variable* apValue) {
-            if (Form(apValue) != kPlayer)
+            if (Form(apValue) != aFrom)
                 return true;
             if (!apActor)
                 return false;
@@ -140,6 +143,60 @@ class Frame
     std::optional<uint32_t> m_page;
     std::vector<Saved> m_saved;
 };
+
+StoryReward ReadAward(Frame& aFrame, Award aKind)
+{
+    using enum Award;
+    using Value = BSScript::Variable;
+    const auto* first = aFrame.Argument(0);
+    const auto* second = aFrame.Argument(1);
+    if (!first)
+        return {};
+    StoryReward reward{aKind};
+    if (first->type == Value::kString && first->data.s)
+        reward.name = first->data.s;
+    else if (first->type == Value::kInteger)
+        reward.count = first->data.i;
+    else
+        reward.form = Form(first);
+
+    if (aKind == AdvanceSkill || aKind == ModActorValue || aKind == ForceActorValue)
+    {
+        if (!second || second->type != Value::kFloat)
+            return {};
+        reward.amount = second->data.f;
+    }
+    if (aKind == IncrementSkillBy || aKind == SetFactionRank)
+    {
+        if (!second || second->type != Value::kInteger)
+            return {};
+        reward.count = second->data.i;
+    }
+    if (aKind == AddSpell && second && second->type == Value::kBoolean)
+        reward.verbose = second->data.b;
+    return reward;
+}
+
+RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t aSelf)
+{
+    RewardSource source{aSelf};
+    if ((aCaller >> 48) == 2)
+    {
+        source.body = true; // An active effect's handle names the actor in its low word.
+        return source;
+    }
+    const auto id = BSScript::FormIdOfHandle(aCaller);
+    const auto* form = id ? TESForm::GetById(id) : nullptr;
+    if (form && form->formType == FormType::Reference)
+        form = static_cast<const TESObjectREFR*>(form)->baseForm;
+    if (form)
+    {
+        source.quest = form->formType == FormType::Quest;
+        source.body = source.quest && aCalls.BodyQuest(id);
+        source.equipment = form->formType == FormType::Armor || form->formType == FormType::Weapon;
+    }
+    return source;
+}
 
 BSScript::CallResult Empty(BSScript::Stack& aStack)
 {
@@ -184,6 +241,28 @@ uint32_t Dispatch::Handle(const ActorKey& aCopy)
 {
     const auto actor = m_actors.Resolve(aCopy);
     return actor.Get() ? actor.Get()->GetHandle().handle.iBits : 0;
+}
+
+bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aCompleted)
+{
+    const auto calls = Active();
+    if (!calls)
+        return false;
+    const auto view = calls->View();
+    const auto local = std::ranges::find(view->party, view->local, &ScriptMember::player);
+    if (local == view->party.end())
+        return false;
+
+    // Query and Start carry this owner through the worker handoff. The guest runs only this
+    // native, never the story stack that produced it.
+    ScriptCause cause{view->world};
+    cause.line.player = view->local;
+    cause.line.character = local->body;
+    cause.personal = true;
+    cause.quiet = aQuiet;
+    const Invocation native{calls.get(), cause};
+    const ScopedSet<const Invocation*> scope(s_active, &native);
+    return QueueReward(aReward, aQuiet, std::move(aCompleted));
 }
 
 void Dispatch::Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange)
@@ -372,12 +451,26 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         return BSScript::CallResult::kCompleted;
     }
 
-    const auto* member = plan.remote ? calls->Character(*view, plan.cause) : nullptr;
+    std::optional<ScriptGrant> grant;
+    if (kind.award != Award::None && view->host == view->local)
+    {
+        const auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
+        grant = invocation.Grant(source, ReadAward(frame, kind.award));
+        if (grant && grant->only != PlayerId{})
+        {
+            calls->Granted(std::move(*grant));
+            return Empty(*stack);
+        }
+        if (grant && kind.method && self != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, self))
+            return Empty(*stack);
+    }
+
+    const auto* member = plan.remote && !grant ? calls->Character(*view, plan.cause) : nullptr;
     const auto* key = member && member->copy ? &*member->copy : nullptr;
     // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
     const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
     auto* actor = key && ref.Get() && m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
-    if (plan.remote)
+    if (plan.remote && !grant)
     {
         if (plan.task == NativeTask::Player)
         {
@@ -400,10 +493,16 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
 
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
+    if (kind.startsQuest && self)
+        calls->StartedQuest(self, invocation.cause.personal || (caller >> 48) == 2);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
-    if (plan.task == NativeTask::Story &&
-        (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress))
-        calls->Changed();
+    if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
+    {
+        if (grant)
+            calls->Granted(std::move(*grant));
+        if (plan.task == NativeTask::Story)
+            calls->Changed();
+    }
     if (result == BSScript::CallResult::kCompleted)
     {
         if (kind.timer.action != Registration::None)

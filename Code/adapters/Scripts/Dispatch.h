@@ -3,6 +3,7 @@
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
 #include <Functions/Papyrus.h>
+#include <party/RewardPort.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
 
@@ -13,14 +14,20 @@ class ActorCopies;
 // Borrowed for the synchronous call only. Consumers queue the value, never this pointer.
 [[nodiscard]] const ScriptCause* ActiveScript() noexcept;
 
-class Dispatch final : public ScriptPort
+class Dispatch final : public ScriptPort, public RewardPort
 {
   public:
     using Input = std::shared_ptr<ScriptGate> (*)();
-    Dispatch(ActorCopies& aActors, Input aInput) : m_actors(aActors), m_input(aInput)
+    using Read = std::optional<CharacterSheet> (*)();
+    Dispatch(ActorCopies& aActors, Input aInput, Read aRead) : m_actors(aActors), m_input(aInput), m_read(aRead)
     {
     }
     void Initialize();
+    bool Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aCompleted) override;
+    std::optional<CharacterSheet> ReadSheet() override
+    {
+        return Active() ? m_read() : std::nullopt;
+    }
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
@@ -49,6 +56,7 @@ class Dispatch final : public ScriptPort
     [[nodiscard]] static int32_t Bribe(Actor& aNpc, Actor& aActor);
     ActorCopies& m_actors;
     Input m_input;
+    Read m_read;
     uintptr_t m_image{}, m_imageEnd{};
 };
 } // namespace Coop::Native

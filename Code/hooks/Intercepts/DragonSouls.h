@@ -7,6 +7,9 @@
 // (docs/design/dragonborn.md, "Joining and rejoining").
 namespace DragonSouls
 {
+using Quiet = bool (*)();
+void SetQuiet(Quiet aQuiet);
+
 class ScopedSilence
 {
   public:

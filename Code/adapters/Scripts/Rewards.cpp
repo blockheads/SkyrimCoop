@@ -1,0 +1,145 @@
+#include <Forms/BGSPerk.h>
+#include <Forms/TESForm.h>
+#include <Misc/GameVM.h>
+#include <PlayerCharacter.h>
+#include <RTTI.h>
+#include <adapters/Saves/Knowledge.h>
+#include <adapters/Scripts/Rewards.h>
+#include <algorithm>
+#include <intrin.h>
+#include <party/RewardTypes.h>
+#include <string_view>
+#include <utility>
+
+namespace Coop::Native
+{
+namespace
+{
+bool Matches(Award aKind, TESForm* apForm)
+{
+    if (!apForm || apForm->IsDeleted())
+        return false;
+    using enum Award;
+    switch (aKind)
+    {
+    case AddPerk:
+    case RemovePerk:
+        return Cast<BGSPerk>(apForm) != nullptr;
+    case TeachWord:
+    case UnlockWord:
+        return apForm->formType == FormType::WordOfPower;
+    case AddSpell:
+    case RemoveSpell:
+        return apForm->formType == FormType::Spell;
+    case AddShout:
+    case RemoveShout:
+        return apForm->formType == FormType::Shout;
+    case SetFactionRank:
+    case AddToFaction:
+    case RemoveFromFaction:
+        return apForm->formType == FormType::Faction;
+    default:
+        return false;
+    }
+}
+
+struct Arguments final : BSScript::IFunctionArguments
+{
+    Arguments(BSScript::IVirtualMachine* apVm, const StoryReward& aReward, TESForm* apForm, bool aQuiet)
+        : vm(apVm), reward(aReward), form(apForm), quiet(aQuiet)
+    {
+    }
+
+    bool Prepare(Statement* apArguments) const noexcept override
+    {
+        using enum Award;
+        const auto kind = reward.kind;
+        const bool value = kind == AdvanceSkill || kind == ModActorValue || kind == ForceActorValue;
+        const bool count = kind == IncrementSkillBy || kind == SetFactionRank;
+        if (!apArguments->SetSize(value || count || kind == AddSpell ? 2U : 1U))
+            return false;
+        auto* args = apArguments->vars;
+        if (form)
+        {
+            args[0].SetForm(form, vm);
+            if (!args[0].GetObject())
+                return false;
+        }
+        else if (kind == AddPerkPoints)
+            args[0].Set(reward.count);
+        else
+            args[0].Set(reward.name.c_str());
+
+        if (value)
+            args[1].Set(reward.amount);
+        else if (count)
+            args[1].Set(reward.count);
+        else if (kind == AddSpell)
+            args[1].Set(reward.verbose && !quiet);
+        return true;
+    }
+
+    BSScript::IVirtualMachine* vm;
+    const StoryReward& reward;
+    TESForm* form;
+    bool quiet;
+};
+
+struct Returned final : BSScript::IStackCallbackFunctor
+{
+    explicit Returned(std::shared_ptr<std::atomic_bool> aDone) : done(std::move(aDone))
+    {
+    }
+    void operator()(BSScript::Variable) override
+    {
+        done->store(true);
+    }
+    std::shared_ptr<std::atomic_bool> done;
+};
+} // namespace
+
+bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aDone)
+{
+    const auto call = std::ranges::find(kRewardNatives, aReward.kind, &RewardNative::kind);
+    const auto* game = GameVM::Get();
+    auto* vm = game ? game->virtualMachine : nullptr;
+    auto* player = PlayerCharacter::Get();
+    if (!vm || !player || call == kRewardNatives.end())
+        return false;
+    auto* form = aReward.form ? TESForm::GetById(aReward.form) : nullptr;
+    if (aReward.form && !Matches(aReward.kind, form))
+        return false;
+
+    // A late join loaded the host's learned words from the ESS. Do not show an old wall again.
+    if (aQuiet && aReward.kind == Award::TeachWord && form && (form->formFlags & kPlayerKnows))
+    {
+        aDone->store(true);
+        return true;
+    }
+
+    BSScript::Variable self;
+    uint64_t handle{};
+    if (std::string_view(call->type) == "Actor")
+    {
+        self.SetActor(player, vm);
+        if (!self.GetObject())
+            return false;
+        handle = self.GetObject()->GetHandle();
+        if (!handle || !vm->GetObjectHandlePolicy() || handle == vm->GetObjectHandlePolicy()->EmptyHandle())
+            return false;
+    }
+    Arguments args(vm, aReward, form, aQuiet);
+    const BSFixedString type(call->type);
+    const BSFixedString method(call->function);
+    auto* callback = new Returned(std::move(aDone));
+    callback->refCount = 1;
+    void* raw = callback;
+    const bool queued = handle ? vm->DispatchMethodCall(handle, type, method, &args, &raw)
+                               : vm->DispatchStaticCall(type, method, &args, &raw);
+    // Dispatch receives a BSTSmartPointer by reference. Drop only the reference it left us.
+    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
+    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
+        delete remaining;
+    return queued;
+}
+} // namespace Coop::Native
