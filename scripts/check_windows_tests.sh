@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [[ $(uname -s) != Linux ]]; then
-    echo "Run scripts/check.sh --rewrite in Git Bash to run the Windows suites natively." >&2
+    echo "Run scripts/check.sh in Git Bash to run the Windows suites natively." >&2
     exit 2
 fi
 case "${COOP_SKYRIM_VERSION:-latest}" in
@@ -17,7 +17,7 @@ print(setting("SKYRIM_PROTON_DIR", STEAM_LIBRARY / "Proton 10.0"))')
 wine="$proton/files/bin/wine64"
 if [[ ! -f "$wine" || ! -x "$wine" ]]; then
     echo "Missing $wine. Set SKYRIM_PROTON_DIR to the Proton directory containing files/bin/wine64." >&2
-    echo "For native checks alone use scripts/check.sh --rewrite --no-dll." >&2
+    echo "For native checks alone use scripts/check.sh --no-dll." >&2
     exit 1
 fi
 
