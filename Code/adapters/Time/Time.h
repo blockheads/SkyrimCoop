@@ -61,7 +61,7 @@ class Time final : public TimePort
     [[nodiscard]] bool Skip(const TimeData& aTime, float aSeconds) const;
     [[nodiscard]] float Requested(float aRate);
     void Weather(const TESWeather* apWeather, bool aOverride);
-    void Updating(Sky& aSky) const;
+    void Updating(Sky& aSky);
 
     [[nodiscard]] bool Request();
     [[nodiscard]] bool Resting() const;

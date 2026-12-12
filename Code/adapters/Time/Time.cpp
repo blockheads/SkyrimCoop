@@ -89,8 +89,6 @@ LocalTime Time::ReadTime()
     if (auto* sky = Sky::Get())
     {
         const auto region = Id(Sky::PlayerWeatherRegion());
-        if (region)
-            m_set = 0;
         result.sky = {region, Id(sky->GetWeather()), Id(sky->pOverrideWeather), m_set.load()};
     }
     result.rate = m_wanted;
@@ -159,8 +157,10 @@ void Time::Weather(const TESWeather* apWeather, bool aOverride)
         m_set = Id(apWeather);
 }
 
-void Time::Updating(Sky& aSky) const
+void Time::Updating(Sky& aSky)
 {
+    if (m_set && Sky::PlayerWeatherRegion())
+        m_set = 0;
     // Do this inside 26231. Even a small backward correction otherwise ages the override by a day.
     if (m_held && Id(aSky.pOverrideWeather) == m_held && !aSky.pLastWeather)
         aSky.lastWeatherUpdate = aSky.currentGameHour;

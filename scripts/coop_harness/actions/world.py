@@ -83,7 +83,7 @@ class WorldActions:
                  lambda: all(ctx.shared_wait_menu(name) for name in ("", "client")), 5)
         for name in ("", "client"):
             question = ctx.menu_var(name, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc.QuestionInstance.text")
-            expected = "rest" if sleeping and name in (instance, "") else "wait"
+            expected = "rest" if sleeping else "wait"
             if not isinstance(question, str) or expected not in question.lower():
                 raise ctx.failure(f"[{name or 'host'}] expected {expected}, got {question!r}")
             if ctx.menu_var(name, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc.disableControls") != 1:

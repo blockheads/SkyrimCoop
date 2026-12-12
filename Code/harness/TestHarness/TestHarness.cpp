@@ -24,6 +24,7 @@
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
+#include <TestHarness/Play/Time.h>
 #include <TestHarness/TestHarness.h>
 #include <Wire/Archive.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -165,11 +166,14 @@ Json Status()
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto view = Play::InventoryStatus();
     const auto totals = Play::Totals();
+    Json game{{"cursor", Cursor()}};
+    ReadTime(game);
     return {{"ok", true},
             {"pid", GetCurrentProcessId()},
             {"menus", OpenMenus()},
             {"frames", {{"frames", s_frames}}},
-            {"game", {{"cursor", Cursor()}}},
+            {"game", std::move(game)},
+            {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
             {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},
             {"console_id", s_files.ConsoleId()},
@@ -341,6 +345,8 @@ Json Command(const Json& aRequest)
         return std::move(*menu);
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "sky")
+        return ReadSky(aRequest.value("region", 0u));
     if (command == "save_folder")
         return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
     if (command == "save_records")

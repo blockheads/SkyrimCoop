@@ -12,7 +12,7 @@ def scenario_shared_wait_guest(ctx):
     ctx.shared_wait_roundtrip("client")
 
 def scenario_shared_sleep_host(ctx):
-    """The host sleeps in the inn; the guest waits, both calendars jump and the sleeper recovers health."""
+    """The host uses the inn bed and both players sleep across midnight."""
     ctx.shared_wait_roundtrip("", sleeping=True)
 
 def scenario_guest_sleep_fires_host_script(ctx):
