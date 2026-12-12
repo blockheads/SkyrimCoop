@@ -265,7 +265,9 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
     }
     const auto phase = aRead.sample.phase;
     aCommand.knock = ReplayKnock(phase, track.latest.phase, aPlay.knocked);
-    if (aCommand.knock == KnockStep::Knock)
+    // On a new rising track the local get-up can finish before the owner sends Standing.
+    // Once we have seen this model fall, never knock it down again to replay that get-up.
+    if (aCommand.knock == KnockStep::Knock || phase == BodyPhase::Down || phase == BodyPhase::Rising)
         aPlay.knocked = true;
     if (track.latest.phase == BodyPhase::Standing)
     {
