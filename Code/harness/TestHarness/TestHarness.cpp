@@ -40,8 +40,8 @@ namespace Play = Coop::LocalPlay;
 std::string Fingerprint(std::string_view aBytes)
 {
     std::string hex;
-    for (const unsigned char byte : SaveTransfer::Digest(aBytes))
-        hex += std::format("{:02x}", byte);
+    for (const char byte : SaveTransfer::Digest(aBytes))
+        hex += std::format("{:02x}", static_cast<unsigned char>(byte));
     return hex;
 }
 
