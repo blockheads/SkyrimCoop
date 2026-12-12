@@ -73,8 +73,11 @@ std::optional<Json> Column(float aX, float aY, float aTop, float aBottom)
         return GameRaycast::CastRay(from.data(), to.data());
     };
     auto surfaces = Json::array();
+    unsigned picks = 0;
     for (float from = aTop; from > aBottom && surfaces.size() < 4;)
     {
+        if (++picks > 64)
+            return {};
         const auto hit = vertical(from, aBottom);
         if (!hit)
             return {};
@@ -88,6 +91,8 @@ std::optional<Json> Column(float aX, float aY, float aTop, float aBottom)
         if (hit->Normal[2] > 0.5f)
             for (float above = z + 5; above < z + 205;)
             {
+                if (++picks > 64)
+                    return {};
                 const auto ceiling = vertical(above, z + 205);
                 if (!ceiling)
                     return {};
@@ -117,6 +122,15 @@ struct Scan
     Json result;
 
     int Count() const { return grid.side * grid.side; }
+
+    void Fail(const char* aReason)
+    {
+        columns.clear();
+        refs.clear();
+        result = Error(aReason);
+        result["done"] = true;
+    }
+
     void Finish(const PlayerCharacter& aPlayer)
     {
         auto labels = Json::object();
@@ -146,7 +160,7 @@ void PollTerrain()
     auto* player = PlayerCharacter::Get();
     if (!player || !player->parentCell || player->parentCell->formID != scan.cell)
     {
-        scan.result = Error("terrain scan left its starting cell");
+        scan.Fail("terrain scan left its starting cell");
         return;
     }
     ++scan.frames;
@@ -157,7 +171,7 @@ void PollTerrain()
         if (!column)
         {
             if (!count && ++scan.misses >= 3)
-                scan.result = Error("terrain pick unavailable across three fresh frames");
+                scan.Fail("terrain pick unavailable across three fresh frames");
             return;
         }
         scan.misses = 0;
@@ -184,8 +198,9 @@ Json Terrain(std::string_view aCommand, const Json& aRequest)
     if (aCommand == "ray")
     {
         const auto from = ReadPoint(aRequest.at("from")), to = ReadPoint(aRequest.at("to"));
-        const auto layer = aRequest.value("layer", 30);
-        if (!from || !to || *from == *to || layer < 0 || layer > 127)
+        const auto layer = aRequest.value("layer", int64_t{30});
+        if (!from || !to || *from == *to || layer < 0 || layer > 127 ||
+            (aRequest.contains("layer") && !aRequest["layer"].is_number_integer()))
             return Error("invalid ray endpoints or layer");
         const auto hit = GameRaycast::CastRay(from->data(), to->data(), static_cast<uint32_t>(layer));
         if (!hit)
@@ -209,8 +224,13 @@ Json Terrain(std::string_view aCommand, const Json& aRequest)
     if (!std::isfinite(top) || !std::isfinite(bottom) || top <= bottom)
         return Error("invalid scan height");
     const int side = 2 * static_cast<int>(std::ceil(std::clamp(radius, 100.f, 4000.f) / cell)) + 1;
+    // The whole grid has to fit in one JSON reply, including up to four hits per cell.
+    if (side > 257)
+        return Error("terrain grid exceeds 257 cells per side, increase cell size");
     const float half = static_cast<float>(side) * cell / 2;
     const auto target = aRequest.contains("toward") ? Number(aRequest["toward"]) : 0u;
+    if (aRequest.contains("toward") && !target)
+        return Error("invalid target reference");
     if (++s_ticket == 0)
         ++s_ticket;
     s_scan.emplace(Scan{{*at, cell, (*at)[0] - half, (*at)[1] + half, side}, s_ticket, player->parentCell->formID, target, top, bottom});

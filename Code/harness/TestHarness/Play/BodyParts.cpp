@@ -13,6 +13,8 @@
 #include <TestHarness/Play/BodyParts.h>
 #include <Utils.h>
 #include <format>
+#include <utility>
+#include <vector>
 
 namespace TestHarness::Bodies
 {

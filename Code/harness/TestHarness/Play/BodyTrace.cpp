@@ -69,8 +69,8 @@ size_t s_parts{}, s_dropped{};
 Json Frame::Write() const
 {
     auto parts = Json::array();
+    // RagdollTrace treats each non-null entry as simulated when measuring bone drift.
     for (const auto& part : bodies)
-        // RagdollTrace treats each non-null entry as simulated when measuring bone drift.
         parts.push_back(actor && !part.inWorld ? Json(nullptr) : part.Write(true));
     Json row{{"t", time}, {"id", form}, {"position_3d", root}, {"flags_3d", flags}, {"position", position}, {"bodies", std::move(parts)}};
     if (actor)
