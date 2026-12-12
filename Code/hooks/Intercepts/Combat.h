@@ -13,7 +13,7 @@ struct CombatCallbacks
     bool (*damage)(Actor*, float, Actor*, bool, Engine::SignatureOf<37335>*);
     void (*deal)(Actor*, Actor*, void*, bool, Engine::SignatureOf<38627>*);
     bool (*stagger)(Actor*, float, Actor*);
-    void (*killed)(const ActorKillCredit*);
+    bool (*killed)(const ActorKillCredit*);
     void (*health)(Actor*, Actor*, float);
     bool (*ignoreAttack)(Actor*, Actor*);
     bool (*ignoreSkill)();

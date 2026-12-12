@@ -50,8 +50,8 @@ struct KillStatistics : Detour<37011>
     static uint32_t Hook(ActorKillStats* apSink, const ActorKillCredit* apEvent,
                          const EventDispatcher<ActorKillCredit>* apSource)
     {
-        if (s_combat.killed)
-            s_combat.killed(apEvent);
+        if (s_combat.killed && s_combat.killed(apEvent))
+            return 0;
         return Real(apSink, apEvent, apSource);
     }
 };

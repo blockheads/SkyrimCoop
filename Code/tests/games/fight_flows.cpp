@@ -309,3 +309,31 @@ TEST_CASE_METHOD(FightGames, "A player flagged in combat without a group shows t
     CHECK_FALSE(player.group);
     CHECK(player.enemies.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "Player kills never pay, even when the host also receives a native kill event",
+                 "[combat][friendly-fire][req:party/between-players:R3]")
+{
+    JoinThird();
+    const auto credit = [&](ActorLife aTarget) {
+        const auto kind = guest.actors.created.at(aTarget.actor);
+        const auto side = kind == CopyKind::Player ? CombatSide::OtherPlayer : CombatSide::NpcCopy;
+        return CombatCallbacks::AttackCredit(CombatSide::Here, side);
+    };
+    CHECK_FALSE(credit(first));
+    CHECK_FALSE(credit(third));
+    CHECK(credit(guard));
+    guest.StrikeAt(third, 200);
+    Frames(6);
+    REQUIRE(other.native.health.at(third.actor) <= 0);
+    home.native.input->Killed({second, third});
+    other.actors.player = Dressed(third);
+    other.life.Die(second);
+    Frames(12);
+    REQUIRE(guest.actors.actors.at(third.actor).state.dead);
+    for (const auto* player : {&home, &guest, &other})
+    {
+        CHECK(player->native.awards.empty());
+        CHECK(player->native.retaliated.empty());
+        CHECK(player->game.LostCombatWork().credits == 0);
+    }
+}

@@ -5,6 +5,7 @@
 namespace Coop
 {
 [[nodiscard]] bool FellowRiders(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, uint32_t aSecondMount);
+[[nodiscard]] bool AttackCredit(CombatSide aAttacker, CombatSide aVictim);
 [[nodiscard]] bool PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead);
 [[nodiscard]] HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection = false);
 [[nodiscard]] bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const ActorFacts& aAttacker,

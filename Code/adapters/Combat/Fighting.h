@@ -39,7 +39,7 @@ class Fighting final : public CombatPort
     bool Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw, Engine::SignatureOf<37335>* apReal) const;
     void Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft, Engine::SignatureOf<38627>* apReal) const;
     bool Stagger(Actor* apVictim, float aMagnitude, Actor* apHitter) const;
-    void Killed(const ActorKillCredit* apEvent) const;
+    [[nodiscard]] bool Killed(const ActorKillCredit* apEvent) const;
     void Health(Actor* apVictim, Actor* apHitter, float aDelta) const;
     Actor* Eligibility(Actor* apVictim, Actor* apHitter) const;
     bool IgnoreAttack(Actor* apVictim, Actor* apHitter) const;

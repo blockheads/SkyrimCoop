@@ -3,10 +3,22 @@
 
 namespace Coop
 {
+namespace
+{
+bool PlayerSide(CombatSide aSide)
+{
+    return aSide == CombatSide::Here || aSide == CombatSide::OtherPlayer;
+}
+} // namespace
+
+bool AttackCredit(CombatSide aAttacker, CombatSide aVictim)
+{
+    return !PlayerSide(aAttacker) || !PlayerSide(aVictim);
+}
+
 bool FellowRiders(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, uint32_t aSecondMount)
 {
-    const auto player = [](CombatSide aSide) { return aSide == CombatSide::Here || aSide == CombatSide::OtherPlayer; };
-    return aFirstMount && aFirstMount == aSecondMount && player(aFirst) && player(aSecond);
+    return aFirstMount && aFirstMount == aSecondMount && PlayerSide(aFirst) && PlayerSide(aSecond);
 }
 
 bool PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead)

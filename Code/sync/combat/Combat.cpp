@@ -15,6 +15,11 @@ bool CombatCallbacks::RideTogether(CombatSide aFirst, CombatSide aSecond, uint32
     return FellowRiders(aFirst, aSecond, aFirstMount, aSecondMount);
 }
 
+bool CombatCallbacks::AttackCredit(CombatSide aAttacker, CombatSide aVictim)
+{
+    return Coop::AttackCredit(aAttacker, aVictim);
+}
+
 bool CombatCallbacks::PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead)
 {
     return Coop::PlayerFinisher(aAttacker, aVictim, aDead);

@@ -125,3 +125,16 @@ TEST_CASE("A copy joins the owner's group, repairs a warp and drops a superseded
     CHECK(MatchGroup(7, 8, true, false, true, true) == GroupStep::Stop);
     CHECK(MatchGroup(0, 7, true, false, false, false) == GroupStep::Stop);
 }
+
+TEST_CASE("Player attacks earn neither skill nor statistics against players, but earn both against NPCs",
+          "[HitRules][req:party/between-players:R3]")
+{
+    using enum CombatSide;
+    CHECK_FALSE(AttackCredit(Here, OtherPlayer));
+    CHECK_FALSE(AttackCredit(OtherPlayer, Here));
+    CHECK_FALSE(AttackCredit(OtherPlayer, OtherPlayer));
+    CHECK(AttackCredit(Here, NpcCopy));
+    CHECK(AttackCredit(OtherPlayer, Npc));
+    CHECK(AttackCredit(Npc, Here));
+    CHECK(AttackCredit(World, OtherPlayer));
+}

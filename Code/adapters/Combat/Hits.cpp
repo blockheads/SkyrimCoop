@@ -39,6 +39,12 @@ thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
 thread_local Actor* s_anger{};
 
+bool WithoutCredit(const Fighting::Body* apSource, const Fighting::Body* apTarget)
+{
+    return apSource && apTarget && apSource != apTarget &&
+           !CombatCallbacks::AttackCredit(apSource->side, apTarget->side);
+}
+
 // Only the unqueued ProcessHit emits the physical event, before DoDamage.
 // No native references escape this synchronous callback.
 struct Contacts final : BSTEventSink<TESHitEvent>
@@ -108,7 +114,7 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
     if ((source && source->Player() && !m_canAct()) || view->Route(apActor, apTarget) == HitRoute::Ignore)
         return;
     const ScopedSet swing(s_swing, apActor);
-    const ScopedSet guard(s_friendly, source && target && source != target && source->Player() && target->Player());
+    const ScopedSet guard(s_friendly, WithoutCredit(source, target));
     apReal(apActor, apTarget, apArrow, aLeft);
 }
 
@@ -122,7 +128,6 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     auto* attacker = source.Get();
     const auto* from = view->Find(attacker);
     const auto* to = view->Find(victim);
-    const bool players = from && to && from != to && from->Player() && to->Player();
     if (from && from->Player() && !m_canAct())
         return 0;
     ImpactFrame frame{victim, attacker, view->Route(attacker, victim)};
@@ -131,7 +136,7 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     if (frame.route == HitRoute::Relay)
         frame.hit = {from->life, to->life};
     const ScopedSet scope(s_impact, &frame);
-    const ScopedSet friendly(s_friendly, players);
+    const ScopedSet friendly(s_friendly, WithoutCredit(from, to));
     const auto result = apReal(apTarget, apHit);
     if (frame.route == HitRoute::Relay && (frame.hit.damage > 0 || frame.hit.stagger > 0 || frame.hit.contact) &&
         m_canAct())
@@ -302,15 +307,19 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
     return HitResult::Applied;
 }
 
-void Fighting::Killed(const ActorKillCredit* apEvent) const
+bool Fighting::Killed(const ActorKillCredit* apEvent) const
 {
     if (!Active() || !apEvent || !m_canAct())
-        return;
+        return false;
     const auto view = Read();
     const auto* source = view ? view->Find(apEvent->killer) : nullptr;
     const auto* victim = view ? view->Find(apEvent->victim) : nullptr;
+    // 37011 is only the statistics sink. Other listeners still see the death.
+    if (WithoutCredit(source, victim))
+        return true;
     if (source && source->Player() && victim && victim->side == CombatSide::Npc)
         view->input->Killed({source->life, victim->life});
+    return false;
 }
 
 bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
