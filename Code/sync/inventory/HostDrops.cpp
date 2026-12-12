@@ -14,7 +14,7 @@ void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t
     {
         // A crossed debit may have left only part of the stack. Reject the entire move,
         // return the portion debited and have the owner withdraw the original.
-        if (aAccepted < 0)
+        if (aAccepted < 0 && !aReport.amount.item.HasBinding())
             Change(aPlayer, {aReport.amount.item, -aAccepted});
         m_out.SendTo(aPlayer, MessageFrom<NotifyUnavailable>({{}, Reason::Insufficient, 0, {}, aReport.change}));
         return;
@@ -28,18 +28,28 @@ void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t
 
 void HostInventory::PublishDrops(Inventory& aLocal)
 {
-    for (const auto& item : m_drops)
-    {
+    std::erase_if(m_drops, [&](const LooseItem& item) {
         if (!item.drop)
-            continue;
-        const auto placed = aLocal.InstallDrop(item);
+            return true;
         const auto& origin = *item.drop;
+        const bool fromHostBag = item.item.HasBinding() && origin.player != m_host;
+        DropRead placed;
+        if (!fromHostBag || (FindPlayer(origin.player) && CountStack(m_host, item.item) == item.count))
+            placed = aLocal.InstallDrop(item);
+        // A bound list may wait for readers. It cannot be announced until it is really on the floor.
+        if (item.item.HasBinding() && placed.state == DropState::Unloaded)
+            return false;
         if (placed.state == DropState::Failed)
         {
-            // No stock was published. The original remains private and its debit still stands.
+            // The owner reclaims a refused binding. An ordinary drop remains private.
             m_out.SendTo(origin.player,
                          MessageFrom<NotifyUnavailable>({{}, Reason::TransferFailed, 0, {}, origin.change}));
-            continue;
+            return true;
+        }
+        if (fromHostBag)
+        {
+            m_roster.Edit().at(m_host).bag[item.item] -= item.count;
+            aLocal.Transferred({item.item, -item.count});
         }
         if (placed.state == DropState::Bound)
             RememberImage(item.object, placed.form);
@@ -50,8 +60,8 @@ void HostInventory::PublishDrops(Inventory& aLocal)
             placedItem->drop->player = {};
             placedItem->drop->change = {};
         }
-    }
-    m_drops.clear();
+        return true;
+    });
 }
 
 void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)

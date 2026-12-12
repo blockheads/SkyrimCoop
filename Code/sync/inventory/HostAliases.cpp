@@ -163,6 +163,9 @@ void HostInventory::Finish(SubjectId aStack)
             m_hands.at(item.grip->writer).holding = {};
         item.grip.reset();
         item.present = false;
+        m_images.erase(item.object);
+        if (item.drop)
+            item.drop->image = {};
         // Only the native bag change accounts for a binding. The receipt tells other games what to move.
         return m_out.Publish(MessageFrom<NotifyTaken>(taken));
     }

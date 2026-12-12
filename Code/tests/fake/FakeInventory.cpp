@@ -28,7 +28,19 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
             return {};
         if (!attached)
             return {DropState::Unloaded};
-        const auto n = static_cast<uint32_t>(++created);
+        if (stack.item.HasBinding())
+        {
+            if (reader)
+                return {DropState::Unloaded};
+            const auto actual = bag.find(stack.item);
+            if (!sameDropSpace || actual == bag.end() || actual->second != stack.count)
+                return {};
+            bag.erase(actual);
+            ++boundDrops;
+        }
+        else
+            ++created;
+        const auto n = static_cast<uint32_t>(created + boundDrops);
         aOriginal = NativeDrop{0xff003000 + n, 12 + n};
         loose[*aOriginal] = {stack, origin.site};
     }
@@ -43,7 +55,16 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
 bool FakeInventory::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
 {
     if (apWithdraw && loose.contains(aRef) && loose.at(aRef).stack == *apWithdraw)
+    {
+        if (apWithdraw->item.HasBinding())
+        {
+            if (reader)
+                return false;
+            bag[apWithdraw->item] += apWithdraw->count;
+            ++reclaimedDrops;
+        }
         loose.erase(aRef);
+    }
     ++releasedDrops;
     return true;
 }

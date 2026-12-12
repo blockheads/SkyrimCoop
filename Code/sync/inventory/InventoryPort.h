@@ -36,7 +36,7 @@ struct DropPort
     virtual std::optional<GroundStack> InspectDrop(NativeDrop aRef) = 0;
     // Reuse the original or the loaded image. Only a third game needs to make a new reference.
     virtual DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) = 0;
-    // An unshared original stays local unless its debit lost a race. Then withdraw that exact stack.
+    // Withdraw only the exact original. A refused binding returns by pickup with its real list.
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
 };
 

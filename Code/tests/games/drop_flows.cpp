@@ -234,3 +234,77 @@ TEST_CASE_METHOD(Party, "A temporary removal-event alias leaves a dropped sword 
     CHECK(home.marked.empty());
     CHECK(away.marked.empty());
 }
+
+TEST_CASE_METHOD(Party, "Arvel's journal goes to the floor and back with the original alias",
+                 "[container-transfer][party-items][drops][req:features/items:E7][req:party/the-partys:R4]")
+{
+    StackKey journal{ItemId{0x39654}};
+    journal.alias = SubjectId{0x123400000005};
+    const Quantity book{journal, 1};
+    const AliasStack list{journal.alias, SubjectId{0x39655}, journal.base};
+    home.holders[list.stack] = away.holders[list.stack] = list.source;
+    home.bound[list.stack] = away.bound[list.stack] = journal;
+    authority.RegisterAlias(list);
+    Settle();
+    guest.Items().TakeAlias(list.source, list.stack);
+    Settle();
+    Settle();
+    REQUIRE(authority.CountStack(ana, journal) == 1);
+    REQUIRE(authority.CountStack(ben, journal) == 1);
+    home.marked.clear();
+    away.marked.clear();
+
+    SECTION("The host and the guest can each put the same original down")
+    {
+        const bool atHost = GENERATE(false, true);
+        auto& owner = atHost ? home : away;
+        auto& other = atHost ? away : home;
+        other.reader = true;
+        Drop(atHost ? host : guest, owner, book);
+        Settle();
+        CHECK(other.boundDrops == 0);
+        if (!atHost)
+            CHECK_FALSE(host.SavePoint());
+        other.reader = false;
+        Settle();
+        Settle();
+        REQUIRE(owner.twins.size() == 1);
+        const auto id = owner.twins.begin()->first;
+        CHECK(owner.twins.at(id) == original);
+        CHECK(other.boundDrops == 1);
+        CHECK(home.created + away.created == 0);
+        CHECK(home.stacks.at(id) == book);
+        CHECK(away.stacks.at(id) == book);
+        CHECK(authority.CountStack(ana, journal) == 0);
+        CHECK(authority.CountStack(ben, journal) == 0);
+        REQUIRE(host.SavePoint());
+        REQUIRE(guest.Items().PickUp(id));
+        Settle();
+        Settle();
+        CHECK(home.pickups == std::vector{book});
+        CHECK(away.pickups == std::vector{book});
+        CHECK(home.marked.contains(journal));
+        CHECK(away.marked.contains(journal));
+        CHECK_FALSE(home.objects.at(id));
+        CHECK_FALSE(away.objects.at(id));
+        CHECK(host.SavePoint());
+    }
+    SECTION("A different interior refuses the guest drop and returns that list once")
+    {
+        home.sameDropSpace = false;
+        Drop(guest, away, book);
+        Settle();
+        Settle();
+        CHECK(home.boundDrops == 0);
+        CHECK(home.twins.empty());
+        CHECK(away.twins.empty());
+        CHECK(away.reclaimedDrops == 1);
+        CHECK(away.marked.contains(journal));
+    }
+    CHECK(home.loose.empty());
+    CHECK(away.loose.empty());
+    CHECK(home.bag.at(journal) == 1);
+    CHECK(away.bag.at(journal) == 1);
+    CHECK(authority.CountStack(ana, journal) == 1);
+    CHECK(authority.CountStack(ben, journal) == 1);
+}

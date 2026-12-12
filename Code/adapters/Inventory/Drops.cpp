@@ -5,13 +5,16 @@
 #include <NoCopyMove.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <ScopedSet.h>
 #include <TES.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
+#include <inventory/rules/Drops.h>
 #include <mutex>
 
 namespace Coop::Native
@@ -21,6 +24,7 @@ namespace
 // Pickup can run on a worker. No engine call under this lock, and no pointer survives a call.
 std::mutex s_lock;
 std::map<NativeDrop, SubjectId> s_drops;
+thread_local bool s_droppingAlias{};
 
 class PinnedDrop
 {
@@ -143,7 +147,7 @@ DropRead Spawn(const LooseItem& aItem, const DropSite& aSite)
 
 std::optional<NativeDrop> CaptureDrop(uint32_t aHandle)
 {
-    if (!aHandle)
+    if (!aHandle || s_droppingAlias)
         return {};
     const NativeDrop key{TESObjectREFR::FormIdByHandle(aHandle), aHandle};
     if (key.form < 0xff000000)
@@ -212,12 +216,26 @@ std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
 
 DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal)
 {
-    if (!aItem.drop || !aItem.drop->site.WellFormed() || !aItem.item.WellFormed() || aItem.item.RequiresActorState() ||
-        aItem.count <= 0 || aItem.count > INT16_MAX)
+    const Quantity stack{aItem.item, aItem.count};
+    if (!aItem.drop || !aItem.drop->site.WellFormed() || !Droppable(stack))
         return {};
     const auto image = aItem.drop->image;
     if (!image && !aOriginal)
-        return InWorld() ? Spawn(aItem, aItem.drop->site) : DropRead{DropState::Unloaded};
+    {
+        if (!InWorld())
+            return {DropState::Unloaded};
+        if (!stack.item.HasBinding())
+            return Spawn(aItem, aItem.drop->site);
+        if (ReadingItems())
+            return {DropState::Unloaded};
+        const ScopedSet dropping(s_droppingAlias, true);
+        const auto handle = DropAlias(stack, aItem.drop->site);
+        const PinnedDrop pin(handle);
+        auto* ref = pin.Get();
+        if (!ref || !Matches(*ref, stack))
+            return {};
+        return Bind({ref->formID, handle}, aItem.object, false);
+    }
 
     NativeDrop local{};
     if (aOriginal)
@@ -244,10 +262,18 @@ bool PlacedItems::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
         auto* object = pin.Get(aRef.form);
         if (object && Matches(*object, *apWithdraw))
         {
-            const auto* player = PlayerCharacter::Get();
+            auto* player = PlayerCharacter::Get();
             if (player && player->grabMode && player->grabbedObject == aRef.handle)
                 return false;
-            Discard(*object);
+            if (apWithdraw->item.HasBinding())
+            {
+                if (!player || !InWorld() || ReadingItems() || !AliasGone(apWithdraw->item))
+                    return false;
+                // 40533 moves the rejected list back. Never delete or recreate a binding.
+                m_original(*player, *object, apWithdraw->count);
+            }
+            else
+                Discard(*object);
         }
     }
     const std::lock_guard lock(s_lock);

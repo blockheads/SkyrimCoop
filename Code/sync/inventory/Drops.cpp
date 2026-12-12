@@ -11,7 +11,7 @@ void Inventory::Dropped(NativeDrop aRef)
     if (!port || m_dropped.contains(aRef))
         return;
     const auto ground = port->InspectDrop(aRef);
-    if (!ground || !ground->site.WellFormed() || ground->stack.item.RequiresActorState())
+    if (!ground || !ground->site.WellFormed() || !Droppable(ground->stack))
     {
         port->ReleaseDrop(aRef, nullptr);
         return;
@@ -47,8 +47,14 @@ void Inventory::PresentDrops(HostInventory* apHost)
         const auto& original = aRow.second;
         if (!original.failure)
             return false;
-        const auto* withdraw = *original.failure == Reason::Insufficient ? &original.ground.stack : nullptr;
-        return m_port.Drops()->ReleaseDrop(original.ref, withdraw);
+        const auto& stack = original.ground.stack;
+        const bool recover = stack.item.HasBinding();
+        const auto* withdraw = recover || *original.failure == Reason::Insufficient ? &stack : nullptr;
+        if (!m_port.Drops()->ReleaseDrop(original.ref, withdraw))
+            return false;
+        if (recover)
+            StackChanged(stack.item.base);
+        return true;
     });
     std::erase_if(m_landings, [&](const auto& aRow) {
         const auto& [id, item] = aRow;
@@ -66,6 +72,8 @@ void Inventory::PresentDrops(HostInventory* apHost)
         {
             if (apHost)
                 apHost->RememberImage(id, placed.form);
+            if (item.item.HasBinding() && !origin.image)
+                StackChanged(item.item.base);
             if (auto* work = Find(m_objects, id))
             {
                 work->waiting = false;

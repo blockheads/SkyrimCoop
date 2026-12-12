@@ -51,18 +51,6 @@ void Inventory::ObserveChanges(ItemId aBase, const Bag& aCurrent)
             StackChanged(change.item.base);
             continue;
         }
-        // Send the observed edit before its two stack deltas, while the host can still check the old list.
-        if (change.delta == -1 && change.item.alias != SubjectId{} && m_session.AcceptingInput())
-        {
-            if (const auto edit = ChangedAlias(m_view, change.item, aCurrent))
-            {
-                auto* aliases = m_port.Aliases();
-                if (!edit->after && aliases && !aliases->AliasGone(change.item))
-                    continue; // Keep the known list until a conclusive read.
-                if (aliases)
-                    m_session.Send(MessageFrom<RequestAliasEdit>({m_actor, *edit}));
-            }
-        }
         for (auto it = m_dropped.begin(); change.delta < 0 && it != m_dropped.end();)
         {
             auto& [ref, ground] = *it++;
@@ -75,6 +63,18 @@ void Inventory::ObserveChanges(ItemId aBase, const Bag& aCurrent)
             change.delta += ground.stack.count;
             m_originals.emplace(m_change, Original{ref, ground});
             m_dropped.erase(ref);
+        }
+        // Send the observed edit before its two stack deltas, while the host can still check the old list.
+        if (change.delta == -1 && change.item.alias != SubjectId{} && m_session.AcceptingInput())
+        {
+            if (const auto edit = ChangedAlias(m_view, change.item, aCurrent))
+            {
+                auto* aliases = m_port.Aliases();
+                if (!edit->after && aliases && !aliases->AliasGone(change.item))
+                    continue; // Keep the known list until a conclusive read.
+                if (aliases)
+                    m_session.Send(MessageFrom<RequestAliasEdit>({m_actor, *edit}));
+            }
         }
         // The payment event gives the total, but only the bag tells which lists paid it.
         while (change.item.base == kGold && !change.item.RequiresActorState() && change.delta < 0 && !m_lessons.empty())

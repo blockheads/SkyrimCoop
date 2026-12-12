@@ -41,3 +41,23 @@ TEST_CASE("The host needs one valid destination and a full debit for a drop", "[
     debit.trainer = body;
     CHECK_FALSE(ApproveDrop(&taker, debit, -2));
 }
+
+TEST_CASE("Only a single unprotected binding can follow its real drop in the same space",
+          "[Items][drops][req:features/items:E7]")
+{
+    StackKey journal{ItemId{0x39654}};
+    journal.alias = SubjectId{0x123400000005};
+    CHECK(MatchesDrop({journal, -1}, {journal, 1}));
+    CHECK_FALSE(Droppable({journal, 2}));
+    auto different = journal;
+    different.alias = SubjectId{0x123400000006};
+    CHECK_FALSE(MatchesDrop({journal, -1}, {different, 1}));
+    journal.quest = true;
+    CHECK_FALSE(Droppable({journal, 1}));
+    CHECK(SameDropSpace({123}, 123, 0));
+    CHECK_FALSE(SameDropSpace({123}, 124, 0));
+    CHECK_FALSE(SameDropSpace({123}, 123, 9));
+    CHECK(SameDropSpace({0, 9}, 124, 9));
+    CHECK_FALSE(SameDropSpace({0, 9}, 124, 8));
+    CHECK_FALSE(SameDropSpace({123, 9}, 123, 9));
+}

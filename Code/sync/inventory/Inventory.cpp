@@ -141,9 +141,9 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         m_mirrors.clear(); // The host already moved the real list before publishing the receipt.
         apHost->BetweenFrames(*this);
     }
-    else if (m_session.AcceptingInput())
-        MirrorAliases();
     PresentDrops(apHost);
+    if (!apHost && m_session.AcceptingInput())
+        MirrorAliases();
     PresentObjects();
     if (m_session.AcceptingInput())
         EditAliases();

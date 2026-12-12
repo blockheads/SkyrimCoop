@@ -2,7 +2,9 @@
 #include <ExtraData/ExtraContainerChanges.h>
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
+#include <Forms/TESWorldSpace.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -10,6 +12,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
+#include <inventory/rules/Drops.h>
 
 namespace Coop::Native
 {
@@ -138,6 +141,27 @@ bool MoveList(const AliasStack& aList)
     return true;
 }
 } // namespace
+
+uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || !player->currentProcess || !aStack.item.HasBinding() || !Droppable(aStack))
+        return 0;
+    const auto* cell = player->GetParentCellEx();
+    if (!cell || !SameDropSpace(aSite, cell->formID, cell->worldspace ? cell->worldspace->formID : 0))
+        return 0;
+    auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(aStack.item.base)));
+    const auto match = Locate(player, {aStack.item.alias, {}, aStack.item.base});
+    if (!base || base->IsDeleted() || !match || !match->list || match->stack != aStack ||
+        match->list->HasQuestObjectAlias())
+        return 0;
+
+    // 16062 uses the dropper's cell. Keep the actual alias list and supply the reported transform.
+    const NiPoint3 position(glm::vec3(aSite.position[0], aSite.position[1], aSite.position[2]));
+    const NiPoint3 rotation(glm::vec3(aSite.rotation[0], aSite.rotation[1], aSite.rotation[2]));
+    return player->RemoveItem(base, aStack.count, ITEM_REMOVE_REASON::kDropping, match->list, nullptr, &position,
+                              &rotation).handle.iBits;
+}
 
 AliasObservation PlacedItems::Transfer(const AliasWork& aWork)
 {

@@ -14,7 +14,8 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::map<NativeDrop, GroundStack> loose;
     std::map<SubjectId, NativeDrop> twins;
     bool attached{true}, cannotMake{};
-    int created{}, releasedDrops{};
+    bool sameDropSpace{true};
+    int created{}, releasedDrops{}, boundDrops{}, reclaimedDrops{};
     std::optional<GroundStack> InspectDrop(NativeDrop aRef) override;
     DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
     bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
