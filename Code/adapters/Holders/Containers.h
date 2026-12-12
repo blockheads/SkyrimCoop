@@ -11,7 +11,7 @@ namespace Coop::Native
 {
 struct ProviderFailures
 {
-    uint64_t trainingDeposits{}, stockReturns{};
+    uint64_t trainingDeposits{}, stockReturns{}, scriptTransfers{};
 };
 [[nodiscard]] ProviderFailures ReadProviderFailures();
 

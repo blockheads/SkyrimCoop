@@ -58,7 +58,7 @@ struct FakeHolders final : HolderPort
     std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override
     {
         if (!reading && aTarget.form == untouched && objects.contains(untouched) &&
-            objects.at(untouched).handle == aTarget.handle)
+            (!aTarget.handle || objects.at(untouched).handle == aTarget.handle))
             untouched = 0;
         return Read(aTarget);
     }

@@ -20,7 +20,7 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
 }
 
 HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                      std::span<const ActorSource> aSources, const Bag* apOther)
+                                      std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow)
 {
     const auto& action = aMove.action;
     const auto finish = [&] {
@@ -43,6 +43,18 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
     const bool otherPlayer = apRole && apRole->player;
     if (otherPlayer && (!apOther || apRole->body != other || apRole->owner == action.player))
         return finish();
+    // Both a menu reader and a late placed reference can obstruct the host queue. Bound
+    // each stretch without progress. Completed parts have already changed both ledgers.
+    const auto wait = [&](uint64_t aLimit) {
+        if (!aMove.waitingSince)
+            aMove.waitingSince = aNow;
+        if (aNow - *aMove.waitingSince < aLimit)
+            return HolderResult{true};
+        m_pPort->Exhausted(ProviderWork::ScriptTransfer, other.actor);
+        return finish();
+    };
+    constexpr uint64_t readerLimit = 30000;
+    constexpr uint64_t referenceLimit = 2000;
     std::optional<HolderTarget> target;
     HolderRead before;
     if (!otherPlayer && action.operation != ScriptOp::Add)
@@ -50,9 +62,12 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         target = HostTarget({other.actor, other.life}, apRole, aSources);
         if (!target || !m_pPort)
             return finish();
-        auto read = m_pPort->Read(*target);
+        const bool placed = other.life == LifeId{} && !aMove.handle;
+        auto read = placed ? m_pPort->PrepareDeposit(*target) : m_pPort->Read(*target);
         if (!read)
-            return {true};
+            return wait(readerLimit);
+        if (placed && !read->handle)
+            return wait(referenceLimit);
         if (!read->handle || (aMove.handle && read->handle != aMove.handle))
             return finish();
         aMove.handle = target->handle = read->handle;
@@ -73,7 +88,7 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         const HolderEdit edit{amount.item, held ? *held : 0, -amount.delta};
         auto after = m_pPort->Change(*target, edit);
         if (!after)
-            return {true};
+            return wait(readerLimit);
         amount.delta = ObservedMove(edit, before, *after);
         if (after->handle == target->handle)
             Remember(*target, std::move(*after));
@@ -85,6 +100,7 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
     }
 
     // The next step must see the ledger after this change and resolve the holder anew.
+    aMove.waitingSince.reset();
     due.delta -= amount.delta;
     if (!due.delta)
         ++aMove.next;

@@ -264,7 +264,8 @@ Json Status()
     ReadTime(game);
     const auto failures = Coop::Native::ReadProviderFailures();
     game["holders"] = {{"abandoned_training_deposits", failures.trainingDeposits},
-                       {"abandoned_stock_returns", failures.stockReturns}};
+                       {"abandoned_stock_returns", failures.stockReturns},
+                       {"abandoned_script_transfers", failures.scriptTransfers}};
     const auto objects = Play::ReadObjects();
     game["objects"] = {{"records", objects.host.records},
                        {"pending_grants", objects.host.pendingGrants},

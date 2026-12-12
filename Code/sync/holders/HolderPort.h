@@ -7,7 +7,8 @@ namespace Coop
 enum class ProviderWork : uint8_t
 {
     TrainingDeposit,
-    StockReturn
+    StockReturn,
+    ScriptTransfer
 };
 
 struct HolderPort

@@ -253,13 +253,21 @@ ProviderFailures ReadProviderFailures()
 
 void Containers::Exhausted(ProviderWork aWork, SubjectId aProvider)
 {
-    const bool training = aWork == ProviderWork::TrainingDeposit;
-    if (training)
+    const char* work = "stock return";
+    if (aWork == ProviderWork::ScriptTransfer)
+    {
+        ++s_failures.scriptTransfers;
+        work = "script transfer";
+    }
+    else if (aWork == ProviderWork::TrainingDeposit)
+    {
         ++s_failures.trainingDeposits;
+        work = "training deposit";
+    }
     else
         ++s_failures.stockReturns;
-    spdlog::warn("Abandoned {} for missing holder {:X} after exhausting retries",
-                 training ? "training deposit" : "stock return", static_cast<uint64_t>(aProvider));
+    spdlog::warn("Abandoned {} for unavailable holder {:X} after exhausting retries", work,
+                 static_cast<uint64_t>(aProvider));
 }
 
 bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem)

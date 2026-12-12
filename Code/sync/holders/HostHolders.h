@@ -19,6 +19,7 @@ struct ScriptMove
     uint32_t handle{};
     std::vector<Amount> parts;
     std::size_t next{};
+    std::optional<uint64_t> waitingSince;
 };
 
 struct ScriptDebit
@@ -79,7 +80,7 @@ class HostHolders
         return m_pending.empty() || !m_returns.empty() ? nullptr : &m_pending.front();
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                     std::span<const ActorSource> aSources, const Bag* apOther);
+                                     std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow);
     [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                                   std::span<const ActorSource> aSources);
     // Credit one stack, returning the observed increase, or no result while a reader holds the list.
@@ -91,7 +92,7 @@ class HostHolders
   private:
     [[nodiscard]] HolderResult ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag,
                                            const ActorRole* apRole, std::span<const ActorSource> aSources,
-                                           const Bag* apOther);
+                                           const Bag* apOther, uint64_t aNow);
     struct Storefront
     {
         ActorLife customer;

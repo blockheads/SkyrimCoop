@@ -380,7 +380,7 @@ void Game::TransferItems()
                                     ? &host.inventory.Contents(role->owner)
                                     : nullptr;
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   role, sources, other);
+                                                   role, sources, other, m_now);
             if (const auto& debit = result.debit)
             {
                 const ScriptPayment payment(debit->item, debit->watch);

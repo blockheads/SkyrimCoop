@@ -78,7 +78,7 @@ HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRe
 }
 
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                std::span<const ActorSource> aSources, const Bag* apOther)
+                                std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow)
 {
     auto& [sender, pending, credited] = m_pending.front();
     if (const auto* debit = std::get_if<ScriptDebit>(&pending))
@@ -88,7 +88,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return result;
     }
     if (auto* move = std::get_if<ScriptMove>(&pending))
-        return ApplyScript(*move, aPlayer, aBag, apRole, aSources, apOther);
+        return ApplyScript(*move, aPlayer, aBag, apRole, aSources, apOther, aNow);
     auto& request = std::get<HolderRequest>(pending);
     if (request.barter)
         return Barter(aPlayer, aBag, apRole, aSources);
