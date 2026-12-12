@@ -314,8 +314,9 @@ void Game::Trained(const Lesson& aLesson)
         return;
     const auto target = ResolveMenuHolder(aLesson.trainer, live.copies.View(loop), live.copies.Sources(loop));
     if (target && target->id.life != LifeId{})
-        live.inventory.Applied({StackKey{kGold}, -aLesson.paid}, ActorLife{target->id.object, target->id.life});
-    live.inventory.StackChanged(kGold);
+        live.inventory.Trained({target->id.object, target->id.life}, aLesson.paid);
+    else
+        live.inventory.StackChanged(kGold);
 }
 
 void Game::TransferItems()
