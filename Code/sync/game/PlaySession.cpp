@@ -151,7 +151,11 @@ ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aB
 void PlaySession::Leave(GuestDeparture aCause)
 {
     if (!Idle() && !Leaving())
+    {
         m_exit.cause = aCause;
+        if (const auto input = m_network.Callbacks())
+            input->playing = false;
+    }
 }
 
 void PlaySession::LeaveParty(const PlayFrame& aFrame)
@@ -205,6 +209,9 @@ void PlaySession::Disconnect()
 void PlaySession::BetweenFrames(bool aCreating)
 {
     const auto frame = m_port.Pump(m_network.Playing());
+    if (frame.changingWorld || frame.transferring || frame.mainMenu)
+        if (const auto input = m_network.Callbacks())
+            input->playing = false;
     if (m_network.Hosting() && !HostFrame(frame))
         return;
     const bool exiting = Leaving() && (m_network.Connecting() || m_network.Playing());
@@ -231,7 +238,8 @@ void PlaySession::BetweenFrames(bool aCreating)
     auto* game = m_network.Playing();
     auto input = game ? m_network.Callbacks() : nullptr;
     if (input)
-        input->playing = m_network.InParty();
+        input->playing = m_network.InParty() && !Leaving() && !frame.changingWorld && !frame.transferring &&
+                         !frame.mainMenu;
     m_port.BindInput(std::move(input));
     if (game && frame.ready)
     {

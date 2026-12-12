@@ -627,6 +627,16 @@ TEST_CASE_METHOD(TransportGames, "A visitor can only send native actions from th
     Until([&] { return guest.InParty(); });
     REQUIRE(visitor.native.input);
     CHECK(visitor.native.input->CanAct());
+    visitor.native.frame.changingWorld = true;
+    Step();
+    REQUIRE(visitor.native.input);
+    CHECK_FALSE(visitor.native.input->CanAct());
+    visitor.native.frame.changingWorld = false;
+    Step();
+    REQUIRE(visitor.native.input);
+    CHECK(visitor.native.input->CanAct());
+    visitor.play.Leave();
+    CHECK_FALSE(visitor.native.input->CanAct());
 }
 
 TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own place until the native write",
