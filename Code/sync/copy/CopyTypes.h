@@ -95,6 +95,7 @@ struct NativeActor
     bool awaitingDeath{};
     bool weaponChanging{};
     uint32_t npcBase{}; // The actual local base. looks.base is the portable face.
+    bool loading{};
 };
 
 struct NpcChoice

@@ -93,6 +93,8 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     }
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
+    if (aKind == CopyKind::Placed && placed.contains(form))
+        actor.looks = placed.at(form);
     actor.state.dead = m_corpses.erase(aBody.actor) != 0;
     const auto base = placedBase.contains(form) ? placedBase.at(form) : aLooks.base;
     if (aKind != CopyKind::Player && bases.contains(base))

@@ -60,6 +60,7 @@ struct FakeCopies final : CopyPort
     std::map<SubjectId, CopyKind> created;
     // A live, fileless actor can survive a load even when the ESS omitted it.
     std::map<uint32_t, uint64_t> spawned;
+    std::map<uint32_t, Appearance> placed;
     std::set<uint32_t> unavailable;
     std::map<uint32_t, ActorKey> missing;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override

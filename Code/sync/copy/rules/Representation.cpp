@@ -352,6 +352,9 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
     if (!apTarget)
         return BuildStep::Retire;
 
+    if (aSeen->loading)
+        return BuildStep::Wait;
+
     const auto& seen = aSeen->looks;
     const auto& want = apTarget->looks;
     const bool nameChanged = (!aSeen->npcBase || !want.name.empty()) && !SameDisplayName(seen.name, want.name);

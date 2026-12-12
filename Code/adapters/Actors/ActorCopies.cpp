@@ -282,6 +282,20 @@ std::vector<RegistrationChange> ActorCopies::Changes()
             continue;
         }
         const auto before = entry.key;
+        bool rerolled{};
+        if (entry.kind == CopyKind::Placed)
+        {
+            if (actor->IsStillLoading())
+            {
+                if (!std::exchange(entry.loading, true))
+                    result.push_back({before, before});
+                ++it;
+                continue;
+            }
+            rerolled = std::exchange(entry.loading, false) || actor->baseForm != entry.base;
+            if (rerolled)
+                entry.base = Cast<TESNPC>(actor->baseForm);
+        }
         const bool hadMaterial = entry.material;
         const bool hadProcess = entry.process;
         Refresh(entry, *actor);
@@ -305,9 +319,6 @@ std::vector<RegistrationChange> ActorCopies::Changes()
                                 ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeDying;
         if (finalDeath)
             entry.awaitingDeath = false;
-        const bool rerolled = entry.kind == CopyKind::Placed && entry.base != actor->baseForm;
-        if (rerolled)
-            entry.base = Cast<TESNPC>(actor->baseForm);
         const bool lostName = !entry.name.empty() && entry.name != actor->GetDisplayFullName();
         if (resume || changed || finalDeath || rerolled || lostName || before != entry.key ||
             hadProcess != entry.process || hadMaterial != entry.material ||
@@ -335,6 +346,8 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
     const auto& entry = it->second;
     const auto ref = entry.Resolve();
     auto* actor = ref.Get();
+    if (actor && entry.kind == CopyKind::Placed && actor->IsStillLoading())
+        return NativeActor{.key = entry.key, .loading = true};
     auto* npc = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
     if (!npc)
         return {};

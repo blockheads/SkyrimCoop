@@ -211,6 +211,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         void Release();
         std::array<uint32_t, 2> hands{};
         uint8_t weaponState{};
+        bool loading{};
         bool waitingForMenu{};
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;

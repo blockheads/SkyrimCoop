@@ -23,7 +23,6 @@ void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& a
     if (aList.data && aList.length)
         aHandles.insert(aHandles.end(), aList.data, aList.data + aList.length);
 }
-
 TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
 {
     if (!aBase.IsTemporary())
@@ -51,7 +50,6 @@ TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
         aActor.Reload3D();
     return built;
 }
-} // namespace
 
 Appearance NpcLooks(const TESNPC& aBase)
 {
@@ -60,6 +58,7 @@ Appearance NpcLooks(const TESNPC& aBase)
     looks.base = pick ? pick->formID : 0;
     return looks;
 }
+} // namespace
 
 void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool))
 {
@@ -200,7 +199,7 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)
 {
     const auto form = static_cast<uint32_t>(aBody.actor);
     auto* actor = Cast<Actor>(TESForm::GetById(form));
-    auto* base = actor && !actor->IsDeleted() ? Cast<TESNPC>(actor->baseForm) : nullptr;
+    auto* base = actor && !actor->IsDeleted() && !actor->IsStillLoading() ? Cast<TESNPC>(actor->baseForm) : nullptr;
     const auto handle = base ? actor->GetHandle().handle.iBits : 0;
     const Reference ref(handle, actor, form);
     if (!base || !ref.Get() || (!actor->parentCell && !m_promoted.contains(handle)))
@@ -324,7 +323,7 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
     }
     std::erase_if(m_missing, [&aChanges](const auto& aRow) {
         const auto* actor = Cast<Actor>(TESForm::GetById(aRow.first));
-        if (!actor || actor->IsDeleted() || !actor->parentCell)
+        if (!actor || actor->IsDeleted() || actor->IsStillLoading() || !actor->parentCell)
             return false;
         aChanges.push_back({aRow.second, {}});
         return true;

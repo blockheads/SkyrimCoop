@@ -7,6 +7,19 @@ using namespace Coop::Tests;
 
 namespace
 {
+constexpr uint32_t kRabbitRef = 0x105A25;
+constexpr uint32_t kFoxRef = 0x105A35;
+constexpr SubjectId kRabbit{kRabbitRef}, kFox{kFoxRef};
+const Appearance rabbit{0x6DC9A, 449689, "Rabbit"};
+const Appearance fox{0x829B3, 1088636, "Fox"};
+
+ActorReport Animal(const Appearance& aLooks)
+{
+    auto actor = Dressed({});
+    actor.looks = aLooks;
+    return actor;
+}
+
 constexpr uint32_t kOrgnar = 0x13486;
 constexpr uint32_t kSummon = 0xff001122;
 constexpr SubjectId kInnkeeper{kOrgnar};
@@ -118,6 +131,97 @@ TEST_CASE_METHOD(Inn, "A placed reference still loading uses the newest host ann
     Scan();
     REQUIRE(awayActors.actors.contains(kInnkeeper));
     CHECK(awayActors.actors.at(kInnkeeper).looks.name == "After load");
+}
+
+TEST_CASE_METHOD(Inn, "Two placed animals keep their references and the host's rolls after a local reroll",
+                 "[copies][placed-identity][req:general/same-on-every-game:R5]")
+{
+    const bool reversed = GENERATE(false, true);
+    const bool loading = GENERATE(false, true);
+    *homeActors.population = {{kRabbitRef, 22, Animal(rabbit)}, {kFoxRef, 23, Animal(fox)}};
+    home.locations[23] = {hall, 200};
+    awayActors.placed = {{kRabbitRef, reversed ? fox : rabbit}, {kFoxRef, reversed ? rabbit : fox}};
+    if (loading)
+        awayActors.unavailable = {kRabbitRef, kFoxRef};
+    Scan();
+    awayActors.unavailable.clear();
+    Scan();
+    const auto check = [&] {
+        for (const auto id : {kRabbit, kFox})
+        {
+            const auto& copy = awayActors.actors.at(id);
+            CHECK(copy.key.form == static_cast<uint32_t>(id));
+            CHECK(awayActors.created.at(id) == CopyKind::Placed);
+            CHECK(copy.looks == (id == kRabbit ? rabbit : fox));
+        }
+    };
+    check();
+    const auto count = awayActors.actors.size();
+    for (const auto id : {kFox, kRabbit})
+    {
+        auto& copy = awayActors.actors.at(id);
+        copy.looks = id == kRabbit ? fox : rabbit;
+        awayActors.changes.push_back({copy.key, copy.key});
+        Scan();
+    }
+    check();
+    CHECK(awayActors.actors.size() == count);
+}
+
+TEST_CASE_METHOD(Inn, "A placed animal takes the latest position and roll only after native initialization",
+                 "[copies][spawn-loading][req:general/same-on-every-game:R2]")
+{
+    *homeActors.population = {{kRabbitRef, 22, Animal(rabbit)}};
+    awayActors.placed[kRabbitRef] = fox;
+    awayActors.unavailable.insert(kRabbitRef);
+    home.locations[22].x = 100;
+    Scan();
+    home.locations[22].x = 300;
+    Scan();
+    REQUIRE(awayActors.missing.contains(kRabbitRef));
+    CHECK_FALSE(awayActors.actors.contains(kRabbit));
+    CHECK_FALSE(away.positions.contains(kRabbit));
+    CHECK(awayActors.placed.at(kRabbitRef) == fox);
+    if (GENERATE(false, true)) // A removal cancels the waiting spawn.
+    {
+        homeActors.population->clear();
+        Scan();
+        awayActors.unavailable.clear();
+        Scan();
+        CHECK_FALSE(awayActors.actors.contains(kRabbit));
+        CHECK_FALSE(guest.Actors().Status()->actors.contains(kRabbit));
+        return;
+    }
+    home.locations[22].x = 400;
+    Scan();
+    awayActors.unavailable.clear();
+    Scan();
+    auto& copy = awayActors.actors.at(kRabbit);
+    CHECK(copy.looks == rabbit);
+    CHECK(away.positions.at(kRabbit).x == 400);
+    copy.loading = true;
+    homeActors.population->front().actor = Animal(fox);
+    Scan();
+    CHECK(copy.looks == rabbit);
+    copy.loading = false;
+    awayActors.changes.push_back({copy.key, copy.key});
+    Scan();
+    CHECK(copy.looks == fox);
+    CHECK(copy.key.form == kRabbitRef);
+}
+
+TEST_CASE_METHOD(Inn, "Leaving a game cancels adoption of a still loading placed animal",
+                 "[copies][spawn-loading][req:general/once:R4]")
+{
+    *homeActors.population = {{kRabbitRef, 22, Animal(rabbit)}};
+    awayActors.unavailable.insert(kRabbitRef);
+    Scan();
+    REQUIRE(awayActors.missing.contains(kRabbitRef));
+    REQUIRE(guest.ReleaseWorld());
+    awayActors.unavailable.clear();
+    CHECK(awayActors.missing.empty());
+    CHECK(awayActors.Changes().empty());
+    CHECK_FALSE(awayActors.actors.contains(kRabbit));
 }
 
 TEST_CASE_METHOD(Inn, "Moving the seated innkeeper 96 units places the same permanent reference",
