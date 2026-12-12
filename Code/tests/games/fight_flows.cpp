@@ -262,6 +262,10 @@ TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, o
     guest.native.missing = false;
     Frames();
     CHECK(guest.native.falls == std::vector{guard});
+    // The engine can recheck a protected victim on a later task with a null killer.
+    Frames(5);
+    CHECK(guest.native.CanFinish(guard));
+    CHECK_FALSE(guest.native.CanFinish(ActorLife{guard.actor, LifeId{11}}));
     CHECK(guest.native.awards == std::vector{guard});
     CHECK(home.native.awards.empty());
     JoinThird();

@@ -32,6 +32,16 @@ TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck pla
     CHECK(JudgeHit(Here, OtherPlayer, false, true) == HitRoute::Ignore);
 }
 
+TEST_CASE("Protected eligibility comes from the attacker or the confirmed copy death", "[HitRules]")
+{
+    using enum CombatSide;
+    CHECK(PlayerFinisher(OtherPlayer, Npc, false));
+    CHECK_FALSE(PlayerFinisher(World, Npc, true));
+    CHECK_FALSE(PlayerFinisher(OtherPlayer, NpcCopy, false));
+    CHECK(PlayerFinisher(World, NpcCopy, true));
+    CHECK_FALSE(PlayerFinisher(World, OtherPlayer, true));
+}
+
 TEST_CASE("Only fellow player riders are passed through by weapons and projectiles", "[HitRules]")
 {
     using enum CombatSide;

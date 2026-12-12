@@ -35,7 +35,6 @@ thread_local bool s_friendly{};
 thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
 thread_local Actor* s_anger{};
-thread_local Actor* s_confirmedDeath{};
 
 // Only the unqueued ProcessHit emits the physical event, before DoDamage.
 // No native references escape this synchronous callback.
@@ -76,16 +75,11 @@ Actor* Fighting::Eligibility(Actor* apVictim, Actor* apHitter) const
     constexpr uint32_t cProtected = 1u << 19;
     if (!Active() || !apVictim || !(apVictim->flags2 & cProtected))
         return apHitter;
-    // A confirmed death plays on the attacker's copy with a null killer.
-    // Eligibility must still match the host, without paying statistics here.
-    if (apVictim == s_confirmedDeath)
-        return PlayerCharacter::Get();
-    if (!apHitter)
-        return nullptr;
+    // The published body already carries the host's decision, including on a later KillImpl task.
     const auto view = Read();
     const auto* from = view ? view->Find(apHitter) : nullptr;
     const auto* to = view ? view->Find(apVictim) : nullptr;
-    if (from && from->side == CombatSide::OtherPlayer && to && to->side == CombatSide::Npc && m_canAct())
+    if (to && CombatCallbacks::PlayerFinisher(from ? from->side : CombatSide::World, to->side, to->dead) && m_canAct())
         return PlayerCharacter::Get();
     return apHitter;
 }
@@ -264,9 +258,8 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
     if (aHit.damage > 0)
     {
         // 37335 releases bleedout for a permitted finisher before 38468.
-        auto& state = victim->actorState.flags1;
-        if ((state & 0x1e00000) == 0xe00000 && victim->CanBeKilledBy(attacker))
-            state &= ~0x1e00000u;
+        if (victim->actorState.IsEssentialDown() && victim->CanBeKilledBy(attacker))
+            victim->actorState.ReleaseEssentialDown();
         victim->DamageHealth(aHit.damage, attacker);
         if (!valid())
             return HitResult::Applied;
@@ -307,7 +300,6 @@ bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
         return false;
     if (ref.Get()->IsDead())
         return true;
-    const ScopedSet confirmed(s_confirmedDeath, ref.Get());
     return m_die(aCopy, aKiller);
 }
 

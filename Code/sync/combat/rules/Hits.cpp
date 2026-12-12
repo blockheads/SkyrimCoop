@@ -9,6 +9,13 @@ bool FellowRiders(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, u
     return aFirstMount && aFirstMount == aSecondMount && player(aFirst) && player(aSecond);
 }
 
+bool PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead)
+{
+    // The host judges the real attack. A queued presentation on a guest can run with no killer.
+    return (aAttacker == CombatSide::OtherPlayer && aVictim == CombatSide::Npc) ||
+           (aVictim == CombatSide::NpcCopy && aDead);
+}
+
 HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection)
 {
     if (aTogether)

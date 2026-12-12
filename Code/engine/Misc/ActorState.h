@@ -53,6 +53,13 @@ struct ActorState : IMovementState
     static constexpr uint8_t kLifeDead = 2;
     static constexpr uint8_t kLifeReanimated = 4; // Actor::IsDead (37483) counts it alive
     static constexpr uint8_t kLifeRestrained = 6;
+    static constexpr uint8_t kLifeEssentialDown = 7;
+    [[nodiscard]] bool IsEssentialDown() const noexcept { return LifeStateOf(flags1) == kLifeEssentialDown; }
+    void ReleaseEssentialDown() noexcept
+    {
+        if (IsEssentialDown())
+            flags1 &= ~(0xFu << 21);
+    }
     static uint8_t LifeStateOf(uint32_t aFlags1) noexcept { return aFlags1 >> 21 & 0xF; }
 
     // ActorState1::knockState (CommonLibSSE-NG KNOCK_STATE_ENUM): 1 explode and 3 out lie in the ragdoll, 2 and 4

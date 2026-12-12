@@ -16,6 +16,7 @@ struct FakeCombat final : CombatPort
     std::vector<ActorLife> bars;
     std::vector<ActorLife> awards;
     std::vector<ActorLife> falls;
+    std::vector<ActorLife> deadCopies;
     std::vector<ActorLife> retaliated;
     std::map<SubjectId, float> health;
     std::optional<int32_t> tolerance;
@@ -25,9 +26,13 @@ struct FakeCombat final : CombatPort
     bool busy{};
     std::map<SubjectId, uint32_t> presentations;
 
-    void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView&, std::span<const ActorSource>,
+    void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& aView, std::span<const ActorSource>,
                  const Opponents& aEnemies, uint64_t aNow) override
     {
+        deadCopies.clear();
+        for (const auto& [id, row] : aView.actors)
+            if (row.binding && !row.record.player && row.record.actor.state.dead)
+                deadCopies.push_back(row.binding->body);
         input = std::move(aInput);
         enemies = aEnemies;
         tick = aNow;
@@ -78,6 +83,11 @@ struct FakeCombat final : CombatPort
             return false;
         falls.push_back(aCopy.body);
         return true;
+    }
+    [[nodiscard]] bool CanFinish(ActorLife aVictim) const
+    {
+        return CombatCallbacks::PlayerFinisher(CombatSide::World, CombatSide::NpcCopy,
+                                               std::ranges::find(deadCopies, aVictim) != deadCopies.end());
     }
     bool Award(ActorLife aVictim) override
     {

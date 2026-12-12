@@ -29,8 +29,8 @@ The observations below describe the executable. The rewritten hooks still need a
   lives in CanBeKilledBy 37229. KillImpl 37896 recalculates protection and calls 37229 again, potentially
   on a later task. For a protected host NPC and a registered remote player, 37229 alone receives the
   local player for eligibility. Its essential and child tests still run. A confirmed ordinary death
-  presented on a copy scopes the same eligibility to that exact victim during KillImpl, including
-  the null-killer case used to avoid duplicate statistics.
+  is part of the published copy record for that life. A queued KillImpl can still read it after
+  submission returns, including the null-killer case used to avoid duplicate statistics.
 - ActorKill sink 37011 supplies the actual killer and victim. The host waits for the dead record.
   Pair death precedes that record and owns its own award. The ordinary killer's game pays only the
   statistics sink (381142, source 38338). OnHit and OnDeath retain the actual source on the host.
