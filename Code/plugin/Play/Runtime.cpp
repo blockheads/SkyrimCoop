@@ -231,7 +231,7 @@ std::shared_ptr<GameInput> ActionInput()
     return input && input->CanAct() ? input : nullptr;
 }
 
-void PreparingLoad()
+void PreparingLoad(bool aBeforeRevert)
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
@@ -243,6 +243,9 @@ void PreparingLoad()
     if (!input)
         return;
     input->replaced = true;
+    // 35779 still owns the old player's slot. A later world-change event must not touch the new one.
+    if (auto gate = input->travel.exchange(nullptr))
+        gate->Close(aBeforeRevert ? &s_travel : nullptr);
     Riding::DetachJobs();
     Native::ForgetHolderMenu();
     DetachTime();

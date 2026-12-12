@@ -1,4 +1,5 @@
 #include <travel/TravelGate.h>
+#include <travel/TravelPort.h>
 #include <utility>
 
 namespace Coop
@@ -56,6 +57,18 @@ void TravelGate::Retire()
     m_events = {};
     if (m_held)
         m_pass.step = Step::Cancel;
+}
+
+void TravelGate::Close(TravelPort* apPort)
+{
+    std::optional<QueuedMove> held;
+    {
+        const std::lock_guard lock(m_mutex);
+        held = std::exchange(m_held, {});
+        m_events = {};
+    }
+    if (apPort && held)
+        apPort->CancelIfQueued(*held);
 }
 
 TravelGate::Events TravelGate::Drain()

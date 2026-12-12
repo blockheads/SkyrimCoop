@@ -13,6 +13,7 @@ namespace Coop
 [[nodiscard]] bool OnDestination(const Destination& aHere, const Destination& aTarget);
 [[nodiscard]] TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions);
 [[nodiscard]] std::string TravelRefusal(std::string_view aName, TravelBlock aReason);
+[[nodiscard]] bool HoldsMove(const TravelRequest& aRequest);
 [[nodiscard]] bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious);
 [[nodiscard]] TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost,
                                           const Landscape& aMap);

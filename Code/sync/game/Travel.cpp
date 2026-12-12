@@ -8,7 +8,7 @@ void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint6
 {
     const auto* actor = actors.Role(aRequest.body.actor);
     if (!actor || !actor->player || actor->owner != aSender || actor->body != aRequest.body)
-        return;
+        return travel.Decline(loop, aSender, aRequest);
     travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
     const auto effect = travel.OnRequest(loop, aSender, aRequest, aNow);
     if (effect.hours > 0)
@@ -28,7 +28,8 @@ void Game::TravelNotice(const NotifyMessage& aNotice)
     m_live->travel.OnNotice(loop, aNotice, m_now);
     if (const auto* trip = MessageAs<NotifyPartyTravel>(aNotice);
         trip && trip->order == TravelOrder::Refuse && trip->block != TravelBlock::None)
-        m_live->tools.Refuse(TravelRefusal(m_live->tools.Name(trip->blocker), trip->block));
+        m_live->tools.Refuse(trip->fast ? TravelRefusal(m_live->tools.Name(trip->blocker), trip->block)
+                                        : "Travel is unavailable. Try again.");
     if (const auto* leash = MessageAs<NotifyLeash>(aNotice); leash && leash->State == NotifyLeash::Kind::kBack)
         m_live->tools.Refuse("You're back with the party.");
 }

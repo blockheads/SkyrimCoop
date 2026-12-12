@@ -11,7 +11,7 @@ namespace Runtime
 {
 [[nodiscard]] Native::ClipStatus PendingClips();
 void ConnectHooks();
-void PreparingLoad();
+void PreparingLoad(bool aBeforeRevert = false);
 void Stop();
 [[nodiscard]] std::size_t PendingDeletions();
 [[nodiscard]] bool NativeDeletionPending();

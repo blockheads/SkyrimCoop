@@ -17,6 +17,10 @@ class Travel
     {
         return m_gate;
     }
+    void Shutdown(GameLoop, bool aReplaced)
+    {
+        m_gate->Close(aReplaced ? nullptr : m_port);
+    }
     void Gather();
     void Leash(std::optional<bool> aEnabled);
     [[nodiscard]] int LeashSeconds() const;

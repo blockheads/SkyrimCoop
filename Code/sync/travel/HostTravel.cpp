@@ -73,11 +73,27 @@ void HostTravel::Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAliv
     row->sample = aPlace;
 }
 
-TravelEffect HostTravel::OnRequest(GameLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
+void HostTravel::Decline(GameLoop, PlayerId aSender, const TravelRequest& aRequest)
+{
+    if (HoldsMove(aRequest))
+        m_out.SendTo(aSender, MessageFrom<NotifyPartyTravel>({m_out.NewAction(),
+                                                              aSender,
+                                                              aRequest.number,
+                                                              TravelOrder::Refuse,
+                                                              {},
+                                                              aRequest.event == TravelEvent::Fast,
+                                                              aSender,
+                                                              TravelBlock::Busy}));
+}
+
+TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
 {
     auto* member = Find(m_players, aSender);
     if (!member || member->player.body != aRequest.body || !m_players.contains(m_host))
+    {
+        Decline(aLoop, aSender, aRequest);
         return {};
+    }
     switch (aRequest.event)
     {
     case TravelEvent::Here:
@@ -120,7 +136,10 @@ TravelEffect HostTravel::OnRequest(GameLoop, PlayerId aSender, const TravelReque
         break;
     }
     if (!NewDeparture(aRequest, member->player, member->last))
+    {
+        Decline(aLoop, aSender, aRequest);
         return {};
+    }
     member->last = aRequest.number;
     Depart(aSender, aRequest, aNow);
     if (aRequest.event == TravelEvent::Gather)

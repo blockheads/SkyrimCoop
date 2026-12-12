@@ -4,6 +4,7 @@
 
 namespace Coop
 {
+struct TravelPort;
 // A callback pins this world's inbox across the original 40438. No engine pointer crosses the boundary.
 class TravelGate
 {
@@ -41,6 +42,7 @@ class TravelGate
     void MapRefused();
 
     void Retire();
+    void Close(TravelPort* apPort);
     [[nodiscard]] Events Drain();
     [[nodiscard]] uint64_t Next();
     void Release(uint64_t aNumber, Step aStep, ActionId aTrip = {});

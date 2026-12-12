@@ -95,6 +95,12 @@ std::string TravelRefusal(std::string_view aName, TravelBlock aReason)
     return {};
 }
 
+bool HoldsMove(const TravelRequest& aRequest)
+{
+    return aRequest.number && (aRequest.event == TravelEvent::Fast || aRequest.event == TravelEvent::Door ||
+                               aRequest.event == TravelEvent::Depart);
+}
+
 bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious)
 {
     if (aRequest.body != aMember.body || aRequest.number <= aPrevious || aRequest.trip != ActionId{} ||
@@ -136,14 +142,17 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
         return apMove && apMove->journey.order == TravelOrder::Recall && apMove->journey.trip == aOrder.trip
                    ? OrderStep::Cancel
                    : OrderStep::Ignore;
-    if (aOrder.trip == ActionId{} || !ValidDestination(aOrder.target))
+    if (aOrder.trip == ActionId{})
+        return OrderStep::Ignore;
+    // A refusal releases one native move by its number, even if its target could not be resolved.
+    if (aOrder.order == TravelOrder::Refuse)
+        return OrderStep::Refuse;
+    if (!ValidDestination(aOrder.target))
         return OrderStep::Ignore;
     switch (aOrder.order)
     {
     case TravelOrder::Check:
         return aOrder.trip > aLatest ? OrderStep::Check : OrderStep::Ignore;
-    case TravelOrder::Refuse:
-        return OrderStep::Refuse;
     case TravelOrder::Personal:
         return OrderStep::Release;
     case TravelOrder::Settle:

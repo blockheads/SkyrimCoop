@@ -71,6 +71,12 @@ void CancelTravel(PlayerCharacter& aPlayer)
     queued.AutoSave = true;
 }
 
+void PlayerTravel::CancelIfQueued(const QueuedMove& aMove)
+{
+    if (auto* player = PlayerCharacter::Get(); player && QueuedTravel(*player) == aMove)
+        CancelTravel(*player);
+}
+
 std::optional<Destination> PlayerTravel::Here() const
 {
     const auto* player = PlayerCharacter::Get();

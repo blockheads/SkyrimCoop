@@ -74,6 +74,14 @@ struct FakeTravel final : TravelPort, TravelCompanions
     {
         signals.push_back(aSignal);
     }
+    void CancelIfQueued(const QueuedMove& aMove) override
+    {
+        if (aMove == queue)
+        {
+            ++cancelled;
+            queue.reset();
+        }
+    }
     void Arriving(const Destination& aTarget) override
     {
         arrivals.push_back(aTarget);

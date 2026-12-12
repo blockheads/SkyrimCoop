@@ -1,8 +1,8 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/ConversationMessages.h>
 #include <Messages/HolderMessages.h>
-#include <commerce/rules/Customer.h>
 #include <Wire/Message.h>
+#include <commerce/rules/Customer.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
@@ -22,7 +22,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects)
+      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
+      deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
@@ -37,6 +38,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
+    travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     deaths.Shutdown(loop, aReplaced);
     combat.Shutdown(loop);
@@ -407,8 +409,7 @@ void Game::BetweenFrames()
         const auto paired = m_live->kills.Paired(loop);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
-        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired,
-                                     m_live->deaths.Retained(loop));
+        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired, m_live->deaths.Retained(loop));
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);

@@ -22,6 +22,7 @@ class PlayerTravel final : public TravelPort, public TravelCompanions
     [[nodiscard]] std::optional<QueuedMove> Follow(const Destination& aTarget, TravelCell aCell) override;
     [[nodiscard]] bool Align(const Destination& aTarget) override;
     void Departing(const TravelSignal& aSignal) override;
+    void CancelIfQueued(const QueuedMove& aMove) override;
     void Arriving(const Destination& aTarget) override;
 
   private:

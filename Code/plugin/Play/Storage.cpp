@@ -59,7 +59,7 @@ void WatchStorage()
     WatchSaveRequests();
     Hooks::WatchLoads({&Started,
                        [] {
-                           PreparingLoad();
+                           PreparingLoad(true);
                            s_events.Post({LoadEvent::Preparing});
                        },
                        [](bool aSuccess) { s_events.Post({LoadEvent::Finished, {}, aSuccess}); }});

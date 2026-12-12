@@ -159,3 +159,28 @@ TEST_CASE("The loaded footprint includes corners and follows the host across the
     CHECK_FALSE(inside(8192.f, -1.f));
     CHECK(DecideLeash({}, {{}, true}, grid, true, false, false, 1) == LeashStep::Clear);
 }
+
+TEST_CASE("Only a pending player move needs a refusal and the refusal needs no destination",
+          "[travel][req:features/travel:R1]")
+{
+    TravelRequest request{.event = TravelEvent::Door, .number = 4};
+    CHECK(HoldsMove(request));
+    request.event = TravelEvent::Depart;
+    CHECK(HoldsMove(request));
+    request.event = TravelEvent::Fast;
+    CHECK(HoldsMove(request));
+    request.number = 0;
+    CHECK_FALSE(HoldsMove(request));
+    request.number = 4;
+    for (const auto event : {TravelEvent::Forced, TravelEvent::Here, TravelEvent::Arrived, TravelEvent::Checked,
+                             TravelEvent::Denied, TravelEvent::Gather})
+    {
+        request.event = event;
+        CHECK_FALSE(HoldsMove(request));
+    }
+    const PlayerId leader{3};
+    Journey trip{ActionId{1}, leader, 4, TravelOrder::Refuse};
+    CHECK(DecideOrder(trip, leader, {}, nullptr) == OrderStep::Refuse);
+    trip.order = TravelOrder::Start;
+    CHECK(DecideOrder(trip, leader, {}, nullptr) == OrderStep::Ignore);
+}
