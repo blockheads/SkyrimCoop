@@ -573,4 +573,14 @@ TEST_CASE_METHOD(AdmissionGames, "An interrupted world replacement cannot retire
     CHECK(home.actors.empty());
     CHECK(home.deleted.empty());
     CHECK(home.spawned.at(visitor.form) == visitor.registration);
+    // The process and its adapter outlive the network session.
+    const bool reused = GENERATE(false, true);
+    if (reused)
+        home.spawned.at(visitor.form) = 101;
+    REQUIRE(home.FinishRetirements());
+    CHECK(home.deleted.count(visitor.body.actor) == (reused ? 0 : 1));
+    if (reused)
+        CHECK(home.spawned.at(visitor.form) == 101);
+    else
+        CHECK(home.spawned.empty());
 }
