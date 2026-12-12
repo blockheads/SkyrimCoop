@@ -46,8 +46,8 @@ static_assert(offsetof(SynchronizedClips, size) == 0x18);
 
 struct SynchronizedClipQuery
 {
-    const BSFixedString* event;
-    SynchronizedClips* clips;
+    const BSFixedString* event{};
+    SynchronizedClips* clips{};
     bool visited{};
 };
 

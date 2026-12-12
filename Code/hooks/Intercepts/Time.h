@@ -18,7 +18,7 @@ struct TimeCallbacks
     void (*updating)(Sky&);
     bool (*choose)(const FxDelegateArgs&);
     bool (*cancel)();
-    bool (*consume)(SleepWaitMenu&, const UIMessage&);
+    bool (*consume)(const SleepWaitMenu&, const UIMessage&);
 };
 void SetTimeCallbacks(TimeCallbacks aCallbacks);
 void AdvanceCalendar(TimeData* apTime, float aSeconds);

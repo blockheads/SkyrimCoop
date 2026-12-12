@@ -331,7 +331,8 @@ TEST_CASE("A departure inside the native removal keeps exactly the observed quan
     CHECK(p.host.Contents().at(sword) == 2);
 }
 
-TEST_CASE("An arrival reads the current host roll only when opening the chest", "[container-transfer][req:general/arriving-later:R1]")
+TEST_CASE("An arrival reads the current host roll only when opening the chest",
+          "[container-transfer][req:general/arriving-later:R1]")
 {
     Player host(ana, first);
     REQUIRE(host.game.Join(ana, {first}));
@@ -532,7 +533,8 @@ TEST_CASE("The guest keeps both Breezehome keys and the party receives only miss
     CHECK(save->rewards == std::vector{Gift{key.base, 1, true}});
 }
 
-TEST_CASE("Only current chest viewers get changes and the last close stops native reads", "[container-transfer]")
+TEST_CASE("Only current chest viewers get changes and the last close stops native reads",
+          "[container-transfer][req:features/items:R1]")
 {
     Players p;
     p.host.Contents()[sword] = 3;
@@ -572,7 +574,8 @@ TEST_CASE("Only current chest viewers get changes and the last close stops nativ
     CHECK(p.two.receipts == 2);
 }
 
-TEST_CASE("Closing before a chest reply prevents it editing this or a replacement chest", "[container-transfer]")
+TEST_CASE("Closing before a chest reply prevents it editing this or a replacement chest",
+          "[container-transfer][req:general/once:R4]")
 {
     Players p;
     p.host.Contents()[sword] = 1;
@@ -595,7 +598,7 @@ TEST_CASE("Closing before a chest reply prevents it editing this or a replacemen
 }
 
 TEST_CASE("A guest sees why the menu selection failed without another player getting the message",
-          "[container-transfer][item-menu]")
+          "[container-transfer][item-menu][req:general/own-game-first:R2]")
 {
     Players p;
     p.one.Open();

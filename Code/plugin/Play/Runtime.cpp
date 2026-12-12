@@ -137,7 +137,7 @@ Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeath
 
 std::shared_ptr<GameInput> TimeInput()
 {
-    auto queue = s_input.load();
+    const auto queue = s_input.load();
     return queue && queue->CanAct() && s_time.Active() ? queue : nullptr;
 }
 
@@ -170,7 +170,7 @@ bool CancelRest()
     return true;
 }
 
-bool RestMessage(SleepWaitMenu& aMenu, const UIMessage& aMessage)
+bool RestMessage(const SleepWaitMenu& aMenu, const UIMessage& aMessage)
 {
     if (!Playing())
         return false;

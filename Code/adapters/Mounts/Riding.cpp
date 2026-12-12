@@ -167,7 +167,7 @@ void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint
         frame->actors.emplace(source.body.actor, std::move(*row));
     }
     m_copies.TrackHorses(frame->horses, frame->actors);
-    for (auto& copy : m_copies.Registrations())
+    for (const auto& copy : m_copies.Registrations())
         if (copy.key.world == aWorld)
             frame->actors.try_emplace(copy.key.body.actor, std::move(copy));
     const auto* player = PlayerCharacter::Get();

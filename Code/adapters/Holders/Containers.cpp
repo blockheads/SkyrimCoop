@@ -160,7 +160,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     // 19689 on an untouched container returns early without changes (16039). Create them first (16040).
     if (!apRef->GetContainerChanges())
         return HolderRead{};
-    const auto before = Inspect(*apRef, handle, &item, removal);
+    auto before = Inspect(*apRef, handle, &item, removal);
     if (ReadingMenu())
         return {};
     const auto row = before.items.find(item);

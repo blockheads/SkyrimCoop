@@ -316,9 +316,9 @@ void PlacedItems::RemoveFromWorld(SubjectId aObject)
     if (!stack || stack->item.HasBinding())
         return;
     object->DisableImpl();
-    if (auto* current = Resolve(aObject); current && !current->IsDeleted())
-        if (Stack(*current->baseForm, current->GetExtraDataList()) == stack)
-            current->SetDelete(true);
+    if (auto* current = Resolve(aObject);
+        current && !current->IsDeleted() && Stack(*current->baseForm, current->GetExtraDataList()) == stack)
+        current->SetDelete(true);
 }
 
 std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)

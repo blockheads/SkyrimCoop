@@ -9,7 +9,7 @@ namespace Coop
 {
 struct HolderOrder
 {
-    PlayerId sender;
+    PlayerId sender{};
     HolderRequest request;
     bool credited{};
 };

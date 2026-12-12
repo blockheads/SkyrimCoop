@@ -32,8 +32,7 @@ using Json = nlohmann::json;
 // The two isolated games share the machine's clock. Timestamp at observation, independently of RPC timing.
 int64_t Now()
 {
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::system_clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
 
@@ -104,7 +103,7 @@ struct Watch
     Coop::PairActors keys;
     BShkbAnimationGraph* graph{};
     EventDispatcherManager* dispatcher{};
-    std::optional<Coop::NativeInstance> instance{};
+    std::optional<Coop::NativeInstance> instance;
     int64_t start{};
     int64_t exit{};
     bool replaced{};
@@ -162,6 +161,8 @@ bool Matches(const Watch& aWatch, const Coop::PairObservation& aSeen)
 
 void Record(Watch& aWatch, const Coop::PairObservation& aSeen)
 {
+    if (!aSeen.attacker || !aSeen.victim)
+        return;
     const auto& lead = *aSeen.attacker;
     const auto& victim = *aSeen.victim;
     const auto& scene = lead.instance;
@@ -359,10 +360,9 @@ Json PairStatus(const Json& aRequest)
     }
     auto* lead = Cast<Actor>(TESForm::GetById(seen.attacker->key.form));
     auto* victim = Cast<Actor>(TESForm::GetById(seen.victim->key.form));
-    if (!lead || !victim || lead == victim || lead->IsDeleted() || victim->IsDeleted() ||
-        lead->IsDisabled() || victim->IsDisabled() || seen.attacker->key.world != view->world ||
-        seen.victim->key.world != view->world || seen.attacker->key.body != attack.attacker ||
-        seen.victim->key.body != attack.victim)
+    if (!lead || !victim || lead == victim || lead->IsDeleted() || victim->IsDeleted() || lead->IsDisabled() ||
+        victim->IsDisabled() || seen.attacker->key.world != view->world || seen.victim->key.world != view->world ||
+        seen.attacker->key.body != attack.attacker || seen.victim->key.body != attack.victim)
         return Error("native participants unavailable in this world");
 
     result["ready"] = true;

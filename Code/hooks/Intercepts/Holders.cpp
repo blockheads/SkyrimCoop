@@ -22,7 +22,7 @@ HolderCallbacks s_callbacks{};
 thread_local FreedWornList s_freed;
 thread_local bool s_removing;
 using Handle = BSPointerHandle<TESObjectREFR>;
-using Kind = ItemMenuWatch::Kind;
+using ItemMenuWatch::Kind;
 
 bool Active()
 {

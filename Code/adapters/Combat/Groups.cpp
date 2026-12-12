@@ -167,7 +167,7 @@ void Fighting::Present(PlayerId aOwner, const Fight& aFight)
     const auto key = aFight.group ? (static_cast<uint64_t>(aOwner) << 32) | *aFight.group : 0;
     const auto held = it == m_held.end() ? 0 : it->second.group;
     const auto target = view->Resolve(aFight.target);
-    const auto first = [&]() -> Reference {
+    const auto first = [&] -> Reference {
         if (target.Get())
             return view->Resolve(aFight.target);
         for (const auto body : aFight.enemies)
@@ -178,7 +178,7 @@ void Fighting::Present(PlayerId aOwner, const Fight& aFight)
         }
         return {};
     }();
-    const auto member = [&]() -> Reference {
+    const auto member = [&] -> Reference {
         for (const auto& [other, holder] : m_held)
             if (id != other && key == holder.group)
             {

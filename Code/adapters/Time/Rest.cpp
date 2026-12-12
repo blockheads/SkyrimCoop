@@ -21,7 +21,7 @@ SleepWaitMenu* Menu()
     return ui && ui->GetMenuOpen(kRest) ? static_cast<SleepWaitMenu*>(ui->FindMenuByName(kRest)) : nullptr;
 }
 
-GFxValue Slider(SleepWaitMenu& aMenu, uint32_t aHours)
+GFxValue Slider(const SleepWaitMenu& aMenu, uint32_t aHours)
 {
     GFxValue hours{};
     hours.type = GFxValue::kNumber;
@@ -210,9 +210,8 @@ void Time::EndRest()
                 menu->active = false;
         }
     }
-    if (auto* queue = UIMessageQueue::Get())
-        if (menu || previous == Wait::Opening || m_withoutMenu)
-            queue->AddMessage(kRest, UIMessage::kHide, nullptr);
+    if (auto* queue = UIMessageQueue::Get(); queue && (menu || previous == Wait::Opening || m_withoutMenu))
+        queue->AddMessage(kRest, UIMessage::kHide, nullptr);
     m_withoutMenu = false;
     ReleasePause();
 }

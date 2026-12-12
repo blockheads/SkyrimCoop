@@ -47,12 +47,13 @@ void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFla
         const auto& pair = victim->scene->pair;
         const auto& actors = pair.instance.actors;
         const auto killer = Identify(apKiller);
-        if (killer && killer->input == victim->input && killer->scene && killer->scene->pair.instance == pair.instance &&
-            actors.attacker == killer->binding.key && actors.victim == victim->binding.key)
+        if (killer && killer->input == victim->input && killer->scene &&
+            killer->scene->pair.instance == pair.instance && actors.attacker == killer->binding.key &&
+            actors.victim == victim->binding.key)
         {
             const auto origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
-            job.queued = {{}, pair.pair, pair.instance, actors.attacker.body, actors.victim.body, origin,
-                          victim->binding.player};
+            job.queued = {
+                {}, pair.pair, pair.instance, actors.attacker.body, actors.victim.body, origin, victim->binding.player};
             job.input = victim->input;
             job.handle = victim->binding.handle;
             job.identity = apVictim;
@@ -179,7 +180,10 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
     // The player override records credit before calling the base implementation. Count that chain once.
     if (aCaller == KillCaller::Player && apVictim == s_player)
         return apReal(apVictim, apKiller, aDamage, aFlag, aImmediate);
-    auto* job = aCaller == KillCaller::Task ? std::exchange(s_dispatch, nullptr) : nullptr;
+    // Consume the scoped task once. The outer Dispatch restores the previous scope.
+    auto* job = aCaller == KillCaller::Task ? s_dispatch : nullptr;
+    if (job)
+        s_dispatch = nullptr;
     if (!job)
     {
         if (aCaller == KillCaller::Other && s_playback == apVictim)
@@ -200,8 +204,8 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
 
     // Resolve the nullable native killer independently of the original killer recorded in QueuedKill.
     const auto credited = job->permission.credit == actors.attacker.body ? Read(actors.attacker) : std::nullopt;
-    const auto killer = credited ? Reference(credited->binding.handle, credited->identity, actors.attacker.form)
-                                 : Reference{};
+    const auto killer =
+        credited ? Reference(credited->binding.handle, credited->identity, actors.attacker.form) : Reference{};
     ReleaseHold(*row, *apVictim);
     const auto current = Read(actors.victim);
     if (!current || current->input != job->input || current->identity != apVictim || !current->scene ||
@@ -212,7 +216,8 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
     apReal(apVictim, killer.Get(), aDamage, aFlag, aImmediate);
 
     const auto after = Read(actors.victim);
-    if (after && after->input == job->input && after->identity == apVictim && apVictim->IsDead() && apVictim->parentCell)
+    if (after && after->input == job->input && after->identity == apVictim && apVictim->IsDead() &&
+        apVictim->parentCell)
     {
         job->delivered = true;
         job->input->Delivered(

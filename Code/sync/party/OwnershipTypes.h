@@ -51,7 +51,7 @@ struct GrantFacts
 {
     StackKey item;
     bool key{};
-    std::span<const AliasFact> aliases{};
+    std::span<const AliasFact> aliases;
     GrantOperation operation{};
     GrantSource source{};
     GrantTarget target{};

@@ -193,6 +193,7 @@ void RideState::Register(std::shared_ptr<NativeLink> aLink)
         return;
 
     aLink->id = id;
-    links.emplace(aLink->native.get(), aLink);
+    auto* const key = aLink->native.get();
+    links.emplace(key, std::move(aLink));
 }
 } // namespace Coop::Native

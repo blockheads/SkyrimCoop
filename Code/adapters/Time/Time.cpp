@@ -27,14 +27,8 @@ uint32_t Id(const TESForm* apForm)
 }
 } // namespace
 
-TravelClock::TravelClock() : m_previous(s_travel)
+TravelClock::TravelClock() : m_scope(s_travel, this)
 {
-    s_travel = this;
-}
-
-TravelClock::~TravelClock()
-{
-    s_travel = m_previous;
 }
 
 void TravelClock::Skipped(float aHours)
@@ -86,8 +80,11 @@ LocalTime Time::ReadTime()
 {
     LocalTime result;
     if (const auto* time = TimeData::Get(); Complete(time))
-        result.calendar = TimeModel{time->TimeScale->f, time->GameHour->f, static_cast<uint32_t>(time->GameYear->f),
-                                    static_cast<uint32_t>(time->GameMonth->f), static_cast<uint32_t>(time->GameDay->f),
+        result.calendar = TimeModel{time->TimeScale->f,
+                                    time->GameHour->f,
+                                    static_cast<uint32_t>(time->GameYear->f),
+                                    static_cast<uint32_t>(time->GameMonth->f),
+                                    static_cast<uint32_t>(time->GameDay->f),
                                     static_cast<uint32_t>(time->rawDaysPassed)};
     if (auto* sky = Sky::Get())
     {

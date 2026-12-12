@@ -156,7 +156,7 @@ class Pairs final : public KillMovePort
     std::mutex m_taskLock;
     std::map<const void*, Job> m_jobs;
     std::multimap<const void*, Job> m_discarded;
-    std::atomic<uint32_t> m_pendingJobs{};
-    std::atomic<uint64_t> m_nextTask{};
+    std::atomic<uint32_t> m_pendingJobs;
+    std::atomic<uint64_t> m_nextTask;
 };
 } // namespace Coop::Native

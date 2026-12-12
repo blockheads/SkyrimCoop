@@ -14,15 +14,15 @@ namespace
 {
 struct Probe
 {
-    uint32_t handle;
+    uint32_t handle{};
     const void* scene{};
 };
 thread_local Probe* s_probe{};
 struct Removal
 {
     ActorKey key;
-    uint32_t handle;
-    InstanceId instance;
+    uint32_t handle{};
+    InstanceId instance{};
 };
 thread_local Removal* s_removing{};
 } // namespace
@@ -94,8 +94,8 @@ void Pairs::Deactivate(BGSSynchronizedAnimationInstance* apScene, Engine::Signat
         input->Ended(*end);
 }
 
-bool Pairs::ContactRaised(const BSRagdollContactListener* apListener, const hkpContactPointEvent* apEvent,
-                          bool aBefore, bool aAfter)
+bool Pairs::ContactRaised(const BSRagdollContactListener* apListener, const hkpContactPointEvent* apEvent, bool aBefore,
+                          bool aAfter)
 {
     if (apListener->count <= 0 || !apListener->watched)
         return false;
@@ -207,7 +207,8 @@ void Pairs::Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestor
                 camera->state->id == TESCameraState::kThirdPerson)
                 camera->ForceFirstPerson();
         }
-        if (aRestorePosition && detached() && !actor->IsDead() && SubjectId{actor->parentCell->formID} == aBefore.place.cell)
+        if (aRestorePosition && detached() && !actor->IsDead() &&
+            SubjectId{actor->parentCell->formID} == aBefore.place.cell)
             Place(*actor, aBefore.place);
     }
     if (!detached())

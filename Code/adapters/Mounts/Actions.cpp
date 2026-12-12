@@ -58,7 +58,7 @@ std::shared_ptr<NativeLink> Attach(RideState& aState, const MountNodes& aNodes, 
     const ScopedSet attaching(g_attaching, &aRequest);
     if (!pair.rider.Get()->PutOnMount(pair.horse.Get()))
         return {};
-    const auto link = aState.Find(HeldBy(pair.rider.Get()).get());
+    auto link = aState.Find(HeldBy(pair.rider.Get()).get());
     if (!link || link->id.action != aRequest.action || !pair.Matches(*link))
         return {};
     return link;

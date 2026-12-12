@@ -34,9 +34,9 @@ struct NativeLink
     std::unique_ptr<RidePair> references;
     RegisteredActor rider;
     RegisteredActor horse;
-    std::atomic<bool> pending{};
-    std::atomic<bool> started{};
-    std::atomic<bool> detached{};
+    std::atomic<bool> pending;
+    std::atomic<bool> started;
+    std::atomic<bool> detached;
 };
 
 // A resolved call holds both references. The link has its own lifetime across a 3D replacement.
@@ -56,7 +56,7 @@ struct RideState
     WorkerView<RideFrame> frame;
     WorldId world{}; // Frame thread only, even after the callback view is withdrawn.
     std::mutex lock;
-    std::atomic<bool> closing{};
+    std::atomic<bool> closing;
     std::optional<RidePress> approach;
     std::map<RefrInteraction*, std::shared_ptr<NativeLink>> links;
     std::vector<std::shared_ptr<Installation>> seats;

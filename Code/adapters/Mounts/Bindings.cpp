@@ -1,3 +1,4 @@
+#include <NoCopyMove.h>
 #include <adapters/Mounts/NativeRide.h>
 
 #include <Animation/BSAnimationGraphChannel.h>
@@ -19,6 +20,7 @@ std::atomic<uint32_t> s_installations;
 std::atomic<const NiRTTI*> s_syncType;
 struct SeatCall
 {
+    NO_COPY_MOVE(SeatCall);
     SeatCall()
     {
         ++s_readers;

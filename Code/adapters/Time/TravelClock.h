@@ -1,4 +1,5 @@
 #pragma once
+#include <ScopedSet.h>
 
 namespace Coop::Native
 {
@@ -7,9 +8,6 @@ class TravelClock
 {
   public:
     TravelClock();
-    ~TravelClock();
-    TravelClock(const TravelClock&) = delete;
-    TravelClock& operator=(const TravelClock&) = delete;
     [[nodiscard]] float Hours() const
     {
         return m_hours;
@@ -17,7 +15,7 @@ class TravelClock
     static void Skipped(float aHours);
 
   private:
-    TravelClock* m_previous;
+    ScopedSet<TravelClock*> m_scope;
     float m_hours{};
 };
 } // namespace Coop::Native

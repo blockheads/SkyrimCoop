@@ -85,13 +85,13 @@ class Time final : public TimePort
     };
 
     TimeCalls m_calls;
-    std::atomic<bool> m_enabled{};
-    std::atomic<bool> m_guest{};
+    std::atomic<bool> m_enabled;
+    std::atomic<bool> m_guest;
     std::atomic<float> m_wanted{1.f};
     std::atomic<float> m_limit{1.f};
-    std::atomic<uint32_t> m_set{};
-    std::atomic<uint32_t> m_held{};
-    std::atomic<Wait> m_wait{};
+    std::atomic<uint32_t> m_set;
+    std::atomic<uint32_t> m_held;
+    std::atomic<Wait> m_wait;
     bool m_withoutMenu{};
     bool m_addedPause{};
     NiPointer<NiNode> m_hidden{};

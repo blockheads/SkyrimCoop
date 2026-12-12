@@ -196,7 +196,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
 void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
 {
     auto* entry = Find(aKey);
-    if (auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
+    if (const auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
         entry = &horse->second.entry;
     if (!entry)
         return;

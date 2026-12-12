@@ -33,7 +33,7 @@ class DeleteSignal
     }
 
   private:
-    std::atomic<const void*> m_job{};
-    std::atomic_bool m_finished{};
+    std::atomic<const void*> m_job;
+    std::atomic_bool m_finished;
 };
 } // namespace Coop::Native
