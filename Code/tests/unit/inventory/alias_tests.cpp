@@ -66,5 +66,8 @@ TEST_CASE("Only one proven binding can be improved and its wear stays local",
     after.effects.push_back({ItemId{0xff001234}});
     CHECK_FALSE(ChangedAlias(view, before, {{after, 1}}));
     after.effects.front().effect = ItemId{0x1234};
+    after.name = "Winter's Edge";
     CHECK(ChangedAlias(view, before, {{after, 1}}));
+    after.effects.clear();
+    CHECK_FALSE(ChangedAlias(view, before, {{after, 1}}));
 }

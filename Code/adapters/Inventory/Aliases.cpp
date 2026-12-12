@@ -190,6 +190,11 @@ AliasAccess PlacedItems::EditAlias(const AliasEdit& aEdit)
             match->list->SetEnchantmentData(enchantment, next->enchantCharge, next->removeOnUnequip);
             if (next->charge)
                 match->list->SetChargeData(*next->charge);
+            if (next->name != old.name && !next->name.empty())
+            {
+                const auto marked = std::string(kPartyMark) + next->name;
+                match->list->SetCustomName(marked.c_str());
+            }
         }
         if (next->health != old.health)
             match->list->SetHealth(next->health);

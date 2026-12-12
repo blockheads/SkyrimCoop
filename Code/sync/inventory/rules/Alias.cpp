@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
+#include <party/OwnershipTypes.h>
 
 namespace Coop
 {
@@ -35,6 +36,9 @@ bool Improved(const StackKey& aBefore, const StackKey& aAfter)
     {
         if (aAfter.enchantment != ItemId{} && !aAfter.effects.empty())
             return false;
+        // The enchanter can name the piece. A name alone never proves an improvement.
+        if (!aAfter.name.empty() && aAfter.name.size() <= UINT16_MAX - kPartyMark.size())
+            expected.name = aAfter.name;
         expected.enchantment = aAfter.enchantment;
         expected.effects = aAfter.effects;
         expected.enchantCharge = aAfter.enchantCharge;
