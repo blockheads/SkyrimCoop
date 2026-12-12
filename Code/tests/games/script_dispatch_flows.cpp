@@ -996,3 +996,32 @@ TEST_CASE_METHOD(ScriptGames, "A story dresses both players and their copies in 
     CHECK(awayBag.bag.at(worn) == 1);
     CHECK(host.HostItems()->CountItem(ben, clothes.base) == 1);
 }
+
+TEST_CASE_METHOD(ScriptGames, "A guest deed's forced restraint targets the stand-in and gives nobody an outfit",
+                 "[script-items][req:party/who-the-player-is:R2][req:features/items:E16]")
+{
+    const auto copy = homeActors.actors.at(second.actor).key;
+    const auto event = vm->Event({lever, "OnActivate"}, {});
+    REQUIRE(event);
+    vm->Query(10, event, lever, std::array{copy.form});
+    vm->Start(10, 72);
+    NativeCall call{{"Actor", "EquipItem"}, 0x14, 0xcee80};
+    call.kind.task = NativeTask::Dress;
+    call.origin = RewardSource{.self = call.self, .questFragment = true};
+    call.preventRemoval = true;
+    const auto plan = vm->Native(72, lever).Plan(call);
+    REQUIRE_FALSE(plan.suppress);
+    REQUIRE_FALSE(plan.items);
+    REQUIRE(plan.remote);
+    // Dispatch substitutes this actor into PlayerRef before invoking Skyrim's original 54661.
+    const auto view = vm->View();
+    const auto* member = ScriptCallbacks::Character(*view, plan.cause);
+    REQUIRE(member);
+    CHECK(member->copy == copy);
+    CHECK(member->player == ben);
+    Frames(15);
+    for (const auto player : {ana, ben, cy})
+        CHECK(host.HostItems()->CountItem(player, ItemId{call.form}) == 0);
+    CHECK_FALSE(homeBag.bag.contains(StackKey{ItemId{call.form}}));
+    CHECK_FALSE(awayBag.bag.contains(StackKey{ItemId{call.form}}));
+}

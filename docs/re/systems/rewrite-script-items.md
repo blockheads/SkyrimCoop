@@ -64,7 +64,17 @@ it on. The serial adapter waits out readers and resolves the current personal st
 No VM worker edits an inventory. A following script read can still see the old outfit until the order
 settles. The saved gift carries a dress flag so an outstanding award stays ordered after a sheet change.
 An arrival catching up in its bag gets missing clothing without replaying old outfit changes.
-Forced equips, setup calls and non-armour forms stay with Skyrim.
+Setup calls and non-armour forms stay with Skyrim.
+
+A restraint with `abPreventRemoval` also stays with Skyrim. For a guest's deed on PlayerRef the host
+substitutes that guest's registered actor and runs 54661 on the stand-in. If the actor is unavailable
+the substitution fails closed. Only the stand-in can wear that native lock. Its next equipment
+refresh can replace it. Neither owner's bag is dressed or charged, and no lock enters reward history.
+For a host deed Skyrim acts on the actual host player. This preserves personal armour during guest
+jail travel. Crime R2 shares travel, confiscation and skill costs. Items E16 describes why replicating
+the lock as ordinary story clothing would prevent every player from changing clothes. The forced
+restraint flow checks the selected actor and both bags. The stand-in's visible duration still needs
+a native check.
 
 ## One quest list
 
