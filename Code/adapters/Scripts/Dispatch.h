@@ -25,6 +25,11 @@ class Dispatch final : public ScriptPort, public RewardPort
     {
     }
     void Initialize();
+    bool Available() const override
+    {
+        return Active() != nullptr;
+    }
+    void Warn(RewardProblem aProblem, uint64_t aThrough, const StoryReward& aReward) override;
     bool Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aCompleted) override;
     std::optional<CharacterSheet> ReadSheet() override
     {
@@ -75,6 +80,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     ActorCopies& m_actors;
     Input m_input;
     Read m_read;
+    uint64_t m_rewardWarnings{};
     uintptr_t m_image{}, m_imageEnd{};
 };
 } // namespace Coop::Native

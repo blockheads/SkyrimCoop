@@ -65,7 +65,8 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
     request.id = aId;
     request.body = aBody;
     request.sheet = std::move(aSheet);
-    m_live->session.Send(request);
+    if (m_live->session.AcceptingInput() && m_live->rewards.Checkpoint(loop, request))
+        m_live->session.Send(request);
 }
 
 void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
@@ -74,7 +75,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     const auto* progress = Find(visits.records.Read().playing, aSender);
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
         !CanApplyTalents(aSheet) ||
-        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards, aSheet))
+        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.

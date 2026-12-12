@@ -170,6 +170,10 @@ class Game
     [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag = {}, CharacterId aId = {},
                             BagSource aSource = BagSource::Selected);
     [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
+    [[nodiscard]] bool NeedsRewardSheet() const
+    {
+        return m_live->rewards.NeedsSheet();
+    }
     void ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet);
     [[nodiscard]] std::optional<Character> PlayingCharacter(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<Character> SavedCharacters(uint64_t aAccount) const;

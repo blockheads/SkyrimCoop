@@ -4,7 +4,16 @@
 
 namespace Coop
 {
+struct RewardRetry
+{
+    uint64_t next{};
+    unsigned failures{};
+    // True while another attempt is due. Reset between operations, never retry a queued VM call.
+    [[nodiscard]] bool Retry(uint64_t aNow);
+};
+[[nodiscard]] bool AwaitReward(uint64_t aStarted, uint64_t aNow);
 [[nodiscard]] bool ValidAward(const StoryReward& aReward);
+[[nodiscard]] bool IsRevocation(const StoryReward& aReward);
 [[nodiscard]] bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet);
 [[nodiscard]] bool ValidGift(const Gift& aGift);
 [[nodiscard]] bool AcceptReward(uint64_t aThrough, uint64_t aReceived, bool aSent, std::span<const Gift> aHistory);

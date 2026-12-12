@@ -26,7 +26,17 @@ struct FakeRewards final : RewardPort
     }
     FakeSave& save;
     float multiplier{1};
-    bool readable{true}, ready{true}, deferred{};
+    bool readable{true}, ready{true}, deferred{}, available{true}, keepSpell{};
+    int attempts{}, reads{};
+    std::vector<RewardProblem> warnings;
+    bool Available() const override
+    {
+        return available;
+    }
+    void Warn(RewardProblem aProblem, uint64_t, const StoryReward&) override
+    {
+        warnings.push_back(aProblem);
+    }
     std::vector<StoryReward> applied;
     std::vector<bool> quiet;
     std::shared_ptr<std::atomic_bool> returning;
@@ -34,10 +44,12 @@ struct FakeRewards final : RewardPort
     std::map<uint32_t, int32_t> ranks;
     std::optional<CharacterSheet> ReadSheet() override
     {
+        ++reads;
         return readable ? save.sheet : std::nullopt;
     }
     bool Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aDone) override
     {
+        ++attempts;
         if (!ready || !save.sheet)
             return false;
         auto& sheet = *save.sheet;
@@ -81,7 +93,8 @@ struct FakeRewards final : RewardPort
             sheet.spells.push_back(aReward.form);
             break;
         case RemoveSpell:
-            std::erase(sheet.spells, aReward.form);
+            if (!keepSpell)
+                std::erase(sheet.spells, aReward.form);
             break;
         case Relationship:
             ranks[aReward.form] = aReward.count;

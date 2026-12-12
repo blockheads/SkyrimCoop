@@ -200,3 +200,78 @@ TEST_CASE_METHOD(RewardGames, "Leaving during a native grant preserves the last 
     CHECK(restored->sheet->perkPoints == 2);
     CHECK(returning.away.native.quiet == std::vector{true});
 }
+
+TEST_CASE_METHOD(RewardGames, "A refused reward and a refused persuasion stop retrying without blocking later credits",
+                 "[rewards][req:party/the-partys:R2][req:party/each-players-own:R5]")
+{
+    Start();
+    Join(away);
+    away.native.available = false;
+    away.native.ready = false;
+    Story(soul);
+    host.ScriptInput()->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+    Frame(40);
+    CHECK(away.native.attempts == 0);
+    away.native.available = true;
+    Frame(40);
+    CHECK(away.native.attempts == 6);
+    CHECK(away.native.warnings == std::vector{RewardProblem::Refused, RewardProblem::Refused});
+    REQUIRE(host.PlayingCharacter(ben)->receivedThrough == 1);
+    CHECK(host.PlayingCharacter(ben)->sheet->values.at(133) == 0);
+    away.native.ready = true;
+    Story({Award::AddPerk, perk});
+    Frame(8);
+    CHECK(host.PlayingCharacter(ben)->receivedThrough == 2);
+    CHECK(host.PlayingCharacter(ben)->sheet->perks.contains(perk));
+    CHECK(host.SavingRecords());
+}
+
+TEST_CASE_METHOD(RewardGames, "A stuck removal reports the spell still present and a late VM return never repeats XP",
+                 "[rewards][req:party/the-partys:R2][req:party/the-partys:R3]")
+{
+    Start();
+    Join(away);
+    away.native.keepSpell = true;
+    Story({Award::AddSpell, power});
+    Story({Award::RemoveSpell, power});
+    Frame(40);
+    REQUIRE(host.PlayingCharacter(ben)->receivedThrough == 2);
+    CHECK(host.PlayingCharacter(ben)->sheet->spells == std::vector{power});
+    CHECK(away.native.warnings == std::vector{RewardProblem::StillPresent});
+
+    away.native.deferred = true;
+    Story({.kind = Award::AdvanceSkill, .amount = 8, .name = "OneHanded"});
+    Frame(3);
+    REQUIRE(away.native.returning);
+    now += 5000;
+    Frame(3);
+    away.native.returning->store(true);
+    Frame(3);
+    CHECK(away.native.warnings == std::vector{RewardProblem::StillPresent, RewardProblem::NoCompletion});
+    CHECK(away.native.attempts == 3);
+    CHECK(host.PlayingCharacter(ben)->sheet->skills[0].experience == 8);
+    CHECK(host.PlayingCharacter(ben)->receivedThrough == 3);
+}
+
+TEST_CASE_METHOD(RewardGames, "An unreadable sheet releases host saves and the next guest checkpoint confirms the gain",
+                 "[rewards][req:party/the-partys:R3][req:general/arriving-later:R3]")
+{
+    Start();
+    Join(away);
+    home.native.readable = away.native.readable = false;
+    Story(soul);
+    Frame(50);
+    CHECK(home.native.reads == 3);
+    CHECK(away.native.reads == 3);
+    CHECK(home.native.warnings == std::vector{RewardProblem::HostUnreadable});
+    CHECK(away.native.warnings == std::vector{RewardProblem::Unreadable});
+    CHECK(host.SavingRecords());
+    REQUIRE(away.game.NeedsRewardSheet());
+    REQUIRE(host.PlayingCharacter(ben)->receivedThrough == 0);
+    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    Frame(4);
+    CHECK_FALSE(away.game.NeedsRewardSheet());
+    CHECK(host.PlayingCharacter(ben)->sheet->values.at(133) == 1);
+    CHECK(host.PlayingCharacter(ben)->receivedThrough == 1);
+    CHECK(away.native.attempts == 1);
+}

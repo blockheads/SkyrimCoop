@@ -51,7 +51,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
 
     m_unavailable.reset();
     m_handled = revision;
-    if (plan->report)
+    const bool report = plan->report || aGame.NeedsRewardSheet();
+    if (report)
     {
         aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);
         m_reported.reset();
@@ -59,14 +60,14 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     // A successful earlier write cannot prove the file still exists when the guest leaves.
     if (plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(*m_last)))
     {
-        if (!plan->report && !m_reported)
+        if (!report && !m_reported)
             m_reported = std::move(m_last->sheet);
         seen->receivedThrough = m_last->receivedThrough;
         m_last = std::move(seen);
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Retry;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
-    if (plan->report)
+    if (report)
     {
         m_last->body = seen->body;
         m_last->sheet = std::move(seen->sheet);

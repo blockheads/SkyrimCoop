@@ -4,6 +4,15 @@
 
 namespace Coop
 {
+enum class RewardProblem : uint8_t
+{
+    Refused,
+    NoCompletion,
+    StillPresent,
+    Unreadable,
+    HostUnreadable
+};
+
 // Closed list of vanilla entry points. A save or peer can never name a script to execute.
 struct RewardNative
 {

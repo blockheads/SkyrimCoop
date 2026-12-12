@@ -7,6 +7,19 @@
 
 namespace Coop
 {
+bool RewardRetry::Retry(uint64_t aNow)
+{
+    if (++failures >= 3)
+        return false;
+    next = aNow + 250;
+    return true;
+}
+
+bool AwaitReward(uint64_t aStarted, uint64_t aNow)
+{
+    return aNow >= aStarted && aNow - aStarted < 5000;
+}
+
 bool ValidAward(const StoryReward& aReward)
 {
     using enum Award;
@@ -50,6 +63,11 @@ bool ValidAward(const StoryReward& aReward)
     default:
         return false;
     }
+}
+
+bool IsRevocation(const StoryReward& aReward)
+{
+    return aReward.kind == Award::RemovePerk || aReward.kind == Award::RemoveSpell;
 }
 
 bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet)

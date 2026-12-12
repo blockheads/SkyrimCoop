@@ -5,10 +5,12 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Saves/Knowledge.h>
+#include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Rewards.h>
 #include <algorithm>
 #include <intrin.h>
 #include <party/RewardTypes.h>
+#include <spdlog/spdlog.h>
 #include <string_view>
 #include <utility>
 
@@ -98,6 +100,31 @@ struct Returned final : BSScript::IStackCallbackFunctor
     std::shared_ptr<std::atomic_bool> done;
 };
 } // namespace
+
+void Dispatch::Warn(RewardProblem aProblem, uint64_t aThrough, const StoryReward& aReward)
+{
+    const char* reason{};
+    switch (aProblem)
+    {
+    case RewardProblem::Refused:
+        reason = "native refused";
+        break;
+    case RewardProblem::NoCompletion:
+        reason = "VM timed out";
+        break;
+    case RewardProblem::StillPresent:
+        reason = "revocation still pending";
+        break;
+    case RewardProblem::Unreadable:
+        reason = "waiting for character checkpoint";
+        break;
+    case RewardProblem::HostUnreadable:
+        reason = "host sheet unavailable, retaining previous record";
+        break;
+    }
+    spdlog::warn("Reward warning #{} at {} (kind {}, form {:08X}, value {}): {}", ++m_rewardWarnings, aThrough,
+                 static_cast<unsigned>(aReward.kind), aReward.form, aReward.name, reason);
+}
 
 bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aDone)
 {

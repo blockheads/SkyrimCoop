@@ -5,13 +5,20 @@
 
 namespace Coop
 {
-void HostRewards::Observe(RewardPort& aPort)
+void HostRewards::Observe(RewardPort& aPort, uint64_t aNow)
 {
-    if (m_changed && !m_observed)
+    if (!m_changed || m_observed || aNow < m_read.next)
+        return;
+    m_observed = aPort.ReadSheet();
+    if (!m_observed)
     {
-        m_observed = aPort.ReadSheet();
-        m_changed = !m_observed;
+        if (m_read.Retry(aNow))
+            return;
+        // The host's actual character is in the native save. Never hold saves indefinitely.
+        aPort.Warn(RewardProblem::HostUnreadable, 0, {});
     }
+    m_read = {};
+    m_changed = false;
 }
 
 std::optional<CharacterSheet> HostRewards::TakeSheet()
@@ -40,15 +47,14 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
     delivery.sent = aBody;
 }
 
-bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory,
-                         const CharacterSheet& aSheet)
+bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory)
 {
     auto* delivery = Find(m_deliveries, aPlayer);
     const bool sent = delivery && delivery->sent;
     // Never save an unmarked checkpoint containing an in-flight gain against the old cursor.
     if (!aThrough)
         return !sent;
-    if (!AcceptReward(aThrough, aReceived, sent, aHistory) || RevocationPending(*aHistory[aReceived].change, aSheet))
+    if (!AcceptReward(aThrough, aReceived, sent, aHistory))
         return false;
     delivery->sent.reset();
     return true;
@@ -64,50 +70,126 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_personal.push_back(*next);
         return;
     }
-    if (m_next && next->through <= m_next->through)
+    const auto last = m_pending.empty() ? m_finished : m_pending.back().through;
+    if (next->through > last)
+        m_pending.push_back(*next);
+}
+
+void Rewards::Personal(RewardPort& aPort, ActorLife aLocal, uint64_t aNow)
+{
+    if (m_personal.empty() || aNow < m_personalRetry.next)
         return;
-    m_next = *next;
-    m_completed.reset();
-    m_reported.reset();
-    m_retry = 0;
+    const auto& direct = m_personal.front();
+    if (direct.picker == aLocal && !aPort.Apply(direct.reward, false, std::make_shared<std::atomic_bool>(false)))
+    {
+        if (m_personalRetry.Retry(aNow))
+            return;
+        aPort.Warn(RewardProblem::Refused, 0, direct.reward);
+    }
+    m_personal.pop_front();
+    m_personalRetry = {};
+}
+
+bool Rewards::Finished(RewardPort& aPort, const Payloads::RewardDelivery& aNext, uint64_t aNow)
+{
+    if (!m_completed)
+    {
+        auto done = std::make_shared<std::atomic_bool>(false);
+        if (!aPort.Apply(aNext.reward, aNext.quiet, done))
+        {
+            if (m_retry.Retry(aNow))
+                return false;
+            aPort.Warn(RewardProblem::Refused, aNext.through, aNext.reward);
+            return true;
+        }
+        m_started = aNow;
+        m_completed = std::move(done);
+        m_retry = {};
+        return false;
+    }
+    if (m_completed->load())
+        return true;
+    if (AwaitReward(m_started, aNow))
+        return false;
+    aPort.Warn(RewardProblem::NoCompletion, aNext.through, aNext.reward);
+    return true;
+}
+
+bool Rewards::Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport)
+{
+    // Periodic checkpoints may see only part of a batch. Its last sheet covers those changes.
+    if (!m_pending.empty())
+        return false;
+    if (m_waiting && aReport.id == m_character)
+    {
+        aReport.through = m_finished;
+        m_reported = aReport.body;
+        m_waiting = false;
+    }
+    return true;
 }
 
 void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow)
 {
-    if (!aSession.AcceptingInput())
+    const bool outstanding = !m_pending.empty() || (m_finished && !m_waiting && m_reported != aLocal);
+    if ((!outstanding && m_personal.empty()) || !aSession.AcceptingInput() || !aPort.Available())
         return;
-    if (!m_personal.empty())
-    {
-        const auto& direct = m_personal.front();
-        if (direct.picker != aLocal || aPort.Apply(direct.reward, false, std::make_shared<std::atomic_bool>(false)))
-            m_personal.pop_front();
-    }
-    if (!m_next || m_reported == aLocal || aNow < m_retry)
-        return;
-    if (!m_completed)
-    {
-        auto done = std::make_shared<std::atomic_bool>(false);
-        if (aPort.Apply(m_next->reward, m_next->quiet, done))
-            m_completed = std::move(done);
-        else
-            m_retry = aNow + 1000;
-        return;
-    }
-    if (!m_completed->load())
+    Personal(aPort, aLocal, aNow);
+    if (!outstanding || aNow < m_retry.next)
         return;
 
-    // After completion retry observation only, even across a change of life.
-    auto sheet = aPort.ReadSheet();
-    if (!sheet || RevocationPending(m_next->reward, *sheet))
+    std::optional<CharacterSheet> sheet;
+    if (!m_pending.empty())
     {
-        m_retry = aNow + 250;
-        return;
+        const auto& next = m_pending.front();
+        if (m_finished != next.through)
+        {
+            if (!Finished(aPort, next, aNow))
+                return;
+            m_finished = next.through;
+            m_retry = {};
+        }
+
+        // A queued removal must settle before a later award can use that perk or spell.
+        const bool verify = m_completed && m_completed->load() && IsRevocation(next.reward);
+        if (verify || m_pending.size() == 1)
+        {
+            sheet = aPort.ReadSheet();
+            if (!sheet || (verify && RevocationPending(next.reward, *sheet)))
+            {
+                if (m_retry.Retry(aNow))
+                    return;
+                aPort.Warn(sheet ? RewardProblem::StillPresent : RewardProblem::Unreadable, next.through, next.reward);
+            }
+        }
+        m_pending.pop_front();
+        m_completed.reset();
+        m_retry = {};
+        m_reported.reset();
+        if (!m_pending.empty())
+            return;
     }
+    else
+    {
+        // The owning character survived a life change. Report it again without replaying the gain.
+        sheet = aPort.ReadSheet();
+        if (!sheet)
+        {
+            if (m_retry.Retry(aNow))
+                return;
+            aPort.Warn(RewardProblem::Unreadable, m_finished, {});
+        }
+        m_retry = {};
+    }
+    // No fabricated sheet. The next ordinary checkpoint can carry this cursor.
+    m_waiting = !sheet;
+    if (!sheet)
+        return;
     RequestCharacterSheet report;
-    report.id = m_next->id;
+    report.id = m_character;
     report.body = aLocal;
     report.sheet = std::move(*sheet);
-    report.through = m_next->through;
+    report.through = m_finished;
     aSession.Send(report);
     m_reported = aLocal;
 }

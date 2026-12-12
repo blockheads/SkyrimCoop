@@ -486,7 +486,7 @@ void Game::BetweenFrames()
         m_live->PhysicsBetweenFrames(m_now);
         m_live->RunScripts(m_now);
         if (m_ports.rewards && m_live->host)
-            m_live->host->rewards.Observe(*m_ports.rewards);
+            m_live->host->rewards.Observe(*m_ports.rewards, m_now);
         else if (m_ports.rewards)
             m_live->rewards.BetweenFrames(loop, *m_ports.rewards, m_live->session, m_live->copies.View(loop).local,
                                           m_now);

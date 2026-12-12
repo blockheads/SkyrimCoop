@@ -141,3 +141,14 @@ TEST_CASE("A returned queued removal is not yet a revoked power or perk", "[rewa
     CHECK_FALSE(RevocationPending({Award::RemoveSpell, 6}, before));
     CHECK_FALSE(RevocationPending({Award::RemovePerk, 4}, {}));
 }
+
+TEST_CASE("A reward retries twice and waits a bounded time for an accepted call", "[rewards]")
+{
+    RewardRetry retry;
+    CHECK(retry.Retry(100));
+    CHECK(retry.next == 350);
+    CHECK(retry.Retry(350));
+    CHECK_FALSE(retry.Retry(600));
+    CHECK(AwaitReward(1000, 5999));
+    CHECK_FALSE(AwaitReward(1000, 6000));
+}
