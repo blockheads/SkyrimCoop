@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <fake/SaveGames.h>
 #include <join/rules/CoSaveFiles.h>
+#include <scripts/DirectTypes.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -436,6 +437,7 @@ TEST_CASE_METHOD(SaveGames,
     sheet.personal.effects.push_back({55, 0, 9, 20});
     sheet.personal.cooldowns[25] = 1.25f;
     sheet.personal.counters[0xed06d] = 0.f;
+    sheet.personal.counters[0xfe0aa801] = 9.f;
     sheet.personal.favorites.push_back({StackKey{boots}, 3});
     sheet.words = {41, 42};
     sheet.personal.damage[0] = -8.f;
@@ -473,6 +475,15 @@ TEST_CASE_METHOD(SaveGames,
     CHECK(reader.whenPersonal.at(worn) == 1);
     CHECK(reader.casts == std::vector<uint32_t>{55});
     CHECK(reader.deltas.damage[0] == -6.f);
+    const ScriptCause picker{world, {{}, {}, ben, second}};
+    const auto prior = host.ScriptInput()->View();
+    CHECK(DirectTest::Counter(*prior, picker, 0xed06d) == 0.f);
+    REQUIRE(DirectTest::Counter(*prior, picker, 0xfe0aa801) == 9.f);
+    sheet.personal.counters[0xfe0aa801] = 14.f;
+    guest.ReportCharacter(guestId, second, sheet);
+    Frame(5);
+    CHECK(DirectTest::Counter(*host.ScriptInput()->View(), picker, 0xfe0aa801) == 14.f);
+    CHECK(DirectTest::Counter(*prior, picker, 0xfe0aa801) == 9.f);
     const auto captured = SaveNow();
     CHECK(Saved(captured, guestId).sheet == sheet);
     CHECK(host.SavedCharacters(707).empty());

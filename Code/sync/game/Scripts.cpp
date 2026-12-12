@@ -23,8 +23,14 @@ void Game::Live::RunScripts(uint64_t aNow)
         for (const auto id : items.JoinOrder())
         {
             const auto& player = items.Player(id);
-            const bool travelling = id != session.Local() && travel.Enabled() && host->travel.InTransit(id);
-            profiles.push_back({id, player.body, items.Contents(id), player.alive, travelling});
+            ScriptProfile profile{id, player.body, items.Contents(id), player.alive};
+            if (id != session.Local())
+            {
+                profile.travelling = travel.Enabled() && host->travel.InTransit(id);
+                if (const auto* record = Find(host->visits.records.Read().playing, id); record && record->sheet)
+                    profile.counters = &record->sheet->personal.counters;
+            }
+            profiles.push_back(profile);
         }
         version = items.RosterVersion();
         const auto previous = scripts.Input()->View()->balances;
