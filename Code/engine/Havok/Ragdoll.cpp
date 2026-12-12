@@ -49,7 +49,7 @@ std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept
     return step;
 }
 
-bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
+bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep, RagdollReset aReset) noexcept
 {
     void* pWorld = aStep && aActor.parentCell ? aActor.parentCell->GetbhkWorld() : nullptr;
     const auto cStep = GraphsStepPhysics(aActor);
@@ -58,7 +58,7 @@ bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
     BSAnimationGraphManager* pManager = nullptr;
     if (!EngineVirtual(aActor.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return false;
-    if (aStep)
+    if (aStep && aReset == RagdollReset::Reset)
     {
         const BSScopedLock<BSRecursiveLock> _{pManager->lock}; // the update lock 39912 holds (+0xA0)
         for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)

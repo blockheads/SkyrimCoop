@@ -44,9 +44,14 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept;
 // bodies (63562). The engine detaches every graph in furniture (40063) and attaches them again as the actor gets up (39912).
 // None without a graph.
 [[nodiscard]] std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept;
-// Every graph attached to its cell's physics world, each ragdoll reset first (39912), or detached (40063), through
-// IAnimationGraphManagerHolder::SetWorld (38087). False: as wanted already.
-bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept;
+enum class RagdollReset
+{
+    Reset,
+    Keep
+};
+// Attach to the cell's world (38087), normally resetting each ragdoll first (39912), or detach (40063).
+// Keep a ragdoll that is already falling. False if unchanged or no world was available.
+bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep, RagdollReset aReset = RagdollReset::Reset) noexcept;
 
 static_assert(offsetof(hkaRagdollInstance, rigidBodies) == 0x10);
 static_assert(offsetof(hkaRagdollInstance, rigidBodyCount) == 0x18);
