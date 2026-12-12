@@ -2,6 +2,7 @@
 #include <functional>
 #include <magic/MagicPort.h>
 #include <map>
+#include <set>
 
 namespace Coop::Tests
 {
@@ -12,6 +13,7 @@ struct FakeMagic final : MagicPort
     std::vector<HandCast> casts, stops;
     std::map<SpellHand, HandCast> channels;
     std::vector<SpellFlight> launches;
+    std::set<uint32_t> exploding;
     std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
@@ -101,6 +103,8 @@ struct FakeMagic final : MagicPort
     }
     SpellResult Launch(const SpellFlight& aShot) override
     {
+        if (!MagicCallbacks::CanLaunch(aShot, false, exploding.contains(aShot.projectile)))
+            return SpellResult::Refused;
         launches.push_back(aShot);
         return SpellResult::Applied;
     }

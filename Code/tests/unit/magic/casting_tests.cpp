@@ -273,6 +273,11 @@ TEST_CASE("Unblamed guest script launches cannot supply a shooter, weapon or ord
     const PlayerId host{1}, guest{2};
     SpellFlight shot{.projectile = 21, .cell = 22, .spell = 23, .scripted = true};
     CHECK(AcceptSpellFlight(guest, host, shot, {}));
+    CHECK_FALSE(AcceptSpellFlight(host, host, shot, {}));
+    CHECK(CanReplayShot(shot, false, false));
+    CHECK_FALSE(CanReplayShot(shot, false, true));
+    CHECK_FALSE(CanReplayShot(shot, true, false));
+    CHECK(JudgeShot(SpellSide::World, false, false, false, true) == ShotStep::Send);
     shot.weapon = 41;
     CHECK_FALSE(AcceptSpellFlight(guest, host, shot, {}));
     shot.weapon = 0;

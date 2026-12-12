@@ -29,3 +29,17 @@ the copy's matching modifier avoids counting a local enchantment twice. Skyrim r
 The order and count of native enchantment callbacks and first-sight bytes in a populated cell remain
 unmeasured. On two games compare base, permanent, temporary and damage for carry weight while putting on
 two fortify items, changing hands, removing each item and rejoining. Compare NPC traffic on entry to Whiterun.
+
+## Guest casts from objects on Steam 1.7.104
+
+The [prior projectile reads](projectiles.md) distinguish the spell delivered by a caster (44169, 44206)
+from an explosion on the projectile base (43849). Launch copies the base's explosion at 0x1407F9A4D and
+0x1407FA531. The [CommonLibSSE-NG layout](https://ng.commonlib.dev/BGSProjectile_8h_source.html)
+agrees with those reads. The data starts at +0x80 and its explosion pointer is at +0x30 within it.
+
+A guest's unblamed object cast is recognized during 55744 by matching the source handle and spell.
+Other games launch without a shooter and reject a local base with an explosion, even when the sender
+claims a harmless spell. This covers the storm beam. A guest-only script that uses an exploding base
+will show that shot locally only. Host world shots, blamed remote casts and actor shots keep their own
+routes. Direct adds from placed objects use the guest's ordinary native condition checks. The remaining
+live checks are the cast scope on the actual script job and resulting effect counts on both games.

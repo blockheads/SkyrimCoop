@@ -24,6 +24,10 @@ ShotStep MagicCallbacks::Shot(SpellSide aSide, bool aChannel, bool aGuest, bool 
 {
     return JudgeShot(aSide, aChannel, aGuest, aRemote, aScripted);
 }
+bool MagicCallbacks::CanLaunch(const SpellFlight& aShot, bool aChannel, bool aExplodes)
+{
+    return CanReplayShot(aShot, aChannel, aExplodes);
+}
 bool MagicCallbacks::Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget)
 {
     return FlashVisual(aHasArt, aNoHit, aPersist, aDuration, aFireAndForget);

@@ -1,4 +1,5 @@
 #include <ExtraData/ExtraMagicCaster.h>
+#include <Forms/BGSProjectile.h>
 #include <Forms/MagicItem.h>
 #include <Forms/TESAmmo.h>
 #include <Forms/TESObjectWEAP.h>
@@ -87,7 +88,8 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
         cause.emplace(blame);
     const auto* actor = cause ? cause->Get() : shooter;
     const bool remote = !shooter && actor;
-    const bool scripted = !actor && !d.pFromWeapon && !d.pFromAmmo && ScriptCast::Matches(d.pShooter, d.pSpell);
+    const bool scripted = view->guest && !actor && !d.pFromWeapon && !d.pFromAmmo &&
+                          ScriptCast::Matches(d.pShooter, d.pSpell);
     const auto step = MagicCallbacks::Shot(Side(*view, actor), Channel(d.pSpell), view->guest, remote, scripted);
     if (step == ShotStep::Suppress && aCanSuppress && apResult)
     {
@@ -156,8 +158,9 @@ SpellResult Spells::Launch(const SpellFlight& s)
         d.pFromAmmo = ::Cast<TESAmmo>(TESForm::GetById(s.ammo));
     if (s.spell)
         d.pSpell = ::Cast<MagicItem>(TESForm::GetById(s.spell));
+    const auto* base = static_cast<const BGSProjectile*>(d.pProjectileBase);
     if ((s.weapon && !d.pFromWeapon) || (s.ammo && !d.pFromAmmo) || (s.spell && !d.pSpell) ||
-        ((s.scripted || (shooter.Get() && !s.remote)) && Channel(d.pSpell)))
+        !MagicCallbacks::CanLaunch(s, Channel(d.pSpell), base->explosionType != nullptr))
         return SpellResult::Refused;
     d.Origin.x = s.origin[0];
     d.Origin.y = s.origin[1];

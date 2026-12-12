@@ -743,15 +743,17 @@ TEST_CASE_METHOD(FightGames, "Storm bolts cast from objects on either game fly o
                  "[magic][combat][req:features/magic:E3][req:general/once:R1]")
 {
     SpellFlight storm{.projectile = 0xe4cb5, .world = 0x3c, .spell = 0xe4cb7, .origin = {10, 20, 3600},
-                      .power = 1, .scale = 1, .scripted = true};
+                      .power = 1, .scale = 1};
     auto sky = storm;
+    sky.scripted = true;
     sky.origin = {-30, 5, 3600};
     auto dart = storm;
     dart.spell = 0;
     dart.projectile = 0x10fbed;
-    dart.scripted = false;
     auto bolt = dart;
     bolt.spell = 0x1c789;
+    home.magic.exploding.insert(bolt.projectile);
+    guest.magic.exploding.insert(bolt.projectile);
     auto repeat = storm;
     repeat.origin = {50, 50, 3600};
 
@@ -763,6 +765,9 @@ TEST_CASE_METHOD(FightGames, "Storm bolts cast from objects on either game fly o
     home.magic.input->Post(bolt);
     home.magic.input->Post(repeat);
     guest.magic.input->Post(dart); // No guest authority over the host's ordinary darts.
+    auto explosive = bolt;
+    explosive.scripted = true;
+    guest.magic.input->Post(explosive); // Even without a caster this base would deal damage.
     Frames(8);
     CHECK(home.magic.launches == std::vector{sky});
     CHECK(guest.magic.launches == std::vector{storm, dart, bolt, repeat});

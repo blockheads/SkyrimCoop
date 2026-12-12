@@ -94,13 +94,21 @@ ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemo
         return ShotStep::Suppress;
     if (aSide == SpellSide::World)
     {
-        if (aScripted && !aRemote && !aConcentration)
+        if (aGuest && aScripted && !aRemote && !aConcentration)
             return ShotStep::Visual;
         return aGuest ? ShotStep::Native : ShotStep::Send;
     }
     if (aConcentration && !aRemote)
         return ShotStep::Native;
     return aSide == SpellSide::OtherPlayer || aSide == SpellSide::NpcCopy ? ShotStep::Suppress : ShotStep::Send;
+}
+
+bool CanReplayShot(const SpellFlight& aShot, bool aChannel, bool aExplodes)
+{
+    // 44169 needs a caster for the spell, but the projectile's own explosion (43849) does not.
+    if (aShot.scripted)
+        return !aChannel && !aExplodes;
+    return !aChannel || aShot.shooter == ActorLife{} || aShot.remote;
 }
 
 bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget)
@@ -119,8 +127,8 @@ bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
 {
     if (aShot.scripted)
     {
-        if (aShot.shooter != ActorLife{} || aShot.object || aShot.remote || aShot.weapon || aShot.ammo ||
-            !Form(aShot.spell))
+        if (aFrom == aHost || aShot.shooter != ActorLife{} || aShot.object || aShot.remote || aShot.weapon ||
+            aShot.ammo || !Form(aShot.spell))
             return false;
     }
     else if (aShot.shooter == ActorLife{})

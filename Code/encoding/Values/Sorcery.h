@@ -109,7 +109,7 @@ struct SpellFlight
     float scale{};
     bool alwaysHit{}, noDamageOutsideCombat{}, autoAim{}, cone{}, flag1{}, flag2{};
     bool remote{}; // shooter is the blamed actor, origin belongs to the casting object
-    bool scripted{}; // unblamed script launch with no shooter on other games
+    bool scripted{}; // guest script launch with no shooter on other games
     template <class T> void Fields(T& a) noexcept
     {
         a(shooter, object, projectile, cell, world, weapon, ammo, spell, origin, angles, hand, area, power, scale,

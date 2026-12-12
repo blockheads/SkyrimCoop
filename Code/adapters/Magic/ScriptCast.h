@@ -21,7 +21,7 @@ class ScriptCast
         return s_job && apSource && apSpell && s_job->spell == apSpell &&
                TESObjectREFR::FormIdByHandle(s_job->source) == apSource->formID &&
                (!apTarget || TESObjectREFR::FormIdByHandle(s_job->target) == apTarget->formID) &&
-               !TESObjectREFR::FormIdByHandle(s_job->blame);
+               (!s_job->blame || !TESObjectREFR::FormIdByHandle(s_job->blame));
     }
 
   private:
