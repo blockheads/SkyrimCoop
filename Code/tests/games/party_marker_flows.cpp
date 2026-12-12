@@ -1,6 +1,6 @@
-#include "FakeMapMovie.h"
 #include <Messages/MapMessages.h>
 #include <Interface/PartyMarkerLabel.h>
+#include <fake/FakeMapMovie.h>
 #include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
