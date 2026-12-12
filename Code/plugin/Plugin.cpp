@@ -86,9 +86,6 @@ void Plugin::Update()
     *bAlwaysActive = 1;
 
     PROFILE_FRAME();
-#if COOP_TEST_HARNESS
-    TestHarness::Update();
-#endif
     Profile::PlotFrame();
 }
 

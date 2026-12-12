@@ -13,8 +13,6 @@ namespace TestHarness
 void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITask)(void*));
 // Every frame from boot, on the game's main loop, before the client's update.
 void Poll();
-// The VM update delivers inputs and services the test connection.
-void Update();
 // The plugin unloads (a hot reload).
 [[nodiscard]] bool Shutdown();
 } // namespace TestHarness

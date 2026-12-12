@@ -150,8 +150,7 @@ TEST_CASE_METHOD(TransportGames, "Leaving during a rewind keeps the carried bag 
     REQUIRE(host.Playing()->Grant({kGold, 5}));
     const Bag carried{{plainMug, 2}, {goldStack, 23}};
     Until([&] { return there.bag == carried; });
-    REQUIRE(visitor.native.tracking);
-    const auto id = visitor.native.tracking->id;
+    const auto id = visitor.native.Current().id;
 
     Prepare(local);
     Step();

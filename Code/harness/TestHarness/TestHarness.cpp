@@ -424,11 +424,6 @@ void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITas
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
 }
 
-void Update()
-{
-    Play::Update();
-}
-
 void Poll()
 {
 #if COOP_PROFILER

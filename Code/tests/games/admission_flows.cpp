@@ -107,7 +107,7 @@ struct AdmissionGames
         menu.Respond(DecideJoinAction(panel, panel.revision, 0));
         REQUIRE(menu.Facts(RoomState::Connected).choiceSent);
         CHECK(picker.selected == 1);
-        CHECK(picker.backups == 0);
+        CHECK(picker.backups == 1); // Even an imported character returns to the pre-visit solo world.
     }
     void Connect()
     {

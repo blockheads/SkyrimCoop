@@ -14,7 +14,6 @@ struct CopyView;
 namespace LocalPlay
 {
 [[nodiscard]] bool Active();
-void Update();
 void BetweenFrames();
 
 // Only creation can start from the main menu. Ordinary joins import the current character.

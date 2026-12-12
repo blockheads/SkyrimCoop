@@ -1,4 +1,3 @@
-#include <Forms/TESRace.h>
 #include <Opcodes.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
@@ -6,20 +5,15 @@
 #include <Play/PlaySession.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
-#include <PlayerCharacter.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Session.h>
 #include <Wire/Archive.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Install.h>
-#include <adapters/Saves/Profile.h>
-#include <adapters/Saves/Talents.h>
-#include <algorithm>
 #include <core/Profile.h>
 #include <game/NetworkGame.h>
 #include <join/rules/JoinPanel.h>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <spdlog/spdlog.h>
 #include <string_view>
@@ -63,49 +57,12 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
     return session;
 }
 
-// Admission packets bypass ObserveSent. Sample on the same frame as the pick, before any host load.
-void ObserveNative(std::string_view aPhase)
-{
-    using Json = nlohmann::json;
-    Json result{{"phase", aPhase}, {"ok", false}};
-    CharacterSheet learned;
-    auto* player = PlayerCharacter::Get();
-    if (Native::PlayerAlive().has_value() && !Native::ReadingItems() && !Native::Creation::RaceMenu() && player &&
-        player->baseForm && player->race && Native::ReadLearned(*player, learned))
-    {
-        std::ranges::sort(learned.spells);
-        std::vector<uint64_t> worn;
-        int64_t gold{};
-        for (const auto& [item, count] : Native::ReadBag())
-        {
-            if (item.base == kGold)
-                gold += count;
-            if (item.worn || item.wornLeft)
-                worn.push_back(static_cast<uint64_t>(item.base));
-        }
-        const auto* name = player->baseForm->GetName();
-        result["ok"] = true;
-        result["name"] = name ? name : "";
-        result["level"] = player->GetLevel();
-        result["race"] = player->race->formID;
-        result["perks"] = learned.perks;
-        result["spells"] = learned.spells;
-        result["gold"] = gold;
-        result["worn"] = worn.size();
-        result["worn_ids"] = worn;
-    }
-    spdlog::info("creation_native {}", result.dump(-1, ' ', false, Json::error_handler_t::replace));
-}
-
 JoinPanel ObserveMenu()
 {
     if (!s_menu)
         return {};
-    const bool creating = s_menu->Creating();
     s_menu->Observe();
     auto facts = s_menu->Facts(RoomState::Connected);
-    if (creating && facts.choiceSent)
-        ObserveNative("captured");
     auto panel = DescribeJoin(facts);
     if (panel.state == JoinState::ChoosingCharacter)
     {
@@ -116,8 +73,6 @@ JoinPanel ObserveMenu()
             Disconnect();
             return {};
         }
-        if (input.action == JoinAction::Create)
-            ObserveNative("before");
         s_menu->Respond(input);
         facts = s_menu->Facts(RoomState::Connected);
         panel = DescribeJoin(facts);
@@ -187,11 +142,6 @@ void Disconnect()
         s_play->Leave();
 }
 
-void Update()
-{
-    // The VM callback can run on a worker. The main loop owns the local session.
-}
-
 void BetweenFrames()
 {
     if (!s_play)
@@ -205,12 +155,6 @@ void BetweenFrames()
         PROFILE_PLOT("line received", static_cast<int64_t>(line.ReceivedBytes));
     }
 #endif
-}
-
-void BetweenFrames()
-{
-    if (!s_play)
-        return;
     s_play->BetweenFrames(Creating());
     const auto panel = ObserveMenu();
     std::vector<Ui::Intent> inputs;
