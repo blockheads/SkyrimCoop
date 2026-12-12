@@ -14,6 +14,7 @@ namespace Coop
                                      const ActorFacts& aSource);
 [[nodiscard]] bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
                                  const ActorFacts& aTarget, ActionId aRide, ActionId aOther);
+[[nodiscard]] size_t DiscardInvalidPerks(PlayerTraining& aTraining);
 [[nodiscard]] bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody,
                                  const ActorFacts& aLeader);
 [[nodiscard]] bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);

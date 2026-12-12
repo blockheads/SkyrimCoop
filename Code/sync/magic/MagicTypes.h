@@ -52,6 +52,7 @@ struct LandingCounts
     uint64_t unsupported{}; // sender
     uint64_t rejected{};    // host
     uint64_t stale{}, expired{}, refused{}, applied{}; // target owner
+    uint64_t trained{}, skippedPerks{};
 };
 enum class SpellResult : uint8_t
 {

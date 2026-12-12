@@ -13,6 +13,8 @@ struct FakeMagic final : MagicPort
     std::vector<SpellFlight> launches;
     std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
+    std::map<SubjectId, PerkRanks> trained;
+    uint32_t missingPerk{};
     std::vector<EffectBurst> bursts;
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
@@ -26,7 +28,10 @@ struct FakeMagic final : MagicPort
     void Clear(const MagicCallbacks& aInput, bool) override
     {
         if (input.get() == &aInput)
+        {
             input.reset();
+            trained.clear();
+        }
     }
     void Set(AuraState aState)
     {
@@ -37,6 +42,18 @@ struct FakeMagic final : MagicPort
     {
         const auto it = local.find(aBody.actor);
         return it != local.end() && it->second.body == aBody ? it->second : AuraState{aBody};
+    }
+    bool Trained(ActorLife aBody) const override
+    {
+        return trained.contains(aBody.actor);
+    }
+    std::optional<uint32_t> Train(ActorLife aBody, const PlayerTraining& aTraining) override
+    {
+        if (waiting)
+            return {};
+        auto& installed = trained[aBody.actor];
+        installed = aTraining.perks;
+        return static_cast<uint32_t>(installed.erase(missingPerk));
     }
     SpellResult Cast(const HandCast& aCast) override
     {
@@ -70,9 +87,8 @@ struct FakeMagic final : MagicPort
         if (outcome == SpellResult::Applied || outcome == SpellResult::Attacked)
         {
             applied.push_back(aEffect);
-            const auto caster = shown.find(aEffect.caster.actor);
-            ranks.push_back(caster != shown.end() && caster->second.training ? caster->second.training->perks
-                                                                           : PerkRanks{});
+            const auto caster = trained.find(aEffect.caster.actor);
+            ranks.push_back(caster != trained.end() ? caster->second : PerkRanks{});
             if (onApply)
                 onApply(aEffect);
         }
@@ -87,6 +103,8 @@ struct FakeMagic final : MagicPort
     {
         if (waiting)
             return false;
+        if (!aState.training)
+            trained.erase(aState.body.actor);
         shown[aState.body.actor] = aState;
         return true;
     }

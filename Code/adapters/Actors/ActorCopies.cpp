@@ -203,6 +203,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
     entry.placed = false;
     entry.body.goal.reset();
     entry.body.pools = std::make_shared<std::atomic<bool>>();
+    ClearPerks(aKey.body, *actor);
     entry.key = {aKey.world, aNext, aKey.form, ++m_generation};
     Refresh(entry, *actor);
     RefreshOverlaps();
@@ -388,6 +389,12 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
     auto* entry = Find(key);
     if (!entry)
         return;
+    if (entry->perks)
+    {
+        const auto owner = entry->Resolve();
+        if (owner.Get())
+            ClearPerks(key.body, *owner.Get());
+    }
     if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
     {
         if (!std::exchange(entry->warned, true))
@@ -443,6 +450,12 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     {
         if (entry.kind == CopyKind::Placed)
             continue;
+        if (!replaced && entry.perks)
+        {
+            const auto owner = entry.Resolve();
+            if (owner.Get())
+                ClearPerks(entry.key.body, *owner.Get());
+        }
         const auto spawn = entry.Original();
         if (aCleanup == CopyCleanup::AfterLoad || !Remove(spawn))
             m_pending.Defer(spawn);
@@ -472,6 +485,7 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
         next->actorData.level = entry->body.level;
     }
     const bool raceChanged = actor->race != next->raceForm.race;
+    ClearPerks(entry->key.body, *actor);
     actor->SetBaseForm(next);
     if (actor->baseForm != next)
         return;

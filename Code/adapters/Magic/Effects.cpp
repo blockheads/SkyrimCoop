@@ -165,26 +165,33 @@ SpellResult Spells::Flash(const EffectBurst& aFlash)
     Draw(target.Get(), *effect, 0.f, {});
     return SpellResult::Applied;
 }
-bool Spells::Train(Actor& aCopy, const AuraState& aState)
+bool Spells::Trained(ActorLife aBody) const
 {
-    if (!aState.training)
-        return m_copies.SetPerks(aState.body, aCopy, {});
-    const auto& training = *aState.training;
-    if (!m_copies.SetPerks(aState.body, aCopy, training.perks))
-        return false;
+    const auto ref = m_copies.ResolveBody(aBody);
+    return ref.Get() && m_copies.Trained(aBody, *ref.Get());
+}
+std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTraining)
+{
+    const auto ref = m_copies.ResolveBody(aBody);
+    if (!ref.Get() || !m_canAct())
+        return {};
+    auto& copy = *ref.Get();
+    const auto skipped = m_copies.SetPerks(aBody, copy, aTraining.perks);
+    if (!skipped)
+        return {};
     // Write the actor's values, never the shared race or class. ForceActorValue
     // takes the desired total and accounts for any equipment already on the copy.
-    auto& values = EngineVirtual(aCopy.actorValueOwner);
-    for (uint32_t i = 0; i < training.skills.size(); ++i)
+    auto& values = EngineVirtual(copy.actorValueOwner);
+    for (uint32_t i = 0; i < aTraining.skills.size(); ++i)
     {
         const auto id = ActorValueInfo::kOneHanded + i;
-        const auto& skill = training.skills[i];
+        const auto& skill = aTraining.skills[i];
         if (values.GetBaseValue(id) != skill.base)
             values.SetBaseValue(id, skill.base);
-        aCopy.ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, id, skill.permanent);
-        aCopy.ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, id, skill.current);
+        copy.ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, id, skill.permanent);
+        copy.ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, id, skill.current);
     }
-    return true;
+    return skipped;
 }
 bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPrevious)
 {
@@ -196,8 +203,8 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     auto* lists = ProcessLists::Get();
     if (!actor || !lists)
         return false;
-    if (Side(*view, actor) == SpellSide::OtherPlayer && !Train(*actor, aState))
-        return false;
+    if (!aState.training && Side(*view, actor) == SpellSide::OtherPlayer)
+        m_copies.ClearPerks(aState.body, *actor);
     const auto previousInvisibility = actor->GetActorValue(ActorValueInfo::kInvisibility);
     if (previousInvisibility > 0.f || aState.invisibility > 0.f)
     {

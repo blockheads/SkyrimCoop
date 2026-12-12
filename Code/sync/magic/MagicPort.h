@@ -13,6 +13,9 @@ struct MagicPort
                          std::shared_ptr<const SpellBook> aCopies) = 0;
     virtual void Clear(const MagicCallbacks& aInput, bool aReplaced) = 0;
     [[nodiscard]] virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
+    [[nodiscard]] virtual bool Trained(ActorLife aBody) const = 0;
+    // No value means the copy is unavailable. Otherwise return the number of unsupported rows.
+    [[nodiscard]] virtual std::optional<uint32_t> Train(ActorLife aBody, const PlayerTraining& aTraining) = 0;
     virtual SpellResult Cast(const HandCast& aCast) = 0;
     [[nodiscard]] virtual bool Casting(const HandCast& aCast) const = 0;
     virtual void Stop(const HandCast& aCast) = 0;

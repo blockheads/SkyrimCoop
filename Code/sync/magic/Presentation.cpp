@@ -80,6 +80,16 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
             shown.binding = *row->binding;
         }
         shown.check = aNow + 500;
+        if (state.training && (!shown.trained || !m_port->Trained(state.body)))
+        {
+            const auto skipped = m_port->Train(state.body, *state.training);
+            shown.trained = skipped.has_value();
+            if (!shown.trained)
+                continue;
+            ++m_counts.trained;
+            m_counts.skippedPerks += *skipped;
+            shown.installed = true;
+        }
         if (m_port->Present(state, shown.drawn))
         {
             shown.drawn = state.drawn;
@@ -135,6 +145,12 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
             {
                 ++m_counts.stale;
                 return true;
+            }
+            if (const auto* state = Find(m_copies, effect->caster.actor); state && state->training)
+            {
+                auto& shown = m_shown.at(effect->caster.actor);
+                if (!shown.trained || shown.binding.body != effect->caster)
+                    return false;
             }
             result = m_port->Apply(*effect);
             if (result == SpellResult::Refused)

@@ -14,9 +14,12 @@ static_assert(offsetof(BGSPerkEntry, rank) == 0x08);
 
 struct BGSPerk : TESForm
 {
-    uint8_t pad20[0x60 - sizeof(TESForm)];
+    uint8_t pad20[0x52 - sizeof(TESForm)];
+    uint8_t ranks;
+    uint8_t pad53[0x60 - 0x53];
     GameArray<BGSPerkEntry*> entries;
     BGSPerk* next;
 };
+static_assert(offsetof(BGSPerk, ranks) == 0x52);
 static_assert(offsetof(BGSPerk, entries) == 0x60);
 static_assert(sizeof(BGSPerk) == 0x80);

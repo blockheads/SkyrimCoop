@@ -90,9 +90,13 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         const auto* row = Find(aView.actors, state->body.actor);
         if (!row || row->record.actor.body != state->body || row->record.owner == aView.here)
             return;
-        m_copies[state->body.actor] = *state;
+        auto& shown = m_shown[state->body.actor];
+        auto& old = m_copies[state->body.actor];
+        if (old.body != state->body || old.training != state->training)
+            shown.trained = false;
+        old = *state;
         m_published.reset();
-        m_shown[state->body.actor].check = 0;
+        shown.check = 0;
     }
 }
 

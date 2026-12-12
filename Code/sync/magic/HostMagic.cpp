@@ -73,10 +73,12 @@ void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFac
     else
         ++m_rejected;
 }
-void HostMagic::Effects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader)
+void HostMagic::Effects(PlayerId aFrom, AuraState aState, const ActorFacts& aBody, const ActorFacts& aLeader)
 {
     if (!AcceptEffects(aFrom, aState, aBody, aLeader))
         return;
+    if (aState.training)
+        m_skippedPerks += DiscardInvalidPerks(*aState.training);
     if (const auto* old = Find(m_effects, aState.body.actor); old && *old == aState)
         return;
     if (EmptyEffects(aState))

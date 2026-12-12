@@ -30,60 +30,82 @@ void Entries(AIProcess* apProcess, BGSPerk* apPerk, uint8_t aRank, bool aAdd)
 }
 } // namespace
 
-bool ActorCopies::SetPerks(ActorLife aBody, Actor& aCopy, const std::map<uint32_t, uint8_t>& aRanks)
+bool ActorCopies::Trained(ActorLife aBody, const Actor& aCopy) const
 {
     const auto found = m_entries.find(aBody.actor);
     if (found == m_entries.end())
         return false;
+    const auto& copy = found->second;
+    const auto* middle = aCopy.currentProcess ? aCopy.currentProcess->middleProcess : nullptr;
+    if (!copy.perks || !middle || copy.key.body != aBody || !copy.body.Matches(&aCopy) ||
+        aCopy.baseForm != copy.base || middle != copy.perks->process || middle->perkEntries != copy.perks->entries)
+        return false;
+    const auto& ranks = copy.base->perkRanks;
+    return ranks.perkRanks == copy.perks->ranks && ranks.count == copy.perks->count;
+}
+
+void ActorCopies::ClearPerks(ActorLife aBody, Actor& aCopy)
+{
+    const auto found = m_entries.find(aBody.actor);
+    if (found == m_entries.end())
+        return;
+    auto& copy = found->second;
+    if (!copy.perks || copy.key.body != aBody || !copy.body.Matches(&aCopy) || aCopy.baseForm != copy.base)
+        return;
+    auto& ranks = static_cast<TESNPC*>(aCopy.baseForm)->perkRanks;
+    if (ranks.perkRanks != copy.perks->ranks || ranks.count != copy.perks->count)
+        return;
+    auto* process = aCopy.currentProcess;
+    if (process && process->middleProcess && process->middleProcess->perkEntries == copy.perks->entries)
+        for (uint32_t i = 0; i < ranks.count; ++i)
+            Entries(process, ranks.perkRanks[i].perk, ranks.perkRanks[i].rank, false);
+    auto* data = ranks.perkRanks;
+    ranks.count = 0;
+    ranks.perkRanks = nullptr;
+    copy.perks.reset();
+    if (data)
+        Memory::Free(data);
+}
+
+std::optional<uint32_t> ActorCopies::SetPerks(ActorLife aBody, Actor& aCopy, const std::map<uint32_t, uint8_t>& aRanks)
+{
+    const auto found = m_entries.find(aBody.actor);
+    if (found == m_entries.end())
+        return {};
     auto& copy = found->second;
     auto* base = Cast<TESNPC>(aCopy.baseForm);
-    if (copy.key.body != aBody || copy.kind != CopyKind::Player || !copy.body.Matches(&aCopy) ||
-        !base || base != copy.base || !base->IsTemporary())
-        return false;
-
-    // Appearance can replace the private base without replacing the process.
-    // A cell change can replace just the process. Check both before a landing.
-    auto& ranks = base->perkRanks;
     auto* process = aCopy.currentProcess;
-    if (aRanks.empty() && copy.perks.empty())
-        return !ranks.count;
-    if (!process || !process->middleProcess)
-        return false;
-    if (copy.perks == aRanks && ranks.count == aRanks.size() && process->middleProcess->perkEntries)
-        return true;
-    if (ranks.count && ranks.count != copy.perks.size())
-        return false;
+    if (copy.key.body != aBody || copy.kind != CopyKind::Player || !copy.body.Matches(&aCopy) ||
+        !base || base != copy.base || !base->IsTemporary() || !process || !process->middleProcess)
+        return {};
+
+    auto& ranks = base->perkRanks;
+    // 40022 does not deduplicate. Remove only our previous registration.
+    ClearPerks(aBody, aCopy);
+    if (copy.perks || ranks.count || ranks.perkRanks)
+        return {};
 
     std::vector<PerkRankData> next;
     next.reserve(aRanks.size());
     for (const auto& [id, rank] : aRanks)
     {
         auto* perk = Perk(id);
-        if (!perk || !rank)
-            return false;
-        next.push_back({perk, rank});
+        if (perk && rank && rank <= perk->ranks)
+            next.push_back({perk, rank});
     }
-    PerkRankData* data{};
     if (!next.empty())
     {
-        data = static_cast<PerkRankData*>(Memory::Allocate(next.size() * sizeof(PerkRankData)));
+        auto* data = static_cast<PerkRankData*>(Memory::Allocate(next.size() * sizeof(PerkRankData)));
         if (!data)
-            return false;
+            return {};
         std::ranges::copy(next, data);
+        ranks.perkRanks = data;
+        ranks.count = static_cast<uint32_t>(next.size());
+        for (const auto& rank : next)
+            Entries(process, rank.perk, rank.rank, true);
     }
-
-    // 40022 sorts, but does not deduplicate. Withdraw this registration's
-    // previous entries even when they came from a now-retired private base.
-    for (const auto& [id, rank] : copy.perks)
-        if (auto* perk = Perk(id))
-            Entries(process, perk, rank, false);
-    if (ranks.perkRanks)
-        Memory::Free(ranks.perkRanks);
-    ranks.perkRanks = data;
-    ranks.count = static_cast<uint32_t>(next.size());
-    for (const auto& rank : next)
-        Entries(process, rank.perk, rank.rank, true);
-    copy.perks = aRanks;
-    return true;
+    copy.perks = PerkBinding{ranks.perkRanks, ranks.count, process->middleProcess,
+                             process->middleProcess->perkEntries};
+    return static_cast<uint32_t>(aRanks.size() - next.size());
 }
 } // namespace Coop::Native

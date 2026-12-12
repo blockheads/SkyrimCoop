@@ -54,7 +54,7 @@ class Magic
     {
         ActorKey binding;
         std::vector<uint32_t> drawn;
-        bool installed{};
+        bool installed{}, trained{};
         uint64_t check{};
     };
     void Report(const CopyView& aView, uint64_t aNow);

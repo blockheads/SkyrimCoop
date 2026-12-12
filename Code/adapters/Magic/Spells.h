@@ -17,6 +17,8 @@ class Spells final : public MagicPort
     void Clear(const MagicCallbacks&, bool) override;
     void DetachJobs();
     std::optional<AuraState> Observe(ActorLife) const override;
+    bool Trained(ActorLife) const override;
+    std::optional<uint32_t> Train(ActorLife, const PlayerTraining&) override;
     SpellResult Cast(const HandCast&) override;
     bool Casting(const HandCast&) const override;
     void Stop(const HandCast&) override;
@@ -50,7 +52,6 @@ class Spells final : public MagicPort
     using Snapshot = WorkerView<View>::Snapshot;
     [[nodiscard]] Snapshot Read() const;
     [[nodiscard]] SpellSide Side(const View&, const Actor*) const;
-    bool Train(Actor&, const AuraState&);
     static bool Personal(const EffectSetting*);
     static bool Channel(MagicItem*);
     static CastingStep CastStep(MagicItem&);

@@ -34,7 +34,6 @@ bool ValidSpell(const SpellLanding& e)
 bool ValidTraining(const PlayerTraining& aTraining)
 {
     return aTraining.perks.size() <= UINT16_MAX &&
-           std::ranges::all_of(aTraining.perks, [](const auto& row) { return Form(row.first) && row.second; }) &&
            std::ranges::all_of(aTraining.skills, [](const SkillLevel& s) {
                return std::isfinite(s.base) && std::isfinite(s.permanent) && std::isfinite(s.current);
            });
@@ -130,6 +129,11 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
     if (aEffect.kind == LandingKind::Raise)
         return aTarget.owner == aHost && !aTarget.player && !aTarget.alive;
     return aEffect.kind == LandingKind::Ordinary && aTarget.alive;
+}
+
+size_t DiscardInvalidPerks(PlayerTraining& aTraining)
+{
+    return std::erase_if(aTraining.perks, [](const auto& row) { return !Form(row.first) || !row.second; });
 }
 
 bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader)

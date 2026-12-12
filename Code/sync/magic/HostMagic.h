@@ -15,11 +15,15 @@ class HostMagic
     void Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFacts& aSource);
     void Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
               ActionId aRide, ActionId aOther);
-    void Effects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader);
+    void Effects(PlayerId aFrom, AuraState aState, const ActorFacts& aBody, const ActorFacts& aLeader);
     void Flash(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);
     void Gone(ActorLife aBody);
     void Stop(ActorLife aCaster);
     void WriteSnapshot(PlayerId aTo);
+    [[nodiscard]] uint64_t SkippedPerks() const
+    {
+        return m_skippedPerks;
+    }
     [[nodiscard]] uint64_t Rejected() const
     {
         return m_rejected;
@@ -30,6 +34,6 @@ class HostMagic
     PlayerId m_host;
     std::map<SpellHand, HandCast> m_channels;
     SpellBook m_effects;
-    uint64_t m_rejected{};
+    uint64_t m_rejected{}, m_skippedPerks{};
 };
 } // namespace Coop

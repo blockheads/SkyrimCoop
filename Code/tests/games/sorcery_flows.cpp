@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/FightGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -148,6 +149,16 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     Frames(8);
     REQUIRE(home.magic.applied == std::vector{fire});
     CHECK(home.magic.ranks == std::vector{training.perks});
+    for (unsigned i = 0; i < 8; ++i)
+        guest.magic.input->Post(fire);
+    caster.invisible = true;
+    guest.magic.Set(caster);
+    Frames(25);
+    CHECK(home.magic.applied.size() == 9);
+    CHECK(host.SpellCounts().trained == 1);
+    home.magic.trained.erase(second.actor); // A fresh process, with the same actor and life.
+    Frames(14);
+    CHECK(host.SpellCounts().trained == 2);
     CHECK_FALSE(home.magic.shown.contains(first.actor));
     JoinThird();
     for (const auto* side : {&home, &other})
@@ -176,6 +187,53 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     CHECK(other.magic.ranks.back().empty());
     CHECK(home.magic.shown.at(second.actor).training == caster.training);
     CHECK(guest.magic.ranks.empty());
+}
+TEST_CASE_METHOD(FightGames, "A bad perk does not silence the caster or make a stream retrain it",
+                 "[magic][perks][req:features/magic:R1]")
+{
+    AuraState state{second};
+    state.training.emplace().perks = {{0, 1}, {0xff000123, 1}, {21, 0}, {22, 1}, {23, 2}};
+    home.magic.missingPerk = 22;
+    guest.magic.Set(state);
+    guest.magic.input->Post(fire);
+    Frames(8);
+    guest.magic.input->Post(fire);
+    Frames(25);
+    CHECK(home.magic.applied == std::vector{fire, fire});
+    CHECK(home.magic.ranks == std::vector<PerkRanks>{{{23, 2}}, {{23, 2}}});
+    CHECK(host.SpellCounts().trained == 1);
+    CHECK(host.SpellCounts().skippedPerks == 4);
+    CHECK(host.SpellCounts().expired == 0);
+    host.Leave(ben);
+    guests.clear();
+    Frames();
+    CHECK_FALSE(home.magic.trained.contains(second.actor));
+}
+TEST_CASE_METHOD(FightGames, "A guest hit perk lands once alongside the physical strike and never from the copy",
+                 "[magic][perks][combat][req:features/magic:R1][req:general/once:R1]")
+{
+    AuraState state{second};
+    state.training.emplace().perks = {{0xfe003492, 1}};
+    guest.magic.Set(state);
+    Frames(8);
+    const SpellLanding bleed{second, guard, 0xfe004574, 0xfe004575, 0, 5.f};
+    // DealDamage on the attacker's game runs its perk entry and ProcessHit.
+    REQUIRE(CombatCallbacks::Route(CombatSide::Here, CombatSide::NpcCopy, false) == HitRoute::Relay);
+    guest.StrikeAt(guard, 12.f);
+    home.magic.outcome = SpellResult::Attacked;
+    REQUIRE(MagicCallbacks::Landing({SpellSide::Player, SpellSide::NpcCopy}) == SpellLandingStep::AskOwner);
+    guest.magic.input->Post(bleed);
+    // Neither a replayed swing nor a nested native add by the copy can produce a second proc.
+    CHECK(CombatCallbacks::Route(CombatSide::OtherPlayer, CombatSide::Npc, false) == HitRoute::Ignore);
+    CHECK(MagicCallbacks::Landing({SpellSide::OtherPlayer, SpellSide::Npc}) == SpellLandingStep::Ignore);
+    Frames(12);
+    // A hostile landing asks Combat for a reaction but never another damaging strike.
+    CHECK(std::ranges::count_if(home.native.hits, [](const Strike& hit) { return hit.damage != 0; }) == 1);
+    CHECK(home.native.health.at(guard.actor) == 168.f);
+    CHECK(home.magic.applied == std::vector{bleed});
+    CHECK(home.magic.ranks == std::vector{state.training->perks});
+    CHECK(host.SpellCounts().applied == 1);
+    CHECK(guest.magic.attempts.empty());
 }
 TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed poison land by ordered recipe",
                  "[magic][enchant][poison][req:features/magic:R1]")

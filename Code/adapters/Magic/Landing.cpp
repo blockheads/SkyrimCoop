@@ -94,9 +94,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Refused;
     if (Side(*view, caster) != SpellSide::OtherPlayer)
         return SpellResult::Refused;
-    const auto state = view->copies->find(e.caster.actor);
-    if (state == view->copies->end() || state->second.body != e.caster || !state->second.training ||
-        !Train(*caster, state->second))
+    if (!m_copies.Trained(e.caster, *caster))
         return SpellResult::Missing;
     LandingSpell resolved(e);
     auto* spell = resolved.Get();

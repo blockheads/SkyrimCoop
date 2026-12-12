@@ -109,7 +109,10 @@ class ActorCopies final : public CopyPort, public MovementPort
     // In subject order, including registrations waiting for 3D.
     [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
-    [[nodiscard]] bool SetPerks(ActorLife aBody, Actor& aCopy, const std::map<uint32_t, uint8_t>& aRanks);
+    [[nodiscard]] bool Trained(ActorLife aBody, const Actor& aCopy) const;
+    [[nodiscard]] std::optional<uint32_t> SetPerks(ActorLife aBody, Actor& aCopy,
+                                                   const std::map<uint32_t, uint8_t>& aRanks);
+    void ClearPerks(ActorLife aBody, Actor& aCopy);
     [[nodiscard]] bool PlayerCopy(const Actor* apActor) const;
     [[nodiscard]] Reference ResolveBody(ActorLife aBody) const;
     // A caster may change models while its new life is in flight.
@@ -152,6 +155,14 @@ class ActorCopies final : public CopyPort, public MovementPort
         uint32_t form;
         const TESNPC* base;
     };
+    // Identity checks only. Always obtain live pointers from the checked reference.
+    struct PerkBinding
+    {
+        const void* ranks{};
+        uint32_t count{};
+        const void* process{};
+        const void* entries{};
+    };
     struct Entry
     {
         [[nodiscard]] Reference Resolve() const;
@@ -171,7 +182,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool warned{};
         bool placed{};
         Hands hands;
-        std::map<uint32_t, uint8_t> perks;
+        std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
     };
 
