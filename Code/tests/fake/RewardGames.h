@@ -60,9 +60,13 @@ struct FakeRewards final : RewardPort
         using enum Award;
         switch (aReward.kind)
         {
-        case AdvanceSkill:
-            sheet.skills[0].experience += aReward.amount * multiplier;
+        case AdvanceSkill: {
+            // Skill rows begin at OneHanded (6).
+            static const std::map<std::string, size_t> skills{
+                {"OneHanded", 0}, {"Speechcraft", 11}, {"Alteration", 12}};
+            sheet.skills.at(skills.at(aReward.name)).experience += aReward.amount * multiplier;
             break;
+        }
         case IncrementSkill:
         case IncrementSkillBy:
             sheet.skills[0].level += aReward.kind == IncrementSkill ? 1.f : static_cast<float>(aReward.count);
@@ -81,8 +85,9 @@ struct FakeRewards final : RewardPort
                 sheet.values[133] += aReward.amount;
             else
             {
-                sheet.permanent[32] += aReward.amount;
-                sheet.values[32] += aReward.amount;
+                const uint8_t value = aReward.name == "Health" ? 24 : 32;
+                sheet.permanent[value] += aReward.amount;
+                sheet.values[value] += aReward.amount;
             }
             break;
         case TeachWord:

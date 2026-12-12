@@ -15,34 +15,53 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
                  "[rewards][req:party/the-partys:R2][req:party/each-players-own:R5]")
 {
     RewardPlayer other{cy, third, CharacterId{0x1111222233334444}, 303};
+    RewardPlayer last{PlayerId{53}, {SubjectId{57}, LifeId{2}}, CharacterId{904}, 404};
     Start();
     Join(away);
     Join(other);
-    home.native.multiplier = 1.25f;
-    away.native.multiplier = 2;
-    other.native.multiplier = .5f;
-    Story({.kind = Award::AdvanceSkill, .amount = 10, .name = "OneHanded"});
-    Story({.kind = Award::IncrementSkill, .name = "OneHanded"});
-    Story({.kind = Award::IncrementSkillBy, .count = 5, .name = "OneHanded"});
-    Story({.kind = Award::AddPerkPoints, .count = 2});
-    Story({Award::AddPerk, perk});
-    Story({.kind = Award::ModActorValue, .amount = 25.f, .name = "CarryWeight"});
+    Join(last);
+    home.native.multiplier = 2;
+    away.native.multiplier = 3;
+    other.native.multiplier = 4;
+    last.native.multiplier = .5f;
+    const bool guestTurnIn = GENERATE(false, true);
+    const ScriptInvocation turnIn{host.ScriptInput()->View(),
+                                  {world, {{}, {}, guestTurnIn ? ben : ana, guestTurnIn ? second : first}, 40}};
+    const StoryReward award{.kind = Award::AdvanceSkill, .amount = 10, .name = "Alteration"};
+    const auto grant = turnIn.Grant({.self = 0x14}, award);
+    REQUIRE(grant);
+    REQUIRE(home.native.Apply(award, false, std::make_shared<std::atomic_bool>(false)));
+    host.ScriptInput()->Granted(*grant);
+    const auto direct = [&](StoryReward aReward) {
+        const ScriptInvocation call{host.ScriptInput()->View(), {world}};
+        const auto shared = call.Grant({.self = 0x14}, aReward);
+        REQUIRE(shared);
+        REQUIRE(home.native.Apply(aReward, false, std::make_shared<std::atomic_bool>(false)));
+        host.ScriptInput()->Granted(*shared);
+    };
+    direct({.kind = Award::IncrementSkill, .name = "OneHanded"});
+    direct({.kind = Award::IncrementSkillBy, .count = 5, .name = "OneHanded"});
+    direct({.kind = Award::AddPerkPoints, .count = 2});
+    direct({Award::AddPerk, perk});
+    direct({.kind = Award::ModActorValue, .amount = 25.f, .name = "CarryWeight"});
     CHECK_FALSE(host.SavingRecords());
     Frame(32);
-    for (const auto* player : {&home, &away, &other})
+    for (const auto* player : {&home, &away, &other, &last})
     {
         const auto current = host.PlayingCharacter(player->seat);
         REQUIRE(current);
         REQUIRE(current->sheet);
         CHECK(current->receivedThrough == 6);
-        CHECK(current->sheet->skills[0].experience == 10 * player->native.multiplier);
+        CHECK(current->sheet->skills[12].experience == 10 * player->native.multiplier);
+        CHECK(current->sheet->skills[0].experience == 0);
         CHECK(current->sheet->skills[0].level == 6);
         CHECK(current->sheet->perkPoints == 2);
         CHECK(current->sheet->perks.contains(perk));
         CHECK(current->sheet->permanent.at(32) == 325);
         CHECK(player->native.applied == home.native.applied);
     }
-    CHECK(home.native.applied.size() == 6);
+    REQUIRE(home.native.applied.size() == 6);
+    CHECK(home.native.applied.front() == award);
     CHECK_FALSE(away.native.quiet.front());
 
     const ScriptInvocation picked{host.ScriptInput()->View(), {world, {{}, {}, ben, second}}};
@@ -51,15 +70,17 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     REQUIRE(personal);
     host.ScriptInput()->Granted(*personal);
     Story({Award::Relationship, 0x1414D, 4});
-    Story({Award::RemovePerk, perk});
+    direct({Award::RemovePerk, perk});
     Frame(12);
     REQUIRE(away.native.applied.size() == 9);
     CHECK(away.native.applied.at(6).name == "Speechcraft");
+    CHECK(away.save.sheet->skills[11].experience == 12);
+    CHECK(last.native.applied.size() == 8);
     CHECK(other.native.applied.size() == 8);
     CHECK(home.native.applied.size() == 8);
     CHECK(away.native.ranks.at(0x1414D) == 4);
     CHECK(other.native.ranks == home.native.ranks);
-    for (const auto player : {ana, ben, cy})
+    for (const auto player : {ana, ben, cy, last.seat})
     {
         const auto current = host.PlayingCharacter(player);
         REQUIRE(current);
@@ -307,4 +328,68 @@ TEST_CASE_METHOD(RewardGames, "A late arrival confirms long runs in order with o
     CAPTURE(current->receivedThrough, away.sheetBytes);
     CHECK(away.sheetBytes.front() > 32768);
     CHECK(away.sheetBytes.back() < 65536);
+}
+
+TEST_CASE_METHOD(RewardGames, "A speaker's persuasion and a body effect stay personal",
+                 "[rewards][req:party/each-players-own:R5][req:party/each-players-own:R6]")
+{
+    Start();
+    Join(away);
+    const ScriptInvocation local{host.ScriptInput()->View(), {world, {{}, {}, ana, first}}};
+    const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
+    const StoryReward health{.kind = Award::ModActorValue, .amount = 10, .name = "Health"};
+    REQUIRE(home.native.Apply(speech, false, std::make_shared<std::atomic_bool>(false)));
+    REQUIRE(home.native.Apply(health, false, std::make_shared<std::atomic_bool>(false)));
+    CHECK_FALSE(local.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech));
+    CHECK_FALSE(local.Grant({.self = 0x14, .body = true}, health));
+    Frame(10);
+    CHECK(home.save.sheet->skills[11].experience == 10);
+    CHECK(home.save.sheet->permanent.at(24) == 110);
+    CHECK(away.save.sheet->skills[11].experience == 0);
+    CHECK(away.save.sheet->permanent.at(24) == 100);
+    CHECK(away.native.applied.empty());
+    CHECK(host.StoryRewardCount() == 0);
+}
+
+TEST_CASE_METHOD(RewardGames, "A returning character gets story spells granted and removed while it was away",
+                 "[records][rewards][join][dragonborn][story-spells][req:features/session:R2][req:party/the-partys:R2]")
+{
+    constexpr uint32_t familiar = 0x12FCD, beast = 0x92C48;
+    away.profile.sheet->spells = {familiar};
+    away.profile.sheet->permanent[32] = away.profile.sheet->values[32] = 350;
+    Start();
+    Join(away);
+    Story({.kind = Award::ModActorValue, .amount = 10, .name = "CarryWeight"});
+    Frame(12);
+    const auto earned = host.PlayingCharacter(ben);
+    REQUIRE(earned);
+    REQUIRE(earned->sheet->permanent.at(32) == 360);
+    host.Leave(ben);
+    guests.erase(ben);
+    Story({Award::AddSpell, beast});
+    Story({.kind = Award::ModActorValue, .amount = 3, .name = "CarryWeight"});
+    Frame(12);
+
+    RewardPlayer back{cy, third, guestId, 202};
+    back.profile.lastWorld = earned->lastWorld;
+    Join(back);
+    REQUIRE(back.save.sheet);
+    CHECK(back.save.sheet->spells == std::vector<uint32_t>{familiar, beast});
+    CHECK(back.save.sheet->permanent.at(32) == 363);
+    CHECK(home.save.sheet->permanent.at(32) == 313);
+    host.Leave(cy);
+    guests.erase(cy);
+    Story({Award::RemoveSpell, beast});
+    Frame(12);
+    const auto bytes = host.SavingRecords();
+    REQUIRE(bytes);
+    const auto saved = ReadRecords(*bytes);
+    REQUIRE(saved);
+    RewardGames reopened;
+    reopened.Start(&*saved);
+    reopened.away.profile.lastWorld = saved->story;
+    reopened.Join(reopened.away);
+    CHECK(reopened.away.save.sheet->spells == std::vector<uint32_t>{familiar});
+    CHECK(reopened.away.save.sheet->permanent.at(32) == 363);
+    CHECK(reopened.away.native.applied == std::vector<StoryReward>{{Award::RemoveSpell, beast}});
 }
