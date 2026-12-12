@@ -304,3 +304,29 @@ TEST_CASE_METHOD(TransportGames, "A long prepared load keeps only its own place 
     CHECK(host.Playing()->HostItems()->JoinOrder().size() == 3);
     CHECK(guest.Reason() == JoinReason::None);
 }
+
+TEST_CASE_METHOD(TransportGames, "A fresh offer returns the original solo game to its own save gate",
+                 "[play][transport][join][req:features/session:R2]")
+{
+    Host();
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(ManualSave(visitor) == SaveAction::Forward);
+    Prepare(local);
+    Step();
+    Choose(visitor);
+    REQUIRE(ManualSave(visitor) == SaveAction::Refuse);
+    const bool created = GENERATE(false, true);
+    if (created)
+        visitor.play.Displaced();
+    local.native.nextWorld = WorldId{42};
+    Loaded(local);
+    Until([&] { return guest.Offer() && guest.Offer()->world == WorldId{42}; });
+    REQUIRE_FALSE(guest.Playing());
+    CHECK(ManualSave(visitor) == (created ? SaveAction::Refuse : SaveAction::Forward));
+    Choose(visitor);
+    CHECK(ManualSave(visitor) == SaveAction::Refuse);
+    Until([&] { return guest.InParty(); });
+    CHECK(guest.Playing()->World() == WorldId{42});
+    CHECK(ManualSave(visitor) == SaveAction::Refuse);
+}
