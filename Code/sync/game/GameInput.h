@@ -25,6 +25,7 @@ class ScreenPlayback;
 struct GameInput final : DialogueCallbacks, ScriptGate
 {
     std::atomic<std::shared_ptr<WorldInput>> objects;
+    void MoveNpc(const NpcMove& aMove) override;
     void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) override;
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;

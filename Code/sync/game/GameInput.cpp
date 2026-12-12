@@ -5,6 +5,12 @@
 
 namespace Coop
 {
+void GameInput::MoveNpc(const NpcMove& aMove)
+{
+    if (const auto world = objects.load(); world && CanAct())
+        world->MoveNpc(aMove);
+}
+
 void GameInput::PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause)
 {
     const auto world = objects.load();

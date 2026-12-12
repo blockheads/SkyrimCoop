@@ -140,7 +140,8 @@
     X(RequestAliasEdit) \
     X(RequestActorFactions) \
     X(RequestBeastPoints) \
-    X(RequestWorldCommand)
+    X(RequestWorldCommand) \
+    X(RequestNpcMove)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
