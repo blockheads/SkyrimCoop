@@ -25,6 +25,9 @@ inline std::optional<Position> PointIn(const Json& aPoint)
     return aPoint.get<Position>();
 }
 
+void WatchSwings(bool aActive);
+[[nodiscard]] Json LastSwing();
+[[nodiscard]] Json SwingCast(const Json& aRequest);
 [[nodiscard]] std::optional<Json> StageView(std::string_view aCommand, const Json& aRequest);
 [[nodiscard]] std::optional<Json> StageActor(std::string_view aCommand, const Json& aRequest);
 } // namespace TestHarness::Controls

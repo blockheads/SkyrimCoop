@@ -6,8 +6,8 @@
 #include <RTTI.h>
 #include <RmlUi/Core.h>
 #include <TestHarness/Play/Actions.h>
-#include <TestHarness/Play/ControlStage.h>
 #include <TestHarness/Play/ControlFixture.h>
+#include <TestHarness/Play/ControlStage.h>
 #include <TestHarness/Play/PlayerInput.h>
 #include <array>
 #include <atomic>
@@ -161,6 +161,8 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
             return Failure("no game window");
         return Json{{"ok", true}};
     }
+    if (aCommand == "last_swing")
+        return Controls::LastSwing();
     if (aCommand == "act_cancel")
         s_action.Cancel();
     if (aCommand == "act_state" || aCommand == "act_cancel")
@@ -183,7 +185,9 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
 
 void PollControls()
 {
-    if (!Coop::Runtime::Ready())
+    const bool ready = Coop::Runtime::Ready();
+    Controls::WatchSwings(ready);
+    if (!ready)
     {
         s_action.Cancel();
         Controls::ReleaseButtons();
@@ -195,6 +199,7 @@ void PollControls()
 
 void StopControls()
 {
+    Controls::WatchSwings(false);
     s_action.Cancel();
     Controls::ReleaseButtons();
     s_elements.store(nullptr);

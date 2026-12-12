@@ -119,7 +119,8 @@ Json PlaceBefore(PlayerCharacter& aPlayer, PlayerCamera& aCamera, TESObjectREFR&
 
 std::optional<Json> StageView(std::string_view aCommand, const Json& aRequest)
 {
-    if (aCommand != "first_person" && aCommand != "third_person" && aCommand != "face" && aCommand != "place")
+    if (aCommand != "first_person" && aCommand != "third_person" && aCommand != "face" && aCommand != "place" &&
+        aCommand != "swing_cast" && aCommand != "aim_swing")
         return {};
     if (!Coop::Runtime::Ready())
         return Failure("not in the world yet");
@@ -127,6 +128,20 @@ std::optional<Json> StageView(std::string_view aCommand, const Json& aRequest)
     auto* camera = PlayerCamera::Get();
     if (!player || !camera)
         return Failure("no player or camera");
+    if (aCommand == "aim_swing" || aCommand == "swing_cast")
+    {
+        if (aCommand == "aim_swing")
+        {
+            const auto point = PointIn(aRequest.value("point", Json()));
+            if (!point)
+                return Failure("need an aim point [x, y, z]");
+            camera->ForceFirstPerson();
+            NiPoint3 eye, direction;
+            player->GetEyeVector(eye, direction, false);
+            Turn(*player, eye, glm::make_vec3(point->data()));
+        }
+        return SwingCast(aRequest);
+    }
     if (aCommand == "first_person")
         camera->ForceFirstPerson();
     else if (aCommand == "third_person")

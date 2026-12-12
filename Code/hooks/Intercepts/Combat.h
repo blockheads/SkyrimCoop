@@ -32,6 +32,10 @@ struct CombatCallbacks
     bool (*attack)(Actor*, Actor*, int32_t, uint8_t, Engine::SignatureOf<37534>*);
 };
 void SetCombatCallbacks(CombatCallbacks aCallbacks);
+#if COOP_TEST_HARNESS
+using SwingObserver = void (*)(const void*, const float*, const float*, float, bool);
+void SetSwingObserver(SwingObserver aObserve);
+#endif
 uint64_t ProcessHit(TESObjectREFR* apTarget, HitData* apHit, Engine::SignatureOf<38586>* apReal);
 
 } // namespace Hooks
