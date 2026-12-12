@@ -126,3 +126,98 @@ TEST_CASE_METHOD(RideGames, "Closing a world drains both seats even when only th
     CHECK_FALSE(input->Begin(world, third, grey));
     CHECK(cyGame.actors.actors.empty());
 }
+
+TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenger until its caster leaves",
+                 "[mounts][summon][passengers][req:features/mounts:R5][req:features/magic:R2]")
+{
+    constexpr uint32_t form = 0xff001239;
+    const ActorLife horse{NpcSubject(form), LifeId{1}};
+    const bool guestCasts = GENERATE(false, true);
+    const auto caster = guestCasts ? third : first;
+    const auto create = [&] {
+        home.actors.population = std::vector<NpcObservation>{{form, 39, Dressed(horse)}};
+        home.playback.local[horse.actor] = {world, horse, form, 39, 2, 3};
+        home.native.horses = {{horse, {}, {hall, 10}, now}};
+    };
+    if (guestCasts)
+    {
+        const SpellLanding summon{caster, caster, 0x2010e67, 0x2010e68, 0, 1, 1, {10, 20, 30},
+                                  1, false, false, LandingKind::Summon};
+        home.magic.onApply = [&](const SpellLanding& aSpell) {
+            CHECK(aSpell == summon);
+            create();
+        };
+        REQUIRE(cyGame.magic.input);
+        cyGame.magic.input->Post(summon);
+        Frame(8);
+        home.magic.onApply = {};
+        REQUIRE(home.magic.applied == std::vector{summon});
+        CHECK(cyGame.magic.applied.empty());
+    }
+    else
+        create(); // The host's own cast already created the horse in Skyrim.
+    now += 200;
+    Frame(14);
+    REQUIRE(benGame.HorseAt(horse).body == horse);
+    home.magic.Set({horse, caster});
+    Frame(8);
+    REQUIRE(benGame.magic.shown.at(horse.actor).commander == caster);
+
+    const bool guestDrives = GENERATE(false, true);
+    auto& driver = guestDrives ? benGame : home;
+    auto& passenger = guestDrives ? home : benGame;
+    REQUIRE(driver.game.Rides().Press(horse));
+    driver.Pose();
+    Frame(8);
+    REQUIRE(home.Ride(horse).driver.player == driver.player);
+    REQUIRE(passenger.game.Rides().Press(horse));
+    passenger.Pose();
+    Frame(8);
+    for (auto* game : {&home, &benGame, &cyGame})
+    {
+        CHECK(game->Ride(horse).passengers.contains(passenger.player));
+        REQUIRE(game->game.Movement().Current(horse.actor));
+        CHECK(game->game.Movement().Current(horse.actor)->writer == driver.player);
+        CHECK(game->native.slots.at(horse.actor).rider == driver.body);
+        CHECK(game->native.controllers.at(passenger.body.actor).link.horse == horse);
+    }
+    CHECK(driver.native.steering.contains(driver.body.actor));
+    CHECK_FALSE(passenger.native.steering.contains(passenger.body.actor));
+    CHECK(benGame.magic.shown.at(horse.actor).commander == caster);
+
+    if (guestCasts)
+    {
+        host.SetPlayer(cy, {third, false});
+        Frame(6);
+        CHECK(home.life.dismissed.empty());
+        CHECK(home.Ride(horse).passengers.contains(passenger.player));
+        home.life.onDismiss = [&](ActorLife aBody) {
+            REQUIRE(aBody == caster);
+            home.native.horses.clear();
+            home.actors.population->clear();
+            host.Actors().RetireNpc(horse);
+        };
+        host.Leave(cy);
+        guests = {&benGame};
+        Frame(12);
+        home.life.onDismiss = {};
+        CHECK(home.life.dismissed == std::vector{caster});
+        CHECK_FALSE(benGame.actors.actors.contains(horse.actor));
+        CHECK_FALSE(host.Rides().Current(horse.actor));
+        CHECK_FALSE(benGame.game.Rides().Current(horse.actor));
+    }
+    else
+    {
+        driver.Dismount();
+        Frame(8);
+        CHECK(std::holds_alternative<Free>(home.HorseAt(horse).state));
+        CHECK(benGame.magic.shown.at(horse.actor).commander == caster);
+    }
+    for (auto* game : {&home, &benGame})
+    {
+        CHECK(game->native.links.empty());
+        CHECK(game->native.controllers.empty());
+        CHECK(game->native.graphs.empty());
+        CHECK(game->native.slots.empty());
+    }
+}

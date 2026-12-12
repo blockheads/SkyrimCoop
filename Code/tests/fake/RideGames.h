@@ -1,5 +1,7 @@
 #pragma once
+#include <fake/FakeDeath.h>
 #include <fake/FakeFollowers.h>
+#include <fake/FakeMagic.h>
 #include <fake/FakeMounts.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeTravel.h>
@@ -24,6 +26,8 @@ struct RiderGame
     FakeTravel travel{playback};
     FakeSave files{bag, actors};
     FakeWorld objects;
+    FakeDeath life{actors, travel};
+    FakeMagic magic;
     Game game;
     RiderGame(PlayerId aPlayer, ActorLife aBody, std::optional<Destination> aStart = {})
         : player(aPlayer), body(aBody), game(world, player, ana, body,
@@ -35,9 +39,12 @@ struct RiderGame
                                               .mounts = &native,
                                               .travel = aStart ? &travel : nullptr,
                                               .companions = aStart ? &travel : nullptr,
+                                              .death = &life,
                                               .objects = &objects,
+                                              .magic = &magic,
                                               .followers = &followers})
     {
+        magic.player = body;
         if (aStart)
             travel.Stand(*aStart);
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
