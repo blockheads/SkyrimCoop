@@ -53,20 +53,18 @@ struct ObjectPose
     bool operator==(const ObjectPose&) const = default;
 };
 
-enum ObjectField : uint16_t
-{
-    ObjectFlags = 1,
-    ObjectLocked = 2,
-    ObjectOpen = 4,
-    ObjectHarvest = 8,
-    ObjectHealth = 16,
-    ObjectMove = 32,
-    ObjectScale = 64,
-    ObjectOwner = 128,
-    ObjectGraph = 256,
-    ObjectCreate = 512,
-    CellAccess = 1024
-};
+// Masks are combined and inverted against the 32-bit fields carried by ObjectReport.
+inline constexpr uint32_t ObjectFlags = 1;
+inline constexpr uint32_t ObjectLocked = 2;
+inline constexpr uint32_t ObjectOpen = 4;
+inline constexpr uint32_t ObjectHarvest = 8;
+inline constexpr uint32_t ObjectHealth = 16;
+inline constexpr uint32_t ObjectMove = 32;
+inline constexpr uint32_t ObjectScale = 64;
+inline constexpr uint32_t ObjectOwner = 128;
+inline constexpr uint32_t ObjectGraph = 256;
+inline constexpr uint32_t ObjectCreate = 512;
+inline constexpr uint32_t CellAccess = 1024;
 
 struct PhysicalState
 {
