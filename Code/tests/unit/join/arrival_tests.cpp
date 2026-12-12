@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 #include <join/rules/Arrival.h>
 #include <join/rules/Restore.h>
+#include <join/rules/Travelers.h>
 #include <party/rules/Rewards.h>
 
 using namespace Coop;
@@ -200,4 +201,70 @@ TEST_CASE("Following a loaded host preserves the connected body and reads only t
     CHECK_FALSE(FollowHost(&saved, local, {}, StoryId{20}));
     saved.player = CharacterId{555};
     CHECK_FALSE(ValidSave(saved));
+}
+
+TEST_CASE("Only the named local player can keep an identity from the loaded world",
+          "[join][records][req:features/session:R2]")
+{
+    constexpr uint64_t account = 707;
+    WorldSave save;
+    save.key = {WorldId{82}, ActionId{13}};
+    save.story = StoryId{91};
+    save.player = CharacterId{4};
+    save.characters = {
+        {CharacterId{3}, {SubjectId{8}, LifeId{1}}, {}, {}, 0, true, account, CharacterSheet{.name = "A", .base = "a"}},
+        {save.player, {SubjectId{9}, LifeId{1}}, {}, {}, 0, true, account, CharacterSheet{.name = "B", .base = "b"}}};
+
+    CHECK_FALSE(OwnsTraveler(0, {}));
+    CHECK(OwnsTraveler(account, save.characters.back()));
+    for (const auto use : {TravelerUse::Host, TravelerUse::Import})
+    {
+        const auto kept = DecideTraveler(use, account, &save);
+        REQUIRE(kept);
+        CHECK(kept->id == save.player);
+        CHECK(kept->story == save.story);
+        CHECK_FALSE(kept->newStory);
+        CHECK_FALSE(DecideTraveler(use, 0, &save));
+        const auto fresh = DecideTraveler(use, account, nullptr);
+        REQUIRE(fresh);
+        CHECK(fresh->id == CharacterId{});
+        CHECK(fresh->story == StoryId{});
+        CHECK(fresh->newStory == (use == TravelerUse::Import));
+    }
+
+    // Another row for this account is no proof that the character at the keyboard belongs to it.
+    save.characters.back().account = 909;
+    CHECK_FALSE(OwnsTraveler(account, save.characters.back()));
+    CHECK_FALSE(DecideTraveler(TravelerUse::Host, account, &save));
+    const auto imported = DecideTraveler(TravelerUse::Import, account, &save);
+    REQUIRE(imported);
+    CHECK(imported->id == CharacterId{});
+    CHECK(imported->story == StoryId{});
+    CHECK(imported->newStory);
+}
+
+TEST_CASE("A save without a named player differs from one missing the named player record",
+          "[join][records][req:features/session:R2]")
+{
+    WorldSave save;
+    save.key = {WorldId{2}, ActionId{3}};
+    save.story = StoryId{4};
+    const auto host = DecideTraveler(TravelerUse::Host, 707, &save);
+    REQUIRE(host);
+    CHECK(host->id == CharacterId{});
+    CHECK(host->story == save.story);
+    CHECK_FALSE(host->newStory);
+    const auto guest = DecideTraveler(TravelerUse::Import, 707, &save);
+    REQUIRE(guest);
+    CHECK(guest->id == CharacterId{});
+    CHECK(guest->story == StoryId{});
+    CHECK(guest->newStory);
+
+    save.player = CharacterId{5};
+    CHECK_FALSE(DecideTraveler(TravelerUse::Host, 707, &save));
+    const auto imported = DecideTraveler(TravelerUse::Import, 707, &save);
+    REQUIRE(imported);
+    CHECK(imported->id == CharacterId{});
+    CHECK(imported->story == StoryId{});
+    CHECK(imported->newStory);
 }
