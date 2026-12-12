@@ -350,7 +350,6 @@ void ConnectHooks()
     Hooks::SetActorCallbacks(
         {.level = &ReadLevel,
          .combat = &SuppressLocalAction,
-theirs
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
          .update = &UpdateCopy,
