@@ -257,3 +257,26 @@ TEST_CASE("A brewed effect and one that just ended leave the rest of a playable 
     seen.damage[0] = std::numeric_limits<float>::quiet_NaN();
     CHECK_FALSE(Personal::Capture(seen));
 }
+
+TEST_CASE("Hunger travels as played days and only the first three stages rearm the vampire timer",
+          "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    const auto hungry = Personal::Hunger(2, 0x13745, 80.f, 78.75f);
+    REQUIRE(hungry);
+    CHECK(hungry->days == 1.25f);
+    CHECK(hungry->cureRace == 0x13745);
+    const auto back = Personal::Feeding(*hungry, 1.f);
+    CHECK(back.last == -0.25f);
+    CHECK(back.interval == 12.f);
+    CHECK(Personal::Feeding({3, 0, 2}, 16).interval == 12.f);
+    CHECK(Personal::Feeding({4, 0, 3}, 16).interval == 0);
+    CHECK(Personal::Feeding({}, 16).interval == 0);
+    CHECK(Personal::Hunger(0, 0x13745, 80.f, 1.f) == VampireState{});
+    CHECK_FALSE(Personal::Hunger(5, 0, 80.f, 0.f));
+    CHECK_FALSE(Personal::Hunger(1, 0xff000123, 80.f, 70.f));
+    PersonalState invalid;
+    invalid.vampire = {1, 0, std::numeric_limits<float>::infinity()};
+    CHECK_FALSE(Personal::Valid(invalid));
+    invalid.vampire = {0, 0, 2};
+    CHECK_FALSE(Personal::Valid(invalid));
+}

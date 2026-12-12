@@ -2,8 +2,11 @@
 #include <Misc/GameVM.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
-#include <adapters/Saves/Progress.h>
+#include <TimeManager.h>
+#include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <cmath>
+#include <join/rules/Personal.h>
 #include <scripts/rules/Body.h>
 #include <spdlog/spdlog.h>
 
@@ -69,11 +72,69 @@ struct Vampire
         return vm->DispatchMethodCall(handle, script, function, &args, &callback);
     }
 
+    bool ReadFields()
+    {
+        const auto* time = TimeData::Get();
+        if (!object || !time || !time->GameDaysPassed)
+            return false;
+        day = time->GameDaysPassed->f;
+        status = object->GetVariable("::VampireStatus_var");
+        last = object->GetVariable("::LastFeedTime_var");
+        timer = object->GetVariable("::FeedTimer_var");
+        race = object->GetVariable("::CureRace_var");
+        return std::isfinite(day) && status && status->type == BSScript::Variable::kInteger &&
+               last && last->type == BSScript::Variable::kFloat && timer && timer->type == BSScript::Variable::kFloat &&
+               race && (race->type == BSScript::Variable::kEmpty || race->type >= BSScript::Variable::kMax);
+    }
+
+    float day{};
+    BSScript::Variable *status{}, *last{}, *timer{}, *race{};
     BSScript::IVirtualMachine* vm{};
     BSScript::Object* object{};
     uint64_t handle{};
 };
 } // namespace
+
+std::optional<VampireState> ReadVampire(bool aExpected)
+{
+    Vampire quest;
+    if (!quest.object && !aExpected)
+        return VampireState{};
+    if (!quest.ReadFields())
+        return {};
+    auto* race = quest.race->GetObject();
+    const auto handle = race ? race->GetHandle() : 0;
+    const auto id = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
+    return Personal::Hunger(quest.status->data.i, id, quest.day, quest.last->data.f);
+}
+
+bool RestoreVampire(const VampireState& aState)
+{
+    Vampire quest;
+    if (!quest.object)
+        return !aState.stage;
+    if (!quest.ReadFields())
+        return false;
+    auto* race = aState.cureRace ? TESForm::GetById(aState.cureRace) : nullptr;
+    if (aState.cureRace && (!race || race->IsDeleted() || race->formType != FormType::Race))
+        return false;
+    // No reset or replay of VampireChange. The selected base and learned spells are already installed.
+    const auto clock = Personal::Feeding(aState, quest.day);
+    quest.status->Set(static_cast<int32_t>(aState.stage));
+    quest.last->Set(clock.last);
+    quest.timer->Set(aState.days);
+    if (race)
+    {
+        quest.race->SetForm(race, quest.vm);
+        if (!quest.race->GetObject())
+            return false;
+    }
+    else
+        quest.race->Clear();
+    // One registration per handle. Do not race two asynchronously dispatched unregister/register calls.
+    return clock.interval ? quest.Queue("RegisterForUpdateGameTime", false, clock.interval)
+                          : quest.Queue("UnregisterForUpdateGameTime");
+}
 
 std::vector<uint32_t> Dispatch::PersonalQuests() const
 {

@@ -68,6 +68,18 @@ struct TimedEffect
 inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
 inline constexpr uint32_t kMaxPersonalCounters = 256;
 
+struct VampireState
+{
+    uint8_t stage{};
+    uint32_t cureRace{};
+    float days{}; // Elapsed since feeding. GameDaysPassed belongs to the destination.
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(stage, cureRace, days);
+    }
+    bool operator==(const VampireState&) const = default;
+};
+
 // These clocks run only while the character is playing. File time and party time never age them.
 struct PersonalState
 {
@@ -79,6 +91,7 @@ struct PersonalState
     uint32_t training{};
     bool firstPerson{};
     uint32_t leftSpell{}, rightSpell{}, voice{};
+    VampireState vampire;
     std::map<uint32_t, float> counters; // Personal GLOB records, separate from save block types.
     template <class T> void Fields(T& a) noexcept
     {
@@ -87,7 +100,7 @@ struct PersonalState
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
           Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,
-          Wire::List(counters, kMaxPersonalCounters));
+          Wire::List(counters, kMaxPersonalCounters), vampire);
     }
     bool operator==(const PersonalState&) const = default;
 };

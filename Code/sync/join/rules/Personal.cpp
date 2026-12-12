@@ -37,11 +37,38 @@ bool PortableCooldown(const std::pair<const uint32_t, float>& aPower)
     return PluginForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
 }
 
+bool ValidHunger(const VampireState& aVampire)
+{
+    if (!aVampire.stage)
+        return aVampire == VampireState{};
+    return aVampire.stage <= 4 && aVampire.cureRace < 0xff000000 && aVampire.days >= 0 && aVampire.days <= 3;
+}
+
 bool ValidDamage(float aDamage)
 {
     return std::isfinite(aDamage) && aDamage <= 0;
 }
 } // namespace
+
+std::optional<VampireState> Hunger(int32_t aStage, uint32_t aRace, float aDay, float aLast)
+{
+    if (!aStage)
+        return VampireState{};
+    if (aStage < 1 || aStage > 4 || !std::isfinite(aDay) || !std::isfinite(aLast))
+        return {};
+    // PlayerVampireQuestScript tests the elapsed time against one, two and three days.
+    const VampireState result{static_cast<uint8_t>(aStage), aRace, std::clamp(aDay - aLast, 0.f, 3.f)};
+    if (!ValidHunger(result))
+        return {};
+    return result;
+}
+
+FeedClock Feeding(const VampireState& aVampire, float aDay)
+{
+    if (!aVampire.stage)
+        return {};
+    return {aDay - aVampire.days, aVampire.stage < 4 ? 12.f : 0.f};
+}
 
 bool Running(float aElapsed, float aDuration, bool aDispelled)
 {
@@ -89,7 +116,7 @@ bool Valid(const PersonalState& aState)
     for (const auto form : {aState.leftSpell, aState.rightSpell, aState.voice})
         if (form && !PluginForm(form))
             return false;
-    if (aState.counters.size() > kMaxPersonalCounters)
+    if (!ValidHunger(aState.vampire) || aState.counters.size() > kMaxPersonalCounters)
         return false;
     for (const auto& [id, value] : aState.counters)
         if (!PluginForm(id) || (id >= 0x35 && id <= 0x3a) || !std::isfinite(value))
