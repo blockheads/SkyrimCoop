@@ -7,7 +7,6 @@ from ..errors import TestFailure
 from .. import game as game_module
 from ..voice_watch import VoiceWatch, layered
 
-GAME_PORT = 10578  # the host's enet port (HostService::StartHosting)
 # How far ahead the shared moment is: each lane reads its game's clock and queues its input before it.
 LEAD_SECONDS = 0.4
 FRAME_MS = 40.0  # each input runs in its game's first frame past the moment: one slow frame (25 fps) apart at most
@@ -74,6 +73,8 @@ class TogetherActions:
         players over the internet meet. The link is the duo's: refused without a current hold, so a stale session never
         changes another's."""
         game_module.check_duo_held({"cmd": "line_delay"})
+        # ListenLocal binds a free UDP port. Resolve it before changing any queues, never during cleanup.
+        port = ctx.session_port() if ms or jitter_ms else None
         netem = ["netem", "delay", f"{ms}ms", *([f"{jitter_ms}ms"] if jitter_ms else [])]
         inside = ["ip", "netns", "exec", CLIENT_NETNS]
         for device, prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
@@ -82,12 +83,13 @@ class TogetherActions:
                 continue
             if device != "lo":
                 commands = [["tc", "qdisc", "add", "dev", device, "root", *netem]]
-            else:  # only the game's packets: a prio band with netem, chosen by the port (GAME_PORT) either way
+            else:  # Both directions on the local ENet connection, leaving TCP commands alone.
                 commands = [["tc", "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio", "bands", "4",
                              "priomap", *["1"] * 16],
                             ["tc", "qdisc", "add", "dev", "lo", "parent", "1:4", "handle", "40:", *netem],
                             *[["tc", "filter", "add", "dev", "lo", "parent", "1:0", "protocol", "ip", "prio", "1", "u32",
-                               "match", "ip", direction, str(GAME_PORT), "0xffff", "flowid", "1:4"]
+                               "match", "ip", "protocol", "17", "0xff",
+                               "match", "ip", direction, str(port), "0xffff", "flowid", "1:4"]
                               for direction in ("dport", "sport")]]
             for command in commands:
                 if (result := ctx.sudo(*prefix, *command)).returncode != 0:

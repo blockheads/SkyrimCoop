@@ -421,15 +421,25 @@ class Together(unittest.TestCase):
                 self.calls.append(command)
                 return unittest.mock.Mock(returncode=0, stderr="")
         ctx = Ctx()
+        ctx.session_port = unittest.mock.Mock(return_value=47312)
         with patch.object(game_module, "FRONTS", set()), patch.dict(os.environ, {game_module.FREE_ENV: ""}), \
                 patch("coop_harness.duo_lock.holds_duo", return_value=False):
             with self.assertRaisesRegex(TestFailure, "holds no duo"):
                 ctx.line_delay(40)
+        ctx.session_port.assert_not_called()
         self.assertEqual(ctx.calls, [], "no netem change without the duo")
         with patch.object(game_module, "FRONTS", set()), patch.dict(os.environ, {game_module.FREE_ENV: ""}), \
                 patch("coop_harness.duo_lock.holds_duo", return_value=True):
             ctx.line_delay(40)
+            ctx.line_delay(0)  # cleanup must also work after the world closes
+        ctx.session_port.assert_called_once_with()
         self.assertTrue(any("netem" in command for command in ctx.calls))
+        filters = [command for command in ctx.calls if "filter" in command]
+        self.assertEqual(len(filters), 2)
+        for direction, command in zip(("dport", "sport"), filters):
+            self.assertEqual(command[command.index(direction) + 1], "47312")
+            self.assertIn("match ip protocol 17 0xff", " ".join(command))
+        self.assertEqual(ctx.LINE_DELAY, 0)
 
     def test_together_exports_its_lanes(self):
         line = repro._line("together", {"lanes": [{"call": "verb", "args": {"name": "dialogue_press", "args": {"instance": "guest"}}},
