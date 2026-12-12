@@ -1,18 +1,8 @@
 #pragma once
-#include <core/ActorTypes.h>
-#include <optional>
-#include <quests/rules/Journal.h>
-#include <quests/rules/Story.h>
+#include <quests/QuestTypes.h>
 
 namespace Coop
 {
-struct RoleTarget
-{
-    QuestRole role;
-    std::optional<ActorKey> copy;
-    uint32_t form{}, handle{}; // Local address of a shared object.
-};
-
 struct QuestPort
 {
     virtual ~QuestPort() = default;
@@ -22,6 +12,8 @@ struct QuestPort
     virtual void Open(uint32_t aQuest, JournalStart aStart) = 0;
     [[nodiscard]] virtual bool Fill(uint32_t aQuest, const RoleTarget& aRole) = 0;
     virtual void ClearRoles(uint32_t aQuest) = 0;
+    [[nodiscard]] virtual std::vector<JournalNotice> History() = 0;
+    virtual void Append(const JournalNotice& aEntry) = 0;
     virtual void Notice(const JournalNotice& aEntry) = 0;
     virtual void Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot) = 0;
 

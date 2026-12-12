@@ -74,43 +74,12 @@ struct JournalPage
     bool snapshot{};
     std::vector<QuestRecord> records;
     std::vector<JournalNotice> notices;
+    std::vector<JournalNotice> history; // Oldest first, quiet catch-up only.
     template <class T> void Fields(T& a) noexcept
     {
-        a(snapshot, Wire::List(records, 65535), Wire::List(notices, 65535));
+        a(snapshot, Wire::List(records, 65535), Wire::List(notices, 65535), Wire::List(history, 65535));
     }
     bool operator==(const JournalPage&) const = default;
 };
 
-enum class StoryKind : uint8_t
-{
-    Empty,
-    Player,
-    Reference,
-    Form,
-    Number
-};
-
-struct StoryMember
-{
-    StoryKind kind{};
-    uint32_t value{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(kind, value);
-    }
-    bool operator==(const StoryMember&) const = default;
-};
-
-// Only owner deeds travel upstream. The registered schema, character, quest and outcome belong to the host.
-struct StoryDeed
-{
-    ActorLife player{};
-    uint32_t type{};
-    std::vector<StoryMember> members;
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(player, type, Wire::List(members, 6));
-    }
-    bool operator==(const StoryDeed&) const = default;
-};
 } // namespace Coop

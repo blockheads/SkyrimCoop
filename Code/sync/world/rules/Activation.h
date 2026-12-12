@@ -1,4 +1,5 @@
 #pragma once
+#include <core/rules/Object.h>
 #include <party/ActivityTypes.h>
 #include <world/ObjectTypes.h>
 
@@ -17,7 +18,6 @@ enum class UseStep : uint8_t
     Damage
 };
 
-[[nodiscard]] bool ValidObject(ObjectId aId);
 [[nodiscard]] PressStep DecidePress(const Activation& aPress, bool aHost);
 [[nodiscard]] bool MayUse(PlayerId aSender, const ActorFacts& aPlayer, const ObjectUse& aUse);
 [[nodiscard]] UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer,

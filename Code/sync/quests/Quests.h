@@ -2,12 +2,14 @@
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <functional>
 #include <quests/QuestInput.h>
 #include <quests/QuestPort.h>
+#include <world/ObjectTypes.h>
 
 namespace Coop
 {
-class WorldObjects;
+using QuestObjectHere = std::function<std::optional<ObjectAddress>(ObjectId)>;
 
 class Quests
 {
@@ -21,12 +23,12 @@ class Quests
         return m_input;
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, const CopyView& aView, const WorldObjects& aObjects, uint64_t aNow);
+    void BetweenFrames(GameLoop, const CopyView& aView, const QuestObjectHere& aObjects, uint64_t aNow);
 
   private:
     void Submit(ActorLife aLocal);
-    void Apply(const JournalPage& aPage, const CopyView& aView, const WorldObjects& aObjects);
-    bool Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const WorldObjects& aObjects);
+    void Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects);
+    bool Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const QuestObjectHere& aObjects);
     Session& m_session;
     QuestPort* m_port;
     std::shared_ptr<QuestInput> m_input;

@@ -3,11 +3,6 @@
 
 namespace Coop
 {
-bool ValidObject(ObjectId aId)
-{
-    return aId.form && (aId.form >= 0xff000000) == (aId.birth != ActionId{});
-}
-
 PressStep DecidePress(const Activation& aPress, bool aHost)
 {
     // 17922 would move a copy through a load door. 17887 would open a locked chest for free.

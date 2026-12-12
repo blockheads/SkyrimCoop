@@ -1,59 +1,40 @@
 #pragma once
-
-#include <Values/GameId.h>
+#include <Values/Identity.h>
 #include <Wire/Archive.h>
-
-#include <cstdint>
-#include <ranges>
-#include <span>
 #include <vector>
 
-// A player's story event the host's story manager judges for that player's character (party-model.md rule 4): any
-// type the engine registers (CLOC, CRFT, SKIL, a mod's SCPT...), its members as the type lays them out
-// (docs/re/systems/story-manager.md, "A guest's story events").
-struct StoryEvent
+namespace Coop
 {
-    struct Member
-    {
-        enum Kind : uint8_t
-        {
-            kNone,      // a null member, or one the session cannot name (a created reference)
-            kCharacter, // the player whose event it is: its character on the host
-            kReference, // a world reference (a workbench, a container)
-            kForm,      // a form, location or keyword
-            kInteger,
-        };
-
-        bool operator==(const Member&) const noexcept = default;
-        template <class TArchive> void Fields(TArchive& aArchive) noexcept
-        {
-            aArchive(Wire::Bits<8>(Type));
-            if (Type == kReference || Type == kForm)
-                aArchive(Form);
-            else if (Type == kInteger)
-                aArchive(Value);
-        }
-
-        Kind Type = kNone;
-        GameId Form;      // kReference, kForm
-        uint32_t Value = 0; // kInteger
-    };
-    // A type has at most this many members (BGSStoryEvent's).
-    static constexpr size_t kMaxMembers = 6;
-    // A type's id from its four characters, as the engine holds them: TypeOf("CLOC").
-    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays): a four-character literal, its length checked
-    static constexpr uint32_t TypeOf(const char (&acId)[5]) noexcept
-    {
-        uint32_t type = 0;
-        for (const char cChar : std::views::reverse(std::span(acId).first<4>()))
-            type = type << 8 | static_cast<uint8_t>(cChar);
-        return type;
-    }
-
-    bool operator==(const StoryEvent&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::Bits<32>(Type), Wire::List(Members, kMaxMembers)); }
-
-    uint32_t Type = 0;      // its registered type's id, four characters (BGSRegisteredStoryEvent::uniqueID): 'CLOC'
-    uint32_t Character = 0; // the session id of the character it is judged for (the host's rule fills it)
-    std::vector<Member> Members;
+enum class StoryKind : uint8_t
+{
+    Empty,
+    Player,
+    Reference,
+    Form,
+    Number
 };
+
+struct StoryMember
+{
+    StoryKind kind{};
+    uint32_t value{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(kind, value);
+    }
+    bool operator==(const StoryMember&) const = default;
+};
+
+// Only owner deeds travel upstream. The registered schema, character, quest and outcome belong to the host.
+struct StoryDeed
+{
+    ActorLife player{};
+    uint32_t type{};
+    std::vector<StoryMember> members;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(player, type, Wire::List(members, 6));
+    }
+    bool operator==(const StoryDeed&) const = default;
+};
+} // namespace Coop

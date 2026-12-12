@@ -4,7 +4,7 @@
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
 #include <Values/ScriptValue.h>
-#include <Values/Quests.h>
+#include <Values/StoryEvent.h>
 #include <algorithm>
 #include <vector>
 

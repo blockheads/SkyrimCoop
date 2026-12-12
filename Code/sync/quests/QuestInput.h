@@ -6,13 +6,6 @@
 
 namespace Coop
 {
-struct StoryVisit
-{
-    uint32_t id{};
-    StorySource source{};
-    uint32_t character{}, location{}; // local handle and destination form
-};
-
 struct StoryChoice
 {
     bool process{};

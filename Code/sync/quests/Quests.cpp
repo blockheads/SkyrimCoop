@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <quests/Quests.h>
-#include <world/WorldObjects.h>
+#include <quests/rules/Journal.h>
 
 namespace Coop
 {
@@ -33,7 +33,7 @@ void Quests::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
 }
 
-bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const WorldObjects& aObjects)
+bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const QuestObjectHere& aObjects)
 {
     RoleTarget local{aRole};
     if (aRole.kind == RoleKind::Unshared)
@@ -52,7 +52,7 @@ bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView
     }
     else if (aRole.target.birth != ActionId{})
     {
-        const auto address = aObjects.ReplicaOf(aRole.target);
+        const auto address = aObjects(aRole.target);
         if (!address)
             return false;
         local.form = address->form;
@@ -63,7 +63,7 @@ bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView
     return m_port->Fill(aQuest, local);
 }
 
-void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const WorldObjects& aObjects)
+void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects)
 {
     std::set<uint32_t> live, opened;
     for (const auto& notice : aPage.notices)
@@ -87,6 +87,10 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const WorldO
                 m_waiting[quest].push_back(role);
         }
     }
+    if (!aPage.history.empty())
+        for (const auto& entry : MissingEntries(m_port->History(), aPage.history))
+            if (m_input->Shared(entry.quest))
+                m_port->Append(entry);
     for (const auto& notice : aPage.notices)
         if (opened.contains(notice.quest))
             m_port->Notice(notice);
@@ -103,7 +107,7 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const WorldO
     }
 }
 
-void Quests::BetweenFrames(GameLoop, const CopyView& aView, const WorldObjects& aObjects, uint64_t aNow)
+void Quests::BetweenFrames(GameLoop, const CopyView& aView, const QuestObjectHere& aObjects, uint64_t aNow)
 {
     if (!m_port || m_input->host || !m_session.AcceptingInput())
         return;

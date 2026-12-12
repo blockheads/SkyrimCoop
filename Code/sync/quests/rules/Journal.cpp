@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <map>
+#include <tuple>
 #include <quests/rules/Journal.h>
 #include <set>
-#include <world/rules/Activation.h>
+#include <core/rules/Object.h>
 
 namespace Coop
 {
@@ -79,10 +81,32 @@ bool ValidQuest(const QuestRecord& aRecord)
     return true;
 }
 
+std::vector<JournalNotice> MissingEntries(std::span<const JournalNotice> aHere,
+                                          std::span<const JournalNotice> aHistory)
+{
+    // A repeatable stage may have selected the same log item more than once.
+    std::map<std::tuple<uint32_t, uint16_t, uint8_t>, size_t> counts;
+    for (const auto& entry : aHere)
+        ++counts[{entry.quest, entry.index, entry.value}];
+    std::vector<JournalNotice> result;
+    for (const auto& entry : aHistory)
+    {
+        auto& count = counts[{entry.quest, entry.index, entry.value}];
+        if (count)
+            --count;
+        else
+            result.push_back(entry);
+    }
+    return result;
+}
+
 bool ValidJournal(const JournalPage& aPage)
 {
-    if (aPage.snapshot && !aPage.notices.empty())
+    if (aPage.snapshot ? !aPage.notices.empty() : !aPage.history.empty())
         return false;
+    for (const auto& entry : aPage.history)
+        if (!entry.quest || entry.quest >= 0xff000000 || entry.objective)
+            return false;
     std::set<uint32_t> quests;
     for (const auto& record : aPage.records)
         if (!ValidQuest(record) || !quests.insert(record.form).second)

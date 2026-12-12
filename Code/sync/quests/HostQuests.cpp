@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <quests/HostQuests.h>
-#include <world/HostObjects.h>
+#include <quests/rules/Journal.h>
 
 namespace Coop
 {
@@ -73,7 +73,7 @@ void HostQuests::WriteSnapshot(PlayerId aPlayer)
         m_joining.push_back(aPlayer);
 }
 
-void HostQuests::SendSnapshots(const QuestInput& aInput)
+void HostQuests::SendSnapshots(QuestPort& aPort, const QuestInput& aInput)
 {
     for (const auto player : m_joining)
     {
@@ -89,6 +89,9 @@ void HostQuests::SendSnapshots(const QuestInput& aInput)
                 page.records.clear();
             }
         }
+        for (const auto& entry : aPort.History())
+            if (m_current.contains(entry.quest) && aInput.Shared(entry.quest))
+                page.history.push_back(entry);
         // An empty world still opens the live stream.
         m_out.SendTo(player, MessageFrom<NotifyQuests>(page));
     }
@@ -96,7 +99,7 @@ void HostQuests::SendSnapshots(const QuestInput& aInput)
 }
 
 void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
-                               const HostObjects& aObjects, uint64_t aNow)
+                               const QuestObjectId& aObjects, uint64_t aNow)
 {
     aInput.LocalHandle(aPort.PlayerHandle());
     Raise(aPort, aInput, aView, aNow);
@@ -135,7 +138,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             if (ref >= 0xff000000)
             {
                 m_dynamic.insert(form);
-                role = NameRole(role, ActorFor(aView, ref), aObjects.Id(ref));
+                role = NameRole(role, ActorFor(aView, ref), aObjects(ref));
             }
         }
         if (!ValidQuest(*next))
@@ -157,6 +160,6 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             live.notices.push_back(entry);
     if (!live.records.empty())
         m_out.Broadcast(MessageFrom<NotifyQuests>(live), m_here);
-    SendSnapshots(aInput);
+    SendSnapshots(aPort, aInput);
 }
 } // namespace Coop

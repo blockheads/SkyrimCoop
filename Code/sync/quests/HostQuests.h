@@ -1,12 +1,13 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <functional>
 #include <quests/QuestInput.h>
 #include <quests/QuestPort.h>
 
 namespace Coop
 {
-class HostObjects;
+using QuestObjectId = std::function<ObjectId(uint32_t)>;
 
 class HostQuests
 {
@@ -15,7 +16,7 @@ class HostQuests
     void WriteSnapshot(PlayerId aPlayer);
     void Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed, uint64_t aNow);
     void BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
-                       const HostObjects& aObjects, uint64_t aNow);
+                       const QuestObjectId& aObjects, uint64_t aNow);
 
   private:
     struct Pending
@@ -26,7 +27,7 @@ class HostQuests
     };
     void Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, uint64_t aNow);
     void Track(uint32_t aQuest, const std::set<uint32_t>& aReferences);
-    void SendSnapshots(const QuestInput& aInput);
+    void SendSnapshots(QuestPort& aPort, const QuestInput& aInput);
 
     HostOutput m_out;
     PlayerId m_here;

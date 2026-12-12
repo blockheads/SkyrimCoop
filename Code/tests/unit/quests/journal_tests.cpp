@@ -4,6 +4,16 @@
 
 using namespace Coop;
 
+TEST_CASE("Quiet join copies only log entries missing from the transferred save", "[world][quests]")
+{
+    const JournalNotice first{123, 10, 2}, second{234, 30, 1};
+    const std::array history{first, second, first};
+    CHECK(MissingEntries(history, history).empty());
+    CHECK((MissingEntries(std::array{first}, history) == std::vector{second, first}));
+    CHECK_FALSE(ValidJournal({false, {}, {}, {first}}));
+    CHECK_FALSE(ValidJournal({true, {}, {}, {{123, 10, 1, true}}}));
+}
+
 TEST_CASE("A live stage can start and stop in one frame and still write the journal", "[world][quests]")
 {
     CHECK(BeginJournal(0, kQuestStarting, false).dialogue);
