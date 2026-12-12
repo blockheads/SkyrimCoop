@@ -18,7 +18,7 @@ TEST_CASE_METHOD(BodyGames, "A knock, a capsule bump and a swing carry the write
     pushed.touched = kind == 2 || (kind == 1 && CapsulePush(false, true, false, false) == PushStep::Touch);
     auto& part = pushed.sample.parts.front();
     part.linear.x = 160;
-    for (int i = 1; i <= 24; ++i)
+    for (int i = 1; i <= 25; ++i)
     {
         source.native.Move(bucket, 5.f * i);
         if (i == 6)
@@ -40,7 +40,7 @@ TEST_CASE_METHOD(BodyGames, "A knock, a capsule bump and a swing carry the write
     for (auto* viewer : {&other, &observer})
     {
         const auto& final = viewer->native.At().sample.parts.front();
-        CHECK(final.position.x == Approx(120).margin(0.5));
+        CHECK(final.position.x == Approx(125).margin(0.01));
         CHECK(final.rotation == part.rotation);
         CHECK_FALSE(viewer->native.At().awake);
         CHECK(viewer->native.Count(BodyWrite::Steer) > 0);
@@ -130,11 +130,13 @@ TEST_CASE_METHOD(BodyGames, "An idle wake leaves the bottle free to grab, and a 
     }
     SECTION("The bucket rests while the island stays awake and can move again without a wake event")
     {
-        home.native.neighborMoving = away.native.neighborMoving = true;
+        home.native.neighborMoving = true;
+        away.native.neighborMoving = GENERATE(false, true);
         home.native.Move(bucket, 30);
         Frame(117);
         REQUIRE(away.Track().resting);
-        CHECK(away.native.At().sample.parts.front().position.x == Approx(30).margin(0.5));
+        CHECK(away.native.At().sample.parts.front().position.x == Approx(30).margin(0.01));
+        CHECK(away.native.At().awake == away.native.neighborMoving);
         CHECK(home.native.At().awake);
         CHECK_FALSE(host.Physics().Current(bucket));
         home.native.Move(bucket, 45);
@@ -143,7 +145,7 @@ TEST_CASE_METHOD(BodyGames, "An idle wake leaves the bottle free to grab, and a 
         CHECK_FALSE(away.Track().resting);
         Frame(42);
         CHECK(away.Track().resting);
-        CHECK(away.native.At().sample.parts.front().position.x == Approx(45).margin(0.5));
+        CHECK(away.native.At().sample.parts.front().position.x == Approx(45).margin(0.01));
         away.native.At().touched = true;
         away.native.Move(bucket, 52);
         Frame(8);
@@ -197,6 +199,9 @@ TEST_CASE_METHOD(BodyGames, "Each viewer hears nearby clutter in motion and the 
                  "[physics][stream][req:features/physics:R1][req:general/close-enough:R1]")
 {
     JoinObserver();
+    Frame(6);
+    away.game.Actors().Report(Dressed(second));
+    observer.game.Actors().Report(Dressed(third));
     Frame(6);
     away.game.Movement().Change({MotionChange::Start, {second, {}, now, {hall, 0}}});
     observer.game.Movement().Change({MotionChange::Start, {third, {}, now, {hall, 20000}}});

@@ -61,6 +61,12 @@ TEST_CASE_METHOD(BodyGames, "A delayed bone map takes the complete falling pose 
     Frame(3);
     CHECK(away.native.writes.empty());
     copy.sample.parts.push_back({{0, 0, 10}});
+    away.native.graphPaused = true;
+    const auto beforeGraph = copy.sample.parts;
+    Frame(3);
+    REQUIRE(away.native.Count(BodyWrite::Steer) > 0);
+    CHECK(copy.sample.parts == beforeGraph);
+    away.native.graphPaused = false;
     source.sample.parts.back().position.z = 19;
     for (int i = 0; i < 16; ++i)
     {
@@ -151,6 +157,7 @@ TEST_CASE_METHOD(BodyGames, "A third player can move a previously dragged NPC an
         CHECK_FALSE(home.Track(fallen).resting);
         CHECK(home.Track(fallen).latest.parts == hand.sample.parts);
         CHECK(hand.held);
+        CHECK(who.native.groups.at(fallen) == BodyGroup::Moving);
         CHECK(who.native.Count(BodyWrite::PlaceAsleep) == before);
         hand.held = false;
         Frame(48);
@@ -164,6 +171,8 @@ TEST_CASE_METHOD(BodyGames, "A third player can move a previously dragged NPC an
     REQUIRE(observer.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
     drag(observer, 480);
     CHECK(away.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
+    drag(away, 330);
+    CHECK(observer.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
     home.native.Move(fallen, 700);
     Frame(7);
     CHECK_FALSE(observer.Track(fallen).resting);
@@ -259,4 +268,75 @@ TEST_CASE_METHOD(BodyGames, "A host killed again falls on the new life after the
         REQUIRE(game->game.Movement().Current(next.actor));
         CHECK(game->game.Movement().Current(next.actor)->latest.body == next);
     }
+}
+
+TEST_CASE("A hard knock hands the whole NPC to its bones without lifting or turning the controller",
+          "[physics][knock-rest][req:features/physics:E8][req:features/physics:R1]")
+{
+    BodyGames games(false, true);
+    auto& host = games.host;
+    auto& viewer = games.away;
+    host.Actors().Report(Dressed(guard));
+    games.Frame(8);
+    host.Movement().Change({MotionChange::Start, {guard, {}, games.now, {hall, 10, 0, 0, 0.3f}}});
+    games.Frame(8);
+    REQUIRE(viewer.playback.positions.contains(guard.actor));
+    const auto feet = viewer.playback.positions.at(guard.actor);
+    viewer.native.Add(fallen, 10, BodyPhase::Standing);
+    auto& own = games.home.native.Add(fallen, 17, BodyPhase::Down);
+    own.sample.root.z = 65;
+    own.sample.root.yaw = 2;
+    games.Frame(6);
+    REQUIRE(viewer.native.At(fallen).sample.phase == BodyPhase::Down);
+    viewer.playback.moves.clear();
+    for (int i = 1; i <= 20; ++i)
+    {
+        games.home.native.Move(fallen, 17.f + 4 * i);
+        games.Frame();
+        CHECK(viewer.playback.positions.at(guard.actor) == feet);
+        CHECK_FALSE(viewer.playback.targets.contains(guard.actor));
+    }
+    games.Frame(45);
+    CHECK(viewer.playback.moves.empty());
+    CHECK(viewer.playback.falls.empty());
+    CHECK(viewer.native.At(fallen).sample.parts.back().position.x == Approx(97).margin(0.5));
+    CHECK(viewer.native.At(fallen).sample.phase == BodyPhase::Down);
+}
+
+TEST_CASE_METHOD(BodyGames, "A dead guest supplies its own head and pelvis to both games and both stop writing",
+                 "[physics][death][req:features/physics:R1][req:features/physics:E11]")
+{
+    JoinObserver();
+    Frame(7);
+    host.SetPlayer(ben, {second, false});
+    auto victim = Dressed(second);
+    victim.state.dead = true;
+    victim.state.health.current = 0;
+    away.game.Actors().Report(victim);
+    Frame(7);
+    const BodyId corpse{second.actor, second.life};
+    for (auto* game : {&home, &observer})
+        game->native.Add(corpse, 40, BodyPhase::Dead);
+    auto& source = away.native.Add(corpse, 66, BodyPhase::Dead);
+    Frame(7);
+    REQUIRE(home.Track(corpse).writer == ben);
+    for (int i = 0; i < 20; ++i)
+    {
+        away.native.Move(corpse, 66.f + 4 * i);
+        source.sample.parts.back().position.z = 45.f - i;
+        Frame();
+    }
+    Frame(49);
+    for (auto* game : {&home, &observer})
+    {
+        REQUIRE(game->actors.actors.at(second.actor).state.dead);
+        CHECK(game->native.Count(BodyWrite::Steer) > 0);
+        CHECK(game->Track(corpse).resting);
+        CHECK(game->native.At(corpse).sample.parts == source.sample.parts);
+        CHECK_FALSE(game->native.At(corpse).awake);
+        game->native.writes.clear();
+    }
+    Frame(70);
+    CHECK(home.native.writes.empty());
+    CHECK(observer.native.writes.empty());
 }

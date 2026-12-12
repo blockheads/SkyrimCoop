@@ -124,3 +124,24 @@ TEST_CASE_METHOD(BodyGames, "A played bucket passes an untouched plate and retur
         CHECK_FALSE(side->native.groups.contains(bucket));
     }
 }
+
+TEST_CASE_METHOD(BodyGames, "A bumped bucket passes its motion to a plate and the writer receives no correction",
+                 "[physics][mover][req:features/physics:R1]")
+{
+    away.native.At().touched = true;
+    away.native.Move(bucket, 14);
+    Frame(8);
+    auto& plate = away.native.At(saucer);
+    plate.contacts = {bucket};
+    away.native.Move(saucer, 21);
+    plate.sample.parts[0].linear.x = 20;
+    Frame(7);
+    REQUIRE(home.Track(saucer).writer == ben);
+    plate.sample.parts[0].linear.x = 0;
+    away.native.Move(saucer, 72);
+    Frame(45);
+    REQUIRE(away.Track(saucer).resting);
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(72).margin(0.01));
+    CHECK(away.native.Count(BodyWrite::Steer) == 0);
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+}

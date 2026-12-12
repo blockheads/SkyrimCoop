@@ -21,6 +21,7 @@ struct FakeBodies final : BodyPort
     float seconds{0.033f};
     bool neighborMoving{};
     bool blocked{};
+    bool graphPaused{};
     int releases{};
     int clears{};
     BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
@@ -110,6 +111,9 @@ struct FakeBodies final : BodyPort
             }
             if (command.write == BodyWrite::Steer)
             {
+                // Only the driver's graph pass consumes a staged bone correction.
+                if (command.id.life != LifeId{} && graphPaused)
+                    continue;
                 // One Havok step. Its duration is independent of the network clock.
                 REQUIRE(read.sample.parts.size() == command.parts.size());
                 for (size_t i = 0; i < command.parts.size(); ++i)
@@ -196,7 +200,8 @@ struct BodyGames
     bool joined{};
     int lost{};
 
-    explicit BodyGames(bool aMovement = false) : home(ana, first, aMovement)
+    explicit BodyGames(bool aMovement = false, bool aGuestMovement = false)
+        : home(ana, first, aMovement), away(ben, second, aGuestMovement)
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
