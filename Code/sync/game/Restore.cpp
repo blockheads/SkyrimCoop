@@ -91,6 +91,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
 
     LeaveWorld(aNext, guests);
     Adopt(std::move(next));
+    m_discardNative = true;
     if (guests.empty() || !m_live->host)
         return true;
 

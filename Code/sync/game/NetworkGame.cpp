@@ -169,12 +169,8 @@ void NetworkGame::BetweenFrames()
     if (!m_line)
     {
         // Loss can be detected inside the VM update. Only the main loop may release Havok bodies.
-        auto* grips = m_ports.inventory.Grips();
-        if (grips && !grips->FreeAll(m_worldReplaced))
-            return;
-        if (m_ports.copies && !m_ports.copies->Clear(m_worldReplaced))
-            return;
-        m_game.reset();
+        if (m_game->ReleaseWorld(m_worldReplaced))
+            m_game.reset();
         return;
     }
     if (m_resumeBag)

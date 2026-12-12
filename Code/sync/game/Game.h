@@ -147,6 +147,7 @@ class Game
     void Update(bool aFrozen = false);
     void UpdateAt(uint64_t aNow, bool aFrozen = false);
     void BetweenFrames();
+    [[nodiscard]] bool ReleaseWorld(bool aReplaced);
 
   private:
     static constexpr GameLoop loop{};
@@ -221,5 +222,6 @@ class Game
     Posted<FilePickup> m_files;
     uint64_t m_now{};
     bool m_running{};
+    bool m_discardNative{};
 };
 } // namespace Coop

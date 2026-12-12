@@ -169,7 +169,6 @@ def run(ctx):
 
         ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
         restored = wait_world(ctx, world)
-        arrival.healthy(ctx)
         for who in PLAYERS:
             status = ctx.player_command(who, {"cmd": "status"})
             counts = status["session"]["save_refusals"]
@@ -180,3 +179,4 @@ def run(ctx):
         expect_counts(ctx, records, archive=True)
         unused(ctx, blocked)
         log(f"Host load {world} -> {restored} restored {saved}")
+        arrival.healthy(ctx)

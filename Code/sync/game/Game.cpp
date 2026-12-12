@@ -142,6 +142,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     m_now = aNow;
     if (const auto loaded = m_load.Complete(m_live->session))
     {
+        m_discardNative = true;
         if (m_live->host)
             ReplaceHost(*m_live->host, *loaded);
         else
@@ -200,11 +201,28 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->kills.OnNotice(loop, aNotice);
 }
 
+bool Game::ReleaseWorld(bool aReplaced)
+{
+    // The ports outlive a load. Old handles must never resolve against the replacement world.
+    const bool discard = aReplaced || m_discardNative;
+    if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(discard))
+        return false;
+    if (m_ports.copies && !m_ports.copies->Clear(discard))
+        return false;
+    m_discardNative = false;
+    return true;
+}
+
 void Game::BetweenFrames()
 {
     if (m_running)
         return;
     m_running = true;
+    if (m_discardNative && !ReleaseWorld(true))
+    {
+        m_running = false;
+        return;
+    }
     const auto bag = m_load.BetweenFrames(m_live->session, m_now);
     if (!Paused())
     {

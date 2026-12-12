@@ -31,8 +31,9 @@ struct AdmissionGames
     FakeSave writer{here, home}, reader{there, away};
     LocalInstall install{"same", {1, 2}, {{{"Skyrim.esm", 0, false}}}};
     uint64_t account{707};
-    NetworkGame host{{.inventory = here, .saves = &writer}, install, [this](uint16_t) { return account; }};
-    NetworkGame guest{{.inventory = there, .saves = &reader}, install, [](uint16_t) { return 909u; }};
+    NetworkGame host{
+        {.inventory = here, .copies = &home, .saves = &writer}, install, [this](uint16_t) { return account; }};
+    NetworkGame guest{{.inventory = there, .copies = &away, .saves = &reader}, install, [](uint16_t) { return 909u; }};
     Character local = Record(hostId, 909, "Halla", 9);
     Character carried = Record(guestId, 707, "Bryn", 13);
     uint64_t now{};
@@ -437,4 +438,44 @@ TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cl
     here.busy = true;
     Until([&] { return host.Closed() && guest.Closed(); });
     CHECK(here.freeAttempts == 0);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "After an ordinary reload both games rebuild player copies with new registrations",
+                 "[transport][load][copies][req:features/session:R3]")
+{
+    home.player = Dressed({});
+    away.player = Dressed({});
+    away.player->looks.name = "Bryn";
+    Connect();
+    Until([&] { return guest.InParty() && home.actors.size() == 1 && away.actors.size() == 1; });
+    const auto visitor = home.actors.begin()->second.key;
+    const auto owner = away.actors.begin()->second.key;
+    const auto saved = host.Playing()->SavePoint();
+    REQUIRE(saved);
+    const auto player = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(player);
+    here.supported.insert(cup);
+    there.supported.insert(cup);
+    REQUIRE(host.HoldHost());
+    REQUIRE(host.ResumeHost(nextWorld, *player, &*saved));
+    Until([&] { return guest.InParty() && guest.Playing()->World() == nextWorld; });
+    Until([&] {
+        const auto person = home.Observe(nextWorld, visitor.body.actor);
+        const auto companion = away.Observe(nextWorld, owner.body.actor);
+        return person && companion && person->looks == away.player->looks && companion->looks == home.player->looks;
+    });
+    REQUIRE(home.actors.size() == 1);
+    REQUIRE(away.actors.size() == 1);
+    const auto& person = home.actors.at(visitor.body.actor);
+    const auto& companion = away.actors.at(owner.body.actor);
+    CHECK_FALSE(here.supported.contains(cup));
+    CHECK_FALSE(there.supported.contains(cup));
+    CHECK(person.key.world == nextWorld);
+    CHECK(person.key.registration > visitor.registration);
+    CHECK(companion.key.world == nextWorld);
+    CHECK(companion.key.registration > owner.registration);
+    CHECK(person.looks == away.player->looks);
+    CHECK(companion.looks == home.player->looks);
+    CHECK(home.deleted.empty());
+    CHECK(away.deleted.empty());
 }

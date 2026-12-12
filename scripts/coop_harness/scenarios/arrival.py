@@ -63,6 +63,7 @@ def run(ctx):
 
 
 def healthy(ctx):
-    population.observe(ctx, "both player models appear and start animating",
-                       lambda host, guest: population.player_ready(host, 2) and population.player_ready(guest, 1),
-                       timeout=15)
+    rows = population.observe(ctx, "both player models appear and start animating",
+                              lambda host, guest: population.player_ready(host, 2) and population.player_ready(guest, 1),
+                              timeout=15)
+    log(population.describe(rows))

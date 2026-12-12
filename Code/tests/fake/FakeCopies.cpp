@@ -4,10 +4,10 @@
 
 namespace Coop::Tests
 {
-std::optional<NativeActor> FakeCopies::Observe(WorldId, SubjectId aId) const
+std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) const
 {
     const auto it = actors.find(aId);
-    if (it == actors.end())
+    if (it == actors.end() || it->second.key.world != aWorld)
         return {};
     return it->second;
 }
@@ -26,7 +26,7 @@ NativeActor* FakeCopies::Resolve(const PlaybackActor& aActor, BuildStep aCall)
 void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)
 {
     calls.push_back(BuildStep::Create);
-    if (refuse == BuildStep::Create)
+    if (actors.contains(aBody.actor) || refuse == BuildStep::Create)
         return;
     created[aBody.actor] = aKind;
     const auto form = aKind == CopyKind::Placed ? static_cast<uint32_t>(aBody.actor) : nextForm++;
@@ -50,6 +50,8 @@ void FakeCopies::Remove(const NativeActor& aActor)
 bool FakeCopies::Clear(bool aReplaced)
 {
     guest = false;
+    missing.clear();
+    changes.clear();
     m_hands.clear();
     if (!aReplaced)
         for (const auto& [id, actor] : actors)

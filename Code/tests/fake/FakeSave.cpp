@@ -188,7 +188,9 @@ void FakeSave::FinishLoad()
     inventory.bag.clear();
     inventory.objects.clear();
     inventory.held.reset();
-    actors.actors.clear();
+    // A Skyrim load replaces models. The adapter still owns the old registrations until cleared.
+    actors.localModels.clear();
+    actors.hidden.clear();
     Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                               Wire::List(inventory.stacks, 65536));
     inherited = inventory.bag;
