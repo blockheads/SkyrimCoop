@@ -939,12 +939,12 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
     p.one.Open();
     p.two.Open();
     p.Settle();
-    p.one.Move(HolderAction::Store, 2, potion);
-    p.one.Move(HolderAction::Store, 1, blade);
+    p.one.Move(HolderActions::Store, 2, potion);
+    p.one.Move(HolderActions::Store, 1, blade);
     p.Settle();
     REQUIRE(p.two.Contents() == Bag{{potion, 2}, {blade, 1}});
-    p.two.Move(HolderAction::Take, 1, potion);
-    p.two.Move(HolderAction::Take, 1, blade);
+    p.two.Move(HolderActions::Take, 1, potion);
+    p.two.Move(HolderActions::Take, 1, blade);
     p.Settle();
     CHECK(p.host.game.HostItems()->CountStack(ben, other) == 1);
     CHECK(p.host.game.HostItems()->CountStack(ben, potion) == 0);

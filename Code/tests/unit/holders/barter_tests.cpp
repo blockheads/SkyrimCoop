@@ -67,7 +67,7 @@ TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch p
     auto bound = gold;
     bound.quest = true;
     ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{marked, 2}}};
-    const HolderMove sell{HolderAction::Store, {knife, 1}};
+    const HolderMove sell{HolderActions::Store, {knife, 1}};
     const Bag owned{{knife, 1}};
     const auto plan = PlanBarter(shop, {shop.revision, 5, 5}, sell, owned);
     REQUIRE(std::holds_alternative<Sale>(plan));
