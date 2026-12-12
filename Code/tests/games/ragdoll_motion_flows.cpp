@@ -121,12 +121,21 @@ TEST_CASE_METHOD(BodyGames, "A quiet guest ragdoll cannot age the playback clock
         sender.SendPose(MessageFrom<RequestBodySample>(stale));
         for (auto& packet : sender.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
+        // Receive the guest's sample one frame later, then drain the local
+        // relay on the next frame. The clock keeps that lateness for 3 s.
+        constexpr uint64_t frame = 33;
+        constexpr uint64_t buffer = 60;
+        auto delay = now - frame - host.Movement().Playback();
+        REQUIRE(delay <= buffer + 2 * frame);
         for (int i = 0; i < 80; ++i)
         {
             const auto time = now;
             Frame();
-            CHECK(time - host.Movement().Playback() < 100);
+            const auto next = time - host.Movement().Playback();
+            CHECK(next <= delay);
+            delay = next;
         }
+        CHECK(delay == buffer);
         CHECK(home.Track(body).latest.parts == moving.latest.parts);
     }
     for (int i = 1; i <= 35; ++i)
