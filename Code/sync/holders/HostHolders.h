@@ -11,6 +11,7 @@ struct HolderOrder
 {
     PlayerId sender;
     HolderRequest request;
+    bool credited{};
 };
 
 struct HolderResult

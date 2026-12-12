@@ -1,4 +1,5 @@
 #include <holders/rules/Transfer.h>
+#include <party/rules/Ownership.h>
 
 namespace Coop
 {
@@ -54,6 +55,16 @@ std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const Hol
     if (actual == aHolder.bindings.end())
         return {};
     return BoundTake{aRequest.actor, source, actual->item};
+}
+
+bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited)
+{
+    // A reader can split one press across frames. Discover the key on the first actual take.
+    if (aCredited || aAmount.delta <= 0 || !aKey)
+        return false;
+    const GrantFacts facts{
+        .item = aAmount.item, .key = aKey, .operation = GrantOperation::Transfer, .source = GrantSource::Holder};
+    return ClassifyGrant(facts) == Grant::MissingKey;
 }
 
 std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)

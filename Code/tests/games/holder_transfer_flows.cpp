@@ -448,3 +448,33 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
     }
     CHECK(p.host.menus.writes == 0);
 }
+
+TEST_CASE("The guest keeps both Breezehome keys and the party receives only missing keys",
+          "[container-transfer][party-items][req:party/the-partys:R4]")
+{
+    const StackKey key{ItemId{0x93B08}};
+    Players p({{key, 1}});
+    p.host.items.keys.insert(key.base);
+    p.host.Contents()[key] = 2;
+    p.one.Open();
+    p.Settle();
+    REQUIRE(p.one.items.bag.at(key) == 1);
+    p.host.menus.chunk = 1;
+    p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
+    p.one.Move(HolderAction::Take, 2, key);
+    p.Settle();
+    CHECK(p.one.items.bag.at(key) == 2);
+    CHECK(p.host.items.bag.at(key) == 1);
+    CHECK(p.two.items.bag.at(key) == 1);
+    p.host.menus.duringWrite = {};
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.items.bag.at(key) == 3);
+    p.one.Move(HolderAction::Store, 1, key);
+    p.Settle();
+    CHECK(p.one.items.bag.at(key) == 2);
+    CHECK(p.host.Contents().at(key) == 1);
+    const auto save = p.host.game.SavePoint();
+    REQUIRE(save);
+    CHECK(save->rewards == std::vector{Gift{key.base, 1, true}});
+}

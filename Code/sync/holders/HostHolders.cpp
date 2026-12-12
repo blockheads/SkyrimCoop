@@ -69,7 +69,7 @@ void HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aRea
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                 std::span<const ActorSource> aSources)
 {
-    auto& [sender, request] = m_pending.front();
+    auto& [sender, request, credited] = m_pending.front();
     const auto reject = [&](Reason aReason) {
         m_out.SendTo(sender, MessageFrom<NotifyUnavailable>({request.holder.object, aReason}));
         m_pending.pop_front();
@@ -124,7 +124,10 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return reject(Reason::TransferFailed);
     // Credit what already crossed now. Only the unpaid remainder stays ahead of later presses.
     if (progress.remaining)
+    {
+        credited = true;
         request.move->stack.count = progress.remaining;
+    }
     else
         m_pending.pop_front();
     return {progress.remaining != 0, Amount{plan->carried, progress.moved}};

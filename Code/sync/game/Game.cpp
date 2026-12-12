@@ -1,6 +1,7 @@
 #include <Messages/ArrivalMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
+#include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
 #include <utility>
 
@@ -256,13 +257,19 @@ void Game::TransferItems()
         while (const auto* order = host.holders.Next(loop))
         {
             const auto player = order->sender;
+            const bool credited = order->credited;
             m_leaveAfterTransfer.emplace();
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
                                                    host.actors.Role(order->request.holder.object), sources);
             if (const auto& bound = result.bound)
                 static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
-            else if (result.amount)
-                host.inventory.Transferred(loop, player, *result.amount);
+            else if (const auto& amount = result.amount)
+            {
+                host.inventory.Transferred(loop, player, *amount);
+                const auto base = amount->item.base;
+                if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
+                    static_cast<void>(Grant({base, 1, true}));
+            }
             const auto leaving = std::exchange(m_leaveAfterTransfer, std::nullopt);
             for (const auto id : *leaving)
                 Leave(id);

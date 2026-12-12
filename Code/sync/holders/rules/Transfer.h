@@ -23,6 +23,7 @@ struct BoundTake
     StackKey item;
 };
 [[nodiscard]] std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder);
+[[nodiscard]] bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited);
 struct HolderTransfer
 {
     HolderEdit edit;
