@@ -116,7 +116,7 @@ struct CompareTarget final : CodeGenerator
         push(r11);
         sub(rsp, 0x88);
         for (int i = 0; i < 6; ++i)
-            movdqu(ptr[rsp + 0x20 + i * 16], Xbyak::Xmm(i));
+            movdqu(ptr[rsp + 0x20 + static_cast<size_t>(i) * 16], Xbyak::Xmm(i));
         mov(rcx, r14);
         mov(rdx, reinterpret_cast<uintptr_t>(apGlobal));
         mov(rdx, ptr[rdx]);
@@ -124,7 +124,7 @@ struct CompareTarget final : CodeGenerator
         call(rax);
         cmp(al, 1);
         for (int i = 0; i < 6; ++i)
-            movdqu(Xbyak::Xmm(i), ptr[rsp + 0x20 + i * 16]);
+            movdqu(Xbyak::Xmm(i), ptr[rsp + 0x20 + static_cast<size_t>(i) * 16]);
         lea(rsp, ptr[rsp + 0x88]);
         pop(r11);
         pop(r10);
