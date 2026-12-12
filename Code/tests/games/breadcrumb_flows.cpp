@@ -20,7 +20,7 @@ template <unsigned Id> struct CompleteModel
 TEST_CASE("Hook installation excludes the engine lock from crash recording and keeps separate diagnostic histories",
           "[infrastructure][diagnostics]")
 {
-    using Hooks::SidesDetail::NameOf;
+    using Hooks::Detail::NameOf;
     CHECK(NameOf<RenamedLock>() == nullptr);
     REQUIRE(NameOf<UpdateAI>() != nullptr);
     CHECK(std::string_view(NameOf<UpdateAI>()) == "UpdateAI");
