@@ -6,9 +6,11 @@ namespace Coop
 struct GameInput;
 struct InventoryPort;
 struct TimePort;
+struct WorldPort;
 namespace Native
 {
 class Riding;
+class ActorCopies;
 }
 namespace Runtime
 {
@@ -18,6 +20,9 @@ namespace Runtime
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectItems();
+void ConnectObjects(Native::ActorCopies& aActors);
+void DetachObjects();
+[[nodiscard]] WorldPort& ObjectPort(Native::ActorCopies& aActors);
 void ConnectTime();
 void DetachTime();
 void FinishMenus();

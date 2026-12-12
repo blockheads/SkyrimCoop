@@ -12,7 +12,7 @@ namespace
 thread_local Actor* s_swinger{};
 }
 
-Actor* Fighting::Swinger()
+const Actor* Fighting::Swinger()
 {
     return s_swinger;
 }

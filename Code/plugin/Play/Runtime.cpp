@@ -246,6 +246,7 @@ void PreparingLoad()
     Riding::DetachJobs();
     Native::ForgetHolderMenu();
     DetachTime();
+    DetachObjects();
     s_actors.DetachJobs();    // includes movement targets and collision exceptions
     s_animation.DetachJobs(); // file readers drain separately on the frame thread
 }
@@ -257,6 +258,7 @@ void ConnectHooks()
     ConnectTime();
     ConnectTravel();
     ConnectItems();
+    ConnectObjects(s_actors);
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();
@@ -323,7 +325,8 @@ GamePorts Ports()
             .companions = &s_travel,
             .dialogue = &s_dialogue,
             .death = &s_death,
-            .physics = &s_physics};
+            .physics = &s_physics,
+            .objects = &ObjectPort(s_actors)};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -337,6 +340,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
     }
     Native::ForgetHolderMenu();
     s_physics.Detach();
+    DetachObjects();
     s_input.store(std::move(aInput));
 }
 

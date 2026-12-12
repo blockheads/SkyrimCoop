@@ -1,0 +1,223 @@
+#include <Events/EventDispatcher.h>
+#include <Forms/TESBoundObject.h>
+#include <Intercepts/Objects.h>
+#include <Misc/SetMotionTypeFunctor.h>
+#include <NetImmerse/NiControllerSequence.h>
+#include <Play/Inputs.h>
+#include <PlayerCharacter.h>
+#include <ScopedSet.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Combat/Fighting.h>
+#include <adapters/World/WorldRefs.h>
+#include <animation/ClipHolds.h>
+#include <game/GameInput.h>
+#include <world/WorldInput.h>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+#include <world/rules/Traps.h>
+
+namespace Coop::Runtime
+{
+namespace
+{
+using Native::WorldRefs;
+
+Native::ActorCopies* s_copies{};
+thread_local bool s_playerUnlock{};
+ClipHolds<const void*> s_clips;
+
+std::shared_ptr<WorldInput> Input()
+{
+    const auto queue = ActionInput();
+    return queue ? queue->objects.load() : nullptr;
+}
+
+bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESBoundObject* apObject, int32_t aCount,
+              char aDefault, Engine::SignatureOf<19796>* apReal)
+{
+    const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
+    if (WorldRefs::activating || aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
+        return original();
+    const auto input = Input();
+    if (!input || !WorldRefs::Physical(apRef))
+        return original();
+    const auto before = WorldRefs::Press(*apRef);
+    const auto step = input->Press(before);
+    if (step == PressStep::Refuse || step == PressStep::Order)
+        return step == PressStep::Order;
+    const ScopedSet scope(s_playerUnlock, true);
+    const bool result = original();
+    if (before.kind == ObjectKind::Chest && !input->Hosting())
+    {
+        const auto after = WorldRefs::Press(*apRef);
+        if (before.open != after.open)
+            input->Lid(after.form, after.open);
+    }
+    return result;
+}
+
+void Pick(void* apMenu, Engine::SignatureOf<51968>* apReal)
+{
+    const ScopedSet scope(s_playerUnlock, Input() != nullptr);
+    apReal(apMenu);
+}
+
+void LockChanged(TESObjectREFR* apRef)
+{
+    const auto input = Input();
+    if (!input || !WorldRefs::Physical(apRef))
+        return;
+    input->Changed(apRef->formID, ObjectLocked);
+    if (s_playerUnlock && !WorldRefs::applying)
+        if (const auto* lock = apRef->GetLock(); lock && !lock->IsLocked())
+            input->Unlock(apRef->formID, lock->lockLevel);
+}
+
+void Open(TESObjectREFR* apRef, bool aOpen)
+{
+    const auto input = Input();
+    if (!input || !WorldRefs::Physical(apRef))
+        return;
+    input->Changed(apRef->formID, ObjectOpen);
+    if (!WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
+        input->Lid(apRef->formID, aOpen, s_playerUnlock);
+}
+
+void Snap(TESObjectREFR* apRef, NiControllerSequence* apTo)
+{
+    if (apTo && Input() && WorldRefs::Physical(apRef))
+        if (const auto offset = EndKey(apTo->cycleType, apTo->frequency, apTo->endKeyTime))
+            WorldRefs::Finish(*apRef, *apTo, *offset);
+}
+
+void Animation(TESObjectREFR* apRef, BSFixedString* apName)
+{
+    const auto input = Input();
+    if (!input || !input->Hosting() || !apName || !apName->AsAscii() || !WorldRefs::Physical(apRef))
+        return;
+    if (auto* node = apRef->GetNiNode())
+        s_clips.Hold(node, std::chrono::steady_clock::now());
+    input->Animate(apRef->formID, apName->AsAscii());
+}
+
+void Damage(TESObjectREFR* apRef, float aDamage, bool aAllow, Engine::SignatureOf<19526>* apReal)
+{
+    const auto input = Input();
+    if (!input || WorldRefs::applying || !WorldRefs::Physical(apRef))
+        return apReal(apRef, aDamage, aAllow);
+    if (const auto* actor = Native::Fighting::Swinger(); actor && s_copies->Owns(actor))
+        return;
+    const auto before = WorldRefs::Health(*apRef);
+    apReal(apRef, aDamage, aAllow);
+    const auto after = WorldRefs::Health(*apRef);
+    if (ProposeDamage(before, after))
+    {
+        input->Changed(apRef->formID, ObjectHealth | ObjectFlags);
+        input->Damage(apRef->formID, after);
+    }
+}
+
+bool Contact(const TESTrapHitEvent* apEvent)
+{
+    const auto input = Input();
+    if (!input || !apEvent || !apEvent->trap || !apEvent->target || apEvent->target->formType != Actor::Type)
+        return false;
+    auto* target = static_cast<Actor*>(apEvent->target);
+    const bool owned = input->Hosting() ? !s_copies->Owns(target) : target == PlayerCharacter::Get();
+    const auto step = ContactStep(input->Hosting(), owned, WorldRefs::relaying);
+    if (step == TrapStep::Send && !target->IsDead() && apEvent->type <= TESTrapHitEvent::kHit)
+        input->Touch(WorldRefs::Contact(*apEvent, HasTrapVectors(static_cast<TrapTouch::Kind>(apEvent->type))));
+    return step != TrapStep::Native;
+}
+
+bool Hit(Actor* apActor, const TrapData& aData)
+{
+    const auto input = Input();
+    if (!input || WorldRefs::relaying || !apActor)
+        return false;
+    const auto copy = s_copies->Key(apActor);
+    const auto step = HitStep(input->Hosting(), !copy);
+    if (step == TrapStep::Send && copy)
+        input->Blow(WorldRefs::Blow(aData, copy->body));
+    return step != TrapStep::Native;
+}
+
+void Changed(const TESForm* apForm, uint32_t aFlags)
+{
+    if (!apForm || (apForm->formType != FormType::Reference && apForm->formType != FormType::Cell))
+        return;
+    const auto fields = RecordedFields(apForm->formType == FormType::Cell, aFlags);
+    if (fields)
+        if (const auto input = Input())
+            input->Changed(apForm->formID, fields);
+}
+
+void Removed(uint32_t aForm, uint32_t aFlags)
+{
+    // The map can be locked here. Resolve the number only between frames.
+    const auto fields = ChangedFields(aFlags) | RecordedFields(true, aFlags);
+    if (fields)
+        if (const auto input = Input())
+            input->Changed(aForm, fields);
+}
+
+void Moved(TESObjectREFR* apRef)
+{
+    if (apRef && apRef->formType == FormType::Reference)
+        if (const auto input = Input())
+            input->Changed(apRef->formID, ObjectMove);
+}
+
+void Created(uint32_t aHandle)
+{
+    if (aHandle && !WorldRefs::applying)
+        if (const auto input = Input())
+            input->Created(WorldRefs::Spawned(aHandle));
+}
+
+void Motion(const SetMotionTypeFunctor* apJob)
+{
+    const auto input = Input();
+    if (!input || !input->Hosting() || !apJob)
+        return;
+    const auto change = WorldRefs::Motion(*apJob);
+    if (change.form)
+        input->Motion(change.form, change.motion);
+}
+} // namespace
+
+WorldPort& ObjectPort(Native::ActorCopies& aActors)
+{
+    static WorldRefs objects(aActors, &RecordedFields, &NextDamage);
+    return objects;
+}
+
+void DetachObjects()
+{
+    s_clips.Clear();
+}
+
+void ConnectObjects(Native::ActorCopies& aActors)
+{
+    s_copies = &aActors;
+    Hooks::SetObjectCallbacks({
+        .activate = &Activate,
+        .pick = &Pick,
+        .lock = &LockChanged,
+        .open = &Open,
+        .snap = &Snap,
+        .animation = &Animation,
+        .held = [](const void* apNode) {
+            return s_clips.Held(apNode, std::chrono::steady_clock::now()) && Input() != nullptr;
+        },
+        .damage = &Damage,
+        .repair = [](TESObjectREFR* apRef) {
+            if (const auto input = Input(); input && WorldRefs::Physical(apRef))
+                input->Changed(apRef->formID, ObjectHealth | ObjectFlags);
+        },
+        .contact = &Contact,
+        .hit = &Hit,
+    });
+    Hooks::SetReferenceCallbacks({&Changed, &Removed, &Moved, &Created, &Motion});
+}
+} // namespace Coop::Runtime

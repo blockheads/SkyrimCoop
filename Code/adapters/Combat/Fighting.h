@@ -43,7 +43,7 @@ class Fighting final : public CombatPort
     Actor* Eligibility(Actor* apVictim, Actor* apHitter) const;
     bool IgnoreAttack(Actor* apVictim, Actor* apHitter) const;
     static bool IgnoreSkill();
-    static Actor* Swinger();
+    [[nodiscard]] static const Actor* Swinger();
     static void* Swing(void* apActor, Engine::SignatureOf<38628>* apReal);
     bool Together(Actor* apActor, const TESObjectREFR* apTarget) const;
     bool Sweep(void* apCollector) const;
