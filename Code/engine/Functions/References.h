@@ -20,6 +20,7 @@ struct ExtraDataList;
 struct ExtraTextDisplayData;
 struct HitData;
 struct Lock;
+struct MapMarkerData;
 struct ModManager;
 struct NiAVObject;
 struct NiControllerSequence;
@@ -52,6 +53,10 @@ ENGINE_SIGNATURE(12060, void(ExtraDataList*, EnchantmentItem* apItem, uint16_t a
 ENGINE_SIGNATURE(12074, void(ExtraDataList*, RefrInteraction**)); // ExtraDataList::SetInteractionData
 ENGINE_SIGNATURE(12331, bool(uint32_t&, TESObjectREFR*&)); // LookupREFRByHandle
 ENGINE_SIGNATURE(12354, void(ExtraDataList*, ExtraDataType)); // ExtraDataList::RemoveByType
+ENGINE_SIGNATURE(12952, bool(const MapMarkerData*)); // MapMarkerData::IsVisible
+ENGINE_SIGNATURE(12953, void(MapMarkerData*, bool)); // MapMarkerData::SetVisible
+ENGINE_SIGNATURE(12954, bool(const MapMarkerData*)); // MapMarkerData::CanTravelTo
+ENGINE_SIGNATURE(12955, void(MapMarkerData*, bool)); // MapMarkerData::SetCanTravelTo
 ENGINE_SIGNATURE(12719, void(ExtraAliasInstanceArray*, void*)); // ExtraAliasInstanceArray::sub_12719
 ENGINE_SIGNATURE(12728, void(ExtraAliasInstanceArray*, void* apReference)); // ExtraAliasInstanceArray::FinishLoadGame
 ENGINE_SIGNATURE(12769, void(ExtraTextDisplayData*)); // ExtraTextDisplayData::ClearCachedName
@@ -107,11 +112,13 @@ ENGINE_SIGNATURE(20194, TESForm*(const TESObjectREFR*)); // TESObjectREFR::GetOw
 ENGINE_SIGNATURE(20198, void(TESObjectREFR*, TESForm*)); // TESObjectREFR::SetOwner
 ENGINE_SIGNATURE(20203, BGSEncounterZone*(const TESObjectREFR*)); // TESObjectREFR::GetLocationEncounterZone
 ENGINE_SIGNATURE(20210, bool(const TESObjectREFR*, const Actor*, bool, bool)); // TESObjectREFR::IsAnOwner
+ENGINE_SIGNATURE(20219, MapMarkerData*(TESObjectREFR*)); // TESObjectREFR::GetMapMarkerData
 ENGINE_SIGNATURE(20221, Lock*(TESObjectREFR*)); // TESObjectREFR::AddLock
 ENGINE_SIGNATURE(20223, Lock*(const TESObjectREFR*)); // TESObjectREFR::GetLock
 ENGINE_SIGNATURE(20232, void*(TESObjectREFR*)); // TESObjectREFR::PickLeveledBase
 ENGINE_SIGNATURE(20460, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int32_t aYCoordinate)); // TESWorldSpace::sub_20460
 ENGINE_SIGNATURE(20496, void(TESWorldSpace*, NiPoint3*, bool)); // TESWorldSpace::AdjustWorldMapPosition
+ENGINE_SIGNATURE(20528, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetPersistentCell
 ENGINE_SIGNATURE(21493, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetFactionRank
 ENGINE_SIGNATURE(21529, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetIsCurrentPackage
 ENGINE_SIGNATURE(21576, bool(TESObjectREFR*, void*, void*, double*)); // GameFunc::native::IsInCombat

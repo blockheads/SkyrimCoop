@@ -56,6 +56,12 @@ inline constexpr ptrdiff_t TrainingPaymentReturn = Version == std::array{1, 7, 1
 
 // Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
 inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
+// Map menu picks and the compass upload. Discovery returns from the REFR's AddChange virtual call.
+inline constexpr ptrdiff_t MapPickCall = Version == std::array{1, 7, 104, 0} ? 0x11C : 0; // 53114
+inline constexpr ptrdiff_t MapClearCall = Version == std::array{1, 7, 104, 0} ? 0x51 : 0; // 53128
+inline constexpr ptrdiff_t CompassCall = Version == std::array{1, 7, 104, 0} ? 0x128 : 0; // 51668
+inline constexpr ptrdiff_t DiscoveryReturn = Version == std::array{1, 7, 104, 0} ? 0x21D : 0; // 40750
+
 // Live menu call sites and expected targets, read on Steam 1.7.104 only.
 inline constexpr bool PhysicsSites = Version == std::array{1, 7, 104, 0};
 inline constexpr bool LiveMenusVerified = Version == std::array{1, 7, 104, 0};

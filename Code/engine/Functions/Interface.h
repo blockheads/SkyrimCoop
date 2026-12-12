@@ -59,6 +59,7 @@ ENGINE_SIGNATURE(82083, uint64_t(UI*));
 ENGINE_SIGNATURE(82237, uint32_t(void*, void*)); // GFxValue::ObjectInterface::GetArraySize
 ENGINE_SIGNATURE(82241, bool(void*, void*, uint32_t, GFxValue*)); // GFxValue::ObjectInterface::GetElement
 ENGINE_SIGNATURE(82245, bool(void*, void*, const char*, GFxValue*, bool)); // GFxValue::ObjectInterface::GetMember
+ENGINE_SIGNATURE(82256, bool(void*, void*, GFxValue*, const char*, const GFxValue*, uint32_t, bool)); // GFxValue::ObjectInterface::Invoke
 ENGINE_SIGNATURE(82270, void(void*, GFxValue*, void*)); // GFxValue::ObjectInterface::ObjectRelease
 ENGINE_SIGNATURE(82280, bool(void*, void*, uint32_t, int32_t)); // GFxValue::ObjectInterface::RemoveElements
 ENGINE_SIGNATURE(524025, void(const FxDelegateArgs&)); // SleepWaitMenu::OK
