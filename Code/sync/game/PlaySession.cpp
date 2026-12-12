@@ -38,6 +38,7 @@ void PlaySession::TrackHost(WorldId aWorld, Character aPlayer)
     m_port.BeginSaves(SaveMode::Host, aWorld);
     m_progress.Start(aWorld, std::move(aPlayer), m_port.ProgressSource().ProgressRevision());
     auto input = m_network.Callbacks();
+    input->PublishLife(*m_network.Playing());
     input->playing = true;
     m_port.BindInput(std::move(input));
 }
@@ -238,8 +239,11 @@ void PlaySession::BetweenFrames(bool aCreating)
     auto* game = m_network.Playing();
     auto input = game ? m_network.Callbacks() : nullptr;
     if (input)
+    {
+        input->PublishLife(*game);
         input->playing = m_network.InParty() && !Leaving() && frame.ready && !frame.changingWorld &&
                          !frame.transferring && !frame.mainMenu && game->AcceptingInput();
+    }
     m_port.BindInput(std::move(input));
     if (game && frame.ready)
     {

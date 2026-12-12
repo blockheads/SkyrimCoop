@@ -3,6 +3,14 @@
 
 namespace Coop
 {
+void GameInput::PublishLife(const Game& aGame)
+{
+    const auto controls = aGame.Life().Controls();
+    if (death.load() != controls)
+        death.store(controls);
+    fallen = aGame.Life().Screen().visible;
+}
+
 void GameInput::Deliver(Game& aGame, bool aReady)
 {
     const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
@@ -34,7 +42,7 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Items().StackChanged(item);
     for (const auto choice : rest.Drain())
     {
-        if (!aReady || !CanAct())
+        if (!aReady || !CanControl())
             continue;
         if (choice)
             aGame.Time().Choose(*choice);
@@ -44,9 +52,11 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     if (aReady)
     {
         for (auto& input : holders.Drain())
-            aGame.Holders().Use(std::move(input));
+            if (!fallen)
+                aGame.Holders().Use(std::move(input));
         for (const auto object : pickups.Drain())
-            aGame.Items().PickUp(object);
+            if (!fallen)
+                aGame.Items().PickUp(object);
     }
 }
 } // namespace Coop

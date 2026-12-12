@@ -10,11 +10,14 @@
 namespace Coop
 {
 class Game;
+class DeathControls;
 class RideInputs;
 class TravelGate;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput final : DialogueCallbacks
 {
+    std::atomic<std::shared_ptr<DeathControls>> death;
+    std::atomic<bool> fallen;
     Posted<SubjectId> pickups;
     Posted<SubjectId> appeared;
     Posted<ItemId> changed;
@@ -32,6 +35,12 @@ struct GameInput final : DialogueCallbacks
         return playing && !replaced;
     }
 
+    // Travel playback, death mechanics and the live world continue for a spectator.
+    [[nodiscard]] bool CanControl() const noexcept
+    {
+        return CanAct() && !fallen;
+    }
+    void PublishLife(const Game& aGame);
     void Vote(DialogueVote aVote) override
     {
         if (CanAct())

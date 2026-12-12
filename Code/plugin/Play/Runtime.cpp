@@ -3,6 +3,7 @@
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Combat.h>
+#include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
@@ -10,6 +11,7 @@
 #include <Intercepts/Pairs.h>
 #include <Intercepts/SaveList.h>
 #include <LoadGameEvents.h>
+#include <Play/Death.h>
 #include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -18,6 +20,7 @@
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Combat/Fighting.h>
+#include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
@@ -46,6 +49,7 @@ namespace Coop::Runtime
 namespace
 {
 using Native::Riding;
+bool CanAct();
 bool Paired(const ActorKey& aKey);
 
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
@@ -53,6 +57,10 @@ Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendG
                                               &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
+Native::PlayerDeath s_death{
+    s_actors, &Hooks::ToggleDeathControls,
+    [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },
+    [](uint32_t aHorse) { s_riding.DismountSummon(aHorse); }};
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
@@ -246,6 +254,7 @@ void ConnectHooks()
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();
+    ConnectDeath(s_death, [] { return s_input.load(); });
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -305,7 +314,8 @@ GamePorts Ports()
             .combat = &s_combat,
             .travel = &s_travel,
             .companions = &s_travel,
-            .dialogue = &s_dialogue};
+            .dialogue = &s_dialogue,
+            .death = &s_death};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

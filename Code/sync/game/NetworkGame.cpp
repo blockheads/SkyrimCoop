@@ -206,6 +206,8 @@ void NetworkGame::BetweenFrames()
         m_resumeBag.reset();
     }
     m_game->BetweenFrames();
+    if (m_input)
+        m_input->PublishLife(*m_game);
 }
 
 void NetworkGame::Lost(uint16_t aPort, std::string_view aReason)
