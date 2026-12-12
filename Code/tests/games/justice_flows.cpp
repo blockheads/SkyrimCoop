@@ -364,3 +364,75 @@ TEST_CASE("A posted sentence or fine prevents a save from capturing yesterday's 
     games.Frame();
     CHECK(host.SavingRecords());
 }
+
+TEST_CASE_METHOD(CrimeGames, "Disconnecting between a pickup grant and its receipt cannot hide a seen theft",
+                 "[crime][witness][loose][req:features/crime:R1][req:general/once:R3]")
+{
+    Join();
+    home.law.detection[second.actor] = 34;
+    for (auto* side : {&home, &guest})
+    {
+        side->items.objects[cup] = true;
+        side->items.stacks[cup] = {Stolen(), 7};
+    }
+    guest.items.forbidden.insert(cup);
+    Tap(guest.game);
+    for (auto& packet : guest.game.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.UpdateAt(now += 50);
+    REQUIRE(bags.CountStack(ben, Stolen()) == 7);
+    REQUIRE(guest.items.pickups.empty());
+    host.Leave(ben);
+    guests.erase(guests.begin());
+    host.BetweenFrames();
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().player == second);
+    CHECK(home.law.thefts.front().stack == Quantity{Stolen(), 7});
+    home.law.Respond();
+    Frame();
+    CHECK_FALSE(home.items.objects.at(cup));
+    CHECK(other.law.lines == std::vector<BountyLine>{{holdFaction, 19}});
+    CHECK(other.law.state == home.law.state);
+    CHECK(home.law.thefts.size() == 1);
+}
+
+TEST_CASE_METHOD(CrimeGames, "A witnessed theft adds one line to the thief and bystander even when the thief hides",
+                 "[crime][witness][req:features/crime:R1][req:features/crime:E2][req:general/once:R2]")
+{
+    Join();
+    home.law.detection[first.actor] = -18;
+    home.law.detection[second.actor] = 34;
+    Take();
+    REQUIRE(home.law.pending);
+    home.law.detection[second.actor] = -18;
+    home.law.Respond();
+    Frame(32);
+    for (const auto* side : {&home, &guest, &other})
+    {
+        CHECK(side->law.lines == std::vector<BountyLine>{{holdFaction, 19}});
+        CHECK(side->law.state == PartyCrime{{{holdFaction, 0, 19}}});
+    }
+}
+
+TEST_CASE_METHOD(CrimeGames, "No detection of a thief at the deed cannot become sight of a different player",
+                 "[crime][witness][req:features/crime:R1][req:party/between-players:R7]")
+{
+    home.law.detection[first.actor] = 34;
+    Take();
+    REQUIRE(home.law.pending);
+    Frame(10);
+    SECTION("The first result for the guest is hidden")
+    {
+        home.law.detection[second.actor] = -18;
+    }
+    SECTION("The unknown guest is no longer there")
+    {
+        host.Leave(ben);
+        guests.clear();
+    }
+    home.law.Respond();
+    Frame();
+    CHECK_FALSE(home.law.pending);
+    CHECK(home.law.state == PartyCrime{});
+    CHECK(home.law.lines.empty());
+}
