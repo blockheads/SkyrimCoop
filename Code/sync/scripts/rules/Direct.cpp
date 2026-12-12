@@ -5,12 +5,25 @@
 
 namespace Coop
 {
-Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) const
+bool DirectTest::Shared(uint16_t aFunction)
 {
+    // Relationship rank and all three bounty reads belong to Skyrim's shared player.
+    return aFunction == 403 || aFunction == 375 || aFunction == 376 || aFunction == 459;
+}
+
+Judgement DirectTest::Redirect() const
+{
+    if (Shared(function))
+        return {function};
     // GetPCIsClass, Race, Sex and InFaction have equivalent functions on a reference.
     if (function >= 129 && function <= 132)
         return {static_cast<uint16_t>(function - 129 + 68), true};
-    Judgement result{function, onPlayer};
+    return {function, onPlayer};
+}
+
+Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) const
+{
+    auto result = Redirect();
     const auto* member = Addressed(aView, aCause);
     if (!member || (!onPlayer && !onCharacter))
         return result;

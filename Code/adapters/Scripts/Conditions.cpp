@@ -123,7 +123,7 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
-    if (s_checking || !apItem || apItem->function == 403)
+    if (s_checking || !apItem || DirectTest::Shared(apItem->function))
         return apReal(apItem, aParams);
     const auto question = SpatialQuestion::Condition(apItem->function);
     if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None)
@@ -134,10 +134,11 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
     const auto view = calls->View();
     if (view->local != view->host || view->party.empty())
         return apReal(apItem, aParams);
-    const auto event = !line && !script && aParams.questStartEvent ? StoryPlayer(*view, *aParams.questStartEvent)
-                                                                   : std::optional<ScriptCause>{};
+    const auto event = !line && (!script || script->line.player == PlayerId{}) && aParams.questStartEvent
+                           ? StoryPlayer(*view, *aParams.questStartEvent)
+                           : std::optional<ScriptCause>{};
     const auto cause = line ? ScriptCause{view->world, line->line, line->stage}
-                            : script ? *script : event.value_or(ScriptCause{view->world});
+                            : event.value_or(script ? *script : ScriptCause{view->world});
     const ScopedSet checking(s_checking, true);
     if (question.test != SpatialTest::None)
     {

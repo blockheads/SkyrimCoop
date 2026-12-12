@@ -5,6 +5,7 @@
 #include <Forms/BGSPerk.h>
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
+#include <Forms/TESQuest.h>
 #include <Misc/MiddleProcess.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -12,6 +13,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Magic/Recipes.h>
 #include <adapters/Magic/Spells.h>
+#include <scripts/DirectTypes.h>
 #include <utility>
 
 namespace Coop::Native
@@ -21,6 +23,7 @@ namespace
 // Only our particular native add bypasses the intercept. A nested spell is a new landing.
 thread_local MagicTarget::AddTargetData* s_add{};
 thread_local Actor* s_playerCaster{};
+thread_local bool s_effect{};
 
 // Check the possible results of 23542 without rolling the attacker's conditions again.
 SpellItem* HitSpellFor(const Actor& aCaster, uint32_t aSpell)
@@ -79,13 +82,16 @@ bool Spells::HitSpell(Actor* apVictim, SpellItem* apSpell, Actor* apAttacker) co
 
 bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engine::SignatureOf<34526>* apReal) const
 {
+    const ScopedSet effect(s_effect, true);
     if (&aData == s_add)
         return apReal(apTarget, aData);
+    const ScopedSet<Actor*> nested(s_playerCaster, nullptr);
     const auto view = Read();
     auto* target = view && m_canAct() ? apTarget->GetTargetAsActor() : nullptr;
     if (!target)
         return apReal(apTarget, aData);
     auto* caster = ::Cast<Actor>(aData.pCaster);
+    const ScopedSet<Actor*> player(s_playerCaster, m_copies.PlayerCopy(caster) ? caster : nullptr);
     auto* spell = aData.pSpell;
     const auto* setting = aData.pEffectItem ? aData.pEffectItem->pEffectSetting : nullptr;
     const auto kind = setting ? Kind(*setting) : LandingKind::Ordinary;
@@ -212,8 +218,10 @@ void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine:
 {
     if (!(apEffect->uiFlags & 0x80) && !apEffect->pDisplacementSpell)
         return apReal(apEffect, aDelta, aForce);
+    const ScopedSet effect(s_effect, true);
+    const ScopedSet<Actor*> nested(s_playerCaster, nullptr);
     const auto view = Read();
-    if (!view || !view->actors->copies.contains(apEffect->hCaster))
+    if (!view || !m_canAct() || !view->actors->copies.contains(apEffect->hCaster))
         return apReal(apEffect, aDelta, aForce);
     const Reference caster(apEffect->hCaster);
     const auto* body = view->actors->Find(caster.Get());
@@ -223,14 +231,43 @@ void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine:
 std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                        Engine::SignatureOf<29924>* apReal)
 {
-    // GetIsID Player compares the base. The remote player's temporary NPC has a different one.
-    if (!s_playerCaster || !apItem || apItem->function != 72 || !apItem->params[0] || apItem->params[0] != TESForm::GetById(7))
+    if (!s_effect)
         return {};
+    if (!s_playerCaster || !apItem || DirectTest::Shared(apItem->function))
+        return apReal(apItem, aParams);
+
+    using RunOn = TESConditionItem::RunOn;
+    auto* player = PlayerCharacter::Get();
+    if (!player)
+        return apReal(apItem, aParams);
+    // 34526 and 34062 put the victim in actionRef. Only explicit PlayerRef and implicit PC reads move.
+    const bool fixed = (apItem->runOn == RunOn::kReference &&
+                        apItem->runOnRefHandle == player->GetHandle().handle.iBits) ||
+                       (apItem->runOn == RunOn::kQuestAlias && aParams.quest &&
+                        aParams.quest->GetAliasedRef(apItem->dataId) == player);
+    const auto redirect = DirectTest{apItem->function, fixed}.Redirect();
+    TESConditionItem item = *apItem;
+    item.function = redirect.function;
+    if (redirect.runOnCharacter)
+    {
+        item.runOn = RunOn::kReference;
+        item.runOnRefHandle = s_playerCaster->GetHandle().handle.iBits;
+    }
+    if (!item.flags.usesAliases && !item.flags.usePackData)
+        for (auto& param : item.params)
+            if (param == player)
+                param = s_playerCaster;
+    if (item.function != 72 || !item.params[0] || item.params[0] != TESForm::GetById(7))
+        return apReal(&item, aParams);
+
+    // GetIsID(Player) compares the base. Only this comparison needs the singleton as the caster's base.
     auto params = aParams;
     if (params.targetRef == s_playerCaster)
-        params.targetRef = PlayerCharacter::Get();
+        params.targetRef = player;
     if (params.actionRef == s_playerCaster)
-        params.actionRef = PlayerCharacter::Get();
-    return apReal(apItem, params);
+        params.actionRef = player;
+    if (redirect.runOnCharacter)
+        item.runOnRefHandle = player->GetHandle().handle.iBits;
+    return apReal(&item, params);
 }
 } // namespace Coop::Native

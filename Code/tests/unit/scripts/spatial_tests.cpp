@@ -194,3 +194,19 @@ TEST_CASE("Live, replaced and loaded timers distinguish an ongoing watcher from 
     CHECK(choice.Prefer(true, 500.f));
     CHECK_FALSE(choice.Prefer(false, 20.f));
 }
+
+TEST_CASE("Spells preserve the victim and read explicit and implicit player facts on the caster",
+          "[conditions][magic][req:party/who-the-player-is:R4]")
+{
+    CHECK_FALSE(DirectTest{448}.Redirect().runOnCharacter);
+    CHECK(DirectTest{448, true}.Redirect().runOnCharacter);
+    for (uint16_t i = 0; i < 4; ++i)
+    {
+        const auto read = DirectTest{static_cast<uint16_t>(129 + i)}.Redirect();
+        CHECK(read.function == 68 + i);
+        CHECK(read.runOnCharacter);
+    }
+    for (const auto function : {375, 376, 403, 459})
+        CHECK_FALSE(DirectTest{static_cast<uint16_t>(function), true}.Redirect().runOnCharacter);
+    CHECK(DirectTest{45, true}.Redirect().runOnCharacter);
+}

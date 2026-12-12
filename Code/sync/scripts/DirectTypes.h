@@ -16,6 +16,8 @@ struct DirectTest
     bool onPlayer{}, onCharacter{}, playerBase{};
     uint32_t argument{};
     WatchedItem watch;
+    [[nodiscard]] static bool Shared(uint16_t aFunction);
+    [[nodiscard]] Judgement Redirect() const;
     [[nodiscard]] Judgement Judge(const ScriptView& aView, const ScriptCause& aCause) const;
     [[nodiscard]] static bool CanPay(const ScriptView& aView, uint32_t aBounty);
     [[nodiscard]] static bool Passes(float aValue, uint8_t aOp, float aComparison);
