@@ -4,6 +4,8 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <vector>
 
 struct PlayerCharacter;
 
@@ -14,8 +16,8 @@ struct PersonalChecks
 {
     std::vector<uint32_t> (&quests)();
     ScriptTimer (&timer)(Personal::UpdateTicks, uint32_t);
-    bool (&store)(ScriptField&, float);
-    std::optional<uint32_t> (&load)(const ScriptField&, const ScriptField&, float);
+    bool (&store)(ScriptField&, float, std::string_view);
+    std::optional<std::vector<uint32_t>> (&load)(const PersonalQuest&, const PersonalQuest&, float);
     bool (&running)(float, float, bool);
     bool (&canCarry)(uint32_t, uint32_t, uint32_t);
     bool (&finishCast)(uint32_t, uint32_t);

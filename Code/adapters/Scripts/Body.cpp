@@ -1,4 +1,5 @@
 #include <Forms/TESQuest.h>
+#include <Functions/Misc.h>
 #include <Functions/Papyrus.h>
 #include <Misc/GameVM.h>
 #include <PlayerCharacter.h>
@@ -45,14 +46,18 @@ struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
 
     uint32_t Visit(BSScript::Object* apObject, bool) override
     {
-        if (apObject && apObject->pType && apObject->pType->linkedValid >= 2 && names.size() < 32)
-            if (const auto* name = apObject->pType->name.AsAscii(); name && *name)
-                names.emplace_back(name);
+        const auto* type = apObject ? apObject->pType : nullptr;
+        const auto* name = type && type->linkedValid >= 2 ? type->name.AsAscii() : nullptr;
+        if (!name || !*name || names.size() == 32)
+            complete = false;
+        else
+            names.emplace_back(name);
         return 1;
     }
 
     BSScript::IVirtualMachine* vm{};
     uint64_t handle{};
+    bool complete{true};
     std::vector<std::string> names;
 };
 
@@ -80,7 +85,7 @@ struct BoundScript
             const auto* info = type->data ? type->GetVariables() : nullptr;
             for (uint32_t i = 0; i < type->variableCount; ++i, ++slot)
                 if (info && info[i].name.AsAscii())
-                    aVisit(info[i], *slot);
+                    aVisit(type->name, info[i], *slot);
         };
         walk(walk, object->pType);
     }
@@ -174,12 +179,12 @@ std::optional<ScriptField> Field(const std::string& aScript, const BSScript::Obj
     if (race && aValue.type != aRaceType)
         return {};
     const auto handle = race ? race->GetHandle() : 0;
-    if (handle && !BSScript::IsFormHandle(handle))
+    if (race && !BSScript::IsFormHandle(handle))
         return {};
     return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Race, BSScript::FormIdOfHandle(handle)};
 }
 
-bool Write(BSScript::Variable& aSlot, FieldKind aKind, uint32_t aBits, BSScript::IVirtualMachine* apVm)
+bool Pack(BSScript::Variable& aSlot, FieldKind aKind, uint32_t aBits, BSScript::IVirtualMachine* apVm)
 {
     switch (aKind)
     {
@@ -197,7 +202,9 @@ bool Write(BSScript::Variable& aSlot, FieldKind aKind, uint32_t aBits, BSScript:
             !form->IsDeleted() && !form->IsTemporary())
         {
             aSlot.SetForm(form, apVm);
-            return aSlot.GetObject() != nullptr;
+            auto* packed = aSlot.GetObject();
+            const auto handle = packed ? packed->GetHandle() : 0;
+            return BSScript::IsFormHandle(handle) && BSScript::FormIdOfHandle(handle) == aBits;
         }
         return false;
     }
@@ -215,7 +222,7 @@ struct Fields
     bool Read(const QuestScripts& aQuest, const PersonalChecks& aChecks)
     {
         const auto* clock = TimeData::Get();
-        if (!clock || !clock->GameDaysPassed || !std::isfinite(clock->GameDaysPassed->f))
+        if (!aQuest.complete || !clock || !clock->GameDaysPassed || !std::isfinite(clock->GameDaysPassed->f))
             return false;
         day = clock->GameDaysPassed->f;
         BSScript::ObjectTypeInfo* race{};
@@ -224,17 +231,25 @@ struct Fields
         for (const auto& name : aQuest.names)
         {
             const auto& script = *pins.emplace_back(std::make_unique<BoundScript>(aQuest, name));
-            if (!script.object || (script.object->lockedBy & ~uintptr_t{1}))
+            if (!script.object || !script.object->pType || !script.object->pType->name.Is(name) ||
+                (script.object->lockedBy & ~uintptr_t{1}))
             {
                 complete = false;
                 break;
             }
             const auto key = NameKey(name);
-            script.Variables([&](const auto& info, BSScript::Variable& slot) {
+            script.Variables([&](const BSFixedString& type, const auto& info, BSScript::Variable& slot) {
                 auto field = Field(key, info, slot, reinterpret_cast<uintptr_t>(race));
                 if (!field)
+                {
+                    using Value = BSScript::Variable;
+                    if (info.type == Value::kBoolean || info.type == Value::kInteger || info.type == Value::kFloat ||
+                        (race && info.type == reinterpret_cast<uintptr_t>(race) && info.name.Is("::CureRace_var")))
+                        complete = false;
                     return;
-                if (slots.size() == kMaxScriptFields || !aChecks.store(*field, day))
+                }
+                const auto* declaring = type.AsAscii();
+                if (!declaring || slots.size() == kMaxScriptFields || !aChecks.store(*field, day, NameKey(declaring)))
                 {
                     complete = false;
                     return;
@@ -250,24 +265,20 @@ struct Fields
 
     bool Apply(const QuestScripts& aQuest, const PersonalQuest& aSaved, const PersonalChecks& aChecks) const
     {
-        if (aSaved.fields.size() != slots.size())
+        const auto values = aChecks.load(aSaved, state, day);
+        if (!values)
             return false;
-        std::vector<uint32_t> values;
-        for (const auto& current : state.fields)
-        {
-            const auto found = std::ranges::find_if(aSaved.fields, [&](const ScriptField& field) {
-                return field.name == current.name && field.script == current.script;
-            });
-            if (found == aSaved.fields.end())
-                return false;
-            const auto bits = aChecks.load(*found, current, day);
-            if (!bits)
-                return false;
-            values.push_back(*bits);
-        }
+        // SetForm clears its destination even if binding fails. Pack into scratch before changing any live slot.
+        std::vector<BSScript::Variable> packed(slots.size());
         for (size_t i = 0; i < slots.size(); ++i)
-            if (!Write(*slots[i], state.fields[i].kind, values[i], aQuest.vm))
+            if (!Pack(packed[i], state.fields[i].kind, (*values)[i], aQuest.vm))
                 return false;
+        for (const auto& pin : pins)
+            if (pin->object->lockedBy & ~uintptr_t{1})
+                return false;
+        ENGINE_FUNCTION(assign, 104297);
+        for (size_t i = 0; i < slots.size(); ++i)
+            assign(slots[i], &packed[i]);
         RestoreTimers(aQuest.handle, aSaved);
         return true;
     }
@@ -290,7 +301,7 @@ QuestStates ReadBodies(const PersonalChecks& aChecks)
             break;
         }
         const QuestScripts quest(id);
-        if (quest.names.empty())
+        if (quest.complete && quest.names.empty())
             continue;
         Fields fields;
         if (!fields.Read(quest, aChecks))
@@ -375,7 +386,7 @@ bool ReferencesQuest(uint32_t aSource, uint32_t aTarget)
     {
         const BoundScript script(quest, name);
         bool found{};
-        script.Variables([&](const auto&, const BSScript::Variable& value) {
+        script.Variables([&](const auto&, const auto&, const BSScript::Variable& value) {
             if (auto* target = value.GetObject())
             {
                 const auto handle = target->GetHandle();

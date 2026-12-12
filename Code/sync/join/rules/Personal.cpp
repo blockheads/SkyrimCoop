@@ -56,6 +56,11 @@ bool ValidField(const ScriptField& aField)
     }
 }
 
+bool SameSlot(const ScriptField& aLeft, const ScriptField& aRight)
+{
+    return aLeft.script == aRight.script && aLeft.name == aRight.name;
+}
+
 bool ValidQuest(const std::pair<const uint32_t, PersonalQuest>& aQuest)
 {
     const auto& [id, quest] = aQuest;
@@ -64,7 +69,12 @@ bool ValidQuest(const std::pair<const uint32_t, PersonalQuest>& aQuest)
         (quest.real.once && !quest.real.ticks) || (quest.game.once && !quest.game.ticks) ||
         quest.real.ticks > 86400000 || quest.game.ticks > INT32_MAX)
         return false;
-    return std::ranges::all_of(quest.fields, ValidField);
+    for (auto it = quest.fields.begin(); it != quest.fields.end(); ++it)
+        if (!ValidField(*it) || std::any_of(quest.fields.begin(), it, [&](const auto& field) {
+                return SameSlot(*it, field);
+            }))
+            return false;
+    return true;
 }
 
 bool ValidDamage(float aDamage)
@@ -81,29 +91,53 @@ ScriptTimer Timer(UpdateTicks aEntry, uint32_t aNow)
     return {left == 0 || left > INT32_MAX ? 1u : left, true};
 }
 
-bool StoreField(ScriptField& aField, float aDay)
+bool StoreField(ScriptField& aField, float aDay, std::string_view aDeclaredBy)
 {
-    // The VM describes this property only as a float. Other floats might be durations, gains or settings.
-    if (aField.kind == FieldKind::Float && aField.script == "playervampirequestscript" &&
-        aField.name == "::lastfeedtime_var")
+    // The VM gives no unit for a float. Check the declaring class even for an inherited property.
+    const auto type = aDeclaredBy.empty() ? std::string_view(aField.script) : aDeclaredBy;
+    const bool days = type == "playervampirequestscript" && aField.name == "::lastfeedtime_var";
+    const bool hours = type == "survival_needbase" && aField.name == "::lasttimeingamehours_var";
+    if (aField.kind == FieldKind::Float && (days || hours))
     {
         aField.kind = FieldKind::ElapsedDays;
-        aField.bits = std::bit_cast<uint32_t>(aDay - std::bit_cast<float>(aField.bits));
+        const float stamp = std::bit_cast<float>(aField.bits);
+        aField.bits = std::bit_cast<uint32_t>(aDay - (hours ? stamp / 24.f : stamp));
     }
     return ValidField(aField);
 }
 
 std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& aHere, float aDay)
 {
-    if (aHere.script != aSaved.script || aHere.name != aSaved.name ||
-        aSaved.kind != aHere.kind || !ValidField(aSaved))
+    if (!SameSlot(aHere, aSaved) || aSaved.kind != aHere.kind || !ValidField(aSaved))
         return {};
     if (aSaved.kind != FieldKind::ElapsedDays)
         return aSaved.bits;
-    const float local = aDay - std::bit_cast<float>(aSaved.bits);
+    float local = aDay - std::bit_cast<float>(aSaved.bits);
+    if (aHere.name == "::lasttimeingamehours_var")
+        local *= 24.f;
     if (!std::isfinite(local))
         return {};
     return std::bit_cast<uint32_t>(local);
+}
+
+std::optional<std::vector<uint32_t>> LoadFields(const PersonalQuest& aSaved, const PersonalQuest& aHere, float aDay)
+{
+    if (aSaved.fields.size() != aHere.fields.size() || aHere.fields.size() > kMaxScriptFields)
+        return {};
+    std::array<bool, kMaxScriptFields> used{};
+    std::vector<uint32_t> result;
+    result.reserve(aHere.fields.size());
+    for (const auto& field : aHere.fields)
+    {
+        const auto it = std::ranges::find_if(aSaved.fields, [&](const ScriptField& row) { return SameSlot(field, row); });
+        if (it == aSaved.fields.end() || std::exchange(used[static_cast<size_t>(it - aSaved.fields.begin())], true))
+            return {};
+        const auto bits = LoadField(*it, field, aDay);
+        if (!bits)
+            return {};
+        result.push_back(*bits);
+    }
+    return result;
 }
 
 bool Running(float aElapsed, float aDuration, bool aDispelled)

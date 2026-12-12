@@ -3,13 +3,17 @@
 #include <join/CharacterTypes.h>
 #include <map>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace Coop::Personal
 {
 [[nodiscard]] ScriptTimer Timer(UpdateTicks aEntry, uint32_t aNow);
-[[nodiscard]] bool StoreField(ScriptField& aField, float aDay);
+[[nodiscard]] bool StoreField(ScriptField& aField, float aDay, std::string_view aDeclaredBy = {});
 [[nodiscard]] std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& aHere, float aDay);
+
+[[nodiscard]] std::optional<std::vector<uint32_t>> LoadFields(const PersonalQuest& aSaved,
+                                                              const PersonalQuest& aHere, float aDay);
 
 // Drop observations that cannot travel. A malformed record received from another game instead fails Valid.
 [[nodiscard]] std::optional<PersonalState> Capture(PersonalState aSeen);

@@ -279,6 +279,43 @@ TEST_CASE("A personal clock moves between calendars without interpreting an unre
     CHECK_FALSE(Personal::LoadField(mod, changed, 1.f));
 }
 
+TEST_CASE("An inherited Survival clock uses hours while a mod's unrelated field keeps its exact value",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    ScriptField need{"otherneed", "::lasttimeingamehours_var", FieldKind::Float, std::bit_cast<uint32_t>(45.f)};
+    auto similar = need;
+    REQUIRE(Personal::StoreField(need, 2.f, "survival_needbase"));
+    CHECK(need.kind == FieldKind::ElapsedDays);
+    CHECK(std::bit_cast<float>(need.bits) == 0.125f);
+    const auto local = Personal::LoadField(need, need, 4.f);
+    REQUIRE(local);
+    CHECK(std::bit_cast<float>(*local) == 93.f);
+    REQUIRE(Personal::StoreField(similar, 2.f, "otherneed"));
+    CHECK(similar.kind == FieldKind::Float);
+    CHECK(std::bit_cast<float>(similar.bits) == 45.f);
+    CHECK_FALSE(Personal::LoadField(need, similar, 4.f));
+}
+
+TEST_CASE("Restore matches the complete local script layout before changing a single variable",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    PersonalQuest saved;
+    saved.fields = {{"first", "counter", FieldKind::Integer, 7}, {"second", "counter", FieldKind::Boolean, 1}};
+    auto here = saved;
+    std::swap(here.fields[0], here.fields[1]);
+    const auto values = Personal::LoadFields(saved, here, 2.f);
+    REQUIRE(values);
+    CHECK(*values == std::vector<uint32_t>{1, 7});
+    here.fields.back().kind = FieldKind::Float;
+    CHECK_FALSE(Personal::LoadFields(saved, here, 2.f));
+    here.fields.back() = here.fields.front();
+    CHECK_FALSE(Personal::LoadFields(saved, here, 2.f));
+    CHECK_FALSE(Personal::LoadFields(here, here, 2.f));
+    here.fields.pop_back();
+    CHECK_FALSE(Personal::LoadFields(saved, here, 2.f));
+    CHECK_FALSE(Personal::LoadFields(here, saved, 2.f));
+}
+
 TEST_CASE("A quest timer keeps a repeating interval or one remaining delay through clock wrap",
           "[join][scripts][req:party/each-players-own:R9]")
 {
@@ -299,6 +336,7 @@ TEST_CASE("An unportable personal script leaves the rest of a character availabl
     seen.scripts[102].fields = {{"broken", "duration", FieldKind::Float, 0x7fc00000}};
     seen.scripts[103].game = {0, true};
     seen.scripts[104].fields.resize(kMaxScriptFields + 1);
+    seen.scripts[105].fields.assign(2, seen.scripts[100].fields.front());
     seen.scripts[0xff000001] = {};
     CHECK_FALSE(Personal::Valid(seen));
     const auto carried = Personal::Capture(seen);
