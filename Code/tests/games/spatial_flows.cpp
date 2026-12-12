@@ -245,3 +245,25 @@ TEST_CASE_METHOD(Watchers, "A guest alone in the Bleak Falls trigger starts one 
     CHECK(vm->SamePlayer(13, copy, 0x14));
     vm->End(13);
 }
+
+TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player and its copy of the other actor",
+                 "[world][visual][dragonborn][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t form = 0x1ca03;
+    constexpr ActorLife dragon{SubjectId{form}, LifeId{1}};
+    homeActors.population = std::vector<NpcObservation>{{form, 11, Dressed({})}};
+    Frames(12);
+    REQUIRE(awayActors.actors.contains(dragon.actor));
+    homeWorld.anchors[11] = {form, true};
+    homeWorld.anchors[12] = {0x14, true};
+    // Host killer. Replaying the unmodified actor identity would point at the host's copy.
+    host.Objects().Inputs()->Visual({.target = 11, .facing = 12, .form = 0x111, .lifetime = 8.f, .viewer = first});
+    host.Objects().Inputs()->Visual({.target = 12, .facing = 11, .form = 0x112, .lifetime = 8.f, .viewer = first});
+    Frames(5);
+    REQUIRE(awayWorld.draws.size() == 2);
+    CHECK(awayWorld.targets[0].copy == dragon);
+    CHECK(awayWorld.facing[0].player);
+    CHECK(awayWorld.targets[1].player);
+    CHECK(awayWorld.facing[1].copy == dragon);
+    CHECK(homeWorld.draws.empty());
+}

@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/WorldVisual.h>
 #include <core/ActorTypes.h>
+#include <optional>
 
 namespace Coop
 {
@@ -10,6 +11,7 @@ struct VisualCue
     uint32_t target{}, facing{}, form{};
     float lifetime{}, age{};
     bool stop{}, finished{}, camera{}, rotate{};
+    std::optional<ActorLife> viewer;
 };
 
 struct VisualAnchor

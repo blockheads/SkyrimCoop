@@ -172,6 +172,8 @@ bool WorldRefs::Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAd
             return true;
     }
     const DrawTarget face(m_actors, aFacing);
+    if (aVisual.facing != VisualTarget{} && !face.Get())
+        return false;
     ENGINE_FUNCTION(shader, 19872);
     ENGINE_FUNCTION(art, 22769);
     if (effect->formType == FormType::EffectShader)

@@ -8,6 +8,8 @@ namespace
 {
 bool ValidTarget(VisualTarget aTarget)
 {
+    if (aTarget.viewer)
+        return aTarget.body == ActorLife{} && aTarget.object == ObjectId{};
     if (aTarget.object != ObjectId{})
         return aTarget.body == ActorLife{} && aTarget.object.form != 0x14 && ValidObject(aTarget.object);
     return aTarget.body.actor != SubjectId{} && aTarget.body.life != LifeId{};
@@ -50,6 +52,14 @@ std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aT
     if ((aSnapshot && (flash || aCue.stop)) || (aCue.lifetime > 0.f && aCue.age >= aCue.lifetime))
         return {};
     const float seconds = aCue.lifetime < 0.f ? -1.f : aCue.lifetime - aCue.age;
+    // In a party show the player's end of a stream is each viewer's own. Other actors stay named.
+    if (aCue.viewer && *aCue.viewer != ActorLife{})
+    {
+        if (aTarget.body == *aCue.viewer)
+            aTarget = {.viewer = true};
+        if (aFacing.body == *aCue.viewer)
+            aFacing = {.viewer = true};
+    }
     WorldVisual visual{aTarget, aFacing, aCue.form, seconds, aCue.stop, flash, aSnapshot, aCue.camera, aCue.rotate};
     if (!ValidVisual(visual))
         return {};

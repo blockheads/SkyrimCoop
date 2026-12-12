@@ -10,7 +10,7 @@ struct FakeWorld final : WorldPort
     std::map<uint32_t, VisualAnchor> anchors;
     std::vector<VisualCue> playing;
     std::vector<WorldVisual> draws;
-    std::vector<VisualAddress> targets;
+    std::vector<VisualAddress> targets, facing;
     std::vector<VisualCue> Playing() const override
     {
         return playing;
@@ -24,11 +24,12 @@ struct FakeWorld final : WorldPort
                 return {id};
         return {};
     }
-    bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress) override
+    bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) override
     {
         if (aTarget.form && (!objects.contains(aTarget.form) || (!aVisual.stop && !At(aTarget.form).model)))
             return false;
         targets.push_back(aTarget);
+        facing.push_back(aFacing);
         draws.push_back(aVisual);
         return true;
     }

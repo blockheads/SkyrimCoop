@@ -7,9 +7,10 @@ struct VisualTarget
 {
     ActorLife body{};
     ObjectId object{};
+    bool viewer{}; // A world script's player argument is this screen's own player.
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, object);
+        a(body, object, viewer);
     }
     bool operator==(const VisualTarget&) const = default;
 };

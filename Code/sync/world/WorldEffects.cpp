@@ -33,6 +33,7 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
             {
                 cue.camera = known->camera;
                 cue.rotate = known->rotate;
+                cue.viewer = known->viewer;
             }
             if (std::ranges::any_of(m_visuals, [&](const auto& edit) { return key(edit) == key(cue); }))
                 continue;
@@ -48,8 +49,13 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
         }
         m_playing.swap(active);
     }
-    for (const auto& cue : m_visuals)
+    for (auto cue : m_visuals)
     {
+        if (cue.viewer == ActorLife{})
+            cue.viewer = aLocal;
+        if (cue.stop)
+            if (const auto* known = Find(m_playing, key(cue)))
+                cue.viewer = known->viewer;
         const auto visual = DescribeVisual(cue, target(cue.target), target(cue.facing), false);
         if (!visual)
             continue;
@@ -70,6 +76,8 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
 
 VisualAddress WorldObjects::Address(VisualTarget aTarget, ActorLife aLocal) const
 {
+    if (aTarget.viewer)
+        return {.player = true};
     if (aTarget.body != ActorLife{})
         return aTarget.body == aLocal ? VisualAddress{.player = true} : VisualAddress{aTarget.body};
     if (aTarget.object.birth == ActionId{})
