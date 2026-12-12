@@ -8,6 +8,7 @@
 #include <deque>
 #include <map>
 #include <movement/MovementPort.h>
+#include <movement/rules/Path.h>
 #include <set>
 #include <span>
 #include <vector>
@@ -50,6 +51,10 @@ class Motion
         MotionState state;
         std::deque<ActorSample> points;
         bool jump{};
+        Correction correction{};
+        std::optional<Location> predicted{};
+        [[nodiscard]] Location Target(uint64_t aTick) const;
+        void Append(const ActorSample& aPoint, uint64_t aTick);
     };
     Session& m_session;
     Posted<ActorSample> m_samples;

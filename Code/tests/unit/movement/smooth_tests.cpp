@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
+#include <movement/rules/Path.h>
 
 using namespace Coop;
 
@@ -35,4 +36,20 @@ TEST_CASE("Both ends must be grounded for a controller step and a turn takes the
     CHECK(half.yaw > 6.2f);
     CHECK(half.z == 20);
     CHECK(Interpolate(first, next, 200) == next.place);
+}
+
+TEST_CASE("Corrections expire on playback time and never sweep a doorway or a fall",
+          "[copy-clock][copy-correction][req:general/close-enough:R4]")
+{
+    const Location shown{SubjectId{1}, 10, 4, 2};
+    Location path{shown.cell, 25, 0, 0};
+    const auto offset = CorrectPath(shown, path, 700);
+    CHECK(FollowPath(path, offset, 700) == shown);
+    CHECK(FollowPath(path, offset, 750).x == Approx(17.5f));
+    CHECK(FollowPath(path, offset, 800) == path);
+    path.lying = true;
+    CHECK(CorrectPath(shown, path, 700).duration == 0);
+    path.lying = false;
+    path.cell = SubjectId{2};
+    CHECK(CorrectPath(shown, path, 700).duration == 0);
 }

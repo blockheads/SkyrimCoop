@@ -133,3 +133,44 @@ TEST_CASE_METHOD(PlaybackGames, "A first airborne interval is placed and the jum
     CHECK(previous == 0);
     CHECK(away.moves.back() == TravelStep::Drive);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A stalled game catches up over successive frames and a door cancels the correction",
+                 "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Sample(world, sample);
+    Frame();
+    const auto before = away.positions.at(guard.actor);
+    now += 1400;
+    sample.tick = now;
+    sample.place.x = 150;
+    host.Movement().Sample(world, sample);
+    Frame();
+    CHECK(away.positions.at(guard.actor).x == Approx(before.x));
+    float last = before.x;
+    for (int i = 0; i < 8; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x > last);
+        CHECK(x - last < 12);
+        last = x;
+    }
+    if (GENERATE(false, true))
+    {
+        sample.tick = ++now;
+        sample.place = {SubjectId{73}, -811, 500, 16};
+        host.Movement().Change({MotionChange::Teleport, sample});
+        Frame();
+        CHECK(away.positions.at(guard.actor) == sample.place);
+    }
+    else
+    {
+        now += 180;
+        Frame();
+        CHECK(away.positions.at(guard.actor).x == Approx(160));
+    }
+}

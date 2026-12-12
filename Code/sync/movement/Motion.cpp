@@ -151,6 +151,28 @@ void Motion::SendSamples(GameLoop)
         m_session.SendPose(MessageFrom<RequestActorSample>({sample, {}}));
 }
 
+Location Motion::Track::Target(uint64_t aTick) const
+{
+    const auto through = state.resting ? std::min(aTick, points.back().tick) : aTick;
+    const auto path = points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], through);
+    return FollowPath(path, correction, aTick);
+}
+
+void Motion::Track::Append(const ActorSample& aPoint, uint64_t aTick)
+{
+    const auto& last = points.back();
+    if (aPoint.tick <= last.tick)
+    {
+        // A stale snapshot's clock origin was replaced by a live one. Never interpolate backwards.
+        points.clear();
+        correction = {};
+        predicted.reset();
+    }
+    else if (!predicted && !jump && last.tick < aTick && (points.size() > 1 || aPoint.tick < aTick))
+        predicted = Target(aTick);
+    points.push_back(aPoint);
+}
+
 void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
@@ -189,7 +211,15 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             point.tick = std::clamp(previous->points.back().tick, m_clock.Tick(), std::max(aNow, m_clock.Tick()));
         else
             point.tick = m_clock.Tick();
-        m_tracks[id] = {*state, {point}, jump};
+        auto* track = Find(m_tracks, id);
+        if (track && track->points.size() > 1 && FinishesPath(track->state, *state))
+        {
+            // Seal the sample stream immediately, while letting the visible path reach its end.
+            track->Append(point, m_clock.Tick());
+            track->state = *state;
+        }
+        else
+            m_tracks[id] = {*state, {point}, jump};
     }
     if (const auto* sample = MessageAs<NotifyActorSample>(aNotice))
     {
@@ -202,18 +232,38 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         point.tick = m_clock.Observe(sample->body.actor, track->state.writer, {point.tick}, aNow, true).value;
         if (inherited && track->points.back().tick >= point.tick)
             track->points.back().tick = std::min(m_clock.Tick(), point.tick);
-        track->points.push_back(point);
+        track->Append(point, m_clock.Tick());
     }
 }
 
 void Motion::Advance(GameLoop, uint64_t aNow)
 {
+    const auto previous = m_clock.Tick();
     m_clock.Advance(aNow);
+    const auto tick = m_clock.Tick();
     for (auto& [id, track] : m_tracks)
     {
         auto& points = track.points;
-        while (points.size() > 2 && (points[1].tick <= m_clock.Tick() || points.size() > 256))
-            points.pop_front();
+        const auto trim = [&](uint64_t through) {
+            while (points.size() > 2 && (points[1].tick <= through || points.size() > 256))
+                points.pop_front();
+        };
+        // Compare once against the whole received batch. Intermediate guesses were never displayed.
+        const bool hitch = !track.jump && !track.state.resting && tick - previous > 250;
+        if (hitch && !track.predicted)
+            track.predicted = track.Target(previous);
+        if (track.predicted)
+        {
+            const auto at = hitch ? tick : previous;
+            trim(at);
+            if (track.Target(at) != *track.predicted)
+            {
+                track.correction = {};
+                track.correction = CorrectPath(*track.predicted, track.Target(at), at);
+            }
+            track.predicted.reset();
+        }
+        trim(tick);
     }
 }
 
@@ -247,9 +297,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                     track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
             continue;
         }
-        const auto& points = track.points;
-        const auto target =
-            points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_clock.Tick());
+        const auto target = track.Target(m_clock.Tick());
         const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
         if (!seen)
