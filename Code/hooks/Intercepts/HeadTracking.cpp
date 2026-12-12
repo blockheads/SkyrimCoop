@@ -18,7 +18,7 @@ Engine::SignatureOf<38012>* s_ambient{};
 Engine::SignatureOf<37851>* s_path{};
 Engine::SignatureOf<39856>* s_controller{};
 
-struct ProcessTracking : Detour<38009>
+struct ProcessTracking : Hooks::Detour<38009>
 {
     static constexpr bool kRecorded = false;
     static void Hook(Actor* apActor, float aDelta, NiAVObject* apObject)
@@ -64,10 +64,10 @@ bhkCharacterController* Controller(AIProcess* apProcess)
 }
 
 template <uint32_t Id>
-void Redirect(uint8_t* apFrom, ptrdiff_t aOffset, Engine::SignatureOf<Id>*& aOriginal, Engine::SignatureOf<Id>* apHook)
+void Redirect(uint8_t* apFrom, ptrdiff_t aOffset, Engine::Function<Id> aTarget, Engine::SignatureOf<Id>*& aOriginal,
+              Engine::SignatureOf<Id>* apHook)
 {
-    const Engine::Function<Id> target;
-    if (const auto* site = DirectCall::Match(apFrom, aOffset, reinterpret_cast<uintptr_t>(target.Get())))
+    if (const auto* site = DirectCall::Match(apFrom, aOffset, reinterpret_cast<uintptr_t>(aTarget.Get())))
         SwapCall(site, aOriginal, apHook);
     else
         spdlog::warn("Head tracking call to {} changed. Keeping the existing call.", Id);
@@ -79,11 +79,16 @@ Initializer s_tracking([] {
         return;
     const VersionDbPtr<uint8_t> process(38009);
     const VersionDbPtr<uint8_t> target(37919);
-    Redirect<37758>(process.Get(), SkyrimRuntime::HeadDetection, s_detection, &Detection);
-    Redirect<12331>(process.Get(), SkyrimRuntime::HeadSelection, s_select, &Select);
-    Redirect<38012>(process.Get(), SkyrimRuntime::HeadAmbient, s_ambient, &Ambient);
-    Redirect<37851>(process.Get(), SkyrimRuntime::HeadPath, s_path, &Path);
-    Redirect<39856>(target.Get(), SkyrimRuntime::GlanceController, s_controller, &Controller);
+    ENGINE_FUNCTION(detection, 37758);
+    ENGINE_FUNCTION(select, 12331);
+    ENGINE_FUNCTION(ambient, 38012);
+    ENGINE_FUNCTION(path, 37851);
+    ENGINE_FUNCTION(controller, 39856);
+    Redirect(process.Get(), SkyrimRuntime::HeadDetection, detection, s_detection, &Detection);
+    Redirect(process.Get(), SkyrimRuntime::HeadSelection, select, s_select, &Select);
+    Redirect(process.Get(), SkyrimRuntime::HeadAmbient, ambient, s_ambient, &Ambient);
+    Redirect(process.Get(), SkyrimRuntime::HeadPath, path, s_path, &Path);
+    Redirect(target.Get(), SkyrimRuntime::GlanceController, controller, s_controller, &Controller);
     Install<ProcessTracking>();
 });
 } // namespace

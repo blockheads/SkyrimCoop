@@ -15,18 +15,29 @@ namespace
 {
 StealthCallbacks s_calls{};
 
-template <uint32_t Id> struct InstallState : Detour<Id>
+struct InstallState : Hooks::Detour<42704>
 {
     static constexpr bool kRecorded = false;
     static void Hook(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apState)
     {
         if (s_calls.pass)
             s_calls.pass(apKnowledge, apState);
-        Detour<Id>::Real(apKnowledge, apState);
+        Real(apKnowledge, apState);
     }
 };
 
-struct ActionValue : Detour<37711>
+struct KeepQueued : Hooks::Detour<42705>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apState)
+    {
+        if (s_calls.pass)
+            s_calls.pass(apKnowledge, apState);
+        Real(apKnowledge, apState);
+    }
+};
+
+struct ActionValue : Hooks::Detour<37711>
 {
     static constexpr bool kRecorded = false;
     static void Hook(Actor* apActor, int32_t aValue)
@@ -36,7 +47,7 @@ struct ActionValue : Detour<37711>
     }
 };
 
-struct Highest : Detour<41408>
+struct Highest : Hooks::Detour<41408>
 {
     static constexpr bool kRecorded = false;
     static int32_t Hook(ProcessLists* apLists, Actor* apActor, uint32_t& aSeeing)
@@ -48,7 +59,7 @@ struct Highest : Detour<41408>
     }
 };
 
-struct Lowest : Detour<46877>
+struct Lowest : Hooks::Detour<46877>
 {
     static constexpr bool kRecorded = false;
     static float Hook(CombatManager* apManager, Actor* apActor)
@@ -157,9 +168,6 @@ void CompareAt(uint32_t aId, ptrdiff_t aOffset, uint32_t aGlobal)
 
 void InstallCalls()
 {
-    const HookGate gate(__FILE__);
-    if (PatchesSuppressed() || !SkyrimRuntime::DetectionSites)
-        return;
     const VersionDbPtr<uint8_t> strike(44016);
     ENGINE_FUNCTION(combat, 38571);
     ENGINE_FUNCTION(level, 37764);
@@ -194,9 +202,12 @@ void InstallCalls()
 }
 
 Initializer s_stealth([] {
+    const HookGate gate(__FILE__);
+    if (PatchesSuppressed() || !SkyrimRuntime::DetectionSites)
+        return;
     InstallCalls();
-    Install<InstallState<42704>>();
-    Install<InstallState<42705>>();
+    Install<InstallState>();
+    Install<KeepQueued>();
     Install<ActionValue>();
     Install<Highest>();
     Install<Lowest>();
