@@ -62,6 +62,8 @@ NativeTask Task(std::string_view aType, std::string_view aName)
     }
     if (Named(aType, "ObjectReference"))
     {
+        if (Named(aName, "AddItem"))
+            return NativeTask::Add;
         if (Named(aName, "RemoveItem"))
             return NativeTask::Remove;
         if (Named(aName, "GetItemCount") || Named(aName, "GetGoldAmount") || Named(aName, "GetGold"))
@@ -279,21 +281,26 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
     if (plan.remote && plan.task == NativeTask::Gift)
         plan.answer = 0;
-    if (aCall.self != kLocalPlayer && (!actor || ScriptPlayer(aView, aCall.self) != actor))
+    if (plan.task == NativeTask::Add || (plan.task == NativeTask::Remove && aCall.destination))
+    {
+        if (aCause.departed)
+            plan.suppress = true;
+        if (!plan.suppress)
+            return PlanScriptItems(aView, aCall, actor, plan);
         return plan;
-    if (!actor)
+    }
+    if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
         return plan;
     const bool remote = actor->player != aView.local;
     if (aCall.kind.gold)
         aCall.form = static_cast<uint32_t>(kGold);
-    // A transfer to a named container is an item move. Do not turn it into a price.
     const ItemId item{aCall.form};
     const bool price = !aCause.personal && (item == kGold || (aCall.watch.quest && PartyCost(item, aCall.watch)));
     if (plan.task == NativeTask::Count && (price || remote))
         plan.answer = ScriptQuantity(aView, aCause, item, aCall.watch);
-    if (plan.task == NativeTask::Remove && aCause.departed && (!price || aCall.transfer))
+    if (plan.task == NativeTask::Remove && aCause.departed && !price)
         plan.suppress = true;
-    else if (plan.task == NativeTask::Remove && !aCall.transfer && aCall.form && (price || remote))
+    else if (plan.task == NativeTask::Remove && aCall.form && (price || remote))
         plan.debit = true;
     return plan;
 }

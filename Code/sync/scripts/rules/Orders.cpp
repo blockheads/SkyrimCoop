@@ -53,6 +53,20 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
         return {Operation::WorldScript};
     case ScriptOp::Personal:
         return {Operation::Personal};
+    case ScriptOp::Add:
+    case ScriptOp::Store:
+    case ScriptOp::Take: {
+        if (aRequest.player == aHost || aRequest.count > INT32_MAX || aRequest.watch != WatchedItem{})
+            return {};
+        const auto target = aRequest.target;
+        if (aRequest.operation == ScriptOp::Add)
+            return {.items = target == ActorLife{}};
+        if (target.life == LifeId{})
+            return {.items = target.actor != SubjectId{} && target.actor != SubjectId{0x14} &&
+                             target.actor < SubjectId{0xff000000} && aTarget.body == ActorLife{}};
+        return {.items =
+                    target == aTarget.body && target != aPlayer.body && (aTarget.player || aTarget.owner == aHost)};
+    }
     default:
         break;
     }

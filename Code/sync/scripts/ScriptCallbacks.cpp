@@ -148,6 +148,15 @@ std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t a
     return {};
 }
 
+void ScriptCallbacks::CompleteItem(const DelayedScript& aJob, ItemId aItem, uint32_t aCount)
+{
+    const auto action = CompletedItem(*View(), aJob, aItem, aCount);
+    if (!action)
+        return;
+    std::lock_guard lock(m_lock);
+    m_pending.push_back(*action);
+}
+
 void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch)
 {
     const auto view = View();

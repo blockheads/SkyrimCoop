@@ -241,7 +241,7 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(DirectTest::CanPay(view, 11));
     CHECK_FALSE(DirectTest::CanPay(view, 12));
     CHECK(query({{"ObjectReference", "RemoveItem"}, 0x14, 15}).debit);
-    CHECK_FALSE(query({{"ObjectReference", "RemoveItem"}, 0x14, 15, true}).debit);
+    CHECK_FALSE(query({{"ObjectReference", "RemoveItem"}, 0x14, 15, 0x1a001}).debit);
     cause.personal = true;
     CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 5);
     CHECK_FALSE(query({{"Quest", "SetCurrentStageID"}}).cause.personal);
@@ -340,4 +340,78 @@ TEST_CASE("Only a guest's active character can forward a weather native", "[scri
     away.party.back().alive = true;
     away.party.back().body.life = LifeId{66};
     CHECK_FALSE(PlanNative(away, own, force).weather);
+}
+
+TEST_CASE("Only a guest endpoint replaces a native base item transfer",
+          "[script-items][req:party/who-the-player-is:R2]")
+{
+    auto view = Party();
+    view.targets[0xff100001] = npc;
+    const ScriptCause cause{world, {{}, {}, guest, second}};
+    const NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 26};
+    const NativeCall put{{"ObjectReference", "RemoveItem"}, 0x14, 26, 0xff100001};
+    const NativeCall take{{"ObjectReference", "RemoveItem"}, 0xff100001, 26, copy};
+    CHECK(PlanNative(view, cause, give).items == ScriptAction{ScriptOp::Add, guest, second, {}, ItemId{26}});
+    CHECK(PlanNative(view, cause, put).items == ScriptAction{ScriptOp::Store, guest, second, npc, ItemId{26}});
+    CHECK(PlanNative(view, {world}, take).items == ScriptAction{ScriptOp::Take, guest, second, npc, ItemId{26}});
+    CHECK_FALSE(PlanNative(view, {world}, put).items);
+    CHECK_FALSE(PlanNative(view, {world}, give).items);
+    CHECK_FALSE(PlanNative(view, {world}, give).suppress);
+    CHECK(PlanNative(view, cause, {{"ObjectReference", "RemoveItem"}, 0xff100001, 0, copy}).suppress);
+    CHECK_FALSE(PlanNative(view, {world}, {{"ObjectReference", "RemoveItem"}, 0xff100001, 0, 0x14}).suppress);
+    CHECK(PlanNative(view, cause, {{"ObjectReference", "RemoveItem"}, 0x14, 26, copy}).suppress);
+    CHECK(PlanNative(view, cause, {{"ObjectReference", "RemoveItem"}, 0x14, 26, 0xff000ddd}).suppress);
+    view.local = guest;
+    auto personal = cause;
+    personal.personal = true;
+    CHECK_FALSE(PlanNative(view, personal, give).items);
+    CHECK_FALSE(PlanNative(view, personal, give).suppress);
+    CHECK(PlanNative(view, cause, give).suppress);
+}
+
+TEST_CASE("A script move needs the host, the same endpoints and a positive native count",
+          "[script-items][req:general/once:R4]")
+{
+    const ActorFacts player{second, guest, true, true}, target{npc, host, false, true};
+    ScriptAction action{ScriptOp::Take, guest, second, npc, ItemId{26}, 2};
+    CHECK(DecideScriptOrder(host, host, action, player, target).items);
+    CHECK_FALSE(DecideScriptOrder(host, guest, action, player, target).items);
+    CHECK_FALSE(DecideScriptOrder(host, host, action, player, {}).items);
+    action.target.life = LifeId{9};
+    CHECK_FALSE(DecideScriptOrder(host, host, action, player, target).items);
+    action.target = {SubjectId{0x1a001}};
+    CHECK(DecideScriptOrder(host, host, action, player, {}).items);
+    action.count = UINT32_MAX;
+    CHECK_FALSE(DecideScriptOrder(host, host, action, player, {}).items);
+    action.count = 1;
+    action.operation = ScriptOp::Add;
+    CHECK_FALSE(DecideScriptOrder(host, host, action, player, {}).items);
+    action.target = {};
+    CHECK(DecideScriptOrder(host, host, action, player, {}).items);
+    CHECK_FALSE(DecideScriptOrder(host, guest, action, player, {}).items);
+}
+
+TEST_CASE("A queued gift checks its evaluated item and stays with its player through a return",
+          "[script-items][req:party/who-the-player-is:R2]")
+{
+    auto view = Party();
+    ScriptCallbacks vm(view);
+    const auto plan = PlanNative(view, {world, {{}, {}, guest, second}}, {{"ObjectReference", "AddItem"}, 0x14, 26});
+    REQUIRE(plan.items);
+    const DelayedScript job{42, plan.cause, false, {}, false, plan.items};
+    vm.CompleteItem(job, kGold, 3);
+    vm.CompleteItem(job, ItemId{26}, UINT32_MAX);
+    CHECK(vm.Drain().empty());
+    vm.Queue(99, job);
+    view.party.back().body.life = LifeId{3};
+    vm.Publish(view);
+    const auto run = vm.Run(99, 42);
+    REQUIRE(run);
+    vm.CompleteItem(*run, ItemId{26}, 3);
+    const ScriptAction expected{ScriptOp::Add, guest, view.party.back().body, {}, ItemId{26}, 3};
+    CHECK(vm.Drain() == std::vector{expected});
+    view.party.pop_back();
+    vm.Publish(view);
+    vm.CompleteItem(job, ItemId{26}, 3);
+    CHECK(vm.Drain().empty());
 }

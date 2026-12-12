@@ -91,6 +91,7 @@ enum class NativeTask : uint8_t
     Story,
     Count,
     Remove,
+    Add,
     Barter,
     Inventory,
     Training,
@@ -115,7 +116,7 @@ struct NativeCall
 {
     NativeKind kind;
     uint32_t self{}, form{};
-    bool transfer{};
+    uint32_t destination{};
     WatchedItem watch;
     uint32_t target{};
     bool overrideWeather{}, accelerate{};
@@ -128,6 +129,7 @@ struct NativePlan
     std::optional<int32_t> answer;
     std::optional<WeatherSpell> weather;
     bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
+    std::optional<ScriptAction> items;
 };
 
 struct ScriptInvocation
@@ -144,5 +146,6 @@ struct DelayedScript
     bool debit{};
     WatchedItem watch;
     bool targetPlayer{};
+    std::optional<ScriptAction> items;
 };
 } // namespace Coop

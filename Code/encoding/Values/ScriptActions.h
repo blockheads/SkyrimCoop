@@ -9,7 +9,10 @@ enum class ScriptOp : uint8_t
     Personal,
     Barter,
     Inventory,
-    Training
+    Training,
+    Add,
+    Store,
+    Take
 };
 
 // Populated only after the calling quest's live player alias matched this item.
@@ -23,7 +26,8 @@ struct WatchedItem
     bool operator==(const WatchedItem&) const = default;
 };
 
-// Submitted only by the host VM, including for a guest's conversation.
+// Submitted only by the host VM. Store and Take name the guest's bag and the other end
+// of the move. A placed chest uses its form and no life. Add has no other end.
 struct ScriptAction
 {
     ScriptOp operation{};
