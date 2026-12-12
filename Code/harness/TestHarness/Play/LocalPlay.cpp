@@ -120,6 +120,11 @@ std::shared_ptr<const CopyView> ActorStatus()
     return s_session && s_session->Playing() ? s_session->Playing()->Actors().Status() : nullptr;
 }
 
+std::vector<GraphTime> Played()
+{
+    return s_session && s_session->Playing() ? s_session->Playing()->Graphs().Played() : std::vector<GraphTime>{};
+}
+
 Net::WireTotals Totals()
 {
     return s_session ? s_session->Totals() : Net::WireTotals{};

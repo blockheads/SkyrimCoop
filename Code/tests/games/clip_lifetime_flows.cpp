@@ -9,7 +9,7 @@ namespace
 GraphPoint Idle(uint64_t aStream, const std::string& aName)
 {
     auto point = Loop(aStream);
-    point.clips.push_back({4, aName});
+    point.clips.push_back({47, aName});
     return point;
 }
 } // namespace

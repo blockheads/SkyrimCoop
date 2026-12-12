@@ -66,10 +66,19 @@ std::optional<ActorReport> PlayerCopies::ReadPlayer() const
     return ActorReport{{}, std::move(looks), Clothing(*player), HeldItems(*player), Condition(*player)};
 }
 
+std::vector<CopyGraph> PlayerCopies::Graphs() const
+{
+    std::vector<CopyGraph> result;
+    for (const auto& [id, entry] : m_entries)
+        if (entry.graph)
+            result.push_back({entry.key, entry.body.identity, entry.graph});
+    return result;
+}
+
 void PlayerCopies::Refresh(Entry& aEntry, Actor& aActor)
 {
     const auto* model = aActor.GetNiNode();
-    const auto* graph = model ? aActor.GraphManagerKey() : nullptr;
+    const auto* graph = model ? aActor.GraphKey(0) : nullptr;
     if (model != aEntry.model)
     {
         aEntry.model = model;

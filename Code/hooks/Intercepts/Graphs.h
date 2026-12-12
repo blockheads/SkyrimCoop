@@ -1,0 +1,28 @@
+#pragma once
+#include <cstdint>
+
+struct Actor;
+struct BShkbAnimationGraph;
+struct BSAnimationUpdateData;
+struct BSFixedString;
+struct hkbBehaviorGraph;
+struct hkbEventsFromRangeModifier;
+
+namespace Hooks
+{
+struct GraphCallbacks
+{
+    char (*update)(BShkbAnimationGraph*, BSAnimationUpdateData*, void*);
+    void (*step)(hkbBehaviorGraph*, float);
+    bool (*event)(BShkbAnimationGraph*, const BSFixedString*);
+    void (*generate)(BShkbAnimationGraph*);
+    void (*load)(Actor*, const void*, uint32_t, const BSFixedString*);
+    void (*forget)(const void*);
+    bool (*restoring)();
+    void (*clone)(hkbEventsFromRangeModifier*, const hkbEventsFromRangeModifier*);
+};
+void SetGraphCallbacks(GraphCallbacks aCallbacks);
+char UpdateGraph(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch);
+bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent);
+uint64_t GeneratePose(BShkbAnimationGraph* apGraph, char aQueued);
+} // namespace Hooks

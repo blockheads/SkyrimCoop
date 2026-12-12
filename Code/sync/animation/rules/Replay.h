@@ -2,6 +2,7 @@
 #include <animation/ReplayTypes.h>
 #include <copy/CopyTypes.h>
 #include <core/rules/Playback.h>
+#include <deque>
 
 namespace Coop
 {
@@ -14,5 +15,7 @@ namespace Coop
 [[nodiscard]] ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                                       const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
                                       const TimedInput* apInput, PlaybackFrame aFrame);
+// The next graph job stops at a file load or the first operation beyond the presentation clock.
+[[nodiscard]] size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);
 } // namespace Coop

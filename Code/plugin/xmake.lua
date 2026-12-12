@@ -39,6 +39,7 @@ target(name)
     add_headerfiles("../harness/HotReload/Handoff.h")
     add_test_harness_define()
     if has_config("test_harness") then
+        add_files("../harness/TestHarness/GaitWatch.cpp")
         add_files("../harness/HotReload/*.cpp", "../harness/TestHarness/CommandServer.cpp")
         add_files("../harness/TestHarness/ControlFiles.cpp", "../harness/TestHarness/TestHarness.cpp", "../harness/TestHarness/Play/*.cpp")
         add_headerfiles("../harness/**.h")

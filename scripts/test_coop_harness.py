@@ -827,6 +827,16 @@ class Harness(unittest.TestCase):
 
 
 class KeyboardCarry(unittest.TestCase):
+    def test_a_sliding_copy_or_stale_measurement_cannot_pass_as_graph_playback(self):
+        copy = {"registration": 2, "model": 4, "graph": 7}
+        gait = dict(copy, frames=20, travelled=65, feet=40, first_tick=400, played_tick=840)
+        self.assertTrue(carry.walks(copy, gait))
+        for field, value in (("registration", 3), ("model", 5), ("graph", 8), ("travelled", 5),
+                             ("feet", 10), ("first_tick", 0), ("played_tick", 400), ("frames", 1)):
+            with self.subTest(field=field):
+                self.assertFalse(carry.walks(copy, {**gait, field: value}))
+        self.assertFalse(carry.walks(copy, {}))
+
     @staticmethod
     def rows(distance, heading):
         pos = [distance, 0, 0]

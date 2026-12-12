@@ -7,6 +7,7 @@
 #include <RTTI.h>
 #include <TestHarness/CommandServer.h>
 #include <TestHarness/ControlFiles.h>
+#include <TestHarness/GaitWatch.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -27,6 +28,7 @@ namespace
 using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 namespace Play = Coop::LocalPlay;
+GaitWatch s_gait;
 
 struct Session
 {
@@ -193,6 +195,12 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "gait")
+    {
+        if (aRequest.value("reset", false))
+            s_gait = {};
+        return {{"ok", true}, {"actors", s_gait.Read(aRequest.value("seconds", 3.0))}};
+    }
     if (command != "activate" && command != "pickup_status" && command != "carry_status")
         return Error("unsupported command in the handler rewrite");
     const auto& value = aRequest.at("object");
@@ -248,6 +256,7 @@ void Poll()
     Play::BetweenFrames();
     if (s_files.Directory().empty())
         return;
+    s_gait.Poll();
     EngineCalls::EndConsolePauses();
     if (!s_started)
     {

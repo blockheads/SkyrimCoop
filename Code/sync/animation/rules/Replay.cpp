@@ -8,7 +8,8 @@ namespace
 {
 bool ValidClip(const ClipSet& aClip)
 {
-    return aClip.slot < 8 && !aClip.event.empty();
+    return (aClip.slot == 3 || aClip.slot == 4 || aClip.slot == 47) && !aClip.event.empty() &&
+           aClip.event.size() <= 512 && aClip.event.find('\0') == std::string::npos;
 }
 } // namespace
 
@@ -33,7 +34,7 @@ bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
     const auto& next = aPoint.next;
     if (!next.stream.generation || !aPoint.project || aPoint.state.empty() || next.update > next.operation)
         return false;
-    std::array<bool, 8> slots{};
+    std::array<bool, 48> slots{};
     for (const auto& clip : aPoint.clips)
     {
         if (!ValidClip(clip) || slots[clip.slot])
@@ -92,6 +93,24 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
         }
     }
     return {gap ? Feed::Interrupt : Feed::Append, after};
+}
+
+size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
+{
+    size_t count{};
+    unsigned updates{};
+    for (const auto& [input, due] : aInputs)
+    {
+        if (!due || !aFrame.Due({*due}) || input.kind == GraphOperation::Load)
+            break;
+        // Bound catch-up in a single animation job. A pose still belongs to the fourth step.
+        if (updates == 4 && input.kind != GraphOperation::Generate)
+            break;
+        if (input.kind == GraphOperation::Update)
+            ++updates;
+        ++count;
+    }
+    return count;
 }
 
 ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,

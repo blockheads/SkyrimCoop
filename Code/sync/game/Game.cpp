@@ -166,7 +166,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);
-        m_live->animation.Capture(loop);
+        m_live->animation.Capture(loop, m_live->copies.View(loop).local, aNow);
         m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
             m_live->animation.Play(loop, aActor, aOwner);
         });

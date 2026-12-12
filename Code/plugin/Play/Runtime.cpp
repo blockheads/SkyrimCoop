@@ -1,9 +1,12 @@
 #include <ContainerEvents.h>
 #include <Intercepts/Actors.h>
+#include <Intercepts/Graphs.h>
 #include <Intercepts/Pickup.h>
 #include <LoadGameEvents.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
+#include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Animation/PlayerAnimation.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Players/PlayerCopies.h>
 #include <atomic>
@@ -16,6 +19,7 @@ namespace Coop::Runtime
 namespace
 {
 Native::PlayerCopies s_players;
+Native::PlayerAnimation s_animation(s_players, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose});
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
@@ -104,6 +108,18 @@ void ConnectHooks()
                               .update = &UpdateCopy,
                               .package = &ChoosePackage,
                               .move = [](Actor* apActor, float aDelta) { return s_players.Step(apActor, aDelta); }});
+    Hooks::SetGraphCallbacks(
+        {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
+                      void* apScratch) { return s_animation.Update(apGraph, apData, apScratch); },
+         .step = &Native::PlayerAnimation::Step,
+         .event = [](BShkbAnimationGraph* apGraph,
+                     const BSFixedString* apEvent) { return s_animation.Event(apGraph, apEvent); },
+         .generate = [](BShkbAnimationGraph* apGraph) { s_animation.Generate(apGraph); },
+         .load = [](Actor* apActor, const void* apManager, uint32_t aSlot,
+                    const BSFixedString* apEvent) { s_animation.Load(apActor, apManager, aSlot, apEvent); },
+         .forget = [](const void* apManager) { s_animation.Forget(apManager); },
+         .restoring = &GraphInternalState::Restoring,
+         .clone = &Native::PlayerAnimation::Clone});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -115,7 +131,7 @@ bool Ready()
 
 GamePorts Ports()
 {
-    return {.inventory = s_inventory, .copies = &s_players, .movement = &s_players};
+    return {.inventory = s_inventory, .copies = &s_players, .movement = &s_players, .animation = &s_animation};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

@@ -137,10 +137,7 @@ INTERFACE = re.compile(r"sync/[^/]+/[^/]*(?:Port|Callbacks?)\.h$")
 # Keep the existing native helpers reachable only from their original intercepts during cutover.
 # Delete each pair when that intercept moves to its adapter.
 LEGACY_HOOK_INCLUDES = {
-    ("hooks/ActionClips.cpp", "sync/animation/HeldClipLoads.h"),
-    ("hooks/ActionClips.cpp", "sync/animation/NextClipLoad.h"),
     ("hooks/FarAnimations.cpp", "sync/animation/ClipHolds.h"),
-    ("hooks/Havok/GraphStreamHooks.cpp", "sync/animation/DeferredClips.h"),
     ("hooks/Fixes/HavokStepFix.cpp", "sync/physics/HavokStep.h"),
 }
 HOOK_SCHEDULING = {"sync/core/MainLoopTasks.h", "sync/core/TaskQueue.h", "sync/core/ActorProof.h"}
@@ -182,6 +179,9 @@ def import_error(source, origin, included, target):
         return "sync value header includes something other than values"
     if INTERFACE.match(source) and not (value or INTERFACE.match(included)):
         return "port or callback header exposes more than values, callbacks or ports"
+    # The engine and its adapters share the same scoped override for nested calls.
+    if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h"}:
+        return None
     if origin == "adapters" and target not in ("adapters", "engine"):
         if target == "sync/game" or not (value or INTERFACE.match(included)):
             return "adapter uses more than values, callbacks or ports"

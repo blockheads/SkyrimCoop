@@ -25,6 +25,15 @@ def strict(files, *options):
             return check_layout.main(["--strict", *options]), output.getvalue()
 
 
+class NativeUtilities(unittest.TestCase):
+    def test_scoped_engine_calls_do_not_open_the_rest_of_common_to_adapters(self):
+        files = {"common/ScopedSet.h": "", "common/NoCopyMove.h": "", "common/Unrelated.h": "",
+                 "adapters/Read.cpp": "#include <ScopedSet.h>\n#include <NoCopyMove.h>"}
+        self.assertEqual(strict(files)[0], 0)
+        files["adapters/Read.cpp"] += "\n#include <Unrelated.h>"
+        self.assertEqual(strict(files)[0], 1)
+
+
 class PortCoverage(unittest.TestCase):
     def test_forwarding_hook_alone_cannot_exercise_a_port(self):
         result, text = strict({"sync/copy/CopyPort.h": "", "hooks/Copy/CopyPort.cpp": "#include <copy/CopyPort.h>"})

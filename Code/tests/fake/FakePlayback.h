@@ -1,5 +1,6 @@
 #pragma once
 #include <animation/AnimationPort.h>
+#include <animation/RecordingPort.h>
 #include <deque>
 #include <fake/FakeCopies.h>
 #include <functional>
@@ -8,7 +9,7 @@
 
 namespace Coop::Tests
 {
-struct FakePlayback final : MovementPort, AnimationPort
+struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
 {
     explicit FakePlayback(FakeCopies& aCopies) : copies(aCopies)
     {
@@ -53,15 +54,26 @@ struct FakePlayback final : MovementPort, AnimationPort
     void SetDriveTargets(std::span<const Controller> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] std::optional<GraphPoint> Capture(const ActorKey& aActor) const override;
-    [[nodiscard]] bool RestoreGraph(const PlaybackActor& aActor, const GraphPoint& aPoint) override;
-    [[nodiscard]] bool SendEvent(const PlaybackActor& aActor, uint16_t aEvent,
-                                 const GraphVariables& aVariables) override;
-    [[nodiscard]] bool StepGraph(const PlaybackActor& aActor, float aStep, const GraphVariables& aVariables) override;
-    [[nodiscard]] bool Generate(const PlaybackActor& aActor) override;
+    bool deferGraph{};
+    std::weak_ptr<GraphJob> scheduled;
+    std::unique_ptr<GraphRecorder> recorder;
+    std::vector<GraphRecording> Collect(WorldId, ActorLife, uint64_t) override
+    {
+        return recorder ? recorder->Drain() : std::vector<GraphRecording>{};
+    }
+    void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
+    [[nodiscard]] bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
+    [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
+    [[nodiscard]] bool StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables) override;
+    [[nodiscard]] bool Generate(const ActorKey& aActor) override;
     [[nodiscard]] bool QueueClips(const ActorKey& aActor, const ClipSet& aClip, ClipLock& aLock,
                                   ClipCallback& aCallback) override;
     [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
+    bool PollClipReaders() override
+    {
+        return true;
+    }
     void DrainClipReaders() override;
     [[nodiscard]] Job TakeJob();
 

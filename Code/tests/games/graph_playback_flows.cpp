@@ -203,3 +203,101 @@ TEST_CASE_METHOD(PlaybackGames, "A graph refresh survives a temporarily unavaila
     CHECK(away.restores.back() == point);
     CHECK(away.events.size() == 1);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A generated pose between an event and its update does not strand the event",
+                 "[animation][replay-time][req:features/animation:R3]")
+{
+    const auto point = Loop();
+    Point(point);
+    host.Graphs().Inputs(source, {point.next, {Event(12), {GraphOperation::Generate}}});
+    Frames(2);
+    CHECK(away.operations.empty());
+    auto next = point.next;
+    next.operation += 2;
+    host.Graphs().Inputs(source, {next, {StepAt(920)}});
+    Frames(3);
+    CHECK(away.operations == std::vector{GraphOperation::Event, GraphOperation::Generate, GraphOperation::Update});
+}
+
+TEST_CASE_METHOD(PlaybackGames, "The clock follows a graph job only once the matching copy executes it",
+                 "[animation][lifetime][req:features/animation:R3]")
+{
+    away.deferGraph = true;
+    Point(Loop());
+    auto job = away.scheduled.lock();
+    REQUIRE(job);
+    Frames(2);
+    CHECK(guest.Graphs().Played().empty());
+    const auto& key = awayActors.actors.at(guard.actor).key;
+    REQUIRE(job->Execute(key, away) == GraphResult::Applied);
+    CHECK(job->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    REQUIRE(guest.Graphs().Played().size() == 1);
+    CHECK(guest.Graphs().Played().front().tick == Loop().tick);
+    CHECK(away.restores.size() == 1);
+
+    host.Graphs().Inputs(source, {Loop().next, {StepAt(921)}});
+    Frames(2);
+    job = away.scheduled.lock();
+    REQUIRE(job);
+    awayActors.Rebuild(guard.actor);
+    CHECK(job->Execute(awayActors.actors.at(guard.actor).key, away) == GraphResult::Failed);
+    CHECK(away.steps.empty());
+    Frames(2);
+    CHECK(guest.Graphs().Played().empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A player first seen mid-blend publishes a point before its first real step",
+                 "[animation][replay-start][req:features/animation:R2][req:features/animation:R3]")
+{
+    host.Actors().Report(Dressed(first));
+    Frames(8);
+    const auto player = home.local.at(first.actor);
+    home.recorder = std::make_unique<GraphRecorder>(player);
+    auto& graph = *home.recorder;
+    graph.Event(45, {});
+    graph.Update(870, 0.012f, {}, GraphPoint{});
+    graph.Generate();
+    Frames(3);
+    CHECK(graph.WantsPoint());
+    CHECK(away.restores.empty());
+    const auto vars = Event(9).variables;
+    graph.Update(900, 0.015f, vars, Loop());
+    graph.Generate();
+    graph.Event(10, {});
+    graph.Update(920, 0.02f, {}, {});
+    graph.Generate();
+    Frames(4);
+    CHECK_FALSE(graph.WantsPoint());
+    REQUIRE(away.restores.size() == 1);
+    const auto& seen = away.restores.front();
+    CHECK(seen.next == GraphCursor{{first, player.graph}});
+    CHECK(seen.variables == vars);
+    CHECK(away.steps == std::vector{0.015f, 0.02f});
+    CHECK(away.operations == std::vector{GraphOperation::Update, GraphOperation::Generate, GraphOperation::Event,
+                                         GraphOperation::Update, GraphOperation::Generate});
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot arrive in reverse order",
+                 "[animation][replay-start][req:features/animation:R3]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& graph = *home.recorder;
+    graph.Update(900, 0.012f, {}, Loop());
+    graph.Generate();
+    Frames(3);
+    REQUIRE(away.restores.size() == 1);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    guest.Actors().Changed(old);
+    Frames(12);
+    REQUIRE(graph.WantsPoint());
+    graph.Update(921, 0.016f, {}, {});
+    graph.Generate();
+    graph.Update(930, 0.009f, {}, Loop());
+    graph.Generate();
+    Frames(4);
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.restores.back().next == GraphCursor{{guard, source.graph}, 4, 2});
+    CHECK(away.steps == std::vector{0.012f, 0.009f});
+}

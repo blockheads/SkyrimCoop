@@ -24,7 +24,7 @@ class Animation
     [[nodiscard]] std::vector<GraphTime> Played() const;
 
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors);
-    void Capture(GameLoop);
+    void Capture(GameLoop, ActorLife aLocal, uint64_t aNow);
     void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner);
     void BetweenFrames(GameLoop);
     void Shutdown(GameLoop);
@@ -38,21 +38,18 @@ class Animation
         std::deque<TimedInput> inputs;
         std::vector<std::shared_ptr<ClipTicket>> loads;
         uint64_t played{};
-    };
-    struct Recording
-    {
-        ActorKey key;
-        std::variant<GraphPoint, GraphRun, std::monostate> data;
+        std::shared_ptr<GraphJob> job;
     };
     bool SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint);
     void OnPoint(const GraphPoint& aPoint);
     void OnRun(const GraphRun& aRun);
-    [[nodiscard]] bool Perform(const PlaybackActor& aActor, const GraphInput& aInput);
+    [[nodiscard]] bool Ready(Stream& aStream, const ActorKey& aKey);
+    void Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFrame aFrame);
     void Interrupt(Stream& aStream);
     Session& m_session;
     PlaybackClock& m_clock;
     AnimationPort* m_pPort;
-    Posted<Recording> m_recordings;
+    Posted<GraphRecording> m_recordings;
     std::map<SubjectId, StreamPosition> m_refresh;
     std::map<SubjectId, Stream> m_streams;
     ClipQueue m_clips;

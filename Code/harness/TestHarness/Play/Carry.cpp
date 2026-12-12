@@ -30,6 +30,8 @@ Json ReadCopy(const Coop::Representation& aRow, Coop::SubjectId aId, Coop::World
     const auto& key = *aRow.binding;
     copy["form"] = key.form;
     copy["registration"] = key.registration;
+    copy["model"] = key.model;
+    copy["graph"] = key.graph;
     auto* actor = Cast<Actor>(TESForm::GetById(key.form));
     if (!actor || actor->IsDeleted() || actor->IsDisabled())
         return copy;

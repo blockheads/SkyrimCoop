@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/GraphPlayback.h>
 #include <core/ActorTypes.h>
+#include <variant>
 
 namespace Coop
 {
@@ -8,6 +9,12 @@ struct NativeGraph
 {
     ActorKey key;
     uint32_t project{};
+};
+
+struct GraphRecording
+{
+    ActorKey key;
+    std::variant<GraphPoint, GraphRun, std::monostate> data;
 };
 
 enum class Feed : uint8_t

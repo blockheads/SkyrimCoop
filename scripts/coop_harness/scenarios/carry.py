@@ -43,6 +43,36 @@ def moved(start, end):
             and abs(math.remainder(first["yaw"] - last["yaw"], math.tau)) > 0.12)
 
 
+def walks(copy, gait):
+    """Measure the same rendered skeleton, before the scripted turn can move either foot."""
+    return (all(gait.get(k) == copy[k] for k in ("registration", "model", "graph"))
+            and gait.get("frames", 0) >= 5 and gait.get("travelled", 0) >= 40
+            and gait.get("feet", 0) >= 0.35 * gait["travelled"]
+            and gait.get("played_tick", 0) > gait.get("first_tick", 0) > 0)
+
+
+def watch_walk(ctx, start):
+    observer = start["host"]
+    copy = observer["copies"][0]
+    # Keep the guest in view through the short backwards walk. Avoid counting the aim change.
+    eye = observer["eye"]
+    yaw, pitch = aim_angles(eye, copy["root"], 45)
+    ctx.console_on("host", f"player.setangle z {yaw:.3f}")
+    ctx.console_on("host", f"player.setangle x {pitch:.3f}")
+    ctx.player_command("host", {"cmd": "gait", "reset": True})
+    key(ctx, "guest", "s", 0.42)
+    gait = {}
+
+    def animated():
+        nonlocal gait
+        gait = ctx.player_command("host", {"cmd": "gait"})["actors"].get(str(copy["form"]), {})
+        return walks(copy, gait)
+
+    ctx.wait_for("host sees the guest walking before the turn", animated, 2,
+                 explain=lambda: f"guest copy {copy}, gait {gait}")
+    log(f"[host] guest gait before turn {gait}")
+
+
 def key(ctx, who, button, seconds):
     # XTEST on this game's own display. The normal input handler sees the hold and its release.
     log(f"[{who}] {button} down for {seconds:.2f}s")
@@ -104,7 +134,7 @@ def run(ctx):
     aim(ctx, "guest")
     key(ctx, "guest", "e", 1.0)
     start = observe("guest holds the tankard", lambda r: carrying(r, before, guest))
-    key(ctx, "guest", "s", 0.42)
+    watch_walk(ctx, start)
     heading = (math.degrees(start["guest"]["yaw"]) + 16) % 360
     ctx.console_on("guest", f"player.setangle z {heading:.3f}")
     observe("host sees the same copy and tankard move",

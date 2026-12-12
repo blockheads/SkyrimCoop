@@ -1,22 +1,21 @@
-#include <Havok/GraphInternalState.h>
+#include <adapters/Animation/GraphInternalState.h>
 
 #include <Actor.h>
-#include <animation/GraphState.h>
-#include <animation/NodeMemory.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
 #include <Havok/BShkbAnimationGraph.h>
+#include <Havok/hkEventContext.h>
 #include <Havok/hkbBehaviorGraph.h>
 #include <Havok/hkbCharacter.h>
 #include <Havok/hkbNode.h>
-#include <Havok/hkEventContext.h>
-#include <Hooks/Sides.h>
+#include <ScopedSet.h>
+#include <Values/GraphState.h>
+#include <Values/NodeMemory.h>
 #include <bit>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
-#include <ScopedSet.h>
-#include <Functions/Core.h>
-#include <Functions/Havok.h>
 
 namespace
 {
@@ -62,7 +61,8 @@ void FreeArray(void* apData, int32_t aCapacityAndFlags, uint32_t aElementSize)
         return;
     using TFree = void(void*, void*, int32_t);
     void* pAllocator = Containers();
-    (*reinterpret_cast<TFree***>(pAllocator))[4](pAllocator, apData, int32_t(aElementSize * uint32_t(aCapacityAndFlags & 0x3FFFFFFF)));
+    (*reinterpret_cast<TFree***>(pAllocator))[4](pAllocator, apData,
+                                                 int32_t(aElementSize * uint32_t(aCapacityAndFlags & 0x3FFFFFFF)));
 }
 
 // A running transition's: its effect remade by setInternalStateUser (59343), its effect's own state carried (59342).
@@ -93,8 +93,10 @@ const NodeMemory::Class* Reflected(const hkClass* apClass, int aDepth = 0)
     for (int32_t i = 0; i < apClass->numDeclaredMembers; ++i)
     {
         const hkClassMember& cMember = apClass->declaredMembers[i];
-        const bool cStruct = cMember.type == NodeMemory::kStruct || (cMember.type == NodeMemory::kArray && cMember.subtype == NodeMemory::kStruct);
-        pClass->Members.push_back({cMember.offset, cMember.type, cMember.subtype, uint16_t(std::max<int16_t>(cMember.cArraySize, 0)),
+        const bool cStruct = cMember.type == NodeMemory::kStruct ||
+                             (cMember.type == NodeMemory::kArray && cMember.subtype == NodeMemory::kStruct);
+        pClass->Members.push_back({cMember.offset, cMember.type, cMember.subtype,
+                                   uint16_t(std::max<int16_t>(cMember.cArraySize, 0)),
                                    cStruct ? Reflected(cMember.klass, aDepth + 1) : nullptr,
                                    PointerKind(apClass->name ? apClass->name : "", cMember.name ? cMember.name : "")});
     }
@@ -148,10 +150,13 @@ const NodeMemory::Class* RuntimeOf(const hkClass* apNodeClass)
         for (int32_t i = 0; i < pLevel->numDeclaredMembers; ++i)
         {
             const hkClassMember& cMember = pLevel->declaredMembers[i];
-            const uint8_t cValue = cMember.type == NodeMemory::kEnum || cMember.type == NodeMemory::kFlags ? cMember.subtype : cMember.type;
+            const uint8_t cValue = cMember.type == NodeMemory::kEnum || cMember.type == NodeMemory::kFlags
+                                       ? cMember.subtype
+                                       : cMember.type;
             const auto* pStruct = cMember.type == NodeMemory::kStruct ? Reflected(cMember.klass) : nullptr;
             if (NodeMemory::PlainSize(cValue) || (pStruct && !NodeMemory::HasPointers(*pStruct)))
-                pClass->Members.push_back({cMember.offset, cMember.type, cMember.subtype, uint16_t(std::max<int16_t>(cMember.cArraySize, 0)), pStruct});
+                pClass->Members.push_back({cMember.offset, cMember.type, cMember.subtype,
+                                           uint16_t(std::max<int16_t>(cMember.cArraySize, 0)), pStruct});
         }
     }
     if (pClass->Members.empty())
@@ -171,7 +176,8 @@ Wire::Buffer::Reader ReaderOf(const std::string& acBytes)
 
 // Where setInternalStateUser (59343) finds a running transition's effect: a state's transitions or a machine's
 // wildcards (another machine's, by id).
-const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine, const hkbStateMachineTransitionInfoReference& acReference,
+const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine,
+                              const hkbStateMachineTransitionInfoReference& acReference,
                               const std::unordered_map<uint16_t, hkbNode*>& acTemplates)
 {
     const hkbStateMachineTransitionInfoArray* pTransitions = nullptr;
@@ -187,9 +193,11 @@ const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine, const
         }
         pTransitions = pMachine->wildcardTransitions;
     }
-    else if (acReference.fromStateIndex >= 0 && acReference.fromStateIndex < acMachine.states.size && acMachine.states.data[acReference.fromStateIndex])
+    else if (acReference.fromStateIndex >= 0 && acReference.fromStateIndex < acMachine.states.size &&
+             acMachine.states.data[acReference.fromStateIndex])
         pTransitions = acMachine.states.data[acReference.fromStateIndex]->transitions;
-    if (!pTransitions || acReference.transitionIndex < 0 || acReference.transitionIndex >= pTransitions->transitions.size)
+    if (!pTransitions || acReference.transitionIndex < 0 ||
+        acReference.transitionIndex >= pTransitions->transitions.size)
         return nullptr;
     return pTransitions->transitions.data[acReference.transitionIndex].transition;
 }
@@ -197,28 +205,16 @@ const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine, const
 // Skyrim's updateActiveNodes (60079) walks with 59319, which drops its restore map; while a restore runs, that walk
 // goes to Havok's own 59318 instead, whose 59326 gives each node its state as it activates.
 thread_local bool s_restoring = false;
-struct CollectLeafFirst : Hooks::Detour<59319>
-{
-    static void* Hook(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren, void* apOldList,
-                      void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
-    {
-        if (s_restoring && apRestore)
-        {
-            ENGINE_FUNCTION(s_activateNodes, 59318);
-            return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
-        }
-        return Real(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
-    }
-};
-Hooks::Initializer s_restoreWalk([] { Hooks::Install<CollectLeafFirst>(); });
 
 // Its active clips' local times (hkbClipGenerator +0xF0), for the logs.
 std::string ClipTimes(const hkbBehaviorGraphNode& acGraph)
 {
     std::string times;
     for (int32_t i = 0; acGraph.activeNodes && i < acGraph.activeNodes->size; ++i)
-        if (const hkbNode* pNode = acGraph.activeNodes->data[i].nodeClone; pNode && ClassName(*pNode) == "hkbClipGenerator")
-            times += std::format("{}={:08X} ", pNode->name ? Text(pNode->name) : "", std::bit_cast<uint32_t>(static_cast<const hkbClipGenerator*>(pNode)->localTime));
+        if (const hkbNode* pNode = acGraph.activeNodes->data[i].nodeClone;
+            pNode && ClassName(*pNode) == "hkbClipGenerator")
+            times += std::format("{}={:08X} ", pNode->name ? Text(pNode->name) : "",
+                                 std::bit_cast<uint32_t>(static_cast<const hkbClipGenerator*>(pNode)->localTime));
     return times;
 }
 
@@ -238,8 +234,8 @@ struct StateHooks final : NodeMemory::Hooks
     };
     std::vector<Pending> Waiting;
     std::vector<std::unique_ptr<hkbNodeInternalStateInfo>> Infos; // ours: Havok never frees them
-    std::vector<hkReferencedObject*> States;                       // made here, released after the restore
-    std::vector<hkbNodeInternalStateInfo**> Slots;                 // ours in machines' states: nulled before those go
+    std::vector<hkReferencedObject*> States;                      // made here, released after the restore
+    std::vector<hkbNodeInternalStateInfo**> Slots;                // ours in machines' states: nulled before those go
     uint32_t Effects = 0, LostEffects = 0;
 
     bool Reserve(NodeMemory::ArrayView& aArray, uint32_t aCount, uint32_t aElementSize) override
@@ -256,7 +252,8 @@ struct StateHooks final : NodeMemory::Hooks
         aWriter.WriteBits(cPresent ? 1 : 0, 1);
         if (cPresent)
         {
-            const std::string cEffect = GraphState::Encode({NodeOf(*cTransition.transitionEffectInternalStateInfo, *cTransition.transitionEffect, *this)});
+            const std::string cEffect = GraphState::Encode(
+                {NodeOf(*cTransition.transitionEffectInternalStateInfo, *cTransition.transitionEffect, *this)});
             Wire::Serialization::WriteVarInt(aWriter, cEffect.size());
             aWriter.WriteBytes(std::span<const char>(cEffect));
         }
@@ -275,7 +272,8 @@ struct StateHooks final : NodeMemory::Hooks
             return false;
         std::string bytes(size, '\0');
         std::vector<GraphState::Node> effect;
-        if (!aReader.ReadBytes({reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()}) || !GraphState::Decode(bytes, effect) || effect.size() != 1)
+        if (!aReader.ReadBytes({reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()}) ||
+            !GraphState::Decode(bytes, effect) || effect.size() != 1)
             return false;
         Waiting.push_back({&transition, std::move(effect[0])}); // its effect's references come after it in the state
         return true;
@@ -288,15 +286,21 @@ struct StateHooks final : NodeMemory::Hooks
         for (auto& pending : Waiting)
         {
             ++Effects;
-            const hkbNode* pEffect = Machine && Templates ? EffectTemplate(*Machine, pending.Transition->transitionInfoReferenceForTE, *Templates) : nullptr;
-            const auto* pClass = pEffect && CheckOf(*pEffect) == pending.Effect.Check ? StateOf(ClassName(*pEffect)) : nullptr;
-            hkReferencedObject* pState = pClass && pending.Effect.State ? const_cast<hkbNode*>(pEffect)->CreateInternalState() : nullptr;
+            const hkbNode* pEffect =
+                Machine && Templates
+                    ? EffectTemplate(*Machine, pending.Transition->transitionInfoReferenceForTE, *Templates)
+                    : nullptr;
+            const auto* pClass =
+                pEffect && CheckOf(*pEffect) == pending.Effect.Check ? StateOf(ClassName(*pEffect)) : nullptr;
+            hkReferencedObject* pState =
+                pClass && pending.Effect.State ? const_cast<hkbNode*>(pEffect)->CreateInternalState() : nullptr;
             if (!pState)
             {
                 ++LostEffects;
                 continue;
             }
-            auto reader = ReaderOf(*pending.Effect.State); // NOLINT(bugprone-unchecked-optional-access): pState needs it
+            auto reader =
+                ReaderOf(*pending.Effect.State); // NOLINT(bugprone-unchecked-optional-access): pState needs it
             if (!NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, this))
             {
                 RemoveReference(pState);
@@ -338,6 +342,11 @@ GraphState::Node NodeOf(const hkbNodeInternalStateInfo& acInfo, const hkbNode& a
 
 namespace GraphInternalState
 {
+bool Restoring() noexcept
+{
+    return s_restoring;
+}
+
 std::string Take(const BShkbAnimationGraph& acGraph)
 {
     auto* pGraph = reinterpret_cast<hkbBehaviorGraphNode*>(acGraph.behaviorGraph);
@@ -349,10 +358,11 @@ std::string Take(const BShkbAnimationGraph& acGraph)
         {
             // A cross-blend's effect and second blender are no point's to carry: none until it ends.
             if (ClassName(*pClone) == "BSCyclicBlendTransitionGenerator" &&
-                !GraphState::CarriesCyclicMode(static_cast<const BSCyclicBlendTransitionGenerator*>(pClone)->currentMode))
+                !GraphState::CarriesCyclicMode(
+                    static_cast<const BSCyclicBlendTransitionGenerator*>(pClone)->currentMode))
             {
-                spdlog::debug("Graph stream: {:X}'s sync point waits for {}'s cross-blend", acGraph.holder ? acGraph.holder->formID : 0,
-                              pClone->name ? Text(pClone->name) : "");
+                spdlog::debug("Graph stream: {:X}'s sync point waits for {}'s cross-blend",
+                              acGraph.holder ? acGraph.holder->formID : 0, pClone->name ? Text(pClone->name) : "");
                 return {};
             }
             active.emplace(pClone->id, pClone);
@@ -390,12 +400,15 @@ std::string Take(const BShkbAnimationGraph& acGraph)
     if (state.variableValueSet)
         RemoveReference(state.variableValueSet);
     const auto* pQueue = acGraph.character.eventQueue;
-    spdlog::debug("Graph stream: {:X}'s sync point of {} active nodes ({} states, {} runtime members), {} events waiting; clips {}",
-                  acGraph.holder ? acGraph.holder->formID : 0, nodes.size(), states, runtimes, pQueue ? pQueue->count : -1, ClipTimes(*pGraph));
+    spdlog::debug("Graph stream: {:X}'s sync point of {} active nodes ({} states, {} runtime members), {} events "
+                  "waiting; clips {}",
+                  acGraph.holder ? acGraph.holder->formID : 0, nodes.size(), states, runtimes,
+                  pQueue ? pQueue->count : -1, ClipTimes(*pGraph));
     return GraphState::Encode(nodes);
 }
 
-bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState, std::span<const uint32_t> aWords)
+bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState,
+          std::span<const uint32_t> aWords)
 {
     auto* pBehaviour = aGraph.behaviorGraph;
     const auto* pGraph = reinterpret_cast<hkbBehaviorGraphNode*>(pBehaviour);
@@ -403,7 +416,9 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
     if (!pGraph || !pGraph->rootGenerator || !pBehaviour->animationVariables || !GraphState::Decode(acState, nodes))
     {
         spdlog::debug("Graph stream: {:X} takes no sync point: {}", aGraph.holder ? aGraph.holder->formID : 0,
-                      !pGraph || !pGraph->rootGenerator ? "no root generator" : !pBehaviour->animationVariables ? "no variables" : "its state does not decode");
+                      !pGraph || !pGraph->rootGenerator ? "no root generator"
+                      : !pBehaviour->animationVariables ? "no variables"
+                                                        : "its state does not decode");
         return false;
     }
 
@@ -443,7 +458,8 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
         const auto* pClass = cNode.State ? StateOf(ClassName(node)) : nullptr;
         if (hkReferencedObject* pState = pClass ? node.CreateInternalState() : nullptr)
         {
-            hooks.Machine = ClassName(node) == "hkbStateMachine" ? static_cast<const hkbStateMachineTransitions*>(&node) : nullptr;
+            hooks.Machine =
+                ClassName(node) == "hkbStateMachine" ? static_cast<const hkbStateMachineTransitions*>(&node) : nullptr;
             hooks.Waiting.clear();
             auto reader = ReaderOf(*cNode.State); // NOLINT(bugprone-unchecked-optional-access): pClass needs it
             if (NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, &hooks))
@@ -483,7 +499,7 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
     state.nodeInternalStateInfos = {list.data(), int32_t(list.size()), int32_t(list.size()) | int32_t(0x80000000)};
     state.variableValueSet = pWords; // copied onto itself
     {
-        const ScopedSet cScope(s_restoring, true);
+        const ScopedSet restoring(s_restoring, true);
         s_setInternalState.Get()(pBehaviour, &aContext, &state);
     }
     // The events its deactivation and its nodes' activations raised (start states entered before their states were
@@ -509,7 +525,8 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
             ++inactive;
         else if (pInfo->internalState && ClassName(*it->second) == "hkbStateMachine" &&
                  static_cast<const hkbStateMachineNode*>(it->second)->currentStateId !=
-                     *reinterpret_cast<const int32_t*>(reinterpret_cast<const uint8_t*>(pInfo->internalState) + 0x58)) // its state's currentStateId
+                     *reinterpret_cast<const int32_t*>(reinterpret_cast<const uint8_t*>(pInfo->internalState) +
+                                                       0x58)) // its state's currentStateId
             ++otherState;
     }
     for (auto** ppSlot : hooks.Slots)
@@ -522,12 +539,14 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
     for (const auto* pNode : runtime)
     {
         const auto it = clones.find(pNode->Id);
-        const auto* pRuntime = it != clones.end() && CheckOf(*it->second) == pNode->Check ? RuntimeOf(it->second->GetClassType()) : nullptr;
+        const auto* pRuntime = it != clones.end() && CheckOf(*it->second) == pNode->Check
+                                   ? RuntimeOf(it->second->GetClassType())
+                                   : nullptr;
         auto reader = ReaderOf(pNode->Runtime);
         runtimes += pRuntime && NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(it->second), *pRuntime);
     }
-    // Readout: a machine whose entered index (+0x102) is past its states, what a later exit (59411) reads (docs/bugs.md,
-    // guest-rides-host-horse). Reads no pointer it finds.
+    // Readout: a machine whose entered index (+0x102) is past its states, what a later exit (59411) reads
+    // (docs/bugs.md, guest-rides-host-horse). Reads no pointer it finds.
     for (const auto& [cId, pClone] : clones)
     {
         if (ClassName(*pClone) != "hkbStateMachine")
@@ -535,14 +554,19 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
         const auto& cMachine = *static_cast<const hkbStateMachineNode*>(pClone);
         const uint32_t cIndex = cMachine.currentStateIndexAndEntered >> 1;
         if (cIndex >= uint32_t(std::max(cMachine.states.size, 0)) || !cMachine.states.data)
-            spdlog::warn("Graph stream: {:X}'s machine {} after its restore: index {} (entered {}) of {} states at {}, current state {}",
-                         aGraph.holder ? aGraph.holder->formID : 0, cId, cIndex, cMachine.currentStateIndexAndEntered & 1,
-                         cMachine.states.size, static_cast<const void*>(cMachine.states.data), cMachine.currentStateId);
+            spdlog::warn("Graph stream: {:X}'s machine {} after its restore: index {} (entered {}) of {} states at {}, "
+                         "current state {}",
+                         aGraph.holder ? aGraph.holder->formID : 0, cId, cIndex,
+                         cMachine.currentStateIndexAndEntered & 1, cMachine.states.size,
+                         static_cast<const void*>(cMachine.states.data), cMachine.currentStateId);
     }
-    spdlog::debug("Graph stream: {:X} restored {} of {} nodes with a state, {} runtime of {} (no node {}, other node {}, not fitting {}; "
-                  "transition effects {}, lost {}); then {} active, {} of its owner's not, {} machines in another state; {} events dropped; clips {}",
-                  aGraph.holder ? aGraph.holder->formID : 0, states, nodes.size(), runtimes, runtime.size(), unmatched, otherNode, notFitting,
-                  hooks.Effects, hooks.LostEffects, clones.size(), inactive, otherState, dropped, ClipTimes(*pGraph));
+    spdlog::debug("Graph stream: {:X} restored {} of {} nodes with a state, {} runtime of {} (no node {}, other node "
+                  "{}, not fitting {}; "
+                  "transition effects {}, lost {}); then {} active, {} of its owner's not, {} machines in another "
+                  "state; {} events dropped; clips {}",
+                  aGraph.holder ? aGraph.holder->formID : 0, states, nodes.size(), runtimes, runtime.size(), unmatched,
+                  otherNode, notFitting, hooks.Effects, hooks.LostEffects, clones.size(), inactive, otherState, dropped,
+                  ClipTimes(*pGraph));
     return true;
 }
 } // namespace GraphInternalState

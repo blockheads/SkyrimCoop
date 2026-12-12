@@ -1,0 +1,262 @@
+#include <Actor.h>
+#include <Animation/BSAnimationUpdateData.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
+#include <Functions/Misc.h>
+#include <Havok/BShkbAnimationGraph.h>
+#include <Havok/BShkbHkxDB.h>
+#include <Havok/bhkWorldM.h>
+#include <Havok/hkEventContext.h>
+#include <Havok/hkbBehaviorGraph.h>
+#include <Misc/BSFixedString.h>
+#include <ScopedSet.h>
+#include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Animation/PlayerAnimation.h>
+#include <utility>
+
+namespace Coop::Native
+{
+namespace
+{
+struct OwnerStep
+{
+    const PlayerAnimation& source;
+    GraphRecorder& recorder;
+    BShkbAnimationGraph& graph;
+    const void* manager{};
+    uint64_t tick{};
+    bool recorded{};
+};
+thread_local OwnerStep* s_owner{};
+thread_local BShkbAnimationGraph* s_replaying{};
+
+// A name's value in one of the project's tables (hkxDB +0x7C variables, +0xAC events), as 63591 looks an event up:
+// the hash of the pooled string (68221), then the bucket's chain.
+const hkHashTable::Entry* Find(const hkHashTable& acTable, const char* acpName)
+{
+    if (!acTable.buckets || !acTable.bucketCount || !acpName)
+        return nullptr;
+    ENGINE_FUNCTION(s_hash, 68221);
+    uint32_t hash = 0; // NOLINT(misc-const-correctness): 68221 writes it
+    s_hash(hash, acpName);
+    const auto* pEntry = &acTable.buckets[hash & (acTable.bucketCount - 1)];
+    if (!pEntry->next)
+        return nullptr;
+    while (pEntry->key.data != acpName)
+    {
+        pEntry = pEntry->next;
+        if (pEntry == acTable.end)
+            return nullptr;
+    }
+    return pEntry;
+}
+
+std::optional<uint16_t> EventId(const BShkbAnimationGraph& acGraph, const BSFixedString& acEvent)
+{
+    if (!acGraph.hkxDB)
+        return std::nullopt;
+    const auto* pEntry = Find(acGraph.hkxDB->hashTable, acEvent.data);
+    return pEntry && pEntry->value >= 0 && pEntry->value <= UINT16_MAX ? std::optional(uint16_t(pEntry->value))
+                                                                       : std::nullopt;
+}
+
+// The event of that id (both games load the same behaviour files): its pooled name, from the event table.
+const BSFixedString* EventName(const BShkbAnimationGraph& acGraph, uint16_t aEventId)
+{
+    if (!acGraph.hkxDB || !acGraph.hkxDB->hashTable.buckets)
+        return nullptr;
+    const auto& cTable = acGraph.hkxDB->hashTable;
+    for (uint32_t i = 0; i < cTable.bucketCount; ++i)
+    {
+        const auto* pEntry = &cTable.buckets[i];
+        if (!pEntry->next)
+            continue;
+        for (; pEntry && pEntry != cTable.end; pEntry = pEntry->next)
+            if (pEntry->value == aEventId)
+                return &pEntry->key;
+    }
+    return nullptr;
+}
+
+// Its behaviour project ("WolfProject"), hashed: never 0.
+uint32_t Project(const BShkbAnimationGraph& acGraph)
+{
+    uint32_t hash = 2166136261u;
+    for (const char* p = acGraph.projectName; p && *p; ++p)
+        hash = (hash ^ uint8_t(*p)) * 16777619u;
+    return hash ? hash : 1;
+}
+
+GraphVariables ReadVariables(const BShkbAnimationGraph& aGraph)
+{
+    GraphVariables result;
+    if (const auto* set = aGraph.behaviorGraph->animationVariables; set && set->data)
+        result.words.assign(set->data, set->data + set->size);
+    if (const auto* random = aGraph.behaviorGraph->random)
+    {
+        result.seed = random->seed;
+        result.random = random->current;
+    }
+    return result;
+}
+
+// A target exists for one invocation of 63587. Its scratch space belongs to that call.
+class SkyrimGraph final : public GraphTarget
+{
+  public:
+    SkyrimGraph(EngineGraphCalls aCalls, BShkbAnimationGraph& aGraph, BSAnimationUpdateData& aData, void* apScratch)
+        : m_calls(aCalls), m_graph(aGraph), m_data(aData), m_pScratch(apScratch)
+    {
+    }
+
+    bool RestoreGraph(const ActorKey&, const GraphPoint& aPoint) override
+    {
+        if (Project(m_graph) != aPoint.project)
+            return false;
+        hkEventContext context(&m_graph.character, m_graph.hkWorldM ? m_graph.hkWorldM->GetWorld() : nullptr);
+        if (!GraphInternalState::Give(m_graph, context, aPoint.state, aPoint.variables.words))
+            return false;
+        m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
+        SetRandom(aPoint.variables);
+        return true;
+    }
+
+    bool SendEvent(const ActorKey&, uint16_t aEvent, const GraphVariables& aVariables) override
+    {
+        const auto* name = EventName(m_graph, aEvent);
+        if (!name || !Write(aVariables))
+            return false;
+        // Refusal by the graph is a valid outcome of replaying this input.
+        m_calls.event(&m_graph, name);
+        return true;
+    }
+
+    bool StepGraph(const ActorKey&, float aStep, const GraphVariables& aVariables) override
+    {
+        if (!Write(aVariables))
+            return false;
+        auto data = m_data;
+        data.deltaTime = aStep;
+        data.force = false;
+        data.interpAllowed = false;
+        m_result = m_calls.update(&m_graph, &data, m_pScratch);
+        return true;
+    }
+
+    bool Generate(const ActorKey&) override
+    {
+        m_calls.generate(&m_graph, 0); // Inline. The replay already occupies the graph job.
+        return true;
+    }
+
+    char Present()
+    {
+        // 63589 must not generate again. With an empty pose, 63581's foot IK reads invalid scratch.
+        m_graph.behaviourUpdated = false;
+        const auto* tracks = m_graph.generatorOutputs[0] ? m_graph.generatorOutputs[0]->tracks : nullptr;
+        if (tracks && tracks->numTracks > 2 && tracks->headers[2].onFraction <= 0.f)
+            m_graph.lod = 0;
+        return m_result;
+    }
+
+  private:
+    void SetRandom(const GraphVariables& aVariables)
+    {
+        if (auto* random = m_graph.behaviorGraph->random)
+            *random = {aVariables.seed, aVariables.random};
+    }
+
+    bool Write(const GraphVariables& aVariables)
+    {
+        const auto* words = m_graph.behaviorGraph->animationVariables;
+        if (!words || !words->data || words->size != aVariables.words.size())
+            return false;
+        std::copy(aVariables.words.begin(), aVariables.words.end(), words->data);
+        SetRandom(aVariables);
+        return true;
+    }
+
+    EngineGraphCalls m_calls;
+    BShkbAnimationGraph& m_graph;
+    BSAnimationUpdateData& m_data;
+    void* m_pScratch;
+    char m_result{};
+};
+} // namespace
+
+char PlayerAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const
+{
+    const auto channel = Find(apGraph);
+    if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph)
+        return m_engine.update(apGraph, apData, apScratch);
+    channel->project.store(Project(*apGraph));
+    if (channel->recorder)
+    {
+        OwnerStep owner{*this, *channel->recorder, *apGraph, channel->manager, channel->tick.load()};
+        const ScopedSet current(s_owner, &owner);
+        apData->interpAllowed = false;
+        return m_engine.update(apGraph, apData, apScratch);
+    }
+
+    const auto job = channel->replay.load().lock();
+    if (!job && !channel->active.load())
+        return m_engine.update(apGraph, apData, apScratch);
+    SkyrimGraph target(m_engine, *apGraph, *apData, apScratch);
+    if (job && job->Result() == GraphResult::Waiting)
+    {
+        const ScopedSet replay(s_replaying, apGraph);
+        const auto result = job->Execute(channel->binding.key, target);
+        channel->active.store(result == GraphResult::Applied);
+    }
+    return target.Present();
+}
+
+void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, float aStep)
+{
+    // 58329 is also called by sub-behaviours. Only the outer graph takes the owner's real step.
+    if (!s_owner || s_owner->recorded || s_owner->graph.behaviorGraph != apGraph)
+        return;
+    s_owner->recorded = true;
+    const auto* owner = s_owner;
+    std::optional<GraphPoint> point;
+    if (owner->recorder.WantsPoint())
+    {
+        point.emplace();
+        point->state = GraphInternalState::Take(owner->graph);
+        point->project = Project(owner->graph);
+        point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
+        point->clips = owner->source.Held(owner->manager);
+    }
+    owner->recorder.Update(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
+}
+
+bool PlayerAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const
+{
+    if (!apGraph || !apEvent || !apGraph->behaviorGraph || apGraph == s_replaying)
+        return false;
+    const auto channel = Find(apGraph);
+    if (!channel)
+        return false;
+    if (!channel->recorder)
+        return channel->active.load();
+    if (const auto id = EventId(*apGraph, *apEvent))
+        channel->recorder->Event(*id, ReadVariables(*apGraph));
+    return false;
+}
+
+void PlayerAnimation::Generate(BShkbAnimationGraph* apGraph) const
+{
+    if (const auto channel = Find(apGraph); channel && channel->recorder)
+        channel->recorder->Generate();
+}
+
+void PlayerAnimation::Clone(hkbEventsFromRangeModifier* apClone, const hkbEventsFromRangeModifier* apTemplate)
+{
+    // 59723 otherwise leaves these fields uninitialized. Range events must see the same template values.
+    if (apClone && apTemplate)
+    {
+        apClone->inputValue = apTemplate->inputValue;
+        apClone->lowerBound = apTemplate->lowerBound;
+    }
+}
+} // namespace Coop::Native

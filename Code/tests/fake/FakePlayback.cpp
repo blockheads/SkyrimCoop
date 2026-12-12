@@ -57,43 +57,53 @@ std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) 
 
 std::optional<GraphPoint> FakePlayback::Capture(const ActorKey& aActor) const
 {
+    if (recorder && Resolve(aActor.body.actor) == aActor)
+        recorder->RequestPoint();
     return Resolve(aActor.body.actor) == aActor ? captured : std::nullopt;
 }
 
-bool FakePlayback::RestoreGraph(const PlaybackActor& aActor, const GraphPoint& aPoint)
+void FakePlayback::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
 {
-    if (!Live(aActor.Key()))
+    scheduled = aJob;
+    if (!deferGraph)
+        if (const auto job = aJob.lock())
+            (void)job->Execute(aActor.Key(), *this);
+}
+
+bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint)
+{
+    if (!Live(aActor))
         return false;
-    graphs[aActor.Key().body.actor] = aPoint;
+    graphs[aActor.body.actor] = aPoint;
     restores.push_back(aPoint);
     return true;
 }
 
-bool FakePlayback::SendEvent(const PlaybackActor& aActor, uint16_t aEvent, const GraphVariables& aVariables)
+bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)
 {
-    if (!Live(aActor.Key()))
+    if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
-    graphs.at(aActor.Key().body.actor).variables = aVariables;
+    graphs.at(aActor.body.actor).variables = aVariables;
     return true;
 }
 
-bool FakePlayback::StepGraph(const PlaybackActor& aActor, float aStep, const GraphVariables& aVariables)
+bool FakePlayback::StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables)
 {
-    if (!Live(aActor.Key()))
+    if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Update);
     steps.push_back(aStep);
-    auto& graph = graphs.at(aActor.Key().body.actor);
+    auto& graph = graphs.at(aActor.body.actor);
     graph.variables = aVariables;
     ++graph.next.update;
     return true;
 }
 
-bool FakePlayback::Generate(const PlaybackActor& aActor)
+bool FakePlayback::Generate(const ActorKey& aActor)
 {
-    if (!Live(aActor.Key()))
+    if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Generate);
     return true;

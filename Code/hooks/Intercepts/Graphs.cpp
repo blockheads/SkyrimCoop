@@ -1,0 +1,167 @@
+#include <Functions/Havok.h>
+#include <Functions/Misc.h>
+#include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
+#include <Intercepts/Graphs.h>
+
+namespace Hooks
+{
+namespace
+{
+GraphCallbacks s_callbacks{};
+
+struct GraphUpdate : Detour<63587>
+{
+    static char Hook(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch)
+    {
+        return s_callbacks.update ? s_callbacks.update(apGraph, apData, apScratch) : Real(apGraph, apData, apScratch);
+    }
+    static char Plain(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch)
+    {
+        return Real(apGraph, apData, apScratch);
+    }
+};
+
+struct BehaviourUpdate : Detour<58329>
+{
+    static void Hook(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
+    {
+        if (s_callbacks.step)
+            s_callbacks.step(apBehaviour, aStep);
+        Real(apBehaviour, apContext, aStep);
+    }
+};
+
+struct GraphGenerate : Detour<63568>
+{
+    static uint64_t Hook(BShkbAnimationGraph* apGraph, char aQueued)
+    {
+        if (s_callbacks.generate)
+            s_callbacks.generate(apGraph);
+        return Real(apGraph, aQueued);
+    }
+    static uint64_t Plain(BShkbAnimationGraph* apGraph, char aQueued)
+    {
+        return Real(apGraph, aQueued);
+    }
+};
+
+struct GraphSendEvent : Detour<63591>
+{
+    static bool Hook(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
+    {
+        if (s_callbacks.event && s_callbacks.event(apGraph, apEvent))
+            return false;
+        return Real(apGraph, apEvent);
+    }
+    static bool Plain(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
+    {
+        return Real(apGraph, apEvent);
+    }
+};
+
+struct LoadEventClips : Detour<43621>
+{
+    static void* Hook(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback,
+                      void* apLock, bool aKeep)
+    {
+        if (s_callbacks.load)
+            s_callbacks.load(apActor, nullptr, aSet, apEvent);
+        return Real(apEvent, apActor, aSet, aFlags, apCallback, apLock, aKeep);
+    }
+};
+
+struct LoadEventClipsQueued : Detour<43622>
+{
+    static void* Hook(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback,
+                      void* apLock, void* apMore, bool aKeep)
+    {
+        if (s_callbacks.load)
+            s_callbacks.load(apActor, nullptr, aSet, apEvent);
+        return Real(apEvent, apActor, aSet, aFlags, apCallback, apLock, apMore, aKeep);
+    }
+};
+struct LoadManagerClips : Detour<43624>
+{
+    static void* Hook(BSFixedString* apEvent, void* apManager, uint32_t aSet, uint32_t aFlags, void* apCallback,
+                      void* apLock, void* apMore, bool aKeep)
+    {
+        if (s_callbacks.load)
+            s_callbacks.load(nullptr, apManager, aSet, apEvent);
+        return Real(apEvent, apManager, aSet, aFlags, apCallback, apLock, apMore, aKeep);
+    }
+};
+
+// BSAnimationGraphManager's destructor (63355): its address can hold the next manager.
+struct DestructManager : Detour<63355>
+{
+    static void* Hook(void* apManager)
+    {
+        if (s_callbacks.forget)
+            s_callbacks.forget(apManager);
+        return Real(apManager);
+    }
+};
+
+struct CollectLeafFirst : Detour<59319>
+{
+    static void* Hook(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren,
+                      void* apOldList, void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
+    {
+        if (apRestore && s_callbacks.restoring && s_callbacks.restoring())
+        {
+            ENGINE_FUNCTION(s_activateNodes, 59318);
+            return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap,
+                                         apContext, aSync, apRestore);
+        }
+        return Real(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync,
+                    apRestore);
+    }
+};
+
+struct CopyForClone : Detour<59723>
+{
+    static hkbEventsFromRangeModifier* Hook(hkbEventsFromRangeModifier* apClone,
+                                            const hkbEventsFromRangeModifier* apTemplate)
+    {
+        hkbEventsFromRangeModifier* pClone = Real(apClone, apTemplate);
+        if (s_callbacks.clone)
+            s_callbacks.clone(pClone, apTemplate);
+        return pClone;
+    }
+};
+
+Initializer s_graphHooks([] {
+    Install<GraphUpdate>();
+    Install<BehaviourUpdate>();
+    Install<GraphGenerate>();
+    Install<GraphSendEvent>();
+    Install<LoadEventClips>();
+    Install<LoadEventClipsQueued>();
+    Install<LoadManagerClips>();
+    Install<DestructManager>();
+    Install<CollectLeafFirst>();
+    Install<CopyForClone>();
+});
+} // namespace
+
+char UpdateGraph(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch)
+{
+    return GraphUpdate::Plain(apGraph, apData, apScratch);
+}
+
+bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
+{
+    return GraphSendEvent::Plain(apGraph, apEvent);
+}
+
+uint64_t GeneratePose(BShkbAnimationGraph* apGraph, char aQueued)
+{
+    return GraphGenerate::Plain(apGraph, aQueued);
+}
+
+void SetGraphCallbacks(GraphCallbacks aCallbacks)
+{
+    s_callbacks = aCallbacks;
+}
+} // namespace Hooks

@@ -10,6 +10,12 @@ struct TESNPC;
 namespace Coop::Native
 {
 class Reference;
+struct CopyGraph
+{
+    ActorKey key;
+    const Actor* holder{};
+    const void* graph{};
+};
 
 // Only the frame thread resolves handles or mutates this registry. Jobs see a pointer
 // for equality only, paired with its form number and a value copy of the movement target.
@@ -32,6 +38,8 @@ class PlayerCopies final : public CopyPort, public MovementPort
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
 
+    [[nodiscard]] std::vector<CopyGraph> Graphs() const;
+    [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
 
@@ -61,7 +69,6 @@ class PlayerCopies final : public CopyPort, public MovementPort
     [[nodiscard]] static bool Remove(const Entry& aEntry);
     void Publish();
     void Refresh(Entry& aEntry, Actor& aActor);
-    [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
     std::atomic<std::shared_ptr<const std::vector<Body>>> m_jobs;
     std::map<SubjectId, Entry> m_entries;

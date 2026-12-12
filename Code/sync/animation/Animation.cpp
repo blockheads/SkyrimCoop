@@ -32,11 +32,13 @@ bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>
     return true;
 }
 
-void Animation::Capture(GameLoop)
+void Animation::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
+    for (auto& recording : m_pPort->Collect(world, aLocal, aNow))
+        m_recordings.Post(std::move(recording));
     for (const auto& recording : m_recordings.Drain())
     {
         const auto& key = recording.key;
@@ -129,8 +131,10 @@ void Animation::OnRun(const GraphRun& aRun)
         if (input.kind == GraphOperation::Update)
         {
             lastTick = input.tick;
-            for (auto it = stream.inputs.rbegin(); it != stream.inputs.rend() && !it->due; ++it)
-                it->due = lastTick;
+            for (auto it = stream.inputs.rbegin();
+                 it != stream.inputs.rend() && it->input.kind != GraphOperation::Update; ++it)
+                if (!it->due)
+                    it->due = lastTick;
         }
         if (input.kind == GraphOperation::Update || input.kind == GraphOperation::Generate)
             queued.due = lastTick;
@@ -141,6 +145,7 @@ void Animation::OnRun(const GraphRun& aRun)
 void Animation::Interrupt(Stream& aStream)
 {
     aStream.position.interrupted = true;
+    aStream.job.reset();
     aStream.loads.clear();
     aStream.inputs.clear();
     aStream.point.reset();
@@ -166,6 +171,16 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
     const auto frame = m_clock.Frame(key.body.actor, aOwner);
     for (;;)
     {
+        if (const auto& job = stream->job)
+        {
+            if (job->actor != key || job->Result() == GraphResult::Failed)
+                return Interrupt(*stream);
+            if (job->Result() != GraphResult::Applied)
+                return;
+            stream->installed = key;
+            stream->played = job->tick;
+            stream->job.reset();
+        }
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);
         const auto* point = stream->point ? &*stream->point : nullptr;
         const auto* front = stream->inputs.empty() ? nullptr : &stream->inputs.front();
@@ -174,61 +189,66 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
             return;
         if (step == ReplayStep::Refresh)
             return Interrupt(*stream);
-        if (stream->loads.empty())
-        {
-            if (point)
-                for (const auto& clip : point->clips)
-                    stream->loads.push_back(m_clips.Request(key, clip));
-            if (!point && front && front->input.kind == GraphOperation::Load)
-                stream->loads.push_back(m_clips.Request(key, front->input.clip));
-        }
-        for (const auto& ticket : stream->loads)
-        {
-            if (ticket->result == ClipResult::Pending)
-                return;
-            if (ticket->result != ClipResult::Bound)
-                return Interrupt(*stream);
-        }
-        stream->loads.clear();
-        if (point)
-        {
-            if (!m_pPort->RestoreGraph(aActor, *point))
-                return Interrupt(*stream);
-            stream->installed = key;
-            stream->played = point->tick;
-            stream->point.reset();
-        }
-        else if (front)
-        {
-            if (!Perform(aActor, front->input))
-                return Interrupt(*stream);
-            if (front->input.kind == GraphOperation::Update)
-                stream->played = front->input.tick;
+        if (!Ready(*stream, key))
+            return;
+        if (!point && front && front->input.kind == GraphOperation::Load)
             stream->inputs.pop_front();
-        }
+        else
+            Submit(*stream, aActor, frame);
     }
 }
 
-bool Animation::Perform(const PlaybackActor& aActor, const GraphInput& aInput)
+bool Animation::Ready(Stream& aStream, const ActorKey& aKey)
 {
-    switch (aInput.kind)
+    if (aStream.loads.empty())
     {
-    case GraphOperation::Load:
-        return true;
-    case GraphOperation::Event:
-        return m_pPort->SendEvent(aActor, aInput.event, aInput.variables);
-    case GraphOperation::Update:
-        return m_pPort->StepGraph(aActor, aInput.step, aInput.variables);
-    case GraphOperation::Generate:
-        return m_pPort->Generate(aActor);
+        if (aStream.point)
+        {
+            for (const auto& clip : aStream.point->clips)
+                aStream.loads.push_back(m_clips.Request(aKey, clip));
+        }
+        else if (const auto& input = aStream.inputs.front().input; input.kind == GraphOperation::Load)
+            aStream.loads.push_back(m_clips.Request(aKey, input.clip));
     }
-    return false;
+    for (const auto& ticket : aStream.loads)
+    {
+        if (ticket->result == ClipResult::Pending)
+            return false;
+        if (ticket->result != ClipResult::Bound)
+        {
+            Interrupt(aStream);
+            return false;
+        }
+    }
+    aStream.loads.clear();
+    return true;
+}
+
+void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFrame aFrame)
+{
+    uint64_t tick = aStream.point ? aStream.point->tick : aStream.played;
+    std::vector<GraphInput> inputs;
+    const auto count = DueInputs(aStream.inputs, aFrame);
+    inputs.reserve(count);
+    for (size_t i = 0; i < count; ++i)
+    {
+        auto& input = aStream.inputs.front().input;
+        if (input.kind == GraphOperation::Update)
+            tick = input.tick;
+        inputs.push_back(std::move(input));
+        aStream.inputs.pop_front();
+    }
+    aStream.job = std::make_shared<GraphJob>(aActor, std::exchange(aStream.point, {}), std::move(inputs), tick);
+    m_pPort->Submit(aActor, aStream.job);
 }
 
 void Animation::BetweenFrames(GameLoop)
 {
     if (m_pPort)
+    {
+        (void)m_pPort->PollClipReaders();
         m_clips.BetweenFrames(*m_pPort);
+    }
 }
 
 void Animation::Shutdown(GameLoop)

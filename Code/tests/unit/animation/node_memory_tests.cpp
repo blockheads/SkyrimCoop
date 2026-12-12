@@ -1,4 +1,4 @@
-#include <animation/NodeMemory.h>
+#include <Values/NodeMemory.h>
 #include <Wire/Serialization.h>
 
 #include <catch2/catch.hpp>
@@ -26,10 +26,10 @@ struct alignas(16) DampingState
     std::array<float, 4> DampedVector;     // 10
     std::array<float, 4> VecErrorSum;      // 20
     std::array<float, 4> VecPreviousError; // 30
-    float DampedValue;         // 40
-    float ErrorSum;            // 44
-    float PreviousError;       // 48
-    void* Pointer;             // a pointer: left out
+    float DampedValue;                     // 40
+    float ErrorSum;                        // 44
+    float PreviousError;                   // 48
+    void* Pointer;                         // a pointer: left out
 };
 struct Expression
 {
@@ -58,11 +58,13 @@ const Class cExpressions{32, {{0x10, kArray, kStruct, 0, &cExpression}}};
 // An object's raw memory, as NodeMemory reads and writes the engine's.
 template <class T> const uint8_t* Raw(const T& acObject)
 {
-    return reinterpret_cast<const uint8_t*>(&acObject); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): raw layout under test
+    return reinterpret_cast<const uint8_t*>(
+        &acObject); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): raw layout under test
 }
 template <class T> uint8_t* Raw(T& aObject)
 {
-    return reinterpret_cast<uint8_t*>(&aObject); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): raw layout under test
+    return reinterpret_cast<uint8_t*>(
+        &aObject); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): raw layout under test
 }
 
 // What a writer wrote.
@@ -136,13 +138,13 @@ struct Transition
 struct MachineState
 {
     std::array<uint8_t, 16> Header;
-    ArrayView Transitions; // 10
-    ArrayView Flags;       // 20: hkArray<uint8>
+    ArrayView Transitions;  // 10
+    ArrayView Flags;        // 20: hkArray<uint8>
     int32_t CurrentStateId; // 30
 };
-const Class cTransition{24, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip},
-                             {8, kPointer, kStruct, 0, nullptr, Pointer::kNested},
-                             {16, kInt32}}};
+const Class cTransition{
+    24,
+    {{0, kPointer, 0, 0, nullptr, Pointer::kSkip}, {8, kPointer, kStruct, 0, nullptr, Pointer::kNested}, {16, kInt32}}};
 const Class cMachine{56, {{0x10, kArray, kStruct, 0, &cTransition}, {0x20, kArray, kUint8}, {0x30, kInt32}}};
 } // namespace
 
@@ -202,12 +204,14 @@ TEST_CASE("A state holding a pointer it cannot carry is not carried", "[node-mem
     CHECK(HasPointers(cMachine));
     CHECK(HasPointers(cDamping)); // its pointer member, here
     // A running transition's: its effect remade by the restore, its effect's state carried.
-    const Class cKnown{16, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip}, {8, kPointer, kStruct, 0, nullptr, Pointer::kNested}}};
+    const Class cKnown{
+        16, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip}, {8, kPointer, kStruct, 0, nullptr, Pointer::kNested}}};
     CHECK_FALSE(HasPointers(Class{104, {{0x10, kArray, kStruct, 0, &cKnown}}}));
 }
 
-TEST_CASE("A new state's empty arrays are sized for its owner's; its transitions' effect states cross through the hooks",
-          "[node-memory]")
+TEST_CASE(
+    "A new state's empty arrays are sized for its owner's; its transitions' effect states cross through the hooks",
+    "[node-memory]")
 {
     int32_t effectState = 7;
     int ownerEffect = 0;

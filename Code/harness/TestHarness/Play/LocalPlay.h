@@ -1,7 +1,9 @@
 #pragma once
 #include <Values/Identity.h>
+#include <core/ActorTypes.h>
 #include <memory>
 #include <network/ConnectionQuality.h>
+#include <vector>
 
 namespace Coop
 {
@@ -19,6 +21,7 @@ void Disconnect();
 [[nodiscard]] bool Connecting();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
+[[nodiscard]] std::vector<GraphTime> Played();
 [[nodiscard]] Net::WireTotals Totals();
 } // namespace LocalPlay
 } // namespace Coop
