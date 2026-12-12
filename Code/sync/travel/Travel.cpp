@@ -76,7 +76,8 @@ void Travel::Order(const Journey& aTrip)
             m_check.reset();
         return;
     case OrderStep::Settle:
-        m_move->journey = aTrip;
+        if (m_move)
+            m_move->journey = aTrip;
         return;
     case OrderStep::Lead:
     case OrderStep::Follow:
@@ -137,35 +138,34 @@ void Travel::Complete(const TravelGate::Pass& aPass, const Destination& aHere)
         {m_player, TravelEvent::Arrived, aPass.number, aPass.trip, aHere, TravelBlock::None, aPass.hours}));
 }
 
-void Travel::Follow(uint64_t aNow)
+void Travel::Follow(Landing& aMove, uint64_t aNow)
 {
-    auto& move = *m_move;
-    const auto& trip = move.journey;
+    const auto& trip = aMove.journey;
     // Wait for the completion signal. Never issue MoveTo twice while Skyrim owns this move.
-    const bool waiting = move.issued || (move.arrived && trip.order == TravelOrder::Start);
+    const bool waiting = aMove.issued || (aMove.arrived && trip.order == TravelOrder::Start);
     auto here = waiting ? std::nullopt : m_port->Here();
-    switch (DecideLanding(move, here, aNow))
+    switch (DecideLanding(aMove, here, aNow))
     {
     case LandingStep::Wait:
         return;
     case LandingStep::Follow:
-        ++move.attempts;
+        ++aMove.attempts;
         if (const auto queued = m_port->Follow(trip.target, GridCell(trip.target.place).value_or(TravelCell{})))
         {
-            move.retry = move.attempts > 1 ? aNow + 5000 : 0;
-            move.issued = m_gate->Following(*queued, trip.trip);
+            aMove.retry = aMove.attempts > 1 ? aNow + 5000 : 0;
+            aMove.issued = m_gate->Following(*queued, trip.trip);
         }
         else
         {
             // A superseded move clears its native slot next frame. Repeated failures can mean a missing cell.
-            move.retry = aNow + (move.attempts == 1 ? 100 : 5000);
+            aMove.retry = aNow + (aMove.attempts == 1 ? 100 : 5000);
         }
         return;
     case LandingStep::Align:
         if (!m_port->Align(trip.target))
         {
-            move.retry = aNow + 100;
-            move.attempts = 0;
+            aMove.retry = aNow + 100;
+            aMove.attempts = 0;
             return;
         }
         here = m_port->Here();
@@ -174,13 +174,15 @@ void Travel::Follow(uint64_t aNow)
         m_port->Arriving(*here);
         if (trip.order == TravelOrder::Start)
         {
-            move.arrived = *here;
+            aMove.arrived = *here;
             return;
         }
         break;
     case LandingStep::Done:
         break;
     }
+    if (!here)
+        return;
     Send(TravelEvent::Arrived, trip.number, trip.trip, *here);
     m_move.reset();
 }
@@ -250,6 +252,6 @@ void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
     }
     // A slow loading screen cannot release a held door before the reliable host order.
     if (m_move && !m_number)
-        Follow(aNow);
+        Follow(*m_move, aNow);
 }
 } // namespace Coop

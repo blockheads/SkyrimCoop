@@ -74,7 +74,7 @@ TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions)
 
 std::string TravelRefusal(std::string_view aName, TravelBlock aReason)
 {
-    std::string text(aName);
+    const std::string text(aName);
     switch (aReason)
     {
     case TravelBlock::Combat:

@@ -53,7 +53,7 @@ struct Traveler
 
 struct Leash
 {
-    enum class Phase
+    enum class Phase : uint8_t
     {
         Free,
         Grace,

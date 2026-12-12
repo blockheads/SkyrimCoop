@@ -6,7 +6,7 @@ using namespace Coop::Tests;
 
 namespace
 {
-void Request(Game& aHost, PlayerId aSender, const TravelRequest& aRequest)
+void Request(const Game& aHost, PlayerId aSender, const TravelRequest& aRequest)
 {
     Session sender(world, aSender, ana);
     sender.Send(MessageFrom<PartyTravelRequest>(aRequest));

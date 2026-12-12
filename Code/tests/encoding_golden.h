@@ -79,6 +79,8 @@
      "3c60c0d00733533020197c70d0373353501b9870e0373353702dbc70eebe70efd870f8da80f029fc80fafe80fc18810d1a810e6d1210a1323"
      "2a53234e932302"},
     {"NotifyChatLine", "7101027331"}, {"NotifyChatMessageBroadcast", "1001027331027332"},
+    {"NotifyConversation", "78019120a340b360010101c58001d5a001e7c00115081010580d16d80d17680e1c1800733133040204fec307220"
+                           "5094245090600733138050204060073323001"},
     {"NotifyCrimeConfiscation", "349120a340b360c58001d5a001e7c001f7e001898102"},
     {"NotifyCrimeState",
      "32029120a340b360c58001d5a001e7c00113030532430556830576c3059a0307ba430708fc870f440a12848a12cc0a130c8b13540b1600"},
@@ -109,6 +111,7 @@
      "bcf9ffffffffffff017500733237dd8307eda30700"},
     {"NotifyItemDropped", "359120a340b360"}, {"NotifyKillCredit", "7701010101"}, {"NotifyLockCrime", "339120"},
     {"NotifyMeleeStagger", "389120a34000005040"}, {"NotifyMount", "0e9120a340"}, {"NotifyMountRefused", "489120a340"},
+    {"NotifyNpcSpeech", "7901010102733100"},
     {"NotifyObjectChanges",
      "249120a3400201b360c58001027335027336f7e0010289810299a102abc102bbe102cd810302dda103efc103819efcffffffffffff0100008"
      "241a1a204b3c204c362020000aa4189bdfaffffffffffff01f99cfaffffffffffff010000c241a9a306bbc3060000da41a3fcf8ffffffffff"
@@ -216,8 +219,8 @@
      "cc2b530c0073383303733834a5ab158d8a135105050061150500"},
     {"RemoveCharacterRequest", "16912001a340b360c58001d5a001190060070018028000001441"},
     {"RemoveSpellRequest", "0c9120a340b360"}, {"RemoveWaypointRequest", "14"}, {"RequestChatLine", "68027331"},
-    {"RequestDifficulty", "699120"}, {"RequestFight", "6c01011147810202040202040400"},
-    {"RequestGraphEnd", "6601019120"},
+    {"RequestDialogueVote", "6d0101010101019120a340b360c58001d5a001e7c001"}, {"RequestDifficulty", "699120"},
+    {"RequestFight", "6c01011147810202040202040400"}, {"RequestGraphEnd", "6601019120"},
     {"RequestHolder", "6a0101010191200504fc0f08080000005040c58001d5a00199bffeffffffffffff010273370101000004419540000000"
                       "7441effdfbffffffffffff01dfddfbffffffffffff01000092410200009a41abfdfaffffffffffff019bddfaffffffff"
                       "ffff010000b241f99cfaffffffffffff01"},

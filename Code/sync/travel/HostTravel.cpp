@@ -156,6 +156,8 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
 
 void HostTravel::Refuse(PlayerId aBlocker, TravelBlock aReason)
 {
+    if (!m_check)
+        return;
     auto trip = m_check->trip;
     m_check.reset();
     trip.order = TravelOrder::Refuse;
@@ -229,6 +231,8 @@ void HostTravel::ClearWarning(PlayerId aPlayer, Member& aMember, bool aBack)
 
 void HostTravel::KeepTogether(PlayerId aPlayer, Member& aMember, const Member& aHost, uint64_t aNow)
 {
+    if (!aHost.player.here)
+        return;
     const bool traveling = aHost.moving != ActionId{} || aMember.moving != ActionId{};
     switch (DecideLeash(aMember.leash, aMember.player, m_map, m_leash, aMember.joining, traveling, aNow))
     {

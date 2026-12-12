@@ -89,7 +89,7 @@ TEST_CASE("Travelling onto an existing copy renews only the pairs at the new spo
     const auto first = DecideOverlaps({}, players, 1);
     players.at(0).place.cell = SubjectId{8};
     players.at(1).place = players.at(0).place;
-    auto next = DecideOverlaps(first, players, kLocalArrival);
+    const auto next = DecideOverlaps(first, players, kLocalArrival);
     CHECK(next.Contains(11, 22));
     CHECK_FALSE(next.Contains(11, 33));
     CHECK_FALSE(next.Contains(22, 33));

@@ -18,7 +18,7 @@ namespace Coop
                                           const Landscape& aMap);
 [[nodiscard]] bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& aReport);
 
-enum class OrderStep
+enum class OrderStep : uint8_t
 {
     Ignore,
     Check,
@@ -31,7 +31,7 @@ enum class OrderStep
 };
 [[nodiscard]] OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove);
 
-enum class LandingStep
+enum class LandingStep : uint8_t
 {
     Wait,
     Follow,

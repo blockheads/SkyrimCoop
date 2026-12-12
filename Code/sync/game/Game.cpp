@@ -290,10 +290,9 @@ void Game::TransferItems()
                 if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
                     static_cast<void>(Grant({base, 1, true}));
             }
-            const auto leaving = std::move(m_leaveAfterTransfer.value());
-            m_leaveAfterTransfer.reset();
-            for (const auto id : leaving)
-                Leave(id);
+            if (const auto leaving = std::exchange(m_leaveAfterTransfer, {}))
+                for (const auto id : *leaving)
+                    Leave(id);
             if (result.waiting)
                 break;
         }

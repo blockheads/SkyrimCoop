@@ -28,7 +28,7 @@ class Travel
     void Order(const Journey& aTrip);
     void Depart(const TravelGate::Pending& aQueue);
     void Complete(const TravelGate::Pass& aPass, const Destination& aHere);
-    void Follow(uint64_t aNow);
+    void Follow(Landing& aMove, uint64_t aNow);
     void CancelFollow();
     void Send(TravelEvent aEvent, uint64_t aNumber, ActionId aTrip, const Destination& aPlace);
 

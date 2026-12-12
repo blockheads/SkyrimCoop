@@ -40,7 +40,7 @@ struct FakeCombat final : CombatPort
             copies.clear();
         }
     }
-    std::optional<Fight> Observe(ActorLife aActor) const override
+    [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override
     {
         const auto it = local.find(aActor.actor);
         return it == local.end() ? Fight{aActor} : it->second;
@@ -53,7 +53,7 @@ struct FakeCombat final : CombatPort
         copies[aFight.body.actor] = aFight;
         return true;
     }
-    std::optional<int32_t> Tolerance(const Strike&) const override
+    [[nodiscard]] std::optional<int32_t> Tolerance(const Strike&) const override
     {
         return tolerance;
     }
@@ -90,7 +90,7 @@ struct FakeCombat final : CombatPort
     {
         bars.push_back(aActor);
     }
-    bool Dot(ActorLife aEnemy, ActorLife aPlayer) const
+    [[nodiscard]] bool Dot(ActorLife aEnemy, ActorLife aPlayer) const
     {
         const auto& group = copies.at(aEnemy.actor).enemies;
         return std::ranges::find(group, aPlayer) != group.end();

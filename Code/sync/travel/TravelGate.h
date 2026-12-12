@@ -8,7 +8,7 @@ namespace Coop
 class TravelGate
 {
   public:
-    enum class Step
+    enum class Step : uint8_t
     {
         Wait,
         Run,
