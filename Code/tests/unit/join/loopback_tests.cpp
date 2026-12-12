@@ -208,3 +208,22 @@ TEST_CASE("Two IPv4 tunnel ends carry a real ENet handshake, fragmented request 
     });
     CHECK(answered);
 }
+
+TEST_CASE("A frame leaves unpolled datagrams on the socket in order", "[join][loopback]")
+{
+    Net::LoopbackPort sender, receiver;
+    REQUIRE(sender.Open());
+    REQUIRE(receiver.Open());
+    for (uint8_t byte : {1, 2, 3})
+        REQUIRE(sender.SendTo(receiver.Port(), &byte, 1));
+    REQUIRE(receiver.Receive(0).empty());
+    uint8_t next = 1;
+    PollUntil([&] {
+        const auto batch = receiver.Receive(1);
+        if (batch.empty())
+            return false;
+        REQUIRE(batch.size() == 1);
+        CHECK(batch.front().Data == std::vector<uint8_t>{next});
+        return ++next == 4;
+    });
+}

@@ -25,8 +25,6 @@ bool Tunnel::Open(SteamPort::Connection aConnection, SteamPort::SteamId aAccount
 void Tunnel::Close() noexcept
 {
     m_port.Close();
-    m_pending.clear();
-    m_next = 0;
     m_enetPort = 0;
     const auto handle = std::exchange(m_connection, 0);
     const auto account = std::exchange(m_account, 0);
@@ -55,18 +53,8 @@ bool Tunnel::Poll() noexcept
         Close();
         return false;
     }
-    if (m_next == m_pending.size())
-    {
-        m_pending = m_port.Receive();
-        m_next = 0;
-    }
-
-    constexpr size_t budget = 256;
-    const auto count = std::min(budget, m_pending.size() - m_next);
-    if (!count)
-        return true;
     std::array<uint8_t, ENET_PROTOCOL_MAXIMUM_MTU + 1> frame{kDatagram};
-    for (const auto& packet : std::span(m_pending).subspan(m_next, count))
+    for (const auto& packet : m_port.Receive())
     {
         if (packet.From != m_enetPort || packet.Data.empty() || packet.Data.size() > ENET_PROTOCOL_MAXIMUM_MTU)
             continue;
@@ -74,7 +62,6 @@ bool Tunnel::Poll() noexcept
         // ENet already sequences and retransmits its reliable packets.
         (void)m_steam.Send(m_connection, frame.data(), packet.Data.size() + 1, false);
     }
-    m_next += count;
     return true;
 }
 } // namespace Coop

@@ -4,7 +4,6 @@
 #include <join/SteamPort.h>
 #include <network/LoopbackPort.h>
 #include <span>
-#include <vector>
 
 namespace Coop
 {
@@ -43,7 +42,5 @@ class Tunnel
     SteamPort::Connection m_connection{};
     SteamPort::SteamId m_account{};
     uint16_t m_enetPort{};
-    std::vector<Net::LoopbackPort::Datagram> m_pending;
-    size_t m_next{};
 };
 } // namespace Coop

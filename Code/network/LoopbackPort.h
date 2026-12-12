@@ -35,7 +35,8 @@ struct LoopbackPort
     [[nodiscard]] bool IsOpen() const noexcept { return m_port != 0; }
 
     // Poll for complete, nonempty ENet datagrams up to ENET_PROTOCOL_MAXIMUM_MTU bytes.
-    std::vector<Datagram> Receive() noexcept;
+    // Bound socket reads, including rejected datagrams. Leave the rest queued for the next frame.
+    std::vector<Datagram> Receive(size_t aBudget = 256) noexcept;
     bool SendTo(uint16_t aPort, const void* apData, size_t aSize) noexcept;
 
 private:

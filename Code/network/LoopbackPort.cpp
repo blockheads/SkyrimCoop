@@ -94,7 +94,7 @@ void LoopbackPort::Close() noexcept
     m_port = 0;
 }
 
-std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
+std::vector<LoopbackPort::Datagram> LoopbackPort::Receive(size_t aBudget) noexcept
 {
     std::vector<Datagram> datagrams;
     if (m_socket == ENET_SOCKET_NULL)
@@ -102,7 +102,7 @@ std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
     // Leave one extra byte so a truncated datagram cannot look like a full MTU.
     std::array<uint8_t, kMaxDatagram + 1> data{};
     const auto local = LoopbackAddress(0);
-    while (true)
+    for (size_t i = 0; i < aBudget; ++i)
     {
         ENetAddress from{};
         ENetBuffer buffer{};
