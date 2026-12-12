@@ -1,6 +1,9 @@
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/StoryCallMessages.h>
+#include <core/Lookup.h>
 #include <game/Game.h>
 #include <scripts/rules/Orders.h>
+#include <utility>
 
 namespace Coop
 {
@@ -28,6 +31,29 @@ void Game::Live::RunScripts(uint64_t aNow)
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
+}
+
+void Game::CollectGrants(Host& aHost)
+{
+    if (const auto sheet = aHost.rewards.TakeSheet())
+    {
+        const auto& local = aHost.visits.records.Read().playing.at(m_hostId);
+        aHost.RecordCharacter(m_hostId, local.character, aHost.inventory.Player(m_hostId).body, *sheet, 0);
+    }
+    for (auto& grant : m_live->scripts.Input()->DrainGrants())
+    {
+        if (grant.only == PlayerId{})
+        {
+            static_cast<void>(Grant({.change = std::move(grant.reward)}));
+            continue;
+        }
+        const auto* owner = Find(aHost.visits.records.Read().playing, grant.only);
+        if (owner && aHost.inventory.Player(grant.only).body == grant.body)
+        {
+            const Payloads::RewardDelivery direct{owner->character, 0, std::move(grant.reward), false, grant.body};
+            HostOutput(aHost.session).SendTo(grant.only, MessageFrom<NotifyStoryReward>(direct));
+        }
+    }
 }
 
 void Game::OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest)

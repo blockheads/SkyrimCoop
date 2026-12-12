@@ -28,6 +28,7 @@
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
+#include <party/Rewards.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
 #include <scripts/Scripts.h>
@@ -69,6 +70,7 @@ struct GamePorts
     FollowerPort* followers{};
     StealthPort* stealth{};
     TrackingPort* tracking{};
+    RewardPort* rewards{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -166,6 +168,7 @@ class Game
     [[nodiscard]] std::vector<Character> SavedCharacters(uint64_t aAccount) const;
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
     [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
+    // An item requests credit. A native change records the input that already ran on the host.
     [[nodiscard]] bool Grant(Gift aGift);
     // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
     [[nodiscard]] std::shared_ptr<const std::string> SavingRecords();
@@ -287,6 +290,8 @@ class Game
         HostMotion motion;
         HostGraphs graphs;
         Visits visits;
+        HostRewards rewards;
+        void DeliverRewards();
         Activities activities;
         HostMounts mounts;
         HostPairs pairs;
@@ -318,7 +323,8 @@ class Game
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
-        void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet);
+        void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
+                             uint64_t aThrough);
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
@@ -361,6 +367,7 @@ class Game
         Bodies physics;
         WorldObjects objects;
         Scripts scripts;
+        Rewards rewards;
         Crime crime;
         void UpdateCrime(Host& aHost);
         Followers followers;
@@ -369,6 +376,7 @@ class Game
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
+    void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();

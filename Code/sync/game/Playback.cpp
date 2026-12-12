@@ -44,7 +44,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* reply = MessageAs<RequestEntry>(aRequest))
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
-        return RecordCharacter(aSender, update->id, update->body, update->sheet);
+        return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
     if (const auto* press = MessageAs<RequestFollowerPress>(aRequest))
         return followers.Press({aSender, *press}, Facts(press->player.actor), Facts(press->target.actor));
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))

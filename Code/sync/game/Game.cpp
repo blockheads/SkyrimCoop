@@ -38,7 +38,8 @@ bool Game::Live::Settled() const
 {
     return inventory.Settled(loop) && kills.Settled() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
-                      host->crime.Settled() && crime.Settled() && !scripts.Input()->PaymentPending()));
+                      host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
+                      !scripts.Input()->PaymentPending()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
@@ -180,6 +181,7 @@ void Game::Leave(PlayerId aPlayer)
         roster.offline[current.id] = std::move(current);
         roster.playing.erase(aPlayer);
     }
+    m_live->host->rewards.Leave(aPlayer);
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
@@ -256,9 +258,11 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             // Include this batch's native bag reports before deciding which stolen lists remain.
             auto& host = *m_live->host;
             m_live->UpdateCrime(host);
+            CollectGrants(host);
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
             for (const auto key : host.inventory.TakeKeys(loop))
                 static_cast<void>(Grant({key, 1, true}));
+            host.DeliverRewards();
             host.physics.Tick(m_now);
             host.visits.Transfer(m_now);
         }
@@ -293,6 +297,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (m_live->session.ChatOnly())
         return;
     m_live->scripts.OnNotice(loop, aNotice);
+    m_live->rewards.OnNotice(loop, aNotice);
     if (m_live->host && m_ports.crime)
         if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
             if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
@@ -469,6 +474,11 @@ void Game::BetweenFrames()
         }
         m_live->PhysicsBetweenFrames(m_now);
         m_live->RunScripts(m_now);
+        if (m_ports.rewards && m_live->host)
+            m_live->host->rewards.Observe(*m_ports.rewards);
+        else if (m_ports.rewards)
+            m_live->rewards.BetweenFrames(loop, *m_ports.rewards, m_live->session, m_live->copies.View(loop).local,
+                                          m_now);
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);

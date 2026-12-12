@@ -6,6 +6,7 @@
 #include <Intercepts/Crime.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
+#include <Intercepts/DragonSouls.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/HeadTracking.h>
@@ -34,6 +35,7 @@
 #include <adapters/HeadTracking/Heads.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/Stacks.h>
 #include <adapters/Magic/Spells.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
@@ -53,6 +55,7 @@
 #include <dialogue/rules/Intercept.h>
 #include <game/Game.h>
 #include <game/GameInput.h>
+#include <join/Installation.h>
 #include <join/rules/PortableForm.h>
 #include <movement/rules/Overlap.h>
 #include <spdlog/spdlog.h>
@@ -78,7 +81,13 @@ Native::PlayerTravel s_travel(s_actors);
 Native::Companions s_followers(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
-Native::Dispatch s_scripts(s_actors, [] -> std::shared_ptr<ScriptGate> { return s_input.load(); });
+Native::Dispatch s_scripts(
+    s_actors, [] -> std::shared_ptr<ScriptGate> { return s_input.load(); },
+    [] -> std::optional<CharacterSheet> {
+        if (Native::Creation::RaceMenu() || Native::ReadingItems())
+            return {};
+        return ReadCharacter(Saves().Player()).sheet;
+    });
 Native::Conversations s_dialogue(s_actors, [] -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
                                  {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness});
 bool CanAct()
@@ -139,6 +148,10 @@ void ConnectPairs()
 void ConnectScripts()
 {
     s_scripts.Initialize();
+    DragonSouls::SetQuiet([] {
+        const auto* cause = Native::ActiveScript();
+        return cause && cause->quiet;
+    });
     static constexpr Hooks::ScriptCalls callbacks{
         .event =
             [](void* apVm, uint64_t aHandle, const BSFixedString& aName, void* apArgs, const void* apSender,
@@ -475,7 +488,8 @@ GamePorts Ports()
             .crime = &s_crime,
             .followers = &s_followers,
             .stealth = &s_senses,
-            .tracking = &s_heads};
+            .tracking = &s_heads,
+            .rewards = &s_scripts};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -559,6 +573,7 @@ void Stop()
     Hooks::SetMountCallbacks(nullptr);
     Hooks::SetDialogueCallbacks(nullptr);
     Hooks::SetScriptCalls(nullptr);
+    DragonSouls::SetQuiet(nullptr);
     Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();

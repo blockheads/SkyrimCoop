@@ -68,18 +68,27 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
     m_live->session.Send(request);
 }
 
-void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet)
+void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
+                                 uint64_t aThrough)
 {
     const auto* progress = Find(visits.records.Read().playing, aSender);
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
-        !CanApplyTalents(aSheet))
+        !CanApplyTalents(aSheet) ||
+        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
-    if (progress->sheet != aSheet)
+    const bool changed = progress->sheet != aSheet;
+    if (changed || aThrough)
     {
-        visits.records.Edit().playing.at(aSender).sheet = aSheet;
-        tools.Sheet(loop, aSender, aSheet, inventory.Player(aSender).alive);
+        auto& record = visits.records.Edit().playing.at(aSender);
+        if (aThrough)
+            record.receivedThrough = aThrough;
+        if (changed)
+        {
+            record.sheet = aSheet;
+            tools.Sheet(loop, aSender, aSheet, inventory.Player(aSender).alive);
+        }
     }
 }
 
@@ -138,6 +147,7 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     // A rewind already placed this character. A voluntary join follows the host even if it moved during transfer.
     Present(aPlayer, !selected.position);
     visits.Ready(aPlayer, *visitor);
+    rewards.Arrived(aPlayer, visits.records.Read().rewards.size());
 }
 
 void Game::Install(const WorldSave& aRecords)

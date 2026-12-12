@@ -4,6 +4,7 @@
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
 #include <party/rules/Rewards.h>
+#include <utility>
 
 namespace Coop
 {
@@ -59,6 +60,22 @@ bool Game::Grant(Gift aGift)
         return false;
     auto& host = *m_live->host;
     auto& visits = host.visits;
+    const auto& before = visits.records.Read();
+    if (before.rewards.size() >= 1000000 || !before.playing.contains(m_hostId) || !ValidGift(aGift))
+        return false;
+
+    if (aGift.change)
+    {
+        // The original world call ran once on the host's own player, even for a guest's quest.
+        auto& roster = visits.records.Edit();
+        roster.rewards.push_back(std::move(aGift));
+        auto& local = roster.playing.at(m_hostId);
+        ++local.receivedThrough;
+        if (m_ports.rewards && local.account)
+            host.rewards.Changed();
+        return true;
+    }
+
     std::vector<Holding> holdings;
     for (const auto player : host.inventory.JoinOrder())
         holdings.push_back({player, RewardBalance(host.inventory.Contents(player), aGift)});
@@ -69,23 +86,49 @@ bool Game::Grant(Gift aGift)
     if (!credits)
         return false;
     auto& roster = visits.records.Edit();
-    roster.rewards.push_back(aGift);
+    const auto index = roster.rewards.size();
     const StackKey stack{aGift.item};
+    roster.rewards.push_back(std::move(aGift));
     for (const auto& [player, credit] : *credits)
     {
+        auto* visitor = Find(visits.visitors, player);
+        auto& cursor = visitor ? visitor->selected.receivedThrough : roster.playing.at(player).receivedThrough;
+        if (cursor != index)
+            continue; // An earlier award needs this player's installed character first.
         const auto amount = static_cast<int32_t>(credit);
-        if (auto* visitor = Find(visits.visitors, player))
-        {
-            if (amount)
-                visitor->selected.bag[stack] += amount;
-            ++visitor->selected.receivedThrough;
-            continue;
-        }
-        if (amount)
+        if (visitor && amount)
+            visitor->selected.bag[stack] += amount;
+        else if (amount)
             host.inventory.Reward(loop, player, {stack, amount});
-        ++roster.playing.at(player).receivedThrough;
+        ++cursor;
     }
     return true;
+}
+
+void Game::Host::DeliverRewards()
+{
+    const auto& roster = visits.records.Read();
+    for (const auto& [player, progress] : roster.playing)
+    {
+        // Bound a long item tail after a native grant. Never walk already applied history.
+        for (unsigned i = 0; i < 32 && progress.receivedThrough < roster.rewards.size(); ++i)
+        {
+            const auto index = progress.receivedThrough;
+            const auto& gift = roster.rewards[index];
+            if (gift.change)
+            {
+                rewards.Offer(session, player, inventory.Player(player).body, progress.character, index, *gift.change);
+                break;
+            }
+            const auto count = RewardBalance(inventory.Contents(player), gift);
+            const auto next = RewardCount(count, gift);
+            if (!next)
+                break;
+            if (*next != count)
+                inventory.Reward(loop, player, {StackKey{gift.item}, *next - count});
+            ++visits.records.Edit().playing.at(player).receivedThrough;
+        }
+    }
 }
 
 bool Game::NativeChangesPending() const
