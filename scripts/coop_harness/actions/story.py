@@ -48,15 +48,16 @@ class StoryActions:
 
 
     def quest_fragments(ctx, instance, quest):
-        _game = ctx.game(instance)
-        return (_game.rpc({"cmd": "quest_fragments", "quest": quest}) or {}).get("runs")
+        """Successful native fragment lookups since reset. A missing probe cannot prove a quiet guest."""
+        runs = ctx.player_command(instance, {"cmd": "quest_fragments", "quest": quest}).get("runs")
+        if type(runs) is not int or runs < 0:
+            raise ctx.failure(f"[{instance or 'host'}] missing fragment count for quest {quest:X}")
+        return runs
 
 
     def reset_quest_fragments(ctx):
-        _game = ctx.game()
         for instance in ("", "client"):
-            _game = ctx.game(instance)
-            _game.rpc({"cmd": "quest_fragments_reset"})
+            ctx.player_command(instance, {"cmd": "quest_fragments_reset"})
 
 
     def client_quest_matches(ctx, quest, label):
@@ -66,10 +67,9 @@ class StoryActions:
 
 
     def arrival_story_events(ctx, instance, actor=0x14):
-        """The location change story events raised in that game for an actor (this game's player by default) since the
-        last call (harness story_trace), as (old location, new location, event id)."""
-        _game = ctx.game(instance)
-        return [event[:3] for event in (_game.rpc({"cmd": "story_trace"}) or {}).get("captured", []) if event[3] == actor]
+        """Location changes offered to this game's story visitor, including any suppressed on a guest."""
+        trace = ctx.player_command(instance, {"cmd": "story_trace"})
+        return [event[:3] for event in trace["captured"] if event[3] == actor]
 
 
     def story_event_outcome(ctx, instance, event_id, since):
@@ -81,11 +81,12 @@ class StoryActions:
 
 
     def story_trace_read(ctx, instance):
-        """That game's story trace since the last read: the location changes raised there (old, new, event id, actor) and
-        the story manager's outcomes (event id, code, node or quest; STORY_NODE_PASSED, STORY_QUEST_STARTED)."""
-        _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "story_trace"}) or {}
-        return response.get("captured", []), response.get("outcomes", [])
+        """Location changes and native node decisions since the last read."""
+        trace = ctx.player_command(instance, {"cmd": "story_trace"})
+        if trace["outcomes"] is None and trace["captured"]:
+            log(f"[{instance or 'host'}] node trace unavailable (32374), "
+                f"visits {trace['visited']}, processed {trace['processed']}")
+        return trace["captured"], trace["outcomes"] or []
 
 
     def story_processing_order(ctx, instance, event_ids, since):

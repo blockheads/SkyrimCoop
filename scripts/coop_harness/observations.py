@@ -424,7 +424,7 @@ class Observations:
 
     def change_log(ctx, instance):
         _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "change_log"}, timeout=10) or {}
+        response = _game.rpc({"cmd": "change_log", "stop": True}, timeout=10) or {}
         if not response.get("ok"):
             raise ctx.failure(f"[{instance or 'host'}] change_log: {response.get('error', 'no answer (a test build?)')}")
         return response
@@ -438,7 +438,8 @@ class Observations:
         for bucket in log_["buckets"]:
             by_type.setdefault(FORM_TYPE_NAMES.get(bucket["type"], str(bucket["type"])), []).append(bucket)
         total = sum(b["calls"] for b in log_["buckets"])
-        print(f"\n{game}: {total} change calls in {seconds:.1f}s ({total / seconds:.1f}/s)"
+        label = "change calls" if log_.get("includes_removals", True) else "AddChange calls (including forced)"
+        print(f"\n{game}: {total} {label} in {seconds:.1f}s ({total / seconds:.1f}/s)"
               + ("  [tables full: counts are partial]" if log_.get("full") else ""))
         for name, buckets in sorted(by_type.items(), key=lambda kv: -sum(b["calls"] for b in kv[1])):
             calls = sum(b["calls"] for b in buckets)

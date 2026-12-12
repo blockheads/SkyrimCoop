@@ -34,6 +34,7 @@ struct Sinks final : BSTEventSink<TESSpellCastEvent>,
                      BSTEventSink<TESMagicEffectApplyEvent>,
                      BSTEventSink<TESActiveEffectApplyRemove>,
                      BSTEventSink<TESQuestStartStopEvent>,
+                     BSTEventSink<BGSEventProcessedEvent>,
                      BSTEventSink<TESEquipEvent>,
                      BSTEventSink<TESHitEvent>,
                      BSTEventSink<TESActivateEvent>,
@@ -69,6 +70,14 @@ struct Sinks final : BSTEventSink<TESSpellCastEvent>,
     {
         if (apEvent)
             Record({{"kind", apEvent->started ? "quest_start" : "quest_stop"}, {"quest", apEvent->formId}, {"failed", apEvent->failed}});
+        return BSTEventResult::kOk;
+    }
+    BSTEventResult OnEvent(const BGSEventProcessedEvent* apEvent,
+                           const EventDispatcher<BGSEventProcessedEvent>*) override
+    {
+        if (apEvent)
+            Record({{"kind", "story_event_processed"}, {"event", apEvent->eventId},
+                    {"started_quest", apEvent->startedQuest}});
         return BSTEventResult::kOk;
     }
     BSTEventResult OnEvent(const TESHitEvent* apEvent, const EventDispatcher<TESHitEvent>*) override
@@ -169,6 +178,7 @@ void WatchEvents(EventDispatcherManager& aManager, bool aOn) noexcept
     Watch(aManager.magicEffectApplyEvent, aOn);
     Watch(aManager.activeEffectApplyRemove, aOn);
     Watch(aManager.questStartStopEvent, aOn);
+    Watch(aManager.eventProcessedEvent, aOn);
     Watch(aManager.equipEvent, aOn);
     Watch(aManager.hitEvent, aOn);
     Watch(aManager.activateEvent, aOn);
