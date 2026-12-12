@@ -59,6 +59,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
         return CanAct() && !fallen;
     }
     void PublishLife(const Game& aGame);
+    void Mirrored(const QueuedMove& aMove) override;
     [[nodiscard]] uint64_t JudgementRevision() const override
     {
         const auto calls = scripts.load();

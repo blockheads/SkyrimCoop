@@ -31,6 +31,12 @@ void GameInput::PublishLife(const Game& aGame)
     fallen = aGame.Life().Screen().visible;
 }
 
+void GameInput::Mirrored(const QueuedMove& aMove)
+{
+    if (const auto gate = travel.load(); gate && CanAct())
+        gate->Mirrored(aMove);
+}
+
 bool GameInput::PickPin(std::optional<MapPoint> aPin)
 {
     if (!CanControl() || !ValidMapChange({{}, aPin}))

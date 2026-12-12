@@ -183,6 +183,7 @@ void ConnectScripts()
         .native = [](auto... args) { return s_scripts.Call(args...); },
         .equal = [](auto... args) { return s_scripts.Equal(args...); },
         .queue = [](auto... args) { return s_scripts.Queue(args...); },
+        .move = [](auto... args) { return s_scripts.Move(args...); },
         .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
         .add = [](auto... args) { return s_scripts.Add(args...); },
         .remove = [](auto... args) { return s_scripts.Remove(args...); },
