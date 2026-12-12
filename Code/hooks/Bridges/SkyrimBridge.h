@@ -80,7 +80,6 @@ public:
     void SetActorBaseLevel(const CopyActor& acCopy, uint16_t aLevel) noexcept override;
     [[nodiscard]] uint32_t GetActorRaceFormId(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool ActorHas3D(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] bool IsAnimationGraphReady(uint32_t aFormId) const noexcept override;
     [[nodiscard]] std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
     void ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerFormId) noexcept override;
     [[nodiscard]] uint32_t GetKillerFormId(uint32_t aFormId) const noexcept override;
@@ -114,9 +113,6 @@ public:
     void SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept override;
     void SetCopyCombat(const CopyActor& acCopy, const CopyCombatFields& acFields) noexcept override;
     [[nodiscard]] CombatGroupRead GetCombatGroup(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] std::string SaveActorGraphState(uint32_t aFormId) const noexcept override;
-    bool LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept override;
-    [[nodiscard]] ActionEvent GetActorLatestAnimation(uint32_t aFormId) const noexcept override;
     void ActorFixVampireLordModel(const CopyActor& acCopy) noexcept override;
     void ActorPutOnMount(const CopyActor& acRider, uint32_t aMountFormId) noexcept override;
     void ActorEndRide(const CopyActor& acRider) noexcept override;

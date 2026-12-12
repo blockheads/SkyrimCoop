@@ -3,7 +3,6 @@
 #include <ConsoleHook.h>
 #include <core/CreatedIds.h>
 #include <core/World.h>
-#include <FarAnimations.h>
 #include <Bridges/PlacedByGame.h>
 #include <Bridges/HostEngine.h>
 #include <Papyrus/GlobalCall.h>
@@ -281,8 +280,6 @@ void HostEngine::RecordAnimation(uint32_t aObjectFormId, const std::string& acAn
         return;
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
     const bool cHas3D = pObject && pObject->GetNiNode();
-    if (cHas3D)
-        FarAnimations::Hold(*pObject); // its script may wait for the clip, out of this game's sight
     std::pair last{acAnimation, acEvent};
     const auto cNow = std::chrono::steady_clock::now();
     const auto cLast = m_unseenAnimations.find(aObjectFormId);

@@ -150,8 +150,6 @@ Hooks::Initializer s_actorHooks(
     });
 } // namespace
 
-extern thread_local bool g_forceAnimation;
-
 bool MagicCalls::RemoveSpell(Actor& aActor, MagicItem* apSpell) noexcept
 {
     if (!apSpell)

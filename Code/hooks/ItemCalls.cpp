@@ -35,8 +35,6 @@
 #include <Functions/References.h>
 #include <ActorExtension.h>
 
-extern thread_local bool g_forceAnimation;
-
 Inventory ItemCalls::GetActorInventory(const Actor& acActor) noexcept
 {
     Inventory inventory = ItemCalls::GetInventory(acActor);
@@ -154,7 +152,6 @@ void ItemCalls::SetWeaponDrawnEx(Actor& aActor, bool aDraw) noexcept
         spdlog::debug("Setting weapon drawn after update: {:X}:{}, current state: {}", aActor.formID, aDraw, aActor.actorState.IsWeaponDrawn());
     }
 
-    const ScopedSet cScope(g_forceAnimation, true);
     aActor.SetWeaponDrawn(aDraw);
 }
 
@@ -187,8 +184,6 @@ void ItemCalls::FixVampireLordModel(Actor& aActor) noexcept
     }
 
     ItemCalls::Equip(*EquipManager::Get(), &aActor, pObject, nullptr, 1, nullptr, false, true, false, false);
-
-    const ScopedSet cScope(g_forceAnimation, true);
 
     BSFixedString str("isLevitating");
     uint32_t isLevitating = aActor.GetAnimationVariableInt(&str);

@@ -64,7 +64,6 @@
 #include <Effects/ActiveEffect.h>
 #include <Magic/EffectItem.h>
 #include <movement/InterpolationSystem.h>
-#include <Bridges/AnimationBody.h>
 #include <animation/ReplayState.h>
 #include <Papyrus/GuestScripts.h>
 #include <Misc/SubtitleManager.h>
@@ -78,7 +77,6 @@
 #include <VersionDb.h>
 #include <core/World.h>
 #include <core/FormIdComponent.h>
-#include <animation/RemoteAnimationComponent.h>
 #include <Functions/References.h>
 
 inline Actor* GetActor(uint32_t aFormId) noexcept
