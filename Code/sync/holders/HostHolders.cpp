@@ -50,20 +50,28 @@ void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequ
     m_pending.push_back({aSender, aRequest});
 }
 
-void HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReader)
+void HostHolders::Close(PlayerId aPlayer)
 {
-    auto [it, inserted] = m_known.try_emplace(aTarget.id);
-    auto& row = it->second;
+    for (auto& [id, row] : m_watched)
+        row.viewers.erase(aPlayer);
+}
+
+HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReply)
+{
+    auto& row = m_watched[aTarget.id];
+    if (row.target.handle != aRead.handle)
+        row.viewers.clear();
     row.target = aTarget;
     row.target.handle = aRead.handle;
     row.refresh = false;
-    if (inserted || row.contents.items != aRead.items)
+    if (row.contents.revision == ActionId{} || row.contents.items != aRead.items)
     {
         row.contents = {aTarget.id, m_out.NewAction(), std::move(aRead.items)};
         row.changed = true;
     }
-    if (aReader != PlayerId{})
-        row.readers.insert(aReader);
+    if (auto* menu = Find(row.viewers, aReply))
+        menu->answer = true;
+    return row;
 }
 
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
@@ -75,30 +83,36 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return HolderResult{};
     };
-    if (!CanUseHolder(aPlayer, request))
-        return reject(Reason::Ineligible);
-    if (!request.move)
+    if (!request.move && request.actor == aPlayer.body)
     {
-        m_open.erase(sender);
+        Close(sender);
         if (request.holder == HolderId{})
         {
             m_pending.pop_front();
             return {};
         }
     }
-    auto target = RequestedTarget(request, Find(m_open, sender), apRole, aSources);
+    if (!CanUseHolder(aPlayer, request))
+        return reject(Reason::Ineligible);
+    const auto* watch = Find(m_watched, request.holder);
+    const auto* menu = watch ? Find(watch->viewers, sender) : nullptr;
+    auto target = RequestedTarget(request, menu, apRole, aSources);
     if (!target)
         return reject(Reason::Gone);
     auto seen = m_pPort->Read(*target);
     if (!seen)
         return {true};
     if (!seen->handle)
+    {
+        if (request.move)
+            Close(sender);
         return reject(Reason::Gone);
+    }
     target->handle = seen->handle;
     if (!request.move)
     {
-        m_open[sender] = {request.actor, request.holder, seen->handle};
-        Remember(*target, std::move(*seen), sender);
+        auto& row = Remember(*target, std::move(*seen));
+        row.viewers[sender] = {request.actor, request.holder, target->handle};
         m_pending.pop_front();
         return {};
     }
@@ -135,11 +149,11 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
-    for (auto it = m_known.begin(); it != m_known.end();)
+    for (auto it = m_watched.begin(); it != m_watched.end();)
     {
         const auto current = it++;
         auto& row = current->second;
-        if (row.refresh || aChanged.contains(row.target.form))
+        if (!row.viewers.empty() && (row.refresh || aChanged.contains(row.target.form)))
         {
             auto seen = m_pPort->Read(row.target);
             row.refresh = !seen;
@@ -147,42 +161,38 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
                 continue;
             if (!seen->handle)
             {
-                m_known.erase(current);
+                m_watched.erase(current);
                 continue;
             }
-            Remember(row.target, std::move(*seen), {});
+            Remember(row.target, std::move(*seen));
         }
-        // Take All can touch dozens of rows in one frame. Publish just the final contents.
-        if (std::exchange(row.changed, false))
-            m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
-        else
-            for (const auto player : row.readers)
+        // Take All may also close the menu in this batch. A change to a body is still visible.
+        const bool showBody = row.changed && row.target.id.life != LifeId{};
+        if (showBody)
+            m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
+        for (auto& [player, menu] : row.viewers)
+        {
+            if (!showBody && player != m_host && (row.changed || menu.answer))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
-        row.readers.clear();
-    }
-}
-
-void HostHolders::WriteSnapshot(GameLoop, PlayerId aPlayer)
-{
-    // A transfer can outlive a script edit, an unload or even this holder. Verify before sending.
-    for (auto& [id, row] : m_known)
-    {
-        row.refresh = true;
-        row.readers.insert(aPlayer);
+            menu.answer = false;
+        }
+        row.changed = false;
+        if (row.viewers.empty())
+            m_watched.erase(current);
     }
 }
 
 void HostHolders::Leave(GameLoop, PlayerId aPlayer)
 {
-    m_open.erase(aPlayer);
+    Close(aPlayer);
     m_last.erase(aPlayer);
     std::erase_if(m_pending, [aPlayer](const HolderOrder& aOrder) { return aOrder.sender == aPlayer; });
 }
 
 void HostHolders::Retire(GameLoop, ActorLife aBody)
 {
-    const HolderId id{aBody.actor, aBody.life};
-    m_known.erase(id);
-    std::erase_if(m_open, [=](const auto& aRow) { return aRow.second.id == id || aRow.second.actor == aBody; });
+    m_watched.erase({aBody.actor, aBody.life});
+    for (auto& [id, row] : m_watched)
+        std::erase_if(row.viewers, [=](const auto& aRow) { return aRow.second.actor == aBody; });
 }
 } // namespace Coop

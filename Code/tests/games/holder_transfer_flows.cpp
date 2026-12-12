@@ -1,3 +1,5 @@
+#include <Messages/HolderMessages.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
 #include <game/GameInput.h>
@@ -10,12 +12,23 @@ constexpr HolderMenu chest{0x1A001, 71};
 constexpr ActorLife thirdBody{SubjectId{0x300000002}, LifeId{1}};
 const StackKey sword{ItemId{0x12EB7}};
 
+bool IsContents(const Packet& aPacket)
+{
+    Wire::Buffer::Reader in(aPacket.bytes);
+    WorldId stamp{};
+    Wire::Read(in, stamp);
+    const auto message = NotifyMessageFactory{}.Extract(in);
+    REQUIRE(message);
+    return MessageAs<NotifyHolderContents>(*message) != nullptr;
+}
+
 struct Player
 {
     FakeInventory items;
     FakeCopies actors;
     FakeHolders menus{items};
     Game game;
+    int receipts{};
     Player(PlayerId aPlayer, ActorLife aBody)
         : game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .holders = &menus})
     {
@@ -57,7 +70,12 @@ struct Players
             host.game.Bind(cy).Receive(std::move(packet.bytes));
         host.game.UpdateAt(now);
         for (auto& packet : host.game.Outgoing())
-            (packet.destination == ben ? one : two).game.Bind(ana).Receive(std::move(packet.bytes));
+        {
+            auto& player = packet.destination == ben ? one : two;
+            if (IsContents(packet))
+                ++player.receipts;
+            player.game.Bind(ana).Receive(std::move(packet.bytes));
+        }
         one.game.UpdateAt(now);
         two.game.UpdateAt(now);
         host.game.BetweenFrames();
@@ -308,8 +326,7 @@ TEST_CASE("A departure inside the native removal keeps exactly the observed quan
     CHECK(p.host.Contents().at(sword) == 2);
 }
 
-TEST_CASE("A late join reads current contents after a script changes the host roll",
-          "[container-transfer][req:general/arriving-later:R1]")
+TEST_CASE("An arrival reads the current host roll only when opening the chest", "[container-transfer][req:general/arriving-later:R1]")
 {
     Player host(ana, first);
     REQUIRE(host.game.Join(ana, {first}));
@@ -323,6 +340,20 @@ TEST_CASE("A late join reads current contents after a script changes the host ro
     REQUIRE(host.game.Join(ben, {second}));
     // The native edit is already visible but the container event hasn't reached the main loop.
     host.Contents()[sword] = 1;
+    host.game.BetweenFrames();
+    for (auto& packet : host.game.Outgoing())
+    {
+        CHECK_FALSE(IsContents(packet));
+        guest.game.Bind(ana).Receive(std::move(packet.bytes));
+    }
+    guest.game.Update();
+    guest.game.BetweenFrames();
+    CHECK(guest.Contents() == Bag{{goldStack, 10}});
+    guest.Open();
+    guest.game.BetweenFrames();
+    for (auto& packet : guest.game.Outgoing())
+        host.game.Bind(ben).Receive(std::move(packet.bytes));
+    host.game.Update();
     host.game.BetweenFrames();
     for (auto& packet : host.game.Outgoing())
         guest.game.Bind(ana).Receive(std::move(packet.bytes));
@@ -355,7 +386,8 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
     inbox.Deliver(p.host.game, true);
     p.Settle();
     CHECK(p.host.items.bag.at(sword) == 1);
-    CHECK(p.two.Contents() == Bag{{sword, 2}});
+    CHECK(p.two.receipts == 0);
+    CHECK(p.host.Contents() == Bag{{sword, 2}});
 }
 
 TEST_CASE("The guest's open merchant list follows a host script without a second open",
@@ -369,10 +401,12 @@ TEST_CASE("The guest's open merchant list follows a host script without a second
     p.host.menus.objects[merchant.form] = {55, {}, {{named, 1}}};
     p.one.menus.objects[merchant.form].handle = merchant.handle;
     p.Settle();
+    p.two.menus.objects[merchant.form].handle = 94;
     p.one.Open(merchant);
     p.Settle();
     REQUIRE(p.one.menus.objects.at(merchant.form).items.at(named) == 1);
     REQUIRE(p.one.menus.Hover());
+    REQUIRE(p.two.menus.objects.at(merchant.form).items.at(named) == 1);
     p.one.menus.reading = true;
     p.host.menus.objects.at(merchant.form).items.clear();
     GameInput inbox;
@@ -383,6 +417,7 @@ TEST_CASE("The guest's open merchant list follows a host script without a second
     p.one.menus.reading = false;
     p.Settle();
     CHECK(p.one.menus.objects.at(merchant.form).items.empty());
+    CHECK(p.two.menus.objects.at(merchant.form).items.empty());
     CHECK(p.one.menus.Hover());
 }
 
@@ -487,4 +522,66 @@ TEST_CASE("The guest keeps both Breezehome keys and the party receives only miss
     const auto save = p.host.game.SavePoint();
     REQUIRE(save);
     CHECK(save->rewards == std::vector{Gift{key.base, 1, true}});
+}
+
+TEST_CASE("Only current chest viewers get changes and the last close stops native reads", "[container-transfer]")
+{
+    Players p;
+    p.host.Contents()[sword] = 3;
+    p.one.Open();
+    p.Settle();
+    CHECK(p.one.receipts == 1);
+    CHECK(p.two.receipts == 0);
+    p.two.Open();
+    p.Settle();
+    CHECK(p.one.receipts == 1);
+    CHECK(p.two.receipts == 1);
+
+    p.one.Open({});
+    p.Settle();
+    p.host.Contents()[sword] = 2;
+    p.host.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.one.receipts == 1);
+    CHECK(p.two.receipts == 2);
+    CHECK(p.two.Contents() == p.host.Contents());
+    p.one.Contents().clear();
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents().empty());
+
+    p.two.Open({});
+    p.Settle();
+    const auto reads = p.host.menus.reads;
+    p.host.Contents()[sword] = 1;
+    p.host.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.host.menus.reads == reads);
+    p.one.Open();
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.one.receipts == 2);
+    CHECK(p.two.receipts == 2);
+}
+
+TEST_CASE("Closing before a chest reply prevents it editing this or a replacement chest", "[container-transfer]")
+{
+    Players p;
+    p.host.Contents()[sword] = 1;
+    p.one.Open();
+    p.Step();
+    p.Step();
+    REQUIRE(p.one.receipts == 0);
+    SECTION("The player closed before the host's reply reached the game")
+    {
+        p.one.Open({});
+    }
+    SECTION("The reference changed behind the menu")
+    {
+        ++p.one.menus.objects.at(chest.form).handle;
+    }
+    p.Settle();
+    CHECK(p.one.receipts == 1);
+    CHECK(p.one.menus.writes == 0);
+    CHECK(p.one.Contents().empty());
 }

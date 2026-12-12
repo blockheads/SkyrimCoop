@@ -72,7 +72,6 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     mounts.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
-    holders.WriteSnapshot(loop, aPlayer);
     combat.WriteSnapshot(aPlayer);
 }
 

@@ -33,6 +33,7 @@ struct OpenHolder
     ActorLife actor;
     HolderId id;
     uint32_t handle{};
+    bool answer{true};
 };
 
 // 16059 keeps a taken roll's list at zero. Use the entry delta, never 16108's fallback to one.

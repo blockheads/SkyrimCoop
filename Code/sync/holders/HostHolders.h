@@ -24,7 +24,7 @@ struct HolderResult
 class HostHolders
 {
   public:
-    HostHolders(Session& aSession, HolderPort* apPort) : m_out(aSession), m_pPort(apPort)
+    HostHolders(Session& aSession, HolderPort* apPort) : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort)
     {
     }
     void Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest);
@@ -40,25 +40,25 @@ class HostHolders
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
-    void WriteSnapshot(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);
 
   private:
-    struct Known
+    struct Watched
     {
         HolderTarget target;
         HolderContents contents;
         bool refresh{};
         bool changed{};
-        std::set<PlayerId> readers;
+        std::map<PlayerId, OpenHolder> viewers;
     };
-    void Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReader);
+    void Close(PlayerId aPlayer);
+    Watched& Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReply = {});
     HostOutput m_out;
+    PlayerId m_host;
     HolderPort* m_pPort;
     std::deque<HolderOrder> m_pending;
     std::map<PlayerId, uint64_t> m_last;
-    std::map<PlayerId, OpenHolder> m_open;
-    std::map<HolderId, Known> m_known;
+    std::map<HolderId, Watched> m_watched;
 };
 } // namespace Coop

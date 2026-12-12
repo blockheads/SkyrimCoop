@@ -11,6 +11,7 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
 [[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                                      std::span<const ActorSource> aSources);
+[[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView);
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
                                                           const ActorRole* apRole,

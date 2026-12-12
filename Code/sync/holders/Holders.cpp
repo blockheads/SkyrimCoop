@@ -33,7 +33,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         m_replicas.erase({gone->actor, gone->life});
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
-        if (aView.retired.contains({contents->holder.object, contents->holder.life}))
+        if (!ShowContents(contents->holder, m_open, aView))
             return;
         auto& row = m_replicas[contents->holder];
         // The same revision answers a reopen after a local reset or an unrelated roll.
@@ -69,6 +69,8 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
             }
             if (m_open || target)
                 m_session.Send(MessageFrom<RequestHolder>({aView.local, target ? target->id : HolderId{}, ++m_press}));
+            if (m_open && m_open->id.life == LifeId{})
+                m_replicas.erase(m_open->id);
             m_open = target;
         }
         m_inputs.pop_front();
@@ -79,7 +81,9 @@ void Holders::Present(const CopyView& aView)
 {
     for (auto& [id, row] : m_replicas)
     {
-        const auto target = LocalTarget(id, aView);
+        if (!ShowContents(id, m_open, aView))
+            continue;
+        const auto target = id.life == LifeId{} ? m_open : LocalTarget(id, aView);
         if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
             continue;
         row.binding = target->copy;
@@ -106,6 +110,11 @@ void Holders::Present(const CopyView& aView)
             seen = std::move(after);
         }
     }
+    // Keep an open menu current. A bystander's copy needs only the pending native edit.
+    std::erase_if(m_replicas, [&](const auto& aRow) {
+        return !ShowContents(aRow.first, m_open, aView) ||
+               (!aRow.second.dirty && (!m_open || m_open->id != aRow.first));
+    });
 }
 
 void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,

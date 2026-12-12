@@ -9,13 +9,13 @@ def run(ctx):
     pickup.connect(ctx)
     request = {"cmd": "holder_status", "object": SMALL_CHEST, "item": SWEETROLL}
 
-    def observe(label, held, carried=None):
+    def observe(label, held, carried=None, *, check_guest=False):
         rows = {}
 
         def matches():
             for who in pickup.PLAYERS:
                 row = rows[who] = ctx.player_command(who, request)
-                if row["held"] != held:
+                if (who == "host" or check_guest) and row["held"] != held:
                     return False
                 if carried is not None and (row["carried"] != carried[who] or row["expected"] != carried[who]):
                     return False
@@ -30,20 +30,16 @@ def run(ctx):
         ctx.wait_for(f"[{who}] ready for the chest", lambda who=who: ctx.takes_input(who), 10)
         row = ctx.wait_for(f"[{who}] native bag", lambda who=who: _settled(ctx.player_command(who, request)), 10)
         carried[who] = row["carried"]
-    observe("No sweet rolls in the chest", 0, carried)
+    observe("No sweet rolls in the chest", 0, carried, check_guest=True)
 
     def take(taker, amount):
-        refill = f"{SMALL_CHEST:X}.additem {SWEETROLL:X} {amount}"
         try:
-            if taker == "host":
-                ctx.console_on("host", refill)
-                observe("Both chests refilled while closed", amount, carried)
             ctx.activate_on(taker, SMALL_CHEST)
             ctx.wait_for(f"[{taker}] chest list visible",
                          lambda: ctx.menu_var(taker, "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 8)
             if taker == "guest":
-                ctx.console_on("host", refill)
-                observe("Both chests updated while the guest reads", amount)
+                ctx.console_on("host", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} {amount}")
+                observe("Both chests updated while the guest reads", amount, check_guest=True)
             ctx.wait_for(f"[{taker}] Sweet Roll appears in the list",
                          lambda: menus.listed(ctx, taker, "ContainerMenu", "Sweet Roll"), 8)
             other = "host" if taker == "guest" else "guest"
@@ -57,6 +53,18 @@ def run(ctx):
                 ctx.tap_key(taker, TAB_KEY)
 
     take("guest", 3)
+    # Take All closes the menu. The next open requests fresh contents even after an unseen host edit.
+    ctx.console_on("host", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} 2")
+    observe("Host refilled the closed chest", 2, carried)
+    try:
+        ctx.activate_on("guest", SMALL_CHEST)
+        ctx.wait_for("[guest] refill listed on reopen",
+                     lambda: menus.listed(ctx, "guest", "ContainerMenu", "Sweet Roll"), 8)
+        observe("Guest sees the refill on reopen", 2, check_guest=True)
+    finally:
+        if "ContainerMenu" in ctx.menus("guest"):
+            ctx.tap_key("guest", TAB_KEY)
+    ctx.wait_for("[guest] closed the chest", lambda: ctx.takes_input("guest"), 5)
     take("host", 2)
 
 

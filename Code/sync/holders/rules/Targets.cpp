@@ -68,6 +68,16 @@ std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& 
     return {};
 }
 
+bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView)
+{
+    if (aId.life == LifeId{})
+        return aOpen && aOpen->id == aId;
+    // A body may still be waiting for its model. Its life must already be known.
+    const auto row = aView.actors.find(aId.object);
+    return row != aView.actors.end() && !row->second.record.player &&
+           row->second.record.actor.body == ActorLife{aId.object, aId.life};
+}
+
 bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen)
 {
     if (!aOpen || aTarget.id != aOpen->id || aTarget.handle != aOpen->handle || aTarget.form != aOpen->form)
