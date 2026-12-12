@@ -218,6 +218,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool process{};
         bool material{};
         bool awaitingDeath{};
+        bool waitingForSave{};
         bool warned{};
         bool placed{};
         void RestoreState(Actor& aActor, const ActorCondition& aState);

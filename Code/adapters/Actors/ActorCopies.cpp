@@ -7,6 +7,7 @@
 #include <Memory.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -15,6 +16,7 @@
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
@@ -249,7 +251,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
 
 std::optional<ActorReport> ActorCopies::ReadPlayer() const
 {
-    if (!InWorld())
+    if (!InWorld() || Creation::RaceMenu())
         return {};
     auto* player = PlayerCharacter::Get();
     auto* base = Cast<TESNPC>(player->baseForm);
@@ -304,6 +306,15 @@ void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
     aEntry.process = aActor.currentProcess && aActor.currentProcess->middleProcess;
 }
 
+namespace
+{
+bool CanReplaceBase()
+{
+    const auto* game = BGSSaveLoadGame::Get();
+    return game && !game->IsSavingOrLoading();
+}
+} // namespace
+
 std::vector<RegistrationChange> ActorCopies::Changes()
 {
     std::vector<RegistrationChange> result;
@@ -347,6 +358,9 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         const bool lostPaint = !entry.painted.empty() && !IsPainted(actor);
         if (lostPaint)
             entry.painted.clear();
+        const bool resumeAppearance = entry.waitingForSave && CanReplaceBase();
+        if (resumeAppearance)
+            entry.waitingForSave = false;
         auto& signal = *entry.body.changed;
         const bool changed =
             signal.load(std::memory_order_relaxed) && signal.exchange(false, std::memory_order_acquire);
@@ -358,7 +372,7 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (finalDeath)
             entry.awaitingDeath = false;
         const bool lostName = !entry.name.empty() && entry.name != actor->GetDisplayFullName();
-        if (resume || changed || finalDeath || rerolled || lostName || before != entry.key ||
+        if (resume || resumeAppearance || changed || finalDeath || rerolled || lostName || before != entry.key ||
             hadProcess != entry.process || hadMaterial != entry.material ||
             hands != entry.hands || weapon != entry.weaponState || lostPaint)
             result.push_back({before, entry.key});
@@ -589,6 +603,10 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
     if (!actor || entry->kind != CopyKind::Player || actor->baseForm != entry->base || !entry->base->IsTemporary())
         return;
 
+    // A refused build sleeps until Changes wakes this registration. Keep the latest target in Copies.
+    entry->waitingForSave = !CanReplaceBase();
+    if (entry->waitingForSave)
+        return;
     // QueuedHead may still be reading the previous NPC. Install a new private base,
     // leaving the previous one to Skyrim as in leveled-copy-base.md.
     auto* next = CreateBase(aLooks);

@@ -38,7 +38,7 @@ struct FakeCopies final : CopyPort
     std::map<std::string, std::string> names;
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
-    bool guest{};
+    bool guest{}, raceMenu{}, saving{};
     // Model a VM job outliving the render in which it was submitted.
     void Render()
     {
@@ -95,7 +95,7 @@ struct FakeCopies final : CopyPort
     std::vector<std::string> warnings;
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override
     {
-        return player;
+        return raceMenu ? std::nullopt : player;
     }
     std::vector<RegistrationChange> Changes() override
     {
@@ -109,6 +109,8 @@ struct FakeCopies final : CopyPort
         });
         for (const auto& [id, actor] : actors)
         {
+            if (!saving && m_waitingForSave.erase(actor.key.registration))
+                changes.push_back({actor.key, actor.key});
             auto& previous = m_outfits[id];
             // Only the process slots and weapon flags are sampled. Tests post a registration
             // change when an equip or outfit reset ends, including clothing without a hand change.
@@ -168,6 +170,7 @@ struct FakeCopies final : CopyPort
     };
     mutable std::map<SubjectId, Outfit> m_outfits;
     void UpdateModel(uint32_t aForm);
+    std::set<uint64_t> m_waitingForSave;
     std::set<uint32_t> m_finished;
     std::set<uint32_t> m_refused;
     DeferredRelease<ActorKey> m_pending;

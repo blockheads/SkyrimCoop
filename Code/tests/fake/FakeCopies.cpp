@@ -117,6 +117,7 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
 void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
+    m_waitingForSave.erase(key.registration);
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
     {
@@ -134,6 +135,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     m_refused.clear();
     if (aCleanup != CopyCleanup::Leave)
         loading.clear();
+    m_waitingForSave.clear();
     m_finished.clear();
     visible.clear();
     missing.clear();
@@ -246,6 +248,11 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
 {
     if (auto* actor = Resolve(aActor, BuildStep::Appearance))
     {
+        if (saving)
+        {
+            m_waitingForSave.insert(actor->key.registration);
+            return;
+        }
         const bool changed = actor->looks.race != aLooks.race;
         auto tints = actor->looks.tints;
         actor->looks = aLooks;

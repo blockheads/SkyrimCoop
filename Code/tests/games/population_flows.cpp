@@ -930,3 +930,42 @@ TEST_CASE_METHOD(PlaybackGames, "A forced greeting on the host keeps its guest a
     homeActors.localScene[second.actor] = 0;
     CHECK(homeActors.CurrentScene(second.actor) == 0);
 }
+
+TEST_CASE_METHOD(Inn, "Race previews stay private and the latest finished face waits for a save",
+                 "[copies][copy-looks][req:general/same-on-every-game:R4]")
+{
+    awayActors.player = Dressed(second);
+    Scan();
+    auto& owner = awayActors.player->looks;
+    const auto& copy = homeActors.actors.at(second.actor);
+    const auto registration = copy.key.registration;
+    const auto before = copy.looks;
+    homeActors.calls.clear();
+    awayActors.raceMenu = true;
+    owner.race = 0x13745;
+    Scan();
+    owner.race = 0x13741;
+    owner.weight = 0.f;
+    owner.tints.front().Alpha = 1.f;
+    Scan();
+    CHECK(copy.looks == before);
+    CHECK(std::ranges::count(homeActors.calls, BuildStep::Appearance) == 0);
+    awayActors.raceMenu = false;
+    Scan();
+    CHECK(copy.looks == owner);
+    CHECK(std::ranges::count(homeActors.calls, BuildStep::Appearance) == 1);
+
+    const auto painted = copy.looks;
+    homeActors.saving = true;
+    owner.face.sliders[2] = .2f;
+    owner.weight = 25.f;
+    owner.tints.clear();
+    Scan();
+    REQUIRE(copy.looks == painted);
+    CHECK(std::ranges::count(homeActors.calls, BuildStep::Appearance) == 2);
+    homeActors.saving = false;
+    Scan();
+    CHECK(copy.looks == owner);
+    CHECK(copy.key.registration == registration);
+    CHECK(std::ranges::count(homeActors.calls, BuildStep::Appearance) == 3);
+}
