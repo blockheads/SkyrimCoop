@@ -1,6 +1,8 @@
 // skse_entry.cpp — the DLL entry points SKSE loads the plugin through
 // Bridges SKSE's plugin interface to the client's InitPlugin/StartPlugin
 #include <BuildVersion.h>
+#include <HotReload/Handoff.h>
+#include <Play/Storage.h>
 #include <adapters/Saves/Install.h>
 #include <windows.h>
 #include <cstdint>
@@ -176,6 +178,12 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     TestHarness::Configure(pluginDirectory, pTasks ? pTasks->AddUITask : nullptr);
 #endif
 
+    const auto handoff = CoopReload::TakeHandoff("skse_plugin_handle");
+    const auto handle = handoff ? static_cast<uint32_t>(std::strtoul(handoff->c_str(), nullptr, 10)) :
+                                  apSkse->GetPluginHandle();
+    if (!Coop::CoSave::Attach(apSkse->QueryInterface, handle, !handoff, Coop::Runtime::Serialization()))
+        return false;
+    CoopReload::HandOff("skse_plugin_handle", std::to_string(handle));
     Coop::Native::SetInstallInfo(BuildCommit(), {apSkse->runtimeVersion, apSkse->skseVersion});
     const std::string exeVersion(SkyrimRuntime::Name);
 

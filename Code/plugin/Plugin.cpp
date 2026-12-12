@@ -9,6 +9,7 @@
 #include <Intercepts/Frames.h>
 #include <NvidiaUtil.h>
 #include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <Plugin.h>
 #include <PluginPaths.h>
 #include <Startup.h>
@@ -98,6 +99,8 @@ void BetweenFrames()
     (void)Coop::Runtime::FinishFileJobs();
 #if COOP_TEST_HARNESS
     TestHarness::Poll();
+#else
+    Coop::Runtime::Saves().Pump(nullptr);
 #endif
 }
 

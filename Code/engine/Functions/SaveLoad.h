@@ -54,5 +54,6 @@ ENGINE_SIGNATURE(36165, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<Eff
 ENGINE_SIGNATURE(36166, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddArmorEnchantment
 ENGINE_SIGNATURE(36167, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPotion
 ENGINE_SIGNATURE(36168, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPoison
+ENGINE_SIGNATURE(442580, bool(BGSSaveLoadManager*, BGSSaveLoadFile**, int32_t, uint8_t, uint8_t, uint32_t)); // LoadGame_HookTarget_Enter, outside SKSE's call
 ENGINE_SIGNATURE(109278, void*()); // BSWin32SaveDataSystemUtility::GetSingleton
 ENGINE_SIGNATURE(109357, int(void*, const char*, char*, bool, bool)); // BSWin32SaveDataSystemUtility::PrepareFileSavePath

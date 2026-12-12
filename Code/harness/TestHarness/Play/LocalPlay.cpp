@@ -1,4 +1,5 @@
 #include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/LocalSession.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -78,6 +79,7 @@ void Update()
 
 void BetweenFrames()
 {
+    Runtime::Saves().Pump(s_session ? s_session->Playing() : nullptr);
     if (!s_session)
         return;
     if (const auto input = s_session->Callbacks(); input && input->replaced)

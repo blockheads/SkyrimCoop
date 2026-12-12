@@ -1,4 +1,5 @@
 #include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <Plugin.h>
 #include <Startup.h>
 #include <TestHarness/TestHarness.h>
@@ -30,8 +31,9 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
 extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
-    if (!TestHarness::Shutdown() || !Coop::Runtime::FinishFileJobs())
+    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::FinishFileJobs())
         return false;
+    Coop::CoSave::Detach();
     Coop::Runtime::Stop();
 
     // Nothing in the game may point into this DLL afterwards.

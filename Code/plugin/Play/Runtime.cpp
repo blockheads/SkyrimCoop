@@ -6,6 +6,7 @@
 #include <LoadGameEvents.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
@@ -55,6 +56,7 @@ bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
 
 void WorldChanged()
 {
+    ObservedWorld();
     if (const auto input = s_input.load())
         input->replaced = true;
 }
@@ -121,6 +123,7 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 
 void ConnectHooks()
 {
+    WatchStorage();
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
     Hooks::SetFormIdCallbacks({&Native::FormState::WriteId, &Native::FormState::ReadId});
     ContainerEvents::Configure(&Moved, &Changed);
@@ -161,7 +164,11 @@ bool Ready()
 
 GamePorts Ports()
 {
-    return {.inventory = s_inventory, .copies = &s_actors, .movement = &s_actors, .animation = &s_animation};
+    return {.inventory = s_inventory,
+            .copies = &s_actors,
+            .movement = &s_actors,
+            .animation = &s_animation,
+            .saves = &Saves()};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

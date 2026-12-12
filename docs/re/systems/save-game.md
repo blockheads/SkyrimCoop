@@ -418,3 +418,19 @@ FaderMenu::FadeDone (51526): a fade out with the stay flag (menu +0x39, set by 5
 - So from the menu's confirm to the load itself only the fade's callback acts: the Journal stays open and the Fader
   Menu stays black, and nothing on this path takes either away. What closes them in a load that runs was not read.
 - A fade's callback runs at `FadeDone`, read here for this fade.
+
+### Observe a requested load, Steam 1.7.104
+
+IDA read 2026-12-12. LoadGame_HookTarget_Enter (442580, RVA 627de0) receives the manager,
+file pointer address, device, two bytes and the request word. Copy the name at file+BB0 before
+calling it. It can release the file and clear the pointer. SKSE 2.3.1 patches its call at 62812f
+to Thread::LoadGame_HookTarget (35600, RVA 618970). The caller places a pointer in [rsp+20h]
+and copies outer byte 5 into [rsp+28h] at 62810c. The callee reads the sixth argument at
+618a9d and passes its byte to ReadPluginList (442571). SKSE's five-argument declaration in
+skse64/Hooks_SaveLoad.cpp omits this last byte. Observe the outer caller and leave SKSE's
+patched call intact.
+
+The outer result can be true after a refusal. PrepareForLoad (35779, call at 618b1e) crosses
+the destructive boundary. For a transferred world, require that boundary, a completed call,
+the expected SKSE record, a load event and a usable player. A refusal before preparation can
+resume the previous game. A failure after preparation requires leaving the partially loaded world.

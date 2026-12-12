@@ -42,3 +42,7 @@ time	op	id	rva	item
 2026-12-12T11:47:15Z	read	41302	0x77be80	{"name":"ProcessLists::UpdateLowActorsAI"}
 2026-12-12T11:47:15Z	comment	41302	0x77bf3c	{"addr":"0x14077bf3c","comment":"Advance the low actor index. Workers share the counter and stop at the list length or time budget."}
 2026-12-12T11:55:25Z	read	16098	0x2374c0	{"name":"InventoryChanges::SetFavorite"}
+2026-12-12T11:58:45Z	read	35600	0x618970	{"name":"Thread::LoadGame_HookTarget"}
+2026-12-12T11:58:45Z	read	442580	0x627de0	{"name":"LoadGame_HookTarget_Enter"}
+2026-12-12T11:58:45Z	comment	442580	0x62810c	{"addr":"0x14062810c","comment":"Sixth argument to 35600 in [rsp+28h]. Loaded from outer byte argument 5."}
+2026-12-12T11:58:45Z	comment	35600	0x618a9d	{"addr":"0x140618a9d","comment":"Reads sixth argument byte and forwards it to the plugin-list reader."}
