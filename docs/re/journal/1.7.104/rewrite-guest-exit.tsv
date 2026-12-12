@@ -1,0 +1,13 @@
+time	op	id	rva	item
+2026-12-12T12:03:02Z	read	35727	0x6227f0	{"name": "BGSSaveLoadManager::Save_Impl"}
+2026-12-12T12:03:02Z	read	35728	0x622f30	{"name": "BGSSaveLoadManager::Load_Impl"}
+2026-12-12T12:03:02Z	read	35769	0x625850	{"name": "BGSSaveLoadManager::QueueSaveLoadRequest"}
+2026-12-12T12:03:02Z	read	55490	0xa253e0	{"name": "papyrus::Game::QuitToMainMenu"}
+2026-12-12T12:03:07Z	read	35772	0x625b90	{"name": "Thread::ProcessEvents_Internal"}
+2026-12-12T12:03:37Z	read	40748	0x7600f0	{"name": "PlayerCharacter::UpdateDeathReload"}
+2026-12-12T12:04:21Z	read	53290	0x9a8130	{"name": "FadeThenMainMenuCallback::Func1_53290"}
+2026-12-12T12:04:21Z	read	55646	0xa2e9a0	{"name": "SkyrimScript::FadeThenMainMenuCallback::Func1_55646"}
+2026-12-12T12:11:50Z	read	52112	0x9585b0	{"name": "BSTEventSink_BSSaveDataEvent_::Handle"}
+2026-12-12T12:11:50Z	read	53278	0x9a78d0	{"name": "BSTEventSink_BSSaveDataEvent_::Handle_0"}
+2026-12-12T12:11:50Z	read	52251	0x961dd0	{"name": "QuickSaveLoadHandler::ProcessButton"}
+2026-12-12T12:11:50Z	read	52898	0x990270	{"name": "sub_140990270"}
