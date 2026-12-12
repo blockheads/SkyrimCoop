@@ -10,31 +10,65 @@ bool MatchesTransfer(std::string_view aFile, std::string_view aExpected)
     return !aExpected.empty() && aFile == aExpected;
 }
 
+LoadProof ObserveLoad(LoadProof aProof, const LoadEvent& aEvent, std::string_view aStem, std::string_view aExpected)
+{
+    switch (aEvent.kind)
+    {
+    case LoadEvent::Started:
+        aProof.nameMatches = !aProof.entered && MatchesTransfer(aEvent.file, aStem);
+        aProof.entered = true;
+        break;
+    case LoadEvent::Preparing:
+        aProof.prepared = true;
+        break;
+    case LoadEvent::Finished:
+        aProof.finished = !aProof.finished.has_value() && aEvent.success;
+        break;
+    case LoadEvent::World:
+        aProof.world = true;
+        break;
+    case LoadEvent::Records:
+        if (!aStem.empty())
+            aProof.recordsMatch = !aProof.recordsMatch.has_value() && aProof.prepared &&
+                                  aEvent.record.Status() == LoadStatus::Present && *aEvent.record.bytes == aExpected;
+        break;
+    case LoadEvent::Revert:
+        break;
+    }
+    return aProof;
+}
+
 namespace
 {
-LoadResult CheckLoad(const LoadProof& aProof, bool aReady, bool aExpired, bool aTransfer)
+LoadResult CheckLoad(const LoadProof& aProof, bool aReady, bool aExpired, bool aMainMenu, bool aTransfer)
 {
-    if (aProof.finished && !aProof.prepared)
-        return aProof.world ? LoadResult::Failed : LoadResult::Refused;
-    if (aProof.finished && ((aTransfer && !aProof.nameMatches) || !*aProof.finished))
+    if (!aProof.prepared)
+    {
+        if (aProof.finished)
+            return aProof.world ? LoadResult::Failed : LoadResult::Refused;
+        return aExpired ? LoadResult::Failed : LoadResult::Pending;
+    }
+    // After PrepareForLoad a large save can legitimately take minutes. Keep its files until the load ends.
+    if (aMainMenu)
         return LoadResult::Failed;
-    if (aProof.recordsMatch == false)
+    if (!aProof.finished)
+        return LoadResult::Reverting;
+    if (!*aProof.finished || (aTransfer && !aProof.nameMatches) || aProof.recordsMatch == false)
         return LoadResult::Failed;
-    if (aProof.finished && aProof.world && (!aTransfer || aProof.recordsMatch == true) && aReady)
-        return LoadResult::Loaded;
-    if (aExpired)
-        return LoadResult::Failed;
-    return aProof.prepared ? LoadResult::Reverting : LoadResult::Pending;
+    if (!aProof.world || !aReady)
+        return LoadResult::Reverting;
+    // The serialization callbacks have run by the time the world is playable.
+    return aTransfer && !aProof.recordsMatch ? LoadResult::Failed : LoadResult::Loaded;
 }
 } // namespace
 
-LoadResult CheckTransfer(const LoadProof& aProof, bool aReady, bool aExpired)
+LoadResult CheckTransfer(const LoadProof& aProof, bool aReady, bool aExpired, bool aMainMenu)
 {
-    return CheckLoad(aProof, aReady, aExpired, true);
+    return CheckLoad(aProof, aReady, aExpired, aMainMenu, true);
 }
 
-LoadResult CheckHostLoad(const LoadProof& aProof, bool aReady, bool aExpired)
+LoadResult CheckHostLoad(const LoadProof& aProof, bool aReady, bool aExpired, bool aMainMenu)
 {
-    return CheckLoad(aProof, aReady, aExpired, false);
+    return CheckLoad(aProof, aReady, aExpired, aMainMenu, false);
 }
 } // namespace Coop
