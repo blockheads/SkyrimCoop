@@ -60,7 +60,9 @@ uint32_t HostBodies::Space(SubjectId aCell) const
 {
     // GeneratedCell already carries the worldspace. Never look it up as a local form number.
     const auto world = static_cast<uint32_t>(static_cast<uint64_t>(aCell) >> 32);
-    return world ? world : m_pPort->Exterior(aCell);
+    if (world)
+        return world < 0xff000000 ? world : 0;
+    return m_pPort->Exterior(aCell);
 }
 
 void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
@@ -69,7 +71,7 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
     aTrack.latest.action = m_out.NewAction();
     if (id.life == LifeId{})
         for (auto& [_, viewer] : m_joined)
-            viewer.sent.erase(id);
+            viewer.receipts.erase(id);
     const bool placed = aTrack.resting && aTrack.latest.phase != BodyPhase::Standing;
     if (placed)
     {
@@ -176,7 +178,6 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
         {
             Relay(*track, *sample, aNow);
             track->latest = *sample;
-            m_flights.at(sample->id).heard = aNow;
             m_world.follow(*track, false);
         }
     }
@@ -187,12 +188,14 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
 
 void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow)
 {
+    auto& flight = m_flights.at(aNext.id);
+    flight.heard = aNow;
     if (aNext.phase != BodyPhase::Loose)
         return m_out.RelayPose(MessageFrom<NotifyBodySample>(aNext), aTrack.writer);
     if (aTrack.writer == m_host && (m_joined.empty() || (m_joined.size() == 1 && m_joined.contains(m_host))))
         return;
     const auto& last = aTrack.latest;
-    auto& packet = m_flights.at(last.id).latest;
+    auto& packet = flight.latest;
     packet = m_out.PackBody(MessageFrom<NotifyBodySample>(aNext));
     if (aTrack.writer != m_host)
         m_out.SendBodyTo(m_host, packet);
@@ -201,7 +204,7 @@ void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t
         if (player == m_host || player == aTrack.writer)
             continue;
         viewer.traffic.sampled.Add(packet.Size());
-        viewer.sent.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
+        viewer.receipts.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
     }
 }
 
@@ -210,7 +213,7 @@ void HostBodies::Flush(uint64_t aNow)
     std::vector<BodyCandidate> due;
     for (auto& [player, viewer] : m_joined)
     {
-        if (viewer.sent.empty())
+        if (viewer.receipts.empty())
             continue;
         const auto eye = m_world.viewer ? m_world.viewer(player) : std::nullopt;
         if (eye && eye->cell != viewer.cell)
@@ -219,7 +222,7 @@ void HostBodies::Flush(uint64_t aNow)
             viewer.space = Space(eye->cell);
         }
         due.clear();
-        std::erase_if(viewer.sent, [&](const auto& entry) {
+        std::erase_if(viewer.receipts, [&](const auto& entry) {
             const auto& [id, receipt] = entry;
             const auto* flight = Find(m_flights, id);
             if (!flight)
@@ -237,7 +240,7 @@ void HostBodies::Flush(uint64_t aNow)
         {
             const auto& item = due[i];
             const auto& next = m_tracks.at(item.id).latest;
-            auto& receipt = viewer.sent.at(item.id);
+            auto& receipt = viewer.receipts.at(item.id);
             if (receipt.offered != next.tick)
             {
                 receipt.offered = next.tick;
@@ -307,14 +310,15 @@ void HostBodies::Tick(uint64_t aNow)
     }
     for (auto it = m_flights.begin(); it != m_flights.end();)
     {
-        const auto& [id, flight] = *it++;
-        const auto& track = m_tracks.at(id);
+        const auto current = it++;
+        const auto& [id, flight] = *current;
         if (!Available(id))
         {
             m_tracks.erase(id);
-            m_flights.erase(id);
+            m_flights.erase(current);
             continue;
         }
+        const auto& track = m_tracks.at(id);
         const auto hand = m_world.hand(track.writer);
         const bool lostHand = track.dragger != ActorLife{} && (!hand.eligible || hand.life != track.dragger);
         if (lostHand || (aNow > flight.heard && aNow - flight.heard > 2000))

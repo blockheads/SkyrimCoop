@@ -227,3 +227,52 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     bodies.Leave(cy);
     CHECK_FALSE(bodies.Traffic().contains(cy));
 }
+
+TEST_CASE("Only the latest guest point competes for another viewer's budget and none echo to its writer",
+          "[Physics][physics][stream][req:features/physics:R1][req:general/close-enough:R4]")
+{
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    REQUIRE(session.Admit(cy));
+    FakeBodies native;
+    HostBodies bodies(session, &native,
+                      {.hand = [](PlayerId) { return BodyHand{second, true}; },
+                       .item = [](SubjectId) -> const LooseItem* { return nullptr; },
+                       .follow = [](const BodyTrack&, bool) {}});
+    bodies.WriteSnapshot(ben);
+    bodies.WriteSnapshot(cy);
+    auto sample = native.Add(bucket).sample;
+    sample.tick = 100;
+    REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodyEdit>({BodyChange::Touch, second, sample}), 100));
+    REQUIRE(session.Outgoing().size() == 2);
+    const auto moving = bodies.Snapshot();
+    REQUIRE(moving.size() == 1);
+    sample = moving.front();
+    for (const float x : {500.f, 600.f})
+    {
+        sample.tick += 50;
+        sample.parts.front().position.x = x;
+        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodySample>(sample), 200));
+    }
+    bodies.Tick(200);
+    auto packets = session.Outgoing();
+    REQUIRE(packets.size() == 1);
+    REQUIRE(packets.front().destination == cy);
+    REQUIRE_FALSE(packets.front().reliable);
+    const auto counts = bodies.Traffic();
+    CHECK(counts.at(ben).sampled.samples == 0);
+    CHECK(counts.at(cy).sampled.samples == 2);
+    CHECK(counts.at(cy).budgeted.samples == 1);
+    CHECK(counts.at(cy).sent.bytes == packets.front().bytes.size());
+    Session reader(world, cy, ana);
+    reader.Bind(ana).Receive(std::move(packets.front().bytes));
+    const auto inbox = reader.Drain();
+    REQUIRE(inbox.size() == 1);
+    REQUIRE(inbox.front().notice);
+    const auto* latest = MessageAs<NotifyBodySample>(*inbox.front().notice);
+    REQUIRE(latest);
+    CHECK(latest->tick == sample.tick);
+    REQUIRE(latest->parts.size() == 1);
+    CHECK(latest->parts.front().position.x == 600.f);
+}

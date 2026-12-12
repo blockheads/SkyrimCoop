@@ -101,7 +101,7 @@ class HostBodies
         uint32_t space{};
         BodyBudget budget;
         BodyTraffic traffic;
-        std::map<BodyId, BodyReceipt> sent;
+        std::map<BodyId, BodyReceipt> receipts;
     };
     std::map<PlayerId, Viewer> m_joined;
     std::map<BodyId, ActionId> m_placed;
