@@ -48,7 +48,7 @@ struct ObjectGames
     {
         for (auto& packet : aFrom.Outgoing())
         {
-            auto& target = packet.destination == ana ? host : packet.destination == ben ? guest : third;
+            const auto& target = packet.destination == ana ? host : packet.destination == ben ? guest : third;
             target.Bind(aPlayer).Receive(std::move(packet.bytes));
         }
     }
@@ -518,7 +518,7 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     third.Objects().Inputs()->Touch(touch);
     Frame();
     CHECK(home.contacts == std::vector<TrapTouch>{touch});
-    TrapBlow hit{{lever}, second, 19.f, 2.f, .5f, touch.velocity, touch.position, 8};
+    const TrapBlow hit{{lever}, second, 19.f, 2.f, .5f, touch.velocity, touch.position, 8};
     host.Objects().Inputs()->Blow(hit);
     Frame();
     CHECK(away.hits == std::vector<TrapBlow>{hit});

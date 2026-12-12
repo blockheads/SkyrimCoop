@@ -112,6 +112,7 @@ void Deaths::AwaitCaster(GameLoop, const CopyView& aView, PlayerId aPlayer, Acto
 std::vector<ActorLife> Deaths::Retained(GameLoop) const
 {
     std::vector<ActorLife> held;
+    held.reserve(m_casters.size());
     for (const auto& [player, caster] : m_casters)
         held.push_back(caster.body);
     return held;

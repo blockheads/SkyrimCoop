@@ -93,7 +93,7 @@ TEST_CASE("Landing closes the drag and rejects a fresh grab of the dead life bef
                        .actor = [&](SubjectId) { return &player; },
                        .fallWriter = [](ActorLife, PlayerId aOwner) { return aOwner; },
                        .follow = [](const BodyTrack&, bool) {}});
-    auto drag = [&] {
+    const auto drag = [&] {
         const auto& sample = native.Add({player.body.actor, player.body.life}, 33, BodyPhase::Dead).sample;
         REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, sample}), 101));
     };

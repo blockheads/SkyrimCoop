@@ -23,7 +23,7 @@ void Inventory::Dropped(NativeDrop aRef)
 DropRead Inventory::InstallDrop(const LooseItem& aItem)
 {
     auto* port = m_port.Drops();
-    if (!port)
+    if (!port || !aItem.drop)
         return {};
     const auto& origin = *aItem.drop;
     if (origin.player != m_view.player)

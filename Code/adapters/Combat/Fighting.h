@@ -72,7 +72,7 @@ class Fighting final : public CombatPort
     };
     struct View
     {
-        WorldId world;
+        WorldId world{};
         std::shared_ptr<CombatCallbacks> input;
         std::set<uint32_t> copies;
         Opponents opponents;

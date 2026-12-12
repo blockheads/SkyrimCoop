@@ -27,7 +27,7 @@ struct FakeDeath final : DeathPort
     {
         hidden = aHidden;
     }
-    bool Commands(const ActorKey& aKey) const override
+    [[nodiscard]] bool Commands(const ActorKey& aKey) const override
     {
         const auto it = copies.actors.find(aKey.body.actor);
         return it != copies.actors.end() && it->second.key == aKey && summons.contains(aKey.body.actor);

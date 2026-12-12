@@ -953,7 +953,7 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
     REQUIRE(p.host.game.SavePoint());
     // Withdraw three coins from the merchant, then encounter a reader before touching the chest.
     menus.duringWrite = [&] { menus.reading = true; };
-    Shop(p.one, HolderMove{HolderAction::Store, {sword, 1}}, 5);
+    Shop(p.one, HolderMove{HolderActions::Store, {sword, 1}}, 5);
     p.Settle();
     REQUIRE(menus.objects.at(shopkeeper.form).items.empty());
     CHECK_FALSE(p.host.game.SavePoint());

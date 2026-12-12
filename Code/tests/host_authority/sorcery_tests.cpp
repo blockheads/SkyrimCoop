@@ -8,7 +8,7 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
                  "[Magic][Summons]")
 {
     const ActorLife old{guard.actor, LifeId{3}};
-    auto post = [&](ActorLife aCaster, ActorLife aTarget, LandingKind aKind) {
+    const auto post = [&](ActorLife aCaster, ActorLife aTarget, LandingKind aKind) {
         SpellLanding request{aCaster, aTarget, 123, 456};
         request.kind = aKind;
         guest.magic.input->Post(request);

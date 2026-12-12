@@ -3,6 +3,7 @@
 #include <Forms/EnchantmentItem.h>
 #include <Functions/SaveLoad.h>
 #include <Memory.h>
+#include <NoCopyMove.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Inventory/Stacks.h>
@@ -19,6 +20,8 @@ TESForm* Resolve(ItemId aId)
 class Effects
 {
   public:
+    Effects() = default;
+    NO_COPY_MOVE(Effects);
     ~Effects()
     {
         if (values.data)

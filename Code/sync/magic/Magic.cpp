@@ -61,7 +61,7 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         m_seen.erase(body->actor);
         if (m_copies.erase(body->actor))
             m_published.reset();
-        if (auto shown = m_shown.extract(body->actor); shown && shown.mapped().installed)
+        if (const auto shown = m_shown.extract(body->actor); shown && shown.mapped().installed)
             m_remove.push_back(std::move(shown.mapped()));
     }
     if (const auto* cast = MessageAs<NotifyHandCast>(aNotice))

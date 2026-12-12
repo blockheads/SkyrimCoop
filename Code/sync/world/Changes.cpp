@@ -47,7 +47,7 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
         aUsed = lastUse;
     if (!fields && aUsed == lastUse)
         return;
-    ObjectReport change{id, object->base, aUsed, fields, object->state};
+    const ObjectReport change{id, object->base, aUsed, fields, object->state};
     if (!ValidReport(change))
         return;
     auto& record = m_records[id.form];
@@ -73,7 +73,7 @@ void HostObjects::Clip(WorldPort& aPort, const ObjectClip& aClip)
 
 void HostObjects::Gone(uint32_t aForm)
 {
-    auto old = m_records.extract(aForm);
+    const auto old = m_records.extract(aForm);
     if (old.empty())
         return;
     m_picks.erase(aForm);
@@ -106,7 +106,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherite
 
 void HostObjects::Flush(WorldPort& aPort)
 {
-    for (auto form : m_appeared)
+    for (const auto form : m_appeared)
     {
         // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
         if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) && !aPort.HasChanges(form, true))
@@ -157,7 +157,7 @@ void HostObjects::Flush(WorldPort& aPort)
     };
     for (auto& event : m_events)
     {
-        if (auto* change = std::get_if<ObjectDirty>(&event))
+        if (const auto* change = std::get_if<ObjectDirty>(&event))
         {
             auto& row = dirty[change->form];
             row.form = change->form;

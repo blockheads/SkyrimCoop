@@ -53,7 +53,7 @@ struct ObjectPose
     bool operator==(const ObjectPose&) const = default;
 };
 
-enum ObjectField : uint32_t
+enum ObjectField : uint16_t
 {
     ObjectFlags = 1,
     ObjectLocked = 2,

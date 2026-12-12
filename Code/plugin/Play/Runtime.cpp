@@ -303,7 +303,7 @@ void PreparingLoad(bool aBeforeRevert)
         return;
     input->replaced = true;
     // 35779 still owns the old player's slot. A later world-change event must not touch the new one.
-    if (auto gate = input->travel.exchange(nullptr))
+    if (const auto gate = input->travel.exchange(nullptr))
         gate->Close(aBeforeRevert ? &s_travel : nullptr);
     Riding::DetachJobs();
     Native::ForgetHolderMenu();

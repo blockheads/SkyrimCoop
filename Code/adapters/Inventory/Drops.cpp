@@ -2,6 +2,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Functions/References.h>
+#include <NoCopyMove.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TES.h>
@@ -30,8 +31,7 @@ class PinnedDrop
         if (aHandle)
             resolve(aHandle, m_ref);
     }
-    PinnedDrop(const PinnedDrop&) = delete;
-    PinnedDrop& operator=(const PinnedDrop&) = delete;
+    NO_COPY_MOVE(PinnedDrop);
     ~PinnedDrop()
     {
         if (m_ref)
@@ -116,15 +116,14 @@ DropRead Bind(NativeDrop aRef, SubjectId aObject, bool aPending)
     return {DropState::Bound, aRef.form};
 }
 
-DropRead Spawn(const LooseItem& aItem)
+DropRead Spawn(const LooseItem& aItem, const DropSite& aSite)
 {
-    const auto& site = aItem.drop->site;
-    if (!Attached(site))
+    if (!Attached(aSite))
         return {DropState::Unloaded};
     const StackBase base(aItem.item);
     if (!ItemBase(base.Get()))
         return {};
-    const auto handle = Create(*base.Get(), site);
+    const auto handle = Create(*base.Get(), aSite);
     const PinnedDrop made(handle);
     auto* ref = made.Get();
     if (!ref || ref->baseForm != base.Get())
@@ -218,7 +217,7 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
         return {};
     const auto image = aItem.drop->image;
     if (!image && !aOriginal)
-        return InWorld() ? Spawn(aItem) : DropRead{DropState::Unloaded};
+        return InWorld() ? Spawn(aItem, aItem.drop->site) : DropRead{DropState::Unloaded};
 
     NativeDrop local{};
     if (aOriginal)

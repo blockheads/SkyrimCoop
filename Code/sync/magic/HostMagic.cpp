@@ -65,26 +65,27 @@ void HostMagic::Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFact
     if (AcceptSpellFlight(aFrom, m_host, aShot, aSource))
         m_out.Broadcast(MessageFrom<NotifySpellFlight>(aShot), aFrom);
 }
-void HostMagic::Land(PlayerId aFrom, const SpellLanding& e, const ActorFacts& aSource, const ActorFacts& aTarget,
+void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
                      ActionId aRide, ActionId aOther)
 {
-    if (AcceptLanding(aFrom, m_host, e, aSource, aTarget, aRide, aOther))
-        m_out.SendTo(e.caster == e.target ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(e));
+    if (AcceptLanding(aFrom, m_host, aEffect, aSource, aTarget, aRide, aOther))
+        m_out.SendTo(aEffect.caster == aEffect.target ? m_host : aTarget.owner,
+                     MessageFrom<NotifySpellLanding>(aEffect));
 }
-void HostMagic::Effects(PlayerId aFrom, const AuraState& s, const ActorFacts& aBody, const ActorFacts& aLeader)
+void HostMagic::Effects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader)
 {
-    if (!AcceptEffects(aFrom, s, aBody, aLeader))
+    if (!AcceptEffects(aFrom, aState, aBody, aLeader))
         return;
-    if (const auto* old = Find(m_effects, s.body.actor); old && *old == s)
+    if (const auto* old = Find(m_effects, aState.body.actor); old && *old == aState)
         return;
-    if (EmptyEffects(s))
+    if (EmptyEffects(aState))
     {
-        if (!m_effects.erase(s.body.actor))
+        if (!m_effects.erase(aState.body.actor))
             return;
     }
     else
-        m_effects[s.body.actor] = s;
-    m_out.Publish(MessageFrom<NotifyAuraState>(s));
+        m_effects[aState.body.actor] = aState;
+    m_out.Publish(MessageFrom<NotifyAuraState>(aState));
 }
 void HostMagic::Flash(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody)
 {

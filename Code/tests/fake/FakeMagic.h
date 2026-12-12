@@ -32,7 +32,7 @@ struct FakeMagic final : MagicPort
         input->Changed(aState.body);
         local[aState.body.actor] = std::move(aState);
     }
-    std::optional<AuraState> Observe(ActorLife aBody) const override
+    [[nodiscard]] std::optional<AuraState> Observe(ActorLife aBody) const override
     {
         const auto it = local.find(aBody.actor);
         return it != local.end() && it->second.body == aBody ? it->second : AuraState{aBody};
@@ -46,7 +46,7 @@ struct FakeMagic final : MagicPort
             channels[{aCast.caster.actor, aCast.hand}] = aCast;
         return SpellResult::Applied;
     }
-    bool Casting(const HandCast& aCast) const override
+    [[nodiscard]] bool Casting(const HandCast& aCast) const override
     {
         const auto it = channels.find({aCast.caster.actor, aCast.hand});
         return it != channels.end() && it->second == aCast;

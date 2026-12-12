@@ -27,7 +27,7 @@ class Magic
         Posted<ActorLife> changed;
         void Post(MagicEvent aEvent) override
         {
-            events.Post(std::move(aEvent));
+            events.Post(aEvent);
         }
         void Changed(ActorLife aBody) override
         {

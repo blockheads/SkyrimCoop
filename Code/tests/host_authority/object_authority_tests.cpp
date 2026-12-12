@@ -57,7 +57,7 @@ TEST_CASE("Only the player offered this plant can commit the harvest", "[objects
 TEST_CASE("A stale or foreign contact cannot set off the host's trap", "[traps][world]")
 {
     constexpr ActorLife body{SubjectId{17}, LifeId{2}};
-    ActorFacts player{body, PlayerId{44}, true, true};
+    const ActorFacts player{body, PlayerId{44}, true, true};
     TrapTouch touch{{93}, body};
     CHECK(AcceptTouch(player.owner, player, touch));
     CHECK_FALSE(AcceptTouch(PlayerId{22}, player, touch));

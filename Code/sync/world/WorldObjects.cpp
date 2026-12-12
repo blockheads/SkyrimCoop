@@ -41,7 +41,7 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         return;
     if (apHost)
     {
-        for (auto form : m_appeared)
+        for (const auto form : m_appeared)
             apHost->Appeared(aLoop, form);
         m_appeared.clear();
     }
@@ -95,8 +95,7 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     }
     if (m_input->Hosting())
         return;
-    if (const auto* clip = MessageAs<NotifyObjectClip>(aNotice);
-        clip && ValidObject(clip->id) && SendClip(clip->event))
+    if (const auto* clip = MessageAs<NotifyObjectClip>(aNotice); clip && ValidObject(clip->id) && SendClip(clip->event))
     {
         auto& record = m_records[clip->id];
         record.animated = true;

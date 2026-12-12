@@ -21,7 +21,7 @@ TEST_CASE("Off-camera checks leave the clock idle before a hold, after expiry an
     ClipHolds<int> holds;
     ClipHolds<int>::TimePoint now{};
     int reads{};
-    auto clock = [&] {
+    const auto clock = [&] {
         ++reads;
         return now;
     };

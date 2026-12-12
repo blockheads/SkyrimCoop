@@ -1,4 +1,5 @@
 #include <Messages/InventoryMessages.h>
+#include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Drops.h>
@@ -9,7 +10,7 @@ namespace Coop
 void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted)
 {
     const auto stack = ApproveDrop(FindPlayer(aPlayer), aReport, aAccepted);
-    if (!stack)
+    if (!stack || !aReport.drop)
     {
         // A crossed debit may have left only part of the stack. Reject the entire move,
         // return the portion debited and have the owner withdraw the original.
@@ -29,6 +30,8 @@ void HostInventory::PublishDrops(Inventory& aLocal)
 {
     for (const auto& item : m_drops)
     {
+        if (!item.drop)
+            continue;
         const auto placed = aLocal.InstallDrop(item);
         const auto& origin = *item.drop;
         if (placed.state == DropState::Failed)
@@ -42,9 +45,11 @@ void HostInventory::PublishDrops(Inventory& aLocal)
             RememberImage(item.object, placed.form);
         Place(item);
         // Only the first notice can match the dropper's original. Rejoins have a different inbox.
-        auto& stored = *m_objects.at(item.object).drop;
-        stored.player = {};
-        stored.change = {};
+        if (auto* placedItem = Find(m_objects, item.object); placedItem && placedItem->drop)
+        {
+            placedItem->drop->player = {};
+            placedItem->drop->change = {};
+        }
     }
     m_drops.clear();
 }

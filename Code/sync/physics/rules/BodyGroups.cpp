@@ -58,11 +58,15 @@ void MovingGroups::Clear() noexcept
     m_next = kMovingFirst;
 }
 
+namespace
+{
 // Loose objects' layers (CommonLibSSE-NG COL_LAYER): clutter, weapon, props, small and large debris, large clutter.
-static constexpr bool IsLoose(uint32_t aLayer) noexcept
+constexpr bool IsLoose(uint32_t aLayer) noexcept
 {
     return aLayer == 4 || aLayer == 5 || aLayer == 10 || aLayer == 19 || aLayer == 20 || aLayer == 29;
 }
+
+} // namespace
 
 // Whether a body this game starts to move gets the moving group now: it changes what the body meets only against a
 // played one (Decide), and writing it makes Havok redo the body's agents (77794), dropping its contacts for a step.

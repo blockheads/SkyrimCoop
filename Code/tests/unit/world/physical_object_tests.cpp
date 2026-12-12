@@ -1,7 +1,7 @@
+#include <DirectCall.h>
 #include <algorithm>
 #include <array>
 #include <catch2/catch.hpp>
-#include <DirectCall.h>
 #include <limits>
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
@@ -30,7 +30,7 @@ TEST_CASE("Only the verified crosshair call site forwards a physical press", "[o
 
 TEST_CASE("Only plain interactions are predicted and the load door never replays", "[objects][world]")
 {
-    for (auto kind : {ObjectKind::Door, ObjectKind::Activator, ObjectKind::Lever})
+    for (const auto kind : {ObjectKind::Door, ObjectKind::Activator, ObjectKind::Lever})
     {
         Activation press{0xa0, 0xb0, kind};
         CHECK(DecidePress(press, false) == PressStep::Predict);
@@ -40,7 +40,7 @@ TEST_CASE("Only plain interactions are predicted and the load door never replays
         press.locked = true;
         CHECK(DecidePress(press, false) == PressStep::Local);
     }
-    for (auto kind : {ObjectKind::Passage, ObjectKind::Chest, ObjectKind::Other})
+    for (const auto kind : {ObjectKind::Passage, ObjectKind::Chest, ObjectKind::Other})
         CHECK(DecidePress({0xa0, 0xb0, kind}, false) == PressStep::Local);
     CHECK(DecidePress({0xa0, 0xb0, ObjectKind::Plant}, false) == PressStep::Order);
 }
@@ -85,7 +85,7 @@ TEST_CASE("Unloaded webs wait for the current stage and a repair cancels pending
     web.state.health = 10.f;
     ObjectReport wanted;
     wanted.state.health = 0.f;
-    auto next = PlanObject(web, wanted, ObjectHealth, false);
+    const auto next = PlanObject(web, wanted, ObjectHealth, false);
     CHECK(next.wait == ObjectHealth);
     CHECK(next.apply.fields == 0);
     wanted.state.health = 10.f;

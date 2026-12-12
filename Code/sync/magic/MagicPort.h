@@ -12,9 +12,9 @@ struct MagicPort
     virtual void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, bool aGuest,
                          std::shared_ptr<const SpellBook> aCopies) = 0;
     virtual void Clear(const MagicCallbacks& aInput, bool aReplaced) = 0;
-    virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
+    [[nodiscard]] virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
     virtual SpellResult Cast(const HandCast& aCast) = 0;
-    virtual bool Casting(const HandCast& aCast) const = 0;
+    [[nodiscard]] virtual bool Casting(const HandCast& aCast) const = 0;
     virtual void Stop(const HandCast& aCast) = 0;
     virtual SpellResult Launch(const SpellFlight& aShot) = 0;
     virtual SpellResult Apply(const SpellLanding& aEffect) = 0;

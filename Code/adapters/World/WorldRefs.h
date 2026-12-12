@@ -1,4 +1,5 @@
 #pragma once
+#include <NoCopyMove.h>
 #include <world/WorldPort.h>
 
 struct Actor;
@@ -17,11 +18,10 @@ class HeldObject
 {
   public:
     explicit HeldObject(ObjectAddress aAddress);
-    HeldObject(const HeldObject&) = delete;
-    HeldObject& operator=(const HeldObject&) = delete;
+    NO_COPY_MOVE(HeldObject);
     ~HeldObject();
     [[nodiscard]] TESObjectREFR* Get() const&;
-    TESObjectREFR* Get() const&& = delete;
+    [[nodiscard]] TESObjectREFR* Get() const&& = delete;
 
   private:
     TESObjectREFR* m_ref{};
@@ -37,10 +37,10 @@ class WorldRefs final : public WorldPort
         : m_actors(aActors), m_recorded(aRecorded), m_more(aMore)
     {
     }
-    std::vector<uint32_t> Attached() const override;
-    bool HasChanges(uint32_t aForm, bool aPoseOnly) const override;
-    std::optional<ObjectFacts> Inspect(uint32_t aForm) const override;
-    std::string Pose(ObjectAddress aObject) const override;
+    [[nodiscard]] std::vector<uint32_t> Attached() const override;
+    [[nodiscard]] bool HasChanges(uint32_t aForm, bool aPoseOnly) const override;
+    [[nodiscard]] std::optional<ObjectFacts> Inspect(uint32_t aForm) const override;
+    [[nodiscard]] std::string Pose(ObjectAddress aObject) const override;
     std::optional<ObjectAddress> Create(const ObjectReport& aObject) override;
     void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) override;
     PullResult Activate(ObjectAddress aObject, ActorLife aPlayer, bool aHere) override;

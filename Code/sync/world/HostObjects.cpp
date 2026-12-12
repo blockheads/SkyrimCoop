@@ -93,9 +93,10 @@ void HostObjects::Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const Obj
     const auto* old = Find(m_records, use.id.form);
     const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
     const auto fields = Applicable(aHere, aHere.recorded | requested | ObjectFlags | ObjectLocked | ObjectOpen |
-                                              ObjectHarvest | ObjectHealth) & ~ObjectGraph;
+                                              ObjectHarvest | ObjectHealth) &
+                        ~ObjectGraph;
     Record current = old ? *old : Record{};
-    ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
+    const ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
     MergeObject(current.latest, observed);
     current.address = aHere.address;
     if (aHere.recorded & ObjectGraph)
@@ -107,7 +108,7 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
 {
     const auto& use = aOrder.use;
     const auto form = use.id.form;
-    auto* pick = Find(m_picks, form);
+    const auto* pick = Find(m_picks, form);
     if (use.verb == ObjectVerb::Harvested || use.verb == ObjectVerb::Refused)
     {
         if (pick)
@@ -126,16 +127,14 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     case UseStep::Reject:
     case UseStep::Refresh:
         return Refresh(aPort, aOrder, *here);
-    case UseStep::OfferPlant:
-    {
+    case UseStep::OfferPlant: {
         const HarvestGrant grant{use.id, here->base, use.player, m_out.NewAction()};
         // A reliable grant can still arrive after a long load. Only its answer or retirement releases it.
         m_picks.emplace(form, Picking{grant, aOrder.player});
         m_out.SendTo(aOrder.player, MessageFrom<NotifyHarvest>(grant));
         return;
     }
-    case UseStep::Activate:
-    {
+    case UseStep::Activate: {
         const auto pull = aPort.Activate(here->address, use.player, local);
         // A blocked activation can return false after delivering OnActivate.
         if (!pull.activated && !here->blocked && pull.clip.empty())
@@ -181,7 +180,7 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort)
     if (m_initial)
     {
         m_initial = false;
-        for (auto form : aPort.Attached())
+        for (const auto form : aPort.Attached())
             m_appeared.insert(form);
     }
     for (const auto player : m_joining)

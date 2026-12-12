@@ -97,6 +97,8 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
         PublishShop(sender, *shop, std::move(*stock));
         return finish(Reason::StaleOffer);
     }
+    if (!request.barter)
+        return finish(Reason::Ineligible);
     auto plan = PlanBarter(*stock, *request.barter, *request.move, aBag);
     if (const auto* reason = std::get_if<Reason>(&plan))
     {

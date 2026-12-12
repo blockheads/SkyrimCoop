@@ -19,7 +19,7 @@ TEST_CASE("The player's spell is judged at the caster, an NPC or object at the s
 TEST_CASE("Summoning and clearing the sky are shared only after a guest's own successful add", "[EffectRules]")
 {
     using enum SpellSide;
-    for (auto kind : {LandingKind::Summon, LandingKind::ClearSkies})
+    for (const auto kind : {LandingKind::Summon, LandingKind::ClearSkies})
     {
         CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == SpellLandingStep::ShareSuccess);
         CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == SpellLandingStep::Native);

@@ -136,11 +136,8 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
             if (shot->shooter == ActorLife{} || Current(aView, shot->shooter))
                 result = m_port->Launch(*shot);
         }
-        else if (const auto* flash = std::get_if<EffectBurst>(&aWork.event))
-        {
-            if (Current(aView, flash->body))
-                result = m_port->Flash(*flash);
-        }
+        else if (const auto* flash = std::get_if<EffectBurst>(&aWork.event); flash && Current(aView, flash->body))
+            result = m_port->Flash(*flash);
         return result != SpellResult::Missing;
     });
     return attacks;

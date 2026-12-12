@@ -76,7 +76,7 @@ std::optional<HolderRead> Containers::OpenShop(const HolderTarget& aMerchant)
 
 HolderInput SelectBarter(const FxDelegateArgs& aArgs)
 {
-    const HolderInput invalid{.unreadable = true};
+    HolderInput invalid{.unreadable = true};
     auto* menu = static_cast<BarterMenu*>(aArgs.menu);
     if (!menu || !menu->pItemList || !aArgs.args || aArgs.numArgs < 3 || menu->merchantGold < 0)
         return invalid;

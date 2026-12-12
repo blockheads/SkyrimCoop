@@ -33,7 +33,7 @@ class WorldInput
 
   private:
     bool m_host;
-    std::atomic<uint32_t> m_lid{};
+    std::atomic<uint32_t> m_lid;
     Posted<ObjectEvent> m_events;
 };
 } // namespace Coop

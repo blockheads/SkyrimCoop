@@ -174,7 +174,7 @@ void WorldRefs::Apply(ObjectAddress aObject, const ObjectReport& aReport, Native
     if (fields & ObjectMove)
         Move(*ref, state.pose);
     if (fields & ObjectScale)
-        ref->SetScale(state.scale / 100.f);
+        ref->SetScale(static_cast<float>(state.scale) / 100.f);
     if (fields & ObjectHealth)
         Damage(*ref, state.health);
     if (fields & ObjectOpen)

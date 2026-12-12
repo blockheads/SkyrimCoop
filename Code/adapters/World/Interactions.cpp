@@ -47,7 +47,7 @@ void WorldRefs::HarvestEvent(ObjectAddress aPlant, ActorLife aPlayer)
     auto* events = EventDispatcherManager::Get();
     if (plant.Get() && player.Get() && events)
     {
-        TESActivateEvent event{plant.Get(), player.Get()};
+        const TESActivateEvent event{plant.Get(), player.Get()};
         events->activateEvent.PushEvent(&event);
     }
 }

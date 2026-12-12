@@ -1,4 +1,5 @@
 #pragma once
+#include <NoCopyMove.h>
 #include <Values/Holdings.h>
 
 struct ExtraDataList;
@@ -18,8 +19,7 @@ class StackBase
   public:
     explicit StackBase(const StackKey& aItem, const TESObjectREFR* apSource = nullptr);
     ~StackBase();
-    StackBase(const StackBase&) = delete;
-    StackBase& operator=(const StackBase&) = delete;
+    NO_COPY_MOVE(StackBase);
     [[nodiscard]] TESBoundObject* Get() const
     {
         return m_base;

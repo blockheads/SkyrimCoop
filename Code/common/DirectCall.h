@@ -22,7 +22,6 @@ namespace DirectCall
 {
     if (!apBase || !aTarget)
         return nullptr;
-    auto* site = apBase + aOffset;
-    return Target(site) == aTarget ? site : nullptr;
+    return Target(apBase + aOffset) == aTarget ? apBase + aOffset : nullptr;
 }
 } // namespace DirectCall
