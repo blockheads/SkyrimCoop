@@ -247,7 +247,7 @@ TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live
 }
 
 TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy becoming ready",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
     Frame();
     constexpr uint32_t actor = 0xff002145;
