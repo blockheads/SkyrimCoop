@@ -24,6 +24,11 @@ MapPort& Maps()
     return s_map;
 }
 
+void MapOpening(UI& aUi, IMenu& aMenu)
+{
+    s_map.Opening(aUi, aMenu);
+}
+
 void AttachMap(bool aAttached)
 {
     if (aAttached)

@@ -104,6 +104,7 @@ void ConnectTime()
         .playing = &Playing,
         .opening =
             [](UI& aUi, IMenu& aMenu) {
+                MapOpening(aUi, aMenu);
                 if (Playing())
                     s_time.Opening(aUi, aMenu);
             },

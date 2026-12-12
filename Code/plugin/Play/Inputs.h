@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <memory>
 
+struct IMenu;
+class UI;
 struct TESForm;
 struct TESObjectREFR;
 
@@ -28,6 +30,7 @@ void ConnectTravel();
 void ConnectMaps(std::shared_ptr<GameInput> (*apInput)());
 void MapChanged(const TESForm* apForm, uint32_t aFlags);
 void AttachMap(bool aAttached);
+void MapOpening(UI& aUi, IMenu& aMenu);
 [[nodiscard]] MapPort& Maps();
 void ConnectItems();
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
