@@ -443,11 +443,11 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
         carried.sheet.personal.firstPerson = true;
         carried.sheet.personal.voice = 3;
         const std::string emptySkills(size_t{18} * 13, '\0');
-        const std::string emptyKnowledgeAndEffects(23, '\0');
+        const std::string emptyKnowledgeAndEffects(24, '\0');
         // The alias and mixture fields shift count and name length by two bits. String bytes align.
         check(choice, "\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x50\x0c\0Ria\x07\x03x\0y"
                       "\0\0\0\x48\x42\0\0\0\0\0\0\x80\x3f"s +
-                          emptySkills + "\x02" + emptyKnowledgeAndEffects + "\x05\x01\0\x06\0"s);
+                          emptySkills + "\x02" + emptyKnowledgeAndEffects + "\x05\x01\0\x06\0\0"s);
     }
 
     SECTION("An answer offers labels, assigns a seat or gives the refusal reason")
