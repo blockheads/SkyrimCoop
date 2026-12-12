@@ -1,6 +1,6 @@
-#include <inventory/rules/Commerce.h>
 #include <catch2/catch.hpp>
 #include <holders/rules/Barter.h>
+#include <inventory/rules/Commerce.h>
 
 namespace
 {
@@ -24,11 +24,13 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     REQUIRE(std::holds_alternative<Sale>(order));
     const auto& sale = std::get<Sale>(order);
     CHECK(sale.player == std::vector<Amount>{{gold, -9}, {otherGold, -5}, {named, 2}});
-    REQUIRE(sale.writes.size() == 2);
+    REQUIRE(sale.writes.size() == 3);
     CHECK(sale.writes[0].chest);
     CHECK(sale.writes[0].edit.item == named);
     CHECK(sale.writes[0].edit.delta == -2);
-    CHECK(sale.writes[1].edit.delta == 14);
+    CHECK(sale.writes[1].edit.delta == 9);
+    CHECK(sale.writes[2].edit.item == otherGold);
+    CHECK(sale.writes[2].edit.delta == 5);
 
     CHECK(std::get<Reason>(PlanBarter(stock, quote, buy, {{gold, 13}})) == Reason::Insufficient);
     CHECK(std::get<Reason>(PlanBarter(stock, {ActionId{1}, 7, 10}, buy, purse)) == Reason::StaleOffer);
@@ -58,8 +60,21 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
         CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}})));
     }
 }
-} // namespace
-
+TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch protected gold", "[barter]")
+{
+    auto marked = gold;
+    marked.name = "Coins";
+    auto bound = gold;
+    bound.quest = true;
+    ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{marked, 2}}};
+    const HolderMove sell{HolderAction::Store, {knife, 1}};
+    const Bag owned{{knife, 1}};
+    const auto plan = PlanBarter(shop, {shop.revision, 5, 5}, sell, owned);
+    REQUIRE(std::holds_alternative<Sale>(plan));
+    CHECK(std::get<Sale>(plan).player == std::vector<Amount>{{knife, -1}, {gold, 3}, {marked, 2}});
+    shop.carried[bound] = 5;
+    CHECK(std::get<Reason>(PlanBarter(shop, {shop.revision, 6, 10}, sell, owned)) == Reason::StaleOffer);
+}
 
 TEST_CASE("A trainer receives only a guest's actual accepted debit", "[training]")
 {
@@ -90,3 +105,4 @@ TEST_CASE("A crafted stack must name a portable recipe, including poison on a we
     coating.mixture->poison = true;
     CHECK(coating.WellFormed());
 }
+} // namespace

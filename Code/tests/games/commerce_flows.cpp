@@ -300,3 +300,33 @@ TEST_CASE("A menu close accounts only the owner's use when an incoming debit is 
     CHECK(p.away.bag.at(goldStack) == 10);
     CHECK(p.authority.CountStack(ben, goldStack) == 10);
 }
+
+TEST_CASE("A purchase equipped or consumed by its add callback cannot be granted twice",
+          "[barter][items-part][req:general/once:R1]")
+{
+    Party p({}, {{goldStack, 10}});
+    const auto offer = p.OpenShop(mug, 1, 4, {6, 3});
+    const bool equip = GENERATE(true, false);
+    auto worn = plainMug;
+    worn.wornLeft = true;
+    int adds{};
+    p.away.reenter = [&] {
+        if (!p.away.bag[plainMug])
+            return;
+        ++adds;
+        p.away.bag.erase(plainMug);
+        if (equip)
+            p.away.bag[worn] = 1;
+        p.away.reader = true;
+    };
+    p.guest.Items().TradeAt(offer, Side::Buy);
+    p.Settle();
+    REQUIRE(adds == 1);
+    p.away.reader = false;
+    p.guest.Items().ReadersFinished();
+    p.Settle();
+    CHECK(adds == 1);
+    CHECK(p.authority.CountStack(ben, plainMug) == 0);
+    CHECK(p.authority.CountStack(ben, worn) == (equip ? 1 : 0));
+    CHECK(p.away.bag.at(goldStack) == 4);
+}

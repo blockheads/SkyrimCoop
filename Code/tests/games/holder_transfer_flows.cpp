@@ -952,3 +952,25 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
     CHECK(p.two.items.bag.at(blade) == 1);
     CHECK(p.host.Contents() == Bag{{potion, 1}});
 }
+
+TEST_CASE("A lesson paid from two lists keeps both legs and does not debit the plain purse twice",
+          "[training][req:party/each-players-own:R4]")
+{
+    auto marked = coins;
+    marked.owner = ItemId{51};
+    Players p({{coins, 4}, {marked, 9}});
+    OpenShops(p, {});
+    p.one.game.Holders().Use({});
+    p.Settle();
+    p.one.items.bag.erase(coins);
+    p.one.items.bag[marked] = 2;
+    p.one.game.Trained({{shopkeeper.form, 93, true}, 11});
+    p.one.game.Items().StackChanged(kGold);
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, coins) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, marked) == 2);
+    const auto& trainer = p.host.menus.objects.at(shopkeeper.form).items;
+    CHECK(trainer.at(coins) == 7);
+    CHECK(trainer.at(marked) == 7);
+    CHECK(p.one.items.bag.at(marked) == 2);
+}
