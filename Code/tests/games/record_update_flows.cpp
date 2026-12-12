@@ -758,3 +758,17 @@ TEST_CASE_METHOD(SaveGames, "A transferred projection belongs only to its visit,
     CHECK(loads.Pump({{.kind = LoadEvent::Records, .record = record}}, {}).ordinary == LoadResult::Playing);
     CHECK(loads.Archive().Current() == original);
 }
+
+TEST_CASE_METHOD(TransportGames, "A guest's last progress report reaches the host before the seat is retired",
+                 "[records][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    visitor.files.sheet->level = 23;
+    visitor.play.Leave();
+    Until([&] { return !host.HasGuests(); });
+    const auto saved = host.Playing()->SavedCharacters(visitor.account);
+    REQUIRE(saved.size() == 1);
+    REQUIRE(saved.front().sheet);
+    CHECK(saved.front().sheet->level == 23);
+}

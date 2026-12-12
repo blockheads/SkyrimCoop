@@ -611,3 +611,19 @@ TEST_CASE_METHOD(TransportGames, "A fresh offer returns the original solo game t
     CHECK(guest.Playing()->World() == WorldId{42});
     CHECK(ManualSave(visitor) == SaveAction::Refuse);
 }
+
+TEST_CASE_METHOD(TransportGames, "A visitor can only send native actions from the installed world",
+                 "[play][transport][load][req:features/session:R2]")
+{
+    Host();
+    Dial(visitor);
+    Choose(visitor);
+    visitor.native.pauseLoad = true;
+    Until([&] { return visitor.files.loads != 0; });
+    REQUIRE_FALSE(guest.InParty());
+    CHECK_FALSE(visitor.native.input);
+    visitor.native.pauseLoad = false;
+    Until([&] { return guest.InParty(); });
+    REQUIRE(visitor.native.input);
+    CHECK_FALSE(visitor.native.input->replaced.load());
+}
