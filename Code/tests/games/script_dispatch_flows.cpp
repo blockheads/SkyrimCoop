@@ -744,6 +744,10 @@ TEST_CASE_METHOD(ScriptGames, "A quest counting a placed chest never asks the ho
     CHECK_FALSE(count.items);
     CHECK_FALSE(count.debit);
     CHECK_FALSE(count.answer);
+    CHECK_FALSE(count.suppress);
+    const auto observed = guest.ScriptInput()->Native(0, 12).Plan({{"ObjectReference", "GetItemCount"}, chest, 15});
+    CHECK(observed.suppress);
+    CHECK_FALSE(observed.items);
     Frames();
     CHECK(holders.untouched == chest);
     CHECK(holders.writes == 0);

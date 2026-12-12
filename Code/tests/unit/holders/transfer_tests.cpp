@@ -10,6 +10,20 @@ constexpr PlayerId guest{2};
 const StackKey ring{ItemId{0x1CF2B}};
 } // namespace
 
+TEST_CASE("The native owner rolls world loot and death items, even before an actor has a model",
+          "[container-transfer][loot][req:general/same-on-every-game:R5]")
+{
+    CHECK(RollsLoot(LootWorld::Home, LootOwner::Container));
+    CHECK(RollsLoot(LootWorld::Home, LootOwner::Npc));
+    CHECK_FALSE(RollsLoot(LootWorld::Home, LootOwner::Copy));
+    CHECK(RollsLoot(LootWorld::Joining, LootOwner::Container));
+    CHECK(RollsLoot(LootWorld::Joining, LootOwner::Npc));
+    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Container));
+    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Npc));
+    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Copy));
+    CHECK(RollsLoot(LootWorld::Guest, LootOwner::Player));
+}
+
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.

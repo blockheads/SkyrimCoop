@@ -6,6 +6,7 @@
 #include <fake/FakeQuests.h>
 #include <fake/FakeWorld.h>
 #include <game/GameInput.h>
+#include <holders/rules/Transfer.h>
 
 namespace
 {
@@ -235,6 +236,113 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
     CHECK(p.host.menus.transfers.empty());
     CHECK(p.one.menus.transfers.empty());
     CHECK(p.two.menus.transfers.empty());
+}
+
+TEST_CASE("Cell initialization cannot give a visitor a private chest roll before the first open",
+          "[container-transfer][loot][item-menu][req:features/items:E1]")
+{
+    Players p;
+    GameInput input;
+    input.loot = LootWorld::Guest;
+    input.playing = true;
+    // 16129 produces no container event. The base coins can already be in both native lists.
+    p.host.Contents()[goldStack] = p.one.Contents()[goldStack] = 3;
+    if (RollsLoot(LootWorld::Home, LootOwner::Container))
+        p.host.menus.rolls[chest.form] = {{sword, 1}};
+    if (RollsLoot(input.loot.load(), LootOwner::Container))
+        p.one.menus.rolls[chest.form] = {{goldStack, 99}};
+    p.Settle();
+    CHECK(p.one.menus.rolls.empty());
+    CHECK(p.one.receipts == 0);
+    CHECK(p.host.menus.reads == 0);
+
+    p.host.menus.reading = true;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    CHECK(p.one.Contents() == Bag{{goldStack, 3}});
+    p.one.menus.reading = true;
+    p.host.menus.reading = false;
+    p.Settle();
+    REQUIRE(p.one.receipts == 1);
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    p.one.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.Contents() == Bag{{goldStack, 3}, {sword, 1}});
+    CHECK(input.CanTransfer(chest.handle));
+    CHECK_FALSE(input.CanTransfer(chest.handle + 1));
+    CHECK(p.two.receipts == 0);
+
+    // Equal contents still need a fresh reply, even if Skyrim reuses the handle.
+    input.OpenHolder({});
+    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    p.host.menus.reading = true;
+    p.Settle();
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.receipts == 2);
+    CHECK(input.CanTransfer(chest.handle));
+    input.playing = false;
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+}
+
+TEST_CASE("A guest picks a pocket from the host's roll and only the owner adds death items",
+          "[container-transfer][loot][req:general/same-on-every-game:R5][req:features/items:E2]")
+{
+    Players p;
+    constexpr uint32_t form = 0x3de8d;
+    constexpr ItemId owner{0x3df17};
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    auto& original = p.host.menus.objects[form];
+    original = {91, owner, {}, true};
+    GameInput local, remote;
+    local.playing = true;
+    remote.playing = true;
+    remote.loot = LootWorld::Guest;
+    if (RollsLoot(local.loot.load(), LootOwner::Npc))
+        p.host.menus.rolls[form] = {{sword, 1}};
+    p.Settle();
+    const HolderMenu pockets{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
+    auto& copy = p.one.menus.objects[pockets.form];
+    copy = {pockets.handle, owner, {{goldStack, 35}}, true}; // stale, already in the image
+    if (RollsLoot(remote.loot.load(), LootOwner::Npc))
+        p.one.menus.rolls[pockets.form] = {{goldStack, 99}};
+    CHECK(p.one.menus.rolls.empty());
+    remote.OpenHolder({pockets});
+    remote.Deliver(p.one.game, true);
+    REQUIRE_FALSE(remote.CanTransfer(pockets.handle)); // before Skyrim's chance roll and alarm
+    p.Settle();
+    REQUIRE(remote.CanTransfer(pockets.handle));
+    REQUIRE(copy.items == Bag{{sword, 1}});
+    p.one.Move(HolderActions::Steal, 1, sword, pockets);
+    p.Settle();
+    auto stolen = sword;
+    stolen.owner = owner;
+    CHECK(p.one.items.bag == Bag{{stolen, 1}});
+    CHECK(p.host.menus.rolls.at(form).at(sword) == 0);
+    REQUIRE(copy.items.empty());
+
+    p.host.actors.population->front().actor->state.dead = true;
+    if (RollsLoot(local.loot.load(), LootOwner::Npc))
+    {
+        original.items[goldStack] = 7;
+        local.holderChanges.Post(form);
+    }
+    if (RollsLoot(remote.loot.load(), LootOwner::Copy))
+        copy.items[goldStack] = 33;
+    CHECK(copy.items.empty());
+    local.Deliver(p.host.game, true);
+    p.Settle();
+    REQUIRE(copy.items == Bag{{goldStack, 7}});
+    p.one.Move(HolderActions::Take, 7, goldStack, pockets);
+    p.Settle();
+    CHECK(original.items.empty());
+    CHECK(copy.items.empty());
+    CHECK(p.one.items.bag == Bag{{stolen, 1}, {goldStack, 7}});
 }
 
 TEST_CASE("A placed chest waits for a current menu request before rolling the host's loot",

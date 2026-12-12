@@ -13,6 +13,31 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(TransportGames, "Loot switches to the host when the visitor starts replacing the solo game",
+                 "[transport][loot][req:features/items:E1]")
+{
+    Host();
+    Dial(visitor);
+    Choose(visitor);
+    Until([&] { return visitor.files.loads == 1; });
+    const auto arriving = visitor.native.input;
+    REQUIRE(arriving);
+    CHECK(arriving->loot.load() == LootWorld::Joining);
+    CHECK_FALSE(arriving->CanAct());
+    bool prepared = false;
+    visitor.native.afterLoad = [&] {
+        prepared = true;
+        CHECK(arriving->loot.load() == LootWorld::Guest);
+        CHECK_FALSE(arriving->CanAct());
+    };
+    Until([&] { return guest.InParty(); });
+    REQUIRE(prepared);
+    REQUIRE(guest.Callbacks());
+    CHECK(guest.Callbacks() != arriving);
+    CHECK(guest.Callbacks()->loot.load() == LootWorld::Guest);
+    CHECK(host.Callbacks()->loot.load() == LootWorld::Home);
+}
+
 TEST_CASE_METHOD(TransportGames, "Two games send a pickup through the real ENet listener and the host inbox",
                  "[transport][req:general/own-game-first:R2][req:features/session:R4]")
 {
