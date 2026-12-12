@@ -37,6 +37,7 @@ class Bodies
         uint64_t started{};
         uint64_t touched{};
         bool placed{};
+        bool confirmed{};
         bool knocked{};
         bool settled{};
         bool unloaded{};
@@ -48,6 +49,7 @@ class Bodies
         bool refused{};
         bool released{};
         bool remoteRelease{};
+        uint8_t placements{};
         BodyId landing{};
         uint64_t waitUntil{};
     };

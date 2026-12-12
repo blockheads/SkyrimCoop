@@ -70,9 +70,12 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     const bool alreadyDown = previous && previous->knocked && aTrack.latest.phase == BodyPhase::Rising;
     bool refused = previous && previous->track.dragger != ActorLife{} &&
                    previous->track.writer == m_session.Local() && aTrack.dragger != previous->track.dragger;
-    if (const auto* watch = Find(m_watch, id))
-        refused |= watch->refused;
+    const auto* pending = Find(m_watch, id);
+    const uint8_t placements = pending ? pending->placements : 0;
+    refused |= pending && pending->refused;
     Forget(id);
+    if (placements)
+        m_watch[id].placements = placements;
     m_landed.erase(id);
     // A refusal names the body. A matching, current grant names its actual holder.
     if (refused && !(aTrack.dragger != ActorLife{} && aTrack.writer == m_session.Local()))
@@ -278,7 +281,8 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         sample.action = std::max(m_lastRest, apItem ? apItem->pose.action : ActionId{});
     sample.tick = aNow;
     auto& watch = m_watch[id];
-    if (watch.waiting)
+    const bool host = aActors.host == aActors.here;
+    if (watch.waiting && !(host && loose && aRead.placed))
         return;
     if (play && track->resting && track->writer == aActors.here && track->latest.phase == BodyPhase::Down)
     {
@@ -307,11 +311,21 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         WaitForSource(aScene, aRead, watch, edit))
         return;
     const bool owner = !loose && Owner(aActors, aMotion, sample);
-    const bool host = aActors.host == aActors.here;
-    const bool settling = play && track->resting && (!play->settled || aRead.model != play->model);
+    const bool settling = play && track->resting &&
+                          ((!play->settled && !play->confirmed) || aRead.model != play->model);
     const BodyObservation facts{aActors.here, host, owner, watch.released, moved, !track, settling,
                                 edit.sourceAction != ActionId{}};
-    if (const auto change = ObserveBody(aRead, track, facts))
+    auto change = ObserveBody(aRead, track, facts);
+    // Console setpos can write x, y and z on successive frames. Sample at the
+    // end of that burst. A continuous script still advances every three frames.
+    if (aRead.placed && change == BodyChange::Place && ++watch.placements < 3)
+        return;
+    if (watch.placements && !aRead.held)
+    {
+        watch.placements = 0;
+        change = BodyChange::Place;
+    }
+    if (change)
     {
         edit.change = *change;
         watch.waiting = true;
@@ -365,7 +379,7 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
     {
         aPlay.started = aNow;
         aPlay.model = aRead.model;
-        aPlay.placed = aPlay.settled = false;
+        aPlay.placed = aPlay.confirmed = aPlay.settled = false;
         // Standing replaces the first bone's identity with the scene node.
         // A late viewer may start a get-up once, even across this change.
         if (track.latest.phase != BodyPhase::Rising)
@@ -404,7 +418,11 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
         aPlay.placed = true;
     }
     else if (track.resting && aCommand.write == BodyWrite::Sleep)
-        aPlay.placed = true;
+    {
+        // Havok can decline to sleep an occupied island. A new touch already
+        // has the right pose and must not wait for that neighbor to stop.
+        aPlay.placed = aPlay.confirmed = true;
+    }
     else if (track.resting && aCommand.write == BodyWrite::None)
     {
         aPlay.anchor = aRead.sample;
@@ -439,7 +457,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         else if (play.track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
     for (const auto& [id, watch] : m_watch)
-        if (!m_playing.contains(id) || (watch.landing != BodyId{} && !poll))
+        if (!m_playing.contains(id) || ((watch.placements || watch.landing != BodyId{}) && !poll))
             ids.push_back(id);
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})

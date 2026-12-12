@@ -15,7 +15,9 @@ struct FakeBodies final : BodyPort
     std::map<BodyId, BodyGroup> groups;
     std::map<BodyId, int> reads;
     std::map<SubjectId, BodySetting> applied;
-    std::set<BodyId> unloaded;
+    std::set<BodyId> unloaded, keyframed;
+    std::map<BodyId, RigidPose> nodes;
+    float seconds{0.033f};
     bool neighborMoving{};
     bool blocked{};
     int releases{};
@@ -50,7 +52,7 @@ struct FakeBodies final : BodyPort
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
     {
         const BodyId id{aObject};
-        if (!unloaded.contains(id) && scene.reads.contains(id))
+        if (!unloaded.contains(id) && !keyframed.contains(id) && scene.reads.contains(id))
             return scene.reads.at(id);
         return {};
     }
@@ -68,8 +70,9 @@ struct FakeBodies final : BodyPort
                 result.grabbedActor = id;
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
                                 std::ranges::binary_search(aSleeping, id);
-            if (!asleep && !unloaded.contains(id) && (id.life != LifeId{} || read.touched || read.changed ||
-                                                      read.held || std::ranges::find(aWatch, id) != aWatch.end()))
+            if (!asleep && !unloaded.contains(id) && !keyframed.contains(id) &&
+                (id.life != LifeId{} || read.touched || read.changed || read.held ||
+                 std::ranges::find(aWatch, id) != aWatch.end()))
             {
                 ++reads[id];
                 result.reads.emplace(id, read);
@@ -106,33 +109,39 @@ struct FakeBodies final : BodyPort
             }
             if (command.write == BodyWrite::Steer)
             {
-                // A single 33 ms step. Leave remaining velocity to the next solver pass.
+                // One Havok step. Its duration is independent of the network clock.
                 REQUIRE(read.sample.parts.size() == command.parts.size());
                 for (size_t i = 0; i < command.parts.size(); ++i)
                 {
                     auto& p = read.sample.parts[i];
                     const auto& goal = command.parts[i];
-                    p.position.x += goal.linear.x * 0.033f;
-                    p.position.y += goal.linear.y * 0.033f;
-                    p.position.z += goal.linear.z * 0.033f;
+                    p.position.x += goal.linear.x * seconds;
+                    p.position.y += goal.linear.y * seconds;
+                    p.position.z += goal.linear.z * seconds;
                     p.rotation = goal.rotation;
                 }
                 read.awake = true;
             }
+            if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
+                nodes[command.id] = read.sample.parts.front();
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
                 read.awake = neighborMoving;
         }
     }
     [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
     {
-        const auto seen = Inspect(aId);
-        return seen ? seen->model : 0;
+        const BodyId id{aId};
+        return !unloaded.contains(id) && scene.reads.contains(id) ? scene.reads.at(id).model : 0;
     }
     bool SetMotion(const BodySetting& aSetting) override
     {
         if (unloaded.contains({aSetting.object}))
             return false;
         applied[aSetting.object] = aSetting;
+        if (aSetting.motion == 4)
+            keyframed.insert({aSetting.object});
+        else
+            keyframed.erase(BodyId{aSetting.object});
         return true;
     }
     void Clear(bool) override

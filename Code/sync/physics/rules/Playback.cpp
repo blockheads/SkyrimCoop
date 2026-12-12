@@ -152,7 +152,7 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
             return seen.phase == BodyPhase::Dead ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
         return aSeen.awake && aElapsed < 2000 ? BodyWrite::Sleep : BodyWrite::None;
     }
-    if (near && !aSeen.awake)
+    if (!aSeen.awake && SamePose(seen, aGoal))
         return {};
     if (!near && aElapsed < 300 && SamePose(seen, aGoal, 64.f, 4.f))
         return BodyWrite::Steer;

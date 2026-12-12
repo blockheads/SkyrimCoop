@@ -47,7 +47,9 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     // In flight, only a touch made after seeing this exact grant can replace it.
     const bool receipt = loose && (!apTrack || apTrack->resting) && sample.action <= aFacts.latestRest &&
                          (sample.action >= seen || (!apTrack && aFacts.joinedAt >= seen));
-    if (sample.action != seen && !(fromSave && !apTrack) && !receipt)
+    // A real host placement can cross the grant or rest it supersedes in the local inbox.
+    const bool placement = sender == aFacts.host && loose && aEdit.change == BodyChange::Place;
+    if (sample.action != seen && !(fromSave && !apTrack) && !receipt && !placement)
         return {};
     if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
         (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))
