@@ -27,7 +27,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() && (!host || host->pairs.Settled());
+    return inventory.Settled(loop) && kills.Settled() &&
+           (!host || (host->pairs.Settled() && host->holders.Settled()));
 }
 
 void Game::Live::EndActivities(bool aReplaced)

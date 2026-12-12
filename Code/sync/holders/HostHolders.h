@@ -28,6 +28,11 @@ class HostHolders
     {
     }
     void Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest);
+    // Only the first order can have crossed some native lists and still owe the rest.
+    [[nodiscard]] bool Settled() const
+    {
+        return m_pending.empty() || !m_pending.front().credited;
+    }
     [[nodiscard]] const HolderOrder* Next(GameLoop) const
     {
         return m_pending.empty() ? nullptr : &m_pending.front();

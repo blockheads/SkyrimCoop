@@ -245,6 +245,7 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     }
     p.host.menus.reading = true;
     p.Step();
+    CHECK(p.host.game.SavePoint()); // Waiting to start. No part of the move has run.
     p.host.menus.reading = false;
     p.host.menus.duringWrite = [&] { p.host.game.BetweenFrames(); };
     p.Settle();
@@ -393,12 +394,14 @@ TEST_CASE("A reader between native lists postpones only the unpaid part of the s
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
     CHECK(p.host.Contents().at(sword) == 2);
+    CHECK_FALSE(p.host.game.SavePoint());
     p.host.menus.duringWrite = {};
     p.host.menus.reading = false;
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 3);
     CHECK(p.two.items.bag.empty());
     CHECK(p.host.Contents().empty());
+    CHECK(p.host.game.SavePoint());
 }
 
 TEST_CASE("The guest's selected quest list moves once while a matching personal copy stays put",
