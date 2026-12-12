@@ -106,25 +106,68 @@ Check native 38748 and the next inventory read after the final dose in play.
 
 ### When a chest can roll
 
-The [inventory reads](inventory-changes.md) distinguish 16038 from 16040. For an untouched
-leveled chest, 16038 can commit a roll at the local player's level. On the host this must be
-the host's level ([items E1](../../requirements/features/items.md)). 16040 alone creates an
-empty changes list and can prevent the roll. PrepareHolder checks the reference and handle,
-waits for menu readers and calls 16038 only when changes are absent. A chest with no leveled
-entries can still need 16040 afterwards. Never try to undo an existing roll.
+[Steam 1.7.104 reads, 2026-12-12](../journal/1.7.104/rewrite-loot.tsv) for
+[items E1](../../requirements/features/items.md) and [one roll](../../requirements/general/same-on-every-game.md).
+The host runs Skyrim's own rolls for the world and NPCs. A guest keeps its solo rolls until
+destructive preparation of the incoming party image. That callback switches the published
+inbox before Skyrim initializes the new cells. The replacement inbox stays a guest through
+installation, play and travel. PlayerRef (14h) keeps its native calls. A remote player copy
+is registered by actor pointer even inside spawn, before its new form and handle are known.
 
-A guest looking at a placed chest cannot roll it through this path. The request originates at
-ContainerMenu kShow (51126) in Watch, passes Opened and Holders::Send's local handle check,
-then HostHolders::Apply verifies the player and target before preparing the host chest.
-Crosshair changes, appearance and inventory notifications do not open a menu. A script's
-GetItemCount on the chest stays native. It issues no holder request. This describes the coop
-calls only. Skyrim can initialize the reference itself while loading a cell.
+* **World containers.** 16129 (23C380) reads the owner at InventoryChanges+8. It sets +19h
+  while adding the inventory, so the usual container event cannot report the roll. It asks
+  the reference for its calculation level at 23C3F4, skips already marked indices, then calls
+  CalculateCurrentFormList at 23C597. Guest references skip 16129. The three calls at 22B289
+  (16038), 2E6A0E and 35E9D9 all discard the result. Returning null leaves the surrounding
+  inventory setup intact.
+* **Actors.** 16129 uses the actor base level at 23C3E6. The two outfits at NPC+218h and +220h
+  also supply fixed pieces through 23FA80. Keep this setup on copies. The random additions
+  converge on 16128 (23C0B0) from 23C5F0 and 23FB59. The latter also serves InitOutfitItems
+  through 233FB2. RCX is the changes, RDX the caller's temporary array, R8D the leveled
+  index and R9 the outfit or null. Both callers dispose of the array. The callee makes
+  extra lists and adds them through 16053 at 23C21D and 23C2FE. Skip that insertion on
+  registered copies and on guest NPCs, even before adoption. Skyrim can still calculate
+  the candidate. It never becomes gear the observer can equip or loot.
+* **Death.** KillImpl at 6AADDE and ResetInventory at 6789BA both call 37198 (672B90).
+  It rolls the base death list at 672C6A and adds the results at 672D62 or 672D89.
+  Skip that call on the same observers. Leave the rest of death and reset intact.
+  After native initialization or death an active inbox posts the form for any open
+  readers. No actor or inventory pointer crosses the call.
+
+### What a reader sees
+
+* The host's native inventory is the source. A live story script's GetItemCount reads it
+  directly. A duplicated guest world call is suppressed by PlanNative. Personal native
+  queries can read the local base, saved changes and previous updates. A count never requests
+  or prepares a holder. HostScriptItems prepares a placed chest on a real transfer.
+* An actor report supplies worn gear and hands. ActorCopies::Dress and Equip can supply a
+  missing visual piece before any holder read. Unopened pockets need no continuous inventory
+  stream. The first ContainerMenu list, including a pickpocket list, can display base items,
+  that visual gear or old saved quantities while the host answers.
+* ContainerMenu kShow (51126) posts the handle. Holders::Send checks the local reference.
+  HostHolders::Apply checks the player, holder and any actor life. It reads an NPC directly.
+  For a placed chest, PrepareHolder waits for readers and runs 16038 if changes are absent,
+  before 16040 can create empty changes (see [inventory reads](inventory-changes.md)).
+  The reply gives the host's current ordinary stacks. Holders::Present reconciles them
+  under the [menu reader guard](item-menus.md). A close discards access to that list.
+* A guest cannot submit a take or plant through 51141 (9120D0) until that opening has
+  received matching contents and the local quantities agree on the same handle and actor
+  registration. 51141 calls AttemptPickpocket (40654) at 9121FB **before** removal.
+  Waiting here avoids a private alarm or skill gain on an unconfirmed entry. All three
+  callers (911784, 9118DD, 913DEF) check AL. An early press returns false and is never
+  replayed. A valid attempt uses the picker's own chance roll. The host rechecks the
+  actual stack on transfer. Concurrent players can still race for the same item.
+
+The whole-game checks tagged `[loot]` cover entry, cell initialization, both readers, a
+second opening, delayed script removal, picking a pocket and the subsequent death.
+Check the first visible rows and pickpocket alarm in play. These tests exercise the
+decision and real holder traffic with fake native inventories.
 
 Barter similarly prepares the vendor chest at menu open, after 24495 checks its reset day.
 Ordinary refreshes use Read. The other reasons to prepare a chest are an actual scripted
 transfer, an evidence deposit and the initial contents of a newly created chest. A new runtime
-twin may need its own changes before reconciling to the host roll. Its own roll never sets
-the shared stock. Each press checks the birth against the world registry and the current handle.
+twin can need an empty changes list before receiving the host roll. Each press checks the
+birth against the world registry and the current handle.
 Closing the last menu releases the watch. Arrival uses the transferred save and polls no old chests.
 A newly constructed replacement for a missing saved twin gets the current roll on open. Actor loot
 still updates the visible body. A vendor chest follows its shoppers. For gifts use UI message 3 so
