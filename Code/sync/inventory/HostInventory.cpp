@@ -53,12 +53,29 @@ bool HostInventory::CarryingObject(PlayerId aPlayer) const
     return hand && hand->holding != SubjectId{};
 }
 
-void HostInventory::Drop(PlayerId aPlayer)
+void HostInventory::Moving(SubjectId aId, ActionId aAction)
+{
+    // A later physical pose replaces the last hand position for files and late viewers.
+    if (auto* item = Find(m_objects, aId); item && !item->grip && item->pose.action < aAction)
+        item->pose.tick = 0;
+}
+
+void HostInventory::ExpireHands(uint64_t aNow)
+{
+    for (const auto& [player, hand] : m_hands)
+        if (hand.holding != SubjectId{} && aNow > hand.heard && aNow - hand.heard > 2000)
+            Drop(player);
+}
+
+void HostInventory::Drop(PlayerId aPlayer, bool aReleased)
 {
     if (auto* hand = Find(m_hands, aPlayer); hand && hand->holding != SubjectId{})
     {
         auto& item = m_objects.at(hand->holding);
         item.grip.reset();
+        // Only an intentional release authorizes the former holder's first free sample.
+        if (!aReleased)
+            item.pose.action = m_out.NewAction();
         hand->holding = {};
         m_out.Publish(MessageFrom<NotifyLooseItem>(item));
     }
@@ -198,7 +215,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
 
-void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging)
+void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow)
 {
     const auto refuse = [&](Reason aReason) {
         m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, aReason, aGrab.press}));
@@ -220,6 +237,7 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     item->pose.action = item->grip->action;
     item->pose.tick = 0;
     hand->holding = aGrab.object;
+    hand->heard = aNow;
     m_objects[aGrab.object] = *item;
     m_out.Publish(MessageFrom<NotifyLooseItem>(*item));
 }
@@ -230,12 +248,12 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     if (const auto rest = DecideRelease(FindPlayer(aSender), item, aSender, aRelease))
     {
         item->pose = *rest;
-        Drop(aSender);
+        Drop(aSender, true);
     }
 }
 
 void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
-                              bool aDragging)
+                              bool aDragging, uint64_t aNow)
 {
     if (const auto* edit = MessageAs<RequestAliasEdit>(aMessage))
         return OnAliasEdit(aSender, *edit);
@@ -248,7 +266,7 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
     if (const auto* tap = MessageAs<RequestTake>(aMessage))
         return OnTake(aSender, *tap, aLocal);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
-        return OnGrab(aSender, *grab, aLocal, aDragging);
+        return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
     if (const auto* release = MessageAs<RequestRelease>(aMessage))
         return OnRelease(aSender, *release);
     if (const auto* pose = MessageAs<RequestPose>(aMessage))
@@ -257,6 +275,7 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         if (!AcceptPose(item, aSender, *pose))
             return;
         item->pose = *pose;
+        m_hands.at(aSender).heard = aNow;
         m_out.RelayPose(MessageFrom<NotifyPose>(*pose));
     }
 }

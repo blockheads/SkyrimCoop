@@ -63,6 +63,7 @@ struct NativeGrip
 enum class Placement : uint8_t
 {
     None,
+    Free,
     Pending,
     Unloaded
 };
@@ -87,6 +88,7 @@ struct HostHand
 {
     uint64_t lastPress{};
     SubjectId holding{};
+    uint64_t heard{};
 };
 
 struct Attempt

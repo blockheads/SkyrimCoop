@@ -182,6 +182,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
             if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
                 watch.insert({*alias});
     };
+    if (held)
+        add(held);
     for (const auto& [form, placed] : events.changed)
         add(form);
     for (const auto& [body, form] : events.pushes)
@@ -244,6 +246,9 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         if (!object || !Observe(model, read, *object, id, BodyPhase::Loose))
             continue;
         read.held = held == model.form;
+        if (read.held)
+            for (const auto* part : model.parts)
+                m_next->hand.insert(part->referencedObject);
         if (const auto event = events.changed.find(model.form); event != events.changed.end())
         {
             read.changed = true;

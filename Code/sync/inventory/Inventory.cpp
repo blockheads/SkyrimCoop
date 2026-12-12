@@ -1,3 +1,4 @@
+#include <Messages/BodyMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
@@ -48,6 +49,19 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
                 work.waiting = false;
             }
         }
+        return;
+    }
+    if (const auto* body = MessageAs<NotifyBodyTrack>(aNotice))
+    {
+        // The hand may have opened while this model was unloaded. Never replay
+        // an old release over the flight or rest supplied by physics.
+        const auto id = body->latest.id;
+        if (id.life != LifeId{})
+            return;
+        auto* work = Find(m_objects, id.subject);
+        const auto* item = Find(m_view.objects, id.subject);
+        if (work && work->placement != Placement::None && item && !item->grip && body->latest.action > item->pose.action)
+            work->placement = Placement::Free;
         return;
     }
     if (const auto* offer = MessageAs<NotifyStock>(aNotice))

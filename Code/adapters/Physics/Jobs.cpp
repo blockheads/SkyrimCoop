@@ -81,10 +81,18 @@ void Simulation::Interaction(const void* apListener, const InteractionEvent* apE
     if (!jobs || !apListener || !apEvent || !apEvent->body || !apResult || !Nonzero(apResult->objectImpulse))
         return;
     const auto* controller = InteractionController(apListener);
-    if (jobs->controllers.contains(controller))
+    switch (CapsulePush(jobs->controllers.contains(controller), jobs->local == controller,
+                        jobs->hand.contains(apEvent->body), jobs->supported.contains(apEvent->body)))
+    {
+    case PushStep::Ignore:
         std::ranges::fill(apResult->objectImpulse, 0.f);
-    else if (jobs->local == controller)
+        break;
+    case PushStep::Touch:
         jobs->events->Push(apEvent->body);
+        break;
+    case PushStep::Native:
+        break;
+    }
 }
 
 bool Simulation::Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const
@@ -92,6 +100,8 @@ bool Simulation::Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, con
     const auto jobs = Active();
     if (!jobs || !apSwinger || !apBody || !Nonzero(apImpulse))
         return false;
+    if (jobs->supported.contains(apBody))
+        return true;
     if (apSwinger == PlayerCharacter::Get())
         jobs->events->Push(apBody);
     return jobs->copies.contains(apSwinger);

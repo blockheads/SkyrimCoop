@@ -1,9 +1,12 @@
 #pragma once
+#include <physics/BodyGroupTypes.h>
 #include <physics/BodyTypes.h>
 #include <optional>
 
 namespace Coop
 {
+void SupportHold(BodyCommand& aCommand, const BodyRead& aRead, const Pose& aPose);
+
 struct BodyObservation
 {
     PlayerId here{};

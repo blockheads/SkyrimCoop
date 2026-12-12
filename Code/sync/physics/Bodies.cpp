@@ -195,6 +195,11 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     if (apItem && apItem->grip)
     {
         aCommand.group = apItem->grip->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
+        if (aCommand.group == BodyGroup::Played)
+        {
+            aCommand.supported = true;
+            SupportHold(aCommand, aRead, apItem->pose);
+        }
         return;
     }
     aCommand.followNode = aRead.nodeBehind && !aRead.held;

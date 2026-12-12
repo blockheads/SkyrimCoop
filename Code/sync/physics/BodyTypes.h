@@ -61,6 +61,7 @@ struct BodyCommand
     KnockStep knock{};
     bool release{};
     bool followNode{};
+    bool supported{};
     BodyWrite write{};
     Location root;
     std::vector<RigidPose> parts;

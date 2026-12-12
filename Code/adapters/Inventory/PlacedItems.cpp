@@ -172,55 +172,50 @@ BodyAccess PlacedItems::Place(const Pose& aPose, bool aHeld)
     if (!collision)
         return object->GetNiNode() ? BodyAccess::Absent : BodyAccess::Unloaded;
     const auto* body = collision->body->referencedObject;
-    const auto identity = reinterpret_cast<uintptr_t>(body);
     if (!WorldOf(*body))
         return BodyAccess::Busy;
-    if (body->IsDynamic())
-    {
-        if (aHeld)
-            m_pinned[id] = {identity, body->motionType};
-    }
-    else if (!m_pinned.contains(id) || m_pinned.at(id).identity != identity ||
-             body->motionType != hkpRigidBody::kKeyframed)
+    if (!body->IsDynamic())
         return BodyAccess::Absent;
 
-    // The holder supplies the transform. A stationary remote cup needs support between packets too.
+    // A temporary keyframe can survive in Skyrim's save (19537/19538).
+    // Keep the real motion type. Physics supports an unchanged hold between packets.
     const auto& q = aPose.rotation;
     if (!PlaceBody(*collision->body, {aPose.x, aPose.y, aPose.z}, glm::normalize(glm::quat(q.w, q.x, q.y, q.z)), {}, {},
-                   !aHeld))
+                   true))
         return BodyAccess::Busy;
+    if (aHeld)
+        m_supported[id] = reinterpret_cast<uintptr_t>(body);
     FollowBody(*collision);
     return BodyAccess::Placed;
 }
 
 bool PlacedItems::Free(SubjectId aObject)
 {
-    const auto pinned = m_pinned.find(aObject);
-    if (pinned == m_pinned.end())
+    const auto held = m_supported.find(aObject);
+    if (held == m_supported.end())
         return true;
     if (auto* collision = SingleBody(ResolvePlacedItem(aObject)))
     {
         const auto* body = collision->body->referencedObject;
-        const auto& saved = pinned->second;
-        if (reinterpret_cast<uintptr_t>(body) == saved.identity && body->motionType == hkpRigidBody::kKeyframed &&
-            WorldOf(*body) && !FreeBody(*collision, static_cast<hkpRigidBody::MotionType>(saved.type)))
+        if (reinterpret_cast<uintptr_t>(body) == held->second && body->IsDynamic() && WorldOf(*body) &&
+            !SteerBody(*collision->body, {}, {}))
             return false;
     }
-    m_pinned.erase(pinned);
+    m_supported.erase(held);
     return true;
 }
 
 bool PlacedItems::FreeAll(bool aWorldReplaced)
 {
     if (aWorldReplaced)
-        m_pinned.clear();
-    for (auto it = m_pinned.begin(); it != m_pinned.end();)
+        m_supported.clear();
+    for (auto it = m_supported.begin(); it != m_supported.end();)
     {
         const auto id = it->first;
         ++it;
         Free(id);
     }
-    if (!m_pinned.empty())
+    if (!m_supported.empty())
         return false;
     ForgetDrops();
     return true;

@@ -45,6 +45,14 @@ enum class Meet : uint8_t
 
 namespace Coop
 {
+enum class PushStep : uint8_t
+{
+    Native,
+    Ignore,
+    Touch
+};
+
+[[nodiscard]] PushStep CapsulePush(bool aCopy, bool aPlayer, bool aInHand, bool aHeldElsewhere);
 [[nodiscard]] bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
 [[nodiscard]] bool HoldKnock(uint8_t aState) noexcept;
 } // namespace Coop

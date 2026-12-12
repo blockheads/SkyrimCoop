@@ -60,6 +60,8 @@ class Simulation final : public BodyPort
         std::shared_ptr<Events> events;
         const void* local{};
         std::set<const void*> controllers;
+        std::set<const hkpRigidBody*> hand;
+        std::set<const hkpRigidBody*> supported;
         std::set<const Actor*> copies;
         std::set<const Actor*> lying;
         std::map<const hkpRigidBody*, Drive> drives;

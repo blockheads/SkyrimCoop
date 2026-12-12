@@ -63,12 +63,10 @@ void Simulation::Groups(std::span<const BodyCommand> aCommands)
             auto* rigid = apPart ? apPart->referencedObject : nullptr;
             if (!rigid || !WorldOf(*rigid) || next.contains(apPart))
                 return;
-            if (moving)
-            {
-                m_moving.insert(apPart);
-                if (!BodyGroups::WritesMoving(played))
-                    return;
-            }
+            // Sleeping another member would freeze these bodies with its island.
+            m_moving.insert(apPart);
+            if (moving && !BodyGroups::WritesMoving(played))
+                return;
             auto original = static_cast<uint16_t>(rigid->CollisionFilterInfo() >> 16);
             const auto previous = m_filters.find(apPart);
             if (previous != m_filters.end() && previous->second.body == rigid &&
@@ -136,6 +134,10 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
     for (const auto* part : parts)
         if (!part || !part->referencedObject || !WorldOf(*part->referencedObject) || !part->referencedObject->IsDynamic())
             return;
+
+    if (aCommand.supported)
+        for (const auto* part : parts)
+            aJobs.supported.insert(part->referencedObject);
 
     if (aCommand.write == BodyWrite::Steer)
     {

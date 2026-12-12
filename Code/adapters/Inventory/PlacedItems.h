@@ -59,13 +59,8 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 
   private:
-    struct Motion
-    {
-        uintptr_t identity{};
-        uint8_t type{};
-    };
-    // A loaded 3D may be replaced. Save the identity for comparison only.
-    std::map<SubjectId, Motion> m_pinned;
+    // Wake only the exact dynamic body supported in this world.
+    std::map<SubjectId, uintptr_t> m_supported;
     Original m_original;
     std::atomic<uint64_t> m_press;
 };

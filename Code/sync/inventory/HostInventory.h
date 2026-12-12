@@ -72,7 +72,9 @@ class HostInventory
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
-                   bool aDragging = false);
+                   bool aDragging = false, uint64_t aNow = 0);
+    void ExpireHands(uint64_t aNow);
+    void Moving(SubjectId aId, ActionId aAction);
     void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal, PlayerId aOther);
     void BoughtOrSold(GameLoop, PlayerId aPlayer, std::span<const Amount> aAmounts)
     {
@@ -129,9 +131,9 @@ class HostInventory
     void WriteSnapshot(PlayerId aRecipient);
     void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
-    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging);
+    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow);
     void OnRelease(PlayerId aSender, const Release& aRelease);
-    void Drop(PlayerId aPlayer);
+    void Drop(PlayerId aPlayer, bool aReleased = false);
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
     void RememberImage(SubjectId aObject, uint32_t aForm);

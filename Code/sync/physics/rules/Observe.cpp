@@ -2,9 +2,35 @@
 #include <cmath>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
+#include <utility>
 
 namespace Coop
 {
+PushStep CapsulePush(bool aCopy, bool aPlayer, bool aInHand, bool aHeldElsewhere)
+{
+    if (aHeldElsewhere || (aCopy && !aInHand))
+        return PushStep::Ignore;
+    return aPlayer && !aInHand ? PushStep::Touch : PushStep::Native;
+}
+
+void SupportHold(BodyCommand& aCommand, const BodyRead& aRead, const Pose& aPose)
+{
+    if (aRead.held || !aPose.tick || aRead.sample.parts.size() != 1)
+        return;
+    // Keep a stationary hold supported without putting a temporary keyframe
+    // into a native save. A busy island can wake the held reference again.
+    auto target = aRead.sample;
+    target.parts.front() = {{aPose.x, aPose.y, aPose.z}, aPose.rotation};
+    if (!SamePose(aRead.sample, target, 0.1f, 0.002f))
+    {
+        aCommand.write = BodyWrite::PlaceAsleep;
+        aCommand.root = target.root;
+        aCommand.parts = std::move(target.parts);
+    }
+    else if (aRead.awake)
+        aCommand.write = BodyWrite::Sleep;
+}
+
 bool InMotion(const BodySample& aSample)
 {
     return std::ranges::any_of(aSample.parts, [](const auto& aPart) {

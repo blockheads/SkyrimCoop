@@ -42,6 +42,13 @@ void Inventory::PresentObjects()
                 continue;
             work.step = {};
         }
+        if (work.placement == Placement::Free)
+        {
+            auto* grips = m_port.Grips();
+            if (!grips || grips->Free(id))
+                work.placement = Placement::None;
+            continue;
+        }
         if (work.placement != Placement::Pending || work.claim)
             continue;
         auto* grips = m_port.Grips();
