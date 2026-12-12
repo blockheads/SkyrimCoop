@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <magic/MagicPort.h>
+#include <set>
 
 namespace Coop::Tests
 {
@@ -16,6 +17,8 @@ struct FakeMagic final : MagicPort
     std::map<SubjectId, PerkRanks> trained;
     std::map<uint32_t, uint32_t> hitSpells; // selected spell to granting perk
     uint32_t missingPerk{}, perkWrites{}, skillWrites{};
+    ActorLife player;
+    std::set<uint32_t> influence;
     std::vector<EffectBurst> bursts;
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
@@ -90,6 +93,10 @@ struct FakeMagic final : MagicPort
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);
+        if (influence.contains(aEffect.effect) &&
+            !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer,
+                                          aEffect.target == player ? SpellSide::Player : SpellSide::Npc))
+            return SpellResult::Refused;
         const auto caster = trained.find(aEffect.caster.actor);
         if (aEffect.kind == LandingKind::HitSpell &&
             (caster == trained.end() || !hitSpells.contains(aEffect.spell) ||

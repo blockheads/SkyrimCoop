@@ -17,6 +17,16 @@ TEST_CASE("The player's spell is judged at the caster, an NPC or object at the s
     CHECK(JudgeLanding({Hidden, Player}) == SpellLandingStep::Ignore);
     CHECK(JudgeLanding({Player, OtherPlayer, false, false, false, true}) == SpellLandingStep::Ignore);
 }
+TEST_CASE("Mind control between players is refused on the caster and recipient sides", "[EffectRules][req:party/between-players:R1]")
+{
+    using enum SpellSide;
+    CHECK_FALSE(CanInfluence(Player, OtherPlayer));
+    CHECK_FALSE(CanInfluence(OtherPlayer, Player));
+    CHECK_FALSE(CanInfluence(OtherPlayer, OtherPlayer));
+    CHECK(CanInfluence(Player, NpcCopy));
+    CHECK(CanInfluence(OtherPlayer, Npc));
+    CHECK(CanInfluence(Npc, Player));
+}
 TEST_CASE("Summoning is shared only after a guest's own successful add", "[EffectRules]")
 {
     using enum SpellSide;

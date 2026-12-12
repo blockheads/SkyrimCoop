@@ -47,6 +47,12 @@ SpellItem* HitSpellFor(const Actor& aCaster, uint32_t aSpell)
     return nullptr;
 }
 
+bool Influence(const EffectSetting& aEffect)
+{
+    using namespace EffectArchetypes;
+    return aEffect.eArchetype == kCalm || aEffect.eArchetype == kDemoralize || aEffect.eArchetype == kFrenzy;
+}
+
 LandingKind Kind(const EffectSetting& aEffect)
 {
     if (aEffect.eArchetype == EffectArchetypes::kSummonCreature)
@@ -96,8 +102,11 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     auto* spell = aData.pSpell;
     const auto* setting = aData.pEffectItem ? aData.pEffectItem->pEffectSetting : nullptr;
     const auto kind = setting ? Kind(*setting) : LandingKind::Ordinary;
-    const auto step = MagicCallbacks::Landing({Side(*view, caster), Side(*view, target), caster == target, view->guest,
-                                               Personal(setting),
+    const auto source = Side(*view, caster);
+    const auto destination = Side(*view, target);
+    if (setting && Influence(*setting) && !MagicCallbacks::CanInfluence(source, destination))
+        return false;
+    const auto step = MagicCallbacks::Landing({source, destination, caster == target, view->guest, Personal(setting),
                                                caster && caster != target && m_combat.Together(caster, target), kind});
     if (step == SpellLandingStep::Ignore)
         return false;
@@ -168,7 +177,8 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Refused;
     auto* item = spell->listOfEffects[e.entry];
     if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
-        Kind(*item->pEffectSetting) != e.kind)
+        Kind(*item->pEffectSetting) != e.kind ||
+        (Influence(*item->pEffectSetting) && !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, Side(*view, target))))
         return SpellResult::Refused;
     MagicTarget::AddTargetData data{};
     data.pCaster = caster;

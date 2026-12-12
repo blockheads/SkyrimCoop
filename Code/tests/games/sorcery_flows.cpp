@@ -127,6 +127,26 @@ TEST_CASE_METHOD(FightGames,
     for (const auto* side : {&home, &guest, &other})
         CHECK(side->native.reactions.empty());
 }
+TEST_CASE_METHOD(FightGames, "A mixed spell still paralyzes another player while its frenzy affects only NPCs",
+                 "[magic][friendly-fire][req:party/between-players:R1]")
+{
+    JoinThird();
+    auto frenzy = fire;
+    frenzy.target = third;
+    auto paralysis = frenzy;
+    ++paralysis.entry;
+    ++paralysis.effect;
+    other.magic.influence.insert(frenzy.effect);
+    home.magic.influence.insert(frenzy.effect);
+    guest.magic.input->Post(frenzy);
+    guest.magic.input->Post(paralysis);
+    guest.magic.input->Post(fire);
+    Frames(10);
+    CHECK(other.magic.applied == std::vector{paralysis});
+    CHECK(home.magic.applied == std::vector{fire});
+    CHECK(other.game.SpellCounts().refused == 1);
+}
+
 TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first tick, across a join and after a reset",
                  "[magic][perks][join][req:features/magic:R1][req:party/who-the-player-is:R4]")
 {

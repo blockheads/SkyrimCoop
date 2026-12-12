@@ -40,6 +40,13 @@ bool ValidTraining(const PlayerTraining& aTraining)
 }
 } // namespace
 
+bool CanInfluence(SpellSide aFrom, SpellSide aTo)
+{
+    using enum SpellSide;
+    return !((aFrom == Player && aTo == OtherPlayer) ||
+             (aFrom == OtherPlayer && (aTo == Player || aTo == OtherPlayer)));
+}
+
 SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
 {
     using enum SpellSide;

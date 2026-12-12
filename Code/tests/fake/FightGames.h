@@ -28,6 +28,7 @@ struct Fighter
                 .combat = &native, .death = &life, .magic = &magic,
                 .stealth = &stealth, .tracking = &tracking})
     {
+        magic.player = body;
     }
     void StrikeAt(ActorLife aVictim, float aDamage, float aStagger = 0)
     {
