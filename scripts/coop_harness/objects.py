@@ -292,30 +292,27 @@ class AnimTrace:
 
 class StandInHost:
     """A host on the network that refuses every game asking to join (coop_peer host); its port."""
-    def __init__(self, ctx, refuse, *options):
-        _game = ctx.host
+    def __init__(self, ctx, refuse):
         self.session = ctx
-        self.args = ("host", "--refuse", refuse, "--version", "v0.0.0-stand-in", "--game", "1.6.640", "--skse", "2.2.3", *options)
+        self.refuse = refuse
 
     def __enter__(self):
         ctx = self.session
-        _game = ctx.host
-        port = ctx.free_port()
-        self.process = subprocess.Popen(ctx.run_peer(*self.args, "--port", port), stdout=subprocess.PIPE, text=True,
+        self.process = subprocess.Popen(ctx.run_peer("host", "--refuse", self.refuse), stdout=subprocess.PIPE, text=True,
                                         start_new_session=True)  # sudo relays no signal from the command's group
         try:
-            if self.process.stdout.readline().strip() != f"listening {port}":
-                raise ctx.failure(f"the stand-in host did not listen on {port}")
+            status, _, port = self.process.stdout.readline().strip().partition(" ")
+            if status != "listening" or not port.isdecimal() or not 0 < int(port) <= 65535:
+                raise ctx.failure("the stand-in host did not report its loopback port")
+            return int(port)
         except BaseException:  # its own session: Ctrl+C never reaches it
             self.__exit__()
             raise
-        return port
 
     def __exit__(self, *exc):
-        ctx = self.session
-        _game = ctx.host
         self.process.terminate()  # sudo relays it to the peer; a SIGKILL would leave the peer running
         self.process.wait()
+        self.process.stdout.close()
 
 
 class Watch:

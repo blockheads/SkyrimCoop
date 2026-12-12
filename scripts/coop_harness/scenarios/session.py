@@ -50,13 +50,15 @@ def scenario_join_panel_shows_refusal(ctx):
         menu_state = ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)
         with StandInHost(ctx, "full") as port:
             ctx.player_command("client", {"cmd": "join_world", "port": port})
-            ctx.wait_for("[client] refused: full", lambda: ctx.join_status("client").get("reason") == "full", 15, _game=_game)
+            ctx.wait_for("[client] host refused the join because the party is full",
+                         lambda: (status := ctx.join_status("client")).get("reason") == "refused"
+                         and "full" in status.get("message", ""), 15, _game=_game)
         message = ctx.join_status("client")["message"]
         ctx.wait_for(f"[client] the join panel says why: {message!r}",
                  lambda: (shown := ctx.ui_element("client", "join-message")).get("shown") and shown.get("text") == message, 10, _game=_game)
         ctx.clicks_ui("copies the details", "copy")
         ctx.wait_for("[client] Copy puts the reason and the sentence on the clipboard",
-                 lambda: {"reason full", f"message {message}"} <= set(ctx.player_command("client", {"cmd": "clipboard"})["text"].splitlines()), 5, _game=_game)
+                 lambda: {"reason refused", f"message {message}"} <= set(ctx.player_command("client", {"cmd": "clipboard"})["text"].splitlines()), 5, _game=_game)
         ctx.clicks_ui("goes back", "back")
         ctx.wait_for("[client] Back puts the panel away", lambda: not ctx.ui_element("client", "join-panel").get("shown"), 5, _game=_game)
         if (now := ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)) != menu_state:

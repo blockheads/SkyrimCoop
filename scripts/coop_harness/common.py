@@ -277,7 +277,9 @@ LOADER = DLL.with_name("SkyrimCoopLoader.dll")
 VANILLA_HARNESS = DLL.with_name("SkyrimCoopVanillaHarness.dll")
 # The stand-in game (coop_peer), from the native tests' build: scripts/xmake-linux.sh, or on Windows the clang-cl one.
 PEER = ROOT / ("build/windows/x64/debug/coop_peer.exe" if WINDOWS else "build/linux/x86_64/debug/coop_peer")
-PEER_BUILD = ("COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh" if WINDOWS else "scripts/xmake-linux.sh") + " build -j8 coop_peer"
+if not WINDOWS and (ROOT / "build/sanitize/linux/x86_64/debug/coop_peer").is_file():
+    PEER = ROOT / "build/sanitize/linux/x86_64/debug/coop_peer"
+PEER_BUILD = ("COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh" if WINDOWS else "COOP_SANITIZE=1 scripts/xmake-linux.sh") + " build -j8 coop_peer"
 # Windows: the window each duo game gets (SkyrimPrefs.ini, written before each launch), side by side.
 WINDOW_SIZE = (960, 540)
 PLUGINS = GAME / "Data/SKSE/Plugins"

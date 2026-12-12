@@ -2,8 +2,6 @@
 import argparse
 import contextlib
 import os
-import subprocess
-import sys
 import uuid
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready
@@ -81,13 +79,6 @@ class SessionActions:
         ctx.ensure_client_netns()
         return ["sudo", "-n", "ip", "netns", "exec", CLIENT_NETNS,
                 "setpriv", f"--reuid={os.getuid()}", f"--regid={os.getgid()}", "--init-groups", "--"]
-
-
-    def free_port(ctx):
-        """A UDP port free where the peer will listen (dual stack, as Net::Server binds)."""
-        probe = "import socket; s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s.bind(('::', 0)); print(s.getsockname()[1])"
-        return int(subprocess.run([*ctx.peer_namespace(), sys.executable, "-c", probe], capture_output=True, text=True,
-                                  check=True).stdout)
 
 
     def run_peer(ctx, *args):
