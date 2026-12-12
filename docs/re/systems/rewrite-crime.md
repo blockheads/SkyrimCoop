@@ -64,21 +64,29 @@ Steam 1.7.104, read 2026-12-12.
 - An evidence deposit [prepares an untouched chest](rewrite-commerce.md#when-a-chest-can-roll)
   with 16038 before using 16040 if the chest still lacks a change list. A reader
   defers the move. A refused deposit leaves the guest bag intact and logs the cumulative failure count.
-  The private debit uses HostInventory::Reward, which only calls Change to adjust the roster and send
-  NotifyAmount to that character. No grant or reward history is involved.
+  After a warning waits, recheck the owner's life and native handle before insertion. While a guest is
+  connected, HostInventory::Reward debits the exact list by the observed insertion and sends NotifyAmount.
+  After departure that same debit goes to the character's offline record. The character waits to rejoin
+  until its last return completes. The host save gate covers both the pending callback and the transfer.
+  No grant or reward history is involved.
+- Before 40659 or 40655, record the lives of the faction's NPCs currently pursuing a player. Clearing
+  combat on one player can change another NPC's target. Only after the fine or a confirmed sentence
+  does Combat retire those grudges while Skyrim finishes stopping the controllers.
 
 ## Acceptance references
 
-Numbers below follow declaration order in dc4d621a2 Code/tests/games/crime_flows.cpp. These are source
-cross-references, with the old scenarios retained for comparison. The replacements await the gate.
+Numbers follow the original declarations in `dc4d621a2:Code/tests/games/crime_flows.cpp`.
+[The source map](../../../scripts/rewrite_coverage.tsv) gives each active assertion and changed expectation.
+The game fixtures supply Skyrim's observations, including alarm calls, detection levels, sentence costs and
+the keeper found by 41382.
 
 | Old cases | Current checks and scope |
 | --- | --- |
 | 1–3, 11, 13 | justice_flows and justice_tests cover reports, overwrite, empty join, enemy-only changes and lock decisions. Copy flags still need Skyrim. |
 | 4–8 | Keeper, hidden guest and deferred assignment checks. R1 now freezes sight at the deed even after departure. |
 | 9–10, 12 | Successful withdrawal, owner warning, reader delay, untouched chest and refusal. R2 takes all players' stolen lists. The host deposits directly without waiting for a guest copy. |
-| 14 | Guard dialogue, resisting, party fine, jail, service and escape. |
-| 15–16 | alarm_tests covers the loaded owner in another cell. Production 41382 lookup still needs a live created-item check. |
+| 14 | Both guests see the forced greeting and rebuilt list. One submission leads to jail, service or escape. justice_save_flows checks skill loss on departure and a rewind. |
+| 15–16 | A host drop and a guest pickup use different native references. The alarm selects the same owner in either cell. Production 41382 lookup still needs a live created-item check. |
 | 17–19 | Caught victim, successful withdrawal from a different local form and original leveled owner. |
 
 Start native verification with a guest taking an item seen and unseen by the same owner, a fine with
