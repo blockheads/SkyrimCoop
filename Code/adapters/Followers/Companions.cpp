@@ -12,6 +12,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Followers/Companions.h>
 #include <algorithm>
+#include <spdlog/spdlog.h>
 #include <utility>
 
 namespace Coop::Native
@@ -153,16 +154,22 @@ void Companions::Restart(const CompanionRef& aFollower)
         ref.Get()->EvaluatePackageNow(true);
 }
 
+void Companions::Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced)
+{
+    spdlog::warn("Trip {} left companion {:08X} behind ({})", static_cast<uint64_t>(aTrip), aActor.form,
+                 aReplaced ? "reference replaced" : "reference or destination unavailable");
+}
+
 bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
 {
     const Reference ref(aActor.handle, nullptr, aActor.form);
-    auto* player = PlayerCharacter::Get();
-    auto* cell = player ? player->parentCell : nullptr;
-    if (!cell || !cell->IsFullyLoaded() || SubjectId{cell->formID} != aArrival.place.cell)
+    auto* cell = ActorCopies::ArrivalCell(aArrival.place, aArrival.space);
+    if (!cell || !Matches(ref.Get(), aActor))
         return false;
-    if (Matches(ref.Get(), aActor) && !ref.Get()->GetOwnInteraction())
+    if (!ref.Get()->GetOwnInteraction())
     {
-        const auto& at = aArrival.place;
+        auto at = aArrival.place;
+        at.cell = SubjectId{cell->formID};
         if (!ref.Get()->IsMount())
             m_actors.FollowerArriving(aActor.handle, at);
         ref.Get()->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));

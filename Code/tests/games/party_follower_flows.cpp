@@ -138,7 +138,8 @@ TEST_CASE_METHOD(TravelGames, "The guest's final destination carries only those 
     ai.loaded = true;
     Frames(16);
     REQUIRE(ai.moved.size() == 1);
-    CHECK(active.place == cave);
+    CHECK(active.place.place.cell == cave.place.cell);
+    CHECK(active.place != cave);
     CHECK(waiting.place == inn);
     CHECK(ai.scene.actors.at(102).place == inn);
     CHECK(ai.targets.at(kPlaced).leader == static_cast<uint32_t>(cy));
@@ -149,8 +150,10 @@ TEST_CASE_METHOD(TravelGames, "The guest's final destination carries only those 
     away.native.queue = QueuedMove{{}, 88};
     Frames(20);
     Together(road);
-    CHECK(ai.scene.actors.at(102).place == road);
-    CHECK(active.place == road);
+    CHECK(ai.scene.actors.at(102).place.space == road.space);
+    CHECK(active.place.space == road.space);
+    CHECK(active.place != road);
+    CHECK(active.place != ai.scene.actors.at(102).place);
     CHECK(waiting.place == inn);
     CHECK(ai.moved.size() == 4);
 }
@@ -170,6 +173,7 @@ TEST_CASE_METHOD(TravelGames, "A load door cannot drag a newly waiting follower 
     away.native.loading = false;
     Frames(20);
     CHECK(ai.moved.empty());
+    CHECK(ai.missed.at(kCreated));
 }
 
 TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and repairs an empty target",
@@ -250,4 +254,21 @@ TEST_CASE_METHOD(RideGames, "Only a confirmed driver adds an owned horse to the 
     REQUIRE(record->horses.size() == 1);
     CHECK(record->horses.front().form == 711);
     CHECK(record->horses.front().character == static_cast<CharacterId>(second.actor));
+}
+
+TEST_CASE_METHOD(TravelGames, "An unavailable destination ends its companion move with one diagnostic",
+                 "[travel][followers][req:features/followers:R4]")
+{
+    auto& ai = home.followers;
+    ai.Add(kPlaced, {}).place = inn;
+    ai.loaded = false;
+    away.native.queue = QueuedMove{jail, 0, true};
+    Frames(20);
+    REQUIRE(home.native.Here() == jail);
+    now += 6000;
+    Frames(2);
+    CHECK_FALSE(ai.missed.at(kPlaced));
+    ai.loaded = true;
+    Frames(16);
+    CHECK(ai.moved.empty());
 }

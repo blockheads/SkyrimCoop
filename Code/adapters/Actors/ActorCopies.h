@@ -15,6 +15,7 @@
 
 struct Actor;
 struct TESNPC;
+struct TESObjectCELL;
 struct TESObjectREFR;
 
 namespace Coop::Native
@@ -121,6 +122,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
+    [[nodiscard]] static TESObjectCELL* ArrivalCell(const Location& aSpot, uint32_t aSpace);
     void FollowerArriving(uint32_t aHandle, const Location& aPlace);
     void TrackFollower(ActorLife aBody, bool aMember);
     void OriginalFollowers(std::map<uint32_t, uint32_t> aHandles);

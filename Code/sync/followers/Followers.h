@@ -57,10 +57,15 @@ class HostFollowers
         uint32_t package{};
         uint64_t retry{};
     };
+    struct Arrival
+    {
+        CompanionRef ref;
+        Destination spot;
+    };
     struct Trip
     {
         ActionId id{};
-        std::map<uint32_t, CompanionRef> members;
+        std::map<uint32_t, Arrival> members;
         std::optional<Destination> landed;
         uint64_t until{};
     };

@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESWorldSpace.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESRace.h>
 #include <Functions/Actor.h>
@@ -58,15 +59,17 @@ PlayerCharacter* ReadyPlayer()
     return player;
 }
 
-TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& aTarget)
+TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& aTarget, uint32_t aSpace = 0)
 {
     const auto* world = TES::Get();
     if (!world)
         return nullptr;
     for (auto* cell : world->AttachedCells())
     {
-        if (SubjectId{cell->formID} != aTarget.cell || cell->IsTemporary() || cell->IsDeleted() ||
+        if ((!aSpace && SubjectId{cell->formID} != aTarget.cell) || cell->IsTemporary() || cell->IsDeleted() ||
             !cell->IsFullyLoaded())
+            continue;
+        if (aSpace && (!cell->worldspace || cell->worldspace->formID != aSpace || cell->IsInterior()))
             continue;
         if (aHere.IsInterior() || cell->IsInterior())
             return cell == &aHere ? cell : nullptr;
@@ -79,6 +82,12 @@ TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& a
     return nullptr;
 }
 } // namespace
+
+TESObjectCELL* ActorCopies::ArrivalCell(const Location& aSpot, uint32_t aSpace)
+{
+    const auto* player = ReadyPlayer();
+    return player ? AttachedDestination(*player->parentCell, aSpot, aSpace) : nullptr;
+}
 
 PlacementPort::Result ActorCopies::PlacePlayer(const Location& aTarget)
 {

@@ -71,6 +71,17 @@ bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aD
            (aActor.follow || aActor.package == aProvenPackage);
 }
 
+Destination CompanionSpot(Destination aArrival, uint32_t aSlot)
+{
+    // Skyrim brings them behind the player (37434). Leave the centre clear for the party and its riders.
+    auto& point = aArrival.place;
+    const float back = 160.f * static_cast<float>(1 + aSlot / 3);
+    const float side = aSlot % 3 == 0 ? 0.f : aSlot % 3 == 1 ? -160.f : 160.f;
+    point.x += side * std::cos(point.yaw) - back * std::sin(point.yaw);
+    point.y -= side * std::sin(point.yaw) + back * std::cos(point.yaw);
+    return aArrival;
+}
+
 bool BringAlong(const Companion& aActor, bool aHorse, const Destination& aArrival)
 {
     if (aActor.dead || aActor.disabled || aActor.commanded || aActor.ridden)

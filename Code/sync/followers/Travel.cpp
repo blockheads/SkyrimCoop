@@ -60,15 +60,15 @@ void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader>
     if (!m_departure)
         return;
     m_trip = {m_departure->trip};
-    if (m_departure->alreadyThere)
-        m_trip.landed = m_departure->target;
     if (m_departure->fast)
         for (const auto& player : aParty)
             if (const auto* horse = Find(m_horses, player.character); horse && horse->handle)
-                m_trip.members[horse->form] = *horse;
+                m_trip.members[horse->form].ref = *horse;
     for (const auto& [form, member] : m_members)
         if (const auto* actor = Find(aScene.actors, form); actor && !actor->waiting && !actor->disabled)
-            m_trip.members[form] = member.ref;
+            m_trip.members[form].ref = member.ref;
+    if (m_departure->alreadyThere)
+        Landed(m_departure->trip, m_departure->target);
     m_departure.reset();
 }
 
@@ -80,8 +80,12 @@ void HostFollowers::Departing(const TravelSignal& aSignal)
 
 void HostFollowers::Landed(ActionId aTrip, const Destination& aPlace)
 {
-    if (aTrip != ActionId{} && m_trip.id == aTrip)
-        m_trip.landed = aPlace;
+    if (aTrip == ActionId{} || m_trip.id != aTrip)
+        return;
+    m_trip.landed = aPlace;
+    uint32_t slot{};
+    for (auto& [form, member] : m_trip.members)
+        member.spot = CompanionSpot(aPlace, slot++);
 }
 
 void HostFollowers::Travel(const CompanionScene& aScene, uint64_t aNow)
@@ -95,12 +99,20 @@ void HostFollowers::Travel(const CompanionScene& aScene, uint64_t aNow)
         if (!actor)
             return false;
         // The driver's existing travel path owns a ridden mount, even between native link updates.
-        if (actor->ref != aRow.second || m_ridden.contains(actor->body.actor) ||
-            !BringAlong(*actor, actor->mount, *m_trip.landed))
+        const auto& member = aRow.second;
+        if (actor->ref != member.ref)
+        {
+            m_port->Missed(m_trip.id, member.ref, true);
             return true;
-        return m_port->Bring(actor->ref, *m_trip.landed);
+        }
+        if (m_ridden.contains(actor->body.actor) || !BringAlong(*actor, actor->mount, *m_trip.landed))
+            return true;
+        return m_port->Bring(actor->ref, member.spot);
     });
-    if (m_trip.members.empty() || aNow >= m_trip.until)
-        m_trip = {};
+    if (!m_trip.members.empty() && aNow < m_trip.until)
+        return;
+    for (const auto& [form, member] : m_trip.members)
+        m_port->Missed(m_trip.id, member.ref, false);
+    m_trip = {};
 }
 } // namespace Coop

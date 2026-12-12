@@ -70,6 +70,11 @@ struct FakeFollowers final : FollowerPort
         restarts.push_back(aFollower.form);
         actor.target = targets.contains(aFollower.form) ? targets.at(aFollower.form).leader : 14;
     }
+    std::map<uint32_t, bool> missed;
+    void Missed(ActionId, const CompanionRef& aActor, bool aReplaced) override
+    {
+        missed[aActor.form] = aReplaced;
+    }
     bool Bring(const CompanionRef& aActor, const Destination& aArrival) override
     {
         if (!loaded)

@@ -17,6 +17,7 @@ class FollowerPort
     // Register the exact life for player/follower arrival overlaps before the copy is placed.
     virtual void Track(ActorLife aBody, bool aMember) = 0;
     virtual void Restart(const CompanionRef& aFollower) = 0;
+    virtual void Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced) = 0;
     [[nodiscard]] virtual bool Bring(const CompanionRef& aActor, const Destination& aArrival) = 0;
 };
 } // namespace Coop

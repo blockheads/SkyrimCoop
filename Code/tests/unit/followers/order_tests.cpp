@@ -123,3 +123,17 @@ TEST_CASE("Host preferences stay with the save and refer to real characters", "[
     save.horses.front().character = CharacterId{7};
     CHECK_FALSE(ValidSave(save));
 }
+
+TEST_CASE("Arrival slots rotate with the leader and can cross an exterior cell boundary", "[followers][travel]")
+{
+    Destination road{5, {SubjectId{14}, 8000, 4100, 60}};
+    const auto first = CompanionSpot(road, 0);
+    CHECK(first.place.x == 8000);
+    CHECK(first.place.y == 3940);
+    CHECK(first.space == road.space);
+    CHECK(CompanionSpot(road, 1).place.x < first.place.x);
+    CHECK(CompanionSpot(road, 2).place.x > first.place.x);
+    CHECK(CompanionSpot(road, 3).place.y < first.place.y);
+    road.place.yaw = 1.5707963f;
+    CHECK(CompanionSpot(road, 0).place.x == Approx(7840));
+}
