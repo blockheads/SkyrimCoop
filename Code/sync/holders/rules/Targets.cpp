@@ -86,6 +86,19 @@ bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarge
     return aOpen && aRefusal.object == aOpen->id.object && !aRefusal.press;
 }
 
+std::string_view BarterRefusal(Reason aReason)
+{
+    switch (aReason)
+    {
+    case Reason::StaleOffer:
+        return "The merchant's stock changed. Choose again.";
+    case Reason::Insufficient:
+        return "You no longer have enough gold or items.";
+    default:
+        return "The trade could not be completed.";
+    }
+}
+
 std::string_view HolderRefusal(Reason aReason)
 {
     switch (aReason)

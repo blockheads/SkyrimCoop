@@ -53,6 +53,7 @@ void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequ
 
 void HostHolders::Close(PlayerId aPlayer)
 {
+    m_shops.erase(aPlayer);
     for (auto& [id, row] : m_watched)
         row.viewers.erase(aPlayer);
 }
@@ -79,6 +80,8 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
                                 std::span<const ActorSource> aSources)
 {
     auto& [sender, request, credited] = m_pending.front();
+    if (request.barter)
+        return Barter(aPlayer, aBag, apRole, aSources);
     const auto reject = [&](Reason aReason) {
         m_out.SendTo(sender, MessageFrom<NotifyUnavailable>({request.holder.object, aReason}));
         m_pending.pop_front();
@@ -150,6 +153,12 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
+    ReturnStock();
+    if (m_returns.empty())
+        RefreshShops(aChanged);
+    else
+        for (auto& [player, shop] : m_shops)
+            shop.refresh = true;
     for (auto it = m_watched.begin(); it != m_watched.end();)
     {
         const auto current = it++;
@@ -193,6 +202,9 @@ void HostHolders::Leave(GameLoop, PlayerId aPlayer)
 void HostHolders::Retire(GameLoop, ActorLife aBody)
 {
     m_watched.erase({aBody.actor, aBody.life});
+    std::erase_if(m_shops, [=](const auto& aRow) {
+        return aRow.second.customer == aBody || aRow.second.merchant.id == HolderId{aBody.actor, aBody.life};
+    });
     for (auto& [id, row] : m_watched)
         std::erase_if(row.viewers, [=](const auto& aRow) { return aRow.second.actor == aBody; });
 }

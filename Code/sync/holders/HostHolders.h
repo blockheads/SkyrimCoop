@@ -19,6 +19,7 @@ struct HolderResult
     bool waiting{};
     std::optional<Amount> amount;
     std::optional<BoundTake> bound;
+    std::vector<Amount> purchase;
 };
 
 class HostHolders
@@ -31,11 +32,11 @@ class HostHolders
     // Only the first order can have crossed some native lists and still owe the rest.
     [[nodiscard]] bool Settled() const
     {
-        return m_pending.empty() || !m_pending.front().credited;
+        return m_returns.empty() && (m_pending.empty() || !m_pending.front().credited);
     }
     [[nodiscard]] const HolderOrder* Next(GameLoop) const
     {
-        return m_pending.empty() ? nullptr : &m_pending.front();
+        return m_pending.empty() || !m_returns.empty() ? nullptr : &m_pending.front();
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources);
@@ -44,6 +45,27 @@ class HostHolders
     void Retire(GameLoop, ActorLife aBody);
 
   private:
+    struct Storefront
+    {
+        ActorLife customer;
+        HolderTarget merchant;
+        HolderTarget chest;
+        ShopView view;
+        bool refresh{};
+    };
+    struct Return
+    {
+        HolderTarget target;
+        HolderEdit edit;
+    };
+    std::map<PlayerId, Storefront> m_shops;
+    std::vector<Return> m_returns;
+    [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
+                                      std::span<const ActorSource> aSources);
+    [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);
+    void PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aStock);
+    void RefreshShops(const std::set<uint32_t>& aChanged);
+    void ReturnStock();
     struct Watched
     {
         HolderTarget target;

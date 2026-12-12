@@ -8,6 +8,9 @@ struct HolderPort
 {
     virtual ~HolderPort() = default;
     virtual void Notify(std::string_view aMessage) = 0;
+    virtual void EarnSpeech(float aExperience) = 0;
+    // Run the faction's restock on the host before inspecting the vendor chest.
+    virtual std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) = 0;
     // No result while a reader is active. A missing or replaced target has handle zero.
     virtual std::optional<HolderRead> Read(const HolderTarget& aTarget) = 0;
     // Re-resolve, check the exact count, change at most one native stack, then read afresh.

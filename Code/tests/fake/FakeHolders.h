@@ -20,6 +20,20 @@ struct FakeHolders final : HolderPort
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
 
+    std::vector<float> speech;
+    std::function<void()> restock;
+    void EarnSpeech(float aExperience) override
+    {
+        speech.push_back(aExperience);
+    }
+    std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override
+    {
+        if (reading)
+            return {};
+        if (restock)
+            restock();
+        return Read(aMerchant);
+    }
     std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
     void Notify(std::string_view aMessage) override

@@ -31,6 +31,15 @@ class Holders
     };
     void Send(const CopyView& aView, std::span<const ActorSource> aSources);
     void Present(const CopyView& aView);
+    void CloseShop();
+    void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
+    [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;
+    uint64_t m_opening{};
+    ActionId m_revision{};
+    std::optional<HolderTarget> m_chest;
+    std::map<uint64_t, float> m_speech;
+    std::vector<float> m_earned;
+    std::optional<Reason> m_shopRefusal;
     Session& m_session;
     HolderPort* m_pPort{};
     std::deque<HolderInput> m_inputs;

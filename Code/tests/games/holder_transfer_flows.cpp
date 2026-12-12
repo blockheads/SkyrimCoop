@@ -720,3 +720,124 @@ TEST_CASE("A chest transfer during a delayed pickup readback does not report the
     CHECK(p.host.game.HostItems()->CountStack(ana, sword) == 2);
     CHECK(p.host.items.adjustments == 0);
 }
+
+namespace
+{
+constexpr HolderMenu shopkeeper{0x1A67C, 55, true};
+const StackKey coins{kGold};
+
+void Shop(Player& aPlayer, std::optional<HolderMove> aMove = {}, int32_t aPrice = 0, int32_t aTill = 10)
+{
+    const auto handle = aPlayer.menus.objects.at(shopkeeper.form).handle;
+    aPlayer.game.Holders().Use({{shopkeeper.form, handle, true}, std::move(aMove), false,
+                                 BarterPrice{{}, aPrice, aTill}, 16.f});
+}
+
+void OpenShops(Players& aGames, const Bag& aStock)
+{
+    auto& host = aGames.host;
+    host.actors.population = std::vector<NpcObservation>{{shopkeeper.form, shopkeeper.handle, Dressed(guard)}};
+    host.menus.objects[shopkeeper.form] = {shopkeeper.handle, {}, {{coins, 3}}};
+    host.menus.objects[shopkeeper.form].vendorChest = chest.form;
+    host.Contents() = aStock;
+    host.Contents()[coins] = 7;
+    aGames.one.menus.objects[shopkeeper.form].handle = 93;
+    aGames.two.menus.objects[shopkeeper.form].handle = 94;
+    aGames.one.Contents()[sword] = 99;
+    aGames.Settle();
+    Shop(host);
+    Shop(aGames.one);
+    Shop(aGames.two);
+    aGames.Settle();
+    REQUIRE(aGames.one.Contents() == host.Contents());
+    REQUIRE(aGames.two.Contents() == host.Contents());
+}
+} // namespace
+
+TEST_CASE("The merchant buys the exact named stack and pays only the seller from both holders",
+          "[barter][item-menu][req:party/each-players-own:R4][req:features/items:R2]")
+{
+    auto named = sword;
+    named.name = "Ash";
+    named.health = 1.4f;
+    named.effects = {{ItemId{31}, 7, 1, 3, 0.4f}};
+    named.weapon = true;
+    Players p({{named, 3}});
+    OpenShops(p, {{sword, 1}});
+    p.two.menus.reading = true;
+    Shop(p.one, HolderMove{HolderAction::Store, {named, 2}}, 4);
+    p.Settle();
+    CHECK(p.one.items.bag.at(coins) == 8);
+    CHECK(p.one.items.bag.at(named) == 1);
+    CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 2}, {coins, 2}});
+    CHECK(p.host.menus.objects.at(shopkeeper.form).items.empty());
+    CHECK(p.host.items.bag.empty());
+    CHECK(p.two.items.bag.empty());
+    CHECK_FALSE(p.two.Contents().contains(named));
+    CHECK(p.one.menus.speech == std::vector<float>{16});
+    p.two.menus.reading = false;
+    p.Settle();
+    CHECK(p.two.Contents() == p.host.Contents());
+    CHECK(p.two.menus.Hover());
+
+    Shop(p.one, HolderMove{HolderAction::Take, {named, 1}}, 7, 2);
+    p.one.game.Holders().Use({}); // Closing after submitting still earns the buyer's Speech.
+    p.Settle();
+    CHECK(p.one.items.bag.at(coins) == 1);
+    CHECK(p.one.items.bag.at(named) == 2);
+    CHECK(p.host.Contents().at(named) == 1);
+    CHECK(p.two.Contents() == p.host.Contents());
+    CHECK(p.one.menus.speech.size() == 2);
+    CHECK(p.host.menus.speech.empty());
+}
+
+TEST_CASE("Guests and the host race for one merchant item while a reader delays the original press",
+          "[barter][req:general/own-game-first:R4]")
+{
+    Players p({{coins, 10}});
+    p.host.items.bag[coins] = 12;
+    p.host.game.Items().StackChanged(kGold);
+    OpenShops(p, {{sword, 1}});
+    const HolderMove buy{HolderAction::Take, {sword, 1}};
+    p.host.menus.reading = true;
+    Shop(p.one, buy, 7);
+    p.Step();
+    p.Step();
+    Shop(p.host, buy, 5);
+    p.Settle();
+    REQUIRE(p.host.Contents().contains(sword));
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.one.items.bag.at(coins) == 3);
+    CHECK(p.host.items.bag == Bag{{coins, 12}});
+    CHECK(p.host.Contents() == Bag{{coins, 14}});
+    CHECK(p.two.Contents() == p.host.Contents());
+    CHECK(p.host.menus.notices.size() == 1);
+    CHECK(p.host.menus.speech.empty());
+}
+
+TEST_CASE("Merchant stock is re-read before charging and a short native exchange is returned",
+          "[barter][req:general/once:R4]")
+{
+    Players p({{coins, 20}});
+    OpenShops(p, {{sword, 2}});
+    SECTION("a script changes the till before an old press reaches the host")
+    {
+        p.host.Contents()[coins] = 5;
+    }
+    SECTION("the reader arrives between the goods and gold")
+    {
+        p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
+    }
+    Shop(p.one, HolderMove{HolderAction::Take, {sword, 2}}, 7);
+    p.Settle();
+    p.host.menus.duringWrite = {};
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.host.Contents().at(sword) == 2);
+    CHECK(p.one.items.bag == Bag{{coins, 20}});
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.one.menus.notices.size() == 1);
+    CHECK(p.one.menus.speech.empty());
+}

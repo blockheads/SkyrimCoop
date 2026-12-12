@@ -29,9 +29,11 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
             m_refusal = Reason::Ineligible;
         m_inputs.clear();
         m_open.reset();
+        CloseShop();
     }
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
         m_refusal = refusal->reason;
+    ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
         return;
     if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
@@ -60,10 +62,20 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
             m_refusal = Reason::TransferFailed;
         else if (input.move)
         {
-            if (target && SameMenu(*target, m_open))
-                m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
-            else
+            if (!target || !SameMenu(*target, m_open) || input.barter.has_value() != (m_opening != 0))
                 m_refusal = Reason::Gone;
+            else if (input.barter && m_revision == ActionId{})
+                m_shopRefusal = Reason::StaleOffer;
+            else
+            {
+                HolderRequest press{aView.local, target->id, ++m_press, input.move, input.barter};
+                if (press.barter)
+                {
+                    press.barter->revision = m_revision;
+                    m_speech.emplace(press.press, input.speech);
+                }
+                m_session.Send(MessageFrom<RequestHolder>(press));
+            }
         }
         else
         {
@@ -76,8 +88,17 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
                 if (current->handle != target->handle)
                     target.reset();
             }
+            CloseShop();
             if (m_open || target)
-                m_session.Send(MessageFrom<RequestHolder>({aView.local, target ? target->id : HolderId{}, ++m_press}));
+            {
+                HolderRequest open{aView.local, target ? target->id : HolderId{}, ++m_press};
+                if (target && input.barter)
+                {
+                    open.barter.emplace();
+                    m_opening = open.press;
+                }
+                m_session.Send(MessageFrom<RequestHolder>(open));
+            }
             if (m_open && m_open->id.life == LifeId{})
                 m_replicas.erase(m_open->id);
             m_open = target;
@@ -90,9 +111,9 @@ void Holders::Present(const CopyView& aView)
 {
     for (auto& [id, row] : m_replicas)
     {
-        if (!ShowContents(id, m_open, aView))
+        if (!Visible(id, aView))
             continue;
-        const auto target = id.life == LifeId{} ? m_open : LocalTarget(id, aView);
+        const auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
         if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
             continue;
         row.binding = target->copy;
@@ -121,8 +142,8 @@ void Holders::Present(const CopyView& aView)
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
-        return !ShowContents(aRow.first, m_open, aView) ||
-               (!aRow.second.dirty && (!m_open || m_open->id != aRow.first));
+        return !Visible(aRow.first, aView) ||
+               (!aRow.second.dirty && aRow.first.life != LifeId{} && (!m_open || m_open->id != aRow.first));
     });
 }
 
@@ -137,6 +158,11 @@ void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<con
     else
         Present(aView);
     m_changed.clear();
+    for (const auto earned : m_earned)
+        m_pPort->EarnSpeech(earned);
+    m_earned.clear();
+    if (const auto reason = std::exchange(m_shopRefusal, {}))
+        m_pPort->Notify(BarterRefusal(*reason));
     // One message for a whole batch of refused Take All rows.
     if (const auto reason = std::exchange(m_refusal, {}))
         m_pPort->Notify(HolderRefusal(*reason));

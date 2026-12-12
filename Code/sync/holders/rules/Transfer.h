@@ -18,6 +18,7 @@ namespace Coop
                                                           const ActorRole* apRole,
                                                           std::span<const ActorSource> aSources);
 [[nodiscard]] bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen);
+[[nodiscard]] std::string_view BarterRefusal(Reason aReason);
 [[nodiscard]] std::string_view HolderRefusal(Reason aReason);
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
 struct BoundTake
