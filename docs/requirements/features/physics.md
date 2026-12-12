@@ -19,21 +19,32 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. In motion, everything is seen moving on every game** whose player could see it: an object knocked
   or carried, a body falling, dragged or getting up, bone by bone. Never past where it ends and never back.
+  If the writer leaves or goes silent for more than two seconds, the host sets the body down at the last
+  confirmed pose. A player whose game stalled can see it move back to that pose on recovery. Landing ends a
+  drag of a returning player. The old life stays unavailable until the player stands in a new life.
 - **R2. An item a player holds can still be picked up.** **New.** Another player who presses Activate on an item a
   player is carrying takes it into its own inventory, as from the ground, and the carrier's hands are empty. Only
   grabbing and pushing it are held off while it is moved. The pickup ends the carry on every game: the item is
   the taker's, and no game shows it in the carrier's hands or in the world after it. A grab that is held off is not
   a pickup: a player who holds Activate to grab what another carries takes nothing when it lets go.
 
-Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corpse-rest]"`, `"[still]"`,
-`"[placed]"`, `"[held-knock-rest]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`, on the duo
-`ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`, `host-sets-down-item`, `guest-bump-moves-host`,
-`guest-swing-moves-host`, `knockdown-front-and-back`, `revived-guest-gets-up`; arriving later `GameTests
-"[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `UnitTests
-"[watcher]"`, `GameTests "[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
-`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; one holder on the duo `host-cannot-take-guest-hold`; a
-pushed object going as its last toucher sent it `GameTests "[physics][mover]"` (the last toucher takes a plate
-another player's bucket is still moving). Nothing checks R2.
+## Checks
+
+- R1 has cases in `GameTests "[physics]"` for movement, handoff, rest, unloaded models, late arrivals,
+  death and get-up. `HostAuthorityTests "[Physics]"` covers pickup exclusion, expired subjects and a drag
+  crossing a dead player's landing. `UnitTests "[physics]"` checks ordering, quiet time, script types and playback.
+- R2 has game cases in `pickup_flows.cpp`, `stack_pickup_flows.cpp` and `body_motion_flows.cpp` for taking
+  a carried item, refusal of a second grab, and pickup after release.
+- The loaded `native-physics` scenario follows a tankard from a guest's keyboard grab through release to the
+  host's reliable rest. Compare both native poses, orientations and speeds again after one second.
+- On Steam 1.7.104, measure time between frames in a crypt with 20–40 settled bodies. Check one full read
+  per second per sleeping corpse and an immediate read on wake or grab. Drag a dead player through return
+  and take an item afterward. Check traps before and after a host load, including a guest arriving later.
+
+Earlier live scenarios remain porting references. These include `ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`,
+`host-sets-down-item`, `guest-bump-moves-host`, `guest-swing-moves-host`, `knockdown-front-and-back`,
+`revived-guest-gets-up`, `guest-throw-lands-where-thrown`, `guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`
+and `host-cannot-take-guest-hold`.
 
 ## Engine facts
 
@@ -97,6 +108,8 @@ All from `docs/re/systems/physics.md`.
 - **E9. A script's motion type is set in the game that runs the script** (`ObjectReference.SetMotionType` 56232,
   its functor 56332, `NiAVObject::SetMotionType` 77866, then the havok change a save keeps). *Read and measured
   2026-11-24 (a tripwire's rope keyframed in the game that ran the script, dynamic in the other).*
+  The detailed Havok record stores a keyframed bit per body. The reader can restore motion 4 without a script call.
+  *Read 2026-12-12, Steam 1.7.104, 19537/19538, [script motion and saved bodies](../../re/systems/physics.md).*
 - **E10. A ragdoll driver's graph holder is not always an actor.** `BShkbAnimationGraph`'s constructor (63555) stores
   its holder at `+0x210`: the actor from 37979, the reference from `TESObjectREFR::ConstructAnimationGraph` 20108 and
   40753, and null from `SimpleAnimationGraphManagerHolder` 32973 and `WeaponAnimationGraphManagerHolder` 32989. The
