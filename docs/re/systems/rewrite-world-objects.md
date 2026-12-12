@@ -24,6 +24,15 @@ These are static observations. See also [activation](activation.md) and [lockpic
   A key can similarly cause a second native call in 17922. The host checks the character, lock, level
   and object kind. It trusts the friend's game for key possession and lockpick success.
 
+## A loaded model
+
+In `TESObjectREFR::InitNonNPCAnimation` (19757, `1402EF180`), `1402EF235..1402EF251` tests the saved
+open bit (800000h) against the default outside a save load. Both branches set `r8b = 1` at `1402EF254`
+and call `SetOpenState` (14287) at `1402EF25A`. Return `1402EF25F` is 19757 + DFh. This caller poses
+an existing door or lid on every 3D load. Omit its change notification while keeping the actual call
+and the [end-key correction](form-state.md#a-snapped-door-2026-12-06-ida-17104) in 14297. Other
+callers including script and reset paths still report their changes.
+
 ## Live checks still needed
 
 * Pull a lever as a guest while the host player is dead. Have a script name the player and activate two

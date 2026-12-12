@@ -8,6 +8,7 @@
 #include <DirectCall.h>
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
+#include <intrin.h>
 #include <spdlog/spdlog.h>
 
 namespace Hooks
@@ -52,12 +53,15 @@ struct LockChange : Detour<19512>
     }
 };
 
+const void* s_loadOpenReturn{};
+
 struct OpenState : Detour<14287>
 {
     static bool Hook(TESObjectREFR* apRef, bool aOpen, bool aSnap)
     {
         const auto result = Real(apRef, aOpen, aSnap);
-        if (result && s_objects.open)
+        // 19757 is posing a newly loaded model. Its nested 14297 still finishes the snap.
+        if (result && s_objects.open && _ReturnAddress() != s_loadOpenReturn)
             s_objects.open(apRef, aOpen);
         return result;
     }
@@ -149,6 +153,12 @@ Initializer s_objectHooks([] {
     InstallPress();
     Install<Unlock>();
     Install<LockChange>();
+    if constexpr (SkyrimRuntime::LoadOpenReturn != 0)
+    {
+        const VersionDbPtr<uint8_t> load(19757);
+        if (const auto* start = load.Get())
+            s_loadOpenReturn = start + SkyrimRuntime::LoadOpenReturn;
+    }
     Install<OpenState>();
     Install<OpenSequence>();
     Install<PlayAnimation>();
