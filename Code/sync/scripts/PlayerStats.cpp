@@ -119,8 +119,9 @@ void Scripts::Stats(GameLoop, const CopyView& aView, uint64_t aNow)
             ++it;
             continue;
         }
-        else
+        else if (call.kind != StatKind::Increment)
             m_input->Dropped(BodyDrop::Stat);
+        // For increments the host counts a missing or invalid checkpoint, including a refused VM call.
         m_session.Send(MessageFrom<RequestStatResult>(reply));
         it = m_stats.erase(it);
     }

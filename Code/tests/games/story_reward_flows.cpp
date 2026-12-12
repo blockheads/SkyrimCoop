@@ -794,15 +794,29 @@ TEST_CASE("A completed quest stat survives a host save and rejoin without a late
     REQUIRE(saved);
     REQUIRE(saved != previous);
     const auto expected = away.miscStats;
-    // Malformed or missing bytes release the script, warn once and preserve the last good snapshot.
+    // A refused call and a bad capture both return no usable checkpoint. Count each only once.
     away.delayStat = false;
+    const auto attempt = [&] {
+        REQUIRE(vm->WaitForStat({92, 122, 4}, deed, {StatKind::Increment, "Bribes", -1}) == ScriptPost::Queued);
+        games.Frame(5);
+    };
+    away.refuseStat = true;
+    attempt();
+    REQUIRE(home.statReturns.size() == 2);
+    CHECK_FALSE(home.statReturns.back().second);
+    CHECK(away.stats.at("Bribes") == 3);
+    CHECK(vm->PersonalStatus().Count(BodyDrop::Stat) == 1);
+    CHECK(games.away.game.ScriptInput()->PersonalStatus().Count(BodyDrop::Stat) == 0);
+
+    away.refuseStat = false;
     for (const auto* unreadable : {"truncated", ""})
     {
         away.miscStats = unreadable;
-        REQUIRE(vm->WaitForStat({92, 122, 4}, deed, {StatKind::Increment, "Bribes", -1}) == ScriptPost::Queued);
-        games.Frame(5);
+        attempt();
     }
-    CHECK(home.statReturns.size() == 3);
+    CHECK(home.statReturns.size() == 4);
+    CHECK(vm->PersonalStatus().Count(BodyDrop::Stat) == 3);
+    CHECK(away.warnings.empty());
     CHECK(home.warnings == std::vector{BodyDrop::Stat});
     CHECK(games.host.SavingRecords() == saved);
 
