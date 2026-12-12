@@ -1,5 +1,6 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
+#include <join/PartyArchive.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
 #include <party/rules/Rewards.h>
@@ -93,6 +94,14 @@ std::optional<WorldSave> Game::SavePoint()
     if (!ValidSave(records))
         return {};
     return records;
+}
+
+PartyArchive::Record PartyArchive::Publish(Game& aHost)
+{
+    auto bytes = aHost.SavingRecords();
+    if (bytes && bytes != Current())
+        Replace(bytes);
+    return bytes;
 }
 
 std::shared_ptr<const std::string> Game::SavingRecords()

@@ -13,6 +13,7 @@ struct InventoryView;
 struct CopyView;
 namespace LocalPlay
 {
+[[nodiscard]] bool Active();
 void Update();
 void BetweenFrames();
 

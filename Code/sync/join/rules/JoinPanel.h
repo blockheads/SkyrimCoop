@@ -66,6 +66,7 @@ struct JoinFacts
     float progress{-1.f};
     bool creating{}; // Native creation can outlive a failed join.
     bool leaving{};
+    bool stalled{};
     // Retain the local refusal or end reason across Close() and Stop(), until the next attempt.
     JoinReason reason{};
     std::string_view message; // A sentence or the full DescribeMismatch answer.

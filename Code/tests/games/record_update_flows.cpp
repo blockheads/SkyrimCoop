@@ -290,7 +290,7 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
         FakeInventory bag;
         Game host(world, ana, ana, first, {.inventory = bag});
         REQUIRE(host.OpenHost(local, nullptr));
-        archive.Replace(host.SavingRecords());
+        REQUIRE(archive.Publish(host));
         REQUIRE(host.Join(ben, {second}, {{goldStack, 4}}, guestId));
         REQUIRE(host.Grant({kGold, 9}));
         for (int i = 0; i < 5; ++i)
@@ -299,7 +299,7 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
             host.BetweenFrames();
         }
         host.Leave(ben);
-        archive.Replace(host.SavingRecords());
+        REQUIRE(archive.Publish(host));
     }
 
     const auto soloSave = archive.Current();

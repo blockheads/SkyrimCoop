@@ -1,13 +1,12 @@
 #include <Opcodes.h>
+#include <Play/PlaySession.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <Wire/Archive.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Install.h>
 #include <algorithm>
-#include <chrono>
 #include <core/Profile.h>
 #include <game/NetworkGame.h>
 #include <join/rules/Picker.h>
@@ -19,8 +18,8 @@ namespace
 {
 std::unique_ptr<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
-bool s_reading{};
-uint64_t s_world{};
+std::optional<Runtime::PlaySession> s_play;
+constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
 std::optional<Character> s_traveler;
 std::string s_problem;
@@ -43,20 +42,9 @@ std::unique_ptr<NetworkGame> Open(bool aHost)
     s_problem.clear();
     s_bytes.clear();
     s_traveler.reset();
-    auto record = ReadCharacter(Runtime::Saves().Player());
-    if (!record.sheet)
-    {
-        s_problem = record.problem;
-        return {};
-    }
-    constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
-    const auto account = aHost ? kHostAccount : kGuestAccount;
     const auto other = aHost ? kGuestAccount : kHostAccount;
-    s_traveler = Character{
-        CharacterId{account},   {SubjectId{account}, LifeId{1}}, Native::ReadBag(), StoryId{account}, 0, true, account,
-        std::move(record.sheet)};
-    auto session = std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(),
-                                                 [other](uint16_t) { return other; });
+    auto session =
+        std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), [other](uint16_t) { return other; });
     session->ObserveSent(&CountPacket);
     return session;
 }
@@ -75,17 +63,24 @@ bool Select(NetworkGame& aSession)
 }
 } // namespace
 
+bool Active()
+{
+    return s_play.has_value();
+}
+
 uint16_t Host(bool)
 {
     auto session = Open(true);
     if (!session)
         return 0;
-    const auto port = session->Host(WorldId{++s_world}, std::move(*s_traveler));
-    s_traveler.reset();
+    auto& play = s_play.emplace(*session);
+    const auto port = play.Host(kHostAccount);
     if (port)
-    {
-        Runtime::Attach(session->Callbacks());
         s_session = std::move(session);
+    else
+    {
+        s_problem = play.Problem();
+        s_play.reset();
     }
     return port;
 }
@@ -95,39 +90,34 @@ bool Connect(uint16_t aPort, bool)
     auto session = Open(false);
     if (!session || !session->Connect(aPort))
         return false;
-    Runtime::Attach(session->Callbacks());
+    auto& play = s_play.emplace(*session);
+    // Use the same import and picker as the Steam path. Only the account and row selection are scripted.
+    auto& profiles = play.Profiles();
+    const auto saved = Runtime::Saves().Archive().Open();
+    s_traveler =
+        profiles.CurrentPlayer(kGuestAccount, saved ? &*saved : nullptr, {SubjectId{kGuestAccount}, LifeId{1}});
+    if (!s_traveler)
+    {
+        s_problem = profiles.Problem();
+        s_play.reset();
+        return false;
+    }
     s_session = std::move(session);
+    play.Joining(kGuestAccount);
     return true;
 }
 
 void Disconnect()
 {
-    Runtime::Attach(nullptr);
-    if (s_session)
-        s_session->Close();
-    s_reading = false;
+    if (s_play)
+        s_play->Leave();
 }
 
 void Update()
 {
-    if (!s_session || !s_session->Callbacks())
+    if (!s_play)
         return;
-    const auto previous = s_session->Callbacks();
-    const auto now = std::chrono::steady_clock::now().time_since_epoch();
-    s_session->Update(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()));
-    if (!Select(*s_session))
-    {
-        s_problem = "The current character was unavailable in the picker.";
-        return Disconnect();
-    }
-    if (!s_session->Playing() && !s_session->Connecting())
-    {
-        s_problem = s_session->Problem();
-        spdlog::info("Local session closed: {}", s_problem);
-        return Disconnect();
-    }
-    if (previous != s_session->Callbacks())
-        Runtime::Attach(s_session->Callbacks());
+    s_play->Update();
 #if COOP_PROFILER
     static unsigned frames{};
     if (++frames % 30 == 0 && TracyIsConnected)
@@ -141,23 +131,22 @@ void Update()
 
 void BetweenFrames()
 {
-    Runtime::Saves().Pump(s_session ? s_session->Playing() : nullptr);
-    if (!s_session)
+    if (!s_play)
         return;
-    if (!s_session->Callbacks())
+    s_play->BetweenFrames();
+    if (!Select(*s_session))
     {
-        s_session->BetweenFrames();
-        if (s_session->Closed())
-            s_session.reset();
-        return;
+        s_problem = "The current character was unavailable in the picker.";
+        Disconnect();
     }
-    if (!Runtime::Ready() && !Runtime::Saves().Transferring())
+    if (!s_play->Idle())
         return;
-    const auto reading = Native::ReadingItems();
-    if (auto* game = s_session->Playing(); game && s_reading && !reading)
-        game->Items().ReadersFinished();
-    s_reading = reading;
-    s_session->BetweenFrames();
+    if (s_problem.empty())
+        s_problem = s_play->Problem();
+    spdlog::info("Local session closed: {}", s_problem);
+    s_play.reset();
+    s_session.reset();
+    s_traveler.reset();
 }
 
 bool Finish()
@@ -174,7 +163,7 @@ bool Connecting()
 
 std::string Problem()
 {
-    return s_session && !s_session->Problem().empty() ? s_session->Problem() : s_problem;
+    return s_play && !s_play->Problem().empty() ? s_play->Problem() : s_problem;
 }
 
 bool Installed()

@@ -154,7 +154,8 @@ JoinStage ResolveJoinStage(const JoinFacts& aFacts) noexcept
 {
     using enum JoinState;
     if (aFacts.leaving)
-        return {Leaving, "Leaving the session..."};
+        return {Leaving, aFacts.stalled ? "Quit to Skyrim's main menu to finish leaving the session."
+                                        : "Leaving the session..."};
     // A host can be playing while different guests are refused, choosing or arriving.
     if (aFacts.room == RoomState::Creating || aFacts.room == RoomState::Hosting)
         return {Hosting};

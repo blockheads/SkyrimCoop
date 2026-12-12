@@ -439,3 +439,12 @@ TEST_CASE("A changing join panel drops stale choices and keeps chat and spectato
     CHECK_FALSE(Ui::StalePanelInput(Ui::SubmitChat{"hello"}, 5));
     CHECK_FALSE(Ui::StalePanelInput(Ui::CycleSpectator{1}, 5));
 }
+
+TEST_CASE("A stuck fade explains how to leave while guest save protection stays in effect",
+          "[join][panel][req:features/session:R4]")
+{
+    const auto panel = DescribeJoin({.leaving = true, .stalled = true});
+    CHECK(panel.visible);
+    CHECK(panel.state == JoinState::Leaving);
+    CHECK(panel.message.find("main menu") != std::string::npos);
+}
