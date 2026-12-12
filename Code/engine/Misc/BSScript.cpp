@@ -47,31 +47,25 @@ BSScript::Variable::Variable() = default;
 
 void BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue)
 {
-    if (!aInstance || !IsWaitingOnLatent(aStackId))
+    if (!aInstance)
         return;
 
-    // 104807's running stack lookup (1414C9F60). Hold the same recursive lock through the return.
     ENGINE_FUNCTION(crc, 68220);
     uint32_t hash{};
     crc(hash, aStackId);
     auto& vm = *reinterpret_cast<VirtualMachine*>(this);
-    const std::lock_guard lock(vm.runningStacksLock);
-    const auto& stacks = vm.allRunningStacks;
     using Entry = decltype(vm.allRunningStacks)::Entry;
     static_assert(sizeof(Entry) == 0x18 && offsetof(Entry, value) == 8 && offsetof(Entry, next) == 0x10);
-    if (!stacks.entries || !stacks.capacity)
+
+    // 104807 takes this recursive lock through ProcessReturn and pins both entries itself.
+    // A pin alone cannot reserve the id that ReturnFromLatent looks up again.
+    const std::lock_guard lock(vm.runningStacksLock);
+    const auto* running = vm.allRunningStacks.Find(aStackId, hash);
+    if (!running || reinterpret_cast<uintptr_t>(running->value) != aInstance)
         return;
-    const auto* entry = &stacks.entries[hash & (stacks.capacity - 1)];
-    for (auto left = stacks.capacity; left && entry && entry != stacks.sentinel && entry->next; --left)
-    {
-        if (entry->key == aStackId)
-        {
-            if (reinterpret_cast<uintptr_t>(entry->value) == aInstance)
-                ReturnFromLatent(aStackId, acValue);
-            return;
-        }
-        entry = entry->next;
-    }
+    const auto* waiting = vm.latentStacks.Find(aStackId, hash);
+    if (waiting && waiting->value == running->value)
+        ReturnFromLatent(aStackId, acValue);
 }
 
 void BSScript::VirtualMachine::WaitOnLatent(uint32_t aStackId) noexcept

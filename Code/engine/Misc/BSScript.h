@@ -355,7 +355,9 @@ struct BSScript
         uint8_t unk0[0x9318];
         BSSpinLock runningStacksLock;                            // 9318
         creation::BSTHashMap<uint32_t, Stack*> allRunningStacks; // 9320, BSTSmartPointer values
+        creation::BSTHashMap<uint32_t, Stack*> latentStacks;     // 9350, second table at 104807
     };
+    static_assert(offsetof(VirtualMachine, latentStacks) == 0x9350);
 
     struct NativeFunctionBase : IFunction
     {

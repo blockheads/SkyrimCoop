@@ -44,3 +44,6 @@ time	op	id	rva	item
 2026-12-12T18:51:21Z	read	104807	0x14b4840	{"name":"BSScript::Internal::VirtualMachine::Func43_104807"}
 2026-12-12T18:51:30Z	read		0x14c9f60	{"name":"sub_1414C9F60"}
 2026-12-12T18:51:35Z	read	68220	0xce2570	{"name":"CalculateCRC32_32"}
+2026-12-12T19:02:47Z	read	104807	0x14b4840	{"name":"BSScript::Internal::VirtualMachine::Func43_104807"}
+2026-12-12T19:03:04Z	read		0x14c9f60	{"name":"sub_1414C9F60"}
+2026-12-12T19:03:04Z	read	104854	0x14bae50	{"name":"BSScript::Internal::VirtualMachine::ProcessReturn"}

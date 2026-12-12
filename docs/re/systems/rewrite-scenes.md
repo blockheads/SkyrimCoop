@@ -25,8 +25,23 @@
   looking up the stack in both the running (+0x9320) and latent (+0x9350) tables. Its
   helper at 0x1414c9f60 uses CalculateCRC32_32 (68220, 0x140ce2570) on the 32-bit id
   masked to capacity minus one. An occupied 24-byte entry has a non-null next pointer
-  at +0x10. The chain ends at the table sentinel. Check the stack pointer at +8 under
-  that same lock and keep it through the native return so a reused id cannot take the reply.
+  at +0x10. The chain ends at the table sentinel.
+* In 104807 the lock at 0x1414b4884 **already spans the whole return**. Each successful
+  lookup pins the stack (increment at 0x1414c9fe7). The VM removes the latent entry
+  at 0x1414b48e9, handles the frame objects, assigns the result and calls ProcessReturn
+  (104854) at 0x1414b4a1a. That can unlock the callee, try the caller's object lock
+  (0x1414bafe0) and suspend the stack (0x1414bb004). Both stack releases, including
+  possible destruction, precede unlocking at 0x1414b4b81–0x1414b4ba7. Error logging
+  also runs inside the original critical section.
+* Our comparison enters that same recursive lock one level earlier. Between acquisitions
+  there are just two table reads and pointer comparisons. Hashing precedes the lock.
+  The scene queue is drained before entry and updated after return. This introduces no
+  distinct lock order on this vanilla path. It does **not** establish a global lock order
+  for the VM or third-party replacements of slot 0x2b. Holding our own reference across
+  an unlock would protect memory but could let a reused number name another stack at
+  the native lookup. Check both entries under lock against the captured instance and
+  let Skyrim own the pins. The check cannot distinguish reuse of both address and id
+  before entry. Replacement discards outstanding questions without returning into a new VM.
 * 52271 queues under lock 406365 in array 406362. SelectOption (0x140962f50) pins the
   last entry's callback, removes the entry via 52284, clears the menu's showing byte at +0x30
   and uses the button offset at +0x4c. 52284 takes the recursive lock and destroys the entry
