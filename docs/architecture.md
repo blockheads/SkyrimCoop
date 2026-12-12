@@ -80,32 +80,47 @@ locally [Amounts](../Code/sync/inventory/rules/Amounts.cpp) computes the correct
 chooses whose holdings count and splits the charge. [HostCommerce](../Code/sync/inventory/HostCommerce.cpp)
 applies the returned amounts to the players' bags.
 
+Use `CountItem` to ask how many of a form a player has. Use `CountStack` for a particular owner,
+enchantment or equipment state. `StackKey{item}` explicitly selects the plain stack. A counted hand-in
+spends plain items first, then other spendable stacks in deterministic order. Worn items, quest
+bindings and stacks marked as unwearable are excluded from ordinary charges. A story key held in
+any variant counts as received, including while joining. [Save restoration](../Code/sync/join/SavePort.h)
+installs the character's equipment and bindings before ordinary count adjustments. While that readback
+is pending the host cannot grant new rewards. Only the [fake save adapter](../Code/tests/fake/FakeSave.cpp)
+implements that operation today.
+
 ### When an actor's 3D changes
 
 [Copies](../Code/sync/copy/Copies.cpp) uses a world, actor life, local registration, model and graph to
 identify the object a callback saw. [Representation](../Code/sync/copy/rules/Representation.cpp) decides
 what to rebuild. A changed race can replace the model. A new health or aim sample can keep the installed
-actor visible. A retired life cannot start a new action.
+actor visible. A retired life cannot start a new action. If Skyrim accepts an equip but finishes it
+later, the next frame checks the actor again without issuing the command twice. A replacement model or
+a new report can start a fresh attempt.
 
 [PlayerCopies](../Code/adapters/Players/PlayerCopies.cpp) reads the local character and resolves each
 other player's temporary actor by handle, identity and form number. The game publishes the copy's
 registration separately from the model and graph. A head can acquire its material later. A lost handle
 clears the registration so the next actor can take its place. Appearance changes install a fresh private
 NPC base because a background head build can still read the old one. The wire carries typed face fields
-and visible equipment. Inventory accounting uses the separate stack records.
+and visible equipment. Inventory accounting uses the separate stack records. A resolved
+[reference](../Code/adapters/Players/Reference.h) keeps the actor alive during a native call. The
+[hook callbacks](../Code/plugin/Play/Runtime.cpp) use the same activity rule as the serial view,
+including while a new copy is still being built.
 
 ### When an actor moves and animates
 
 [Motion](../Code/sync/movement/Motion.cpp) sends a reliable start, teleport or rest and keeps the
 latest intermediate sample per actor. [Motion rules](../Code/sync/movement/rules/Motion.cpp) reject a
 previous driver's sample after a handoff. The receiver keeps the writer's original ticks for ordering.
-When the clocks differ by more than the playback buffer, it anchors playback to receipt of the reliable
-start and keeps the intervals between samples.
+[PlaybackClock](../Code/sync/core/PlaybackClock.cpp) maps movement, graph updates and paired starts
+onto the local playback timeline for each actor and writer. A handoff preserves the pose. The new
+writer supplies its own timestamps. After loading a save, a restored pose has no running clock.
 
 The [movement adapter](../Code/adapters/Players/Movement.cpp) places a copy after a cell change or
 large jump. A registered actor can return to a loaded cell before its model exists. For nearby grounded
-movement the adapter publishes the goal to Skyrim's movement job. The job reads one immutable snapshot
-and steps the controller even at rest. A displacement below half a game unit becomes a zero step so
+movement the adapter publishes every active goal together. A controller omitted from this frame stops
+following its previous goal. The job reads one immutable snapshot and steps the controller even at rest. A displacement below half a game unit becomes a zero step so
 nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
 the other game's model and physics body did.
 
@@ -116,15 +131,19 @@ implementation yet. The [movement check](design/testing.md#copies-and-movement) 
 copy plays the owner's gait.
 
 [Replay](../Code/sync/animation/rules/Replay.cpp) checks the next operation and update. Events wait for
-their update's playback time. A gap requests current state from the owner. Other games install that state
+their update's playback time. A gap requests current state from the owner. If the graph is temporarily
+unavailable, the owner keeps the request until it can capture the state. Other games install that state
 without replaying the missing events. [ClipQueue](../Code/sync/animation/ClipQueue.cpp) keeps the
 requester's lock and callback alive after its actor is gone. The [lifetime cases](../Code/tests/games/clip_lifetime_flows.cpp)
 include a worker holding the lock and a callback that runs before the queue operation returns.
 
-The current [graph playback tests](../Code/tests/games/graph_playback_flows.cpp) use a shared clock.
-Movement already maps distant clock origins into local playback time. Graph points and updates still
-carry the writer's ticks into the local due-time comparison. Use the same clock mapping for both streams
-when connecting native playback. Preserve sender ticks for ordering and graph progress.
+The [graph playback tests](../Code/tests/games/graph_playback_flows.cpp) check timing with differing
+game uptimes. The [ENet flow](../Code/tests/games/transport_flows.cpp) runs the guest two minutes ahead.
+The [seating rules](../Code/sync/mounts/rules/) compare graph progress in the writer's original ticks.
+
+`NotifyGraphRefresh` carries the minimum generation, operation, update and timestamp that the host
+will accept. A stale capture leaves the request pending. The harness checks protocol version 5 during
+admission so an older game cannot join and misread a refresh.
 
 ### When a player joins mid-action
 
