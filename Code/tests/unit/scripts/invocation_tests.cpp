@@ -1,5 +1,7 @@
 #include <array>
 #include <catch2/catch.hpp>
+#include <scripts/DirectTypes.h>
+#include <scripts/rules/Orders.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Invocation.h>
 
@@ -128,4 +130,43 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK_FALSE(query({"Quest", "SetCurrentStageID"}).cause.personal);
     cause = ScriptCause{world};
     CHECK(query({"Actor", "GetGoldAmount", 0x14}).answer == 11);
+}
+
+TEST_CASE("Direct conditions keep the NPC and read the named player before applying Skyrim's comparison",
+          "[scripts][req:features/dialogue:R3][req:party/party-payment:R3]")
+{
+    const auto view = Party();
+    const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
+    const auto race = DirectTest{130}.Judge(view, cause);
+    CHECK(race.runOnCharacter);
+    CHECK(race.function == 69);
+    CHECK(DirectTest{72, false, true, true}.Judge(view, cause).value == 1.f);
+    CHECK(DirectTest{47, true, false, false, 15}.Judge(view, cause).value == 11.f);
+    CHECK(DirectTest{48, false, true}.Judge(view, cause).value == 11.f);
+    CHECK_FALSE(DirectTest{48}.Judge(view, cause).value);
+    CHECK(DirectTest{14, true, false, false, 17}.Judge(view, cause).value == 42.f);
+    CHECK(DirectTest{448, false, true, false, 78}.Judge(view, cause).value == 1.f);
+    CHECK(DirectTest{448, false, true, false, 79}.Judge(view, cause).value == 0.f);
+    CHECK(DirectTest{80, false, true}.Judge(view, cause).value == 15.f);
+    CHECK(DirectTest::Passes(11.f, 3, 11.f));
+    CHECK_FALSE(DirectTest::Passes(11.f, 2, 11.f));
+    CHECK(DirectTest::Passes(0.f, 1, 1.f));
+    const SpeechCheck speech{50.f, 10.f, 25.f, 5.f};
+    CHECK(speech.Strength(1.f) == Approx(12.5f));
+    CHECK(speech.Bribe(1.f, 1.f, 2.f, 1.f, 1.f, 1.f) == Approx(190.f));
+    CHECK(SpeechCheck::Cost(11.9f) == 11);
+}
+
+TEST_CASE("Only the host VM orders a script action for a matching life",
+          "[scripts][req:party/party-payment:R4][req:features/dialogue:R5]")
+{
+    const ActorFacts player{second, guest, true, true}, target{npc, host, false, true};
+    ScriptAction request{ScriptOp::Fine, guest, second, {}, kGold, 22};
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, target).charge);
+    CHECK(DecideScriptOrder(host, host, request, player, target).charge == Operation::Fine);
+    request = {ScriptOp::Training, guest, second, npc};
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, target).menu);
+    CHECK(DecideScriptOrder(host, host, request, player, target).menu == ScriptMenu{ScriptOp::Training, second, npc});
+    request.target.life = LifeId{3};
+    CHECK_FALSE(DecideScriptOrder(host, host, request, player, target).menu);
 }

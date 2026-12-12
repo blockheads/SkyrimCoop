@@ -171,6 +171,10 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     NativePlan plan{Task(aCall), aCause};
     if (plan.task == NativeTask::Story)
         plan.cause.personal = false;
+    plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
+    plan.suppress = aView.local != aView.host && !aCause.personal;
+    plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
+                                plan.task == NativeTask::Training);
     const auto* actor = Addressed(aView, aCause);
     if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
         return plan;

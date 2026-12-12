@@ -16,7 +16,11 @@ std::shared_ptr<const ScriptView> ScriptCallbacks::View() const
 
 void ScriptCallbacks::Publish(ScriptView aView)
 {
+    const auto previous = View();
+    const bool changed = !previous || previous->balances != aView.balances || previous->party != aView.party;
     m_view.store(std::make_shared<const ScriptView>(std::move(aView)));
+    if (changed)
+        Changed();
 }
 
 std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent)
@@ -101,6 +105,11 @@ NativePlan ScriptCallbacks::Native(uintptr_t aStack, NativeCall aCall, uint64_t 
     return PlanNative(*view, cause ? *cause : Invocation(*view, {}, aCaller, 0), aCall);
 }
 
+const ScriptMember* ScriptCallbacks::Character(const ScriptView& aView, const ScriptCause& aCause)
+{
+    return Addressed(aView, aCause);
+}
+
 void ScriptCallbacks::Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause)
 {
     const auto change = RegistrationFor(aName);
@@ -132,13 +141,13 @@ std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t a
     return {};
 }
 
-void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount)
+void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine)
 {
     const auto view = View();
     const auto* actor = Addressed(*view, aCause);
     if (view->local != view->host || !actor || !aCount || aItem == ItemId{})
         return;
-    const auto op = aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
+    const auto op = aFine ? ScriptOp::Fine : aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
     std::lock_guard lock(m_lock);
     m_pending.push_back({op, actor->player, actor->body, {}, aItem, aCount});
 }

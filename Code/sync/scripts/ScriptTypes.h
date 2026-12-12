@@ -24,6 +24,7 @@ struct ScriptMember
     uint16_t level{};
     float speech{};
     std::map<uint32_t, uint8_t> perks;
+    uint32_t handle{};
     bool operator==(const ScriptMember&) const = default;
 };
 
@@ -40,7 +41,6 @@ struct ScriptView
     PlayerId local{}, host{};
     std::vector<ScriptMember> party;
     std::shared_ptr<const ScriptBalances> balances;
-    uint64_t revision{};
     std::map<uint32_t, ActorLife> targets;
 };
 
@@ -82,7 +82,7 @@ struct NativePlan
     NativeTask task{};
     ScriptCause cause;
     std::optional<int32_t> answer;
-    bool debit{};
+    bool debit{}, remote{}, suppress{}, open{};
 };
 
 struct DelayedScript
