@@ -57,7 +57,6 @@ namespace
 {
 using Native::Riding;
 bool CanAct();
-Native::Justice s_crime{s_combat, &CanAct, &Hooks::ServeTime};
 
 bool Paired(const ActorKey& aKey);
 
