@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <set>
@@ -24,6 +25,7 @@ std::atomic<uint64_t> s_skipped{};
 // Leaf lock. Publish a finished observation, never visit a script or log under this lock.
 std::mutex s_rowsLock;
 ScriptCapture s_capture;
+ScriptSamples s_samples;
 ScriptRestore s_restore;
 NpcMethods s_methods;
 
@@ -34,7 +36,8 @@ void SkipState(const char* apOperation)
                      "Further skips are counted.", apOperation);
 }
 
-// Keep only names from the VM's visitor. Acquire and release individual script objects outside its lock.
+// ForEachBoundObject holds the VM's attached-scripts lock. Copy only names in Visit.
+// FindBoundObject acquires that lock separately. Read slots and release pins outside both calls.
 struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
 {
     explicit QuestScripts(uint32_t aQuest, bool aProbe = false) : probe(aProbe)
@@ -311,18 +314,20 @@ uint64_t SkippedBodyState()
 
 QuestStates ReadBodies(const PersonalChecks& aChecks, BodyRead aRead)
 {
+    using namespace std::chrono;
     const bool sample = aRead == BodyRead::FieldsOnly;
+    const auto start = sample ? steady_clock::now() : steady_clock::time_point{};
     QuestStates result;
     ScriptCapture capture;
     std::set<uint32_t> seen;
     for (const auto id : aChecks.quests())
     {
-        if (!seen.insert(id).second)
-            continue;
-        ++capture.candidates;
         const bool full = result.size() == kMaxPersonalQuests;
         if (sample && full)
             break;
+        if (!seen.insert(id).second)
+            continue;
+        ++capture.candidates;
         const QuestScripts quest(id, full);
         if (!quest.bound)
             continue;
@@ -353,7 +358,17 @@ QuestStates ReadBodies(const PersonalChecks& aChecks, BodyRead aRead)
         if (!sample)
             SkipState("capture");
     }
-    if (!sample)
+    if (sample)
+    {
+        const auto elapsed = duration_cast<microseconds>(steady_clock::now() - start);
+        const std::lock_guard lock(s_rowsLock);
+        s_samples.last = capture;
+        ++s_samples.count;
+        s_samples.lastMicros = static_cast<uint64_t>(elapsed.count());
+        s_samples.totalMicros += s_samples.lastMicros;
+        s_samples.peakMicros = std::max(s_samples.peakMicros, s_samples.lastMicros);
+    }
+    else
     {
         const std::lock_guard lock(s_rowsLock);
         s_capture = capture;
@@ -527,6 +542,7 @@ ScriptStatus Dispatch::PersonalStatus() const
     status.skippedState = SkippedBodyState();
     const std::lock_guard lock(s_rowsLock);
     status.capture = s_capture;
+    status.samples = s_samples;
     status.restore = s_restore;
     status.npcMethods = s_methods;
     return status;

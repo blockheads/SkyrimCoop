@@ -219,7 +219,7 @@ registration removes the inherited one. The two locks above are tried separately
 A busy clock leaves the destination registrations alone. Registration changes go through
 53937–53940 after all matching fields and resolved forms have been prepared.
 
-A busy, missing or incompatible binding can lose its optional state. It cannot veto
+A busy, missing or incompatible binding can leave optional state unavailable. It cannot veto
 character capture or installation. Skips warn once and increment the process-wide
 `skippedState`. Variable slots are read between frames on pinned objects, with a busy
 check rather than a VM-wide transaction. The race-return guard recognizes the two
@@ -244,7 +244,7 @@ and `unrestoredRows` count whole rejected quests and all their saved fields. `un
 counts saved fields whose script, name or kind was absent in a fully read destination layout.
 A busy binding proves no mismatch. One additional destination field can prevent the whole
 quest from loading even with zero unmatched saved fields. These two observations can come from
-different characters across a load. Only `skippedState` accumulates across reads and restores.
+different characters across a load. `skippedState` accumulates across reads and restores.
 
 A carried `Choice.selection` includes the sheet. A catalogue and a selection from the host's
 own records carry no sheet. The selected guest's co-save travels in the `NotifySaveChunk`
@@ -253,22 +253,54 @@ another change or a reward checkpoint. `RequestSkillPractice` carries only chang
 experience. A voluntary exit compares the full sheet and can flush a report and a local
 portable record.
 
-During play the guest compares personal fields with its last reported sheet every ten
-seconds. Each full progress report carries the available rows and restarts the interval.
-Even if a script keeps registering timers, its fields alone can trigger at most one report
-per interval. The guest uses an ordinary full read if one is due. Otherwise it samples
-fields between frames with the same bound objects and validation, skipping both VM timer
-heaps and leaving capture diagnostics alone.
+### Guest field reports
 
-A sample with new or changed fields prompts a fresh character read. Only that full read
-can trigger a report and a local write. Comparison matches fields by quest, script, name
-and type. It ignores binding order, omitted quests, elapsed days and update timers.
-Clock values travel with the next full report, even if a timestamp reset was the only edit.
+Papyrus has no event for a variable write. Every ten seconds of ordinary play the guest
+checks the current life's personal quest fields between frames. A scheduled full read
+supplies the fields when one is already due. A full progress or reward report restarts
+the interval. A timer registration records the cause of the next update without asking
+for a character read. Idle hosts do no field sampling.
 
-The host saves the last guest sheet it accepted without polling the guest or waiting.
-A host load can restore older hunger or disease if a change was still unsampled, a binding
-was busy, or the report was in flight. Loading and failed reads can extend the delay beyond
-ten seconds.
+`RequestScriptFields` sends just the changed non-clock scalar values reliably. Quest ID,
+script name, variable name and kind identify each existing slot regardless of binding
+order. The host checks the sender's installed character and life and the same outstanding
+reward gate as practice. Both list lengths are bounded on decode. Duplicate quests or
+slots, absent slots, invalid values, changed kinds and elapsed days reject the entire
+request before the first write. Repeated values leave the cached save intact. A real edit
+invalidates the host's in-memory party archive so the next save sees it. This path takes
+no second native read and writes no guest file.
+
+A new binding or changed layout needs a validated full character report to establish
+slots. This alone still leaves the file for the next normal checkpoint. A missing quest
+can be busy. Retain the last known quest when space permits, giving current observations
+priority at the sixteen-quest limit. A readable quest with an unreadable timer keeps
+`clocksKnown` false. Elapsed days and update registrations only travel on full reports.
+A bag write and the last report can differ. At exit compare the current sheet with both,
+including any intervening field report. A full checkpoint supersedes queued rows before
+the last network pass.
+
+Only the host sees its save boundary. It saves the last guest values accepted by then
+without a round trip. An unsampled, refused or in-flight change can still be lost on a
+host load. Busy bindings and loading can extend the interval. An abrupt exit can also
+leave the portable file behind the host's last accepted rows.
+
+### Measuring the native sample
+
+`QuestScripts` calls `ForEachBoundObject` under the VM's attached-scripts lock. The
+visitor only copies names. Each `FindBoundObject` takes that lock separately
+([1.7.104 lookup 104792](../journal/1.7.104/agent-piece-10.tsv)). The adapter checks and
+reads pinned objects after the calls return. Field samples skip both timer heaps and
+stop at sixteen accepted quests. Unbound or unreadable candidates can increase the
+number of lookups. The adapter takes `s_rowsLock` only to publish the finished counts.
+
+`Runtime::PersonalScriptStatus().samples` reports `count`, `lastMicros`, `totalMicros`
+and `peakMicros` for the loaded plugin. `last` contains `candidates`, `quests`, `rows`
+and `omittedQuests` for that sample. The steady-clock interval covers native candidate
+selection, binding, slot reads, validation and pin release, excluding the later diff,
+encoding and status publication. Full reads leave this observation alone. For a live
+Survival cost record `lastMicros` as `count` advances, alongside `last.rows` and the
+quest counts. Compare like row counts and report any omissions. The 95-row native time
+still needs a Steam 1.7.104 run.
 
 The Steam 1.7.104 Survival ESL's QUST VMAD scripts and their PEX variable tables (including
 Survival_NeedBase, excluding arrays, aliases and object properties) give 17 Hunger fields,
@@ -277,7 +309,8 @@ add **4,357 bytes** to the minimal sheet in the UnitTests Survival fixture (424 
 bytes). This is an offline wire calculation using the actual name lengths, one-byte ticks,
 five-byte values for 27 nonzero floats and four negative integers, and one-byte values for
 the rest. Live fields and timers vary. The fixture has a three-byte placeholder base and no
-other scripts. It does not measure a player save. For a live comparison use
+other scripts. The same fixture requires one Hunger and one Cold edit together to fit
+under 128 bytes of request payload with small character and life IDs. For a live comparison use
 `Wire::ToBytes(sheet).size()` on the completed character command's sheet, then clear
 `personal.scripts` on a private copy and repeat. No extra encoding runs on a frame or a VM call.
 

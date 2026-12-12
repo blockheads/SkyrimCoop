@@ -32,6 +32,13 @@ struct ScriptCapture
     uint32_t omittedQuests{}, overflowQuests{}; // Bound but not carried. Overflow is included in omissions.
 };
 
+// Field-only reads between frames. Counts and elapsed times accumulate for one loaded plugin.
+struct ScriptSamples
+{
+    ScriptCapture last;
+    uint64_t count{}, lastMicros{}, totalMicros{}, peakMicros{};
+};
+
 struct ScriptRestore
 {
     uint32_t unrestoredQuests{}, unrestoredRows{}, unmatchedRows{};
@@ -71,6 +78,7 @@ struct ScriptStatus
     std::array<uint64_t, kBodyDropNames.size()> dropped{};
     uint64_t skippedState{};
     ScriptCapture capture;
+    ScriptSamples samples;
     ScriptRestore restore;
     NpcMethods npcMethods;
     [[nodiscard]] uint64_t Count(BodyDrop aReason) const
