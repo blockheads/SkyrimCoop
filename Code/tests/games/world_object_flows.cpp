@@ -1052,7 +1052,13 @@ TEST_CASE("Each beast perk refund updates only its shared pool and a guest's spe
         port->globals[other] = {.form = other, .value = 12, .beastPoints = true};
         port->globals[story] = {story, 1};
     }
+    games.away.globals.at(pool).value = games.away.globals.at(other).value = 0;
+    games.host.Objects().Inputs()->Wrote({pool});
+    games.host.Objects().Inputs()->Wrote({other});
     games.Frame();
+    REQUIRE(games.away.globals.at(pool).value == 8);
+    REQUIRE(games.away.globals.at(other).value == 12);
+    const auto initial = games.away.globalEdits;
     const auto hostWrite = [&](float value) {
         games.home.globals.at(pool).value = value;
         games.host.Objects().Inputs()->Wrote({pool});
@@ -1061,9 +1067,9 @@ TEST_CASE("Each beast perk refund updates only its shared pool and a guest's spe
         CHECK(games.away.globals.at(other).value == 12);
     };
     hostWrite(6);
-    CHECK(games.away.globalEdits == 1);
+    CHECK(games.away.globalEdits == initial + 1);
     hostWrite(0);
-    CHECK(games.away.globalEdits == 2);
+    CHECK(games.away.globalEdits == initial + 2);
     games.Join();
     REQUIRE(games.late.globals.at(pool).value == 0);
     hostWrite(2);

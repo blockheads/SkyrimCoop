@@ -650,3 +650,57 @@ TEST_CASE_METHOD(JournalGames, "Only a placed quest target kept by the guest fol
     CHECK(guests.persistent.contains(target) == held);
     CHECK_FALSE(guests.deleted.contains(id));
 }
+
+TEST_CASE_METHOD(JournalGames, "A frame of quest writes arrives whole and a single alias can clear on its own",
+                 "[world][quests][alias-clear][req:party/the-partys:R1][req:features/world:E6]")
+{
+    Frame();
+    const auto reads = home.reads[radiant];
+    const auto restores = away.restores;
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 20, {10, 20}};
+    host.JournalInput()->Changed(radiant);
+    row.objectives = {{20, 1}};
+    host.JournalInput()->Changed(radiant);
+    row.roles = {{3, RoleKind::Reference, {0x1a677}, {}, 0x3c, 2, -3},
+                 {4, RoleKind::Reference, {0x1a678}, {}, 0x18ee2},
+                 {5, RoleKind::Location, {0x18a56}},
+                 {6, RoleKind::Location, {0x18a57}}};
+    host.JournalInput()->Changed(radiant);
+    Frame(1);
+    REQUIRE(home.reads[radiant] == reads + 1);
+    Frame();
+    CHECK(away.restores == restores + 1);
+    auto journal = row;
+    journal.roles.clear(); // The guest resolves roles separately against local references.
+    REQUIRE(away.records.at(radiant) == journal);
+    REQUIRE(away.roles.size() == 4);
+    CHECK(away.roles.front().role == row.roles.front());
+    auto input = guest.JournalInput();
+    CHECK(input->Role(radiant, 3) == RoleAddress{0x1a677});
+    CHECK((input->Role(radiant, 5) == RoleAddress{0, 0x18a56}));
+
+    const bool location = GENERATE(false, true);
+    if (location)
+        row.roles[2] = {5, RoleKind::Location};
+    else
+        row.roles[0] = {3};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(home.reads[radiant] == reads + 2);
+    CHECK(away.records.at(radiant) == journal);
+    CHECK(input->Role(radiant, 3) == (location ? RoleAddress{0x1a677} : RoleAddress{}));
+    CHECK(input->Role(radiant, 4) == RoleAddress{0x1a678});
+    CHECK(input->Role(radiant, 5) == (location ? RoleAddress{} : RoleAddress{0, 0x18a56}));
+    CHECK((input->Role(radiant, 6) == RoleAddress{0, 0x18a57}));
+    CHECK(away.notices.empty());
+
+    row.flags = 0x42;
+    row.roles.clear();
+    row.objectives.clear();
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.records.at(radiant) == row);
+    for (uint32_t slot : {3u, 4u, 5u, 6u})
+        CHECK(input->Role(radiant, slot) == RoleAddress{});
+}
