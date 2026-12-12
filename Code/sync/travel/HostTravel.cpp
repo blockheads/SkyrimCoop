@@ -46,6 +46,7 @@ void HostTravel::Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAliv
         if (row->player.body != aBody)
         {
             row->moving = {};
+            row->returning.reset();
             row->recall = {};
             row->player.here.reset();
         }
@@ -174,6 +175,7 @@ void HostTravel::Start(Journey aTrip)
     {
         ClearWarning(id, member);
         member.joining = false;
+        member.returning.reset();
         member.recall = {};
         member.moving = aTrip.trip;
     }
@@ -191,7 +193,13 @@ TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelR
     if (aReport.trip == ActionId{} || !ValidArrival(aReport.target))
         return {};
     TravelEffect effect{.landed = true};
-    if (aReport.trip == aMember.recall && !aReport.number)
+    if (auto& trip = aMember.returning; trip && aReport.trip == trip->move.trip)
+    {
+        if (trip->landed || aReport.number || !OnDestination(aReport.target, trip->move.target))
+            return {};
+        trip->landed = true;
+    }
+    else if (aReport.trip == aMember.recall && !aReport.number)
     {
         aMember.recall = {};
         aMember.joining = false;
@@ -214,6 +222,38 @@ TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelR
     }
     aMember.player.here = aReport.target;
     return effect;
+}
+
+std::optional<Destination> HostTravel::SettledAt(PlayerId aPlayer) const
+{
+    const auto* member = Find(m_players, aPlayer);
+    if (!member || member->moving != ActionId{} || member->joining || member->recall != ActionId{} ||
+        !member->player.here || !ValidArrival(*member->player.here))
+        return {};
+    return member->player.here;
+}
+
+std::optional<ReturnTrip> HostTravel::Returning(PlayerId aPlayer) const
+{
+    const auto* member = Find(m_players, aPlayer);
+    return member ? member->returning : std::nullopt;
+}
+
+void HostTravel::ReturnTo(GameLoop, PlayerId aPlayer, const Journey& aMove, uint64_t aNow)
+{
+    auto& member = m_players.at(aPlayer);
+    member.returning = ReturnTrip{aMove};
+    member.since = aNow;
+    m_out.SendTo(aPlayer, MessageFrom<NotifyPartyTravel>(aMove));
+}
+
+void HostTravel::CancelReturn(GameLoop, PlayerId aPlayer, ActionId aTrip)
+{
+    auto& member = m_players.at(aPlayer);
+    if (!member.returning || member.returning->move.trip != aTrip)
+        return;
+    member.returning.reset();
+    m_out.SendTo(aPlayer, MessageFrom<NotifyPartyTravel>({aTrip, m_host, 0, TravelOrder::CancelRecall}));
 }
 
 void HostTravel::ClearWarning(PlayerId aPlayer, Member& aMember, bool aBack)
@@ -290,6 +330,8 @@ void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow)
     }
     for (auto& [id, member] : m_players)
     {
+        if (member.returning && !member.returning->landed && aNow >= member.since && aNow - member.since >= 30000)
+            member.returning.reset();
         if (id == m_host)
             continue;
         KeepTogether(id, member, *host, aNow);

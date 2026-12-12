@@ -44,6 +44,12 @@ struct TravelSignal
     TravelCell grid;
 };
 
+struct ReturnTrip
+{
+    Journey move;
+    bool landed{};
+};
+
 struct Traveler
 {
     ActorLife body;

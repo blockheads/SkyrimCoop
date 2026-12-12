@@ -54,6 +54,14 @@ void HostCombat::Retire(ActorLife aBody)
     Gone(aBody);
 }
 
+bool HostCombat::Fighting(ActorLife aPlayer) const
+{
+    for (const auto& [id, fight] : m_fights)
+        if (fight.state && (fight.body == aPlayer || std::ranges::find(fight.enemies, aPlayer) != fight.enemies.end()))
+            return true;
+    return false;
+}
+
 void HostCombat::Gone(ActorLife aBody)
 {
     if (const auto* fight = Find(m_fights, aBody.actor); fight && fight->body == aBody)

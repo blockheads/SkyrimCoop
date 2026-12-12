@@ -1,6 +1,6 @@
 #pragma once
 #include <Values/PlayerDeath.h>
-#include <Values/Travel.h>
+#include <travel/TravelTypes.h>
 #include <core/ActorTypes.h>
 #include <optional>
 
@@ -10,12 +10,6 @@ struct Survivor
 {
     PlayerId player{};
     std::optional<Destination> place;
-};
-
-struct ReturnTrip
-{
-    Journey move;
-    bool landed{};
 };
 
 struct PartyLife

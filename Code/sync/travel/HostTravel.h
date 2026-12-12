@@ -23,6 +23,10 @@ class HostTravel
     void Leave(GameLoop, PlayerId aPlayer);
     void Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<Location>& aPlace);
     [[nodiscard]] TravelEffect OnRequest(GameLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
+    [[nodiscard]] std::optional<Destination> SettledAt(PlayerId aPlayer) const;
+    [[nodiscard]] std::optional<ReturnTrip> Returning(PlayerId aPlayer) const;
+    void ReturnTo(GameLoop, PlayerId aPlayer, const Journey& aMove, uint64_t aNow);
+    void CancelReturn(GameLoop, PlayerId aPlayer, ActionId aTrip);
     void BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow);
 
   private:
@@ -34,6 +38,8 @@ class HostTravel
         std::optional<Location> sample;
         Leash leash;
         ActionId moving{}, recall{};
+        std::optional<ReturnTrip> returning;
+        uint64_t since{};
     };
     struct Check
     {

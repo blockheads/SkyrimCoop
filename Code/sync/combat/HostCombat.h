@@ -14,6 +14,7 @@ class HostCombat
     void Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
              ActionId aRide, ActionId aOtherRide);
     void Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor, std::span<const ActorFacts> aEnemies);
+    [[nodiscard]] bool Fighting(ActorLife aPlayer) const;
     void Gone(ActorLife aBody);
     void Retire(ActorLife aBody);
     void WriteSnapshot(PlayerId aRecipient);
