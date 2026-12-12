@@ -36,7 +36,8 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
         }
     }
 
-    auto& visits = host->visits;
+    auto& localHost = *host;
+    auto& visits = localHost.visits;
     // Skyrim already applied the host's inventory, equipment and all rewards in this save.
     if (!Join(session.Local(), {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id,
               BagSource::AlreadyLoaded))
@@ -50,6 +51,7 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
         roster.offline = std::move(offline);
     }
     roster.playing.at(session.Local()) = {aCharacter.id, roster.rewards.size(), aCharacter.account, aCharacter.sheet};
+    localHost.tools.Sheet(loop, session.Local(), *aCharacter.sheet, aCharacter.alive);
     return true;
 }
 
@@ -73,7 +75,10 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
     if (progress->sheet != aSheet)
+    {
         visits.records.Edit().playing.at(aSender).sheet = aSheet;
+        tools.Sheet(loop, aSender, aSheet, inventory.Player(aSender).alive);
+    }
 }
 
 std::optional<Character> Game::PlayingCharacter(PlayerId aPlayer) const
@@ -105,7 +110,10 @@ bool Game::Enter(PlayerId aPlayer, const Character& aCharacter)
     auto selected = Preview(aCharacter);
     if (!m_live->host || !selected || !m_ports.saves || !m_live->host->actors.CanJoin(selected->body))
         return false;
-    return m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now);
+    if (!m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now))
+        return false;
+    m_live->host->tools.Enter(loop, aPlayer);
+    return true;
 }
 
 void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
@@ -121,6 +129,7 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     actors.Join(aPlayer, selected.body, selected.alive, true);
     inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
     RestoreBody(*visitor);
+    tools.Join(loop, aPlayer, selected.body, selected.alive, selected.sheet, actors.Record(selected.body.actor), false);
     Present(aPlayer);
     visits.Ready(aPlayer, *visitor);
 }

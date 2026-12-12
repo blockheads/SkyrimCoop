@@ -12,7 +12,7 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, Ga
 }
 
 Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts)
-    : session(aWorld, aLocal, aHost), inventory(session, aPorts.inventory, aActor),
+    : session(aWorld, aLocal, aHost), tools(session, aHost), inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
       kills(session, aActor, aPorts.kills)
@@ -45,6 +45,11 @@ std::vector<Packet> Game::Outgoing()
 
 void Game::Host::Present(PlayerId aPlayer)
 {
+    for (const auto member : inventory.JoinOrder())
+    {
+        const auto& current = inventory.Player(member);
+        tools.Snapshot(loop, aPlayer, member, current.alive, actors.Record(current.body.actor));
+    }
     motion.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
@@ -73,6 +78,9 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     }
     host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     host->actors.Join(aPlayer, aTaker.body, aTaker.alive);
+    if (aPlayer == m_hostId)
+        host->tools.RestoreDifficulty(loop, m_hostDifficulty);
+    host->tools.Join(loop, aPlayer, aTaker.body, aTaker.alive, progress.sheet, nullptr, true);
     host->Present(aPlayer);
     return true;
 }
@@ -89,6 +97,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
     if (!change)
         return;
     host.inventory.SetPlayer(loop, aPlayer, aTaker);
+    host.tools.Life(loop, aPlayer, aTaker.body, aTaker.alive);
     if (change->retired)
         host.Retire(*change->retired);
     if (change->stopped)
@@ -114,6 +123,7 @@ void Game::Leave(PlayerId aPlayer)
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
+    m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
@@ -163,7 +173,10 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             }
         }
         if (m_live->host)
+        {
+            m_hostDifficulty = m_live->host->tools.Difficulty();
             m_live->host->visits.Transfer(m_now);
+        }
         m_load.Finish(m_live->session, m_live->inventory.Settled(loop));
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
@@ -182,6 +195,7 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *status);
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
+    m_live->tools.OnNotice(loop, aNotice);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->copies.OnNotice(loop, aNotice);
     m_live->motion.OnNotice(loop, aNotice, m_now);

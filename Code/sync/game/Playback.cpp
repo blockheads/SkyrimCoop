@@ -38,7 +38,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet);
-    if (OnPair(aSender, aRequest))
+    if (tools.OnRequest(loop, aSender, aRequest) || OnPair(aSender, aRequest))
         return;
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))
     {
@@ -81,10 +81,13 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     }
     if (const auto retired = actors.OnRequest(aSender, aRequest))
         Retire(*retired);
-    if (const auto* report = MessageAs<RequestActorReport>(aRequest); report && report->state.dead)
+    if (const auto* report = MessageAs<RequestActorReport>(aRequest))
     {
         const auto* role = actors.Role(report->body.actor);
-        if (role && role->body == report->body && !role->alive)
+        if (role && role->player && role->owner == aSender)
+            if (const auto* record = actors.Record(report->body.actor); record && record->actor == *report)
+                tools.Observe(loop, *record);
+        if (report->state.dead && role && role->body == report->body && !role->alive)
         {
             StopPair(role->body);
             Drive(mounts.Gone(role->body));

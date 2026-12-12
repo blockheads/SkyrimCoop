@@ -16,6 +16,8 @@
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
+#include <tools/HostTools.h>
+#include <tools/PartyTools.h>
 
 namespace Coop
 {
@@ -126,6 +128,14 @@ class Game
     {
         return !Paused() && m_live->host ? &m_live->host->inventory : nullptr;
     }
+    [[nodiscard]] PartyTools& Tools()
+    {
+        return m_live->tools;
+    }
+    [[nodiscard]] const PartyTools& Tools() const
+    {
+        return m_live->tools;
+    }
     [[nodiscard]] Inventory& Items()
     {
         return m_live->inventory;
@@ -144,7 +154,8 @@ class Game
     {
         explicit Host(Session& aSession)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
-              visits(aSession), mounts(aSession, activities), pairs(aSession, activities), deaths(aSession)
+              visits(aSession), mounts(aSession, activities), pairs(aSession, activities), deaths(aSession),
+              tools(aSession)
         {
         }
         Session& session;
@@ -157,6 +168,7 @@ class Game
         HostMounts mounts;
         HostPairs pairs;
         HostDeaths deaths;
+        HostTools tools;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -179,6 +191,7 @@ class Game
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Shutdown();
         Session session;
+        PartyTools tools;
         Inventory inventory;
         Copies copies;
         PlaybackClock clock;
@@ -202,6 +215,7 @@ class Game
     void Replace(WorldId aWorld, ActorLife aLocal);
     GamePorts m_ports;
     PlayerId m_hostId;
+    std::optional<uint32_t> m_hostDifficulty; // The host's setting outlives a loaded world.
     std::unique_ptr<Live> m_live;
     WorldLoad m_load;
     Posted<FilePickup> m_files;
