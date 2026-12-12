@@ -39,3 +39,11 @@ TEST_CASE("Only a visible eye change or a new set of detectors needs a private u
     CHECK(EyeChanged(seen, {31, 1, 100.f, {}, {{SubjectId{3}, LifeId{1}}}}));
     CHECK(EyeChanged({INT32_MIN}, {INT32_MAX}));
 }
+
+TEST_CASE("Only the local player's NPC blow bypasses combat membership for its own detection", "[DetectionRules]")
+{
+    CHECK(CheckStrike(false, true, true) == StrikeCheck::Vanilla);
+    CHECK(CheckStrike(true, false, true) == StrikeCheck::Vanilla);
+    CHECK(CheckStrike(true, true, false) == StrikeCheck::AskVictim);
+    CHECK(CheckStrike(true, true, true) == StrikeCheck::HostReading);
+}

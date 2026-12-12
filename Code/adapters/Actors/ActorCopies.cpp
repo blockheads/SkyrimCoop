@@ -343,6 +343,8 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
 
     auto* player = PlayerCharacter::Get();
     auto* cell = player->parentCell;
+    if (aKind == CopyKind::Player)
+        actor->SetNotShowOnStealthMeter(true);
     actor->SetLevelMod(4);
     actor->MarkChanged(0x40000000);
     actor->SetParentCell(cell);

@@ -1,5 +1,6 @@
 #pragma once
 #include <stealth/StealthPort.h>
+#include <utility>
 
 namespace Coop::Tests
 {
@@ -12,6 +13,11 @@ struct FakeStealth final : StealthPort
     std::optional<Exposure> Read(ActorLife aPlayer) const override
     {
         return local && local->body == aPlayer ? local : std::nullopt;
+    }
+    bool dirty{};
+    bool Changed() override
+    {
+        return std::exchange(dirty, false);
     }
     std::optional<Detection> Inspect(ActorLife aTarget) const override
     {

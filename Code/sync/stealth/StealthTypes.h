@@ -21,5 +21,12 @@ struct Detection
     float stealth{100.f};
 };
 
+enum class StrikeCheck : uint8_t
+{
+    Vanilla,
+    AskVictim,
+    HostReading
+};
+
 using Exposures = std::map<SubjectId, Exposure>;
 } // namespace Coop

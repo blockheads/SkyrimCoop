@@ -9,5 +9,6 @@ namespace Coop
 [[nodiscard]] bool EyeChanged(const EyeReading& aSent, const EyeReading& aNow);
 [[nodiscard]] bool HideDetection(bool aCopy, bool aPlayer, bool aTargetPlayer, bool aLocalTarget);
 [[nodiscard]] bool AcceptNoise(bool aPlayerCopy);
+[[nodiscard]] StrikeCheck CheckStrike(bool aOwnBlow, bool aNpc, bool aGuest);
 [[nodiscard]] int32_t StrikeDetection(const EyeReading& aEye, ActorLife aVictim);
 } // namespace Coop

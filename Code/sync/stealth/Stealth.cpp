@@ -15,6 +15,11 @@ bool StealthCallbacks::AcceptNoise(bool aPlayerCopy)
     return Coop::AcceptNoise(aPlayerCopy);
 }
 
+StrikeCheck StealthCallbacks::Strike(bool aOwnBlow, bool aNpc, bool aGuest)
+{
+    return CheckStrike(aOwnBlow, aNpc, aGuest);
+}
+
 int32_t StealthCallbacks::StrikeLevel(const EyeReading& aEye, ActorLife aVictim)
 {
     return StrikeDetection(aEye, aVictim);
@@ -34,9 +39,11 @@ void Stealth::BetweenFrames(GameLoop, const CopyView& aActors, HostStealth* apHo
         return;
     static const Exposures empty;
     m_port->Publish(m_input, aActors.local, !apHost, m_eye, apHost ? apHost->Players() : empty);
-    if (aNow < m_next)
+    const bool changed = apHost && m_port->Changed();
+    if (!changed && aNow < m_next)
         return;
-    m_next = aNow + 100;
+    if (aNow >= m_next)
+        m_next = aNow + 100;
     if (!apHost)
     {
         if (auto player = m_port->Read(aActors.local); player && player != m_sent)

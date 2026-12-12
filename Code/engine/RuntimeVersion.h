@@ -68,5 +68,14 @@ inline constexpr size_t KeyboardCooperativeFlags = 0x57; // keyboard initializat
 inline constexpr ptrdiff_t RendererStopTimerCall = 9; // Renderer::End (77246)
 inline constexpr size_t CursorPostDisplaySlot = 6; // CursorMenu vtable (215246)
 
+// Steam 1.7.104 only. The detection comparisons use the same target register (R14).
+inline constexpr bool DetectionSites = Version == std::array{1, 7, 104, 0};
+inline constexpr ptrdiff_t DetectionRange = 0x16F; // 37774, before the non-target reduction
+inline constexpr ptrdiff_t DetectionRays = 0x28D; // 37768, before the single-ray fallback
+inline constexpr ptrdiff_t DetectionLight = 0x211; // 37774 calls 39509
+inline constexpr ptrdiff_t DetectionSneak = 0x421; // 37774 calls 27284 for its target
+inline constexpr ptrdiff_t StrikeCombatTarget = 0x237; // 44016 calls 38571
+inline constexpr ptrdiff_t StrikeDetection = 0x364; // 44016 calls 37764 at priority 3
+
 inline constexpr uint32_t PackedVersion = (Version[0] << 24) | (Version[1] << 16) | (Version[2] << 4) | Version[3];
 }

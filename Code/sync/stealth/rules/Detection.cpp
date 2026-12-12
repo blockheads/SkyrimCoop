@@ -48,6 +48,13 @@ bool AcceptNoise(bool aPlayerCopy)
     return !aPlayerCopy;
 }
 
+StrikeCheck CheckStrike(bool aOwnBlow, bool aNpc, bool aGuest)
+{
+    if (!aOwnBlow || !aNpc)
+        return StrikeCheck::Vanilla;
+    return aGuest ? StrikeCheck::HostReading : StrikeCheck::AskVictim;
+}
+
 int32_t StrikeDetection(const EyeReading& aEye, ActorLife aVictim)
 {
     // 44016 tests only the sign. Skyrim still chooses the weapon multiplier and runs entry point 18.
