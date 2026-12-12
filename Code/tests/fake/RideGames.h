@@ -84,7 +84,9 @@ struct RideGames
 {
     RiderGame home, benGame, cyGame, late{dan, fourth};
     Game& host = home.game;
-    uint64_t now{1300};
+    // The horse report (800) and rider marks (900–1040) share the host clock.
+    // Keep the report inside the 400 ms origin window and the marks due at playback.
+    uint64_t now{1150};
     std::vector<RiderGame*> guests{&benGame, &cyGame};
 
     explicit RideGames(std::optional<Destination> aStart = {}, const Bag& aBag = {})
