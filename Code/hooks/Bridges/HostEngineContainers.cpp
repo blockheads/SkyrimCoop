@@ -11,7 +11,6 @@
 #include <core/SessionIds.h>
 #include <core/CreatedIds.h>
 #include <TESObjectREFR.h>
-#include <Papyrus/ItemEvents.h>
 #include <ItemCalls.h>
 
 namespace
@@ -42,12 +41,6 @@ ExtraDataList* FindStack(const TESObjectREFR& aSource, TESBoundObject& aItem, co
     return nullptr;
 }
 } // namespace
-
-void HostEngine::HearItemChange(const CopyActor& acCopy, const GameId& acItem, int32_t aChange) noexcept
-{
-    if (TESForm* pItem = TESForm::GetById(ItemForm(acItem)))
-        ItemEvents::RaiseOnPlayerAliases(pItem, aChange, acCopy.FormId());
-}
 
 std::optional<GameId> HostEngine::DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept
 {
