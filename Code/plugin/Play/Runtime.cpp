@@ -133,7 +133,7 @@ bool Paired(const ActorKey& aKey)
 }
 
 Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &ClockRate,
-                     &SessionFlags});
+                     &SessionFlags, &Hooks::LiveMenusInstalled});
 
 std::shared_ptr<GameInput> TimeInput()
 {
