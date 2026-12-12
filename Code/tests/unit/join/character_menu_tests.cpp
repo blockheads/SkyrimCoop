@@ -13,26 +13,27 @@ TEST_CASE("Menu decisions apply only to the offered revision and visible source"
     const auto pick = DecideJoinAction(panel, 4, 0);
     const auto create = DecideJoinAction(panel, 4, 1);
     const auto back = DecideJoinAction(panel, 4, {});
-    CHECK(DecideMenuResponse(pick, facts, false) == MenuResponse::Select);
-    CHECK(DecideMenuResponse(create, facts, false) == MenuResponse::BackUp);
-    CHECK(DecideMenuResponse(create, facts, true) == MenuResponse::Create);
-    CHECK(DecideMenuResponse(back, facts, false) == MenuResponse::Stop);
+    CHECK(DecideMenuResponse(pick, facts, {}) == MenuResponse::Select);
+    CHECK(DecideMenuResponse(create, facts, {}) == MenuResponse::BackUp);
+    CHECK(DecideMenuResponse(create, facts, {.invalidRecords = true}) == MenuResponse::InvalidRecords);
+    CHECK(DecideMenuResponse(create, facts, {.hasBackup = true}) == MenuResponse::Create);
+    CHECK(DecideMenuResponse(back, facts, {}) == MenuResponse::Stop);
     facts.inGame = false;
-    CHECK(DecideMenuResponse(create, facts, false) == MenuResponse::Create);
+    CHECK(DecideMenuResponse(create, facts, {.invalidRecords = true}) == MenuResponse::Create);
     auto wrong = pick;
     wrong.character->source = CharacterSourceRow::Local;
-    CHECK(DecideMenuResponse(wrong, facts, false) == MenuResponse::Ignore);
+    CHECK(DecideMenuResponse(wrong, facts, {}) == MenuResponse::Ignore);
     auto unstamped = pick;
     unstamped.revision.reset();
-    CHECK(DecideMenuResponse(unstamped, facts, false) == MenuResponse::Ignore);
+    CHECK(DecideMenuResponse(unstamped, facts, {}) == MenuResponse::Ignore);
     ++facts.revision;
     for (const auto& old : {pick, create, back})
-        CHECK(DecideMenuResponse(old, facts, false) == MenuResponse::Ignore);
+        CHECK(DecideMenuResponse(old, facts, {}) == MenuResponse::Ignore);
     facts.reason = JoinReason::CreationUnavailable;
     const auto dismiss = DecideJoinAction(DescribeJoin(facts), facts.revision, {});
-    CHECK(DecideMenuResponse(dismiss, facts, false) == MenuResponse::Resume);
+    CHECK(DecideMenuResponse(dismiss, facts, {}) == MenuResponse::Resume);
     facts.hasOffer = false;
-    CHECK(DecideMenuResponse(dismiss, facts, false) == MenuResponse::Dismiss);
+    CHECK(DecideMenuResponse(dismiss, facts, {}) == MenuResponse::Dismiss);
 }
 
 TEST_CASE("Offer waits belong to loading and never limit time spent choosing", "[join][pick][req:features/session:R6]")

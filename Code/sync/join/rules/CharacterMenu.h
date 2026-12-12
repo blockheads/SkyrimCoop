@@ -43,6 +43,7 @@ enum class MenuResponse : uint8_t
     Resume,
     Select,
     BackUp,
+    InvalidRecords,
     Create
 };
 
@@ -52,6 +53,6 @@ enum class MenuResponse : uint8_t
 [[nodiscard]] CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled,
                                                   bool aSameOffer) noexcept;
 [[nodiscard]] MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts,
-                                              bool aHasBackup) noexcept;
+                                              const MenuStatus& aStatus) noexcept;
 [[nodiscard]] std::string_view PickerProblem(std::string_view aProblem) noexcept;
 } // namespace Coop

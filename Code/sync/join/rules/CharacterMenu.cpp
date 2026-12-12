@@ -45,7 +45,8 @@ CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancell
     return aSameOffer && aUpdate.completed ? CreationFinish::Capture : CreationFinish::Fail;
 }
 
-MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts, bool aHasBackup) noexcept
+MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts,
+                                const MenuStatus& aStatus) noexcept
 {
     using enum MenuResponse;
     if (aFacts.leaving || (aInput.revision && *aInput.revision != aFacts.revision))
@@ -59,7 +60,11 @@ MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFa
     if (!aFacts.hasOffer || aFacts.choiceSent || aFacts.reason != JoinReason::None)
         return Ignore;
     if (aInput.action == JoinAction::Create)
-        return aFacts.inGame && !aHasBackup ? BackUp : Create;
+    {
+        if (!aFacts.inGame || aStatus.hasBackup)
+            return Create;
+        return aStatus.invalidRecords ? InvalidRecords : BackUp;
+    }
     if (aInput.action == JoinAction::Choose && aInput.revision && aInput.character &&
         std::ranges::find(aFacts.rows, *aInput.character) != aFacts.rows.end())
         return Select;

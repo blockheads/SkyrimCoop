@@ -211,7 +211,7 @@ void CharacterMenu::Observe()
 void CharacterMenu::Respond(const JoinDecision& aInput)
 {
     const auto status = m_port.Status();
-    const auto response = DecideMenuResponse(aInput, View(RoomState::Connected, status), status.hasBackup);
+    const auto response = DecideMenuResponse(aInput, View(RoomState::Connected, status), status);
     switch (response)
     {
     case MenuResponse::Ignore:
@@ -227,6 +227,9 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
         if (!aInput.character || !Select(*aInput.character))
             Notice(JoinReason::Refused);
         return;
+    case MenuResponse::InvalidRecords:
+        return Notice(JoinReason::CreationUnavailable,
+                      "SkyrimCoop can't read this save's party record. Load another save or join from the main menu.");
     case MenuResponse::BackUp:
     case MenuResponse::Create:
         return Create(response == MenuResponse::BackUp);

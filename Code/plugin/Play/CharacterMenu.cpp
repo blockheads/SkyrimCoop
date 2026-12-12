@@ -17,6 +17,7 @@ MenuStatus CharacterMenu::Status() const
             .mainMenu = main,
             .loading = loading,
             .hasBackup = Saves().HasBackup(),
+            .invalidRecords = Saves().InvalidRecords(),
             .hasGame = game != nullptr,
             .hasGuests = m_network.HasGuests(),
             .leaving = m_session.Leaving(),

@@ -382,6 +382,23 @@ TEST_CASE_METHOD(MenuFlow, "Only creation from a running game takes a backup, be
     CHECK(port.sent.size() == 1);
 }
 
+TEST_CASE_METHOD(MenuFlow, "Unreadable party data explains why creation cannot back up this game",
+                 "[join][creation][req:features/session:R6]")
+{
+    port.status.invalidRecords = true;
+    Open();
+    Press(3);
+    CHECK(menu.Reason() == JoinReason::CreationUnavailable);
+    CHECK(Panel().message.contains("party record"));
+    CHECK(Panel().message.contains("main menu"));
+    CHECK(port.backups == 0);
+    CHECK(port.starts == 0);
+    CHECK(port.selected == 0);
+    Press({});
+    CHECK(Panel().state == JoinState::ChoosingCharacter);
+    CHECK(port.departures.empty());
+}
+
 TEST_CASE_METHOD(MenuFlow, "A refused backup or creator start keeps the original game and picker",
                  "[join][creation][req:features/session:R6]")
 {
