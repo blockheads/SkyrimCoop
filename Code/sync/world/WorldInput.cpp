@@ -90,10 +90,10 @@ void WorldInput::Wrote(GlobalWrite aWrite)
         m_events.Post(aWrite);
 }
 
-void WorldInput::Created(ObjectAddress aObject)
+void WorldInput::Created(ObjectAddress aObject, ObjectOrigin aOrigin)
 {
     if (aObject.form >= 0xff000000 && aObject.handle)
-        m_events.Post(ObjectBirth{aObject});
+        m_events.Post(ObjectBirth{aObject, aOrigin});
 }
 
 void WorldInput::Animate(uint32_t aForm, std::string aEvent)

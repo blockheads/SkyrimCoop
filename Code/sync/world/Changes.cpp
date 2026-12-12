@@ -47,6 +47,8 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
     auto object = Read(aPort, id);
     if (!object)
         return;
+    if (object->kind == ObjectKind::Hazard && object->state.flags.deleted)
+        return Gone(id.form);
     auto fields = ReferenceFields(id, Applicable(*object, aChange.fields));
     if (fields & ObjectGraph)
     {
@@ -122,34 +124,51 @@ void HostObjects::Gone(uint32_t aForm)
 std::optional<ObjectAddress> HostObjects::CreatedChest(ObjectId aId) const
 {
     const auto* record = Find(m_records, aId.form);
-    if (!record || !record->chest || record->latest.id != aId || record->latest.state.flags.deleted)
+    if (!record || record->kind != ObjectKind::Chest || record->latest.id != aId ||
+        record->latest.state.flags.deleted)
         return {};
     return record->address;
 }
 
-void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited)
+void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin aOrigin)
 {
     const auto here = aPort.Inspect(aObject.form);
     if (!here || here->address != aObject || here->state.flags.deleted || !here->base)
         return;
     if (const auto* old = Find(m_records, aObject.form))
     {
-        if (old->address == aObject)
+        if (old->address == aObject && aOrigin != ObjectOrigin::Explosion)
             return;
         Gone(aObject.form);
+    }
+    const auto* local = Find(m_explosions, aObject.form);
+    if (local && *local == aObject.handle && aOrigin == ObjectOrigin::Attached)
+        return;
+    m_explosions.erase(aObject.form);
+    if (!SharePlacement(here->kind, aOrigin))
+    {
+        // A PHZD is never inferred from an attachment. Other bases can be inherited from a save.
+        if (here->kind != ObjectKind::Hazard)
+            m_explosions.emplace(aObject.form, aObject.handle);
+        return;
     }
     const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
                                                              ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
     ObjectReport birth{{aObject.form, m_out.NewAction()}, here->base, {}, fields, here->state};
-    birth.snap = aInherited;
+    birth.snap = aOrigin == ObjectOrigin::Attached;
     if (!ValidReport(birth))
         return;
-    m_records.emplace(aObject.form, Record{.latest = birth, .address = aObject, .chest = here->kind == ObjectKind::Chest});
+    m_records.emplace(aObject.form, Record{.latest = birth, .address = aObject, .kind = here->kind});
     m_out.Publish(MessageFrom<NotifyObjectState>(birth));
 }
 
 void HostObjects::Flush(WorldPort& aPort)
 {
+    // A 3D load can arrive in the same update. The creation has the actual cause and handle.
+    if (!m_appeared.empty())
+        for (const auto& event : m_events)
+            if (const auto* birth = std::get_if<ObjectBirth>(&event))
+                m_appeared.erase(birth->address.form);
     for (const auto form : m_appeared)
     {
         // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
@@ -159,7 +178,7 @@ void HostObjects::Flush(WorldPort& aPort)
         // The host can start from a save which already contains this reference.
         if (form >= 0xff000000 && !m_records.contains(form))
             if (const auto saved = aPort.Inspect(form))
-                Create(aPort, saved->address, true);
+                Create(aPort, saved->address, ObjectOrigin::Attached);
         const auto object = Read(aPort, Id(form));
         if (!object)
             continue;
@@ -193,7 +212,13 @@ void HostObjects::Flush(WorldPort& aPort)
     const auto flush = [&] {
         for (const auto& [form, change] : dirty)
         {
-            if (form >= 0xff000000 && m_records.contains(form) && !Read(aPort, Id(form)))
+            if (const auto* handle = Find(m_explosions, form))
+            {
+                const auto here = aPort.Inspect(form);
+                if (!here || here->address.handle != *handle || here->state.flags.deleted)
+                    m_explosions.erase(form);
+            }
+            else if (form >= 0xff000000 && m_records.contains(form) && !Read(aPort, Id(form)))
                 Gone(form);
             else
                 Capture(aPort, change);
@@ -211,7 +236,7 @@ void HostObjects::Flush(WorldPort& aPort)
         }
         flush();
         if (const auto* birth = std::get_if<ObjectBirth>(&event))
-            Create(aPort, birth->address);
+            Create(aPort, birth->address, birth->origin);
         else if (auto* clip = std::get_if<ObjectClip>(&event))
         {
             clip->id = Id(clip->id.form);

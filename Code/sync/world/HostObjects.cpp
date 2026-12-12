@@ -264,6 +264,15 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
         for (const auto form : aPort.Attached(ObjectScan::Poses))
             m_appeared.insert(form);
     }
+    // A short-lived hazard can vanish without a final save flag. Never replay an expired cast.
+    if (!m_joining.empty())
+        for (auto it = m_records.begin(); it != m_records.end();)
+        {
+            const auto& [form, record] = *it++;
+            if (record.kind == ObjectKind::Hazard)
+                if (const auto here = Read(aPort, record.latest.id); !here || here->state.flags.deleted)
+                    Gone(form);
+        }
     for (const auto& [player, save] : m_joining)
         for (const auto& [_, record] : m_records)
             if (record.recorded == ActionId{} || record.recorded > save)

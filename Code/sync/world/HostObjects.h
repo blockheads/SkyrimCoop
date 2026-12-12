@@ -56,7 +56,7 @@ class HostObjects
         bool animated{};
         bool poseLid{};
         ActionId recorded{}; // Zero for state the file alone cannot restore.
-        bool chest{};
+        ObjectKind kind{};
     };
     [[nodiscard]] bool Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal,
                             std::span<const ActorSource> aSources);
@@ -71,7 +71,7 @@ class HostObjects
     [[nodiscard]] uint32_t ReferenceFields(ObjectId aId, uint32_t aFields) const;
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
     void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
-    void Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited = false);
+    void Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin aOrigin = ObjectOrigin::Placed);
     void Gone(uint32_t aForm);
     void Clip(WorldPort& aPort, const ObjectClip& aClip);
     [[nodiscard]] std::optional<ObjectFacts> Read(WorldPort& aPort, ObjectId aId) const;
@@ -87,6 +87,7 @@ class HostObjects
     std::vector<BeastPointChange> m_beastPoints;
     std::set<uint32_t> m_personal, m_written;
     std::map<uint32_t, Record> m_records;
+    std::map<uint32_t, uint32_t> m_explosions; // Ordinary references placed by a blast, by form and handle.
     std::map<uint32_t, Picking> m_picks;
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;

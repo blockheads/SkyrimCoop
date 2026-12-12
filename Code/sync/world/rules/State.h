@@ -6,6 +6,7 @@ namespace Coop
 [[nodiscard]] uint32_t ChangedFields(uint32_t aFlags);
 [[nodiscard]] uint32_t RecordedFields(bool aCell, uint32_t aFlags);
 [[nodiscard]] uint32_t AccessFields(ObjectKind aKind);
+[[nodiscard]] bool SharePlacement(ObjectKind aKind, ObjectOrigin aOrigin);
 [[nodiscard]] uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields);
 [[nodiscard]] uint32_t Different(const PhysicalState& aHere, const PhysicalState& aWanted);
 void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange);

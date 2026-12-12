@@ -30,6 +30,23 @@ TEST_CASE("Only the verified crosshair call site forwards a physical press", "[o
     CHECK_FALSE(DirectCall::Match(pick.data(), 0x10d, activate));
 }
 
+TEST_CASE("A hazard needs an actual creation outside the explosion that places it", "[objects][traps]")
+{
+    CHECK(SharePlacement(ObjectKind::Hazard, ObjectOrigin::Placed));
+    CHECK_FALSE(SharePlacement(ObjectKind::Hazard, ObjectOrigin::Explosion));
+    CHECK_FALSE(SharePlacement(ObjectKind::Hazard, ObjectOrigin::Attached));
+    CHECK(SharePlacement(ObjectKind::Activator, ObjectOrigin::Attached));
+    CHECK_FALSE(SharePlacement(ObjectKind::Activator, ObjectOrigin::Explosion));
+    ObjectFacts fire{{0xff001a23, 6}, 99, ObjectKind::Hazard};
+    fire.state.pose.cell = 12;
+    CHECK(Applicable(fire, UINT32_MAX) == (ObjectFlags | ObjectMove));
+    ObjectReport wanted{{fire.address.form, ActionId{8}}, fire.base, {}, ObjectFlags | ObjectOpen | ObjectOwner};
+    wanted.state.flags.disabled = true;
+    wanted.state.owner = 99;
+    wanted.state.open = true;
+    CHECK(PlanObject(fire, wanted, wanted.fields, true).apply.fields == ObjectFlags);
+}
+
 TEST_CASE("A guest can reconcile independent record bits only after a matching placement",
           "[time][wait][objects][req:features/time:E1]")
 {

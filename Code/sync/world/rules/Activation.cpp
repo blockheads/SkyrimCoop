@@ -7,7 +7,8 @@ PressStep DecidePress(const Activation& aPress, bool aHost)
 {
     // 17922 would move a copy through a load door. 17887 would open a locked chest for free.
     if (!aPress.form || !aPress.base || aPress.locked || aPress.kind == ObjectKind::Passage ||
-        aPress.kind == ObjectKind::Chest || aPress.kind == ObjectKind::Other || aPress.kind == ObjectKind::Cell)
+        aPress.kind == ObjectKind::Chest || aPress.kind == ObjectKind::Other || aPress.kind == ObjectKind::Cell ||
+        aPress.kind == ObjectKind::Hazard)
         return PressStep::Local;
     if (aPress.moving)
         return PressStep::Refuse;

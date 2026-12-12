@@ -36,7 +36,7 @@ struct FakeWorld final : WorldPort
         return true;
     }
     std::map<SubjectId, DropSite> sites;
-    std::set<uint32_t> items, npcs, statics;
+    std::set<uint32_t> items, npcs, statics, hazards;
     std::vector<ActorLife> moves;
     std::function<void(uint32_t, const ObjectPose&)> onMove;
     std::map<SubjectId, ObjectPose> actorPlaces;
@@ -201,7 +201,8 @@ struct FakeWorld final : WorldPort
     }
     std::optional<ObjectAddress> Create(const ObjectReport& aObject) override
     {
-        auto& here = Put(next++, ObjectKind::Activator);
+        const auto kind = hazards.contains(aObject.base) ? ObjectKind::Hazard : ObjectKind::Activator;
+        auto& here = Put(next++, kind);
         here.base = aObject.base;
         here.state.pose = aObject.state.pose;
         births.push_back(here.address.form);

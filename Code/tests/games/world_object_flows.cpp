@@ -622,6 +622,50 @@ TEST_CASE_METHOD(ObjectGames, "Only a matching inherited reference can stand for
     CHECK(home.activations == std::vector<ActorLife>{second});
 }
 
+TEST_CASE_METHOD(ObjectGames, "Explosion placements stay local even when the child is an ordinary activator",
+                 "[world][objects][create][req:general/once:R1]")
+{
+    constexpr uint32_t form = 0xff013245;
+    auto& made = home.Put(form, ObjectKind::Activator);
+    host.Objects().Appeared(form);
+    host.Objects().Inputs()->Created(made.address, ObjectOrigin::Explosion);
+    Frame();
+    host.Objects().Appeared(form);
+    host.Objects().Inputs()->Changed(form, ObjectMove);
+    Frame();
+    CHECK(away.births.empty());
+    CHECK(host.CountObjects().records == 0);
+
+    // The engine rewinds temporary numbers. A different handle is a fresh placement.
+    ++made.address.handle;
+    host.Objects().Appeared(form);
+    Frame();
+    REQUIRE(away.births.size() == 1);
+    ++made.address.handle;
+    host.Objects().Inputs()->Created(made.address, ObjectOrigin::Explosion);
+    Frame();
+    CHECK(away.At(away.births.front()).state.flags.deleted);
+    CHECK(away.births.size() == 1);
+    Join();
+    CHECK(late.births.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A script hazard that expired without another change cannot burn a late arrival",
+                 "[world][objects][traps][req:general/arriving-later:R3]")
+{
+    constexpr uint32_t form = 0xff013345;
+    auto& made = home.Put(form, ObjectKind::Hazard);
+    away.hazards.insert(made.base);
+    late.hazards.insert(made.base);
+    host.Objects().Inputs()->Created(made.address);
+    Frame();
+    REQUIRE(away.births.size() == 1);
+    home.objects.erase(form);
+    Join();
+    CHECK(late.births.empty());
+    CHECK(away.At(away.births.front()).state.flags.deleted);
+}
+
 TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin",
                  "[world][objects][create][req:general/same-on-every-game:R2]")
 {

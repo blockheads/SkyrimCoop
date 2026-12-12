@@ -14,6 +14,7 @@ struct FakeMagic final : MagicPort
     std::map<SpellHand, HandCast> channels;
     std::vector<SpellFlight> launches;
     std::set<uint32_t> exploding;
+    std::function<void(const SpellFlight&)> onLaunch;
     std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
@@ -110,6 +111,8 @@ struct FakeMagic final : MagicPort
         if (!MagicCallbacks::CanLaunch(aShot, false, exploding.contains(aShot.projectile)))
             return SpellResult::Refused;
         launches.push_back(aShot);
+        if (onLaunch)
+            onLaunch(aShot);
         return SpellResult::Applied;
     }
     std::vector<HealUse> practice;

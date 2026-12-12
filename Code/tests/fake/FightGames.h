@@ -4,6 +4,7 @@
 #include <fake/FakeMagic.h>
 #include <fake/FakeStealth.h>
 #include <fake/FakeTracking.h>
+#include <fake/FakeWorld.h>
 
 namespace Coop::Tests
 {
@@ -15,6 +16,7 @@ struct Fighter
     FakeCopies actors;
     FakeCombat native;
     FakeMagic magic;
+    FakeWorld refs;
     FakeStealth stealth;
     FakeTracking tracking;
     FakePlayback playback{actors};
@@ -25,8 +27,8 @@ struct Fighter
         : id(aPlayer), body(aBody),
           game(world, id, ana, body,
                {.inventory = bag, .copies = &actors, .movement = aMovement ? &playback : nullptr,
-                .animation = aAnimation ? &playback : nullptr, .combat = &native, .death = &life, .magic = &magic,
-                .stealth = &stealth, .tracking = &tracking})
+                .animation = aAnimation ? &playback : nullptr, .combat = &native, .death = &life,
+                .objects = &refs, .magic = &magic, .stealth = &stealth, .tracking = &tracking})
     {
         magic.player = body;
     }

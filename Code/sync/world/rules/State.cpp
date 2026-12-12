@@ -43,10 +43,18 @@ uint32_t AccessFields(ObjectKind aKind)
     return aKind == ObjectKind::Passage ? ObjectLocked : 0u;
 }
 
+bool SharePlacement(ObjectKind aKind, ObjectOrigin aOrigin)
+{
+    // Each game's explosion makes its own child. Loading a hazard's model cannot prove a new cast.
+    return aOrigin == ObjectOrigin::Placed || (aOrigin == ObjectOrigin::Attached && aKind != ObjectKind::Hazard);
+}
+
 uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
 {
     if (aObject.kind == ObjectKind::Cell)
         return aFields & (ObjectOwner | CellAccess);
+    if (aObject.kind == ObjectKind::Hazard)
+        return aFields & (aObject.state.pose.cell ? ObjectFlags | ObjectMove : ObjectFlags);
     uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectGraph;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Passage)
         allowed |= ObjectLocked;
@@ -158,6 +166,8 @@ ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uin
         return result;
     const auto changed = Different(aHere.state, aWanted.state);
     auto& apply = result.apply;
+    if (aHere.kind == ObjectKind::Hazard)
+        aFields = Applicable(aHere, aFields);
     apply.fields = aFields & (changed | ObjectGraph);
     if (aSnap && (aFields & ObjectOpen))
         apply.fields |= ObjectOpen;

@@ -18,6 +18,7 @@ enum class ObjectKind : uint8_t
     Lever,
     Activator,
     Plant,
+    Hazard,
     Cell
 };
 
@@ -81,9 +82,17 @@ struct ObjectDirty
     uint32_t fields{};
 };
 
+enum class ObjectOrigin : uint8_t
+{
+    Placed,
+    Explosion,
+    Attached
+};
+
 struct ObjectBirth
 {
     ObjectAddress address;
+    ObjectOrigin origin{};
 };
 
 struct PredictedPull

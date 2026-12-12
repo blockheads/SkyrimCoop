@@ -922,6 +922,70 @@ TEST_CASE_METHOD(FightGames, "A vanished instant effect and a lasting blessing e
     CHECK(guest.magic.bursts.size() == 1);
 }
 
+TEST_CASE_METHOD(FightGames, "One fire rune leaves one hazard on each game even after the cell attaches again",
+                 "[traps][magic][objects][req:general/once:R1][req:features/world:E9]")
+{
+    const bool castHere = GENERATE(false, true);
+    auto& caster = castHere ? home : guest;
+    auto& watching = castHere ? guest : home;
+    const SpellFlight rune{.shooter = caster.body, .projectile = 0x901, .cell = 0x12, .spell = 0x902,
+                           .origin = {32, 15, 2}, .power = 1.f, .scale = 1.f};
+    constexpr uint32_t hazard = 0x903;
+    for (auto* side : {&home, &guest, &other})
+        side->refs.hazards.insert(hazard);
+    const auto explode = [&](Fighter& aGame, const SpellFlight& aFlight) {
+        // Each local 43830 places its own fire through 13723, possibly with a different form number.
+        auto& placed = aGame.refs.Put(aGame.refs.next++, ObjectKind::Hazard);
+        placed.base = hazard;
+        placed.state.pose.position = aFlight.origin;
+        aGame.game.Objects().Inputs()->Created(placed.address, ObjectOrigin::Explosion);
+        aGame.game.Objects().Appeared(placed.address.form);
+    };
+    watching.refs.next += 22;
+    watching.magic.exploding.insert(rune.projectile);
+    watching.magic.onLaunch = [&](const SpellFlight& aFlight) { explode(watching, aFlight); };
+    caster.magic.input->Post(rune);
+    explode(caster, rune);
+    Frames();
+    REQUIRE(caster.magic.launches.empty());
+    REQUIRE(watching.magic.launches == std::vector{rune});
+    watching.magic.onLaunch = {};
+    for (auto* side : {&home, &guest})
+    {
+        REQUIRE(side->refs.objects.size() == 1);
+        const auto& [form, fire] = *side->refs.objects.begin();
+        CHECK(fire.base == hazard);
+        CHECK(fire.state.pose.position == rune.origin);
+        side->game.Objects().Inputs()->Changed(form, ObjectMove | ObjectFlags);
+        side->game.Objects().Appeared(form);
+    }
+    Frames();
+    CHECK(host.CountObjects().records == 0);
+    CHECK(guest.refs.births.empty());
+    JoinThird();
+    CHECK(other.magic.launches.empty());
+    CHECK(other.refs.objects.empty());
+
+    // An independent script can place the very same base. This time only the host called 13723.
+    auto& placed = home.refs.Put(home.refs.next++, ObjectKind::Hazard);
+    placed.base = hazard;
+    placed.state.pose.position = rune.origin;
+    host.Objects().Inputs()->Created(placed.address);
+    host.Objects().Appeared(placed.address.form);
+    Frames();
+    REQUIRE(guest.refs.births.size() == 1);
+    REQUIRE(other.refs.births.size() == 1);
+    CHECK(guest.refs.objects.size() == 2);
+    CHECK(guest.refs.At(guest.refs.births.front()).base == hazard);
+    CHECK(guest.refs.At(guest.refs.births.front()).kind == ObjectKind::Hazard);
+    placed.state.flags.disabled = true;
+    host.Objects().Inputs()->Changed(placed.address.form, ObjectFlags);
+    Frames();
+    CHECK(guest.refs.At(guest.refs.births.front()).state.flags.disabled);
+    CHECK_FALSE(guest.refs.objects.begin()->second.state.flags.disabled);
+    CHECK(other.refs.At(other.refs.births.front()).state.flags.disabled);
+}
+
 TEST_CASE_METHOD(FightGames, "A guest judges fire and poison locally and its copy answers the host's effect checks",
                  "[traps][effects][req:features/magic:R1][req:general/own-game-first:R3]")
 {

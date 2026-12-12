@@ -38,7 +38,7 @@ class WorldInput
     void Changed(uint32_t aForm, uint32_t aFields);
     void Visual(VisualCue aCue);
     void Wrote(GlobalWrite aWrite);
-    void Created(ObjectAddress aObject);
+    void Created(ObjectAddress aObject, ObjectOrigin aOrigin = ObjectOrigin::Placed);
     void Animate(uint32_t aForm, std::string aEvent);
     void Touch(const TrapTouch& aTouch);
     void Blow(const TrapBlow& aHit);
