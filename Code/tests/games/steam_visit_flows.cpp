@@ -1,7 +1,9 @@
 #include <catch2/catch.hpp>
 #include <core/Versions.h>
+#include <fake/FakePlay.h>
 #include <fake/FakeSteam.h>
 #include <fake/SaveGames.h>
+#include <game/PlaySession.h>
 #include <game/Visit.h>
 #include <join/Images.h>
 #include <join/rules/Picker.h>
@@ -121,6 +123,40 @@ struct SteamVisit
     }
 };
 } // namespace
+
+TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded record closes the lobby",
+                 "[play][steam][visit][load][req:features/session:R1][req:features/session:R3]")
+{
+    FakePlay native(host.files, kHost);
+    PlaySession play(host.visit, native);
+    const auto step = [&] {
+        native.frame.now = ++now;
+        play.BetweenFrames();
+    };
+    host.steam.ChooseJoin(123);
+    step();
+    step();
+    CHECK(play.Invites() == std::vector<uint64_t>{123});
+    CHECK(play.Invites().empty());
+    REQUIRE(play.Host(kHost));
+    for (int i = 0; i < 10 && !host.visit.Room().Ready(); ++i)
+        step();
+    REQUIRE(host.visit.Room().Ready());
+    const auto old = native.input;
+    REQUIRE(old);
+
+    // Preparation and the bad co-save can both arrive before the next main loop.
+    native.frame.ordinary = LoadResult::Failed;
+    native.frame.invalidRecords = true;
+    step();
+    CHECK(old->replaced.load());
+    CHECK(host.inventory.freeAttempts == 0);
+    CHECK(native.reads == 1);
+    CHECK(play.Idle());
+    CHECK(host.visit.Room().GetStatus().state == SteamRoom::State::Idle);
+    CHECK(host.visit.Reason() == JoinReason::HostResumeFailed);
+    CHECK(play.Problem() == JoinReasonText(JoinReason::HostResumeFailed));
+}
 
 TEST_CASE_METHOD(SteamVisit, "A failed lobby request releases the link and solo invites still reach the player",
                  "[steam][visit][join][req:features/session:R1][req:features/session:R6]")
