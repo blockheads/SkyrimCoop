@@ -1183,22 +1183,41 @@ TEST_CASE_METHOD(NamedParty, "A silent rename waits out an inventory reader with
                  "[names][records][transport][req:features/session:R2]")
 {
     StartPair();
+    const auto reads = visitor.native.progressReads;
+    const auto writes = visitor.native.writes;
     visitor.items.reader = true;
     Name(visitor, "Rinara");
     now += 110;
     Step();
-    const auto reads = visitor.native.progressReads;
+    CHECK(visitor.native.progressReads == reads);
     REQUIRE(visitor.native.stored);
     REQUIRE(visitor.native.stored->sheet);
     CHECK(visitor.native.stored->sheet->name == "Ben");
+
+    // The reader skipped capture. The first free frame can try immediately.
+    const bool refused = GENERATE(false, true);
     visitor.items.reader = false;
+    visitor.native.readable = !refused;
     Step();
-    CHECK(visitor.native.progressReads == reads);
+    REQUIRE(visitor.native.progressReads == reads + 1);
+    if (refused)
+    {
+        CHECK(visitor.native.writes == writes);
+        CHECK(visitor.native.stored->sheet->name == "Ben");
+        visitor.native.readable = true;
+        now += 248;
+        Step(); // 249 ms after the failed read.
+        CHECK(visitor.native.progressReads == reads + 1);
+        Step();
+        CHECK(visitor.native.progressReads == reads + 2);
+    }
+    REQUIRE(visitor.native.stored);
+    REQUIRE(visitor.native.stored->sheet);
+    CHECK(visitor.native.stored->sheet->name == "Rinara");
     now += 250;
     Step();
-    CHECK(visitor.native.progressReads == reads + 1);
-    REQUIRE(visitor.native.stored);
-    CHECK(visitor.native.stored->sheet->name == "Rinara");
+    CHECK(visitor.native.progressReads == reads + (refused ? 2 : 1));
+    CHECK(visitor.native.writes == writes + 1);
 }
 
 TEST_CASE_METHOD(NamedParty, "A menu checkpoint between two identical name samples still sees a silent reversal",
