@@ -21,6 +21,7 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     }
     if (const auto* next = MessageAs<NotifyPlayerLife>(aNotice); next && *next != aView.local)
     {
+        m_restoring = false;
         m_returning = m_port && m_down && NextLife(aView.local) == *next;
         m_status = {*next, RecoveryStage::Counting};
         if (!m_returning)
@@ -49,6 +50,12 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
         if (const auto* corpse = Find(m_corpses, body->actor); corpse && corpse->body == *body)
             m_corpses.erase(body->actor);
     }
+}
+
+void Deaths::RestoreDeath(GameLoop, ActorLife aLocal)
+{
+    m_down = m_restoring = true;
+    m_status = {aLocal, RecoveryStage::Counting};
 }
 
 void Deaths::Hold()
@@ -96,6 +103,11 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
     if (!m_seen || m_seen->paused)
         return true;
     const auto stage = m_seen->stage;
+    if (m_restoring && (stage != LifeStage::Alive || m_port->RestoreDeath()))
+    {
+        m_restoring = false;
+        m_port->Dismiss(nullptr);
+    }
     switch (DecideBody(stage, m_down, m_returning, m_ragdoll))
     {
     case BodyStep::Report: {

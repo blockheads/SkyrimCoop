@@ -19,6 +19,7 @@ struct DeathPort
     virtual void KeepOutside() = 0;
     virtual void HideBody(bool aHidden) = 0;
     virtual void Dismiss(const ActorKey* apCopy) = 0;
+    [[nodiscard]] virtual bool RestoreDeath() = 0;
     [[nodiscard]] virtual bool Revive() = 0;
     [[nodiscard]] virtual bool RemoveRagdoll() = 0;
     [[nodiscard]] virtual bool ShowDeath(const ActorKey& aCopy, bool aLive) = 0;

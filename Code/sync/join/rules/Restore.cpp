@@ -131,7 +131,7 @@ RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, con
     if (saved && saved->account != aSelected.account)
         return {};
     // A seat can belong to another character in the loaded world. Only the host owns the ESS position.
-    if (saved && saved->position && aSelected.id != aHost.id)
+    if (saved && aSelected.position && aSelected.position == saved->position && aSelected.id != aHost.id)
         result.position = MotionState{ActorSample{body, {}, 0, *saved->position}};
     else
     {
@@ -150,7 +150,7 @@ RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, con
             result.appearance = apBefore->actor;
         return result;
     }
-    if (aSelected.alive && !saved->alive)
+    if (aSelected.alive != saved->alive)
         return result; // No corpse or death graph from before a wipe.
     for (const auto& actor : aSave.actors)
         if (actor.player && actor.actor.body == body)

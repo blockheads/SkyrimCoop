@@ -31,6 +31,7 @@ class Deaths
     {
         return m_controls;
     }
+    void RestoreDeath(GameLoop, ActorLife aLocal);
     void Cycle(int aDirection);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Observe(GameLoop, ActorLife aLocal);
@@ -57,6 +58,7 @@ class Deaths
     bool m_started{};
     bool m_down{};
     bool m_held{};
+    bool m_restoring{};
     bool m_returning{};
     bool m_ragdoll{};
     Recovery m_status{{}, RecoveryStage::Counting};

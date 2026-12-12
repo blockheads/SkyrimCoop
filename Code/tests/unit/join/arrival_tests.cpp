@@ -394,7 +394,6 @@ TEST_CASE("An arrival needs the right cell and allows the player's native floor 
 TEST_CASE("A wiped party returns alive and a first entry gets the loaded world's missing gifts",
           "[death][join][req:features/respawn:R3][req:features/respawn:R4]")
 {
-    using namespace Coop;
     const PlayerId returning{2}, waiting{3};
     const ItemId gift{67};
     Character dead{CharacterId{40}, {SubjectId{4}, LifeId{8}}, {}, StoryId{18}, 0, false};
@@ -414,4 +413,25 @@ TEST_CASE("A wiped party returns alive and a first entry gets the loaded world's
     const auto ordinary = ResolveRoster(save, {{returning, dead}});
     REQUIRE(ordinary);
     CHECK_FALSE(ordinary->at(returning).alive);
+}
+
+TEST_CASE("A waiting player gets the selected character at the host, even if the save has its own old seat",
+          "[death][load][join][req:features/respawn:R4]")
+{
+    const PlayerId waiting{2};
+    Character host{CharacterId{43}, {SubjectId{1}, LifeId{2}}};
+    Character earlier{CharacterId{44}, {SubjectId{2}, LifeId{1}}};
+    earlier.position = Location{SubjectId{71}, 55};
+    WorldSave saved;
+    saved.story = StoryId{12};
+    saved.characters = {host, earlier};
+    saved.motion.push_back({{host.body, {}, 10, {SubjectId{32}, 24}}});
+    const CharacterRoster queue{{waiting, earlier}};
+    const auto following = ResolveRoster(saved, queue, {true, &queue});
+    REQUIRE(following);
+    const auto& selected = following->at(waiting);
+    CHECK_FALSE(selected.position);
+    const auto placed = PlaceOnLoad(saved, selected, nullptr, host);
+    REQUIRE(placed.position);
+    CHECK(placed.position->latest.place == saved.motion.front().latest.place);
 }

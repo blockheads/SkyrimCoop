@@ -64,6 +64,17 @@ void RestoreAbilities(PlayerCharacter& aPlayer)
 }
 } // namespace
 
+bool PlayerDeath::RestoreDeath()
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || !player->currentProcess || !player->GetNiNode())
+        return false;
+    // A loaded guest inherits the living host's native body. No killer, rewards or new death event.
+    if (!player->IsDead())
+        player->KillImpl(nullptr, 100.f, false, true);
+    return true;
+}
+
 bool PlayerDeath::Revive()
 {
     auto* player = PlayerCharacter::Get();

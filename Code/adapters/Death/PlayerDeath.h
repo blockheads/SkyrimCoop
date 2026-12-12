@@ -33,6 +33,7 @@ class PlayerDeath final : public DeathPort
     [[nodiscard]] bool Watch(const ActorKey& aTarget) override;
     void ClearWatch(bool aReplaced) override;
     void KeepOutside() override;
+    [[nodiscard]] bool RestoreDeath() override;
     [[nodiscard]] bool Revive() override;
     [[nodiscard]] bool RemoveRagdoll() override;
     [[nodiscard]] bool ShowDeath(const ActorKey& aCopy, bool aLive) override;

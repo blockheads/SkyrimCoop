@@ -99,6 +99,11 @@ struct FakeDeath final : DeathPort
     {
         inHead = false;
     }
+    bool RestoreDeath() override
+    {
+        Die();
+        return true;
+    }
     bool Revive() override
     {
         ++revives;
