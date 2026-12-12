@@ -12,6 +12,7 @@ class CharacterMenu
     explicit CharacterMenu(CharacterMenuPort& aPort) : m_port(aPort)
     {
     }
+    ~CharacterMenu() = default;
     NO_COPY_MOVE(CharacterMenu);
     void Start(uint64_t aAccount);
     void Stop();

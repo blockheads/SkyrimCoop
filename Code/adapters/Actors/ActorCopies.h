@@ -1,7 +1,7 @@
 #pragma once
+#include <WorkerView.h>
 #include <atomic>
 #include <copy/CopyPort.h>
-#include <core/WorkerView.h>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>

@@ -169,7 +169,7 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             }
         }
     }
-    if (batch && Expired(*batch->since, aNow))
+    if (batch && batch->since && Expired(*batch->since, aNow))
         Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
 }
 } // namespace Coop

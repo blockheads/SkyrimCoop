@@ -453,24 +453,25 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
                  "[records][load][req:features/session:R3]")
 {
     auto& loads = reader.observations;
-    auto& archive = loads.Archive();
+    const auto& archive = loads.Archive();
     const auto original = host.SavingRecords();
     REQUIRE(original);
     const auto ordinary = [&](WorldRecord aRecord) {
-        return loads.Pump({{LoadEvent::Started, "Manual.ess"},
-                           {LoadEvent::Preparing},
-                           {LoadEvent::Revert},
-                           {.kind = LoadEvent::Records, .record = std::move(aRecord)},
-                           {LoadEvent::World},
-                           {LoadEvent::Finished, {}, true}},
-                          {.ready = true})
+        return loads
+            .Pump({{LoadEvent::Started, "Manual.ess"},
+                   {LoadEvent::Preparing},
+                   {LoadEvent::Revert},
+                   {.kind = LoadEvent::Records, .record = std::move(aRecord)},
+                   {LoadEvent::World},
+                   {LoadEvent::Finished, {}, true}},
+                  {.ready = true})
             .ordinary;
     };
     REQUIRE(ordinary({original}) == LoadResult::Loaded);
     REQUIRE(archive.Open());
     CHECK(archive.Current() == original);
-    const auto refused = loads.Pump(
-        {{LoadEvent::Started, "Other.ess"}, {LoadEvent::Revert}, {LoadEvent::Finished, {}, true}}, {});
+    const auto refused =
+        loads.Pump({{LoadEvent::Started, "Other.ess"}, {LoadEvent::Revert}, {LoadEvent::Finished, {}, true}}, {});
     CHECK(refused.ordinary == LoadResult::Refused);
     CHECK(archive.Current() == original);
 
@@ -593,8 +594,8 @@ TEST_CASE_METHOD(SaveGames, "A transferred projection belongs only to its visit,
     const auto pair = reader.loaded;
     reader.result = LoadResult::Pending;
     REQUIRE(reader.Load(reader.key, pair) == LoadResult::Pending);
-    const auto started = loads.Pump({{LoadEvent::Started, std::string(FakeSave::kFile)}, {LoadEvent::Preparing}},
-                                    {.attached = true});
+    const auto started =
+        loads.Pump({{LoadEvent::Started, std::string(FakeSave::kFile)}, {LoadEvent::Preparing}}, {.attached = true});
     REQUIRE(started.transfer);
     CHECK(started.transfer->result == LoadResult::Reverting);
     CHECK(loads.Displaced());

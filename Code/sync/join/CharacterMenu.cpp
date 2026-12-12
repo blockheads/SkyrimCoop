@@ -88,7 +88,7 @@ void CharacterMenu::Refresh(bool aInGame)
 
 bool CharacterMenu::Select(const PickRow& aRow)
 {
-    if (!SameOffer())
+    if (!m_offer || m_offer != m_port.Offer())
         return false;
     const auto choice =
         Pick(aRow, *m_offer, m_local, m_current ? &*m_current : nullptr, m_created ? &*m_created : nullptr);
@@ -153,10 +153,10 @@ void CharacterMenu::Pump()
     auto capture = m_port.Capture(m_account, CharacterSourceRow::Created);
     if (revision != m_revision)
         return;
-    if (!capture.player || !SameOffer())
+    if (!capture.player || !m_offer || m_offer != m_port.Offer())
         return FailCreation(capture.problem);
-    m_created = std::move(capture.player);
-    const auto rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, &*m_created);
+    auto& created = m_created.emplace(std::move(*capture.player));
+    const auto rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, &created);
     const auto row = std::ranges::find(rows, CharacterSourceRow::Created, &PickRow::source);
     if (row == rows.end() || !Select(*row))
         FailCreation();
@@ -224,7 +224,7 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
     case MenuResponse::Resume:
         return Notice(JoinReason::None);
     case MenuResponse::Select:
-        if (!Select(*aInput.character))
+        if (!aInput.character || !Select(*aInput.character))
             Notice(JoinReason::Refused);
         return;
     case MenuResponse::BackUp:

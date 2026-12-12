@@ -56,7 +56,7 @@ class SaveObservations
         m_displaced = false;
         m_guest.reset();
         ForgetBackup();
-        if (Transferring())
+        if (m_load && !m_load->stem.empty())
             m_load->detached = true;
     }
 
@@ -74,7 +74,7 @@ class SaveObservations
             return false;
         auto original = m_archive.Current();
         // A solo game without WRLD needs proof of its own private load, too.
-        auto records = original ? original : std::make_shared<const std::string>("Solo");
+        const auto records = original ? original : std::make_shared<const std::string>("Solo");
         auto files = aTake(records);
         if (!files || ReadCoSave(files->coSave) != *records)
             return false;

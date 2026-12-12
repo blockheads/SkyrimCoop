@@ -3,6 +3,7 @@
 #include <fake/FakeInventory.h>
 #include <join/CharacterPort.h>
 #include <join/SaveObservations.h>
+#include <join/SavePort.h>
 
 namespace Coop::Tests
 {

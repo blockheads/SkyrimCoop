@@ -18,6 +18,7 @@ class PlaySession final
     PlaySession(Visit& aVisit, PlayPort& aPort) : m_network(aVisit.Network()), m_port(aPort), m_visit(&aVisit)
     {
     }
+    ~PlaySession() = default;
     NO_COPY_MOVE(PlaySession);
 
     [[nodiscard]] uint16_t Host(uint64_t aAccount);

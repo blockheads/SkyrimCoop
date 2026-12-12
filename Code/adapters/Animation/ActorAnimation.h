@@ -1,11 +1,11 @@
 #pragma once
 #include <Functions/Havok.h>
 #include <NoCopyMove.h>
+#include <WorkerView.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ClipStatus.h>
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
-#include <core/WorkerView.h>
 #include <map>
 #include <mutex>
 

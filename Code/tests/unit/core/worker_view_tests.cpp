@@ -1,5 +1,5 @@
+#include <WorkerView.h>
 #include <catch2/catch.hpp>
-#include <core/WorkerView.h>
 #include <thread>
 
 TEST_CASE("A load withdraws actor jobs until the frame owner clears the previous world", "[threads][load]")
