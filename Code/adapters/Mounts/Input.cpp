@@ -9,8 +9,9 @@ namespace Coop::Native
 namespace
 {
 std::atomic<uint64_t> s_serial;
-// Fast negative for worker jobs. A hit still needs the published registration and current press.
-std::atomic<const Actor*> s_lastHorse;
+// Only this game's player can drive here. Other drivers arrive as playback targets.
+// The local start updates this hint. A hit still needs the registration and current press.
+std::atomic<const Actor*> s_localHorse;
 thread_local const RidePress* s_explicitStart;
 
 bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
@@ -40,7 +41,7 @@ bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
 
 bool Riding::Driving(const Actor* apActor)
 {
-    if (!apActor || s_lastHorse.load(std::memory_order_relaxed) != apActor)
+    if (!apActor || s_localHorse.load(std::memory_order_relaxed) != apActor)
         return false;
     const auto state = g_riding.load();
     const auto frame = state ? state->frame.Read() : nullptr;
@@ -99,17 +100,17 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
     }
     if (previous && previous->horse == horse->key.body && previous->rider == frame->player)
         return apOriginal(apRider, apHorse);
-    const bool direct = s_explicitStart && s_explicitStart->horse == horse->key.body &&
-                        s_explicitStart->rider == frame->player;
-    const auto press = direct ? std::optional{*s_explicitStart}
-                              : state->input.begin(frame->world, frame->player, horse->key.body);
+    const bool direct =
+        s_explicitStart && s_explicitStart->horse == horse->key.body && s_explicitStart->rider == frame->player;
+    const auto press =
+        direct ? std::optional{*s_explicitStart} : state->input.begin(frame->world, frame->player, horse->key.body);
     if (!press)
         return false;
     {
         const std::lock_guard guard(state->lock);
         state->approach = press;
     }
-    s_lastHorse.store(apHorse, std::memory_order_relaxed);
+    s_localHorse.store(apHorse, std::memory_order_relaxed);
     const bool started = apOriginal(apRider, apHorse);
     // Low process installs the interaction synchronously and returns false.
     if (state->closing || !state->frame.Read())

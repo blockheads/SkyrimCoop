@@ -69,12 +69,14 @@ class Riding final : public MountPort
     [[nodiscard]] static bool IsSyncController(NiTimeController& aController);
     static void Graphs(BSAnimationGraphManager* apHorse, BSAnimationGraphManager** apRider,
                        GameArray<BSAnimationGraphChannel*>* apChannels, bool aAttached);
-    static void Read();
+    [[nodiscard]] static bool Read();
+    [[nodiscard]] bool FinishRetirements();
     static void Done();
 
   private:
     ActorCopies& m_copies;
     ActorAnimation& m_animation;
     std::shared_ptr<RideState> m_state;
+    std::vector<std::shared_ptr<RideState>> m_retiring;
 };
 } // namespace Coop::Native

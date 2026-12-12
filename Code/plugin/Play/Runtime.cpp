@@ -17,8 +17,8 @@
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Mounts/Riding.h>
-#include <adapters/Saves/Creation.h>
 #include <adapters/Pairs/Pairs.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
@@ -43,7 +43,7 @@ bool Paired(const ActorKey& aKey);
 
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
-                                             &Riding::Driving, &Paired});
+                                              &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
@@ -58,27 +58,31 @@ std::shared_ptr<RideInputs> Rides()
 
 void ConnectMounts()
 {
-    s_riding.Install({
-        .begin = [](WorldId aWorld, ActorLife aRider, ActorLife aHorse) {
-            const auto rides = Rides();
-            return rides ? rides->Begin(aWorld, aRider, aHorse) : std::nullopt;
-        },
-        .started = [](WorldId aWorld, const RidePress& aPress, bool aStarted, std::optional<Interaction> aLink) {
-            if (const auto rides = Rides())
-                rides->Started(aWorld, aPress, aStarted, aLink);
-        },
-        .board = [](WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate) {
-            const auto rides = Rides();
-            return rides && rides->Board(aWorld, aHorse, aDriver, aActivate);
-        },
-        .detached = [](const Interaction& aLink) {
-            if (const auto rides = Rides())
-                rides->Detached({aLink});
-        },
-        .driving = [](WorldId aWorld, ActorLife aHorse) {
-            const auto rides = Rides();
-            return rides && rides->Driving(aWorld, aHorse);
-        }});
+    s_riding.Install({.begin =
+                          [](WorldId aWorld, ActorLife aRider, ActorLife aHorse) {
+                              const auto rides = Rides();
+                              return rides ? rides->Begin(aWorld, aRider, aHorse) : std::nullopt;
+                          },
+                      .started =
+                          [](WorldId aWorld, const RidePress& aPress, bool aStarted, std::optional<Interaction> aLink) {
+                              if (const auto rides = Rides())
+                                  rides->Started(aWorld, aPress, aStarted, aLink);
+                          },
+                      .board =
+                          [](WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate) {
+                              const auto rides = Rides();
+                              return rides && rides->Board(aWorld, aHorse, aDriver, aActivate);
+                          },
+                      .detached =
+                          [](const Interaction& aLink) {
+                              if (const auto rides = Rides())
+                                  rides->Detached({aLink});
+                          },
+                      .driving =
+                          [](WorldId aWorld, ActorLife aHorse) {
+                              const auto rides = Rides();
+                              return rides && rides->Driving(aWorld, aHorse);
+                          }});
     static constexpr Hooks::MountCallbacks callbacks{.start = &Riding::Initiate,
                                                      .offer = &Riding::Offer,
                                                      .activate = &Riding::Activate,
@@ -239,9 +243,8 @@ void ConnectHooks()
          .value = &ValueChanged,
          .update = &UpdateCopy,
          .package = &ChoosePackage,
-         .move = [](Actor* apActor, float aDelta) {
-             return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired);
-         },
+         .move = [](Actor* apActor,
+                    float aDelta) { return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
          .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});
@@ -257,10 +260,11 @@ void ConnectHooks()
          .generate = [](BShkbAnimationGraph* apGraph) { s_animation.Generate(apGraph); },
          .load = [](Actor* apActor, const void* apManager, uint32_t aSlot,
                     const BSFixedString* apEvent) { s_animation.Load(apActor, apManager, aSlot, apEvent); },
-         .forget = [](const void* apManager) {
-             s_pairs.Forget(apManager);
-             s_animation.Forget(apManager);
-         },
+         .forget =
+             [](const void* apManager) {
+                 s_pairs.Forget(apManager);
+                 s_animation.Forget(apManager);
+             },
          .restoreWalk = &GraphInternalState::RestoreWalk,
          .clone = &Native::ActorAnimation::Clone});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
@@ -327,6 +331,7 @@ bool FinishCopyJobs()
 
 bool FinishNativeJobs()
 {
+    const bool seatsReleased = s_riding.FinishRetirements();
     const bool retired = FinishCopyJobs();
     const bool idle = s_animation.ReapAndCheckIdle();
     static bool delayed{};
@@ -336,7 +341,7 @@ bool FinishNativeJobs()
         spdlog::warn("Animation file read waiting {} ms ({} pending, {} detached)", status.oldestMs, status.pending,
                      status.detached);
     delayed = overdue;
-    return idle && retired && !s_pairs.HasPending();
+    return idle && retired && seatsReleased && !s_pairs.HasPending();
 }
 
 void Stop()

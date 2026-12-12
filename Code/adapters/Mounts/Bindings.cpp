@@ -6,6 +6,7 @@
 #include <NetImmerse/NiAVObject.h>
 #include <ScopedSet.h>
 #include <algorithm>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -13,13 +14,14 @@ namespace
 {
 // A retirement needs a quiescent boundary after unlink. Neither update job visits the actor registry.
 std::atomic<uint32_t> s_readers;
-std::atomic<bool> s_waiting;
+// No writes in animation and controller hooks until a co-op seat owns native resources.
+std::atomic<uint32_t> s_installations;
 std::atomic<const NiRTTI*> s_syncType;
 struct SeatCall
 {
     SeatCall()
     {
-        Riding::Read();
+        ++s_readers;
     }
     ~SeatCall()
     {
@@ -95,6 +97,7 @@ struct Installation
     Installation(const std::shared_ptr<NativeLink>& aLink, const MountNodes& aNodes)
         : link(aLink), seat{aLink->id, aNodes}
     {
+        ++s_installations;
     }
     NO_COPY_MOVE(Installation);
     ~Installation()
@@ -104,6 +107,7 @@ struct Installation
             binding.controller->DecRef();
             binding.root->DecRef();
         }
+        --s_installations;
     }
 
     void Unbind()
@@ -130,15 +134,17 @@ struct Installation
     bool retired{};
 };
 
-void Riding::Read()
+bool Riding::Read()
 {
+    if (s_installations.load(std::memory_order_relaxed) == 0)
+        return false;
     ++s_readers;
+    return true;
 }
 
 void Riding::Done()
 {
-    if (--s_readers == 0 && s_waiting.load())
-        s_readers.notify_all();
+    --s_readers;
 }
 
 bool Riding::IsSyncController(NiTimeController& aController)
@@ -244,14 +250,6 @@ auto SeatsOf(RideState& aState)
     const std::lock_guard guard(aState.lock);
     return aState.seats;
 }
-
-void WaitForReaders()
-{
-    s_waiting = true;
-    while (const auto count = s_readers.load())
-        s_readers.wait(count);
-    s_waiting = false;
-}
 } // namespace
 
 void RideState::Bindings(SeatView& aView, WorldId aWorld, ActorLife aRider, ActorLife aHorse)
@@ -315,21 +313,37 @@ void RideState::Reap()
 
 void Riding::DrainReaders()
 {
-    if (!m_state)
+    if (!m_state || m_state->closing.exchange(true))
         return;
-    m_state->closing = true;
     {
         const std::lock_guard guard(m_state->lock);
-        if (m_state->links.empty() && m_state->seats.empty())
+        if (m_state->links.empty() && m_state->seats.empty() && !s_readers.load())
             return;
     }
-    WaitForReaders();
-    for (const auto& row : SeatsOf(*m_state))
-    {
-        row->Unbind();
-        row->Release();
-    }
-    WaitForReaders();
-    m_state->Reap();
+    // A 40358 callback can still be building an installation. Keep both its actors and
+    // the original managers alive. No worker waits for the frame thread or vice versa.
+    m_retiring.push_back(m_state);
+    if (!FinishRetirements())
+        spdlog::info("Holding retired seats until the running animation jobs finish");
+}
+
+bool Riding::FinishRetirements()
+{
+    if (m_retiring.empty())
+        return true;
+    if (s_readers.load())
+        return false;
+    for (const auto& state : m_retiring)
+        for (const auto& row : SeatsOf(*state))
+        {
+            row->Unbind();
+            row->Release();
+        }
+
+    // A job entering during unlink can only use the old seat until it returns.
+    if (s_readers.load())
+        return false;
+    m_retiring.clear();
+    return true;
 }
 } // namespace Coop::Native

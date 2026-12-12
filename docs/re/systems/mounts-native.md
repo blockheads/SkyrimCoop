@@ -34,8 +34,11 @@ reading the executable. The new adapter still needs a live check.
 channels, roots and controllers during 40358. This permits retiring a partial installation or an old 3D
 after the actor's current graph changes. A horse's single slot cannot enumerate passengers.
 
-The reader count covers executing 40358, 63358 and 20318 calls across all seats. It may delay cleanup for
-an unrelated actor. It cannot see a queued job before it enters a hook. Retire on the frame thread at the
-engine's between-frame boundary, keep the callbacks installed through the drain and finish mount shutdown
-before clearing copies. Verify queued seating, 3D replacement, driver deletion with two passengers and
+Each seating call (40358) pins the installation. Graph and controller updates (63358, 20318) check
+one flag and skip the counter when no installation exists. During a ride their reader count spans
+all seats, so an unrelated actor may delay collection. The count cannot see work queued before
+hook entry. Close the old state before clearing copies and retain it through the last executing
+reader. The main loop checks again on later frames, including after leaving. DLL unload waits for
+this to finish. Only this game's player can start a local drive. A remote horse follows received
+samples. The horse hint is only a quick rejection before the full local registration check. Verify queued seating, 3D replacement, driver deletion with two passengers and
 detach during a quick mount on the live build.

@@ -134,10 +134,9 @@ struct ManagerUpdate : Hooks::Detour<63358>
     static void Hook(BSAnimationGraphManager* apManager, BSAnimationUpdateData* apData)
     {
         const auto* calls = s_callbacks.load();
-        if (calls)
-            calls->read();
+        const bool reading = calls && calls->read();
         Real(apManager, apData);
-        if (calls)
+        if (reading)
             calls->done();
     }
 };
@@ -148,10 +147,9 @@ struct ControllerUpdate : Hooks::Detour<20318>
     static void Hook(NiTimeController* apController, float aTime)
     {
         const auto* calls = s_callbacks.load();
-        if (calls)
-            calls->read();
+        const bool reading = calls && calls->read();
         Real(apController, aTime);
-        if (calls)
+        if (reading)
             calls->done();
     }
 };
