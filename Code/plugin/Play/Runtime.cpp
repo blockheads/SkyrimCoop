@@ -138,9 +138,10 @@ void ConnectScripts()
         .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
         .remove = [](auto... args) { return s_scripts.Remove(args...); },
         .condition = [](const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal) {
+            if (const auto cast = Native::Spells::CasterCondition(apItem, aParams, apReal))
+                return *cast;
             return s_scripts.Condition(apItem, aParams, apReal);
         },
-        .fine = [](auto... args) { return s_scripts.Fine(args...); },
     };
     Hooks::SetScriptCalls(&callbacks);
 }
@@ -187,7 +188,6 @@ void ConnectMagic()
          .adjust = &Native::Spells::Adjust,
          .perk = &Native::Spells::Perk,
          .evaluate = [](auto... args) { s_magic.Evaluate(args...); },
-         .condition = &Native::Spells::Condition,
          .visual = [](auto... args) { s_magic.Visual(args...); },
          .has = [](auto... args) { return s_magic.Has(args...); },
          .fire = [](BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& aData, bool aGuard,
@@ -273,6 +273,11 @@ bool ChoosePackage(Actor* apActor)
 }
 
 } // namespace
+
+bool PayFine(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aGold, const void* apCaller)
+{
+    return s_scripts.Fine(apPayer, apTarget, aGold, apCaller);
+}
 
 std::shared_ptr<GameInput> ActionInput()
 {

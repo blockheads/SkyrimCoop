@@ -94,14 +94,6 @@ struct Evaluate : Detour<34062>
         Real(apEffect, aDelta, aForce);
     }
 };
-struct Condition : Detour<29924>
-{
-    static constexpr bool kRecorded = false;
-    static bool Hook(const TESConditionItem* apItem, ConditionCheckParams& aParams)
-    {
-        return s_magic.condition ? s_magic.condition(apItem, aParams, &Real) : Real(apItem, aParams);
-    }
-};
 struct Value : Detour<35086>
 {
     static constexpr bool kRecorded = false;
@@ -230,7 +222,6 @@ Initializer s_magicHooks([] {
     Install<Adjust>();
     Install<Perk>();
     Install<Evaluate>();
-    Install<Condition>();
     Install<Value>();
     Install<StartVisuals>();
     Install<ApplyVisuals>();

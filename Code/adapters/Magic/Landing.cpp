@@ -182,12 +182,12 @@ void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine:
     const ScopedSet scope(s_playerCaster, body && body->side == CombatSide::OtherPlayer ? caster.Get() : nullptr);
     apReal(apEffect, aDelta, aForce);
 }
-bool Spells::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                        Engine::SignatureOf<29924>* apReal)
 {
     // GetIsID Player compares the base. The remote player's temporary NPC has a different one.
-    if (!s_playerCaster || apItem->function != 72 || !apItem->params[0] || apItem->params[0] != TESForm::GetById(7))
-        return apReal(apItem, aParams);
+    if (!s_playerCaster || !apItem || apItem->function != 72 || !apItem->params[0] || apItem->params[0] != TESForm::GetById(7))
+        return {};
     auto params = aParams;
     if (params.targetRef == s_playerCaster)
         params.targetRef = PlayerCharacter::Get();

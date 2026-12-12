@@ -1,5 +1,8 @@
 #pragma once
+#include <cstdint>
 #include <memory>
+
+struct TESObjectREFR;
 
 namespace Coop
 {
@@ -21,6 +24,7 @@ namespace Runtime
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectItems();
+[[nodiscard]] bool PayFine(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aGold, const void* apCaller);
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
 void DetachObjects();
 [[nodiscard]] WorldPort& ObjectPort(Native::ActorCopies& aActors);

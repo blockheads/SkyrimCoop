@@ -167,7 +167,7 @@ struct PayToContainer : Detour<37511>
 {
     static uintptr_t Hook(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aGold)
     {
-        return s_callbacks.payment ? s_callbacks.payment(apFrom, apTo, aGold, &Real) : Real(apFrom, apTo, aGold);
+        return s_callbacks.payment ? s_callbacks.payment(apFrom, apTo, aGold, _ReturnAddress(), &Real) : Real(apFrom, apTo, aGold);
     }
 };
 

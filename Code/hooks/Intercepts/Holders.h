@@ -16,7 +16,7 @@ struct HolderCallbacks
     void (*reader)(bool aBegin){};
     void (*opened)(uint32_t aHandle, bool aShop){};
     bool (*barter)(const FxDelegateArgs&){};
-    uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, PayGold){};
+    uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, const void*, PayGold){};
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
 };

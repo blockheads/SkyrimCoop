@@ -120,16 +120,6 @@ struct CheckItem : Detour<29924>
     }
 };
 
-struct PayGold : Detour<37511>
-{
-    static uintptr_t Hook(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCount)
-    {
-        if (const auto* calls = s_calls.load(); calls && calls->fine(apFrom, apTo, aCount, _ReturnAddress()))
-            return 0;
-        return Real(apFrom, apTo, aCount);
-    }
-};
-
 Initializer s_install([] {
     Install<SendEvent>();
     Install<CallQuery>();
@@ -141,7 +131,6 @@ Initializer s_install([] {
     Install<CastJob>();
     Install<RemoveJob>();
     Install<CheckItem>();
-    Install<PayGold>();
     // The engine dispatches trigger events under its world lock and runs conditions across subsystems.
     LockOrder::IgnoreFrames(EntryOf<SendEvent>());
     LockOrder::IgnoreFrames(EntryOf<CheckItem>());

@@ -32,7 +32,7 @@ class Spells final : public MagicPort
     static void Adjust(ActiveEffect*, Actor*, MagicTarget*);
     static bool Perk(Actor*, TESForm*, double*);
     void Evaluate(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*) const;
-    static bool Condition(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
+    static std::optional<bool> CasterCondition(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
     void Visual(ActiveEffect*, bool, bool) const;
     std::optional<bool> Has(MagicTarget*, MagicItem*, EffectSetting*, BGSKeyword*, MagicItem**) const;
     BSPointerHandle<Projectile>* Fire(BSPointerHandle<Projectile>*, Projectile::LaunchData&, bool,

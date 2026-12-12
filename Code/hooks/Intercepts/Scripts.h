@@ -19,7 +19,6 @@ struct ScriptCalls
     BSScript::Variable* (*cast)(GuestScripts::DelayFunctor*, BSScript::Variable*, Engine::SignatureOf<55744>*);
     BSScript::Variable* (*remove)(RemoveItemFunctor*, BSScript::Variable*, Engine::SignatureOf<56098>*);
     bool (*condition)(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
-    bool (*fine)(TESObjectREFR*, TESObjectREFR*, uint32_t, const void*);
 };
 
 void SetScriptCalls(const ScriptCalls* apCalls);

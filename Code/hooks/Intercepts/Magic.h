@@ -17,7 +17,6 @@ struct MagicCallbacks
     void (*adjust)(ActiveEffect*, Actor*, MagicTarget*);
     bool (*perk)(Actor*, TESForm*, double*);
     void (*evaluate)(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*);
-    bool (*condition)(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
     void (*visual)(ActiveEffect*, bool, bool);
     std::optional<bool> (*has)(MagicTarget*, MagicItem*, EffectSetting*, BGSKeyword*, MagicItem**);
     BSPointerHandle<Projectile>* (*fire)(BSPointerHandle<Projectile>*, Projectile::LaunchData&, bool,
