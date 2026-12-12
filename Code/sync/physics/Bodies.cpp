@@ -74,7 +74,8 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
         refused |= watch->refused;
     Forget(id);
     m_landed.erase(id);
-    if (refused)
+    // A refusal names the body. A matching, current grant names its actual holder.
+    if (refused && !(aTrack.dragger != ActorLife{} && aTrack.writer == m_session.Local()))
         m_watch[id].refused = true;
     auto& play = m_playing[id];
     play.track = aTrack;
@@ -121,7 +122,11 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             // root. A normal writer change also supplies its new body track.
             if (state->resting && !state->latest.tick && current->latest.phase == BodyPhase::Dead)
                 m_landed.insert(id);
+            const bool dropped = current->writer == m_session.Local() && current->dragger != ActorLife{} &&
+                                 current->dragger != state->driver;
             Forget(id);
+            if (dropped)
+                m_watch[id].refused = true;
         }
     }
     else if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
@@ -434,7 +439,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         else if (play.track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
     for (const auto& [id, watch] : m_watch)
-        if (!m_playing.contains(id))
+        if (!m_playing.contains(id) || (watch.landing != BodyId{} && !poll))
             ids.push_back(id);
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})

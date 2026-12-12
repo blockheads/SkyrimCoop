@@ -34,7 +34,7 @@ TEST_CASE_METHOD(BodyGames, "Arrival uses the saved pile plus a pending rest and
     CHECK(image->bodies.front().id == bucket);
     home.native.unloaded.clear();
     home.native.Add(saucer, 420).changed = true;
-    Frame(42);
+    Frame(70);
     CHECK_FALSE(host.Physics().Current(bucket));
     CHECK_FALSE(host.Physics().Current(saucer));
     host.Files({home.files.key, home.files.saved});

@@ -175,3 +175,88 @@ TEST_CASE_METHOD(BodyGames, "A third player can move a previously dragged NPC an
         CHECK(game->native.At(fallen).sample.parts.front().position.x == 700);
     }
 }
+
+TEST_CASE_METHOD(BodyGames, "An obsolete drag request cannot release a later grip, but a timeout must",
+                 "[physics][corpse-drag][req:features/physics:R1][req:general/own-game-first:R4]")
+{
+    Fall(true);
+    Frame(42);
+    const auto before = away.Track(fallen).latest;
+    auto& hand = away.native.At(fallen);
+    hand.held = true;
+    Frame(6);
+    REQUIRE(home.Track(fallen).dragger == second);
+    const auto grant = home.Track(fallen).latest.action;
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, before}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Frame(5);
+    CHECK(away.Track(fallen).latest.action == grant);
+    CHECK(hand.held);
+    CHECK(away.native.releases == 0);
+    away.native.Move(fallen, 300);
+    Frame(7);
+    left = true;
+    Frame(70);
+    REQUIRE(home.Track(fallen).resting);
+    left = false;
+    Frame(8);
+    CHECK(away.native.releases == 1);
+    CHECK_FALSE(hand.held);
+    CHECK(away.Track(fallen).resting);
+    CHECK(away.Track(fallen).latest.parts.front().position.x == 300);
+}
+
+TEST_CASE_METHOD(BodyGames, "A host killed again falls on the new life after the guest dragged the old one",
+                 "[physics][corpse-drag][req:party/between-players:R6][req:features/physics:R1]")
+{
+    const auto die = [&](ActorLife life, float x) {
+        host.SetPlayer(ana, {life, false});
+        auto record = Dressed(life);
+        record.state.dead = true;
+        record.state.health.current = 0;
+        host.Actors().Report(record);
+        Frame(6);
+        const BodyId id{life.actor, life.life};
+        home.native.Add(id, x, BodyPhase::Dead);
+        away.native.Add(id, 10, BodyPhase::Dead);
+        Frame(43);
+        REQUIRE(away.Track(id).resting);
+        return id;
+    };
+    const auto old = die(first, 190);
+    away.native.At(old).held = true;
+    Frame(7);
+    REQUIRE(home.Track(old).dragger == second);
+    away.native.Move(old, 305);
+    Frame(8);
+    auto stale = away.Track(old).latest;
+    away.native.At(old).held = false;
+    Frame(45);
+    REQUIRE(home.Track(old).resting);
+    CHECK(home.native.At(old).sample.parts.front().position.x == 305);
+    home.native.scene.reads.erase(old);
+    away.native.scene.reads.erase(old);
+    const ActorLife next{first.actor, LifeId{91}};
+    host.SetPlayer(ana, {next});
+    host.Actors().Report(Dressed(next));
+    Frame(8);
+    REQUIRE_FALSE(away.game.Physics().Current(old));
+    const auto fresh = die(next, 716);
+    stale.tick = now;
+    Session sender(world, ben, ana);
+    sender.SendPose(MessageFrom<RequestBodySample>(stale));
+    sender.Send(MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, stale}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Frame(6);
+    for (auto* game : {&home, &away})
+    {
+        CHECK_FALSE(game->game.Physics().Current(old));
+        CHECK(game->Track(fresh).dragger == ActorLife{});
+        CHECK(game->native.At(fresh).sample.parts.front().position.x == 716);
+        REQUIRE(game->game.Movement().Current(next.actor));
+        CHECK(game->game.Movement().Current(next.actor)->latest.body == next);
+    }
+}
