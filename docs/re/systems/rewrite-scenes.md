@@ -166,3 +166,33 @@ The harness population reply counts changes to a known life's package on the
 reporting side (`package_changes`). The subset where all other actor fields match
 is `package_only`. Take deltas around a market walk. Initial sightings and life
 replacements do not count.
+
+## A copy leaving furniture on Steam 1.7.104
+
+[The crosshair measurements](dialogue.md#the-crosshair-on-a-seated-actor-17104-2026-11-08)
+found 18 keyframed bodies on Lucan in the world at his counter and none in the
+world once he left. 40063 detaches graph physics, then keyframes and adds bodies
+on layer 33. 39912 normally takes them out again, resets the ragdoll and uses
+38087 to attach the graphs to the cell's world. We assume stepping when a standing
+owner has no bodies in the world. If it retains a biped (for example with
+`bAddBipedWhenKeyframed`), we also sample its layer 8 or 33 and graph stepping.
+This does not infer other mod-specific standing layers.
+
+[KnockExplosion and KillImpl](physics.md#a-lying-ragdolls-layer-and-group-read-in-ida-on-17104-and-in-skyrimesm-2026-11-21)
+set layer 32. A knocked or dead copy drops the furniture link. If the seat detached
+its physics world, 38087 gives that world back without resetting the falling
+ragdoll. The fall owns motion and collision. EndKnockState, GetUpEndHandler or
+ClearDeathState returns the biped to layer 8. Once the native knock state clears,
+a living worker applies the latest owner pose. A corpse never gets a standing
+keyframe from this path. A mount or kill move can hold the body until it releases it.
+
+[The furniture link](furniture-graphs.md) uses the copy registration, model and graph,
+its controller, the resolved furniture identity and root, and the requested pose.
+An unchanged seat does no body, filter or graph work. This assumes a late furniture
+graph accompanies a model change. Reuse of the identical furniture root and handle
+between samples can escape detection. A changed worker graph can share its previous
+manager's dependent list. On live removal 63366 runs with the dependent pinned.
+After a world replacement the frame thread drops the pin in `ActorCopies::Clear`
+when the entries are erased. That runs from the main loop's between-frame service
+(`Plugin.cpp`, `Online::Frame`, `Game::ClearCopies`). No worker snapshot owns the
+dependent and no old-world manager is looked up through a new registration.

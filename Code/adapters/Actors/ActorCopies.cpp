@@ -232,7 +232,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
     if (!actor || aNext.actor != aKey.body.actor || actor->IsDead())
         return;
     auto& entry = m_entries.at(aKey.body.actor);
-    entry.Furniture(false);
+    entry.Furniture();
     entry.body.scene = nullptr;
     entry.body.package = nullptr;
     if (entry.graph)
@@ -297,10 +297,15 @@ void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
     if (previous ? previous->retired.load() || previous->address != graph || previous->manager != manager
                  : graph != nullptr)
     {
+        const bool sameManager = graph && previous && !previous->retired.load() && previous->manager == manager;
         if (previous)
             previous->retired.store(true);
         aEntry.graph = graph ? std::make_shared<GraphLifetime>(manager, graph) : nullptr;
         aEntry.key.graph = graph ? ++m_generation : 0;
+        // A different active graph can share the same manager and its existing dependent list.
+        if (!sameManager)
+            aEntry.dependent.reset();
+        aEntry.linkedGraph = aEntry.dependent ? aEntry.key.graph : 0;
     }
     aEntry.material = model && CanPaint(&aActor);
     aEntry.process = aActor.currentProcess && aActor.currentProcess->middleProcess;
@@ -500,7 +505,7 @@ void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepar
         if (owner.Get())
             ClearPerks(key.body, *owner.Get());
     }
-    entry->Furniture(false);
+    entry->Furniture();
     if (entry->kind == CopyKind::Placed)
         entry->ReleaseName();
     if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
@@ -565,7 +570,7 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
         DetachJobs();
     if (!replaced)
         for (auto& [id, entry] : m_entries)
-            entry.Furniture(false);
+            entry.Furniture();
     ReleaseGuest(replaced);
     // Release can synchronously ask for the next package (37474 -> 39213).
     DetachJobs();

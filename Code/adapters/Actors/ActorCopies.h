@@ -118,7 +118,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
-    bool Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture) override;
+    [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
+                                                                ObjectAddress aFurniture) const override;
+    bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool));
@@ -242,7 +244,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         uint64_t linkedGraph{};
         std::shared_ptr<BSAnimationGraphManager> dependent;
         bool sitting{};
-        bool Furniture(bool aSeated, BipedState aBiped = {}, ObjectAddress aFurniture = {});
+        bool Furniture(FurnitureWork aWork = FurnitureWork::Stand, BipedState aBiped = {},
+                       ObjectAddress aFurniture = {});
     };
 
     [[nodiscard]] bool DeleteSpawned(Actor& aActor);

@@ -9,7 +9,6 @@
 #include <Misc/MiddleProcess.h>
 #include <Misc/TaskQueueInterface.h>
 #include <NetImmerse/NiNode.h>
-#include <RTTI.h>
 #include <Utils.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
@@ -25,6 +24,23 @@ GraphReference<BSAnimationGraphManager> Graphs(TESObjectREFR* apRef)
     if (apRef && !apRef->IsDeleted() && apRef->GetNiNode())
         EngineVirtual(apRef->animationGraphHolder).GetBSAnimationGraph(&manager);
     return GraphReference<BSAnimationGraphManager>(manager);
+}
+
+ObjectAddress Address(ObjectAddress aObject)
+{
+    if (aObject.form && !aObject.handle && aObject.form < 0xff000000)
+    {
+        auto* form = TESForm::GetById(aObject.form);
+        if (form && form->formType == FormType::Reference && !form->IsDeleted())
+            aObject.handle = static_cast<TESObjectREFR*>(form)->GetHandle().handle.iBits;
+    }
+    return aObject;
+}
+
+TESObjectREFR* FurnitureRef(const HeldObject& aHeld)
+{
+    auto* ref = aHeld.Get();
+    return ref && !ref->IsDeleted() && ref->baseForm->formType == FormType::Furniture ? ref : nullptr;
 }
 
 // 40063 gives a seated actor a target for a crosshair that now passes through its capsule.
@@ -85,42 +101,68 @@ bool SetBodies(Actor& aActor, BipedState aTarget)
 }
 } // namespace
 
-bool ActorCopies::Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture)
+std::optional<FurnitureReading> ActorCopies::ReadFurniture(const PlaybackActor& aActor, ObjectAddress aFurniture) const
 {
-    auto* entry = Find(aActor.Key());
-    return entry && entry->Furniture(aSeated, aBiped, aFurniture);
+    const auto& key = aActor.Key();
+    const auto it = m_entries.find(key.body.actor);
+    if (it == m_entries.end() || it->second.key != key || !key.model || !key.graph)
+        return {};
+    const auto& entry = it->second;
+    const auto ref = entry.Resolve();
+    auto* actor = ref.Get();
+    if (!actor || actor->GetNiNode() != entry.model || !entry.graph || entry.graph->retired.load())
+        return {};
+    const auto* process = actor->currentProcess;
+    const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
+    const HeldObject held(Address(aFurniture));
+    auto* object = FurnitureRef(held);
+    return FurnitureReading{.model = reinterpret_cast<uintptr_t>(object ? object->GetNiNode() : nullptr),
+                            .controller = reinterpret_cast<uintptr_t>(controller),
+                            .dead = actor->IsDead(),
+                            .knocked = actor->actorState.GetKnockState() != 0,
+                            .mounted = actor->GetRiddenMount() != nullptr,
+                            .paired = actor->IsInKillMove()};
 }
 
-bool ActorCopies::Entry::Furniture(bool aSeated, BipedState aBiped, ObjectAddress aFurniture)
+bool ActorCopies::Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture)
 {
-    if (!aSeated && !sitting)
+    auto* entry = Find(aActor.Key());
+    return entry && entry->Furniture(aWork, aBiped, aFurniture);
+}
+
+bool ActorCopies::Entry::Furniture(FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture)
+{
+    if (aWork != FurnitureWork::Sit && !sitting)
         return true;
     const auto ref = Resolve();
     auto* actor = ref.Get();
-    if (!actor)
-        return false;
     const RegisteredActor heldActor{key, handle, body.identity, model, graph};
-    auto own = Graphs(actor);
-    const bool current = own && heldActor.Matches(actor) && graph->manager == own.get();
-    const bool busy = actor->IsDead() || actor->IsInKillMove() || actor->LiesInRagdoll() ||
-                      actor->actorState.GetKnockState() || actor->GetRiddenMount();
-    // Ragdolls and mounts own the bodies for the duration of their interaction.
-    if (!current && !busy)
+    if (!actor || !heldActor.Matches(actor))
         return false;
-    const bool done = busy || SetBodies(*actor, aBiped);
-    sitting = aSeated || !done;
+    auto own = Graphs(actor);
+    if (!own || graph->manager != own.get())
+        return false;
 
-    if (aFurniture.form && !aFurniture.handle && aFurniture.form < 0xff000000)
-        if (auto* object = Cast<TESObjectREFR>(TESForm::GetById(aFurniture.form)); object && !object->IsDeleted())
-            aFurniture.handle = object->GetHandle().handle.iBits;
-    const HeldObject held(aFurniture);
-    auto* object = held.Get();
-    const bool furniture = object && object->baseForm && object->baseForm->formType == FormType::Furniture;
-    auto next = Graphs(aSeated && !busy && furniture ? object : nullptr);
-    if (current && linkedGraph == key.graph && dependent.get() == next.get())
+    // A direct retirement can enter here without a preceding observation.
+    const bool busy =
+        actor->IsDead() || actor->actorState.GetKnockState() || actor->IsInKillMove() || actor->GetRiddenMount();
+    const bool seat = aWork == FurnitureWork::Sit && !busy;
+    bool done = aWork == FurnitureWork::Unlink;
+    if (aWork == FurnitureWork::Fall)
+    {
+        // Resume 63562 without resetting, keyframing or removing an active ragdoll.
+        done = GraphsStepPhysics(*actor).value_or(false) || SetGraphsStepPhysics(*actor, true, RagdollReset::Keep);
+    }
+    else if (seat || (aWork == FurnitureWork::Stand && !busy))
+        done = SetBodies(*actor, aBiped);
+    sitting = aWork != FurnitureWork::Stand || !done;
+
+    const HeldObject held(seat ? Address(aFurniture) : ObjectAddress{});
+    auto next = Graphs(FurnitureRef(held));
+    if (linkedGraph == key.graph && dependent.get() == next.get())
         return done;
     // Pin the old dependent across removal. A replacement manager starts without our old link.
-    if (dependent && current && linkedGraph == key.graph)
+    if (dependent && linkedGraph == key.graph)
     {
         ENGINE_FUNCTION(remove, 63366);
         auto* old = dependent.get();
@@ -128,15 +170,14 @@ bool ActorCopies::Entry::Furniture(bool aSeated, BipedState aBiped, ObjectAddres
     }
     dependent.reset();
     linkedGraph = 0;
-    if (own && next && own.get() != next.get())
+    if (next && own.get() != next.get())
     {
         ENGINE_FUNCTION(link, 63364);
         auto* manager = next.get();
-        if (link(own.get(), &manager, true))
-        {
-            dependent = std::move(next);
-            linkedGraph = key.graph;
-        }
+        if (!link(own.get(), &manager, true))
+            return false;
+        dependent = std::move(next);
+        linkedGraph = key.graph;
     }
     return done;
 }

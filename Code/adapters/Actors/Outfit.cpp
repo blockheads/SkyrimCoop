@@ -275,10 +275,12 @@ ActorCondition Condition(Actor& aActor)
         if (aActor.actorState.GetSitSleepState() && !aActor.GetRiddenMount())
         {
             state.seated = true;
-            state.biped.graphsStep = GraphsStepPhysics(aActor).value_or(true);
             if (const auto* seat = aActor.GetSeatFurniture())
                 state.furniture.form = seat->formID;
         }
+        // 39912 restores graph physics at exit. Also observe a standing biped kept in the world.
+        if (state.seated || state.biped.layer)
+            state.biped.graphsStep = GraphsStepPhysics(aActor).value_or(true);
     }
     state.health = ReadPool(aActor, Vital::Health);
     state.magicka = ReadPool(aActor, Vital::Magicka);
