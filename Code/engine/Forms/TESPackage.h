@@ -2,7 +2,16 @@
 
 #include "Forms/TESForm.h"
 
-// CommonLib PackageTarget: type 0 is a specific reference, its handle at +0x8 (PackageTarget__SetReference 0x1404A5C40).
+struct TESObjectREFR;
+struct TESQuest;
+struct PackageContext
+{
+    TESObjectREFR* actor;
+    TESQuest* quest;
+};
+static_assert(sizeof(PackageContext) == 0x10);
+
+// Type 0 stores a specific reference handle at +8 (PackageTarget__SetReference 0x1404A5C40).
 struct PackageTarget
 {
     uint8_t targetType; // 00

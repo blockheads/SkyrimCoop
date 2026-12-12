@@ -1,0 +1,224 @@
+#include <AI/AIProcess.h>
+#include <Forms/TESNPC.h>
+#include <Forms/TESObjectCELL.h>
+#include <Forms/TESPackage.h>
+#include <Forms/TESQuest.h>
+#include <Forms/TESWorldSpace.h>
+#include <Functions/Actor.h>
+#include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <RTTI.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Followers/Companions.h>
+#include <algorithm>
+
+namespace Coop::Native
+{
+namespace
+{
+constexpr uint32_t kWaiting = 95;
+constexpr uint32_t kDialogueFollower = 0x750ba;
+constexpr uint32_t kPlayerFollowerPackage = 0x5c84b;
+
+Destination Here(const Actor& aActor)
+{
+    const auto* cell = aActor.GetParentCellEx();
+    const auto* space = cell && !cell->IsInterior() ? cell->worldspace : nullptr;
+    const auto& pos = aActor.position;
+    return {space ? space->formID : 0, {SubjectId{cell ? cell->formID : 0}, pos.x, pos.y, pos.z}};
+}
+
+bool Matches(Actor* apActor, const CompanionRef& aRef)
+{
+    return apActor && Companions::Base(*apActor) == aRef.base && !apActor->IsDead() && !apActor->IsDisabled();
+}
+
+bool PlayerFollow(const TESPackage& aPackage, uint32_t aPlayer)
+{
+    const auto* target = aPackage.packTarget;
+    return aPackage.formID == kPlayerFollowerPackage ||
+           (aPackage.packType == 1 && target && target->targetType == 0 && target->handle == aPlayer);
+}
+} // namespace
+
+uint32_t Companions::Base(const Actor& aActor)
+{
+    const auto* npc = Cast<TESNPC>(aActor.baseForm);
+    if (npc && npc->IsTemporary() && npc->GetTemplateBase())
+        npc = npc->GetTemplateBase();
+    return npc ? npc->formID : 0;
+}
+
+void Companions::Locate(Leader& aPlayer, bool aLocal) const
+{
+    const auto copy = m_actors.ResolveBody(aPlayer.body);
+    auto* actor = aLocal ? PlayerCharacter::Get() : copy.Get();
+    if (!actor || actor->IsDeleted() || actor->IsDisabled() || actor->IsDead())
+        return;
+    ENGINE_FUNCTION(sneak, 24917);
+    aPlayer.handle = actor->GetHandle().handle.iBits;
+    aPlayer.sneaking = sneak(actor);
+    aPlayer.place = Here(*actor);
+}
+
+CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span<const uint32_t> aWatch) const
+{
+    CompanionScene scene;
+    auto* player = PlayerCharacter::Get();
+    if (!player)
+        return scene;
+    const auto local = player->GetHandle().handle.iBits;
+    const auto read = [&](Actor* apActor, ActorLife aBody = {}) {
+        if (!apActor || apActor == player || apActor->IsDeleted() || m_actors.PlayerCopy(apActor))
+            return;
+        const auto form = apActor->formID;
+        if (scene.actors.contains(form))
+            return;
+        auto& actor = scene.actors[form];
+        actor.ref = {form, Base(*apActor), apActor->GetHandle().handle.iBits};
+        actor.body = aBody;
+        actor.teammate = (apActor->flags1 & Actor::kPlayerTeammate) != 0;
+        actor.commanded = (apActor->flags2 & Actor::IS_COMMANDED_ACTOR) != 0;
+        actor.dead = apActor->IsDead();
+        actor.disabled = apActor->IsDisabled();
+        actor.mount = apActor->IsMount();
+        actor.ridden = apActor->GetOwnInteraction() != nullptr;
+        actor.owned = actor.mount && apActor->IsAnOwner(player, true, false);
+        actor.place = Here(*apActor);
+        if (!actor.teammate || actor.dead)
+            return;
+        actor.waiting = apActor->GetActorValue(kWaiting) != 0.f;
+        if (const auto* process = apActor->currentProcess)
+        {
+            ENGINE_FUNCTION(favor, 39344);
+            actor.favor = favor(process);
+            actor.combat = apActor->IsInCombat();
+            actor.target = process->followTarget;
+            if (const auto* package = apActor->GetCurrentPackage())
+            {
+                actor.package = package->formID;
+                actor.follow = PlayerFollow(*package, local);
+            }
+        }
+    };
+    // Include teammates managed outside DialogueFollower. The two aliases also find an unloaded original.
+    for (const auto& source : aSources)
+    {
+        if (!source.handle)
+            continue;
+        const Reference ref(source);
+        auto* actor = ref.Get();
+        if (actor && ((actor->flags1 & Actor::kPlayerTeammate) || actor->IsMount() ||
+                      std::ranges::find(aWatch, source.form) != aWatch.end()))
+            read(actor, source.body);
+    }
+    for (const auto form : aWatch)
+        if (!scene.actors.contains(form))
+            read(Cast<Actor>(TESForm::GetById(form)));
+    if (auto* quest = Cast<TESQuest>(TESForm::GetById(kDialogueFollower)))
+        for (const uint32_t alias : {0u, 1u})
+            read(Cast<Actor>(quest->GetAliasedRef(alias)));
+    ENGINE_FUNCTION(lastHorse, 41076);
+    uint32_t handle{};
+    lastHorse(player, &handle);
+    if (handle && handle != *TESObjectREFR::GetNullHandle())
+    {
+        const Reference horse(handle);
+        if (horse.Get())
+        {
+            scene.lastHorse = horse.Get()->formID;
+            read(horse.Get());
+        }
+    }
+    return scene;
+}
+
+void Companions::Activate(const CompanionRef& aTarget, uint32_t aPlayer)
+{
+    const Reference target(aTarget.handle, nullptr, aTarget.form);
+    const Reference user(aPlayer);
+    if (Matches(target.Get(), aTarget) && user.Get() && !user.Get()->IsDead())
+    {
+        ENGINE_FUNCTION(activate, 19796);
+        activate(target.Get(), user.Get(), 0, nullptr, 1, 0);
+    }
+}
+
+void Companions::Restart(const CompanionRef& aFollower)
+{
+    const Reference ref(aFollower.handle, nullptr, aFollower.form);
+    if (Matches(ref.Get(), aFollower) && ref.Get()->currentProcess)
+        ref.Get()->EvaluatePackageNow(true);
+}
+
+bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
+{
+    const Reference ref(aActor.handle, nullptr, aActor.form);
+    auto* player = PlayerCharacter::Get();
+    auto* cell = player ? player->parentCell : nullptr;
+    if (!cell || !cell->IsFullyLoaded() || SubjectId{cell->formID} != aArrival.place.cell)
+        return false;
+    if (Matches(ref.Get(), aActor) && !ref.Get()->GetOwnInteraction())
+    {
+        const auto& at = aArrival.place;
+        ref.Get()->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    }
+    return true;
+}
+
+void Companions::Publish(const FollowTargets& aTargets)
+{
+    m_targets.Publish(std::make_shared<const FollowTargets>(aTargets));
+}
+
+void Companions::Attach()
+{
+    m_targets.Reset();
+}
+
+void Companions::Detach()
+{
+    m_targets.Detach();
+}
+
+Actor* Companions::WaitingOwner(ActorValueOwner* apOwner, uint32_t aValue)
+{
+    if (!apOwner || aValue != kWaiting)
+        return nullptr;
+    return reinterpret_cast<Actor*>(reinterpret_cast<uint8_t*>(apOwner) - offsetof(Actor, actorValueOwner));
+}
+
+FollowerEvent Companions::Write(Actor& aActor, FollowerWrite aWrite)
+{
+    return {aActor.formID, aActor.GetHandle().handle.iBits, aWrite};
+}
+
+std::optional<FollowerEvent> Companions::Resolve(const PackageTarget* apTarget, uint32_t* apHandle,
+                                                const PackageContext* apContext) const
+{
+    if (!apHandle || !apTarget || apTarget->targetType != 0 || !apContext || !apContext->actor ||
+        apContext->actor->formType != Actor::Type)
+        return {};
+    auto* actor = static_cast<Actor*>(apContext->actor);
+    auto* player = PlayerCharacter::Get();
+    if (!(actor->flags1 & Actor::kPlayerTeammate) || !player || *apHandle != player->GetHandle().handle.iBits)
+        return {};
+    auto start = Write(*actor, FollowerWrite::StartProcedure);
+    if (const auto* package = actor->GetCurrentPackage())
+        start.package = package->formID;
+    if (const auto targets = m_targets.Read())
+        if (const auto it = targets->find(start.form); it != targets->end() && it->second.follower.handle == start.handle)
+            *apHandle = it->second.leader;
+    return start;
+}
+
+bool Companions::Sneaking(Actor& aActor, bool aPlayer) const
+{
+    if (const auto targets = m_targets.Read())
+        if (const auto it = targets->find(aActor.formID);
+            it != targets->end() && it->second.follower.handle == aActor.GetHandle().handle.iBits)
+            return it->second.sneaking;
+    return aPlayer;
+}
+} // namespace Coop::Native

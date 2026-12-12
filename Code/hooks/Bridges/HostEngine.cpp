@@ -12,7 +12,6 @@
 #include <StealthEye.h>
 #include <scripts/SystemQuests.h>
 #include <core/MainLoopTasks.h>
-#include <AI/FollowerTargets.h>
 
 #include <items/ContainerItems.h>
 #include <items/LooseItems.h>
@@ -280,7 +279,6 @@ HostEngine::HostEngine(IBodyBridge& aBodies) noexcept
     PlayerHands::Watch(true);
     if (!FormChanges::Watch(&OnFormChange))
         spdlog::error("{}: no slot left to watch the change funnel, the references' state stays here", __FUNCTION__);
-    FollowerTargets::Start();
     ContainerEvents::Start();
     AiStateEvents::Start();
     EffectEvents::Start();
@@ -301,7 +299,6 @@ HostEngine::~HostEngine() noexcept
     FormChanges::Unwatch(&OnFormChange);
     s_log.Take();
     PlacedByGame::ClearAll();
-    FollowerTargets::Stop();
     ContainerEvents::Stop();
     AiStateEvents::Stop();
     EffectEvents::Stop();
@@ -755,32 +752,6 @@ std::optional<std::vector<ObjectChange>> HostEngine::ReadCellState(const GameId&
     }
     return changes;
 }
-
-std::optional<std::vector<Followers::State>> HostEngine::ReadFollowers() const noexcept
-{
-    auto* pQuest = Cast<TESQuest>(TESForm::GetById(0x750BA));
-    if (!pQuest)
-        return std::nullopt;
-    std::vector<Followers::State> followers;
-    for (const uint32_t alias : {0u, 1u})
-        if (const auto* pActor = Cast<Actor>(pQuest->GetAliasedRef(alias)))
-        {
-            Followers::State state;
-            state.Reference = pActor->formID;
-            state.Session = Utils::GetSessionIdByFormId(pActor->formID).value_or(0);
-            state.At.Position = {pActor->position.x, pActor->position.y, pActor->position.z};
-            const auto* pCell = pActor->GetParentCellEx();
-            state.At.Cell = pCell ? pCell->formID : 0;
-            state.At.World = pCell && pCell->worldspace ? pCell->worldspace->formID : 0;
-            state.Waiting = pActor->GetActorValue(95) != 0.f;
-            state.Dead = pActor->IsDead();
-            followers.push_back(state);
-        }
-    return followers;
-}
-
-std::vector<Followers::Order> HostEngine::TakeFollowerOrders() const noexcept { return FollowerTargets::TakeOrders(); }
-void HostEngine::SetFollowerTargets(const std::vector<Followers::Target>& acTargets) const noexcept { FollowerTargets::Set(acTargets); }
 
 std::vector<std::pair<GameId, glm::vec3>> HostEngine::TakePlaced() noexcept
 {

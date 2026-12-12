@@ -37,9 +37,6 @@ public:
 
     NO_COPY_MOVE(HostEngine);
 
-    [[nodiscard]] std::optional<std::vector<Followers::State>> ReadFollowers() const noexcept override;
-    [[nodiscard]] std::vector<Followers::Order> TakeFollowerOrders() const noexcept override;
-    void SetFollowerTargets(const std::vector<Followers::Target>& acTargets) const noexcept override;
     void SetPartyThreats(const PartyThreat::State& acState) const noexcept override;
     [[nodiscard]] std::optional<DetectionRules::EyeReading> ReadEye(uint32_t aSessionId) const noexcept override;
     [[nodiscard]] std::vector<HostGlobal> ReadGlobals() const noexcept override;

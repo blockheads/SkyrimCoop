@@ -14,10 +14,7 @@ struct BGSHeadPart;
 struct BGSLocation;
 struct BSString;
 struct ConditionCheckParams;
-namespace FollowerTargets
-{
-struct Context;
-}
+struct PackageContext;
 struct PackageTarget;
 struct Script;
 struct ScriptFunction;
@@ -80,7 +77,8 @@ ENGINE_SIGNATURE(25616, uint64_t(TESTopicInfo*, int32_t aStage, uint32_t* apSpea
 ENGINE_SIGNATURE(25626, TESTopicInfo::ResponseData**(TESTopicInfo* apInfo, TESTopicInfo::ResponseData** appList)); // TESTopicInfo::GetResponseList
 ENGINE_SIGNATURE(29496, TESPackage*(uint8_t)); // TESPackage::CreatePackage
 ENGINE_SIGNATURE(29582, void(TESPackage*, TESObjectREFR*)); // TESPackage::FillProcedureType
-ENGINE_SIGNATURE(29846, uint32_t*(PackageTarget*, uint32_t*, FollowerTargets::Context*));
+ENGINE_SIGNATURE(28622, char(void*, void*)); // Follow procedure start
+ENGINE_SIGNATURE(29846, uint32_t*(PackageTarget*, uint32_t*, PackageContext*));
 ENGINE_SIGNATURE(29924, bool(const TESConditionItem*, ConditionCheckParams& aParams)); // TESConditionItem::IsTrue
 ENGINE_SIGNATURE(418622, void(TESNPC*, Actor*, bool, bool, bool, bool)); // TESNPC::ResetWornToOutfit
 ENGINE_SIGNATURE(441582, void(Script*, void* apCompiler, uint32_t aCompilerName, void* apTarget)); // Script::CompileAndRun_Impl
