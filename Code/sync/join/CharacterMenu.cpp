@@ -155,7 +155,7 @@ void CharacterMenu::Pump()
         return;
     if (!capture.player || !m_offer || m_offer != m_port.Offer())
         return FailCreation(capture.problem);
-    auto& created = m_created.emplace(std::move(*capture.player));
+    const auto& created = m_created.emplace(std::move(*capture.player));
     const auto rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, &created);
     const auto row = std::ranges::find(rows, CharacterSourceRow::Created, &PickRow::source);
     if (row == rows.end() || !Select(*row))
