@@ -19,17 +19,27 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       kills(session, aActor, aPorts.kills)
 {
     if (aLocal == aHost)
-        host.emplace(session).tools.RestoreDifficulty(loop, aDifficulty);
+        host.emplace(session, kills).tools.RestoreDifficulty(loop, aDifficulty);
+}
+
+bool Game::Live::Settled() const
+{
+    return inventory.Settled(loop) && kills.Settled() && (!host || host->pairs.Settled());
+}
+
+void Game::Live::EndActivities(bool aReplaced)
+{
+    session.SetPlaying(false);
+    kills.Shutdown(loop);
+    mounts.Shutdown(loop, aReplaced);
 }
 
 void Game::Live::Shutdown(bool aReplaced)
 {
     // Native drains may reenter. Keep this world addressable until all readers have returned.
-    session.SetPlaying(false);
+    EndActivities(aReplaced);
     inventory.Unpublish(loop);
     copies.Unpublish(loop);
-    kills.Shutdown(loop);
-    mounts.Shutdown(loop, aReplaced);
     animation.Shutdown(loop);
 }
 
@@ -173,7 +183,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         }
         if (m_live->host)
             m_live->host->visits.Transfer(m_now);
-        m_load.Finish(m_live->session, m_live->inventory.Settled(loop));
+        m_load.Finish(m_live->session, m_live->Settled());
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);
@@ -205,9 +215,12 @@ void Game::Notice(const NotifyMessage& aNotice)
 
 bool Game::ReleaseWorld()
 {
-    // The replacement world already shut down the old seats in Adopt. Never close its new inbox.
-    if (m_cleanup != CopyCleanup::RetireSurvivors)
-        m_live->mounts.Shutdown(loop, m_cleanup != CopyCleanup::Leave);
+    m_live->EndActivities(m_cleanup != CopyCleanup::Leave);
+    return ClearCopies();
+}
+
+bool Game::ClearCopies()
+{
     // Old Havok bodies cannot be released through the new world's handles.
     if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
         return false;
@@ -222,7 +235,7 @@ void Game::BetweenFrames()
     if (m_running)
         return;
     m_running = true;
-    if (m_cleanup != CopyCleanup::Leave && !ReleaseWorld())
+    if (m_cleanup != CopyCleanup::Leave && !ClearCopies())
     {
         m_running = false;
         return;

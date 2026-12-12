@@ -88,7 +88,7 @@ bool Game::Grant(Gift aGift)
 
 bool Game::NativeChangesPending() const
 {
-    return !m_live->inventory.Settled(loop) || (m_ports.copies && m_ports.copies->Deleting());
+    return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
 std::optional<WorldSave> Game::SavePoint()

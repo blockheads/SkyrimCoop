@@ -17,14 +17,13 @@ void HostPairs::Select(PlayerId aSender, const Attack& aAttack, const ActorFacts
     const auto previous = std::exchange(last, aAttack.swing);
     Pair pair{{}, aSender, aAttack};
     if (CanGrant(aSender, aAttack, previous, aAttacker, aVictim) &&
-        (!m_pLocal || (m_pLocal->Eligible(aAttacker) && m_pLocal->Eligible(aVictim))))
+        m_local.Eligible(aAttacker) && m_local.Eligible(aVictim))
     {
         pair.id = m_out.NewAction();
         if (m_roles.Start(aAttacker, Role::Attacker, aVictim, Role::Victim, pair.id))
         {
             m_pairs.emplace(pair.id, Held{pair});
-            if (m_pLocal)
-                m_pLocal->Hold(pair);
+            m_local.Hold(pair);
             return m_out.Broadcast(MessageFrom<NotifyPair>(pair));
         }
     }
@@ -35,8 +34,7 @@ void HostPairs::Select(PlayerId aSender, const Attack& aAttack, const ActorFacts
 void HostPairs::Release(Pair& aPair)
 {
     aPair.phase = PairPhase::Retired;
-    if (m_pLocal)
-        m_pLocal->Withdraw(aPair.id);
+    m_local.Withdraw(aPair.id);
     m_roles.Release(aPair.attack.attacker, aPair.id);
     m_roles.Release(aPair.attack.victim, aPair.id);
     m_out.Broadcast(MessageFrom<NotifyPair>(aPair));

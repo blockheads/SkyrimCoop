@@ -156,6 +156,7 @@ class Game
     // A disconnect in a native load cannot touch either world's references.
     void AbandonWorld()
     {
+        m_live->kills.Callbacks()->Detach();
         m_cleanup = CopyCleanup::AfterLoad;
     }
     [[nodiscard]] bool ReleaseWorld();
@@ -164,9 +165,9 @@ class Game
     static constexpr GameLoop loop{};
     struct Host
     {
-        explicit Host(Session& aSession)
+        Host(Session& aSession, KillMoves& aKills)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
-              visits(aSession), mounts(aSession, activities), pairs(aSession, activities), deaths(aSession),
+              visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession)
         {
         }
@@ -205,6 +206,8 @@ class Game
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);
+        [[nodiscard]] bool Settled() const;
+        void EndActivities(bool aReplaced);
         void Shutdown(bool aReplaced);
         Session session;
         PartyTools tools;
@@ -218,6 +221,7 @@ class Game
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
+    [[nodiscard]] bool ClearCopies();
     [[nodiscard]] bool Paused() const
     {
         return m_load.Paused();

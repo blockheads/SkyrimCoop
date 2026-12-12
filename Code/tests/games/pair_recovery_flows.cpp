@@ -228,3 +228,39 @@ TEST_CASE_METHOD(PairGames, "Confirmed playback retries a refusal but only obser
     CHECK(home.native.deaths.size() == 1);
     CHECK(guest.native.awards.size() == 1);
 }
+
+TEST_CASE_METHOD(PairGames, "Save capture waits for the host claim, late task and role release",
+                 "[kill-move][save][req:features/session:R3]")
+{
+    REQUIRE(host.SavingRecords());
+    REQUIRE(guest.game.SelectPair(Swing()));
+    Frame();
+    REQUIRE(home.Input()->Protected(guard));
+    REQUIRE(home.native.calls.empty());
+    CHECK_FALSE(host.SavePoint());
+    CHECK_FALSE(host.SavingRecords());
+    REQUIRE(host.Save());
+    const auto active = guest.Active();
+    const auto job = guest.Queue(active);
+    guest.Input()->Ended(active);
+    Frame(6);
+    CHECK(home.files.saves == 0);
+    CHECK_FALSE(host.SavingRecords());
+    guest.Input()->Cancelled({world, job.task.task});
+    Frame(6);
+    CHECK(home.files.saves == 1);
+    CHECK(host.SavingRecords());
+}
+
+TEST_CASE_METHOD(PairGames, "A frozen host NPC rejects a guest selection before native entry",
+                 "[kill-move][authority][req:features/kill-moves:R2]")
+{
+    home.native.eligibility.at(guard.actor).processMe = false;
+    REQUIRE(guest.native.Pick(*guest.Input(), Swing()));
+    Frame(6);
+    CHECK(guest.native.swings.size() == 1);
+    CHECK(guest.native.calls.empty());
+    CHECK(home.native.calls.empty());
+    CHECK_FALSE(home.Input()->Protected(guard));
+    CHECK(guest.game.Kills().Settled());
+}

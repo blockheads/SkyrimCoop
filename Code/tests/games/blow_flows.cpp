@@ -158,6 +158,14 @@ TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter
         REQUIRE(home.native.credits.size() == 1);
         CHECK_FALSE(home.native.credits.front());
     }
+    SECTION("Cancellation reconciles the confirmation without a blow or a fall")
+    {
+        const auto job = guest.Queue(active);
+        guest.Input()->Cancelled({world, job.task.task});
+        guest.Input()->Ended(active);
+        Frame(8);
+        CHECK_FALSE(host.Movement().Current(third.actor));
+    }
     SECTION("The starter leaves before delivering any task")
     {
         host.Leave(ben);

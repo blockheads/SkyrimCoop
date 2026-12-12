@@ -86,7 +86,7 @@ TEST_CASE_METHOD(PairGames, "A guest cannot grant itself a frozen, summoned or m
     Session session(world, ana, ana);
     Activities roles;
     KillMoves local(session, first, &home.native);
-    HostPairs pairs(session, roles, &local);
+    HostPairs pairs(session, roles, local);
     const ActorFacts attacker{second, ben, true, true};
     const ActorFacts victim{guard, ana, false, true};
     auto& npc = home.native.eligibility.at(guard.actor);
@@ -125,7 +125,7 @@ TEST_CASE_METHOD(PairGames, "The host protects at the grant and reconciles a con
     Session session(world, ana, ana);
     Activities roles;
     KillMoves local(session, first, &home.native);
-    HostPairs pairs(session, roles, &local);
+    HostPairs pairs(session, roles, local);
     ActorFacts attacker{second, ben, true, true};
     ActorFacts victim{guard, ana, false, true};
     pairs.Select(ben, Swing(), attacker, victim);
