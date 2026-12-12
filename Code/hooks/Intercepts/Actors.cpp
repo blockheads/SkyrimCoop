@@ -31,6 +31,24 @@ struct ReadLevel : Detour<37334>
     }
 };
 
+struct ReadScene : Detour<37247>
+{
+    static BGSScene* Hook(Actor* apActor)
+    {
+        BGSScene* scene{};
+        return s_callbacks.scene && s_callbacks.scene(apActor, scene) ? scene : Real(apActor);
+    }
+};
+
+struct ReadPackage : Detour<37399>
+{
+    static TESPackage* Hook(const Actor* apActor)
+    {
+        TESPackage* package{};
+        return s_callbacks.currentPackage && s_callbacks.currentPackage(apActor, package) ? package : Real(apActor);
+    }
+};
+
 struct UpdateAI : Detour<37347>
 {
     static void Hook(Actor* apActor, float aDelta)
@@ -236,6 +254,8 @@ Initializer s_actors([] {
     LockOrder::IgnoreFrames(EntryOf<CompleteModel<13022>>());
     LockOrder::IgnoreFrames(EntryOf<CompleteModel<13023>>());
     Install<ReadLevel>();
+    Install<ReadScene>();
+    Install<ReadPackage>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
     Install<CompareFilterInfo>();

@@ -7,8 +7,13 @@
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectWEAP.h>
+#include <Forms/TESPackage.h>
+#include <Forms/TESQuest.h>
+#include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
+#include <Havok/Ragdoll.h>
+#include <RTTI.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
@@ -205,10 +210,28 @@ void WritePool(Actor& aActor, const PoolWrite& aWrite)
 }
 } // namespace
 
-ActorCondition Condition(const Actor& aActor)
+ActorCondition Condition(Actor& aActor)
 {
     ActorCondition state;
     state.level = aActor.GetLevel();
+    ENGINE_FUNCTION(currentScene, 37247);
+    if (const auto* scene = currentScene(&aActor); scene && !scene->IsTemporary())
+        state.scene = scene->formID;
+    if (const auto* package = aActor.GetCurrentPackage(); package && !package->IsTemporary())
+        state.package = package->formID;
+    if (aActor.GetNiNode() && !aActor.IsDead())
+    {
+        const auto layer = aActor.BodiesLayer();
+        if (layer == 8 || layer == 33)
+            state.biped.layer = layer;
+        if (aActor.actorState.GetSitSleepState() && !aActor.GetRiddenMount())
+        {
+            state.seated = true;
+            state.biped.graphsStep = GraphsStepPhysics(aActor).value_or(true);
+            if (const auto* seat = aActor.GetSeatFurniture())
+                state.furniture.form = seat->formID;
+        }
+    }
     state.health = ReadPool(aActor, Vital::Health);
     state.magicka = ReadPool(aActor, Vital::Magicka);
     state.stamina = ReadPool(aActor, Vital::Stamina);
@@ -350,6 +373,14 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
             if ((!id || (owner && (owner->formType == FormType::Faction || owner->formType == FormType::Npc))) &&
                 actor->GetOwner() != owner)
                 actor->SetOwner(owner);
+        }
+        auto* scene = aState.scene ? Cast<BGSScene>(TESForm::GetById(aState.scene)) : nullptr;
+        auto* package = aState.package ? Cast<TESPackage>(TESForm::GetById(aState.package)) : nullptr;
+        if (entry->body.scene != scene || entry->body.package != package)
+        {
+            entry->body.scene = scene;
+            entry->body.package = package;
+            Publish();
         }
         if (aState.level && aState.level <= UINT16_MAX && entry->body.level != aState.level)
         {

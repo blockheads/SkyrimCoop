@@ -94,6 +94,25 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
     return body ? body->level : 0;
 }
 
+// Only stable plugin forms are published. A null answer on a copy masks any dormant ExtraPackage.
+bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
+{
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs ? jobs->Find(apActor) : nullptr;
+    if (body)
+        aScene = body->scene;
+    return body != nullptr;
+}
+
+bool ActorCopies::CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const
+{
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs ? jobs->Find(apActor) : nullptr;
+    if (body)
+        aPackage = body->package;
+    return body != nullptr;
+}
+
 std::shared_ptr<std::atomic<bool>> ActorCopies::ChangeSignal(const Actor* apActor) const
 {
     const auto jobs = m_jobs.Read();
@@ -195,6 +214,9 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
     if (!actor || aNext.actor != aKey.body.actor || actor->IsDead())
         return;
     auto& entry = m_entries.at(aKey.body.actor);
+    entry.Furniture(false);
+    entry.body.scene = nullptr;
+    entry.body.package = nullptr;
     if (entry.graph)
         entry.graph->retired.store(true);
     entry.graph.reset();
@@ -445,6 +467,7 @@ void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepar
         if (owner.Get())
             ClearPerks(key.body, *owner.Get());
     }
+    entry->Furniture(false);
     if (entry->kind == CopyKind::Placed)
         entry->ReleaseName();
     if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
@@ -507,6 +530,9 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     // the frame thread here, including disconnects that skipped the load callback.
     if (replaced)
         DetachJobs();
+    if (!replaced)
+        for (auto& [id, entry] : m_entries)
+            entry.Furniture(false);
     ReleaseGuest(replaced);
     // Release can synchronously ask for the next package (37474 -> 39213).
     DetachJobs();

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 struct Actor;
+struct BGSScene;
+struct TESPackage;
 struct TESObjectREFR;
 
 namespace Hooks
@@ -12,6 +14,8 @@ using MoveCopy = bool (*)(Actor*, float);
 struct ActorCallbacks
 {
     uint16_t (*level)(const Actor*){};
+    bool (*scene)(const Actor*, BGSScene*&){};
+    bool (*currentPackage)(const Actor*, TESPackage*&){};
     SuppressDecision combat{};
     SuppressDecision regenerate{};
     void (*value)(const Actor*, uint32_t){};

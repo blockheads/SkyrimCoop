@@ -16,6 +16,9 @@
 #include <vector>
 
 struct Actor;
+struct BGSScene;
+struct BSAnimationGraphManager;
+struct TESPackage;
 struct TESNPC;
 struct TESPackage;
 struct TESObjectCELL;
@@ -64,6 +67,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     {
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
+    bool CurrentScene(const Actor* apActor, BGSScene*& aScene) const;
+    bool CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const;
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
     [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
@@ -107,6 +112,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
+    bool Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool));
@@ -167,6 +173,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::optional<Location> goal;
         uint16_t level{};
         bool player{};
+        BGSScene* scene{};
+        TESPackage* package{};
         // A per-registration signal. A late worker only wakes its original body.
         std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
         // Identity only. Only a matching live running slot can be ended.
@@ -223,6 +231,10 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::string name;
         std::optional<std::string> previousName;
         void ReleaseName() const;
+        uint64_t linkedGraph{};
+        std::shared_ptr<BSAnimationGraphManager> dependent;
+        bool sitting{};
+        bool Furniture(bool aSeated, BipedState aBiped = {}, ObjectAddress aFurniture = {});
     };
 
     [[nodiscard]] bool DeleteSpawned(Actor& aActor);
