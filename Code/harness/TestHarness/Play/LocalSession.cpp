@@ -1,6 +1,7 @@
 #include <PartySize.h>
 #include <Wire/Archive.h>
 #include <algorithm>
+#include <copy/rules/Population.h>
 #include <harness/TestHarness/Play/LocalSession.h>
 #include <limits>
 
@@ -44,7 +45,7 @@ bool Read(std::span<const uint8_t> aData, auto& aMessage)
 // A player is distinct from every placed Skyrim form, including 0x14 in each game.
 ActorLife Body(PlayerId aPlayer)
 {
-    return {SubjectId{(1ULL << 32) | static_cast<uint32_t>(aPlayer)}, LifeId{1}};
+    return {PlayerSubject(aPlayer), LifeId{1}};
 }
 } // namespace
 

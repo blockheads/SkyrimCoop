@@ -9,7 +9,7 @@ struct CopyPort
     virtual ~CopyPort() = default;
     [[nodiscard]] virtual std::optional<ActorReport> ReadPlayer() const = 0;
     // An unavailable process list is distinct from a loaded but empty cell.
-    [[nodiscard]] virtual std::optional<std::vector<NpcObservation>> ReadNpcs() const = 0;
+    [[nodiscard]] virtual std::optional<std::vector<NpcObservation>> ReadNpcs() = 0;
     virtual void BeginGuest() = 0;
     // Include later changes to equipped hands. An earlier equip can finish after a newer report.
     [[nodiscard]] virtual std::vector<RegistrationChange> Changes() = 0;

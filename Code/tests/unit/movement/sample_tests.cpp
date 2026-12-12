@@ -144,3 +144,17 @@ TEST_CASE("A pose changing hands starts the next writer's sequence afresh", "[mo
     REQUIRE(loaded);
     CHECK(loaded->latest.tick == 0);
 }
+
+TEST_CASE("Placement needs a resolved reference but does not require a temporary one", "[copy-step]")
+{
+    constexpr ActorLife body{SubjectId{0x13486}, LifeId{4}};
+    const PlayerId host{1}, here{2};
+    const Location goal{SubjectId{3}, 96, 0, 0};
+    const MotionState motion{{body, {}, 80, goal}, host};
+    Controller seen{{WorldId{1}, body, 0x13486, 5, 1}, {goal.cell}};
+    Representation row{{host, false, ActorReport{body}}, seen.key};
+    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false) == TravelStep::Place);
+    seen.key.form = 0;
+    row.binding = seen.key;
+    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false) == TravelStep::Hold);
+}

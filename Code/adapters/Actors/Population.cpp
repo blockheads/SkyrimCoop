@@ -58,13 +58,16 @@ Appearance NpcLooks(const TESNPC& aBase)
     return looks;
 }
 
-std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs() const
+std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
 {
     const auto* lists = ProcessLists::Get();
-    if (!InWorld() || !lists || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data))
+    if (!InWorld() || !lists || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data) ||
+        (lists->middleHighActorHandleArray.length && !lists->middleHighActorHandleArray.data))
         return {};
     std::vector<uint32_t> handles;
     AppendHandles(handles, lists->highActorHandleArray);
+    AppendHandles(handles, lists->middleHighActorHandleArray);
+    std::map<uint32_t, NpcFace> faces;
     std::vector<NpcObservation> result;
     result.reserve(handles.size());
     for (const auto handle : handles)
@@ -75,13 +78,25 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs() const
             continue;
         auto& row = result.emplace_back(NpcObservation{actor->formID, handle});
         const auto* npc = Cast<TESNPC>(actor->baseForm);
-        if (!npc || !actor->GetNiNode() || !actor->currentProcess)
+        if (!npc || !actor->parentCell || !actor->currentProcess)
             continue;
-        auto looks = NpcLooks(*npc);
-        if (!looks.base || !looks.race)
+        // Middle-high actors have a position and a base even with no attached 3D.
+        // A new model, base or handle invalidates the face read, including a rerolled leveled NPC.
+        const auto* model = actor->GetNiNode();
+        auto& face = faces[handle];
+        const auto found = m_faces.find(handle);
+        if (found != m_faces.end() && found->second.base == npc && found->second.model == model)
+            face = std::move(found->second);
+        else
+            face = {npc, model, NpcLooks(*npc)};
+        if (!face.looks.base || !face.looks.race)
+        {
+            faces.erase(handle);
             continue;
-        row.actor = ActorReport{{}, std::move(looks), Clothing(*actor), HeldItems(*actor), Condition(*actor)};
+        }
+        row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor)};
     }
+    m_faces = std::move(faces);
     return result;
 }
 
@@ -115,6 +130,7 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLook
 
 void ActorCopies::BeginGuest()
 {
+    m_hiddenReloads = 0;
     m_guest = true;
     Publish();
     const auto* lists = ProcessLists::Get();
@@ -163,7 +179,10 @@ void ActorCopies::UpdateModel(Actor& aActor)
     if (Mode(&aActor) == ActorMode::Hidden)
     {
         if (aActor.GetNiNode() && !aActor.IsDisabled())
+        {
+            ++m_hiddenReloads;
             aActor.Reload3D();
+        }
         return;
     }
     const auto handle = aActor.GetHandle().handle.iBits;
@@ -212,6 +231,7 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
 
 void ActorCopies::ReleaseGuest(bool aReplaced)
 {
+    m_faces.clear();
     m_guest = false;
     Publish();
     m_missing.clear();

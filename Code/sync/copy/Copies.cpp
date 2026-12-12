@@ -46,6 +46,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
+        if (m_view.here != m_view.host && m_population == Population::Waiting)
+            m_population = Population::Adopting;
         m_view.local = *body;
         m_sources.front().body = *body;
         m_dirty = true;
@@ -85,11 +87,6 @@ void Copies::Capture(GameLoop, uint64_t aNow)
     m_nextRead = aNow + 100;
     if (m_view.here == m_view.host)
         Discover();
-    else if (!m_started)
-    {
-        m_pPort->BeginGuest();
-        m_started = true;
-    }
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
@@ -106,13 +103,13 @@ void Copies::Discover()
     const auto seen = m_pPort->ReadNpcs();
     if (!seen)
         return;
-    if (!m_started)
+    if (m_population == Population::Waiting)
     {
         // A restored actor can be announced before the first native scan. Bind its existing life.
         for (const auto& [id, row] : m_view.actors)
             if (!row.record.player)
                 m_residents.emplace(id, Resident{{row.record.actor.body}, row.record.actor});
-        m_started = true;
+        m_population = Population::Active;
     }
     auto census = ComparePopulation(m_view, m_residents, *seen);
     for (const auto& body : census.retired)
@@ -195,6 +192,12 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained)
             m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
         else
             Apply(row.record.actor.body, &row.record.actor, row.binding);
+    }
+    if (m_population == Population::Adopting && m_session.AcceptingInput())
+    {
+        // Register the host's placed references before hiding the guest's unannounced actors.
+        m_pPort->BeginGuest();
+        m_population = Population::Active;
     }
 }
 

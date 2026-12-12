@@ -31,6 +31,8 @@ using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 namespace Play = Coop::LocalPlay;
 GaitWatch s_gait;
+uint64_t s_frames{};
+Clock::time_point s_firstFrame;
 
 struct Session
 {
@@ -212,7 +214,8 @@ Json Command(const Json& aRequest)
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
     if (command == "population")
-        return Population();
+        return Population(s_frames,
+                          std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - s_firstFrame).count());
     if (command == "gait")
     {
         if (aRequest.value("reset", false))
@@ -275,6 +278,8 @@ void Update()
 
 void Poll()
 {
+    if (!s_frames++)
+        s_firstFrame = Clock::now();
     Play::BetweenFrames();
     if (s_files.Directory().empty())
         return;

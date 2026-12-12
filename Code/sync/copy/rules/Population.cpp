@@ -2,6 +2,11 @@
 
 namespace Coop
 {
+SubjectId PlayerSubject(PlayerId aPlayer)
+{
+    return aPlayer == PlayerId{} ? SubjectId{} : SubjectId{(1ULL << 32) | static_cast<uint32_t>(aPlayer)};
+}
+
 SubjectId NpcSubject(uint32_t aForm)
 {
     if (!aForm || aForm == 0x14)

@@ -76,7 +76,13 @@ class Copies
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;
-    bool m_started{};
+    enum class Population : uint8_t
+    {
+        Waiting,
+        Adopting,
+        Active
+    };
+    Population m_population{};
     uint64_t m_nextRead{};
     bool m_dirty{};
 };

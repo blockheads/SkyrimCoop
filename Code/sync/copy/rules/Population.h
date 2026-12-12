@@ -4,7 +4,9 @@
 
 namespace Coop
 {
-// No form from the host's temporary range is a local reference on another game.
+// Placed subjects use the original form. Player subjects start at 1 << 32 (see PlayerSubject).
+// The high bit distinguishes host-created actors, whose guest references have unrelated form numbers.
+[[nodiscard]] SubjectId PlayerSubject(PlayerId aPlayer);
 [[nodiscard]] SubjectId NpcSubject(uint32_t aForm);
 [[nodiscard]] CopyKind KindOf(const ActorRecord& aRecord);
 [[nodiscard]] ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered);
@@ -20,7 +22,7 @@ struct Census
     std::vector<ActorLife> retired;
     std::vector<ActorReport> changed;
 };
-// Missing from the high process list means gone. A missing model within the list is a rebuild.
+// A missing model within either loaded process list is a rebuild, not a departure.
 [[nodiscard]] Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Resident>& aPrevious,
                                        std::span<const NpcObservation> aSeen);
 } // namespace Coop

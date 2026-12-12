@@ -54,12 +54,22 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
         aRow["outfit"] = seen->inventory == expected.inventory;
         aRow["hands"] = seen->hands == expected.hands;
         aRow["state"] = seen->state == expected.state;
+        if (seen->state != expected.state)
+        {
+            const auto values = [](const Coop::ActorCondition& aState) {
+                return Json{{"level", aState.level},     {"health", aState.health}, {"magicka", aState.magicka},
+                            {"stamina", aState.stamina}, {"alpha", aState.alpha},   {"drawn", aState.drawn},
+                            {"sneak", aState.sneaking},  {"dead", aState.dead}};
+            };
+            aRow["observed"] = values(seen->state);
+            aRow["expected"] = values(expected.state);
+        }
         aRow["process"] = seen->process;
     }
 }
 } // namespace
 
-Json Population()
+Json Population(uint64_t aFrames, int64_t aFrameMs)
 {
     const auto* lists = ProcessLists::Get();
     if (!lists || !Coop::Runtime::Ready())
@@ -68,7 +78,7 @@ Json Population()
     const auto view = Coop::LocalPlay::ActorStatus();
     const auto played = Coop::LocalPlay::Played();
     std::set<uint32_t> handles;
-    for (const auto* list : lists->actorBuckets)
+    for (const auto* list : {&lists->highActorHandleArray, &lists->middleHighActorHandleArray})
         if (list && list->data && list->length)
             handles.insert(list->data, list->data + list->length);
     Json actors = Json::array();
@@ -114,6 +124,11 @@ Json Population()
                 }
         actors.push_back(std::move(row));
     }
-    return {{"ok", true}, {"actors", std::move(actors)}, {"pending_clips", Coop::Runtime::PendingClips().pending}};
+    return {{"ok", true},
+            {"actors", std::move(actors)},
+            {"frames", aFrames},
+            {"frame_ms", aFrameMs},
+            {"hidden_reloads", registry->HiddenReloads()},
+            {"pending_clips", Coop::Runtime::PendingClips().pending}};
 }
 } // namespace TestHarness

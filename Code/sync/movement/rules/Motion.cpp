@@ -189,7 +189,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                       const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump)
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
-        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration ||
+        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         (aTarget.lying && !apRow->record.actor.state.dead))
         return TravelStep::Hold;

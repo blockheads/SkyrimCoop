@@ -115,3 +115,48 @@ TEST_CASE_METHOD(Inn, "A placed reference still loading uses the newest host ann
     REQUIRE(awayActors.actors.contains(kInnkeeper));
     CHECK(awayActors.actors.at(kInnkeeper).looks.name == "After load");
 }
+
+TEST_CASE_METHOD(Inn, "Moving the seated innkeeper 96 units places the same permanent reference",
+                 "[copies][npc-copies][req:features/animation:R4]")
+{
+    Scan();
+    const auto key = awayActors.actors.at(kInnkeeper).key;
+    REQUIRE(key.form == kOrgnar);
+    auto& where = home.locations.at(22);
+    where.collides = false;
+    where.grounded = false;
+    where.x += 96;
+    Scan();
+    REQUIRE(away.positions.contains(kInnkeeper));
+    CHECK(away.positions.at(kInnkeeper).x == where.x);
+    CHECK(awayActors.actors.at(kInnkeeper).key == key);
+}
+
+TEST_CASE("A late guest adopts the host's initial actors before hiding other models",
+          "[copies][npc-copies][req:general/same-on-every-game:R3]")
+{
+    FakeInventory homeBag, awayBag;
+    FakeCopies home, away;
+    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &home}};
+    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &away}};
+    home.population = std::vector<NpcObservation>{{kOrgnar, 22, Dressed({})}};
+    away.localModels = {kOrgnar, 0x711};
+    REQUIRE(host.Join(ana, {first}));
+    for (int i = 0; i < 4; ++i)
+    {
+        host.UpdateAt(200);
+        host.BetweenFrames();
+    }
+    REQUIRE(host.Join(ben, {second}));
+    // The seat assignment can arrive a frame before the actor snapshot.
+    guest.UpdateAt(300);
+    guest.BetweenFrames();
+    CHECK_FALSE(away.guest);
+    for (auto& packet : host.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    guest.UpdateAt(350);
+    guest.BetweenFrames();
+    REQUIRE(away.actors.contains(kInnkeeper));
+    CHECK(away.guest);
+    CHECK(away.hidden == std::set<uint32_t>{0x711});
+}

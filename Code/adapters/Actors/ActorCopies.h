@@ -43,9 +43,13 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
+    [[nodiscard]] uint32_t HiddenReloads() const
+    {
+        return m_hiddenReloads;
+    }
 
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
-    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() const override;
+    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
     void BeginGuest() override;
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
     bool Clear(bool aReplaced) override;
@@ -107,6 +111,14 @@ class ActorCopies final : public CopyPort, public MovementPort
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
+    struct NpcFace
+    {
+        const TESNPC* base{};
+        const void* model{};
+        Appearance looks;
+    };
+    std::map<uint32_t, NpcFace> m_faces;
+    uint32_t m_hiddenReloads{};
     bool m_guest{};
     std::atomic<std::shared_ptr<const JobView>> m_jobs;
     std::map<uint32_t, ActorKey> m_missing;

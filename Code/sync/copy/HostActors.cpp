@@ -26,6 +26,9 @@ void HostActors::Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasI
     m_players[aPlayer] = aBody;
     if (!aHasImage)
         WriteSnapshot(aPlayer);
+    // Reliable order makes the seat's life the end of the initial actor list, even across frames.
+    if (aPlayer != m_host)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyPlayerLife>(aBody));
 }
 
 std::optional<PlayerChange> HostActors::SetPlayer(PlayerId aPlayer, ActorLife aBody, bool aAlive)

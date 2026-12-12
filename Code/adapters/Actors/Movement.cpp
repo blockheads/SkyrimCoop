@@ -54,7 +54,7 @@ std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) co
         return {};
     const Reference ref(aSource);
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || !actor->GetNiNode())
+    if (!actor || !actor->parentCell || (!aSource.handle && !actor->GetNiNode()))
         return {};
     return Position(*actor);
 }
@@ -83,7 +83,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
     }
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || !actor->IsTemporary() || static_cast<uint64_t>(aPlace.cell) > UINT32_MAX)
+    if (!actor || !actor->parentCell || static_cast<uint64_t>(aPlace.cell) > UINT32_MAX)
         return;
     auto* cell = TESForm::GetById(static_cast<uint32_t>(aPlace.cell));
     if (!cell || cell->formType != FormType::Cell)

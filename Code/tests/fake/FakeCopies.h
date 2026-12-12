@@ -11,16 +11,21 @@ struct FakeCopies final : CopyPort
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
     bool guest{};
+    std::set<uint32_t> localModels;
+    std::set<uint32_t> hidden;
     std::map<SubjectId, CopyKind> created;
     std::set<uint32_t> unavailable;
     std::map<uint32_t, ActorKey> missing;
-    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() const override
+    [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override
     {
         return population;
     }
     void BeginGuest() override
     {
         guest = true;
+        for (uint32_t form : localModels)
+            if (!actors.contains(SubjectId{form}))
+                hidden.insert(form);
     }
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
