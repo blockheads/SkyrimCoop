@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 
-#include <FreedWornList.h>
+#include <engine/FreedWornList.h>
 
 #include <vector>
 
@@ -14,7 +14,8 @@ TEST_CASE("A worn list the unequip freed is not handed on to RemoveItem", "[inve
     SECTION("merged into its equal twin: every nested RemoveItem sees it as freed, until the outer one returns")
     {
         freed.Unequipped(&list, Lists{&twin});
-        for (int nested = 0; nested < 2; ++nested) // 16059 calls itself twice with the same list (0x14022f51d, 0x1402305e0)
+        // 16059 calls itself twice with the same list (0x14022f51d, 0x1402305e0).
+        for (int nested = 0; nested < 2; ++nested)
         {
             freed.Enter();
             CHECK(freed.IsFreed(&list));

@@ -1,8 +1,9 @@
 #include <catch2/catch.hpp>
 
-#include <ItemMenuGate.h>
+#include <engine/ItemMenuGate.h>
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 namespace
@@ -12,7 +13,10 @@ struct Steps
 {
     uint64_t Micros{};
     uint64_t Step = 100;
-    uint64_t operator()() noexcept { return Micros += Step; }
+    uint64_t operator()() noexcept
+    {
+        return Micros += Step;
+    }
 };
 } // namespace
 
@@ -82,15 +86,20 @@ TEST_CASE("The item menu gate keeps a listed removal and the UI's read apart", "
     }
 }
 
-TEST_CASE("Under two threads the gate never lets a removal run inside the UI's read", "[inventory][item-menu][item-menu-gate]")
+TEST_CASE("Under two threads the gate never lets a removal run inside the UI's read",
+          "[inventory][item-menu][item-menu-gate]")
 {
     ItemMenuGate gate;
-    std::atomic<int> inside{};      // 1: the UI reads, 2: a removal runs
+    std::atomic<int> inside{}; // 1: the UI reads, 2: a removal runs
     std::atomic<int> overlaps{};
     std::atomic<int> timeouts{};
     const auto cWallClock = [] {
         const auto cStart = std::chrono::steady_clock::now();
-        return [cStart] { return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - cStart).count()); };
+        return [cStart] {
+            return static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - cStart)
+                    .count());
+        };
     };
     const auto cPause = [] { std::this_thread::yield(); };
     const auto cEnter = [&](int aWho) {

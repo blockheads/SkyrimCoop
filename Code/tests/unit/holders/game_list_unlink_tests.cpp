@@ -1,7 +1,7 @@
 // UnlinkIf: nodes taken out of an engine list as the engine does (GameListUnlink.h).
 #include <catch2/catch.hpp>
 
-#include <GameListUnlink.h>
+#include <engine/GameListUnlink.h>
 
 #include <vector>
 
@@ -16,7 +16,10 @@ struct List
         Entry* next;
     };
     Entry entry;
-    [[nodiscard]] bool Empty() const noexcept { return entry.data == nullptr; }
+    [[nodiscard]] bool Empty() const noexcept
+    {
+        return entry.data == nullptr;
+    }
 };
 
 std::vector<int> Values(const List& acList)
