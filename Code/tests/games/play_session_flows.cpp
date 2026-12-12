@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/TransportGames.h>
 
 using namespace Coop;
@@ -128,6 +129,128 @@ TEST_CASE_METHOD(TransportGames, "A failed native load and a failed player read 
     CHECK_FALSE(local.native.input);
     CHECK(here.freeAttempts == 0);
     CHECK(ManualSave(local) == SaveAction::Forward);
+}
+
+TEST_CASE_METHOD(TransportGames, "Leaving during a rewind keeps the carried bag and never pays old gold again",
+                 "[play][transport][records][rewards][load][req:features/session:R2]")
+{
+    Host();
+    Step();
+    REQUIRE(host.Playing()->Grant({kGold, 7}));
+    Until([&] { return here.bag == Bag{{goldStack, 7}} && ManualSave(local) == SaveAction::Write; });
+    const auto beforeJoin = local.native.archive.Current();
+    REQUIRE(beforeJoin);
+
+    there.bag = {{plainMug, 2}, {goldStack, 11}};
+    Dial(visitor);
+    Choose(visitor);
+    Until([&] { return guest.InParty(); });
+    REQUIRE(there.bag.at(goldStack) == 18);
+    REQUIRE(host.Playing()->Grant({kGold, 5}));
+    const Bag carried{{plainMug, 2}, {goldStack, 23}};
+    Until([&] { return there.bag == carried; });
+    REQUIRE(visitor.native.tracking);
+    const auto id = visitor.native.tracking->id;
+
+    Prepare(local);
+    Step();
+    here.bag = {{goldStack, 7}};
+    local.native.archive.Replace(beforeJoin);
+    local.native.nextWorld = WorldId{42};
+    Loaded(local);
+    Until([&] {
+        return guest.Playing() && guest.Playing()->World() == WorldId{42} &&
+               guest.Playing()->Entry().phase == EntryPhase::Transfer;
+    });
+    REQUIRE_FALSE(guest.InParty());
+    REQUIRE(host.Playing()->HostItems()->JoinOrder().size() == 1);
+    const auto pending = local.native.archive.Open();
+    REQUIRE(pending);
+    REQUIRE(pending->rewards.size() == 1);
+    const auto row = std::ranges::find(pending->characters, id, &Character::id);
+    REQUIRE(row != pending->characters.end());
+    CHECK(row->bag == carried);
+    CHECK(row->receivedThrough == 1);
+
+    REQUIRE(host.Playing()->Grant({kGold, 3}));
+    visitor.play.Leave();
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle() && !host.HasGuests() && ManualSave(local) == SaveAction::Write; });
+    local.play.Leave();
+    Until([&] { return local.play.Idle(); });
+
+    // Reopen the ordinary party record and choose the host's row without a local import.
+    visitor.native.frame.mainMenu = false;
+    Host(WorldId{43});
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    const auto& offer = *guest.Offer();
+    REQUIRE(offer.records.size() == 1);
+    REQUIRE(offer.records.front().id == id);
+    REQUIRE(guest.Choose({offer.world, offer.records.front()}));
+    visitor.play.Selected();
+    Until([&] { return guest.InParty(); });
+    const Bag expected{{plainMug, 2}, {goldStack, 26}};
+    CHECK(there.bag == expected);
+    const auto returned = host.Playing()->PlayingCharacter(guest.Playing()->Items().Status()->player);
+    REQUIRE(returned);
+    CHECK(returned->bag == expected);
+    CHECK(returned->receivedThrough == 2);
+}
+
+TEST_CASE_METHOD(TransportGames, "Leaving as host waits for the inventory reader before passing the party to solo",
+                 "[play][transport][records][session-exit][req:features/session:R3]")
+{
+    there.bag = {{goldStack, 13}};
+    Connect();
+    const auto previous = local.native.archive.Current();
+    REQUIRE(previous);
+    here.reader = true;
+    REQUIRE(host.Playing()->Grant({kGold, 5}));
+    there.bag[plainMug] = 3;
+    guest.Callbacks()->changed.Post(mug);
+    const auto player = guest.Playing()->Items().Status()->player;
+    Until([&] { return host.Playing()->HostItems()->CountStack(player, plainMug) == 3; });
+    REQUIRE(ManualSave(local) == SaveAction::Refuse);
+    REQUIRE(local.native.archive.Current() == previous);
+
+    local.play.Leave();
+    Step();
+    REQUIRE(local.play.Leaving());
+    CHECK(ManualSave(local) == SaveAction::Refuse);
+    here.reader = false;
+    Until([&] { return local.play.Idle(); });
+    CHECK(ManualSave(local) == SaveAction::Forward);
+    CHECK(here.bag == Bag{{goldStack, 5}});
+    REQUIRE(local.native.archive.Current() != previous);
+    const auto saved = local.native.archive.Open();
+    REQUIRE(saved);
+    CHECK(saved->rewards == std::vector<Gift>{{kGold, 5}});
+    const auto row = std::ranges::find(saved->characters, visitor.account, &Character::account);
+    REQUIRE(row != saved->characters.end());
+    CHECK(row->bag == Bag{{goldStack, 18}, {plainMug, 3}});
+    CHECK(row->receivedThrough == 1);
+}
+
+TEST_CASE_METHOD(TransportGames, "A stuck inventory reader cannot trap the host or silently roll back the party",
+                 "[play][records][session-exit][req:features/session:R5]")
+{
+    Host();
+    Step();
+    const auto previous = local.native.archive.Current();
+    REQUIRE(previous);
+    here.reader = true;
+    host.Callbacks()->changed.Post(mug);
+    local.play.Leave();
+    Step();
+    REQUIRE(local.play.Leaving());
+    CHECK(ManualSave(local) == SaveAction::Refuse);
+    now += 30000;
+    Until([&] { return local.play.Idle(); });
+    CHECK(local.native.archive.Current() == previous);
+    CHECK_FALSE(local.play.Problem().empty());
+    REQUIRE_FALSE(local.native.notices.empty());
+    CHECK(local.native.notices.back() == local.play.Problem());
 }
 
 TEST_CASE_METHOD(TransportGames, "A picker leaves solo saves alone until a choice actually goes out",

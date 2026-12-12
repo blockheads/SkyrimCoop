@@ -221,6 +221,23 @@ TEST_CASE("Following a loaded host preserves the connected body and reads only t
     CHECK_FALSE(ValidSave(saved));
 }
 
+TEST_CASE("A carried guest cannot bring a quest outfit into the retained roster", "[join][load][equipment]")
+{
+    StackKey bound{ItemId{10}};
+    bound.quest = true;
+    auto worn = bound;
+    worn.worn = true;
+    auto foreign = bound;
+    foreign.base = ItemId{11};
+    const Character local{CharacterId{1}, {SubjectId{1}, LifeId{1}}, {{bound, 1}}, {}, 0, true, 100,
+                          CharacterSheet{.name = "A", .base = "a"}};
+    const Character guest{CharacterId{2}, {SubjectId{2}, LifeId{1}}, {{worn, 1}, {foreign, 1}}};
+    const PlayerId player{2};
+    const auto retained = FollowHost(nullptr, local, {{player, guest}}, StoryId{20});
+    REQUIRE(retained);
+    CHECK(retained->at(player).bag == local.bag);
+}
+
 TEST_CASE("Only the named local player can keep an identity from the loaded world",
           "[join][records][req:features/session:R2]")
 {
