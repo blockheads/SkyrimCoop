@@ -81,6 +81,30 @@ TEST_CASE("Local characters survive reopening and only the matching account and 
     CHECK(reopened.Load(1).empty());
 }
 
+TEST_CASE("Portable records keep the same bytes for small and large inventories", "[join][records]")
+{
+    auto guest = Guest();
+    guest.sheet->personal.globals[kPlayerControls].assign(6, '\0');
+    SECTION("A small inventory with a large player base")
+    {
+        guest.sheet->base.resize(1U << 20, 'b');
+    }
+    SECTION("Inventory alone exceeds the initial buffer")
+    {
+        for (uint64_t id = 1; id <= 3; ++id)
+        {
+            StackKey stack{ItemId{id}};
+            stack.name.assign(60000, 'x');
+            guest.bag[stack] = 1;
+        }
+    }
+    const auto expected = Wire::ToBytes(kPortableVersion) + Wire::ToBytes(guest);
+    const auto encoded = EncodePortable(guest);
+    REQUIRE(encoded);
+    CHECK(*encoded == expected + SaveTransfer::Digest(expected));
+    CHECK(DecodePortable(*encoded) == guest);
+}
+
 TEST_CASE("An incomplete or lossy guest capture leaves the last playable snapshot intact", "[join][records]")
 {
     const Folder folder;

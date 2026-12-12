@@ -8,6 +8,7 @@ namespace Coop
 namespace
 {
 constexpr size_t kDigestSize = 32;
+constexpr size_t kMaxPayload = kMaxPortableBytes - kDigestSize;
 
 bool Decode(std::string_view aPayload, Character& aCharacter)
 {
@@ -20,6 +21,21 @@ bool Decode(std::string_view aPayload, Character& aCharacter)
     return !reader.Failed() && reader.BitsLeft() < 8 && ValidCharacter(aCharacter);
 }
 
+std::optional<std::string> Encode(const Character& aCharacter, size_t aCapacity)
+{
+    // Wire bounds lists on read and can shorten strings on write. Never replace a snapshot
+    // unless the bounded encoding reproduces every field.
+    Wire::Buffer buffer(aCapacity);
+    Wire::Buffer::Writer writer(buffer.First(buffer.GetSize()));
+    Wire::Write(writer, kPortableVersion);
+    Wire::Write(writer, aCharacter);
+    auto bytes = buffer.ToString(writer.Size());
+    Character decoded;
+    if (!Decode(bytes, decoded) || decoded != aCharacter)
+        return {};
+    bytes += SaveTransfer::Digest(bytes);
+    return bytes;
+}
 } // namespace
 
 std::optional<Character> DecodePortable(std::string_view aRecord)
@@ -35,19 +51,17 @@ std::optional<Character> DecodePortable(std::string_view aRecord)
 
 std::optional<std::string> EncodePortable(const Character& aCharacter)
 {
-    if (!aCharacter.account || !ValidCharacter(aCharacter))
+    if (!aCharacter.account || !aCharacter.sheet || !ValidCharacter(aCharacter))
         return {};
-    // Wire bounds lists on read and can shorten strings on write. Never replace a snapshot
-    // unless the bounded encoding reproduces every field.
-    Wire::Buffer buffer(kMaxPortableBytes - kDigestSize);
-    Wire::Buffer::Writer writer(buffer.First(buffer.GetSize()));
-    Wire::Write(writer, kPortableVersion);
-    Wire::Write(writer, aCharacter);
-    auto bytes = buffer.ToString(writer.Size());
-    Character decoded;
-    if (!Decode(bytes, decoded) || decoded != aCharacter)
-        return {};
-    bytes += SaveTransfer::Digest(bytes);
-    return bytes;
+    // Allow room for ordinary fields alongside the native blobs. Retry larger inventories at the hard limit.
+    size_t estimate = 64 * 1024 + aCharacter.sheet->base.size();
+    for (const auto& [type, bytes] : aCharacter.sheet->personal.globals)
+        estimate += bytes.size();
+    if (estimate < kMaxPayload)
+    {
+        if (auto record = Encode(aCharacter, estimate))
+            return record;
+    }
+    return Encode(aCharacter, kMaxPayload);
 }
 } // namespace Coop
