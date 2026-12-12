@@ -113,7 +113,10 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     // A dismissed or superseded refusal no longer owns the panel.
     Retire();
     s_panel = {};
-    s_problem.clear();
+    // Let CanStart report world readiness so a permanent refusal reaches the caller immediately.
+    s_problem = Runtime::SessionProblem();
+    if (!s_problem.empty())
+        return {};
     s_bytes.clear();
     s_motion = {};
     s_objectStates = 0;

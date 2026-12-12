@@ -16,6 +16,7 @@
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <intrin.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -268,6 +269,8 @@ Initializer s_actors([] {
         Install<RunDelete>();
         LockOrder::IgnoreFrames(EntryOf<RunDelete>());
     }
+    else
+        spdlog::error("Cannot verify ObjectReference.Delete. Hosting and joining are disabled.");
     Install<LoadModel>();
     Install<CompleteModel<13022>>();
     Install<CompleteModel<13023>>();
@@ -302,6 +305,11 @@ Initializer s_actors([] {
     LockOrder::IgnoreFrames(EntryOf<CheckForNewPackage>());
 });
 } // namespace
+
+bool DeleteQueueReady() noexcept
+{
+    return s_deleteReturn && QueuePostRender::Installed() && RunDelete::Installed();
+}
 
 void SetActorCallbacks(ActorCallbacks aCallbacks)
 {

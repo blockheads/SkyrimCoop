@@ -17,6 +17,11 @@ template <uint32_t Id, class R, class... A> struct Detour<Id, R(A...)>
     static constexpr uint32_t kId = Id;
     static constexpr bool kRecorded = true;
 
+    [[nodiscard]] static bool Installed() noexcept
+    {
+        return FunctionHookManager::GetInstance().Installed(s_real.Slot());
+    }
+
   protected:
     // Keep the hook frame next to its caller for LockOrder::IgnoreFrames.
     __forceinline static R Real(A... aArgs)

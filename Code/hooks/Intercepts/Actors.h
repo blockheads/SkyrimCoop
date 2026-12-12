@@ -35,5 +35,6 @@ struct ActorCallbacks
     bool (*passThrough)(uint32_t, uint32_t){};
     void (*factions)(const Actor*){};
 };
+[[nodiscard]] bool DeleteQueueReady() noexcept;
 void SetActorCallbacks(ActorCallbacks aCallbacks);
 } // namespace Hooks

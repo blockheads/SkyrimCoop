@@ -51,6 +51,15 @@ namespace Hooks
         FunctionHookManager& operator=(FunctionHookManager&&) = delete;
 
         void InstallDelayedHooks() noexcept;
+        // Admission runs after the delayed hooks have been enabled. A probe at the same address
+        // has a different trampoline slot and cannot stand in for the required hook.
+        [[nodiscard]] bool Installed(const void* apSlot) const noexcept
+        {
+            for (const auto& hook : m_installedHooks)
+                if (hook.m_ppDetourFunction == apSlot)
+                    return true;
+            return false;
+        }
         void UninstallHooks() noexcept;
         // Disables and removes every hook and puts the import tables back (hot reload unloads
         // the plugin; UninstallHooks leaves the hooks in place for process exit).

@@ -1,3 +1,4 @@
+#include <Intercepts/Actors.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
 #include <Play/PartyHud.h>
@@ -52,6 +53,8 @@ std::unique_ptr<Online> s_online;
 
 void Online::Join(uint64_t aLobby)
 {
+    if (const auto problem = SessionProblem(); !problem.empty())
+        return m_menu.Notice(JoinReason::Refused, problem);
     const auto facts = m_menu.Facts(m_visit.Room().GetStatus().state);
     const auto decision = DecideJoinCommand(facts, JoinCommand::Join);
     switch (decision.action)
@@ -80,6 +83,8 @@ void Online::Join(uint64_t aLobby)
 
 void Online::Invite(std::string_view aName)
 {
+    if (const auto problem = SessionProblem(); !problem.empty())
+        return m_menu.Notice(JoinReason::HostFailed, problem);
     const auto facts = m_menu.Facts(m_visit.Room().GetStatus().state);
     const auto decision = DecideJoinCommand(facts, JoinCommand::Invite);
     if (decision.action == JoinAction::Notify)
@@ -200,6 +205,13 @@ bool Online::Stop()
     return !Busy();
 }
 } // namespace
+
+std::string_view SessionProblem() noexcept
+{
+    if (!Hooks::DeleteQueueReady())
+        return "Co-op cannot track actor deletion. Check the plugin log and restart Skyrim before hosting or joining.";
+    return {};
+}
 
 NewCharacter& Creator()
 {
