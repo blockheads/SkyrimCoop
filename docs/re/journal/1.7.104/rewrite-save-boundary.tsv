@@ -1,0 +1,32 @@
+time	op	id	rva	item
+2026-12-12T12:32:23Z	read	22940	0x375120	{"name": "ConsoleFunc::handler::SaveGame"}
+2026-12-12T12:32:23Z	read		0x623060	{"name": "sub_140623060"}
+2026-12-12T12:32:23Z	read	35732	0x623160	{"name": "BGSSaveLoadManager::sub_35732"}
+2026-12-12T12:32:23Z	read		0x990170	{"name": "sub_140990170"}
+2026-12-12T12:32:23Z	read	52923	0x991430	{"name": "sub_140991430"}
+2026-12-12T12:32:23Z	read	35533	0x6145c0	{"name": "DeleteSaveGame_Enter"}
+2026-12-12T12:32:23Z	read		0x6231d0	{"name": "sub_1406231D0"}
+2026-12-12T12:32:45Z	read	35769	0x625850	{"name": "BGSSaveLoadManager::QueueSaveLoadRequest"}
+2026-12-12T12:32:45Z	read	36564	0x658870	{"name": "ProcessEvents_Enter"}
+2026-12-12T12:32:45Z	read	35727	0x6227f0	{"name": "BGSSaveLoadManager::Save_Impl"}
+2026-12-12T12:32:45Z	read	35728	0x622f30	{"name": "BGSSaveLoadManager::Load_Impl"}
+2026-12-12T12:33:02Z	read	35772	0x625b90	{"name": "Thread::ProcessEvents_Internal"}
+2026-12-12T12:33:18Z	read	52898	0x990270	{"name": "sub_140990270"}
+2026-12-12T12:33:18Z	read	54015	0x9e19e0	{"name": "SkyrimVM::Freeze"}
+2026-12-12T12:33:18Z	read	53956	0x9daee0	{"name": "SkyrimVM::sub_53956"}
+2026-12-12T12:33:18Z	read	55490	0xa253e0	{"name": "papyrus::Game::QuitToMainMenu"}
+2026-12-12T12:33:18Z	read	55646	0xa2e9a0	{"name": "SkyrimScript::FadeThenMainMenuCallback::Func1_55646"}
+2026-12-12T12:33:18Z	read	52117	0x9590f0	{"name": "sub_1409590F0"}
+2026-12-12T12:33:30Z	read	35599	0x618260	{"name": "Thread::SaveGame_HookTarget"}
+2026-12-12T12:33:30Z	read	35794	0x62a300	{"name": "BGSSaveLoadManager__Thread_RunRequest"}
+2026-12-12T12:33:30Z	read	13363	0x1a6540	{"name": "sub_1401A6540"}
+2026-12-12T12:33:55Z	read	54041	0x9e4760	{"name": "SaveRegsSleep_Enter"}
+2026-12-12T12:34:02Z	read	35614	0x61a6f0	{"name": "sub_14061A6F0"}
+2026-12-12T12:34:02Z	read	35558	0x614e70	{"name": "sub_140614E70"}
+2026-12-12T12:34:16Z	read	54017	0x9e1b20	{"name": "SkyrimVM::sub_54017"}
+2026-12-12T12:34:16Z	read	35639	0x61b9a0	{"name": "BGSSaveLoadManager::SaveGlobalData"}
+2026-12-12T12:34:47Z	read	35638	0x61b7e0	{"name": "Win32FileType::sub_35638"}
+2026-12-12T12:34:47Z	read	52251	0x961dd0	{"name": "QuickSaveLoadHandler::ProcessButton"}
+2026-12-12T12:34:47Z	read	55491	0xa25460	{"name": "papyrus::Game::RequestAutosave"}
+2026-12-12T12:34:47Z	read	55492	0xa25480	{"name": "papyrus::Game::RequestModel"}
+2026-12-12T12:34:53Z	read	55493	0xa254e0	{"name": "papyrus::Game::RequestSave"}

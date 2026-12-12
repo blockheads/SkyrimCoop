@@ -1,0 +1,43 @@
+#pragma once
+
+#include <atomic>
+#include <join/rules/SaveRequests.h>
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace Coop
+{
+// One publication shared by native requests and menu readers. Only the serial owner starts a boundary.
+class SavePublication
+{
+  public:
+    using View = std::shared_ptr<const SaveAccess>;
+
+    [[nodiscard]] View Read() const noexcept
+    {
+        return m_current.load();
+    }
+
+    // Begin before changing the world or taking the next host snapshot. Failed captures leave writes closed.
+    View Begin(SaveMode aMode, uint64_t aWorld)
+    {
+        auto next = std::make_shared<const SaveAccess>(SaveAccess{aMode, aWorld});
+        m_current.store(next);
+        return next;
+    }
+
+    [[nodiscard]] bool Publish(View aBoundary, std::string aRecords)
+    {
+        if (!aBoundary || aBoundary->mode != SaveMode::Host || aBoundary->records || aRecords.empty())
+            return false;
+        auto records = std::make_shared<const std::string>(std::move(aRecords));
+        auto ready =
+            std::make_shared<const SaveAccess>(SaveAccess{aBoundary->mode, aBoundary->world, std::move(records)});
+        return m_current.compare_exchange_strong(aBoundary, std::move(ready));
+    }
+
+  private:
+    std::atomic<View> m_current{std::make_shared<const SaveAccess>()};
+};
+} // namespace Coop

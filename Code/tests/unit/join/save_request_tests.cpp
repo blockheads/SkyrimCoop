@@ -1,48 +1,108 @@
 #include <catch2/catch.hpp>
+#include <join/SavePublication.h>
 #include <join/rules/SaveRequests.h>
+#include <memory>
+#include <string>
 
 using namespace Coop;
 
-TEST_CASE("Host and solo requests keep Skyrim's normal save and load choices",
+TEST_CASE("Solo forwards even console saves, and guests refuse direct and queued requests",
           "[save][load][req:features/session:R3]")
 {
-    for (auto request : {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Load, SaveRequest::QueuedLoad})
+    for (auto request : {SaveRequest::Save, SaveRequest::Console, SaveRequest::Autosave, SaveRequest::Quicksave,
+                         SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load,
+                         SaveRequest::QueuedLoad})
     {
-        const auto answer = DecideSaveRequest(request, false, true);
-        CHECK(answer.allowed);
-        CHECK_FALSE(answer.clearFade);
-        CHECK(answer.notice.empty());
+        CHECK(DecideSaveRequest(request, {}) == SaveAction::Forward);
+        CHECK(DecideSaveRequest(request, {SaveMode::Guest, 1}) == SaveAction::Refuse);
     }
 }
 
-TEST_CASE("Every guest save is refused and only repeated autosaves are quiet", "[save][req:features/session:R3]")
+TEST_CASE("A host permits native queueing but needs this boundary's records at the actual save",
+          "[save][load][req:features/session:R3]")
 {
-    const auto first = DecideSaveRequest(SaveRequest::Autosave, true, false);
-    CHECK_FALSE(first.allowed);
-    CHECK_FALSE(first.clearFade);
-    CHECK(first.notice.starts_with("Only the host saves"));
+    SaveAccess host{SaveMode::Host, 7};
+    for (auto request : {SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load,
+                         SaveRequest::QueuedLoad})
+        CHECK(DecideSaveRequest(request, host) == SaveAction::Forward);
 
-    const auto again = DecideSaveRequest(SaveRequest::Autosave, true, true);
-    CHECK_FALSE(again.allowed);
-    CHECK(again.notice.empty());
-    const auto manual = DecideSaveRequest(SaveRequest::Save, true, true);
-    CHECK_FALSE(manual.allowed);
-    CHECK(manual.notice == first.notice);
+    for (auto request : {SaveRequest::Save, SaveRequest::Quicksave, SaveRequest::Autosave})
+    {
+        host.records.reset();
+        CHECK(DecideSaveRequest(request, host) == SaveAction::Refuse);
+        host.records = std::make_shared<const std::string>();
+        CHECK(DecideSaveRequest(request, host) == SaveAction::Refuse);
+        host.records = std::make_shared<const std::string>("party");
+        CHECK(DecideSaveRequest(request, host) == SaveAction::Write);
+    }
 }
 
-TEST_CASE("The guest cannot open a file through a direct or queued load", "[load][req:features/session:R3]")
+TEST_CASE("A new boundary closes the previous save and a late capture cannot replace a guest",
+          "[save][req:features/session:R3]")
 {
-    const auto direct = DecideSaveRequest(SaveRequest::Load, true, true);
-    CHECK_FALSE(direct.allowed);
+    SavePublication saves;
+    CHECK(saves.Read()->mode == SaveMode::Solo);
+    const auto first = saves.Begin(SaveMode::Host, 7);
+    REQUIRE(saves.Publish(first, "first"));
+    const auto pinned = saves.Read();
+    REQUIRE(pinned->records);
+    CHECK(DecideSaveRequest(SaveRequest::Autosave, *pinned) == SaveAction::Write);
+
+    const auto next = saves.Begin(SaveMode::Host, 7);
+    CHECK(DecideSaveRequest(SaveRequest::Quicksave, *saves.Read()) == SaveAction::Refuse);
+    CHECK_FALSE(saves.Publish(first, "late"));
+    CHECK(*pinned->records == "first");
+    const auto latest = saves.Begin(SaveMode::Host, 7);
+    CHECK_FALSE(saves.Publish(next, "earlier frame"));
+    CHECK_FALSE(saves.Publish(latest, ""));
+    const auto guest = saves.Begin(SaveMode::Guest, 8);
+    CHECK_FALSE(saves.Publish(latest, "old world"));
+    CHECK_FALSE(saves.Publish(guest, "guest"));
+    CHECK(saves.Read() == guest);
+    CHECK(DecideSaveRequest(SaveRequest::Save, *saves.Read()) == SaveAction::Refuse);
+}
+
+TEST_CASE("Only the host console can defer and replay needs a fresh publication in the same world",
+          "[save][req:features/session:R3]")
+{
+    SaveAccess host{SaveMode::Host, 7, std::make_shared<const std::string>("first")};
+    CHECK(DecideSaveRequest(SaveRequest::Console, host) == SaveAction::Defer);
+    const auto queued = host.world;
+    host.records.reset();
+    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Refuse);
+    host.records = std::make_shared<const std::string>("second");
+    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Write);
+    ++host.world;
+    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Console, {}, queued) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Console, {SaveMode::Guest, queued}, queued) == SaveAction::Cancel);
+}
+
+TEST_CASE("Guest notices run separately and only repeated autosaves are quiet", "[save][req:features/session:R3]")
+{
+    const auto first = ExplainRefusal(SaveRequest::QueueAutosave, SaveMode::Guest, false);
+    CHECK_FALSE(first.clearFade);
+    CHECK(first.notice.starts_with("Only the host saves"));
+    CHECK(ExplainRefusal(SaveRequest::Autosave, SaveMode::Guest, true).notice.empty());
+    CHECK(ExplainRefusal(SaveRequest::QueueAutosave, SaveMode::Guest, true).notice.empty());
+    CHECK(ExplainRefusal(SaveRequest::Save, SaveMode::Guest, true).notice == first.notice);
+    CHECK(ExplainRefusal(SaveRequest::QueueQuicksave, SaveMode::Guest, true).notice == first.notice);
+    const auto host = ExplainRefusal(SaveRequest::Save, SaveMode::Host, false);
+    CHECK_FALSE(host.notice.empty());
+    CHECK(host.notice != first.notice);
+}
+
+TEST_CASE("Only a refused direct load can leave the Journal's fade", "[load][req:features/session:R3]")
+{
+    const auto direct = ExplainRefusal(SaveRequest::Load, SaveMode::Guest, true);
     CHECK(direct.clearFade);
     CHECK(direct.notice.starts_with("Only the host loads"));
-    const auto queued = DecideSaveRequest(SaveRequest::QueuedLoad, true, true);
-    CHECK_FALSE(queued.allowed);
+    const auto queued = ExplainRefusal(SaveRequest::QueuedLoad, SaveMode::Guest, true);
     CHECK_FALSE(queued.clearFade);
     CHECK(queued.notice == direct.notice);
 }
 
-TEST_CASE("Leaving a guest world waits for the transfer, submits one fade and observes the menu",
+TEST_CASE("A guest stays protected through departure and answers as solo at Finished",
           "[session-exit][req:features/session:R3][req:features/session:R4][req:features/session:R5]")
 {
     for (auto cause : {GuestDeparture::LostHost, GuestDeparture::Quit, GuestDeparture::FailedArrival})
@@ -53,13 +113,39 @@ TEST_CASE("Leaving a guest world waits for the transfer, submits one fade and ob
         CHECK_FALSE(pending.reason.empty());
         facts = {};
         CHECK(DecideGuestExit(cause, facts).step == ExitStep::ReturnToMenu);
-        facts.requested = true;
-        CHECK(DecideGuestExit(cause, facts).step == ExitStep::Wait);
+        facts.attempts = 1;
+        const auto waiting = DecideGuestExit(cause, facts);
+        CHECK(waiting.step == ExitStep::Wait);
+        CHECK(DecideSaveRequest(SaveRequest::QueuedLoad, {waiting.Mode()}) == SaveAction::Refuse);
         facts.mainMenu = true;
         const auto done = DecideGuestExit(cause, facts);
         CHECK(done.step == ExitStep::Finished);
         CHECK(done.reason == pending.reason);
+        CHECK(done.Mode() == SaveMode::Solo);
+        CHECK(DecideSaveRequest(SaveRequest::QueuedLoad, {done.Mode()}) == SaveAction::Forward);
+        CHECK(DecideSaveRequest(SaveRequest::Console, {done.Mode()}) == SaveAction::Forward);
     }
+}
+
+TEST_CASE("A missed fade gets one retry and a late menu still finishes", "[session-exit][req:features/session:R4]")
+{
+    constexpr auto cause = GuestDeparture::LostHost;
+    ExitFacts facts{.attempts = 1, .elapsedMs = 4999};
+    CHECK(DecideGuestExit(cause, facts).step == ExitStep::Wait);
+    ++facts.elapsedMs;
+    facts.loading = true;
+    CHECK(DecideGuestExit(cause, facts).step == ExitStep::Wait);
+    facts.loading = false;
+    CHECK(DecideGuestExit(cause, facts).step == ExitStep::ReturnToMenu);
+    facts.attempts = 2;
+    facts.elapsedMs = 0;
+    CHECK(DecideGuestExit(cause, facts).step == ExitStep::Wait);
+    facts.elapsedMs = 5000;
+    const auto stalled = DecideGuestExit(cause, facts);
+    CHECK(stalled.step == ExitStep::Stalled);
+    CHECK(stalled.Mode() == SaveMode::Guest);
+    facts.mainMenu = true;
+    CHECK(DecideGuestExit(cause, facts).step == ExitStep::Finished);
 }
 
 TEST_CASE("Quitting through Skyrim needs no second fade", "[session-exit][req:features/session:R4]")

@@ -1,27 +1,59 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace Coop
 {
+enum class SaveMode : uint8_t
+{
+    Solo,
+    Host,
+    Guest
+};
+
+// Publish together. Change world on every replacement. A host publishes no records until this boundary is coherent.
+struct SaveAccess
+{
+    SaveMode mode{};
+    uint64_t world{};
+    std::shared_ptr<const std::string> records{};
+};
+
 enum class SaveRequest : uint8_t
 {
     Save,
+    Console,
     Autosave,
+    Quicksave,
+    QueueAutosave,
+    QueueQuicksave,
     Load,
     QueuedLoad
 };
-
-struct SaveDecision
+enum class SaveAction : uint8_t
 {
-    bool allowed{};
+    Refuse,
+    Forward,
+    Write, // Run with the records pinned by this read.
+    Defer,
+    Cancel
+};
+
+[[nodiscard]] SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
+                                           std::optional<uint64_t> aDeferredWorld = {}) noexcept;
+
+struct SaveRefusal
+{
     bool clearFade{};
     std::string_view notice;
 };
 
-// The guest restriction spans arrival through exit. Only autosaves share a notice within a session.
-[[nodiscard]] SaveDecision DecideSaveRequest(SaveRequest aRequest, bool aGuest, bool aToldAutosave) noexcept;
+// Only for a posted refusal that still belongs to this world. The serial consumer remembers the first autosave.
+[[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveMode aMode, bool aToldAutosave) noexcept;
 
 enum class GuestDeparture : uint8_t
 {
@@ -35,20 +67,27 @@ enum class ExitStep : uint8_t
     Playing,
     Wait,
     ReturnToMenu,
+    Stalled,
     Finished
 };
 
 struct ExitFacts
 {
     bool loading{};
-    bool requested{}; // 55490 already submitted for this departure.
     bool mainMenu{};
+    uint32_t attempts{};  // Fades actually submitted for this departure.
+    uint64_t elapsedMs{}; // Since the last submission.
 };
 
 struct GuestExit
 {
     ExitStep step;
     std::string_view reason;
+
+    [[nodiscard]] SaveMode Mode() const noexcept
+    {
+        return step == ExitStep::Finished ? SaveMode::Solo : SaveMode::Guest;
+    }
 };
 
 // For a guest that entered play or has a pending departure. Keep the first cause until Finished.
