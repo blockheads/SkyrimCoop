@@ -40,7 +40,10 @@ EyeReading ReadEye(ActorLife aBody, const Detection& aDetection)
 
 bool EyeChanged(const EyeReading& aSent, const EyeReading& aNow)
 {
+    // 26491 treats both zero and -1000 specially even when the HUD stays closed.
+    const auto zeroUse = [](int32_t aLevel) { return aLevel == 0 || aLevel == EyeReading::kUnseen; };
     return aSent.body != aNow.body || (aSent.Level > 0) != (aNow.Level > 0) ||
+           zeroUse(aSent.Level) != zeroUse(aNow.Level) ||
            (aSent.Seeing > 0) != (aNow.Seeing > 0) ||
            std::abs(static_cast<int64_t>(aSent.Level) - aNow.Level) >= 5 ||
            std::trunc(aSent.Stealth) != std::trunc(aNow.Stealth) || aSent.detected != aNow.detected ||

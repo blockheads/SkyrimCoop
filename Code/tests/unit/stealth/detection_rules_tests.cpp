@@ -30,13 +30,16 @@ TEST_CASE("Meter exclusions leave the individual striker's detection intact", "[
     CHECK(ReadEye({}, {{{npc, 50, true, true}}}) == EyeReading{});
 }
 
-TEST_CASE("Only a visible eye change or a new set of detectors needs a private update", "[DetectionRules][stealth]")
+TEST_CASE("A private update preserves eye, skill use and individual detection changes", "[DetectionRules][stealth]")
 {
     const EyeReading seen{31, 1};
     CHECK_FALSE(EyeChanged(seen, seen));
     CHECK_FALSE(EyeChanged(seen, {34, 3, 100.4f}));
     CHECK(EyeChanged(seen, {36, 1}));
     CHECK(EyeChanged({2, 1}, {-1, 1}));
+    CHECK(EyeChanged({-1, 1}, {0, 1}));
+    CHECK(EyeChanged({EyeReading::kUnseen, 1}, {-999, 1}));
+    CHECK_FALSE(EyeChanged({-4, 1}, {-1, 1}));
     CHECK(EyeChanged(seen, {31, 0}));
     CHECK(EyeChanged(seen, {31, 1, 99.f}));
     CHECK(EyeChanged(seen, {31, 1, 100.f, {}, {{SubjectId{3}, LifeId{1}}}}));

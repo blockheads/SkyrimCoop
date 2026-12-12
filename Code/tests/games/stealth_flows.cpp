@@ -105,18 +105,22 @@ TEST_CASE_METHOD(FightGames, "A moving guest earns Sneak use near an unaware wit
     CHECK(initial == .5f);
     guest.stealth.Sneak(1.f, false);
     CHECK(guest.stealth.sneakUse == initial);
-    seen.witnesses.front().level = 1;
-    Frames();
-    guest.stealth.Sneak(1.f, true);
-    CHECK(guest.stealth.sneakUse == initial);
+    for (const int level : {-1, 0, 1})
+    {
+        seen.witnesses.front().level = level;
+        Frames();
+        REQUIRE(guest.stealth.eye->Level == level);
+        guest.stealth.Sneak(1.f, true);
+        CHECK(guest.stealth.sneakUse == initial + .5f);
+    }
     seen.witnesses.front() = {guard, -20, false};
     Frames();
     guest.stealth.Sneak(1.f, true);
-    CHECK(guest.stealth.sneakUse == initial);
+    CHECK(guest.stealth.sneakUse == initial + .5f);
     seen.witnesses.front() = {guard, -20, true};
     Frames();
     guest.stealth.Sneak(1.f, true);
-    CHECK(guest.stealth.sneakUse == initial + .5f);
+    CHECK(guest.stealth.sneakUse == initial + 1.f);
     CHECK(home.stealth.sneakUse == 0.f);
 }
 
