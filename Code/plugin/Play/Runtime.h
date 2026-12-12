@@ -12,6 +12,7 @@ namespace Runtime
 void ConnectHooks();
 void PreparingLoad();
 void Stop();
+[[nodiscard]] bool NativeDeletionPending();
 [[nodiscard]] bool FinishNativeJobs();
 [[nodiscard]] bool Ready();
 [[nodiscard]] GamePorts Ports();

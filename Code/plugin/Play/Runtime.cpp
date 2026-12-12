@@ -213,21 +213,34 @@ Native::ClipStatus PendingClips()
     return s_animation.Clips();
 }
 
+bool NativeDeletionPending()
+{
+    return s_actors.Deleting();
+}
+
+namespace
+{
+bool FinishCopyJobs()
+{
+    if (!s_actors.Deleting() && !s_actors.PendingRetirements())
+        return true;
+    const auto* game = BGSSaveLoadGame::Get();
+    if (!game || game->IsSavingOrLoading() || Native::Creation::Loading())
+        return false;
+    s_actors.CheckDeletions();
+    if (!s_actors.PendingRetirements())
+        return !s_actors.Deleting();
+    if (!Ready() && !Native::Creation::MainMenu())
+        return false;
+    using namespace std::chrono;
+    const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    return s_actors.FinishRetirements(static_cast<uint64_t>(now)) && !s_actors.Deleting();
+}
+} // namespace
+
 bool FinishNativeJobs()
 {
-    s_actors.NextFrame();
-    bool retired = !s_actors.PendingRetirements();
-    if (!retired)
-    {
-        const auto* game = BGSSaveLoadGame::Get();
-        if (game && !game->IsSavingOrLoading() && !Native::Creation::Loading() &&
-            (Ready() || Native::Creation::MainMenu()))
-        {
-            using namespace std::chrono;
-            const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
-            retired = s_actors.FinishRetirements(static_cast<uint64_t>(now));
-        }
-    }
+    const bool retired = FinishCopyJobs();
     const bool idle = s_animation.ReapAndCheckIdle();
     static bool delayed{};
     const auto status = PendingClips();

@@ -59,10 +59,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     {
         return m_deleting;
     }
-    void NextFrame()
-    {
-        m_deleting = false;
-    }
+    void CheckDeletions();
     [[nodiscard]] bool PendingRetirements() const
     {
         return m_pending.Pending();
@@ -168,7 +165,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::set<uint32_t> m_finished;
     std::map<SubjectId, Entry> m_entries;
     DeferredRelease<Spawn> m_pending;
-    bool m_deleting{};
+    // Only the frame thread resolves weak handles. Save callbacks can read the flag on any thread.
+    std::vector<Spawn> m_deletions;
+    std::atomic_bool m_deleting{};
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor);

@@ -105,8 +105,8 @@ TEST_CASE("Both roles quiet repeated autosave refusals and still explain manual 
 
 TEST_CASE("Refusals during a write explain the failure even after a quiet autosave", "[save][req:features/session:R3]")
 {
-    for (const auto reason :
-         {SaveFailure::Busy, SaveFailure::NativeFailed, SaveFailure::RecordFailed, SaveFailure::MissingRecord})
+    for (const auto reason : {SaveFailure::Busy, SaveFailure::NativeFailed, SaveFailure::RecordFailed,
+                              SaveFailure::MissingRecord, SaveFailure::CleaningUp})
     {
         CHECK(ExplainRefusal(SaveRequest::Autosave, reason, true).notice.empty());
         const auto journal = ExplainRefusal(SaveRequest::Save, reason, true);

@@ -77,7 +77,7 @@ bool Storage::Idle() const
 
 bool Storage::CanSave() const
 {
-    return Idle() && m_files.CanSave();
+    return Idle() && !NativeDeletionPending() && m_files.CanSave();
 }
 
 bool Storage::Save(SaveKey aKey, const std::string& aRecords)

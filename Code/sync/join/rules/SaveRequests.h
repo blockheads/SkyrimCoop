@@ -56,6 +56,7 @@ enum class SaveFailure : uint8_t
     NativeFailed,
     RecordFailed,
     MissingRecord,
+    CleaningUp,
     Count
 };
 

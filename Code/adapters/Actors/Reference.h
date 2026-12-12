@@ -48,6 +48,11 @@ class Reference
         if (m_pRef)
             m_pRef->handleRefObject.DecRefHandle();
     }
+    // The VM can still serialize this handle after the actor has the deleted flag.
+    [[nodiscard]] bool StillNames(const Actor* apActor, uint32_t aForm) const
+    {
+        return m_pRef && m_pRef == apActor && m_pRef->formID == aForm;
+    }
     [[nodiscard]] Actor* Get() const&& = delete;
     [[nodiscard]] Actor* Get() const&
     {

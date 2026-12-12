@@ -23,10 +23,21 @@ bool ActorCopies::DeleteSpawned(Actor& aActor)
         return true;
     // ObjectReference.Delete drops the model and queues collection. Never queue a
     // separate actor Disable, which can outlive the form (copy-lifecycle.md).
-    // 56154 queues its last step until after rendering. Keep this frame out of native saves.
+    // A pending DeleteFunctor names a form that is absent from the save (deletion-queue.md).
     m_deleting = true;
+    m_deletions.push_back({aActor.GetHandle().handle.iBits, &aActor, aActor.formID, nullptr});
     aActor.Delete();
     return aActor.IsDeleted();
+}
+
+void ActorCopies::CheckDeletions()
+{
+    if (m_deletions.empty())
+        return;
+    std::erase_if(m_deletions, [](const Spawn& aSpawn) {
+        return !Reference(aSpawn.handle).StillNames(aSpawn.identity, aSpawn.form);
+    });
+    m_deleting = !m_deletions.empty();
 }
 
 bool ActorCopies::Body::Matches(const Actor* apActor) const

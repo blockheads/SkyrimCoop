@@ -1,4 +1,5 @@
 #include <Intercepts/SaveRequests.h>
+#include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <ScopedSet.h>
 #include <Utils.h>
@@ -97,6 +98,9 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     const auto action = transfer ? SaveAction::Write : DecideSaveRequest(request, *view, aDeferredWorld);
     if (action == SaveAction::Cancel)
         return false;
+    // The last party may already have ended. This also protects ordinary solo saves.
+    if (NativeDeletionPending())
+        return Refuse(request, *view, SaveFailure::CleaningUp);
     if (SaveWrite::Active())
         return Refuse(request, *view, SaveFailure::Busy);
     if (action == SaveAction::Refuse)

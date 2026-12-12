@@ -6,8 +6,8 @@ namespace Coop
 SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
                              std::optional<uint64_t> aDeferredWorld) noexcept
 {
-    if (aDeferredWorld && (aRequest != SaveRequest::Console || aAccess.mode != SaveMode::Host ||
-                           *aDeferredWorld != aAccess.world))
+    if (aDeferredWorld &&
+        (aRequest != SaveRequest::Console || aAccess.mode != SaveMode::Host || *aDeferredWorld != aAccess.world))
         return SaveAction::Cancel;
     if (aAccess.mode == SaveMode::Solo)
         return SaveAction::Forward;
@@ -62,6 +62,8 @@ SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aTold
                 "Only the host loads saves: your game can't load while you're in a co-op session."};
     case SaveFailure::NotReady:
         return {false, "The party isn't ready to save. Try again in a moment."};
+    case SaveFailure::CleaningUp:
+        return {false, "Skyrim is still removing a co-op character. Try saving again in a moment."};
     case SaveFailure::Busy:
         return {false, "Another save is in progress. Try again in a moment."};
     case SaveFailure::NativeFailed:
