@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **940** distinct engine addresses used; **279** have code in CommonLib or SKSE; **144** have no community name at all.
+- **946** distinct engine addresses used; **283** have code in CommonLib or SKSE; **144** have no community name at all.
 - **319** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -23,7 +23,6 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | hook → `SpawnNewREFR` | `Real (Detour)` | [ModManagerHooks.cpp:33](../../Code/hooks/ModManagerHooks.cpp#L33) |  |
 | 14181 | `0x1d61a0` | `TESObjectREFR::ClearDestruction` | CL | hook → `ClearDestruction` | `Real (Detour)` | [Destruction.cpp:40](../../Code/hooks/ReferenceHooks/Destruction.cpp#L40) |  |
 | 14297 | `0x1da760` | `TESObjectREFR::PlayAnimation_Impl` | CL meh | hook → `PlayAnimation` | `Real (Detour)` | [OpenPose.cpp:45](../../Code/hooks/ReferenceHooks/OpenPose.cpp#L45) |  |
-| 14385 | `0x1dd430` | `TESActorBaseData::SetLevel` | IDA meh | hook → `SetLevel` | `Real (Detour)` | [PlayerEvents.cpp:54](../../Code/hooks/PlayerEvents.cpp#L54) |  |
 | 14607 | `0x1e5650` | `TESForm::AddChange` | meh | hook → `AddChange` | `Real (Detour)` | [FormChanges.cpp:32](../../Code/hooks/Forms/FormChanges.cpp#L32) |  |
 | 14608 | `0x1e5680` | `Character::sub_14608` | meh | hook → `AddChangeForced` | `Real (Detour)` | [FormChanges.cpp:42](../../Code/hooks/Forms/FormChanges.cpp#L42) |  |
 | 14646 | `0x1e6480` | `TESForm::SetDisabled` | IDA meh | hook → `SetDisabled` | `Real (Detour)` | [World.cpp:241](../../Code/hooks/ReferenceHooks/World.cpp#L241) |  |
@@ -109,13 +108,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 35287 | `0x5f04b0` | `MenuTopicManager::BuildList` | IDA meh | hook → `BuildList` | `Real (Detour)` | [DialogueBridge.cpp:320](../../Code/hooks/Bridges/DialogueBridge.cpp#L320) |  |
 | 35303 | `0x5f1560` | `?` | - | hook → `AddTopic` | `Real (Detour)` | [DialogueBridge.cpp:369](../../Code/hooks/Bridges/DialogueBridge.cpp#L369) | **undocumented** |
 | 35511 | `0x613900` | `BGSSaveLoadGame::RemoveChangeFlags` | IDA | hook → `RemoveFlags` | `Real (Detour)` | [FormChanges.cpp:55](../../Code/hooks/Forms/FormChanges.cpp#L55) |  |
-| 35727 | `0x6227f0` | `BGSSaveLoadManager::Save_Impl` | CL SKSE meh | hook → `SaveImpl` | `Real (Detour)` | [SaveGameHooks.cpp:19](../../Code/hooks/SaveGameHooks.cpp#L19) |  |
-| 35728 | `0x622f30` | `BGSSaveLoadManager::Load_Impl` | CL SKSE meh | hook → `LoadImpl` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:20](../../Code/hooks/SaveLoadManagerHooks.cpp#L20) |  |
-| 35769 | `0x625850` | `BGSSaveLoadManager::QueueSaveLoadRequest` | IDA meh | hook → `QueueSaveLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:46](../../Code/hooks/SaveLoadManagerHooks.cpp#L46) |  |
-| 35779 | `0x627680` | `BGSSaveLoadManager__PrepareForLoad` | IDA meh | hook → `PrepareForLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:62](../../Code/hooks/SaveLoadManagerHooks.cpp#L62) |  |
+| 35727 | `0x6227f0` | `BGSSaveLoadManager::Save_Impl` | CL SKSE meh | hook → `SaveImpl` | `Real (Detour)` | [SaveRequests.cpp:68](../../Code/hooks/Intercepts/SaveRequests.cpp#L68) |  |
+| 35728 | `0x622f30` | `BGSSaveLoadManager::Load_Impl` | CL SKSE meh | hook → `LoadImpl` | `Real (Detour)` | [SaveRequests.cpp:126](../../Code/hooks/Intercepts/SaveRequests.cpp#L126) |  |
+| 35769 | `0x625850` | `BGSSaveLoadManager::QueueSaveLoadRequest` | IDA meh | hook → `QueueSaveLoad` | `Real (Detour)` | [SaveRequests.cpp:135](../../Code/hooks/Intercepts/SaveRequests.cpp#L135) |  |
+| 35779 | `0x627680` | `BGSSaveLoadManager__PrepareForLoad` | IDA meh | hook → `PrepareForLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:15](../../Code/hooks/SaveLoadManagerHooks.cpp#L15) |  |
 | 36291 | `0x645d60` | `Calendar::Update` | IDA | hook → `SimulateTime` | `Real (Detour)` | [TimeManagerHooks.cpp:32](../../Code/hooks/TimeManagerHooks.cpp#L32) |  |
 | 36564 | `0x658870` | `ProcessEvents_Enter` | SKSE PL meh | hook → `MainLoop` | `Real (Detour)` | [SkyrimVM64.cpp:68](../../Code/plugin/SkyrimVM64.cpp#L68) |  |
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | hook → `UpdatePlayer` | `Real (Detour)` | [LiveMenuHooks.cpp:144](../../Code/hooks/Interface/LiveMenuHooks.cpp#L144) |  |
+| 36649 | `0x65f270` | `WindowProc` | meh | hook → `WindowProc` | `Real (Detour)` | [Ui.cpp:20](../../Code/hooks/Intercepts/Ui.cpp#L20) |  |
 | 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (OnCopy)` | [Items.cpp:19](../../Code/hooks/Copy/Items.cpp#L19) |  |
 | 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | hook → `SetDialogueWithPlayer` | `Real (Detour)` | [DialogueBridge.cpp:159](../../Code/hooks/Bridges/DialogueBridge.cpp#L159) |  |
 | 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `GetCurrentScene` | `Real (OnCopy)` | [AiState.cpp:27](../../Code/hooks/Copy/AiState.cpp#L27) |  |
@@ -313,9 +313,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 68245 | `0xce3970` | `BSTimer::SetGlobalTimeMultiplier` | CL meh | hook → `SetGlobalTimeMultiplier` | `Real (Detour)` | [BSTimerHooks.cpp:18](../../Code/hooks/BSTimerHooks.cpp#L18) |  |
 | 68261 | `0xce40a0` | `BSThread__StartThread` | IDA meh | hook → `BSThread_Initialize` | `Real (Detour)` | [BSThread.cpp:13](../../Code/hooks/BSSystem/BSThread.cpp#L13) |  |
 | 68545 | `0xcefaa0` | `ControlMap::ToggleControls` | CL | hook → `ToggleControls` | `Real (Detour)` | [PartyNatives.cpp:87](../../Code/hooks/Papyrus/PartyNatives.cpp#L87) |  |
-| 68617 | `0xcf95f0` | `BSInputDeviceManager::PollInputDevices` | CL PL meh | hook → `BSInputDeviceManager_PollInputDevices` | `Real (Detour)` | [BSInputDeviceManager.cpp:16](../../Code/hooks/BSInput/BSInputDeviceManager.cpp#L16) |  |
-| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `InputEventSource_SendEvent` | `Real (Detour)` | [BSInputDeviceManager.cpp:30](../../Code/hooks/BSInput/BSInputDeviceManager.cpp#L30) |  |
-| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `Renderer_Init` | `Real (Detour)` | [BSGraphicsRendererHooks.cpp:41](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L41) |  |
+| 68617 | `0xcf95f0` | `BSInputDeviceManager::PollInputDevices` | CL PL meh | hook → `PollDevices` | `Real (Detour)` | [Ui.cpp:61](../../Code/hooks/Intercepts/Ui.cpp#L61) |  |
+| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `SendInputChain` | `Real (Detour)` | [Ui.cpp:70](../../Code/hooks/Intercepts/Ui.cpp#L70) |  |
+| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:31](../../Code/hooks/Intercepts/Ui.cpp#L31) |  |
 | 77850 | `0x104ab70` | `?` | - | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [HavokStepFix.cpp:24](../../Code/hooks/Fixes/HavokStepFix.cpp#L24) | **undocumented** |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [AnimationHooks.cpp:163](../../Code/hooks/AnimationHooks.cpp#L163) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [PlayerCollision.cpp:34](../../Code/hooks/PlayerCollision.cpp#L34) |  |
@@ -331,7 +331,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 105220 | `0x14d5f10` | `?` | - | hook → `Compare` | `Real (Detour)` | [GuestScripts.cpp:205](../../Code/hooks/Papyrus/GuestScripts.cpp#L205) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `ScriptCalled` | `Real (Detour)` | [GuestScripts.cpp:338](../../Code/hooks/Papyrus/GuestScripts.cpp#L338) |  |
 | 106385 | `0x1511980` | `ShadowSceneNode::SetPortalGraph` | CL meh | hook → `SetPortalGraph` | `Real (Detour)` | [PortalGraphFix.cpp:46](../../Code/hooks/Fixes/PortalGraphFix.cpp#L46) |  |
-| 109353 | `0x159c580` | `BSWin32SaveDataSystemUtility__WriteSaveFile` | IDA | hook → `WriteSaveFile` | `Real (Detour)` | [SaveGameHooks.cpp:44](../../Code/hooks/SaveGameHooks.cpp#L44) |  |
+| 109353 | `0x159c580` | `BSWin32SaveDataSystemUtility__WriteSaveFile` | IDA | hook → `WriteSaveFile` | `Real (Detour)` | [SaveGameHooks.cpp:17](../../Code/hooks/SaveGameHooks.cpp#L17) |  |
 | 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetWornToOutfit` | `Real (Detour)` | [Item.cpp:169](../../Code/hooks/ActorHooks/Item.cpp#L169) |  |
 | 524025 | `0x9752a0` | `SleepWaitMenu::OK` | IDA | hook → `Okay` | `Real (Detour)` | [WaitBridge.cpp:44](../../Code/hooks/Bridges/WaitBridge.cpp#L44) |  |
 
@@ -342,25 +342,25 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 13057 | `0x195c90` | `TESQueuedHandles::QueueReference` | IDA | call | `queue` | [Population.cpp:198](../../Code/adapters/Actors/Population.cpp#L198) |  |
 | 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [Population.cpp:196](../../Code/adapters/Actors/Population.cpp#L196) |  |
 | 13321 | `0x1a3b50` | `TES::GetCellLoadPriority` | IDA meh | call | `priority` | [Population.cpp:197](../../Code/adapters/Actors/Population.cpp#L197) |  |
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:212](../../Code/adapters/Actors/ActorCopies.cpp#L212) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:215](../../Code/adapters/Actors/ActorCopies.cpp#L215) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Reference.h:34](../../Code/adapters/Actors/Reference.h#L34) |  |
 | 19787 | `0x2f0d20` | `TESObjectREFR::SetRotationX` | meh | call | `pitch` | [Movement.cpp:39](../../Code/adapters/Actors/Movement.cpp#L39) |  |
 | 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Movement.cpp:40](../../Code/adapters/Actors/Movement.cpp#L40) |  |
 | 23605 | `0x38f910` | `BGSEquipSlot::Covers` | IDA | call | `covers` | [Outfit.cpp:45](../../Code/adapters/Actors/Outfit.cpp#L45) |  |
 | 27040 | `0x43c530` | `ApplyMasksToRenderTarget` | SKSE PL | call | `CreateTints` | [FacePaint.cpp:95](../../Code/adapters/Actors/FacePaint.cpp#L95) |  |
-| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:173](../../Code/adapters/Actors/Movement.cpp#L173) |  |
-| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:174](../../Code/adapters/Actors/Movement.cpp#L174) |  |
-| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:189](../../Code/adapters/Actors/Movement.cpp#L189) |  |
-| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:190](../../Code/adapters/Actors/Movement.cpp#L190) |  |
-| 37612 | `0x693200` | `Actor::SetLifeState` | IDA CL | call | `life` | [Movement.cpp:200](../../Code/adapters/Actors/Movement.cpp#L200) |  |
-| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:188](../../Code/adapters/Actors/Movement.cpp#L188) |  |
+| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:182](../../Code/adapters/Actors/Movement.cpp#L182) |  |
+| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:183](../../Code/adapters/Actors/Movement.cpp#L183) |  |
+| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:198](../../Code/adapters/Actors/Movement.cpp#L198) |  |
+| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:199](../../Code/adapters/Actors/Movement.cpp#L199) |  |
+| 37612 | `0x693200` | `Actor::SetLifeState` | IDA CL | call | `life` | [Movement.cpp:209](../../Code/adapters/Actors/Movement.cpp#L209) |  |
+| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:197](../../Code/adapters/Actors/Movement.cpp#L197) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `equip` | [Outfit.cpp:55](../../Code/adapters/Actors/Outfit.cpp#L55) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | call | `select` | [Outfit.cpp:82](../../Code/adapters/Actors/Outfit.cpp#L82) |  |
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `unequip` | [Outfit.cpp:75](../../Code/adapters/Actors/Outfit.cpp#L75) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `clear` | [Outfit.cpp:83](../../Code/adapters/Actors/Outfit.cpp#L83) |  |
-| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:206](../../Code/adapters/Actors/Movement.cpp#L206) |  |
-| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:207](../../Code/adapters/Actors/Movement.cpp#L207) |  |
-| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:211](../../Code/adapters/Actors/ActorCopies.cpp#L211) | **undocumented** |
+| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:215](../../Code/adapters/Actors/Movement.cpp#L215) |  |
+| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:216](../../Code/adapters/Actors/Movement.cpp#L216) |  |
+| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:214](../../Code/adapters/Actors/ActorCopies.cpp#L214) | **undocumented** |
 | 70717 | `0xef3b40` | `CreateSourceTexture` | SKSE | call | `CreateTexture` | [FacePaint.cpp:93](../../Code/adapters/Actors/FacePaint.cpp#L93) |  |
 | 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | call | `GetObjectByName` | [FacePaint.cpp:23](../../Code/adapters/Actors/FacePaint.cpp#L23) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | call | `CreateResourceView` | [FacePaint.cpp:94](../../Code/adapters/Actors/FacePaint.cpp#L94) |  |
@@ -412,7 +412,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 35734 | `0x6231f0` | `BGSSaveLoadManager__CanSaveGame` | IDA | call | `canSave` | [Scratch.cpp:174](../../Code/adapters/Saves/Scratch.cpp#L174) |  |
 | 35757 | `0x624840` | `BGSSaveLoadManager::GenerateCharacterID` | IDA CL meh | call | `generateCharacter` | [Creation.cpp:103](../../Code/adapters/Saves/Creation.cpp#L103) |  |
 | 36000 | `0x637ab0` | `BGSLoadGameBuffer::ReadFormID` | meh | call | `readId` | [FormState.cpp:56](../../Code/adapters/Saves/FormState.cpp#L56) |  |
+| 38520 | `0x6c7680` | `DragonSoulsGained::GetEventSource` | CL | call | `s_soulSource` | [Progress.cpp:65](../../Code/adapters/Saves/Progress.cpp#L65) |  |
 | 38717 | `0x6d3f70` | `Actor::RemoveSpell` | CL meh | call | `removeSpell` | [Talents.cpp:297](../../Code/adapters/Saves/Talents.cpp#L297) |  |
+| 38874 | `0x6db6d0` | `SpellsLearned::GetEventSource` | CL meh | call | `s_spellSource` | [Progress.cpp:64](../../Code/adapters/Saves/Progress.cpp#L64) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `equip` | [Creation.cpp:142](../../Code/adapters/Saves/Creation.cpp#L142) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `equip` | [Equipment.cpp:192](../../Code/adapters/Saves/Equipment.cpp#L192) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | call | `equipSpell` | [Personal.cpp:284](../../Code/adapters/Saves/Personal.cpp#L284) |  |
@@ -420,10 +422,13 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `unequip` | [Equipment.cpp:152](../../Code/adapters/Saves/Equipment.cpp#L152) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `clearSpell` | [Personal.cpp:285](../../Code/adapters/Saves/Personal.cpp#L285) |  |
 | 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [Personal.cpp:279](../../Code/adapters/Saves/Personal.cpp#L279) |  |
-| 52928 | `0x991670` | `UISaveLoadManager__InvokeSaveLoadBatchComplete` | IDA | call | `complete` | [SaveList.cpp:35](../../Code/adapters/Saves/SaveList.cpp#L35) |  |
+| 40319 | `0x73b800` | `LevelIncrease::GetEventSource` | CL | call | `s_levelSource` | [Progress.cpp:62](../../Code/adapters/Saves/Progress.cpp#L62) |  |
+| 40320 | `0x73b8f0` | `SkillIncrease::GetEventSource` | CL | call | `s_skillSource` | [Progress.cpp:63](../../Code/adapters/Saves/Progress.cpp#L63) |  |
+| 52928 | `0x991670` | `UISaveLoadManager__InvokeSaveLoadBatchComplete` | IDA | call | `complete` | [SaveList.cpp:41](../../Code/adapters/Saves/SaveList.cpp#L41) |  |
+| 55490 | `0xa253e0` | `papyrus::Game::QuitToMainMenu` | IDA meh | call | `quit` | [Exit.cpp:26](../../Code/adapters/Saves/Exit.cpp#L26) |  |
 | 55576 | `0xa2adf0` | `papyrus::Game::SetInChargen` | meh | call | `setInChargen` | [Creation.cpp:41](../../Code/adapters/Saves/Creation.cpp#L41) |  |
 | 55580 | `0xa2ae80` | `papyrus::Game::ShowRaceMenu` | meh | call | `showRaceMenu` | [Creation.cpp:193](../../Code/adapters/Saves/Creation.cpp#L193) |  |
-| 82280 | `0xcf6f40` | `GFxValue::ObjectInterface::RemoveElements` | CL meh | call | `removeElements` | [SaveList.cpp:16](../../Code/adapters/Saves/SaveList.cpp#L16) |  |
+| 82280 | `0xcf6f40` | `GFxValue::ObjectInterface::RemoveElements` | CL meh | call | `removeElements` | [SaveList.cpp:22](../../Code/adapters/Saves/SaveList.cpp#L22) |  |
 | 109278 | `0x159a8d0` | `BSWin32SaveDataSystemUtility::GetSingleton` | CL meh | call | `saveUtility` | [Scratch.cpp:175](../../Code/adapters/Saves/Scratch.cpp#L175) |  |
 
 ## engine
@@ -669,7 +674,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 411393 | `0x3331f40` | `Renderer::singleton` | CL SKSE | data | `s_renderer` | [BSGraphicsRenderer.cpp:14](../../Code/engine/BSGraphics/BSGraphicsRenderer.cpp#L14) |  |
+| 411393 | `0x3331f40` | `Renderer::singleton` | CL SKSE | data | `s_renderer` | [BSGraphicsRenderer.cpp:8](../../Code/engine/BSGraphics/BSGraphicsRenderer.cpp#L8) |  |
 
 ## engine/Camera
 
@@ -809,19 +814,18 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 14297 | `0x1da760` | `TESObjectREFR::PlayAnimation_Impl` | CL meh | signature | `void(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool)` | [References.h:65](../../Code/engine/Functions/References.h#L65) |  |
 | 14298 | `0x1da8f0` | `ScriptEventSourceHolder::GetSingleton` | CL SKSE meh | signature | `EventDispatcherManager*()` | [Core.h:81](../../Code/engine/Functions/Core.h#L81) |  |
 | 14375 | `0x1dcf40` | `?` | IDA | signature | `TESNPC*(TESNPC*, TESNPC*)` | [Forms.h:40](../../Code/engine/Functions/Forms.h#L40) |  |
-| 14385 | `0x1dd430` | `TESActorBaseData::SetLevel` | IDA meh | signature | `void(TESActorBaseData*, uint16_t)` | [Forms.h:41](../../Code/engine/Functions/Forms.h#L41) |  |
-| 14457 | `0x1dead0` | `TESAIForm::sub_14457` | meh | signature | `uint8_t(const TESAIForm*)` | [Forms.h:42](../../Code/engine/Functions/Forms.h#L42) |  |
-| 14529 | `0x1e0b10` | `TESContainer::GetItemCount` | meh | signature | `int64_t(const TESContainer*, TESForm* apItem)` | [Forms.h:43](../../Code/engine/Functions/Forms.h#L43) |  |
-| 14607 | `0x1e5650` | `TESForm::AddChange` | meh | signature | `bool(TESForm*, uint32_t)` | [Forms.h:44](../../Code/engine/Functions/Forms.h#L44) |  |
-| 14608 | `0x1e5680` | `Character::sub_14608` | meh | signature | `uint64_t(TESForm*, uint32_t)` | [Forms.h:45](../../Code/engine/Functions/Forms.h#L45) |  |
+| 14457 | `0x1dead0` | `TESAIForm::sub_14457` | meh | signature | `uint8_t(const TESAIForm*)` | [Forms.h:41](../../Code/engine/Functions/Forms.h#L41) |  |
+| 14529 | `0x1e0b10` | `TESContainer::GetItemCount` | meh | signature | `int64_t(const TESContainer*, TESForm* apItem)` | [Forms.h:42](../../Code/engine/Functions/Forms.h#L42) |  |
+| 14607 | `0x1e5650` | `TESForm::AddChange` | meh | signature | `bool(TESForm*, uint32_t)` | [Forms.h:43](../../Code/engine/Functions/Forms.h#L43) |  |
+| 14608 | `0x1e5680` | `Character::sub_14608` | meh | signature | `uint64_t(TESForm*, uint32_t)` | [Forms.h:44](../../Code/engine/Functions/Forms.h#L44) |  |
 | 14617 | `0x1e5860` | `LookupFormByID` | SKSE PL meh | signature | `TESForm*(uint32_t)` | [Core.h:82](../../Code/engine/Functions/Core.h#L82) |  |
-| 14639 | `0x1e6150` | `TESForm::SetPlayerKnows` | CL | signature | `void(TESForm*, bool)` | [Forms.h:46](../../Code/engine/Functions/Forms.h#L46) |  |
-| 14640 | `0x1e6190` | `?` | - | signature | `bool(TESForm*, bool)` | [Forms.h:47](../../Code/engine/Functions/Forms.h#L47) | **undocumented** |
-| 14646 | `0x1e6480` | `TESForm::SetDisabled` | IDA meh | signature | `bool(TESForm*, bool aDisabled)` | [Forms.h:48](../../Code/engine/Functions/Forms.h#L48) |  |
+| 14639 | `0x1e6150` | `TESForm::SetPlayerKnows` | CL | signature | `void(TESForm*, bool)` | [Forms.h:45](../../Code/engine/Functions/Forms.h#L45) |  |
+| 14640 | `0x1e6190` | `?` | - | signature | `bool(TESForm*, bool)` | [Forms.h:46](../../Code/engine/Functions/Forms.h#L46) | **undocumented** |
+| 14646 | `0x1e6480` | `TESForm::SetDisabled` | IDA meh | signature | `bool(TESForm*, bool aDisabled)` | [Forms.h:47](../../Code/engine/Functions/Forms.h#L47) |  |
 | 14647 | `0x1e64c0` | `TESObjectREFR::SetHarvestedFlag` | IDA meh | signature | `void(TESObjectREFR*, bool)` | [References.h:66](../../Code/engine/Functions/References.h#L66) |  |
-| 14649 | `0x1e6520` | `TESForm__SetDestroyed` | IDA | signature | `bool(TESForm*, bool)` | [Forms.h:49](../../Code/engine/Functions/Forms.h#L49) |  |
+| 14649 | `0x1e6520` | `TESForm__SetDestroyed` | IDA | signature | `bool(TESForm*, bool)` | [Forms.h:48](../../Code/engine/Functions/Forms.h#L48) |  |
 | 14865 | `0x1eeb10` | `UpdateHarvestModel` | IDA SKSE meh | signature | `void(TESObjectREFR*, NiAVObject*)` | [References.h:67](../../Code/engine/Functions/References.h#L67) |  |
-| 14953 | `0x1f2950` | `?` | - | signature | `TESTexture*(TESTexture*)` | [Forms.h:50](../../Code/engine/Functions/Forms.h#L50) | **undocumented** |
+| 14953 | `0x1f2950` | `?` | - | signature | `TESTexture*(TESTexture*)` | [Forms.h:49](../../Code/engine/Functions/Forms.h#L49) | **undocumented** |
 | 15328 | `0x2044e0` | `BGSDynamicPersistenceManager::PromoteList` | IDA | signature | `void(BGSDynamicPersistenceManager*, void* apList, TESForm*, GameArray<uint32_t>*)` | [SaveLoad.h:25](../../Code/engine/Functions/SaveLoad.h#L25) |  |
 | 15330 | `0x2049c0` | `BGSDynamicPersistenceManager::PromoteReference` | IDA CL | signature | `bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*)` | [SaveLoad.h:26](../../Code/engine/Functions/SaveLoad.h#L26) |  |
 | 15331 | `0x204ba0` | `BGSDynamicPersistenceManager::DemoteReference` | IDA CL | signature | `bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool)` | [SaveLoad.h:27](../../Code/engine/Functions/SaveLoad.h#L27) |  |
@@ -865,7 +869,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19702 | `0x2e8660` | `TESObjectREFR::GetContainer` | meh | signature | `TESContainer*(const TESObjectREFR*)` | [References.h:89](../../Code/engine/Functions/References.h#L89) |  |
 | 19708 | `0x2e8940` | `TESObjectREFR::AddObjectToContainer` | meh | signature | `void(TESObjectREFR*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)` | [References.h:90](../../Code/engine/Functions/References.h#L90) |  |
 | 19727 | `0x2e9ee0` | `TESObjectREFR::Load3D` | IDA meh | signature | `NiAVObject*(TESObjectREFR*, bool aBackground)` | [References.h:91](../../Code/engine/Functions/References.h#L91) |  |
-| 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | signature | `TESObjectREFR*(NiAVObject*)` | [Graphics.h:32](../../Code/engine/Functions/Graphics.h#L32) |  |
+| 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | signature | `TESObjectREFR*(NiAVObject*)` | [Graphics.h:33](../../Code/engine/Functions/Graphics.h#L33) |  |
 | 19781 | `0x2f08d0` | `TESObjectREFR::GetDisplayFullName` | IDA CL SKSE meh | signature | `const char*(TESObjectREFR*)` | [References.h:92](../../Code/engine/Functions/References.h#L92) |  |
 | 19786 | `0x2f0c30` | `TESObjectREFR::SetAngle` | CL meh | signature | `void(TESObjectREFR*, const NiPoint3&)` | [References.h:93](../../Code/engine/Functions/References.h#L93) |  |
 | 19787 | `0x2f0d20` | `TESObjectREFR::SetRotationX` | meh | signature | `void(TESObjectREFR*, float aAngle)` | [References.h:94](../../Code/engine/Functions/References.h#L94) |  |
@@ -875,7 +879,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | signature | `bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing)` | [References.h:97](../../Code/engine/Functions/References.h#L97) |  |
 | 19800 | `0x2f2840` | `TESObjectREFR::Enable` | IDA CL meh | signature | `void(TESObjectREFR*, bool aResetInventory)` | [References.h:98](../../Code/engine/Functions/References.h#L98) |  |
 | 19801 | `0x2f2d70` | `TESObjectREFR::Disable` | IDA meh | signature | `void(TESObjectREFR*)` | [References.h:99](../../Code/engine/Functions/References.h#L99) |  |
-| 19812 | `0x2f3b70` | `TESObjectREFR::GetCurrentLocation` | CL meh | signature | `TESForm*(TESForm*)` | [Forms.h:51](../../Code/engine/Functions/Forms.h#L51) |  |
+| 19812 | `0x2f3b70` | `TESObjectREFR::GetCurrentLocation` | CL meh | signature | `TESForm*(TESForm*)` | [Forms.h:50](../../Code/engine/Functions/Forms.h#L50) |  |
 | 19846 | `0x2f60c0` | `BSPointerHandleManagerInterface::GetHandleSafe` | meh | signature | `BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult)` | [References.h:100](../../Code/engine/Functions/References.h#L100) |  |
 | 19872 | `0x2f7420` | `TESObjectREFR::ApplyEffectShader` | CL PL | signature | `bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)` | [References.h:101](../../Code/engine/Functions/References.h#L101) |  |
 | 20123 | `0x2fdeb0` | `TESObjectREFR::sub_20123` | IDA meh | signature | `bool(TESObjectREFR*, float aDelta)` | [References.h:102](../../Code/engine/Functions/References.h#L102) |  |
@@ -897,24 +901,25 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 21740 | `0x33e730` | `GameFunc::native::GetCombatState` | meh | signature | `bool(TESObjectREFR*, void*, void*, double*)` | [References.h:116](../../Code/engine/Functions/References.h#L116) |  |
 | 21743 | `0x33e840` | `GameFunc::native::IsLastHostileActor` | IDA meh | signature | `bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)` | [Core.h:94](../../Code/engine/Functions/Core.h#L94) |  |
 | 21744 | `0x33e920` | `GameFunc::native::ShouldAttackKill` | IDA meh | signature | `bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)` | [Core.h:95](../../Code/engine/Functions/Core.h#L95) |  |
-| 21886 | `0x343960` | `Script::Invoke` | IDA meh | signature | `bool(Script*, TESObjectREFR*, void*, void*, bool)` | [Forms.h:52](../../Code/engine/Functions/Forms.h#L52) |  |
+| 21886 | `0x343960` | `Script::Invoke` | IDA meh | signature | `bool(Script*, TESObjectREFR*, void*, void*, bool)` | [Forms.h:51](../../Code/engine/Functions/Forms.h#L51) |  |
 | 21954 | `0x347930` | `ScriptCompiler::Compile` | meh | signature | `bool(void*, Script*, TESObjectREFR*, int32_t, bool)` | [Core.h:96](../../Code/engine/Functions/Core.h#L96) |  |
-| 21963 | `0x34a230` | `Script::LookupFunction` | IDA | signature | `ScriptFunction*(uint32_t)` | [Forms.h:53](../../Code/engine/Functions/Forms.h#L53) |  |
+| 21963 | `0x34a230` | `Script::LookupFunction` | IDA | signature | `ScriptFunction*(uint32_t)` | [Forms.h:52](../../Code/engine/Functions/Forms.h#L52) |  |
 | 22053 | `0x3508d0` | `TESObjectREFR::SetPositionOnAxis` | IDA meh | signature | `void(TESObjectREFR*, char aAxis, float aValue)` | [References.h:117](../../Code/engine/Functions/References.h#L117) |  |
 | 22054 | `0x350a40` | `TESObjectREFR::SetRotation` | IDA meh | signature | `void(TESObjectREFR*, char aAxis, float aValue)` | [References.h:118](../../Code/engine/Functions/References.h#L118) |  |
 | 22769 | `0x36d190` | `TESObjectREFR::ApplyArtObject` | CL PL | signature | `bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)` | [References.h:119](../../Code/engine/Functions/References.h#L119) |  |
 | 22790 | `0x36dc90` | `BGSStoryEventManager::GetSingleton` | CL | signature | `BGSStoryEventManager*()` | [Misc.h:37](../../Code/engine/Functions/Misc.h#L37) |  |
 | 23329 | `0x386320` | `?` | IDA | signature | `bool(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool)` | [Core.h:97](../../Code/engine/Functions/Core.h#L97) |  |
 | 23526 | `0x38cff0` | `ApplyPerkEntries` | CL PL meh | signature | `void(uint32_t, Actor*, Actor*, float*)` | [Core.h:98](../../Code/engine/Functions/Core.h#L98) |  |
-| 23605 | `0x38f910` | `BGSEquipSlot::Covers` | IDA | signature | `bool(const TESForm*, const TESForm*)` | [Forms.h:54](../../Code/engine/Functions/Forms.h#L54) |  |
+| 23605 | `0x38f910` | `BGSEquipSlot::Covers` | IDA | signature | `bool(const TESForm*, const TESForm*)` | [Forms.h:53](../../Code/engine/Functions/Forms.h#L53) |  |
 | 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | signature | `TESForm*()` | [Core.h:99](../../Code/engine/Functions/Core.h#L99) |  |
 | 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | signature | `TESForm*()` | [Core.h:100](../../Code/engine/Functions/Core.h#L100) |  |
 | 23933 | `0x39b500` | `BGSQuestObjective::SetState` | IDA | signature | `void(TESQuest::Objective*, uint32_t aState)` | [Core.h:101](../../Code/engine/Functions/Core.h#L101) |  |
 | 23951 | `0x39c340` | `ObjectiveState::GetEventSource` | CL | signature | `EventDispatcher<ObjectiveEvent> * ()` | [Core.h:102](../../Code/engine/Functions/Core.h#L102) |  |
 | 24011 | `0x39fde0` | `BGSRefAlias::InitializeRefAlias` | IDA meh | signature | `void(void* apAlias, const uint32_t* apHandle)` | [Misc.h:87](../../Code/engine/Functions/Misc.h#L87) |  |
 | 24012 | `0x3a0210` | `BGSRefAlias::ClearRefAlias` | IDA meh | signature | `void(void* apAlias, const uint32_t* apHandle)` | [Misc.h:88](../../Code/engine/Functions/Misc.h#L88) |  |
-| 24075 | `0x3a4c00` | `?` | IDA | signature | `void*(TESForm*, TESForm*, int32_t)` | [Forms.h:55](../../Code/engine/Functions/Forms.h#L55) |  |
-| 24084 | `0x3a5290` | `BGSRelationship::GetRelationship` | IDA CL PL meh | signature | `void*(TESForm*, TESForm*)` | [Forms.h:56](../../Code/engine/Functions/Forms.h#L56) |  |
+| 24075 | `0x3a4c00` | `?` | IDA | signature | `void*(TESForm*, TESForm*, int32_t)` | [Forms.h:54](../../Code/engine/Functions/Forms.h#L54) |  |
+| 24084 | `0x3a5290` | `BGSRelationship::GetRelationship` | IDA CL PL meh | signature | `void*(TESForm*, TESForm*)` | [Forms.h:55](../../Code/engine/Functions/Forms.h#L55) |  |
+| 24385 | `0x3b0460` | `TESActorBase::AddChange` | meh | signature | `bool(TESActorBase*, uint32_t)` | [Forms.h:56](../../Code/engine/Functions/Forms.h#L56) |  |
 | 24505 | `0x3b4b40` | `TESFaction::SetPlayerEnemy` | IDA meh | signature | `void(TESFaction*, bool)` | [Forms.h:57](../../Code/engine/Functions/Forms.h#L57) |  |
 | 24602 | `0x3b9040` | `coop_PickIdleForAction` | IDA | signature | `TESIdleForm*(void* apSelector, BGSActionData* apData)` | [Core.h:103](../../Code/engine/Functions/Core.h#L103) |  |
 | 24715 | `0x3c05c0` | `TESNPC::Activate` | meh | signature | `bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject, int32_t aCount)` | [Forms.h:58](../../Code/engine/Functions/Forms.h#L58) |  |
@@ -944,7 +949,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 25931 | `0x3ff900` | `hkpAllCdPointCollector::LinearCastPhantom` | IDA meh | signature | `bool(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength)` | [Havok.h:37](../../Code/engine/Functions/Havok.h#L37) |  |
 | 25932 | `0x3ffb10` | `hkpAllCdPointCollector::SetPhantomGroup` | IDA meh | signature | `void(SwingCollector*, uint32_t)` | [Havok.h:38](../../Code/engine/Functions/Havok.h#L38) |  |
 | 26003 | `0x404740` | `FindCollidableRef` | CL meh | signature | `TESObjectREFR*(const void*)` | [Core.h:106](../../Code/engine/Functions/Core.h#L106) |  |
-| 26020 | `0x4058f0` | `NiAVObject::GetTotalMass` | IDA meh | signature | `float(const NiAVObject* apNode)` | [Graphics.h:33](../../Code/engine/Functions/Graphics.h#L33) |  |
+| 26020 | `0x4058f0` | `NiAVObject::GetTotalMass` | IDA meh | signature | `float(const NiAVObject* apNode)` | [Graphics.h:34](../../Code/engine/Functions/Graphics.h#L34) |  |
 | 26231 | `0x412810` | `Sky::UpdateWeather` | PL meh | signature | `void(Sky*)` | [World.h:14](../../Code/engine/Functions/World.h#L14) |  |
 | 26241 | `0x415440` | `Sky::SetWeather` | IDA CL meh | signature | `void(Sky*, TESWeather* apWeather, bool abOverride, bool abAccelerate)` | [World.h:15](../../Code/engine/Functions/World.h#L15) |  |
 | 26243 | `0x415540` | `Sky::ForceWeather` | IDA CL meh | signature | `void(Sky*, TESWeather* apWeather, bool abOverride)` | [World.h:16](../../Code/engine/Functions/World.h#L16) |  |
@@ -1034,6 +1039,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36564 | `0x658870` | `ProcessEvents_Enter` | SKSE PL meh | signature | `short(Main*)` | [Core.h:114](../../Code/engine/Functions/Core.h#L114) |  |
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | signature | `uint64_t(void*)` | [Core.h:115](../../Code/engine/Functions/Core.h#L115) |  |
 | 36609 | `0x65c480` | `Main::WorldRootCamera` | CL meh | signature | `NiCamera*()` | [Core.h:116](../../Code/engine/Functions/Core.h#L116) |  |
+| 36649 | `0x65f270` | `WindowProc` | meh | signature | `LRESULT(HWND, UINT, WPARAM, LPARAM)` | [Graphics.h:35](../../Code/engine/Functions/Graphics.h#L35) |  |
 | 36922 | `0x6683f0` | `TaskQueueInterface::QueueAddToWorld` | IDA | signature | `void(void*, NiAVObject*, void* apWorld, int32_t)` | [Misc.h:53](../../Code/engine/Functions/Misc.h#L53) |  |
 | 36924 | `0x668480` | `TaskQueueInterface::QueueRemoveFromWorld` | IDA | signature | `void(TaskQueueInterface*, NiAVObject*)` | [Misc.h:54](../../Code/engine/Functions/Misc.h#L54) |  |
 | 36925 | `0x6684c0` | `TaskQueueInterface::QueueSetMotionType` | IDA | signature | `void(void*, NiAVObject*, uint32_t, bool)` | [Misc.h:55](../../Code/engine/Functions/Misc.h#L55) |  |
@@ -1134,6 +1140,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38469 | `0x6c5440` | `Actor::GetActorValueModifier` | CL PL meh | signature | `float(const Actor*, uint32_t, uint32_t)` | [Actor.h:143](../../Code/engine/Functions/Actor.h#L143) |  |
 | 38470 | `0x6c54c0` | `Actor::SendActorValueUpdate` | meh | signature | `void(Actor*, uint32_t, float, float, Actor*)` | [Actor.h:144](../../Code/engine/Functions/Actor.h#L144) |  |
 | 38505 | `0x6c6f50` | `?` | - | signature | `void(Actor*, uint32_t aValue, float aOld, float aDelta, Actor* apCause)` | [Actor.h:145](../../Code/engine/Functions/Actor.h#L145) | **undocumented** |
+| 38520 | `0x6c7680` | `DragonSoulsGained::GetEventSource` | CL | signature | `EventDispatcher<DragonSoulsGainedEvent>*()` | [Progress.h:11](../../Code/engine/Functions/Progress.h#L11) |  |
 | 38538 | `0x6c80b0` | `Actor::GetAttackReach` | CL PL meh | signature | `float(Actor*)` | [Actor.h:146](../../Code/engine/Functions/Actor.h#L146) |  |
 | 38556 | `0x6c90b0` | `Actor::GetCombatState` | IDA PL meh | signature | `uint32_t(Actor*)` | [Actor.h:147](../../Code/engine/Functions/Actor.h#L147) |  |
 | 38559 | `0x6c9200` | `Actor::WouldAttackKill` | IDA meh | signature | `bool(Actor*, Actor*)` | [Actor.h:148](../../Code/engine/Functions/Actor.h#L148) |  |
@@ -1167,6 +1174,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38795 | `0x6d85b0` | `MagicTarget::GetActiveEffectList` | meh | signature | `GameList<ActiveEffect>*(MagicTarget*)` | [Magic.h:39](../../Code/engine/Functions/Magic.h#L39) |  |
 | 38820 | `0x6d98f0` | `Character::FinishReanimate` | IDA meh | signature | `void(Actor*)` | [Actor.h:174](../../Code/engine/Functions/Actor.h#L174) |  |
 | 38825 | `0x6d9f20` | `Actor::ClearPowerCooldowns` | IDA meh | signature | `void(Actor*)` | [Actor.h:175](../../Code/engine/Functions/Actor.h#L175) |  |
+| 38874 | `0x6db6d0` | `SpellsLearned::GetEventSource` | CL meh | signature | `EventDispatcher<SpellsLearnedEvent>*()` | [Progress.h:12](../../Code/engine/Functions/Progress.h#L12) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | signature | `void*(EquipManager*, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow)` | [Core.h:118](../../Code/engine/Functions/Core.h#L118) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | signature | `void*(EquipManager*, Actor*, TESForm*, uint32_t)` | [Core.h:119](../../Code/engine/Functions/Core.h#L119) |  |
 | 38897 | `0x6dc5d0` | `ActorEquipManager::EquipShout` | CL meh | signature | `void*(EquipManager*, Actor*, TESForm*)` | [Core.h:120](../../Code/engine/Functions/Core.h#L120) |  |
@@ -1218,6 +1226,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 40245 | `0x739180` | `?` | PL | signature | `Actor*(Actor*)` | [Actor.h:202](../../Code/engine/Functions/Actor.h#L202) | **undocumented** |
 | 40246 | `0x739280` | `BSTask::sub_40246` | meh | signature | `Actor*(Actor*, uint8_t aUnk)` | [Actor.h:203](../../Code/engine/Functions/Actor.h#L203) |  |
 | 40255 | `0x739a40` | `Actor::DoReset3D` | IDA CL SKSE meh | signature | `void(Actor*, bool)` | [Actor.h:204](../../Code/engine/Functions/Actor.h#L204) |  |
+| 40319 | `0x73b800` | `LevelIncrease::GetEventSource` | CL | signature | `EventDispatcher<LevelIncreaseEvent>*()` | [Progress.h:13](../../Code/engine/Functions/Progress.h#L13) |  |
+| 40320 | `0x73b8f0` | `SkillIncrease::GetEventSource` | CL | signature | `EventDispatcher<SkillIncreaseEvent>*()` | [Progress.h:14](../../Code/engine/Functions/Progress.h#L14) |  |
 | 40345 | `0x73ca00` | `MountInteraction::MountInteraction` | IDA | signature | `RefrInteraction*(void* apMemory, Actor* apRider, Actor* apMount)` | [References.h:122](../../Code/engine/Functions/References.h#L122) |  |
 | 40412 | `0x740690` | `PlayerCharacter::dtor_impl` | meh | signature | `uintptr_t(void*)` | [Actor.h:205](../../Code/engine/Functions/Actor.h#L205) |  |
 | 40417 | `0x7415a0` | `PlayerCharacter::StopSleepWait` | IDA meh | signature | `uint64_t(PlayerCharacter*, bool)` | [Actor.h:206](../../Code/engine/Functions/Actor.h#L206) |  |
@@ -1416,24 +1426,24 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 69161 | `0xeb0f90` | `BSFixedString::ctor8` | CL SKSE meh | signature | `void(BSFixedString*, const char*)` | [Misc.h:72](../../Code/engine/Functions/Misc.h#L72) |  |
 | 69165 | `0xeb1120` | `Ref::Set` | SKSE | signature | `void(BSFixedString*, const char*)` | [Misc.h:73](../../Code/engine/Functions/Misc.h#L73) |  |
 | 69192 | `0xeb2360` | `Entry::release8` | CL SKSE meh | signature | `void(BSFixedString*)` | [Misc.h:74](../../Code/engine/Functions/Misc.h#L74) |  |
-| 70251 | `0xee0930` | `NiAVObject::Update` | IDA CL SKSE meh | signature | `void(NiAVObject*, NiUpdateData*)` | [Graphics.h:34](../../Code/engine/Functions/Graphics.h#L34) |  |
-| 70639 | `0xef0fb0` | `?` | - | signature | `bool(NiCamera*, const NiPoint3*, float*, float*, float*, float)` | [Graphics.h:35](../../Code/engine/Functions/Graphics.h#L35) | **undocumented** |
+| 70251 | `0xee0930` | `NiAVObject::Update` | IDA CL SKSE meh | signature | `void(NiAVObject*, NiUpdateData*)` | [Graphics.h:36](../../Code/engine/Functions/Graphics.h#L36) |  |
+| 70639 | `0xef0fb0` | `?` | - | signature | `bool(NiCamera*, const NiPoint3*, float*, float*, float*, float)` | [Graphics.h:37](../../Code/engine/Functions/Graphics.h#L37) | **undocumented** |
 | 70640 | `0xef1180` | `WorldPtToScreenPt3_Internal` | CL SKSE meh | signature | `bool(float*, const NiRect<float>*, const NiPoint3*, float*, float*, float*, float)` | [Core.h:191](../../Code/engine/Functions/Core.h#L191) |  |
 | 70717 | `0xef3b40` | `CreateSourceTexture` | SKSE | signature | `NiRenderedTexture*(BSFixedString& aName)` | [Misc.h:75](../../Code/engine/Functions/Misc.h#L75) |  |
-| 72463 | `0xf57d50` | `NiControllerSequence::Activate` | CL meh | signature | `bool(NiControllerSequence*, uint8_t, bool, float, float, NiControllerSequence*, bool)` | [Graphics.h:36](../../Code/engine/Functions/Graphics.h#L36) |  |
+| 72463 | `0xf57d50` | `NiControllerSequence::Activate` | CL meh | signature | `bool(NiControllerSequence*, uint8_t, bool, float, float, NiControllerSequence*, bool)` | [Graphics.h:38](../../Code/engine/Functions/Graphics.h#L38) |  |
 | 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | signature | `void(BSPortalGraphEntry*)` | [Core.h:192](../../Code/engine/Functions/Core.h#L192) |  |
-| 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | signature | `NiAVObject*(BSFaceGenNiNode*, const char**, char)` | [Graphics.h:37](../../Code/engine/Functions/Graphics.h#L37) |  |
-| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | signature | `void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)` | [Graphics.h:38](../../Code/engine/Functions/Graphics.h#L38) |  |
-| 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | signature | `Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)` | [Graphics.h:39](../../Code/engine/Functions/Graphics.h#L39) |  |
+| 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | signature | `NiAVObject*(BSFaceGenNiNode*, const char**, char)` | [Graphics.h:39](../../Code/engine/Functions/Graphics.h#L39) |  |
+| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | signature | `void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)` | [Graphics.h:40](../../Code/engine/Functions/Graphics.h#L40) |  |
+| 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | signature | `Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)` | [Graphics.h:41](../../Code/engine/Functions/Graphics.h#L41) |  |
 | 77794 | `0x1047ba0` | `bhkWorldObject::UpdateCollisionFilter` | IDA meh | signature | `void(bhkWorldObject*)` | [Havok.h:70](../../Code/engine/Functions/Havok.h#L70) |  |
 | 77850 | `0x104ab70` | `?` | - | signature | `void(float aSeconds, bool aComplex, bool aVats)` | [Core.h:193](../../Code/engine/Functions/Core.h#L193) | **undocumented** |
-| 77866 | `0x104cb90` | `NiAVObject::SetMotionType` | CL meh | signature | `bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)` | [Graphics.h:40](../../Code/engine/Functions/Graphics.h#L40) |  |
+| 77866 | `0x104cb90` | `NiAVObject::SetMotionType` | CL meh | signature | `bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)` | [Graphics.h:42](../../Code/engine/Functions/Graphics.h#L42) |  |
 | 78077 | `0x10586b0` | `bhkRigidBody::SetMotionType` | IDA PL meh | signature | `bool(bhkWorldObject*, uint32_t)` | [Havok.h:71](../../Code/engine/Functions/Havok.h#L71) |  |
 | 78082 | `0x1058a40` | `bhkRigidBody::SetPositionAndRotation` | IDA meh | signature | `void(bhkWorldObject*, const HavokVector*, const HavokVector*)` | [Havok.h:72](../../Code/engine/Functions/Havok.h#L72) |  |
 | 78089 | `0x1058d70` | `bhkRigidBody::SetLinearVelocity` | IDA CL meh | signature | `void(bhkWorldObject*, const HavokVector*)` | [Havok.h:73](../../Code/engine/Functions/Havok.h#L73) |  |
 | 78090 | `0x1058e40` | `bhkRigidBody::SetAngularVelocity` | CL meh | signature | `void(bhkWorldObject*, const HavokVector*)` | [Havok.h:74](../../Code/engine/Functions/Havok.h#L74) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | signature | `bool(bhkCharacterController*, const void* apPosition, void* apArgument, bool aIgnoreDepth)` | [Havok.h:75](../../Code/engine/Functions/Havok.h#L75) |  |
-| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | signature | `void(NiAVObject*, bool)` | [Graphics.h:41](../../Code/engine/Functions/Graphics.h#L41) |  |
+| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | signature | `void(NiAVObject*, bool)` | [Graphics.h:43](../../Code/engine/Functions/Graphics.h#L43) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | signature | `bool(void*, uint32_t aFilterA, uint32_t aFilterB)` | [Havok.h:76](../../Code/engine/Functions/Havok.h#L76) |  |
 | 79133 | `0x1098180` | `bhkCharProxyController::objectInteractionCallback` | IDA meh | signature | `void(void*, void*, const InteractionEvent*, InteractionResult*)` | [Havok.h:77](../../Code/engine/Functions/Havok.h#L77) |  |
 | 82074 | `0x1169530` | `Unknown3::IsMenuOpen` | SKSE | signature | `bool(const UI*, const BSFixedString&)` | [Interface.h:49](../../Code/engine/Functions/Interface.h#L49) |  |
@@ -1622,7 +1632,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19516 | `0x2dfbd0` | `Character::sub_19516` | meh | call | `s_moveToMyEditorLocation` | [EngineCalls.cpp:850](../../Code/harness/TestHarness/EngineCalls.cpp#L850) |  |
 | 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | call | `s_findRef` | [CombatReads.cpp:146](../../Code/harness/TestHarness/CombatReads.cpp#L146) |  |
 | 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `s_activate` | [EngineCalls.cpp:313](../../Code/harness/TestHarness/EngineCalls.cpp#L313) |  |
-| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [TestHarness.cpp:274](../../Code/harness/TestHarness/TestHarness.cpp#L274) |  |
+| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [TestHarness.cpp:331](../../Code/harness/TestHarness/TestHarness.cpp#L331) |  |
 | 21493 | `0x334210` | `GameFunc::native::GetFactionRank` | meh | call | `s_getFactionRank` | [EngineCalls.cpp:1752](../../Code/harness/TestHarness/EngineCalls.cpp#L1752) |  |
 | 21529 | `0x3361e0` | `GameFunc::native::GetIsCurrentPackage` | meh | call | `s_getIsCurrentPackage` | [EngineCalls.cpp:1711](../../Code/harness/TestHarness/EngineCalls.cpp#L1711) |  |
 | 21679 | `0x33b740` | `GameFunc::native::GetRelationshipRank` | meh | call | `s_getRelationshipRank` | [EngineCalls.cpp:1765](../../Code/harness/TestHarness/EngineCalls.cpp#L1765) |  |
@@ -1731,7 +1741,6 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | hook → `SpawnNewREFR` | `Real (Detour)` | [ModManagerHooks.cpp:33](../../Code/hooks/ModManagerHooks.cpp#L33) |  |
 | 14152 | `0x1d3490` | `TESBoundObject::GetDestructibleForm` | CL meh | call | `s_getDestructible` | [ReferenceStates.cpp:278](../../Code/hooks/ReferenceStates.cpp#L278) |  |
 | 14181 | `0x1d61a0` | `TESObjectREFR::ClearDestruction` | CL | call | `s_clearDestruction` | [ReferenceStates.cpp:322](../../Code/hooks/ReferenceStates.cpp#L322) |  |
-| 14385 | `0x1dd430` | `TESActorBaseData::SetLevel` | IDA meh | hook → `SetLevel` | `Real (Detour)` | [PlayerEvents.cpp:54](../../Code/hooks/PlayerEvents.cpp#L54) |  |
 | 14647 | `0x1e64c0` | `TESObjectREFR::SetHarvestedFlag` | IDA meh | call | `s_setHarvested` | [ReferenceStates.cpp:120](../../Code/hooks/ReferenceStates.cpp#L120) |  |
 | 14649 | `0x1e6520` | `TESForm__SetDestroyed` | IDA | call | `s_setDestroyed` | [ReferenceStates.cpp:49](../../Code/hooks/ReferenceStates.cpp#L49) |  |
 | 14865 | `0x1eeb10` | `UpdateHarvestModel` | IDA SKSE meh | call | `s_updateModel` | [ReferenceStates.cpp:121](../../Code/hooks/ReferenceStates.cpp#L121) |  |
@@ -1761,10 +1770,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 34094 | `0x5bd6b0` | `ActiveEffect::StartHitEffects` | IDA | hook → `StartHitEffects` | `Real (Detour)` | [EffectEvents.cpp:66](../../Code/hooks/EffectEvents.cpp#L66) |  |
 | 34402 | `0x5ca480` | `?` | - | call | `s_castPermanent` | [PlayerCharacterHooks.cpp:58](../../Code/hooks/PlayerCharacterHooks.cpp#L58) | **undocumented** |
 | 35267 | `0x5ee620` | `MenuTopicManager::FirstOption` | IDA meh | call | `s_firstOption` | [DialogueCalls.cpp:9](../../Code/hooks/DialogueCalls.cpp#L9) |  |
-| 35727 | `0x6227f0` | `BGSSaveLoadManager::Save_Impl` | CL SKSE meh | hook → `SaveImpl` | `Real (Detour)` | [SaveGameHooks.cpp:19](../../Code/hooks/SaveGameHooks.cpp#L19) |  |
-| 35728 | `0x622f30` | `BGSSaveLoadManager::Load_Impl` | CL SKSE meh | hook → `LoadImpl` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:20](../../Code/hooks/SaveLoadManagerHooks.cpp#L20) |  |
-| 35769 | `0x625850` | `BGSSaveLoadManager::QueueSaveLoadRequest` | IDA meh | hook → `QueueSaveLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:46](../../Code/hooks/SaveLoadManagerHooks.cpp#L46) |  |
-| 35779 | `0x627680` | `BGSSaveLoadManager__PrepareForLoad` | IDA meh | hook → `PrepareForLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:62](../../Code/hooks/SaveLoadManagerHooks.cpp#L62) |  |
+| 35779 | `0x627680` | `BGSSaveLoadManager__PrepareForLoad` | IDA meh | hook → `PrepareForLoad` | `Real (Detour)` | [SaveLoadManagerHooks.cpp:15](../../Code/hooks/SaveLoadManagerHooks.cpp#L15) |  |
 | 36165 | `0x63f130` | `BGSCreatedObjectManager::AddWeaponEnchantment` | CL SKSE meh | call | `s_addWeaponEnchantment` | [ItemCalls.cpp:704](../../Code/hooks/ItemCalls.cpp#L704) |  |
 | 36166 | `0x63f1d0` | `BGSCreatedObjectManager::AddArmorEnchantment` | CL SKSE meh | call | `s_addArmorEnchantment` | [ItemCalls.cpp:705](../../Code/hooks/ItemCalls.cpp#L705) |  |
 | 36167 | `0x63f270` | `BGSCreatedObjectManager::AddPotion` | CL SKSE | call | `s_addPotion` | [ItemCalls.cpp:716](../../Code/hooks/ItemCalls.cpp#L716) |  |
@@ -1838,7 +1844,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [AnimationHooks.cpp:163](../../Code/hooks/AnimationHooks.cpp#L163) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [PlayerCollision.cpp:34](../../Code/hooks/PlayerCollision.cpp#L34) |  |
 | 79133 | `0x1098180` | `bhkCharProxyController::objectInteractionCallback` | IDA meh | hook → `ObjectInteraction` | `Real (Detour)` | [PlayerHands.cpp:92](../../Code/hooks/PlayerHands.cpp#L92) |  |
-| 109353 | `0x159c580` | `BSWin32SaveDataSystemUtility__WriteSaveFile` | IDA | hook → `WriteSaveFile` | `Real (Detour)` | [SaveGameHooks.cpp:44](../../Code/hooks/SaveGameHooks.cpp#L44) |  |
+| 109353 | `0x159c580` | `BSWin32SaveDataSystemUtility__WriteSaveFile` | IDA | hook → `WriteSaveFile` | `Real (Detour)` | [SaveGameHooks.cpp:17](../../Code/hooks/SaveGameHooks.cpp#L17) |  |
 | 371051 | `0x20a0548` | `Setting fPlayerDeathReloadTime` | IDA meh | data | `s_reloadTime` | [PlayerCharacterHooks.cpp:94](../../Code/hooks/PlayerCharacterHooks.cpp#L94) |  |
 | 400188 | `0x369a810` | `g_mainHeap` | SKSE meh | data | `s_gameHeap` | [MemoryHooks.cpp:18](../../Code/hooks/MemoryHooks.cpp#L18) |  |
 | 400332 | `0x219e5e8` | `?` | - | data | `s_queuedHandles` | [CharacterCalls.cpp:70](../../Code/hooks/CharacterCalls.cpp#L70) | **undocumented** |
@@ -1896,23 +1902,6 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 68234 | `0xce32d0` | `BSReadWriteLock::LockForWrite` | CL SKSE meh | hook → `LockForWrite` | `Real (Detour)` | [LockOrder.cpp:632](../../Code/hooks/BSCore/LockOrder.cpp#L632) |  |
 | 68239 | `0xce3510` | `BSReadWriteLock::UnlockForRead` | CL SKSE meh | hook → `UnlockForRead` | `Real (Detour)` | [LockOrder.cpp:645](../../Code/hooks/BSCore/LockOrder.cpp#L645) |  |
 | 68240 | `0xce3520` | `BSReadWriteLock::UnlockForWrite` | CL SKSE meh | hook → `UnlockForWrite` | `Real (Detour)` | [LockOrder.cpp:656](../../Code/hooks/BSCore/LockOrder.cpp#L656) |  |
-
-## hooks/BSGraphics
-
-| ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
-|---|---|---|---|---|---|---|---|
-| 68781 | `0xe126f0` | `BSWin32KeyboardDevice::Initialize` | meh | patch | `windowLoc` | [BSGraphicsRendererHooks.cpp:101](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L101) |  |
-| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `Renderer_Init` | `Real (Detour)` | [BSGraphicsRendererHooks.cpp:41](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L41) |  |
-| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | patch | `initWindowLoc` | [BSGraphicsRendererHooks.cpp:97](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L97) |  |
-| 77246 | `0x1009f70` | `?` | IDA CL PL | patch | `timerLoc` | [BSGraphicsRendererHooks.cpp:108](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L108) |  |
-| 215246 | `0x1974588` | `?` | CL | data | `cursorVTable` | [BSGraphicsRendererHooks.cpp:113](../../Code/hooks/BSGraphics/BSGraphicsRendererHooks.cpp#L113) |  |
-
-## hooks/BSInput
-
-| ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
-|---|---|---|---|---|---|---|---|
-| 68617 | `0xcf95f0` | `BSInputDeviceManager::PollInputDevices` | CL PL meh | hook → `BSInputDeviceManager_PollInputDevices` | `Real (Detour)` | [BSInputDeviceManager.cpp:16](../../Code/hooks/BSInput/BSInputDeviceManager.cpp#L16) |  |
-| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `InputEventSource_SendEvent` | `Real (Detour)` | [BSInputDeviceManager.cpp:30](../../Code/hooks/BSInput/BSInputDeviceManager.cpp#L30) |  |
 
 ## hooks/BSSystem
 
@@ -2140,9 +2129,21 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
+| 22940 | `0x375120` | `ConsoleFunc::handler::SaveGame` | meh | data | `console` | [SaveRequests.cpp:31](../../Code/hooks/Intercepts/SaveRequests.cpp#L31) |  |
+| 35727 | `0x6227f0` | `BGSSaveLoadManager::Save_Impl` | CL SKSE meh | hook → `SaveImpl` | `Real (Detour)` | [SaveRequests.cpp:68](../../Code/hooks/Intercepts/SaveRequests.cpp#L68) |  |
+| 35728 | `0x622f30` | `BGSSaveLoadManager::Load_Impl` | CL SKSE meh | hook → `LoadImpl` | `Real (Detour)` | [SaveRequests.cpp:126](../../Code/hooks/Intercepts/SaveRequests.cpp#L126) |  |
+| 35769 | `0x625850` | `BGSSaveLoadManager::QueueSaveLoadRequest` | IDA meh | hook → `QueueSaveLoad` | `Real (Detour)` | [SaveRequests.cpp:135](../../Code/hooks/Intercepts/SaveRequests.cpp#L135) |  |
+| 36649 | `0x65f270` | `WindowProc` | meh | hook → `WindowProc` | `Real (Detour)` | [Ui.cpp:20](../../Code/hooks/Intercepts/Ui.cpp#L20) |  |
 | 38505 | `0x6c6f50` | `?` | - | hook → `SoulSink` | `Real (Detour)` | [DragonSouls.cpp:18](../../Code/hooks/Intercepts/DragonSouls.cpp#L18) | **undocumented** |
 | 52893 | `0x98fb90` | `UISaveLoadManager::sub_52893` | meh | hook → `PrepareSaveRows` | `Real (Detour)` | [SaveList.cpp:13](../../Code/hooks/Intercepts/SaveList.cpp#L13) |  |
 | 52917 | `0x990f50` | `UISaveLoadManager__PushCharacterRows` | IDA | hook → `PushCharacterRows` | `Real (Detour)` | [SaveList.cpp:22](../../Code/hooks/Intercepts/SaveList.cpp#L22) |  |
+| 68617 | `0xcf95f0` | `BSInputDeviceManager::PollInputDevices` | CL PL meh | hook → `PollDevices` | `Real (Detour)` | [Ui.cpp:61](../../Code/hooks/Intercepts/Ui.cpp#L61) |  |
+| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `SendInputChain` | `Real (Detour)` | [Ui.cpp:70](../../Code/hooks/Intercepts/Ui.cpp#L70) |  |
+| 68781 | `0xe126f0` | `BSWin32KeyboardDevice::Initialize` | meh | data | `keyboard` | [Ui.cpp:87](../../Code/hooks/Intercepts/Ui.cpp#L87) |  |
+| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:31](../../Code/hooks/Intercepts/Ui.cpp#L31) |  |
+| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | data | `initWindow` | [Ui.cpp:84](../../Code/hooks/Intercepts/Ui.cpp#L84) |  |
+| 77246 | `0x1009f70` | `?` | IDA CL PL | data | `end` | [Ui.cpp:99](../../Code/hooks/Intercepts/Ui.cpp#L99) |  |
+| 215246 | `0x1974588` | `?` | CL | data | `cursor` | [Ui.cpp:93](../../Code/hooks/Intercepts/Ui.cpp#L93) |  |
 
 ## hooks/Interface
 
