@@ -2,6 +2,17 @@
 
 Playtest 2026-11-08: players' copies had black faces after loading into a new area.
 
+## Material check in the rewrite (2026-12-12)
+
+[FacePaint](../../../Code/adapters/Players/FacePaint.cpp) checks both the shader property and the material
+before reading or assigning the tint texture. CommonLibSSE-NG's `BSLightingShaderMaterialFacegen` has
+`tintTexture` at +0xA0. An ordinary lighting material ends there. In the local 1.7.104 executable, Address
+Library 254749 resolves to RVA 0x1B400B8 and the vtable's RTTI type descriptor names
+`.?AVBSLightingShaderMaterialFacegen@@`. Recheck the material after creating the texture. A queued
+head can finish after the actor has a model, so material availability wakes pending presentation.
+The default characters in the [carry check](../../design/testing.md#copies-and-movement) had empty masks.
+That run did not exercise painting.
+
 ## The engine path (1.7.104, IDA names recorded)
 
 1. A new area (or `Reset3D`) builds the actor's 3D again: `AIProcess::Update3DModel_Impl` (39395) calls

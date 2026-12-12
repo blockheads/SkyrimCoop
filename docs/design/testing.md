@@ -31,8 +31,7 @@ build/sanitize/linux/x86_64/debug/GameTests
 ```
 
 The [party fixture](../../Code/tests/fake/Party.h) passes encoded bytes between production game instances.
-It supplies the connection identity, controls delivery and advances both games. The live Steam connection,
-callbacks beyond the placed pickup path, and the actual quest stage after a transfer still require integration checks.
+It supplies the connection identity, controls delivery and advances both games. Steam admission, graph callbacks and the actual quest stage after a transfer still require integration checks.
 The cases moved from `Code/sync/` to `Code/tests/unit/` remain acceptance material until their features
 return. Check the source lists in [UnitTests](../../Code/tests/client/xmake.lua),
 [HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) and [GameTests](../../Code/tests/games/xmake.lua)
@@ -56,21 +55,42 @@ Skip baseline comparisons and routine reruns between edits.
 
 #### Copies and movement
 
-The next check includes a real keyboard carry. The current [command server](../../Code/harness/TestHarness/TestHarness.cpp)
-can activate a reference directly. That call skips the Activate button handler. The older
-[input helpers](../../scripts/coop_harness/actions/input.py) rely on an `input` command the rewrite
-does not yet provide. Record key down, elapsed hold and key up through the game's normal input path.
+The [keyboard carry](../../scripts/coop_harness/scenarios/carry.py) uses XTEST on each game's display.
+Use the default E binding for Activate, S for walking backward and F for switching views. The console
+positions the players and turns them. The scenario checks the crosshair before pressing Activate.
+[The harness](../../Code/harness/TestHarness/Play/Carry.cpp) reads the copy's registration, rendered root,
+actor position and yaw, the tankard's Havok body and the actual grab. It compares the two native
+inventories with their reported counts. Run this on two fresh games through the shared queue.
+Check ownership before launch and before the scenario, then stop your own pair even on failure.
 
-1. Put both players near the same loose object. Record its reference, position and both inventory counts.
-   Confirm the host sees one copy of the guest.
-2. Aim the guest's crosshair at the object and hold the bound Activate key until Skyrim reports the grab.
-   Walk and turn while carrying it. On the host, observe the guest's native copy and the object's native
-   body at two distinct positions. Received network samples alone cannot show that Skyrim moved them.
-3. While the guest carries it, have the host aim at that object, hold Activate and let go. Check that
-   the guest keeps it and neither inventory gains it. Use a fresh tap to take it. Both games must clear
-   the held reference and only the taker's count may rise.
+```bash
+python3 scripts/coop_test.py duo --load-only --keep-running --cell RiverwoodSleepingGiantInn
+python3 scripts/coop_test.py scenario keyboard-carry
+python3 scripts/coop_test.py stop
+```
 
-Check mismatched leveled items separately with an object that rolled a different base on each game.
+**Recorded run.** Steam 1.7.104, 2026-12-12, `4faeac418`, tankard `00060185`. The raw transcript,
+launch logs, commit ID, DLL checksum and linker map are in
+`rewrite-handlers/build/coop-test/runs/20261212-014736-duo/`. The transcript is `keyboard-carry.log`.
+Both games showed one ready copy, with matching appearance, outfit and hands. The host saw the same
+registration throughout the carry. Positions below are host observations in game units, rounded to one decimal.
+
+| Observation | Guest copy root on host | Yaw | Tankard body on host | Host / guest counts |
+|---|---|---|---|---|
+| Guest holds E for 1.036 s | (−340.0, −337.0, 0.3) | 269.84° | (−450.0, −337.3, 63.4) | 0 / 0 |
+| Guest backs up for 0.454 s and turns | (−258.5, −336.8, 0.3) | 285.84° | (−357.1, −308.8, 71.0) | 0 / 0 |
+| Host holds E for 1.041 s | (−258.5, −336.8, 0.0) | 285.84° | Guest still holds it | 0 / 0 |
+| Host taps E for 0.155 s | Same registration | 285.84° | Gone on both games, both hands clear | 1 / 0 |
+
+The durations include XTEST focus and command overhead. This is one interior and one default character
+per game. Both reports had zero tint layers. The run leaves custom face painting, mid-session outfit
+changes, rapid regrab, doors and mismatched leveled rolls for separate checks. The offline
+[door case](../../Code/tests/games/motion_playback_flows.cpp) covers returning from an unloaded room.
+
+Both startup logs tagged two lock-order warnings per game with `[ours]`. The tagged DLL return address
+`0xe7d49` was the call to Skyrim's original package check in `CheckForNewPackage`, before joining.
+The subsequent hook change excludes the forwarding frame from attribution. The tracker still reports
+the underlying order and still counts work started in native callbacks. This run cannot establish lock safety.
 
 ### Local pickup path
 
@@ -136,22 +156,22 @@ Verify the result separately.
 - Compare the winner's count before and after. `carried` counts the original stack. `carried_base` includes
   new ownership and equipped variants. Compare them to `expected` and `expected_base` respectively.
   Null means an active reader prevented observation.
-- Activation through the command server bypasses physical button timing. A refused hold, a rapid regrab,
-  remote carry motion and a different leveled roll still need live checks.
-  Steam admission, the previous UI and scenario command set,
-  dynamic drops, created potions, actor copies, movement playback and save installation still need native work.
+- Activation through the command server bypasses button timing. Use the [keyboard check](#copies-and-movement)
+  for a refused hold, movement and a fresh tap. Test a different leveled roll separately.
+  Steam admission, the previous UI and scenario command set, dynamic drops, created potions, native graph
+  playback and save installation still need work.
 
 ### Evidence from the implemented milestones
 
 | Requirement | Offline checks | Still to verify in the game |
 |---|---|---|
 | [Own game first R4–5](../requirements/general/own-game-first.md) | [Host ordering](../../Code/tests/host_authority/pickup_tests.cpp) covers a guest arriving first, a frozen update, an old life and a departed sender. | Delivery from the live transport and the VM update. |
-| [Physics R1](../requirements/features/physics.md) | [Transport flows](../../Code/tests/games/transport_flows.cpp) check movement, rotation, a stationary hold and disconnect. | Single-body Havok placement, release and cleanup between frames. |
-| [Physics R2](../requirements/features/physics.md) | [Pickup flows](../../Code/tests/games/pickup_flows.cpp) exercise both players holding the cup, release before approval, lost motion and a later arrival. | Skyrim's activation and release callbacks, especially a blocked hold. |
+| [Physics R1](../requirements/features/physics.md) | [Transport flows](../../Code/tests/games/transport_flows.cpp) check movement, rotation, a stationary hold and disconnect. | Rapid regrab and cleanup when the held body unloads. |
+| [Physics R2](../requirements/features/physics.md) | [Pickup flows](../../Code/tests/games/pickup_flows.cpp) exercise both players holding the cup, release before approval, lost motion and a later arrival. | Repeated holds and release before the host answers. |
 | [Items E4 and E17](../requirements/features/items.md) | [Alias flows](../../Code/tests/games/alias_flows.cpp) cover reentry, uncertain results, a reader and competing requests. Pickup flows check cleanup after a grip changes. | The Golden Claw advances its quest, and a menu reader releases its native references safely. |
 | [Party payment R1–5](../requirements/party/party-payment.md) | [Arithmetic](../../Code/tests/unit/inventory/payment_tests.cpp), [host decisions](../../Code/tests/host_authority/commerce_tests.cpp) and [two-game flows](../../Code/tests/games/commerce_flows.cpp) cover shortfalls, odd items, personal sales and two charges in flight. | Actual script filters and counts, dialogue checks and menu operations. |
-| [Actors](../requirements/features/actors.md) and [head tracking](../requirements/features/head-tracking.md) | [Representation](../../Code/tests/games/representation_flows.cpp) covers a missing process, reentry, rebuilding a face, new lives and continuously changing health. [Host authority](../../Code/tests/host_authority/actor_authority_tests.cpp) rejects a report from the wrong player. | Actor registration, native appearance and equip order, gaze and suppression of simulation on other games. |
-| [Movement R1–2](../requirements/features/movement.md) | [Worker samples](../../Code/tests/games/sample_flows.cpp) and [motion playback](../../Code/tests/games/motion_playback_flows.cpp) cover late packets, teleport, handoff, driver loss, collision and rest. | Controller movement across doors and furniture, interpolation and the timing of native physics writes. |
+| [Actors](../requirements/features/actors.md) and [head tracking](../requirements/features/head-tracking.md) | [Representation](../../Code/tests/games/representation_flows.cpp) covers a missing process, reentry, rebuilding a face, new lives and continuously changing health. [Host authority](../../Code/tests/host_authority/actor_authority_tests.cpp) rejects a report from the wrong player. | A nonempty tint set, a changed outfit, gaze, teardown and suppression of simulation on other games. |
+| [Movement R1–2](../requirements/features/movement.md) | [Worker samples](../../Code/tests/games/sample_flows.cpp) and [motion playback](../../Code/tests/games/motion_playback_flows.cpp) cover late packets, teleport, a missing model across doors, handoff, driver loss, collision and rest. | Controller movement across doors and furniture, interpolation and the timing of native physics writes. |
 | [Animation R3–4 and E16](../requirements/features/animation.md) | [Graph playback](../../Code/tests/games/graph_playback_flows.cpp) checks a shared clock, missing inputs and graph replacement. [Clip lifetime](../../Code/tests/games/clip_lifetime_flows.cpp) checks synchronous completion, replacement, a concurrent reader and shutdown. | Verify the native requester lock and callback lifetime through file completion and unload. Check random state, loop phase and graph updates in the game. |
 | [Session R1–3](../requirements/features/session.md) | [Arrival](../../Code/tests/games/arrival_flows.cpp) changes the world before capture, before file pickup and during transfer. [Restore](../../Code/tests/games/restore_flows.cpp) covers rewinds, missing and returning characters, refusal and failure after reversion. [Connection](../../Code/tests/games/connection_flows.cpp) keeps the same listener and delivers an old packet after a rewind. | Record the actual save boundary and co-save section. Verify the real file job, load callbacks, inventory, UI, Steam session and listener across loads. |
 | [Arriving later R1–3](../requirements/general/arriving-later.md) | [Host decisions](../../Code/tests/host_authority/arrival_authority_tests.cpp) cover early requests and grant overflow. [Character selection](../../Code/tests/unit/join/arrival_tests.cpp) and [inventory checks](../../Code/tests/unit/join/saved_inventory_tests.cpp) cover reward progress and contradictory records. | Confirm native removal of host-only items and absence of repeated quest effects. |

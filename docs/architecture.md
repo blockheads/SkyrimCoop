@@ -87,11 +87,27 @@ identify the object a callback saw. [Representation](../Code/sync/copy/rules/Rep
 what to rebuild. A changed race can replace the model. A new health or aim sample can keep the installed
 actor visible. A retired life cannot start a new action.
 
+[PlayerCopies](../Code/adapters/Players/PlayerCopies.cpp) reads the local character and resolves each
+other player's temporary actor by handle, identity and form number. The game publishes the copy's
+registration separately from the model and graph. A head can acquire its material later. A lost handle
+clears the registration so the next actor can take its place. Appearance changes install a fresh private
+NPC base because a background head build can still read the old one. The wire carries typed face fields
+and visible equipment. Inventory accounting uses the separate stack records.
+
 ### When an actor moves and animates
 
-[Motion](../Code/sync/movement/Motion.cpp) samples a common clock. The serial update sends the newest
-valid sample for each actor. [Motion rules](../Code/sync/movement/rules/Motion.cpp) reject a previous
-driver's sample after a handoff. A reliable teleport or rest starts a fresh history at the given position.
+[Motion](../Code/sync/movement/Motion.cpp) sends a reliable start, teleport or rest and keeps the
+latest intermediate sample per actor. [Motion rules](../Code/sync/movement/rules/Motion.cpp) reject a
+previous driver's sample after a handoff. The receiver keeps the writer's original ticks for ordering.
+When the clocks differ by more than the playback buffer, it anchors playback to receipt of the reliable
+start and keeps the intervals between samples.
+
+The [movement adapter](../Code/adapters/Players/Movement.cpp) places a copy after a cell change or
+large jump. A registered actor can return to a loaded cell before its model exists. For nearby grounded
+movement the adapter publishes the goal to Skyrim's movement job. The job reads one immutable snapshot
+and steps the controller even at rest. A displacement below half a game unit becomes a zero step so
+nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
+the other game's model and physics body did.
 
 [Replay](../Code/sync/animation/rules/Replay.cpp) checks the next operation and update. Events wait for
 their update's playback time. A gap requests current state from the owner. Other games install that state
