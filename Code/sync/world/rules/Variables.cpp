@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <iterator>
 #include <world/rules/Variables.h>
 
@@ -66,7 +67,19 @@ bool GlobalReading::CharacterCounter(std::string_view aEditorId, bool aBeastPoin
         "PerkAvoidDeathTimer", "PerkMasterTrader", "PerkGoldenTouch", "PerkDaedricMind", "ImperialLuck",
         "Survival_ExhaustionAttributePenaltyPercent", "Survival_HungerAttributePenaltyPercent",
         "Survival_ColdAttributePenaltyPercent", "Survival_TemperatureLevel"});
-    return aBeastPoints || std::ranges::find(counters, aEditorId) != std::end(counters);
+    return !aBeastPoints && std::ranges::find(counters, aEditorId) != std::end(counters);
+}
+
+std::optional<float> BeastTotal(const GlobalReading& aPool, float aDelta)
+{
+    if (!aPool.beastPoints || !aPool.Shared() || !std::isfinite(aDelta) || std::trunc(aDelta) != aDelta ||
+        std::abs(aDelta) > 255.f)
+        return {};
+    const float total = aPool.value + aDelta;
+    // Require an exact whole-point change. A stale second spend cannot take the pool below zero.
+    if (!std::isfinite(total) || total < 0 || total - aPool.value != aDelta)
+        return {};
+    return total;
 }
 
 std::optional<uint16_t> GlobalTarget(std::span<const uint8_t> aCode, uint32_t aOpcode, uint32_t aOffset, bool aSkip,

@@ -18,12 +18,13 @@ class HostObjects
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
+    void BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange);
     void Observe(GameLoop, ObjectEvent aEvent);
     void Appeared(GameLoop, uint32_t aForm);
     void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     [[nodiscard]] bool Settled() const
     {
-        return m_picks.empty() && m_orders.empty();
+        return m_picks.empty() && m_orders.empty() && m_beastPoints.empty();
     }
     [[nodiscard]] ObjectCounts Counts() const
     {
@@ -65,6 +66,7 @@ class HostObjects
     std::map<std::pair<uint32_t, uint32_t>, VisualCue> m_playing;
     std::vector<VisualCue> m_visuals;
     std::map<uint32_t, float> m_globals;
+    std::vector<BeastPointChange> m_beastPoints;
     std::set<uint32_t> m_personal, m_written;
     std::map<uint32_t, Record> m_records;
     std::map<uint32_t, Picking> m_picks;

@@ -21,6 +21,16 @@ struct SetValue : Detour<55923>
     }
 };
 
+struct PerkPoints : Detour<52538>
+{
+    static void Hook(StatsMenu* apMenu, int32_t aDelta)
+    {
+        if (s_variables.points)
+            return s_variables.points(apMenu, aDelta, &Real);
+        Real(apMenu, aDelta);
+    }
+};
+
 struct Operation : Detour<23329>
 {
     static bool Hook(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
@@ -36,6 +46,7 @@ struct Operation : Detour<23329>
 Initializer s_hook([] {
     Install<SetValue>();
     Install<Operation>();
+    Install<PerkPoints>();
 });
 } // namespace
 

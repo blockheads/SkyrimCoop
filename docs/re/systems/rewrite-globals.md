@@ -22,8 +22,9 @@ Steam 1.7.104, 2026-12-12. Static reads are in
 * In the installed masters, PlayerVampireQuest points to PlayerIsVampire and VampireFeedReady.
   PlayerWerewolfQuest references the shift-back timer and DLC1WerewolfTotalPerksEarned. PerksQuest
   references PerkMasterTrader and ImperialLuck. The 28 exact editor IDs and two default-object perk
-  pools cover a first capture from an old save before any personal script runs. StatsMenu close
-  already signals progress for its direct perk edits.
+  pools have different owners. Seed personal records with the 28 editor IDs alone. The two available
+  perk pools are shared under each-player's-own R1 and E4. Older private sheets may contain these
+  IDs. Skip them on install, when seeding known counters and in guest CTDA substitutions.
 * Learn the ID on a personal VM write, even one assigning the previous value. In solo the 104651
   scope borrows the native's calling frames. Only on a write, check for the local player, an active
   effect on that player or OnPlayerLoadGame. An alias handle alone names a quest. During a visit
@@ -38,7 +39,7 @@ Steam 1.7.104, 2026-12-12. Static reads are in
   the five installed masters have 928 winning GLOBs after excluding flags 0x20 and 0x40 and the six
   calendar IDs. All 28 editor IDs match. Dawnguard's DOBJ 00000031 DNAM adds AVWP (02006939)
   and AVVP (02006938). Inspect that override directly because the last DOBJ alone lacks those slots.
-  These 30 defaults leave 226 learned slots. This counts the initial set. Scripts can discover more.
+  These 28 personal defaults leave 228 learned slots. This counts the initial set. Scripts can discover more.
 * At capacity keep defaults and the verified record ahead of early solo discoveries. Later writes to
   known counters still update them. Extra discoveries stay out of the sheet and cannot prevent a save.
   Warn once at capture. A personal write still reaches the world's privacy filter. That filter tracks
@@ -52,6 +53,17 @@ Steam 1.7.104, 2026-12-12. Static reads are in
   verified record. Solo alias timers without a player frame, plugin senders without that frame and
   raw memory stores do not establish ownership. An ordinary solo save without a co-save cannot
   carry learned IDs across a reload. Per-character quest instances remain separate work.
+
+### Available beast perk points
+
+52538 writes the pools directly (the prior GlobalEvents hook, change-events.md). Read both default
+objects around the call and queue just the changed ID and difference. A personal script's award
+to one of those same objects also counts. A guest sends only its difference. The host checks the
+player's current life and the actual default-object identity, applies whole changes in arrival order
+and publishes the final total including zero. The request bounds a single change to 255 points in
+either direction. The host trusts the guest's local award. If two players spend the final point
+simultaneously the total stops at zero. The second local perk cannot be rolled back by this path.
+Verify both menus, script awards and an older traveler on Steam 1.7.104.
 
 ### Judged global conditions
 

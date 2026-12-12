@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -9,6 +10,8 @@ struct TESGlobal;
 
 namespace Coop::Native
 {
+[[nodiscard]] std::array<const TESGlobal*, 2> PointPools();
+[[nodiscard]] bool PointPool(const TESGlobal& aGlobal);
 using TargetIndex = std::optional<uint16_t> (*)(std::span<const uint8_t>, uint32_t, uint32_t, bool, bool);
 [[nodiscard]] const TESGlobal* Assigned(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool aSkip, bool aScan,
                                         TargetIndex aIndex);

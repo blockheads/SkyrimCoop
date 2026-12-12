@@ -12,7 +12,7 @@ struct GlobalReading
 {
     uint32_t form{};
     float value{};
-    bool constant{}, calendar{}, personal{};
+    bool constant{}, calendar{}, personal{}, beastPoints{};
     [[nodiscard]] bool Mutable() const;
     [[nodiscard]] bool Shared() const;
     [[nodiscard]] bool Progress(bool aKnown, float aBefore) const;
@@ -33,5 +33,6 @@ struct GlobalWrite
 {
     uint32_t form{};
     bool personal{};
+    float beastDelta{};
 };
 } // namespace Coop

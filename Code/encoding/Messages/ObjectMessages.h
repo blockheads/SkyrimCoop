@@ -5,6 +5,7 @@
 
 namespace Payloads
 {
+using Coop::BeastPointChange;
 using Coop::HarvestGrant;
 using Coop::ObjectClip;
 using Coop::ObjectReport;
@@ -15,6 +16,7 @@ using Coop::WorldVisual;
 } // namespace Payloads
 
 struct RequestObjectUse final : MessageOf<Payloads::ObjectUse, kRequestObjectUse> {};
+struct RequestBeastPoints final : MessageOf<Payloads::BeastPointChange, kRequestBeastPoints> {};
 struct RequestTrapTouch final : MessageOf<Payloads::TrapTouch, kRequestTrapTouch> {};
 struct NotifyObjectState final : MessageOf<Payloads::ObjectReport, kNotifyObjectState> {};
 struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectClip> {};

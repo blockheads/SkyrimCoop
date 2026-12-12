@@ -78,7 +78,21 @@ TEST_CASE("A world counter keeps exact float bits and never includes personal or
     CHECK_FALSE(GlobalReading{.form = 5, .calendar = true}.Shared());
     CHECK_FALSE(GlobalReading{.form = 6, .personal = true}.Shared());
     CHECK(GlobalReading::CharacterCounter("PlayerIsVampire", false));
-    CHECK(GlobalReading::CharacterCounter("ReplacementPerkPool", true));
+    CHECK_FALSE(GlobalReading::CharacterCounter("ReplacementPerkPool", true));
+    CHECK_FALSE(GlobalReading::CharacterCounter("PlayerIsVampire", true));
     CHECK_FALSE(GlobalReading::CharacterCounter("WWUnrelentingForce", false));
     CHECK_FALSE(GlobalReading::CharacterCounter("DLC1PlayingVampireLine", false));
+}
+
+TEST_CASE("A guest can change only an available beast point pool by a whole point delta",
+          "[globals][req:party/each-players-own:E4]")
+{
+    GlobalReading points{.form = 8, .value = 2, .beastPoints = true};
+    CHECK(BeastTotal(points, -2) == 0.f);
+    CHECK(BeastTotal(points, 1) == 3.f);
+    CHECK_FALSE(BeastTotal(points, -3));
+    CHECK_FALSE(BeastTotal(points, .5f));
+    CHECK_FALSE(BeastTotal(points, std::numeric_limits<float>::infinity()));
+    points.beastPoints = false;
+    CHECK_FALSE(BeastTotal(points, 1));
 }

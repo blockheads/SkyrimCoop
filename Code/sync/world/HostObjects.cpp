@@ -24,6 +24,7 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
     }
     std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
     std::erase_if(m_picks, [aBody](const auto& aPick) { return aPick.second.grant.player == aBody; });
+    std::erase_if(m_beastPoints, [aBody](const auto& aChange) { return aChange.player == aBody; });
     std::erase_if(m_contacts, [aBody](const TrapTouch& aTouch) { return aTouch.target == aBody; });
 }
 

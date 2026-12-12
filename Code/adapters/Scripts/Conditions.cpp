@@ -16,6 +16,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
+#include <adapters/World/GlobalForms.h>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -159,7 +160,10 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
             if (!global || global->formType != FormType::Global || global->IsConstant() || global->IsDeleted() ||
                 global->IsTemporary() || TimeData::IsCalendarGlobal(global->formID))
                 return {};
-            return DirectTest::Counter(*view, cause, global->formID, package);
+            const auto counter = DirectTest::Counter(*view, cause, global->formID, package);
+            if (counter && PointPool(*global)) // Older sheets carried the shared available perk points.
+                return {};
+            return counter;
         };
         // A private global may be the comparison operand of any test. Give 29924 a local constant.
         if (apItem->flags.global)

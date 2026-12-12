@@ -70,6 +70,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         {
             if (write->personal)
                 m_personal.insert(write->form);
+            else if (write->beastDelta != 0)
+                m_session.Send(MessageFrom<RequestBeastPoints>({aLocal, write->form, write->beastDelta}));
             else if (m_globals.contains(write->form))
                 m_written.insert(write->form);
         }

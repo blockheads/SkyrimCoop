@@ -1,8 +1,10 @@
 #include <Messages/WorldMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <utility>
 #include <world/HostObjects.h>
 #include <world/WorldObjects.h>
+#include <world/rules/Variables.h>
 
 namespace Coop
 {
@@ -26,11 +28,29 @@ void Send(const std::map<uint32_t, float>& aValues, const auto& aSend)
 }
 } // namespace
 
+void HostObjects::BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange)
+{
+    if (aActor.player && aActor.alive && aActor.owner == aSender && aActor.body == aChange.player &&
+        aChange.form && aChange.form < 0xff000000)
+        m_beastPoints.push_back(aChange);
+}
+
 void HostObjects::Variables(WorldPort& aPort)
 {
     // Every guest starts from a host save. Keep each subsequent write, including a return
     // to an earlier value, since a guest may have taken its save between two writes.
     std::map<uint32_t, float> changes;
+    for (const auto& change : std::exchange(m_beastPoints, {}))
+    {
+        const auto pool = aPort.Variable(change.form);
+        if (!pool || !pool->beastPoints || !pool->Shared())
+            continue;
+        if (const auto total = BeastTotal(*pool, change.delta))
+            aPort.SetVariable(change.form, *total);
+        // Even a refused last-point spend must repair the guest's predicted value.
+        m_globals.erase(change.form);
+        m_written.insert(change.form);
+    }
     for (const auto form : m_written)
     {
         if (m_personal.contains(form))

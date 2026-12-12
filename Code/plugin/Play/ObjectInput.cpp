@@ -56,10 +56,32 @@ void Wrote(const TESGlobal* apGlobal, float aBefore)
     const bool personal = input ? script && script->personal : Native::SoloCounterWriter();
     if (!input && !personal)
         return;
+    if (Native::PointPool(*apGlobal))
+    {
+        if (input && apGlobal->f != aBefore)
+            input->Wrote({apGlobal->formID, false, personal ? apGlobal->f - aBefore : 0.f});
+        return;
+    }
     if (Native::ObserveCounter(*apGlobal, personal, aBefore))
         Native::SignalProgress();
     if (input)
         input->Wrote({apGlobal->formID, personal});
+}
+
+void Points(StatsMenu* apMenu, int32_t aDelta, Engine::SignatureOf<52538>* apReal)
+{
+    const auto input = Input();
+    if (!input)
+        return apReal(apMenu, aDelta);
+    // 52538 edits one of the two default globals directly, outside 55923 and the interpreter.
+    const auto pools = Native::PointPools();
+    const float before[]{pools[0] ? pools[0]->f : 0.f, pools[1] ? pools[1]->f : 0.f};
+    apReal(apMenu, aDelta);
+    if (Input() != input)
+        return;
+    for (size_t i = 0; i < pools.size(); ++i)
+        if (const auto* pool = pools[i]; pool && pool->f != before[i])
+            input->Wrote({pool->formID, false, pool->f - before[i]});
 }
 
 bool Interpret(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
@@ -274,7 +296,7 @@ void DetachObjects()
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
 {
     s_copies = &aActors;
-    Hooks::SetVariableCallbacks({.wrote = &Wrote, .operation = &Interpret});
+    Hooks::SetVariableCallbacks({.wrote = &Wrote, .points = &Points, .operation = &Interpret});
     Hooks::SetWorldVisualCallbacks({
         .play = [](BSTempEffect* apEffect) { Visual([&] { return WorldRefs::StartVisual(apEffect); }); },
         .stop = [](TESObjectREFR* apRef, TESForm* apForm) {

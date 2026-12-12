@@ -148,6 +148,17 @@ struct ObjectUse
     bool operator==(const ObjectUse&) const = default;
 };
 
+struct BeastPointChange
+{
+    ActorLife player;
+    uint32_t form{};
+    float delta{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(player, form, delta);
+    }
+};
+
 struct HarvestGrant
 {
     ObjectId id;

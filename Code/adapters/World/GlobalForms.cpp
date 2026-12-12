@@ -48,9 +48,10 @@ const std::vector<uint32_t>& Defaults(const ModManager& aData)
     return ids;
 }
 
-GlobalReading Read(const TESGlobal& aGlobal, bool aPersonal)
+GlobalReading Read(const TESGlobal& aGlobal, bool aPersonal, bool aBeastPoints = false)
 {
-    return {aGlobal.formID, aGlobal.f, aGlobal.IsConstant(), TimeData::IsCalendarGlobal(aGlobal.formID), aPersonal};
+    return {aGlobal.formID, aGlobal.f, aGlobal.IsConstant(), TimeData::IsCalendarGlobal(aGlobal.formID), aPersonal,
+            aBeastPoints};
 }
 
 bool Personal(uint32_t aForm)
@@ -84,6 +85,18 @@ std::set<uint32_t> Snapshot(const ModManager& aData)
 }
 } // namespace
 
+std::array<const TESGlobal*, 2> PointPools()
+{
+    return {Global(DefaultObjectManager::GetObject(DefaultObjectManager::kWerewolfAvailablePerks)),
+            Global(DefaultObjectManager::GetObject(DefaultObjectManager::kVampireAvailablePerks))};
+}
+
+bool PointPool(const TESGlobal& aGlobal)
+{
+    const auto pools = PointPools();
+    return pools[0] == &aGlobal || pools[1] == &aGlobal;
+}
+
 const TESGlobal* Assigned(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool aSkip, bool aScan, TargetIndex aIndex)
 {
     if (!apScript || !apScript->data)
@@ -114,7 +127,7 @@ std::vector<GlobalReading> WorldRefs::Variables() const
 std::optional<GlobalReading> WorldRefs::Variable(uint32_t aForm) const
 {
     if (const auto* global = Global(TESForm::GetById(aForm)); global && !global->IsDeleted())
-        return Read(*global, Personal(aForm));
+        return Read(*global, Personal(aForm), PointPool(*global));
     return {};
 }
 
@@ -148,8 +161,12 @@ void RememberCounters(const std::map<uint32_t, float>& aValues)
     if (!data || !data->globals.length)
         return;
     const auto& defaults = Defaults(*data);
+    const auto pools = PointPools();
+    const std::array<uint32_t, 2> shared{pools[0] ? pools[0]->formID : 0, pools[1] ? pools[1]->formID : 0};
     const std::lock_guard lock(s_counterLock);
     s_counters.Seed(defaults, aValues);
+    for (const auto id : shared)
+        s_counters.forms.erase(id);
 }
 
 std::optional<std::map<uint32_t, float>> ReadCounters()
@@ -185,6 +202,9 @@ bool RestoreCounters(const std::map<uint32_t, float>& aValues)
         auto* item = Global(TESForm::GetById(id));
         if (!item || item->IsDeleted() || !Read(*item, true).Mutable() || !std::isfinite(value))
             return false;
+        // Older sheets included both pools. The party's current totals came from the host file.
+        if (PointPool(*item))
+            continue;
         pending.emplace_back(item, value);
         ids.forms.insert(id);
     }

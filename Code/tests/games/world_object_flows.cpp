@@ -1037,3 +1037,46 @@ TEST_CASE_METHOD(RideGames, "A wall hits the host and a free NPC once while gues
         CHECK(home.actors.actors.at(guest->body.actor).state.health.current == 180);
     }
 }
+
+TEST_CASE("Each beast perk refund updates only its shared pool and a guest's spend reaches zero",
+          "[world][globals][beast-refund][req:party/each-players-own:E4][req:party/each-players-own:R1]")
+{
+    ObjectGames games(false);
+    const bool wolf = GENERATE(false, true);
+    const uint32_t pool = wolf ? 0x2006939 : 0x2006938;
+    const uint32_t other = wolf ? 0x2006938 : 0x2006939;
+    constexpr uint32_t story = 0x87e1c;
+    for (auto* port : {&games.home, &games.away, &games.late})
+    {
+        port->globals[pool] = {.form = pool, .value = 8, .beastPoints = true};
+        port->globals[other] = {.form = other, .value = 12, .beastPoints = true};
+        port->globals[story] = {story, 1};
+    }
+    games.Frame();
+    const auto hostWrite = [&](float value) {
+        games.home.globals.at(pool).value = value;
+        games.host.Objects().Inputs()->Wrote({pool});
+        games.Frame();
+        CHECK(games.away.globals.at(pool).value == value);
+        CHECK(games.away.globals.at(other).value == 12);
+    };
+    hostWrite(6);
+    CHECK(games.away.globalEdits == 1);
+    hostWrite(0);
+    CHECK(games.away.globalEdits == 2);
+    games.Join();
+    REQUIRE(games.late.globals.at(pool).value == 0);
+    hostWrite(2);
+    // Both menus spent a point against the same reading. Neither gets to replace the other's delta.
+    games.away.globals.at(pool).value = games.late.globals.at(pool).value = 1;
+    games.guest.Objects().Inputs()->Wrote({pool, false, -1});
+    games.third.Objects().Inputs()->Wrote({pool, false, -1});
+    games.guest.Objects().Inputs()->Wrote({story, false, 7});
+    games.Frame();
+    for (auto* game : {&games.home, &games.away, &games.late})
+    {
+        CHECK(game->globals.at(pool).value == 0);
+        CHECK(game->globals.at(other).value == 12);
+        CHECK(game->globals.at(story).value == 1);
+    }
+}
