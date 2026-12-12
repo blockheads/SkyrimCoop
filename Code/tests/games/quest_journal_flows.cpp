@@ -78,7 +78,7 @@ struct JournalGames
 } // namespace
 
 TEST_CASE("A native save covers an old journal while transfer catches repeats and a reset quietly",
-          "[world][quests][join]")
+          "[world][quests][join][req:party/the-partys:R1][req:general/arriving-later:R5]")
 {
     FakeInventory a, b;
     FakeCopies hosts, guests;
@@ -247,7 +247,7 @@ TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second c
 }
 
 TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared role watches that form",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
     Frame();
     const auto input = host.JournalInput();
@@ -279,7 +279,7 @@ TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared
 }
 
 TEST_CASE_METHOD(JournalGames, "Stopping a transferred quest hides the saved target without clearing its native alias",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1][req:general/arriving-later:R3]")
 {
     const QuestRole original{4, RoleKind::Reference, {0x1a677}};
     auto& row = home.records[radiant];
@@ -304,7 +304,7 @@ TEST_CASE_METHOD(JournalGames, "Stopping a transferred quest hides the saved tar
 }
 
 TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its inventory a second time",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1][req:general/once:R1]")
 {
     constexpr HolderMenu merchant{0x1a67c, 93, true};
     const StackKey item{ItemId{0x39647}};
@@ -334,7 +334,7 @@ TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its
 }
 
 TEST_CASE_METHOD(JournalGames, "Two markers release one remote promotion only after the last role clears",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
     Frame();
     constexpr uint32_t ref = 0x1a677;
