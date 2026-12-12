@@ -102,6 +102,8 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
         actor.npcBase = base;
         actor.looks = bases.at(base).looks;
     }
+    if (aliasMessages.contains(form))
+        actor.looks.name = aliasMessages.at(form);
     actors.emplace(aBody.actor, actor);
     if (aKind != CopyKind::Placed)
         spawned.emplace(form, actor.key.registration);
@@ -247,7 +249,8 @@ void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
     }
     if (!aChoice.name.empty())
     {
-        customNames.insert(actor->key.registration);
+        if (!aliasMessages.contains(actor->key.form))
+            customNames.insert(actor->key.registration);
         actor->looks.name = names.try_emplace(NameKey(aChoice.name), aChoice.name).first->second;
     }
 }
@@ -255,7 +258,12 @@ void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
 void FakeCopies::ClearCachedName(NativeActor& aCopy)
 {
     // An alias message regenerates on read. A custom name has no second copy.
-    if (customNames.contains(aCopy.key.registration) && !NameCache{false, false, -2}.Keep())
+    if (aliasMessages.contains(aCopy.key.form) && !NameCache{true, true, 1}.Keep())
+    {
+        aCopy.looks.name = aliasMessages.at(aCopy.key.form);
+        changes.push_back({aCopy.key, aCopy.key});
+    }
+    else if (customNames.contains(aCopy.key.registration) && !NameCache{false, false, -2}.Keep())
         aCopy.looks.name.clear();
 }
 

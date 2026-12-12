@@ -1031,3 +1031,26 @@ TEST_CASE_METHOD(Inn, "A quest name and a silent script rename stay on one guard
         CHECK(awayActors.actors.at(NpcSubject(other)).looks.name == "Whiterun Guard");
     }
 }
+
+TEST_CASE_METHOD(Inn, "A transferred quest message can no longer hide the host clearing that alias",
+                 "[names][copies][req:features/actors:E3][req:general/arriving-later:R5]")
+{
+    auto& owner = *homeActors.population->front().actor;
+    awayActors.bases[owner.looks.base] = {owner.looks};
+    const auto before = owner.looks.name;
+    owner.looks.name = "Suspicious Guard";
+    awayActors.aliasMessages[kOrgnar] = owner.looks.name;
+    Scan();
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    REQUIRE(copy.looks.name == "Suspicious Guard");
+    owner.looks.name = before;
+    Scan();
+    CHECK(copy.looks.name == before);
+    CHECK_FALSE(awayActors.customNames.contains(copy.key.registration));
+    awayActors.ClearCachedName(copy);
+    REQUIRE(copy.looks.name == "Suspicious Guard");
+    Scan();
+    CHECK(copy.looks.name == before);
+    CHECK(awayActors.aliasMessages.at(kOrgnar) == "Suspicious Guard");
+    CHECK(awayActors.bases.at(owner.looks.base).looks.name == before);
+}

@@ -4,6 +4,7 @@
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/References.h>
+#include <Primitives.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -12,11 +13,34 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
+#include <string_view>
+#include <utility>
 
 namespace Coop::Native
 {
 namespace
 {
+// 12768 reads the cached string before generating the alias message. Leave the quest,
+// instance and message intact. Empty the cache on retirement to regenerate the local name.
+bool ReplaceAliasText(ExtraDataList& aExtras, const char* apName, std::string_view aExpected = {})
+{
+    BSFixedString incoming(apName);
+    bool replaced{};
+    {
+        const BSWriteLockGuard guard(aExtras.lock);
+        auto* text = static_cast<ExtraTextDisplayData*>(aExtras.GetByTypeUnlocked(ExtraDataType::TextDisplayData));
+        if (text && (text->pOwnerQuest || text->pDisplayNameText) &&
+            (aExpected.empty() || text->DisplayName.Is(aExpected)))
+        {
+            std::swap(text->DisplayName.data, incoming.data);
+            replaced = true;
+        }
+    }
+    if (incoming.data)
+        incoming.Release(); // Drop the displaced pool reference outside the extra-list lock.
+    return replaced;
+}
+
 // Reloading a model can change the process lists. Finish copying the handles before resolving any actor.
 void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& aList)
 {
@@ -159,6 +183,8 @@ void ActorCopies::Entry::ReleaseName() const
     if (!actor)
         return;
     auto& extras = actor->extraData;
+    if (ReplaceAliasText(extras, "", name))
+        return;
     const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByType(ExtraDataType::TextDisplayData));
     if (!text || text->pOwnerQuest || text->pDisplayNameText ||
         text->iOwnerInstance != ExtraTextDisplayData::kCustomName || name != actor->GetDisplayFullName())
@@ -198,12 +224,17 @@ void ActorCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
         return;
     }
     auto& extras = actor->extraData;
-    if (entry->name.empty() && extras.GetByType(ExtraDataType::TextDisplayData))
-        entry->previousName = actor->GetDisplayFullName();
-    if (extras.SetCustomName(aChoice.name.c_str()))
+    if (entry->name.empty())
+    {
+        entry->previousName.reset();
+        const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByType(ExtraDataType::TextDisplayData));
+        if (text && !text->pDisplayNameText && !text->pOwnerQuest)
+            entry->previousName = actor->GetDisplayFullName();
+    }
+    if (extras.SetCustomName(aChoice.name.c_str()) || ReplaceAliasText(extras, aChoice.name.c_str()))
         entry->name = actor->GetDisplayFullName();
     else
-        entry->name.clear(); // Preserve an active quest or message override.
+        entry->name.clear();
 }
 
 void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)
