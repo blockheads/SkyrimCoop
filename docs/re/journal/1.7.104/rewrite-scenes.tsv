@@ -47,3 +47,7 @@ time	op	id	rva	item
 2026-12-12T19:02:47Z	read	104807	0x14b4840	{"name":"BSScript::Internal::VirtualMachine::Func43_104807"}
 2026-12-12T19:03:04Z	read		0x14c9f60	{"name":"sub_1414C9F60"}
 2026-12-12T19:03:04Z	read	104854	0x14bae50	{"name":"BSScript::Internal::VirtualMachine::ProcessReturn"}
+2026-12-12T19:15:49Z	read	54732	0xa01930	{"name":"papyrus::Actor::PlayIdle"}
+2026-12-12T19:15:49Z	read	55105	0xa12e60	{"name":"Character::sub_55105"}
+2026-12-12T19:15:49Z	read	56199	0xa46420	{"name":"papyrus::ObjectReference::MoveTo"}
+2026-12-12T19:15:49Z	read	56101	0xa41d60	{"name":"SkyrimScript::MoveToFunctor::Func1_56101"}

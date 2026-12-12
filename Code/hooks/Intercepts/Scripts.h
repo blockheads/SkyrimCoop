@@ -17,6 +17,7 @@ struct ScriptCalls
                                    Engine::SignatureOf<104651>*);
     bool (*equal)(BSScript::CodeTasklet*, BSScript::Variable*, BSScript::Variable*);
     bool (*queue)(void*, GuestScripts::DelayFunctor**, Engine::SignatureOf<53954>*);
+    BSScript::Variable* (*move)(GuestScripts::DelayFunctor*, BSScript::Variable*, Engine::SignatureOf<56101>*);
     BSScript::Variable* (*cast)(GuestScripts::DelayFunctor*, BSScript::Variable*, Engine::SignatureOf<55744>*);
     BSScript::Variable* (*add)(AddItemFunctor*, BSScript::Variable*, Engine::SignatureOf<56095>*);
     BSScript::Variable* (*remove)(RemoveItemFunctor*, BSScript::Variable*, Engine::SignatureOf<56098>*);

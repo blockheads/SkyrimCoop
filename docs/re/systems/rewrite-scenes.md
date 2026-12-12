@@ -94,3 +94,34 @@ normal script dispatch. A deed without an INFO keeps its own screen.
   forms or strings. PopTo (55938) stops the old modifier before triggering its successor.
   Resolve plugin forms with [CommonLib's form types](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/F/FormTypes.h)
   and the session's common load order. No VM arguments or pointers cross the wire.
+
+### A story stages the local player
+
+Steam 1.7.104. The [reads](../journal/1.7.104/rewrite-scenes.tsv) cover Actor.PlayIdle
+(54732 and 55105) and ObjectReference.MoveTo (56199 and 56101). The dispatch at 104651
+classifies the actual Skyrim callback and the player reference in self, or argument zero
+for Debug.SendAnimationEvent (55380, see [animation reads](../journal/1.7.104/agent-player-anim-event.tsv)).
+An NPC call continues normally. On a party call the host runs the native on its own
+player even if the script held another player's copy. Only peers receive the event.
+A guest's private action is directed to that life alone.
+
+* 54732 passes the actor, idle and a null target to 55105. A live process and a valid
+  idle are required. The host's actual bool is returned and only successful party
+  idles are relayed. For a private remote idle there is no synchronous result from
+  that game. The VM receives false, and the request is sent once. The receiver calls
+  54732 with its own VM, player and plugin idle. Graph events use the player's graph
+  holder with the supplied name. These inputs have no replay on join.
+* 56199 constructs a 64-byte MoveToFunctor. The mover and marker handles are at
+  +10 and +14 hex, the translation and rotation offsets at +18 and +24, and
+  match-rotation at +30. The next byte is zero for this callback. 53955 posts it.
+  Only slot 1 equal to 56101 and the matching stack can carry the call's cause.
+  56101 resolves both references, adds the offsets and calls 56626. For a guest deed
+  we use that marker and the live mover registration, return None and leave the copy
+  in place. Otherwise the original runs, and only a newly observed player queue
+  slot without a door or map marker is marked mirrored. No immediate or unchanged
+  slot is inferred to be a second move.
+* The receiving game uses its normal travel port and marks that exact slot mirrored
+  before 40438. Two vision moves may arrive before the first completes. At most 32
+  requests wait in order and a blocked slot is tried for 180 frames. A blocked move
+  does not hold a control release. Unavailable actors, invalid destinations, replaced
+  sessions and expired moves get no synthetic completion on a remote game.

@@ -17,6 +17,8 @@
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
+#include <adapters/Travel/PlayerTravel.h>
+#include <scenes/rules/Screen.h>
 #include <algorithm>
 #include <array>
 #if COOP_TEST_HARNESS
@@ -41,6 +43,7 @@ struct Invocation
     const NativePlan* plan{}; // Borrowed only while the native is constructing its job.
     WatchedItem watch;
     ScreenCapture* message{};
+    bool playerMove{};
 };
 thread_local const Invocation* s_active;
 thread_local const BSScript::StackFrame* s_soloCaller;
@@ -156,7 +159,7 @@ class Frame : public ScriptArguments
     }
 
     // A missing copy aborts an operation addressing the player. A world-only operation can still run.
-    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm, uint32_t aFrom = kPlayer)
+    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm, uint32_t aFrom = kPlayer, bool aSelfOnly = false)
     {
         const auto replace = [&](BSScript::Variable* apValue) {
             if (Form(apValue) != aFrom)
@@ -171,6 +174,8 @@ class Frame : public ScriptArguments
         };
         if (!replace(&m_frame.self))
             return false;
+        if (aSelfOnly)
+            return true;
         for (uint32_t i = 0; i < m_count; ++i)
             if (!replace(Argument(i)))
                 return false;
@@ -532,6 +537,62 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             calls->Dress(plan);
         return Empty(*stack);
     }
+    if (callback == 54732 || callback == 55380 || callback == 56199)
+    {
+        const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
+        const auto part = DecidePart(*view, plan.cause, target);
+        if (part == PlayerPart::Ignore)
+            return Empty(*stack);
+        if (part != PlayerPart::Original)
+        {
+            const auto screens = input->screens.load();
+            if (!screens || !input->CanAct())
+                return Empty(*stack);
+            Invocation native{calls.get(), plan.cause, stack->stackId, &plan};
+            native.playerMove = callback == 56199;
+            const ScopedSet<const Invocation*> scope(s_active, &native);
+            const SceneSource source{plan.cause, caller};
+            if (native.playerMove)
+            {
+                // 56199 creates the job. Its target marker must not change with the mover.
+                if (part == PlayerPart::Guest)
+                {
+                    const auto* member = calls->Character(*view, plan.cause);
+                    if (!member || !member->copy || !member->handle)
+                        return Empty(*stack);
+                    const Reference mover(member->handle, nullptr, member->copy->form);
+                    if (!mover.Get() || m_actors.Key(mover.Get()) != *member->copy ||
+                        !frame.Substitute(mover.Get(), apVm, target, true))
+                        return Empty(*stack);
+                }
+                else if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, target, true))
+                    return Empty(*stack);
+                return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+            }
+
+            ScreenEffect effect = callback == 54732 ? ScreenEffect{.op = ScreenOp::Idle, .form = frame.FirstForm()}
+                                                    : ScreenEffect{.op = ScreenOp::Animation, .text = frame.Text(1)};
+            if (part == PlayerPart::Guest)
+            {
+                screens->Post(source, std::move(effect));
+                // A synchronous bool cannot promise that the distant actor accepted an idle.
+                if (callback == 54732)
+                {
+                    stack->returnValue.Set(false);
+                    return BSScript::CallResult::kCompleted;
+                }
+                return Empty(*stack);
+            }
+            if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, target))
+                return Empty(*stack);
+            const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
+            if (part == PlayerPart::Party && result == BSScript::CallResult::kCompleted && input->CanAct() &&
+                (callback != 54732 ||
+                 (stack->returnValue.type == BSScript::Variable::kBoolean && stack->returnValue.data.b)))
+                screens->Post(source, std::move(effect));
+            return result;
+        }
+    }
     if (ScriptQuestion::Recognizes(plan.task))
     {
         const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
@@ -705,18 +766,76 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
 {
     auto* job = appJob ? *appJob : nullptr;
     const auto* plan = s_active ? s_active->plan : nullptr;
-    if (!job || !plan || (plan->task != NativeTask::Cast && plan->task != NativeTask::Remove && !plan->items))
+    const bool move = job && job->pVtable && s_active && s_active->playerMove &&
+                      static_cast<void**>(job->pVtable)[1] == reinterpret_cast<void*>(Engine::Function<56101>{}.Get());
+    if (!job || !plan || (!move && plan->task != NativeTask::Cast && plan->task != NativeTask::Remove && !plan->items))
         return apReal(apVm, appJob);
     const auto calls = Active();
     if (!calls || s_active->calls != calls.get() || job->stackId != s_active->stack)
         return apReal(apVm, appJob);
     const auto key = Key(job);
-    calls->Queue(key, DelayedScript{job->stackId, plan->cause, plan->debit, s_active->watch,
-                                    plan->targetPlayer, plan->items});
+    calls->Queue(key, DelayedScript{job->stackId, plan->cause, plan->debit, s_active->watch, plan->targetPlayer,
+                                    plan->items, move});
     const bool queued = apReal(apVm, appJob);
     if (!queued)
         calls->Queue(key, {});
     return queued;
+}
+
+BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
+                                   Engine::SignatureOf<56101>* apReal)
+{
+    const auto input = m_input();
+    const auto calls = input ? input->scripts.load() : nullptr;
+    const auto tag = calls && apJob ? calls->Run(Key(apJob), apJob->stackId) : std::nullopt;
+    if (!tag || !tag->playerMove)
+        return apReal(apJob, apResult);
+
+    const auto view = calls->View();
+    const auto part = DecidePart(*view, tag->cause, kPlayer);
+    const auto screens = input->screens.load();
+    if (!screens || !input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
+        return new (apResult) BSScript::Variable();
+    const auto& job = *reinterpret_cast<const ScriptMoveFunctor*>(apJob);
+    const Reference mover(job.mover);
+    const SceneSource source{tag->cause};
+    if (part == PlayerPart::Guest)
+    {
+        const auto* member = calls->Character(*view, tag->cause);
+        if (member && member->copy && mover.Get() && m_actors.Key(mover.Get()) == *member->copy && !job.absolute)
+        {
+            if (auto dest = PlayerTravel(m_actors).Marker(job.marker))
+            {
+                dest->place.x += job.x;
+                dest->place.y += job.y;
+                dest->place.z += job.z;
+                const auto& angles = mover.Get()->rotation;
+                dest->place.yaw = (job.matchRotation ? dest->place.yaw : angles.z) + job.yaw;
+                dest->place.pitch = (job.matchRotation ? dest->place.pitch : angles.x) + job.pitch;
+                screens->Post(source, {.op = ScreenOp::Move, .move = *dest});
+            }
+        }
+        return new (apResult) BSScript::Variable();
+    }
+
+    auto* player = PlayerCharacter::Get();
+    if (!player || mover.Get() != player)
+        return new (apResult) BSScript::Variable();
+    const auto before = QueuedTravel(*player);
+    const Invocation moving{calls.get(), tag->cause};
+    const ScopedSet<const Invocation*> scope(s_active, &moving);
+    auto* result = apReal(apJob, apResult);
+    if (player == PlayerCharacter::Get() && input->ActiveScripts() == calls)
+    {
+        const auto after = QueuedTravel(*player);
+        if (after && after != before && !after->marker && !after->door)
+        {
+            input->Mirrored(*after);
+            if (part == PlayerPart::Party)
+                screens->Post(source, {.op = ScreenOp::Move, .move = after->target});
+        }
+    }
+    return result;
 }
 
 BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,

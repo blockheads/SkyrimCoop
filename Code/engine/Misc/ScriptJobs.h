@@ -24,6 +24,19 @@ struct ScriptCastFunctor
 static_assert(offsetof(ScriptCastFunctor, source) == 0x18 && offsetof(ScriptCastFunctor, target) == 0x1c);
 static_assert(offsetof(ScriptCastFunctor, blame) == 0x20 && offsetof(ScriptCastFunctor, vm) == 0x28);
 
+// 56101 resolves both handles at execution. Only the prefix of the MoveTo job is read here.
+struct ScriptMoveFunctor
+{
+    GuestScripts::DelayFunctor job;
+    uint32_t mover, marker;
+    float x, y, z;
+    float pitch, roll, yaw;
+    bool matchRotation, absolute;
+};
+static_assert(offsetof(ScriptMoveFunctor, mover) == 0x10 && offsetof(ScriptMoveFunctor, marker) == 0x14);
+static_assert(offsetof(ScriptMoveFunctor, x) == 0x18 && offsetof(ScriptMoveFunctor, pitch) == 0x24);
+static_assert(offsetof(ScriptMoveFunctor, matchRotation) == 0x30 && offsetof(ScriptMoveFunctor, absolute) == 0x31);
+
 // 56095 reads the recipient handle, item form, count, silent flag and VM in this order.
 struct AddItemFunctor
 {

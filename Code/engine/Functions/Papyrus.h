@@ -18,9 +18,11 @@ struct ItemFilter;
 struct RemoveItemFunctor;
 struct SetMotionTypeFunctor;
 struct TESObjectREFR;
+struct TESIdleForm;
 
 ENGINE_SIGNATURE(54076, bool(const ItemFilter*, uint64_t)); // SkyrimVM__InventoryEventFilter__MatchesFilter
 ENGINE_SIGNATURE(54680, Actor*(BSScript::IVirtualMachine*, uint32_t aStack, const Actor*)); // Actor.GetCombatTarget
+ENGINE_SIGNATURE(54732, bool(BSScript::IVirtualMachine*, uint32_t, Actor*, TESIdleForm*)); // Actor.PlayIdle
 ENGINE_SIGNATURE(54945, bool(BSScript::IVirtualMachine*, uint32_t aStack, const Actor*)); // Actor.IsInCombat
 ENGINE_SIGNATURE(55744, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::CastFunctor::operator()
 ENGINE_SIGNATURE(56095, BSScript::Variable*(AddItemFunctor*, BSScript::Variable*)); // AddItemFunctor::operator()

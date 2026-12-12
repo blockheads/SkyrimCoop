@@ -100,6 +100,16 @@ struct QueueJob : Detour<53954>
     }
 };
 
+struct MoveJob : Detour<56101>
+{
+    static BSScript::Variable* Hook(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult)
+    {
+        if (const auto* calls = s_calls.load())
+            return calls->move(apJob, apResult, &Real);
+        return Real(apJob, apResult);
+    }
+};
+
 struct CastJob : Detour<55744>
 {
     static BSScript::Variable* Hook(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult)
@@ -150,6 +160,7 @@ Initializer s_install([] {
     Install<CallNative>();
     Install<Compare>();
     Install<QueueJob>();
+    Install<MoveJob>();
     Install<CastJob>();
     Install<AddJob>();
     Install<RemoveJob>();

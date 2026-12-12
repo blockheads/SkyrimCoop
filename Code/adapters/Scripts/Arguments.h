@@ -36,9 +36,9 @@ class ScriptArguments
         const auto* value = Argument(aIndex);
         return value && value->type == BSScript::Variable::kFloat ? value->data.f : 0.f;
     }
-    const char* Text()
+    const char* Text(uint32_t aIndex = 0)
     {
-        const auto* value = Argument(0);
+        const auto* value = Argument(aIndex);
         return value && value->type == BSScript::Variable::kString && value->data.s ? value->data.s : "";
     }
     uint32_t FirstForm()

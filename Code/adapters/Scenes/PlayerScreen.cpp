@@ -1,8 +1,12 @@
 #include <AI/Movement/PlayerControls.h>
 #include <Camera/PlayerCamera.h>
+#include <Forms/TESIdleForm.h>
 #include <Functions/AI.h>
 #include <Functions/Core.h>
+#include <Functions/Papyrus.h>
 #include <Functions/Screen.h>
+#include <Misc/GameVM.h>
+#include <RTTI.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Scenes/PlayerScreen.h>
@@ -98,6 +102,26 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
     const auto flags = aEffect.flags;
     switch (aEffect.op)
     {
+    case ScreenOp::Idle: {
+        auto* vm = SkyrimVM::Get();
+        auto* player = PlayerCharacter::Get();
+        auto* idle = Cast<TESIdleForm>(TESForm::GetById(aEffect.form));
+        if (!vm || !vm->virtualMachine || !player || !player->currentProcess || !idle || idle->IsDeleted())
+            return false;
+        ENGINE_FUNCTION(play, 54732);
+        return play(vm->virtualMachine, 0, player, idle);
+    }
+    case ScreenOp::Animation: {
+        auto* player = PlayerCharacter::Get();
+        if (!player || !player->GetNiNode())
+            return false;
+        BSFixedString name(aEffect.text.c_str());
+        const bool played = player->SendAnimationEvent(&name);
+        name.Release();
+        return played;
+    }
+    case ScreenOp::Move:
+        return false; // The travel port owns the native movement slot.
     case ScreenOp::Controls:
         return Toggle(flags, aEffect.release);
     case ScreenOp::Perspective:
