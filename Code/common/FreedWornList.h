@@ -24,13 +24,11 @@ public:
             m_freed[m_depth] = nullptr; // the address may be a new list's by the next removal
     }
 
-    // After 19694 unequipped apList inside a RemoveItem: acHeld is the lists the item's entry holds now.
-    template <class Lists> void Unequipped(const void* apList, const Lists& acHeld) noexcept
+    // 19694 can remove the list. Compare the address against a fresh read before reporting it.
+    void Unequipped(const void* apList, bool aHeld) noexcept
     {
-        if (m_depth == 0 || m_depth > m_freed.size())
-            return;
-        const bool cHeld = std::find(std::begin(acHeld), std::end(acHeld), apList) != std::end(acHeld);
-        m_freed[m_depth - 1] = cHeld ? nullptr : apList;
+        if (m_depth && m_depth <= m_freed.size())
+            m_freed[m_depth - 1] = aHeld ? nullptr : apList;
     }
 
     // Whether a list handed to a RemoveItem is one a running RemoveItem's unequip freed.

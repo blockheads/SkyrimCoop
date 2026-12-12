@@ -41,18 +41,23 @@ bool Choice(uint32_t* apHandle)
     return s_choice(apHandle);
 }
 
+void InstallPickChoice(const uint8_t* apPick)
+{
+    ENGINE_FUNCTION(choice, 41003);
+    if (const auto* site =
+            DirectCall::Match(apPick, SkyrimRuntime::PickChoiceCall, reinterpret_cast<uintptr_t>(choice.Get())))
+        SwapCall(site, s_choice, &Choice);
+    else
+        spdlog::warn("Changed perk choice call in 40548. Keeping native choices.");
+}
+
 void InstallPress()
 {
     const HookGate gate(__FILE__);
     if (PatchesSuppressed() || !SkyrimRuntime::PickActivateCall)
         return;
     const VersionDbPtr<uint8_t> pick(40548);
-    ENGINE_FUNCTION(choice, 41003);
-    if (const auto* site =
-            DirectCall::Match(pick.Get(), SkyrimRuntime::PickChoiceCall, reinterpret_cast<uintptr_t>(choice.Get())))
-        SwapCall(site, s_choice, &Choice);
-    else
-        spdlog::warn("Changed perk choice call in 40548. Keeping native choices.");
+    InstallPickChoice(pick.Get());
     ENGINE_FUNCTION(activate, 19796);
     if (const auto* site =
             DirectCall::Match(pick.Get(), SkyrimRuntime::PickActivateCall, reinterpret_cast<uintptr_t>(activate.Get())))

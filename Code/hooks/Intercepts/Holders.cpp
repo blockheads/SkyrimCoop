@@ -15,7 +15,6 @@
 #include <Interface/UI.h>
 #include <ScopedSet.h>
 #include <intrin.h>
-#include <vector>
 
 namespace Hooks
 {
@@ -38,6 +37,11 @@ bool Proposed(TESObjectREFR* apFrom, TESObjectREFR* apTo, TESBoundObject* apItem
     return !s_removing && apTo && s_callbacks.move && s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
 }
 
+Dropped ObserveDrop(TESObjectREFR* apFrom, TESObjectREFR* apTo, ITEM_REMOVE_REASON aReason)
+{
+    return aReason == ITEM_REMOVE_REASON::kDropping && !apTo ? BeginDrop(apFrom) : Dropped{};
+}
+
 struct RemoveItem : Detour<19689>
 {
     static Handle* Hook(TESObjectREFR* apFrom, Handle* apResult, TESBoundObject* apItem, int32_t aCount,
@@ -50,7 +54,7 @@ struct RemoveItem : Detour<19689>
             return apResult;
         }
         const ScopedSet removing(s_removing, true);
-        const auto report = aReason == ITEM_REMOVE_REASON::kDropping && !apTo ? BeginDrop(apFrom) : Dropped{};
+        const auto report = ObserveDrop(apFrom, apTo, aReason);
         auto* result = Real(apFrom, apResult, apItem, aCount, aReason, apList, apTo, apDrop, apRotate);
         if (report && result)
             report(result->handle.iBits);
@@ -65,18 +69,16 @@ struct UnequipForRemove : Detour<19694>
     static bool Hook(TESObjectREFR* apOwner, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)
     {
         const bool result = Real(apOwner, apItem, aCount, apList);
-        if (!Active() || !apList || !apOwner)
-            return result;
-        std::vector<const void*> held;
-        if (const auto* changes = apOwner->FindContainerChanges(); changes && changes->entries)
-            for (const auto* entry : *changes->entries)
-                if (entry && entry->form == apItem && entry->dataList)
-                    for (const auto* list : *entry->dataList)
-                        held.push_back(list);
-        s_freed.Unequipped(apList, held);
+        if (apList && apOwner && s_callbacks.holds && Active())
+            s_freed.Unequipped(apList, s_callbacks.holds(*apOwner, apItem, apList));
         return result;
     }
 };
+
+TESObjectREFR* Observed(TESObjectREFR* apRef)
+{
+    return Active() ? apRef : nullptr;
+}
 
 struct RemoveFromChanges : Detour<16059>
 {
@@ -99,7 +101,9 @@ struct RemoveFromChanges : Detour<16059>
         const Depth depth;
         if (s_freed.IsFreed(apList))
             apList = nullptr;
-        auto* owner = apRef ? apRef : apChanges ? apChanges->parent : nullptr;
+        auto* owner = apRef;
+        if (!owner && apChanges)
+            owner = apChanges->parent;
         // A direct inventory removal has no outer 19689.
         if (apResult && Proposed(owner, apTo, apItem, apList, aCount, aReason))
         {
@@ -107,7 +111,7 @@ struct RemoveFromChanges : Detour<16059>
             return apResult;
         }
         const ScopedSet removing(s_removing, true);
-        const ItemMenuWatch::Change change(Active() ? owner : nullptr);
+        const ItemMenuWatch::Change change(Observed(owner));
         return Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped);
     }
 };
@@ -121,7 +125,7 @@ template <uint32_t Id, class Data> struct EquipmentTask : Detour<Id>
             return nullptr;
         if constexpr (Id == 38934)
         {
-            const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+            const ItemMenuWatch::Change change(Observed(apActor));
             return Detour<Id>::Real(apManager, apActor, apItem, apData);
         }
         return Detour<Id>::Real(apManager, apActor, apItem, apData);
@@ -178,7 +182,7 @@ struct ResetInventory : Detour<37322>
 {
     static void Hook(Actor* apActor, bool aLeveledOnly)
     {
-        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        const ItemMenuWatch::Change change(Observed(apActor));
         Real(apActor, aLeveledOnly);
     }
 };
@@ -187,7 +191,7 @@ struct ResetOutfit : Detour<418622>
 {
     static void Hook(TESNPC* apBase, Actor* apActor, bool aFirst, bool aSecond, bool aThird, bool aFourth)
     {
-        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        const ItemMenuWatch::Change change(Observed(apActor));
         // 16100 clears worn lists directly. Pin this registration before any nested calls.
         const auto changed = s_callbacks.outfit ? s_callbacks.outfit(apActor) : nullptr;
         Real(apBase, apActor, aFirst, aSecond, aThird, aFourth);
@@ -196,21 +200,27 @@ struct ResetOutfit : Detour<418622>
     }
 };
 
+void ReportMenu(Kind aKind, bool aShowing)
+{
+    if (!s_callbacks.opened || aKind == Kind::Inventory)
+        return;
+    if (!aShowing)
+        return s_callbacks.opened(0, false);
+    const auto target = aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle() : BarterMenu::GetTargetRefHandle();
+    s_callbacks.opened(target, aKind == Kind::Barter);
+}
+
 void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
 {
     if (aMessage.eType == UIMessage::kShow)
     {
         ItemMenuWatch::Shown(aKind, apMenu);
-        if (s_callbacks.opened && aKind != Kind::Inventory)
-            s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
-                                                        : BarterMenu::GetTargetRefHandle(),
-                               aKind == Kind::Barter);
+        ReportMenu(aKind, true);
     }
-    if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
+    else if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
     {
         ItemMenuWatch::Hidden(aKind);
-        if (s_callbacks.opened && aKind != Kind::Inventory)
-            s_callbacks.opened(0, false);
+        ReportMenu(aKind, false);
     }
 }
 

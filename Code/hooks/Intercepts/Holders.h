@@ -32,6 +32,7 @@ struct HolderCallbacks
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
     std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};
+    bool (*holds)(const TESObjectREFR&, const TESBoundObject*, const ExtraDataList*){};
     void (*unequipAll)(EquipManager&, Actor&, ClearEquipment){};
     LootCall (*initialize)(const TESObjectREFR*){};
     bool (*leveled)(const TESObjectREFR*){};

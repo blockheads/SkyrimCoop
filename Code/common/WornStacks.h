@@ -10,6 +10,21 @@
 // by address in a fresh read before it is unequipped, so nothing freed is followed.
 namespace WornStacks
 {
+// The old list can be dangling. Only inspect the live entries and compare addresses.
+template <class Entries, class Item, class List>
+bool Holds(const Entries& aEntries, const Item* apItem, const List* apList)
+{
+    for (const auto* entry : aEntries)
+    {
+        if (!entry || entry->form != apItem || !entry->dataList)
+            continue;
+        for (const auto* live : *entry->dataList)
+            if (live == apList)
+                return true;
+    }
+    return false;
+}
+
 template <class TItem, class TList> struct Stack
 {
     TItem* pItem;

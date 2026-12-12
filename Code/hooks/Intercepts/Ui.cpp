@@ -78,8 +78,8 @@ struct SendInputChain : Hooks::Detour<68655>
     }
 };
 
-Hooks::Initializer s_ui([] {
-    const HookGate gate(__FILE__);
+void ConfigureWindow()
+{
     // Window style in Renderer::Init and DirectInput cooperative flags in the keyboard initializer.
     const VersionDbPtr<void> initWindow(77226);
     if (auto* pInit = initWindow.GetPtr())
@@ -87,7 +87,10 @@ Hooks::Initializer s_ui([] {
     const VersionDbPtr<void> keyboard(68781);
     if (auto* pKeyboard = keyboard.GetPtr())
         Hooks::Put(mem::pointer(pKeyboard) + SkyrimRuntime::KeyboardCooperativeFlags, 3);
+}
 
+void InstallRenderCallbacks()
+{
     // CursorMenu inherits IMenu::PostDisplay (33632), the last movie drawn. Renderer::End
     // still reaches StopTimer on frames without a cursor (docs/re/systems/ui-rendering.md).
     const VersionDbPtr<PostDisplay> cursor(215246);
@@ -102,7 +105,12 @@ Hooks::Initializer s_ui([] {
     else
         spdlog::error("UI: Renderer::End has no StopTimer call at 77246 + {:#x}",
                       SkyrimRuntime::RendererStopTimerCall);
+}
 
+Hooks::Initializer s_ui([] {
+    const HookGate gate(__FILE__);
+    ConfigureWindow();
+    InstallRenderCallbacks();
     Hooks::Install<WindowProc>();
     Hooks::Install<InitRenderer>();
     Hooks::Install<PollDevices>();

@@ -58,32 +58,31 @@ struct LoadImpl : Hooks::Detour<35728>
     }
 };
 
+// 35772 can requeue internally. 35727 checks again at the actual save.
+bool ForwardEvent(uint32_t aEvent)
+{
+    switch (aEvent)
+    {
+    case 0xF0000040:
+    case 0xF0000080:
+    case 0xF0000800:
+        return Forward(SaveCall::QueueAutosave);
+    case 0xF0000200:
+        return Forward(SaveCall::QueueQuicksave);
+    case 0xD0000400: // Quickload
+    case 0xD0000100: // Continue and death reload bypass 35728.
+        return Forward(SaveCall::QueuedLoad);
+    default:
+        return true;
+    }
+}
+
 struct QueueSaveLoad : Hooks::Detour<35769>
 {
     static void Hook(BGSSaveLoadManager* apManager, uint32_t aEvent)
     {
-        // 35772 can requeue internally. 35727 checks again at the actual save.
-        switch (aEvent)
-        {
-        case 0xF0000040:
-        case 0xF0000080:
-        case 0xF0000800:
-            if (!Forward(SaveCall::QueueAutosave))
-                return;
-            break;
-        case 0xF0000200:
-            if (!Forward(SaveCall::QueueQuicksave))
-                return;
-            break;
-        case 0xD0000400: // Quickload
-        case 0xD0000100: // Continue and death reload bypass 35728.
-            if (!Forward(SaveCall::QueuedLoad))
-                return;
-            break;
-        default:
-            break;
-        }
-        Real(apManager, aEvent);
+        if (ForwardEvent(aEvent))
+            Real(apManager, aEvent);
     }
 };
 

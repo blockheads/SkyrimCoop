@@ -49,6 +49,12 @@ void RemoveWorn(EquipManager& aManager, Actor& aActor, const Worn& aWorn)
 }
 } // namespace
 
+bool HoldsList(const TESObjectREFR& aOwner, const TESBoundObject* apBase, const ExtraDataList* apList)
+{
+    const auto* changes = aOwner.FindContainerChanges();
+    return changes && changes->entries && WornStacks::Holds(*changes->entries, apBase, apList);
+}
+
 void UnequipAll(EquipManager& aManager, Actor& aActor, void (*apFinish)(EquipManager*, Actor*))
 {
     // 16096 saves its next node before 16067 can free it. Let it walk only an empty worn set.

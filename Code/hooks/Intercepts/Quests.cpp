@@ -173,19 +173,27 @@ using Handle = BSPointerHandle<TESObjectREFR>;
 Engine::SignatureOf<25066>* s_reference[std::size(SkyrimRuntime::QuestReferences)]{};
 Engine::SignatureOf<25067>* s_location[std::size(SkyrimRuntime::QuestLocations)]{};
 
+#if COOP_TEST_HARNESS
+template <size_t I> void TraceReference(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)
+{
+    if constexpr (SkyrimRuntime::QuestReferences[I].marker)
+        if (const auto* trace = s_trace.load())
+            trace->target(aQuest, aSlot, aHandle);
+}
+#endif
+
 template <size_t I> Handle* ReadReference(TESQuest* apQuest, Handle* apOut, uint32_t aSlot)
 {
     auto* result = s_reference[I](apQuest, apOut, aSlot);
-    if (s_calls.reference && apQuest && apOut && result == apOut)
-        if (const auto shown = s_calls.reference(apQuest->formID, aSlot))
-        {
-            apOut->handle.iBits = *shown;
+    if (!s_calls.reference || !apQuest || !apOut || result != apOut)
+        return result;
+    const auto shown = s_calls.reference(apQuest->formID, aSlot);
+    if (!shown)
+        return result;
+    apOut->handle.iBits = *shown;
 #if COOP_TEST_HARNESS
-            if constexpr (SkyrimRuntime::QuestReferences[I].marker)
-                if (const auto* trace = s_trace.load())
-                    trace->target(apQuest->formID, aSlot, *shown);
+    TraceReference<I>(apQuest->formID, aSlot, *shown);
 #endif
-        }
     return result;
 }
 

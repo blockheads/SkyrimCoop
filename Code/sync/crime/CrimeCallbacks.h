@@ -29,8 +29,8 @@ struct CrimeCallbacks
   private:
     struct Finding
     {
-        uintptr_t crime;
-        uint32_t witness;
+        uintptr_t crime{};
+        uint32_t witness{};
         PendingWitness finding;
     };
     mutable std::mutex m_mutex;

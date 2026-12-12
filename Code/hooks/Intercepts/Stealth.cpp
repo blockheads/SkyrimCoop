@@ -176,7 +176,7 @@ void CompareAt(uint32_t aId, ptrdiff_t aOffset, uint32_t aGlobal)
     Jump(site, code.getCode());
 }
 
-void InstallCalls()
+void InstallBump()
 {
     const VersionDbPtr<uint8_t> update(40447);
     ENGINE_FUNCTION(find, 19750);
@@ -185,7 +185,10 @@ void InstallCalls()
         SwapCall(site, s_bumped, &Bumped);
     else
         spdlog::warn("Changed bump lookup in 40447. Keeping native bump noise.");
+}
 
+void InstallStrike()
+{
     const VersionDbPtr<uint8_t> strike(44016);
     ENGINE_FUNCTION(combat, 38571);
     ENGINE_FUNCTION(level, 37764);
@@ -200,7 +203,10 @@ void InstallCalls()
     }
     else
         spdlog::warn("Changed calls in 44016. Keeping native sneak attacks.");
+}
 
+void InstallDetection()
+{
     const VersionDbPtr<uint8_t> sense(37774);
     ENGINE_FUNCTION(light, 39509);
     ENGINE_FUNCTION(skill, 27284);
@@ -223,7 +229,9 @@ Initializer s_stealth([] {
     const HookGate gate(__FILE__);
     if (PatchesSuppressed() || !SkyrimRuntime::DetectionSites)
         return;
-    InstallCalls();
+    InstallBump();
+    InstallStrike();
+    InstallDetection();
     Install<InstallState>();
     Install<KeepQueued>();
     Install<ActionValue>();

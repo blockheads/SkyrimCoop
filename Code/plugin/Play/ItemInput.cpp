@@ -199,6 +199,7 @@ void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput>
         .payment = &Payment,
         .move = &Move,
         .outfit = &CopySignal,
+        .holds = &Native::HoldsList,
         .unequipAll = &Native::UnequipAll,
         .initialize = [](const TESObjectREFR* owner) { return Loot(owner, LootStep::Initialize); },
         .leveled = [](const TESObjectREFR* owner) { return !Loot(owner, LootStep::Leveled).skip; },

@@ -92,6 +92,28 @@ struct MapMessages : Detour<53102>
     }
 };
 
+void InstallPlayerModel()
+{
+    const VersionDbPtr<uint8_t> player(36581);
+    constexpr uint8_t model[]{0xff, 0x90, 0x80, 0x03, 0, 0}; // call [rax+380h]
+    constexpr auto modelCall = SkyrimRuntime::PlayerModelCall;
+    if (auto* site = player.Get(); site && !std::memcmp(site + modelCall, model, sizeof(model)))
+    {
+        Nop(site + modelCall, sizeof(model));
+        PutCall(site + modelCall, &PlayerModel);
+    }
+}
+
+void InstallMap(uintptr_t aImage)
+{
+    const VersionDbPtr<uint8_t> map(53112);
+    if (auto* site = map.Get();
+        site && DirectCall::Target(site + SkyrimRuntime::LocalMapFreezeCall) == aImage + SkyrimRuntime::LocalMapFreezeTarget)
+        SwapCall(site + SkyrimRuntime::LocalMapFreezeCall, s_freeze, &Freeze);
+    Install<LocalMap>();
+    Install<MapMessages>();
+}
+
 Initializer s_menus([] {
     if constexpr (!SkyrimRuntime::LiveMenusVerified)
         return;
@@ -109,20 +131,8 @@ Initializer s_menus([] {
     ModeCall<51538>(SkyrimRuntime::FavoritesModeCall);
     ModeCall<52518>(SkyrimRuntime::StatsModeCall);
 
-    const VersionDbPtr<uint8_t> player(36581);
-    constexpr uint8_t model[]{0xff, 0x90, 0x80, 0x03, 0, 0}; // call [rax+380h]
-    constexpr auto modelCall = SkyrimRuntime::PlayerModelCall;
-    if (auto* site = player.Get(); site && !std::memcmp(site + modelCall, model, sizeof(model)))
-    {
-        Nop(site + modelCall, sizeof(model));
-        PutCall(site + modelCall, &PlayerModel);
-    }
-    const VersionDbPtr<uint8_t> map(53112);
-    if (auto* site = map.Get();
-        site && DirectCall::Target(site + SkyrimRuntime::LocalMapFreezeCall) == image + SkyrimRuntime::LocalMapFreezeTarget)
-        SwapCall(site + SkyrimRuntime::LocalMapFreezeCall, s_freeze, &Freeze);
-    Install<LocalMap>();
-    Install<MapMessages>();
+    InstallPlayerModel();
+    InstallMap(image);
     Install<UpdatePlayer>();
     LockOrder::IgnoreFrames(EntryOf<UpdatePlayer>());
 });
