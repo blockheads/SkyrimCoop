@@ -138,3 +138,20 @@ TEST_CASE("Player attacks earn neither skill nor statistics against players, but
     CHECK(AttackCredit(Npc, Here));
     CHECK(AttackCredit(World, OtherPlayer));
 }
+
+TEST_CASE("A party opponent keeps looking through a target loss and forgets damage after combat",
+          "[party-aggro][req:features/combat:R1]")
+{
+    Enemy enemy{wolf};
+    Hurt(enemy, next, 10, 200);
+    CHECK_FALSE(PursuesPlayers(enemy, false, false, false, 200));
+    CHECK(PursuesPlayers(enemy, true, true, false, 500));
+    enemy.hostile = true;
+    CHECK(PursuesPlayers(enemy, true, false, true, 1000));
+    CHECK_FALSE(PursuesPlayers(enemy, true, false, false, 1000));
+    CHECK_FALSE(PursuesPlayers(enemy, false, false, true, 1000));
+    CHECK(KeepInjury(200, 3100, false));
+    CHECK_FALSE(KeepInjury(200, 3200, false));
+    CHECK(KeepInjury(200, 3200, true));
+    CHECK_FALSE(KeepInjury(200, 30200, true));
+}

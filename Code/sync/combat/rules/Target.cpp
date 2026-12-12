@@ -6,12 +6,27 @@ namespace Coop
 {
 namespace
 {
+constexpr uint64_t kRecentHit = 3000;
+constexpr uint64_t kDamageMemory = 30000;
+
 float Recent(const Harm& aHarm, uint64_t aNow)
 {
     const auto age = aNow - aHarm.tick;
-    return age >= 30000 ? 0.f : aHarm.amount * std::exp2(-static_cast<float>(age) / 5000.f);
+    return age >= kDamageMemory ? 0.f : aHarm.amount * std::exp2(-static_cast<float>(age) / 5000.f);
 }
 } // namespace
+
+bool PursuesPlayers(const Enemy& aEnemy, bool aFighting, bool aTargetsPlayer, bool aEmpty, uint64_t aNow)
+{
+    // HostCombat removes a dead target before detection offers its replacement.
+    // A fight against only NPCs must not acquire a party target this way.
+    return aNow < aEnemy.angerUntil || (aFighting && (aTargetsPlayer || (aEmpty && aEnemy.hostile)));
+}
+
+bool KeepInjury(uint64_t aTick, uint64_t aNow, bool aFighting)
+{
+    return aNow - aTick < (aFighting ? kDamageMemory : kRecentHit);
+}
 
 void Hurt(Enemy& aEnemy, ActorLife aPlayer, float aDamage, uint64_t aNow)
 {

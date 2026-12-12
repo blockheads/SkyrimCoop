@@ -1,4 +1,5 @@
 #include <array>
+#include <fake/FakeJustice.h>
 #include <fake/FightGames.h>
 
 using namespace Coop;
@@ -343,4 +344,193 @@ TEST_CASE_METHOD(FightGames, "Player kills never pay, even when the host also re
         CHECK(player->native.retaliated.empty());
         CHECK(player->game.LostCombatWork().credits == 0);
     }
+}
+
+TEST_CASE_METHOD(FightGames, "Two host enemies share one guest group, including inactive compass targets",
+                 "[combat][compass][copy-combat][req:features/combat:R2]")
+{
+    constexpr ActorLife wolf{SubjectId{0x7334}, LifeId{8}};
+    host.Actors().Report(Dressed(wolf));
+    Frames(12);
+    for (auto body : {guard, wolf})
+        home.native.local[body.actor] = {body, 1, 41, first, {first}};
+    Frames();
+    REQUIRE_FALSE(guest.game.InCombat(ben));
+    for (auto body : {guard, wolf})
+    {
+        auto& fight = home.native.local.at(body.actor);
+        fight.enemies.push_back(second);
+        fight.state = 0; // An inactive controller can still keep the group and its list.
+    }
+    Frames();
+    CHECK(guest.native.groups.at(guard.actor) == guest.native.groups.at(wolf.actor));
+    CHECK(guest.native.groupStarts == 1);
+    CHECK(guest.native.groupJoins == 1);
+    for (auto body : {guard, wolf})
+    {
+        CHECK(guest.native.Dot(body, second));
+        CHECK(guest.native.copies.at(body.actor).state == 0);
+    }
+    CHECK(guest.game.InCombat(ben));
+    home.native.local.clear();
+    Frames();
+    CHECK_FALSE(guest.game.InCombat(ben));
+    CHECK(guest.native.groups.empty());
+    CHECK_FALSE(guest.native.Dot(guard, second));
+}
+
+TEST_CASE_METHOD(FightGames, "A player's own group fights, searches and stays active after the foe unloads",
+                 "[combat][copy-combat][req:features/combat:R2][req:party/the-partys:R7]")
+{
+    auto& fight = home.native.local[first.actor];
+    fight = {first, 1, 18, guard, {guard}};
+    Frames();
+    const auto& copy = guest.native.copies.at(first.actor);
+    CHECK(copy.state == 1);
+    CHECK(copy.enemies == std::vector{guard});
+    CHECK_FALSE(guest.game.InCombat(ben));
+    fight.state = 2;
+    Frames();
+    CHECK(copy.state == 2);
+    fight = {first, 1};
+    host.Actors().RetireNpc(guard);
+    Frames();
+    CHECK(copy.state == 1);
+    CHECK(copy.group);
+    CHECK(copy.enemies.empty());
+    CHECK(guest.game.InCombat(ana));
+    home.native.local.clear();
+    Frames();
+    CHECK(copy.state == 0);
+    CHECK_FALSE(copy.group);
+    CHECK_FALSE(guest.game.InCombat());
+}
+
+TEST_CASE_METHOD(FightGames, "The active host target follows greater damage in either direction",
+                 "[combat][party-aggro][req:features/combat:R1]")
+{
+    const bool guestFirst = GENERATE(true, false);
+    const auto initial = guestFirst ? second : first;
+    const auto winner = guestFirst ? first : second;
+    home.native.local[guard.actor] = {guard, 1, 17, initial, {first, second}};
+    home.native.input->LostHealth(guard, initial, 10);
+    Frames();
+    if (winner == second)
+        guest.StrikeAt(guard, 40);
+    else
+        home.native.input->LostHealth(guard, first, 40);
+    Frames();
+    const std::array options{Candidate{initial, 10, true, false, 100}, Candidate{winner, 1800, true, false, 100}};
+    REQUIRE(home.native.Select(guard, options) == winner);
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).target == winner);
+    home.native.input->LostHealth(guard, initial, 31);
+    Frames();
+    CHECK(home.native.Select(guard, options) == winner);
+    CHECK(guest.native.enemies.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "A guard sent after the guest can turn on the nearer host and lose it on death",
+                 "[combat][party-aggro][req:features/combat:R1][req:party/which-player:R4]")
+{
+    home.native.local[guard.actor] = {guard, 1, 17, second, {second}};
+    Frames();
+    const std::array options{Candidate{first, 150, true, false, 100, 40}, Candidate{second, 2000, true, false, 100}};
+    REQUIRE(home.native.Select(guard, options) == first);
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).target == first);
+    CHECK_FALSE(home.native.local.contains(second.actor));
+    home.native.local.at(guard.actor) = {guard, 1, 17, first, {first}};
+    home.actors.player = Dressed(first);
+    home.life.Die();
+    Frames();
+    CHECK(home.native.Select(guard, std::span{options}.last(1)) == second);
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).target == second);
+    CHECK_FALSE(home.native.local.contains(second.actor));
+    CHECK(guest.native.enemies.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "Damage and selection retire on death, combat end, departure and shutdown",
+                 "[combat][party-aggro][req:features/combat:R1]")
+{
+    home.native.local[guard.actor] = {guard, 1, 5, second, {second}};
+    guest.StrikeAt(guard, 5);
+    Frames(8);
+    REQUIRE(home.native.enemies.at(guard.actor).injuries.size() == 1);
+    REQUIRE(home.native.enemies.at(guard.actor).injuries.front().player == second);
+    REQUIRE(guest.native.enemies.empty());
+    SECTION("NPC death")
+    {
+        auto corpse = Dressed(guard);
+        corpse.state.dead = true;
+        corpse.state.health.current = 0;
+        host.Actors().Report(corpse);
+        Frames();
+        CHECK(home.native.enemies.empty());
+    }
+    SECTION("the fight ends after the hit grace period")
+    {
+        home.native.local.clear();
+        Frames();
+        now += 3100;
+        Frames();
+        CHECK(home.native.enemies.empty());
+    }
+    SECTION("player departure")
+    {
+        guests.clear();
+        host.Leave(ben);
+        Frames();
+        CHECK((home.native.enemies.empty() || home.native.enemies.at(guard.actor).injuries.empty()));
+    }
+    SECTION("host shutdown")
+    {
+        REQUIRE(host.ReleaseWorld());
+        CHECK_FALSE(home.native.input);
+        CHECK(home.native.enemies.empty());
+    }
+}
+
+TEST_CASE_METHOD(CrimeGames, "A crime victim, angry witness or answering guard pursues the nearer known guest",
+                 "[combat][party-aggro][crime][req:features/combat:R1]")
+{
+    const auto reason = GENERATE(0, 1, 2);
+    REQUIRE_FALSE(CrimeCallbacks::Grudge(false, false, false, false));
+    REQUIRE(CrimeCallbacks::Grudge(false, reason == 0, reason == 1, reason == 2));
+    // Skyrim initially put the crime on its player. The guest is known with stealth points left.
+    home.combat.local[guard.actor] = {guard, 1, 9, first, {first}};
+    Frame();
+    const std::array options{Candidate{first, 2000, true, false, 100}, Candidate{second, 150, true, false, 100, 40}};
+    REQUIRE(home.combat.Select(guard, options) == second);
+    Frame();
+    CHECK(guest.combat.copies.at(guard.actor).target == second);
+    CHECK(guest.combat.Dot(guard, second));
+}
+
+TEST_CASE("A guest's fine clears a guard's hostility even before its controller finishes stopping",
+          "[combat][party-aggro][crime][req:features/crime:R2][req:features/combat:R1]")
+{
+    CrimeGames games({{goldStack, 5}});
+    games.Join();
+    auto& home = games.home;
+    home.law.Report(5);
+    home.menu.onSay = [&](const LineCause& aCause) {
+        REQUIRE(aCause.player == ben);
+        home.law.input->Paid({5, {guard}});
+        home.law.Write({});
+    };
+    games.Arrest();
+    home.combat.local[guard.actor] = {guard, 1, 9, second, {second}};
+    games.Frame();
+    REQUIRE(home.combat.enemies.at(guard.actor).hostile);
+    games.guest.Pick();
+    games.other.Pick();
+    games.Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.combat.enemies.empty());
+    home.combat.local.clear();
+    games.Frame();
+    CHECK_FALSE(games.host.InCombat());
+    CHECK_FALSE(games.guest.combat.Dot(guard, second));
 }

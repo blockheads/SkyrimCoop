@@ -158,31 +158,32 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
         enemy.npc = hit.victim;
         Hurt(enemy, hit.attacker, hit.damage, aNow);
     }
-    for (auto& [id, enemy] : m_enemies)
-    {
-        // A friendly hit over the allowance can start combat on a later AI job.
-        // Once the actual fight arrives it alone controls when hostility ends.
-        enemy.hostile = aNow < enemy.angerUntil && LivingCombatant(aView, enemy.angeredBy);
-        if (!enemy.hostile)
-            enemy.angerUntil = 0;
-        std::erase_if(enemy.injuries, [&](const Harm& aHit) {
-            return aNow - aHit.tick >= 30000 || !LivingCombatant(aView, aHit.player);
-        });
-    }
     for (const auto& [id, fight] : m_fights)
     {
         const auto* actor = LivingCombatant(aView, fight.body);
-        if (!actor || actor->player || !fight.state || m_pardoned.contains(id))
+        if (!actor || actor->player || !fight.state || m_pardoned.contains(id) || m_enemies.contains(id))
             continue;
         for (const auto target : fight.enemies)
             if (const auto* player = LivingCombatant(aView, target); player && player->player)
             {
-                auto& enemy = m_enemies[id];
-                enemy.npc = fight.body;
-                enemy.hostile = true;
-                enemy.angerUntil = 0;
+                m_enemies.emplace(id, Enemy{fight.body});
                 break;
             }
+    }
+    for (auto& [id, enemy] : m_enemies)
+    {
+        const auto* fight = Find(m_fights, id);
+        const bool active = fight && fight->body == enemy.npc && fight->state;
+        const bool targetsPlayer = active && std::ranges::any_of(fight->enemies, [&](ActorLife aTarget) {
+            const auto* target = LivingCombatant(aView, aTarget);
+            return target && target->player;
+        });
+        if (targetsPlayer || !LivingCombatant(aView, enemy.angeredBy))
+            enemy.angerUntil = 0;
+        enemy.hostile = PursuesPlayers(enemy, active, targetsPlayer, active && fight->enemies.empty(), aNow);
+        std::erase_if(enemy.injuries, [&](const Harm& aHit) {
+            return !KeepInjury(aHit.tick, aNow, active) || !LivingCombatant(aView, aHit.player);
+        });
     }
     std::erase_if(m_enemies, [](const auto& aRow) { return !aRow.second.hostile && aRow.second.injuries.empty(); });
 }

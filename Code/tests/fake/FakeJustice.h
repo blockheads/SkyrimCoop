@@ -1,6 +1,7 @@
 #pragma once
 #include <crime/CrimePort.h>
 #include <fake/ConversationGames.h>
+#include <fake/FakeCombat.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeWorld.h>
 #include <fake/TravelGames.h>
@@ -129,6 +130,7 @@ struct CrimeGame
     FakeHolders holders{items};
     FakeWorld objects;
     FakeJustice law;
+    FakeCombat combat;
     Game game;
     CrimeGame(PlayerId aId, ActorLife aLife)
         : id(aId), body(aLife), game(world, id, ana, body,
@@ -136,6 +138,7 @@ struct CrimeGame
                                       .copies = &actors,
                                       .movement = &playback,
                                       .holders = &holders,
+                                      .combat = &combat,
                                       .travel = &travel,
                                       .companions = &travel,
                                       .dialogue = &menu,

@@ -12,6 +12,8 @@ struct FakeCombat final : CombatPort
     uint64_t tick{};
     std::map<SubjectId, Fight> local;
     std::map<SubjectId, Fight> copies;
+    std::map<SubjectId, uint64_t> groups;
+    unsigned groupStarts{}, groupJoins{};
     std::vector<Strike> hits;
     std::vector<ActorLife> bars;
     std::vector<ActorLife> awards;
@@ -43,6 +45,8 @@ struct FakeCombat final : CombatPort
         {
             input.reset();
             copies.clear();
+            enemies.clear();
+            groups.clear();
         }
     }
     [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override
@@ -50,12 +54,43 @@ struct FakeCombat final : CombatPort
         const auto it = local.find(aActor.actor);
         return it == local.end() ? Fight{aActor} : it->second;
     }
-    bool Present(PlayerId, const Fight& aFight) override
+    ActorLife Select(ActorLife aNpc, std::span<const Candidate> aVisible)
+    {
+        auto& fight = local.at(aNpc.actor);
+        const auto it = enemies.find(aNpc.actor);
+        if (it == enemies.end() || it->second.npc != aNpc || !it->second.hostile)
+            return {};
+        // Native hostility lets the detection listener add a player to the group.
+        for (const auto& target : aVisible)
+            if (std::ranges::find(fight.enemies, target.player) == fight.enemies.end())
+                fight.enemies.push_back(target.player);
+        fight.target = CombatCallbacks::Select(it->second, fight.target, aVisible, tick);
+        return fight.target;
+    }
+    bool Present(PlayerId aOwner, const Fight& aFight) override
     {
         ++presentations[aFight.body.actor];
         if (busy)
             return false;
-        copies[aFight.body.actor] = aFight;
+        const auto id = aFight.body.actor;
+        if (!aFight.group)
+            groups.erase(id);
+        else
+        {
+            const auto key = (static_cast<uint64_t>(aOwner) << 32) | *aFight.group;
+            const bool shared = std::ranges::any_of(groups, [&](const auto& entry) {
+                return entry.first != id && entry.second == key;
+            });
+            if (!groups.contains(id) || groups.at(id) != key)
+            {
+                const auto action = CombatCallbacks::Group(key, 0, false, shared, !aFight.enemies.empty(), aFight.state);
+                groupStarts += action == GroupStep::Start;
+                groupJoins += action == GroupStep::Join;
+                if (action != GroupStep::Keep)
+                    groups[id] = key;
+            }
+        }
+        copies[id] = aFight;
         return true;
     }
     [[nodiscard]] std::optional<int32_t> Tolerance(const Strike&) const override
