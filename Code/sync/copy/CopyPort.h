@@ -15,6 +15,8 @@ struct CopyPort
     // Include later changes to equipped hands. An earlier equip can finish after a newer report.
     [[nodiscard]] virtual std::vector<RegistrationChange> Changes() = 0;
     virtual void Clear(CopyCleanup aCleanup) = 0;
+    // A queued post-render deletion can still be in the VM's save data.
+    [[nodiscard]] virtual bool Deleting() const = 0;
     [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;
     virtual void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) = 0;
     virtual void Retire(const PlaybackActor& aActor) = 0;

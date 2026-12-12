@@ -13,6 +13,10 @@ struct FakeCopies final : CopyPort
     std::optional<std::vector<NpcObservation>> population;
     bool guest{};
     bool deleting{}; // 56154 enqueues a post-render actor deletion on the VM.
+    [[nodiscard]] bool Deleting() const override
+    {
+        return deleting;
+    }
     std::vector<PoolWrite> valueWrites;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;

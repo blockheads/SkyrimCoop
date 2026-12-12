@@ -17,18 +17,17 @@
 
 namespace Coop::Native
 {
-namespace
-{
-bool DeleteSpawned(Actor& aActor)
+bool ActorCopies::DeleteSpawned(Actor& aActor)
 {
     if (!aActor.IsTemporary() || aActor.IsDeleted())
         return true;
     // ObjectReference.Delete drops the model and queues collection. Never queue a
     // separate actor Disable, which can outlive the form (copy-lifecycle.md).
+    // 56154 queues its last step until after rendering. Keep this frame out of native saves.
+    m_deleting = true;
     aActor.Delete();
     return aActor.IsDeleted();
 }
-} // namespace
 
 bool ActorCopies::Body::Matches(const Actor* apActor) const
 {
@@ -301,9 +300,11 @@ bool ActorCopies::Remove(const Spawn& aSpawn)
 
 bool ActorCopies::FinishRetirements(uint64_t aNowMs)
 {
-    return m_pending.Drain(aNowMs, &Remove, [](const Spawn& aSpawn) {
-        spdlog::warn("Giving up retirement of {:08X} after repeated delete failures", aSpawn.form);
-    });
+    return m_pending.Drain(
+        aNowMs, [this](const Spawn& aSpawn) { return Remove(aSpawn); },
+        [](const Spawn& aSpawn) {
+            spdlog::warn("Giving up retirement of {:08X} after repeated delete failures", aSpawn.form);
+        });
 }
 
 void ActorCopies::Clear(CopyCleanup aCleanup)

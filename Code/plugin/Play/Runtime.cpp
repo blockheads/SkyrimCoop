@@ -215,6 +215,7 @@ Native::ClipStatus PendingClips()
 
 bool FinishNativeJobs()
 {
+    s_actors.NextFrame();
     bool retired = !s_actors.PendingRetirements();
     if (!retired)
     {

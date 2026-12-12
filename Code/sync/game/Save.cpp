@@ -82,13 +82,17 @@ bool Game::Grant(Gift aGift)
     return true;
 }
 
+bool Game::NativeChangesPending() const
+{
+    return !m_live->inventory.Settled(loop) || (m_ports.copies && m_ports.copies->Deleting());
+}
+
 std::optional<WorldSave> Game::SavePoint()
 {
     if (Paused() || !m_live->host)
         return {};
     const auto& host = *m_live->host;
-    if (!host.visits.Playing(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) ||
-        !m_live->inventory.Settled(loop))
+    if (!host.visits.Playing(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) || NativeChangesPending())
         return {};
     auto records = host.Party({World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(records))
@@ -113,7 +117,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     const auto version = host.inventory.RosterVersion();
     if (auto cached = records.Cached(version))
     {
-        if (m_live->inventory.Settled(loop) && host.inventory.Accounted(loop, m_live->inventory))
+        if (!NativeChangesPending() && host.inventory.Accounted(loop, m_live->inventory))
             return cached;
         return {};
     }
@@ -149,7 +153,7 @@ void Game::CaptureSave(Host& aHost)
     auto& batch = visits.capture;
     if (!batch || visits.saving == SaveResult::Writing)
         return;
-    const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), !m_live->inventory.Settled(loop),
+    const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
                                 m_ports.saves->CanSave()};
     switch (DecideSave(boundary, batch->since.value_or(m_now), m_now))
     {

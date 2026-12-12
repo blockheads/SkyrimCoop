@@ -55,6 +55,14 @@ class ActorCopies final : public CopyPort, public MovementPort
     void BeginGuest() override;
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
     void Clear(CopyCleanup aCleanup) override;
+    [[nodiscard]] bool Deleting() const override
+    {
+        return m_deleting;
+    }
+    void NextFrame()
+    {
+        m_deleting = false;
+    }
     [[nodiscard]] bool PendingRetirements() const
     {
         return m_pending.Pending();
@@ -125,7 +133,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::vector<Tints::Entry> painted;
     };
 
-    [[nodiscard]] static bool Remove(const Spawn& aSpawn);
+    [[nodiscard]] bool DeleteSpawned(Actor& aActor);
+    [[nodiscard]] bool Remove(const Spawn& aSpawn);
     void Publish();
     void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
@@ -159,6 +168,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::set<uint32_t> m_finished;
     std::map<SubjectId, Entry> m_entries;
     DeferredRelease<Spawn> m_pending;
+    bool m_deleting{};
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor);
