@@ -1,6 +1,7 @@
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
+#include <Intercepts/Death.h>
 #include <Intercepts/Combat.h>
 #include <Intercepts/Pairs.h>
 #include <intrin.h>
@@ -219,6 +220,8 @@ template <uint32_t Id> struct KillImpl : Detour<Id>
         else if (caller == s_playerKill)
             source = KillCaller::Player;
         s_callbacks.kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Detour<Id>::Real);
+        if constexpr (Id == 37896)
+            AfterKill(apVictim, apKiller);
     }
 };
 

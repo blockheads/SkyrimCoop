@@ -1,6 +1,7 @@
 #include <Functions/Forms.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
+#include <Intercepts/Death.h>
 #include <Intercepts/Mounts.h>
 #include <atomic>
 
@@ -24,6 +25,8 @@ struct Prompt : Hooks::Detour<24716>
 {
     static bool Hook(TESNPC* apNpc, TESObjectREFR* apTarget, BSString* apText)
     {
+        if (const auto result = PlayerPrompt(apTarget, apText))
+            return *result;
         if (Real(apNpc, apTarget, apText))
             return true;
         const auto* calls = s_callbacks.load();
