@@ -24,10 +24,10 @@ struct Operation : Detour<23329>
     static bool Hook(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
                      uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
     {
-        const bool ran = Real(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
-        if (ran && s_variables.assigned)
-            s_variables.assigned(apScript, aOpcode, aOffset, aSkip, aScan);
-        return ran;
+        if (s_variables.operation)
+            return s_variables.operation(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine,
+                                         aSkip, aScan, &Real);
+        return Real(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
     }
 };
 

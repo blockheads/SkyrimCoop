@@ -2,7 +2,7 @@
 #include <Forms/Script.h>
 #include <TES.h>
 #include <TimeManager.h>
-#include <adapters/World/Variables.h>
+#include <adapters/World/GlobalForms.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
 #include <cmath>
@@ -25,7 +25,8 @@ const std::vector<uint32_t>& Counters(const ModManager& aData)
         std::vector<uint32_t> result;
         for (const auto* item : aData.globals)
         {
-            if (!item || item->IsConstant() || item->IsTemporary() || TimeData::IsCalendarGlobal(item->formID))
+            if (!item || item->IsDeleted() || item->IsConstant() || item->IsTemporary() ||
+                TimeData::IsCalendarGlobal(item->formID))
                 continue;
             const auto* name = item->editorId.AsAscii();
             if (GlobalReading::CharacterCounter(name ? name : "", item == wolf || item == vampire))
@@ -81,20 +82,27 @@ void WorldRefs::SetVariable(uint32_t aForm, float aValue)
         global->f = aValue;
 }
 
-std::map<uint32_t, float> ReadCounters()
+std::optional<std::map<uint32_t, float>> ReadCounters()
 {
+    const auto* data = ModManager::Get();
+    if (!data || !data->globals.length)
+        return {};
     std::map<uint32_t, float> values;
-    if (auto* data = ModManager::Get())
-        for (const auto form : Counters(*data))
-            if (const auto* item = Global(TESForm::GetById(form)); item && !item->IsDeleted())
-                values.emplace(form, item->f);
+    for (const auto form : Counters(*data))
+    {
+        const auto* item = Global(TESForm::GetById(form));
+        if (!item || item->IsDeleted() || !std::isfinite(item->f))
+            return {};
+        values.emplace(form, item->f);
+    }
     return values;
 }
 
 bool RestoreCounters(const std::map<uint32_t, float>& aValues)
 {
     // Validate the entire set against this installation. A sheet cannot name an arbitrary quest counter.
-    if (!ModManager::Get())
+    const auto* data = ModManager::Get();
+    if (!data || !data->globals.length || aValues.size() != Counters(*data).size())
         return false;
     std::vector<std::pair<TESGlobal*, float>> pending;
     for (const auto& [id, value] : aValues)

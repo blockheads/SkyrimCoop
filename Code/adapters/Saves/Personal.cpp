@@ -15,7 +15,7 @@
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Personal.h>
-#include <adapters/World/Variables.h>
+#include <adapters/World/GlobalForms.h>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -242,7 +242,10 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     state.damage = condition->damage;
     state.firstPerson = condition->firstPerson;
     state.training = aPlayer.skillTrainingsThisLevel;
-    state.counters = ReadCounters();
+    auto counters = ReadCounters();
+    if (!counters)
+        return {};
+    state.counters = std::move(*counters);
     const auto [left, right, voice] = HeldMagic(aPlayer);
     state.leftSpell = left;
     state.rightSpell = right;
