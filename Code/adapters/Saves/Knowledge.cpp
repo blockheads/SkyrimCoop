@@ -21,17 +21,20 @@ template <class T> T* Lookup(uint32_t aId)
     return form ? Cast<T>(form) : nullptr;
 }
 
+bool SkillBook(const TESObjectBOOK& aBook)
+{
+    // A tome has a SpellItem pointer in the same union. Read only the skill range accepted by 17842.
+    return !(aBook.flags & TESObjectBOOK::kSpell) && aBook.skill >= ActorValueInfo::kOneHanded &&
+           aBook.skill <= ActorValueInfo::kEnchanting;
+}
+
 TESObjectBOOK* Book(uint32_t aId, BookKnowledge aKnown)
 {
     auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
     if (!form || form->formType != FormType::Book || form->IsDeleted() || form->IsStillLoading())
         return nullptr;
     auto* book = static_cast<TESObjectBOOK*>(form);
-    // A tome has a SpellItem pointer in the same union. Never change what it teaches.
-    if (aKnown.teachesSkill && ((book->flags & TESObjectBOOK::kSpell) || book->skill < ActorValueInfo::kOneHanded ||
-                                book->skill > ActorValueInfo::kEnchanting))
-        return nullptr;
-    return book;
+    return aKnown.teachesSkill && !SkillBook(*book) ? nullptr : book;
 }
 
 bool SetKnown(std::span<const uint32_t> aIds, bool aKnown)
@@ -62,7 +65,7 @@ bool ReadKnowledge(CharacterSheet& aSheet)
         if (!book || !book->formID || book->IsTemporary() || book->IsDeleted())
             continue;
         const bool read = (book->flags & TESObjectBOOK::kRead) != 0;
-        const bool skill = (book->flags & TESObjectBOOK::kSkill) != 0;
+        const bool skill = (book->flags & TESObjectBOOK::kSkill) && SkillBook(*book);
         if (read || skill)
             aSheet.books.emplace(book->formID, BookKnowledge{read, skill});
     }
@@ -107,9 +110,10 @@ bool ApplyKnowledge(const KnowledgeChanges& aChanges)
         if (!book)
             return false;
         // 17843/17844 save and load this byte. Never call Read, which grants the skill and fires events.
-        const auto keep = book->flags & ~(TESObjectBOOK::kRead | TESObjectBOOK::kSkill);
+        const auto lesson = SkillBook(*book) ? TESObjectBOOK::kSkill : 0;
+        const auto keep = book->flags & ~(TESObjectBOOK::kRead | lesson);
         book->flags = static_cast<uint8_t>(keep | (known.read ? TESObjectBOOK::kRead : 0) |
-                                           (known.teachesSkill ? TESObjectBOOK::kSkill : 0));
+                                           (known.teachesSkill ? lesson : 0));
         book->MarkChanged(0x60);
     }
     for (const auto& [id, known] : aChanges.ingredients)

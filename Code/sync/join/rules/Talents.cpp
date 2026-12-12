@@ -93,7 +93,8 @@ TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& 
 {
     // 40682 and 38717 can leave the old entries visible after returning.
     constexpr uint64_t timeoutMs = 2000;
-    const auto pending = aNow >= aStarted && aNow - aStarted >= timeoutMs ? TalentStatus::Failed : TalentStatus::Waiting;
+    const auto pending =
+        aNow >= aStarted && aNow - aStarted >= timeoutMs ? TalentStatus::Failed : TalentStatus::Waiting;
     for (const auto id : aIssued.removePerks)
         if (aCurrent.perks.contains(id))
             return pending;
@@ -103,6 +104,8 @@ TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& 
         if (entry == aCurrent.perks.end() || entry->second != rank)
             return pending;
     }
+    if (aIssued.removeSpells.empty() && aIssued.addSpells.empty())
+        return TalentStatus::Ready;
     const std::set<uint32_t> spells(aCurrent.spells.begin(), aCurrent.spells.end());
     for (const auto id : aIssued.removeSpells)
         if (spells.contains(id))
