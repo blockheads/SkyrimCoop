@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fake/ActorGames.h>
+#include <fake/ArrivalPackets.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -185,11 +186,7 @@ TEST_CASE("A later arrival sees the current appearance and hands with no old reb
     FakeInventory bag;
     Game newcomer(world, cy, ana, third, {.inventory = bag, .copies = &arriving});
     REQUIRE(p.host.Join(cy, {third}));
-    for (auto& packet : p.host.Outgoing())
-    {
-        REQUIRE(packet.destination == cy);
-        newcomer.Bind(ana).Receive(std::move(packet.bytes));
-    }
+    DeliverArrival(p.host, newcomer);
     for (int i = 0; i < 10; ++i)
     {
         newcomer.Update();

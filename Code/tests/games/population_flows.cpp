@@ -1,4 +1,5 @@
 #include <copy/rules/Population.h>
+#include <fake/ArrivalPackets.h>
 #include <fake/PlaybackGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -156,8 +157,12 @@ TEST_CASE("A late guest adopts the host's initial actors before hiding other mod
     CHECK_FALSE(away.guest);
     auto packets = host.Outgoing();
     REQUIRE(packets.size() >= 2);
-    auto life = std::move(packets.back());
-    packets.pop_back();
+    const auto at = std::ranges::find_if(
+        packets, [](const Packet& aPacket) { return ReadNotice(aPacket)->GetOpcode() == kNotifyPlayerLife; });
+    REQUIRE(at != packets.end());
+    auto life = std::move(*at);
+    // Stop at the actual life message, before any later reliable party notices.
+    packets.erase(at, packets.end());
     // Even when a respawn is ordered immediately after admission it follows the initial life.
     const ActorLife respawn{second.actor, LifeId{20}};
     host.SetPlayer(ben, {respawn});

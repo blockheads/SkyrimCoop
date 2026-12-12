@@ -1,4 +1,5 @@
 #include <Messages/InventoryMessages.h>
+#include <fake/ArrivalPackets.h>
 #include <fake/Party.h>
 #include <thread>
 using namespace Coop;
@@ -129,11 +130,7 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     const ActorLife third{SubjectId{77}, LifeId{90}};
     Game arrival(world, cy, ana, third, {.inventory = late});
     REQUIRE(p.host.Join(cy, {third}));
-    for (auto& packet : p.host.Outgoing())
-    {
-        REQUIRE(packet.destination == cy);
-        arrival.Bind(ana).Receive(std::move(packet.bytes));
-    }
+    DeliverArrival(p.host, arrival);
     arrival.Update();
     arrival.BetweenFrames();
     CHECK_FALSE(late.objects.at(cup));
@@ -190,11 +187,7 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     const ActorLife third{SubjectId{43}, LifeId{88}};
     Game late(world, cy, ana, third, {.inventory = local});
     REQUIRE(p.host.Join(cy, {third}, {{plainMug, 7}}));
-    for (auto& packet : p.host.Outgoing())
-    {
-        REQUIRE(packet.destination == cy);
-        late.Bind(ana).Receive(std::move(packet.bytes));
-    }
+    DeliverArrival(p.host, late);
     late.Update();
     late.BetweenFrames();
     CHECK(late.Items().Status()->objects.at(cup).pose == sample);
