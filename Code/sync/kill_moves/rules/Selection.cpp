@@ -27,6 +27,12 @@ bool CanPair(const PairEligibility& aActor)
     return !aActor.dead && (aActor.player || (aActor.processMe && !aActor.playerSummon));
 }
 
+bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor)
+{
+    return aActor && !aActor->copy && !aActor->player && aActor->key.world == aWorld && aActor->key.body == aBody &&
+           aActor->key.registration && aActor->key.model && aActor->key.graph && CanPair(*aActor);
+}
+
 bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
 {
     const auto& attack = aPick.attack;

@@ -166,7 +166,7 @@ void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
         }
         if (run.playback == PairPlayback::Finishing)
             Restore(run, false);
-        if (run.playback == PairPlayback::Waiting)
+        if (run.playback == PairPlayback::Waiting && !run.awaitingNotice && !run.releasing)
             Start(run, aClock);
         if (!m_input->Read())
             return;

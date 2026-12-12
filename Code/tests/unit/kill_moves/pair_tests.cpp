@@ -256,3 +256,33 @@ TEST_CASE("A finishing job needs the original task source, scene, lives and loca
     }
     CHECK_FALSE(PermitTask(view, task));
 }
+
+TEST_CASE("Only the host's current processable NPC can take a native role", "[kill-move]")
+{
+    PairEligibility npc{actors.victim, false, false, false, true, false};
+    REQUIRE(EligibleNpc(world, partner, npc));
+    CHECK_FALSE(EligibleNpc(world, partner, {}));
+    CHECK_FALSE(EligibleNpc(WorldId{77}, partner, npc));
+    CHECK_FALSE(EligibleNpc(world, lead, npc));
+    SECTION("Dead")
+    {
+        npc.dead = true;
+    }
+    SECTION("No native model")
+    {
+        npc.key.model = 0;
+    }
+    SECTION("A local copy")
+    {
+        npc.copy = true;
+    }
+    SECTION("Frozen")
+    {
+        npc.processMe = false;
+    }
+    SECTION("Summoned by a player")
+    {
+        npc.playerSummon = true;
+    }
+    CHECK_FALSE(EligibleNpc(world, partner, npc));
+}

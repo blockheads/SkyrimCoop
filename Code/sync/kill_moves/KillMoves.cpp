@@ -44,6 +44,37 @@ bool KillMoves::Settled() const
            std::ranges::none_of(m_swings, [](const auto& aRow) { return !aRow.second.closed; });
 }
 
+bool KillMoves::Eligible(const ActorFacts& aActor) const
+{
+    if (!m_pPort)
+        return true;
+    if (!m_input->Read() || !m_session.AcceptingInput())
+        return false;
+    if (aActor.player)
+        return true;
+    const auto seen = m_pPort->Eligibility(aActor.body);
+    return EligibleNpc(m_session.World(), aActor.body, seen);
+}
+
+void KillMoves::Hold(const Pair& aPair)
+{
+    // The host receives its own notice on the next drain. Protect the victim now,
+    // without starting the action ahead of that ordered grant.
+    auto& run = m_runs[aPair.id];
+    run.pair = aPair;
+    run.awaitingNotice = true;
+    Publish();
+}
+
+void KillMoves::Withdraw(ActionId aPair)
+{
+    if (auto* run = Find(m_runs, aPair))
+    {
+        run->releasing = true;
+        Publish();
+    }
+}
+
 bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
 {
     if (!m_session.AcceptingInput() || !m_pPort || !m_input->Read() || !DeferPair(aAttack, aSource))
@@ -212,6 +243,7 @@ void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
             if (run.pair.phase == PairPhase::Retired)
                 return;
             run.pair = *pair;
+            run.awaitingNotice = false;
             run.playback = FollowPair(run.playback, pair->phase);
         }
     }

@@ -11,6 +11,8 @@
 
 namespace Coop
 {
+struct ActorFacts;
+
 class KillMoves
 {
   public:
@@ -33,6 +35,11 @@ class KillMoves
     void Shutdown(GameLoop);
 
   private:
+    friend class HostPairs;
+    [[nodiscard]] bool Eligible(const ActorFacts& aActor) const;
+    void Hold(const Pair& aPair);
+    void Withdraw(ActionId aPair);
+
     struct Run
     {
         Pair pair;
@@ -41,6 +48,7 @@ class KillMoves
         PairPlayback playback{PairPlayback::Waiting};
         bool blowReported{};
         bool releasing{};
+        bool awaitingNotice{};
     };
     struct Inbox final : PairCallbacks
     {

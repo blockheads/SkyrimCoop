@@ -9,6 +9,7 @@ namespace Coop
 [[nodiscard]] bool DeferPair(const Attack& aAttack, PairSource aSource);
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
+[[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
 [[nodiscard]] bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
                                 const SwingWindow* apPrevious);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,

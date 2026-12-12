@@ -79,3 +79,90 @@ TEST_CASE_METHOD(PairGames, "Only the confirmed starter of this pair can end thi
     CHECK(observer.native.awards.empty());
     CHECK(home.native.deaths.size() == 1);
 }
+
+TEST_CASE_METHOD(PairGames, "A guest cannot grant itself a frozen, summoned or missing host NPC",
+                 "[kill-move][authority][req:features/kill-moves:R2]")
+{
+    Session session(world, ana, ana);
+    Activities roles;
+    KillMoves local(session, first, &home.native);
+    HostPairs pairs(session, roles, &local);
+    const ActorFacts attacker{second, ben, true, true};
+    const ActorFacts victim{guard, ana, false, true};
+    auto& npc = home.native.eligibility.at(guard.actor);
+    REQUIRE(guest.native.Eligibility(guard)->processMe);
+    SECTION("The host stopped processing the victim")
+    {
+        npc.processMe = false;
+    }
+    SECTION("A player's summon")
+    {
+        npc.playerSummon = true;
+    }
+    SECTION("The host lost the registration")
+    {
+        home.native.actors.erase(guard.actor);
+    }
+    SECTION("The host has already observed death")
+    {
+        home.native.At(guard).dead = true;
+    }
+    SECTION("A load withdrew the worker view")
+    {
+        local.Callbacks()->Detach();
+    }
+    pairs.Select(ben, Swing(), attacker, victim);
+    CHECK(pairs.Settled());
+    CHECK_FALSE(roles.Use(second));
+    CHECK_FALSE(roles.Use(guard));
+    CHECK_FALSE(local.Callbacks()->Protected(guard));
+    CHECK(home.native.calls.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "The host protects at the grant and reconciles a confirmed victim on cancellation once",
+                 "[kill-move][authority][req:features/kill-moves:R1]")
+{
+    Session session(world, ana, ana);
+    Activities roles;
+    KillMoves local(session, first, &home.native);
+    HostPairs pairs(session, roles, &local);
+    ActorFacts attacker{second, ben, true, true};
+    ActorFacts victim{guard, ana, false, true};
+    pairs.Select(ben, Swing(), attacker, victim);
+    attacker.use = roles.Use(second);
+    victim.use = roles.Use(guard);
+    REQUIRE(attacker.use);
+    REQUIRE(victim.use);
+    CHECK(attacker.use->action == victim.use->action);
+    CHECK_FALSE(pairs.Settled());
+    CHECK_FALSE(local.Settled());
+    CHECK(local.Callbacks()->Protected(guard));
+    CHECK_FALSE(local.Callbacks()->Protected(second));
+    CHECK(home.native.calls.empty());
+
+    const PairStep cancel{victim.use->action, second, guard, 1, PairPhase::Retired};
+    CHECK_FALSE(pairs.Confirm(ben, victim));
+    CHECK_FALSE(pairs.Step(cy, cancel, attacker, victim));
+    CHECK_FALSE(pairs.Settled());
+    SECTION("No owner's confirmation")
+    {
+        CHECK_FALSE(pairs.Step(ben, cancel, attacker, victim));
+    }
+    SECTION("Confirmed death without an accepted blow")
+    {
+        REQUIRE(pairs.Confirm(ana, victim));
+        CHECK(pairs.Step(ben, cancel, attacker, victim) == guard);
+    }
+    SECTION("Already accepted")
+    {
+        REQUIRE(pairs.Confirm(ana, victim));
+        victim.alive = false;
+        CHECK_FALSE(pairs.Step(ben, cancel, attacker, victim));
+    }
+    CHECK(pairs.Settled());
+    CHECK_FALSE(roles.Use(second));
+    CHECK_FALSE(roles.Use(guard));
+    CHECK_FALSE(pairs.Step(ben, cancel, attacker, victim));
+    CHECK_FALSE(pairs.Gone(second));
+    CHECK(home.native.awards.empty());
+}
