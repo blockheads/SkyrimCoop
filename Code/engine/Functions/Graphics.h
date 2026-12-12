@@ -3,6 +3,7 @@
 // Graphics: the engine functions we call or hook, one signature per Address Library ID (EngineFunction.h).
 // Generated once from the code, then edited by hand: each ID lives here only.
 #include <EngineFunction.h>
+#include <windows.h>
 
 struct BSFaceGenNiNode;
 namespace BSGraphics
@@ -31,6 +32,7 @@ struct TESObjectREFR;
 
 ENGINE_SIGNATURE(19750, TESObjectREFR*(NiAVObject*)); // TESObjectREFR::FindReferenceFor3D
 ENGINE_SIGNATURE(26020, float(const NiAVObject* apNode)); // NiAVObject::GetTotalMass
+ENGINE_SIGNATURE(36649, LRESULT(HWND, UINT, WPARAM, LPARAM)); // WindowProc
 ENGINE_SIGNATURE(70251, void(NiAVObject*, NiUpdateData*)); // NiAVObject::Update
 ENGINE_SIGNATURE(70639, bool(NiCamera*, const NiPoint3*, float*, float*, float*, float));
 ENGINE_SIGNATURE(72463, bool(NiControllerSequence*, uint8_t, bool, float, float, NiControllerSequence*, bool)); // NiControllerSequence::Activate

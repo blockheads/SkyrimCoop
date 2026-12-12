@@ -32,10 +32,11 @@ struct RendererWindow
     IDXGISwapChain* pSwapChain;
     BSGraphics::RenderTarget SwapChainRenderTarget;
 
-    bool IsForeground();
+    [[nodiscard]] bool IsForeground() const noexcept;
 };
 
-RendererWindow* GetMainWindow();
+[[nodiscard]] RendererWindow* GetMainWindow() noexcept;
+[[nodiscard]] bool RequestClose(HWND aWindow) noexcept;
 
 struct DepthStencilTarget
 {
@@ -101,6 +102,9 @@ struct RendererInitReturn
 };
 
 static_assert(offsetof(RendererData, pDevice) == 56);
+static_assert(offsetof(Renderer, Data) == 0x10);
+static_assert(offsetof(RendererData, RenderWindowA) == 0x48);
+static_assert(offsetof(RendererWindow, pSwapChain) == 0x18);
 
 // former ViewportConfig
 struct RendererInitOSData
