@@ -18,7 +18,9 @@ struct FakeCombat final : CombatPort
     std::vector<ActorLife> falls;
     std::vector<ActorLife> retaliated;
     std::map<SubjectId, float> health;
-    int32_t tolerance{};
+    std::optional<int32_t> tolerance;
+    bool invulnerable{};
+    std::vector<HitReaction> reactions;
     bool missing{};
 
     void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView&, std::span<const ActorSource>,
@@ -45,21 +47,24 @@ struct FakeCombat final : CombatPort
     {
         copies[aFight.body.actor] = aFight;
     }
-    [[nodiscard]] int32_t Tolerance(const Strike&) const override
+    [[nodiscard]] std::optional<int32_t> Tolerance(const Strike&) const override
     {
         return tolerance;
     }
-    bool Apply(const Strike& aHit, bool aRetaliate) override
+    HitResult Apply(const Strike& aHit, HitReaction aReaction) override
     {
         if (missing)
-            return false;
+            return HitResult::Unavailable;
+        if (invulnerable)
+            return HitResult::Refused;
+        reactions.push_back(aReaction);
         hits.push_back(aHit);
-        if (aRetaliate)
+        if (aReaction != HitReaction::None)
             retaliated.push_back(aHit.attacker);
         health.try_emplace(aHit.victim.actor, 180.f).first->second -= aHit.damage;
         if (aHit.victim == guard)
             input->LostHealth(guard, aHit.attacker, aHit.damage);
-        return true;
+        return HitResult::Applied;
     }
     bool Fall(const ActorKey& aCopy, std::optional<ActorLife>) override
     {

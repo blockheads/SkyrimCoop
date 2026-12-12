@@ -9,6 +9,14 @@ namespace
 {
 CombatCallbacks s_combat{};
 
+struct CanBeKilledBy : Detour<37229>
+{
+    static bool Hook(Actor* apVictim, Actor* apHitter)
+    {
+        return Real(apVictim, s_combat.eligibility ? s_combat.eligibility(apVictim, apHitter) : apHitter);
+    }
+};
+
 struct Damage : Detour<37335>
 {
     static bool Hook(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw)
@@ -206,6 +214,7 @@ struct ShouldAttack : Detour<37534>
 };
 
 Initializer s_combatHooks([] {
+    Install<CanBeKilledBy>();
     Install<Damage>();
     Install<Deal>();
     Install<Stagger>();

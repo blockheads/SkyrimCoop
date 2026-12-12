@@ -6,6 +6,18 @@
 
 namespace Coop
 {
+// The physical TESHitEvent from ProcessHit. Its projectile field is always zero.
+struct WeaponContact
+{
+    uint32_t weapon{};
+    uint8_t flags{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(weapon, flags);
+    }
+    bool operator==(const WeaponContact&) const = default;
+};
+
 // Damage is already adjusted for block, armour and the attacking game's difficulty.
 struct Strike
 {
@@ -14,9 +26,10 @@ struct Strike
     float damage{};
     float stagger{};
     uint64_t sequence{};
+    std::optional<WeaponContact> contact;
     template <class T> void Fields(T& a) noexcept
     {
-        a(attacker, victim, damage, stagger, sequence);
+        a(attacker, victim, damage, stagger, sequence, contact);
     }
     bool operator==(const Strike&) const = default;
 };

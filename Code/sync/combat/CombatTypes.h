@@ -47,6 +47,19 @@ struct Candidate
     bool sneaking{};
     bool visible{};
 };
+enum class HitReaction : uint8_t
+{
+    None,
+    Native,
+    Anger
+};
+enum class HitResult : uint8_t
+{
+    Unavailable,
+    Refused,
+    Applied
+};
+
 struct FriendlyHits
 {
     uint64_t last{};

@@ -32,18 +32,20 @@ bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const Ac
            aVictim.alive && aVictim.body == aHit.victim && aVictim.owner != aSender &&
            (!aVictim.use || aVictim.use->role != Role::Victim) && (aRide == ActionId{} || aRide != aOtherRide) &&
            aHit.sequence > aLast && std::isfinite(aHit.damage) && aHit.damage >= 0 && std::isfinite(aHit.stagger) &&
-           aHit.stagger >= 0 && (aHit.damage > 0 || aHit.stagger > 0);
+           aHit.stagger >= 0 && (aHit.damage > 0 || aHit.stagger > 0 || aHit.contact) &&
+           (!aHit.contact || (aHit.contact->flags <= 15 && aHit.contact->weapon < 0xff000000));
 }
 
-bool Retaliate(FriendlyHits& aHits, uint64_t aNow, int32_t aAllowed)
+HitReaction React(FriendlyHits& aHits, uint64_t aNow, std::optional<int32_t> aAllowed)
 {
-    if (aAllowed <= 0)
-        return true;
+    if (!aAllowed)
+        return HitReaction::Native;
     if (aHits.count && aNow - aHits.last < 250)
-        return false;
+        return HitReaction::None;
     if (aNow - aHits.last > 30000)
         aHits.count = 0;
     aHits.last = aNow;
-    return ++aHits.count > static_cast<uint32_t>(aAllowed);
+    ++aHits.count;
+    return *aAllowed <= 0 || aHits.count > static_cast<uint32_t>(*aAllowed) ? HitReaction::Anger : HitReaction::None;
 }
 } // namespace Coop

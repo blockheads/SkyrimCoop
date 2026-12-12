@@ -146,13 +146,15 @@ void Combat::Deliver(const CopyView& aView, uint64_t aNow)
             std::pair{LifeKey{hit.victim.actor, hit.victim.life}, LifeKey{hit.attacker.actor, hit.attacker.life}};
         const auto* previous = Find(m_friendly, key);
         auto hits = previous ? *previous : FriendlyHits{};
-        const bool react = !victim->player && hit.damage > 0 && Retaliate(hits, aNow, m_pPort->Tolerance(hit));
-        if (!m_pPort->Apply(hit, react))
+        const auto reaction =
+            !victim->player && hit.damage > 0 ? React(hits, aNow, m_pPort->Tolerance(hit)) : HitReaction::None;
+        const auto result = m_pPort->Apply(hit, reaction);
+        if (result == HitResult::Unavailable)
         {
             waiting.insert(hit.victim.actor);
             return false;
         }
-        if (hits.count)
+        if (result == HitResult::Applied && hits.count)
             m_friendly[key] = hits;
         return true;
     });

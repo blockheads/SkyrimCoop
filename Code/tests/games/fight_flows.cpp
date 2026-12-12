@@ -28,6 +28,34 @@ TEST_CASE_METHOD(FightGames,
     CHECK(other.native.bars.empty());
 }
 
+TEST_CASE_METHOD(FightGames, "A blocked contact carries the attacker's weapon and OnHit flags exactly once",
+                 "[combat][req:general/own-game-first:R3][req:general/once:R1]")
+{
+    guest.native.input->Landed({second, guard, 0, 0, 0, WeaponContact{0x1a234, 9}});
+    Frames(10);
+    CHECK(home.native.hits == std::vector{Strike{second, guard, 0, 0, 1, WeaponContact{0x1a234, 9}}});
+    CHECK(home.native.retaliated.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "A refused strike spends no friendly allowance and only the excess hit forces anger",
+                 "[combat][req:general/own-game-first:R3]")
+{
+    home.native.tolerance = 1;
+    home.native.invulnerable = true;
+    guest.StrikeAt(guard, 10);
+    Frames(7);
+    home.native.invulnerable = false;
+    guest.StrikeAt(guard, 10);
+    Frames(7);
+    guest.StrikeAt(guard, 10);
+    Frames(7);
+    home.native.tolerance.reset();
+    guest.StrikeAt(guard, 10);
+    Frames(7);
+    CHECK(home.native.reactions == std::vector{HitReaction::None, HitReaction::Anger, HitReaction::Native});
+    CHECK(home.native.health.at(guard.actor) == 150);
+}
+
 TEST_CASE_METHOD(
     FightGames, "Between players only the struck game takes the hit, with no retaliation",
     "[combat][friendly-fire][req:party/between-players:R1][req:party/between-players:R3][req:general/once:R1]")

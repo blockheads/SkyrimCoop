@@ -39,6 +39,7 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
     if (!current || !m_canAct())
         return;
     m_now.store(aNow, std::memory_order_relaxed);
+    Listen(true);
     m_rows.clear();
     const auto bind = [&](Actor* apActor, ActorLife aBody, CombatSide aSide) {
         if (!apActor || apActor->IsDeleted())
@@ -109,6 +110,7 @@ void Fighting::Clear(const CombatCallbacks& aInput)
     m_active.store(false, std::memory_order_release);
     if (view)
         Release(*view);
+    Listen(false);
     m_held.clear();
     m_input.reset();
     m_jobs.Reset();

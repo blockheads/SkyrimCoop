@@ -1,9 +1,12 @@
 #include <Actor.h>
 #include <Combat/HitData.h>
+#include <Events.h>
 #include <Forms/ActorValueInfo.h>
+#include <Functions/Core.h>
 #include <Functions/Pairs.h>
 #include <References.h>
 #include <ScopedSet.h>
+#include <Utils.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Combat/Fighting.h>
@@ -31,7 +34,54 @@ thread_local ImpactFrame* s_impact{};
 thread_local bool s_friendly{};
 thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
+thread_local Actor* s_anger{};
+
+// Only the unqueued ProcessHit emits the physical event, before DoDamage.
+// No native references escape this synchronous callback.
+struct Contacts final : BSTEventSink<TESHitEvent>
+{
+    BSTEventResult OnEvent(const TESHitEvent* apEvent, const EventDispatcher<TESHitEvent>*) override
+    {
+        if (apEvent && s_impact && s_impact->route == HitRoute::Relay && !s_impact->hit.contact &&
+            apEvent->hit == s_impact->victim && apEvent->hitter == s_impact->hitter && !apEvent->projectile)
+        {
+            const auto source = apEvent->source < 0xff000000 ? apEvent->source : 0u;
+            s_impact->hit.contact = WeaponContact{source, static_cast<uint8_t>(apEvent->flags & 15)};
+        }
+        return BSTEventResult::kOk;
+    }
+};
+Contacts s_contacts;
 } // namespace
+
+void Fighting::Listen(bool aEnable)
+{
+    if (m_listening == aEnable)
+        return;
+    if (auto* events = EventDispatcherManager::Get())
+    {
+        if (aEnable)
+            events->hitEvent.RegisterSink(&s_contacts);
+        else
+            events->hitEvent.UnRegisterSink(&s_contacts);
+        m_listening = aEnable;
+    }
+}
+
+// KillImpl repeats this exact eligibility check after the queued kill. Keep the
+// actual attacker for damage, AI, scripts and the kill event, even on that task.
+Actor* Fighting::Eligibility(Actor* apVictim, Actor* apHitter) const
+{
+    constexpr uint32_t cProtected = 1u << 19;
+    if (!Active() || !apHitter || !(apVictim->flags2 & cProtected))
+        return apHitter;
+    const auto view = Read();
+    const auto* from = view ? view->Find(apHitter) : nullptr;
+    const auto* to = view ? view->Find(apVictim) : nullptr;
+    if (from && from->side == CombatSide::OtherPlayer && to && to->side == CombatSide::Npc && m_canAct())
+        return PlayerCharacter::Get();
+    return apHitter;
+}
 
 HitRoute Fighting::View::Route(Actor* apHitter, Actor* apVictim, bool aReflection) const
 {
@@ -51,7 +101,7 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
         return apReal(apActor, apTarget, apArrow, aLeft);
     const auto* source = view->Find(apActor);
     const auto* target = view->Find(apTarget);
-    if ((source && source->Player() && !m_canAct()) || Together(apActor, apTarget))
+    if ((source && source->Player() && !m_canAct()) || view->Route(apActor, apTarget) == HitRoute::Ignore)
         return;
     const ScopedSet swing(s_swing, apActor);
     const ScopedSet guard(s_friendly, source && target && source != target && source->Player() && target->Player());
@@ -69,20 +119,18 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     const auto* from = view->Find(attacker);
     const auto* to = view->Find(victim);
     const bool players = from && to && from != to && from->Player() && to->Player();
-    if ((from && from->Player() && !m_canAct()) || Together(attacker, victim))
+    if (from && from->Player() && !m_canAct())
         return 0;
     ImpactFrame frame{victim, attacker, view->Route(attacker, victim)};
-    // A replayed swing must still raise TESHitEvent on the host NPC (Vilkas).
-    // Suppress its damage, stagger and retaliation at their individual calls.
-    if (frame.route == HitRoute::Ignore &&
-        !(from && from->side == CombatSide::OtherPlayer && to && to->side == CombatSide::Npc))
+    if (frame.route == HitRoute::Ignore)
         return 0;
     if (frame.route == HitRoute::Relay)
         frame.hit = {from->life, to->life};
     const ScopedSet scope(s_impact, &frame);
     const ScopedSet friendly(s_friendly, players);
     const auto result = apReal(apTarget, apHit);
-    if (frame.route == HitRoute::Relay && (frame.hit.damage > 0 || frame.hit.stagger > 0) && m_canAct())
+    if (frame.route == HitRoute::Relay && (frame.hit.damage > 0 || frame.hit.stagger > 0 || frame.hit.contact) &&
+        m_canAct())
         view->input->Landed(frame.hit);
     return result;
 }
@@ -103,7 +151,8 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
             return false;
         return apReal(apVictim, aDamage, apHitter, aRaw);
     }
-    if (route != HitRoute::Relay || !m_canAct() || apVictim->IsHeldByKillMove())
+    if (route != HitRoute::Relay || !m_canAct() || apVictim->IsInKillMove() ||
+        EngineVirtual(apVictim->magicTarget).IsInvulnerable())
         return false;
     // 26503 selects the incoming multiplier by comparing its argument to
     // g_thePlayer. The remote player's native body here is a Character.
@@ -154,18 +203,18 @@ bool Fighting::IgnoreAttack(Actor* apVictim, Actor* apHitter) const
            (to && (to->side == CombatSide::OtherPlayer || to->side == CombatSide::NpcCopy));
 }
 
-int32_t Fighting::Tolerance(const Strike& aHit) const
+std::optional<int32_t> Fighting::Tolerance(const Strike& aHit) const
 {
     const auto view = Read();
     if (!view)
-        return 0;
+        return {};
     const auto victim = view->Resolve(aHit.victim);
     const auto hitter = view->Resolve(aHit.attacker);
     if (!victim.Get() || !hitter.Get())
-        return 0;
+        return {};
     const auto relation = victim.Get()->GetFactionReaction(hitter.Get());
-    if (relation != 2 && relation != 3)
-        return 0;
+    if (relation != 2 && relation != 3 && victim.Get()->GetCommandingActor() != hitter.Get())
+        return {};
     if (victim.Get()->formFlags & 0x100000)
         return 1000;
     const bool combat = victim.Get()->pCombatController != nullptr;
@@ -174,37 +223,61 @@ int32_t Fighting::Tolerance(const Strike& aHit) const
     return value ? *value : 0;
 }
 
-bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
+HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
 {
     const auto view = Read();
     if (!view || !m_canAct())
-        return false;
+        return HitResult::Refused;
     const auto target = view->Resolve(aHit.victim);
     const auto hitter = view->Resolve(aHit.attacker);
     auto* victim = target.Get();
     auto* attacker = hitter.Get();
-    if (!victim || !attacker)
-        return false;
-    if (m_protected(victim) || victim->IsHeldByKillMove() || victim->IsDead() || Together(attacker, victim) ||
-        m_copies.Mode(victim) != ActorMode::Local)
-        return true;
+    if (!victim || !attacker || !victim->currentProcess)
+        return HitResult::Unavailable;
+    ENGINE_FUNCTION(godMode, 40501);
+    if (m_protected(victim) || victim->IsInKillMove() || victim->IsDead() || Together(attacker, victim) ||
+        m_copies.Mode(victim) != ActorMode::Local || EngineVirtual(victim->magicTarget).IsInvulnerable() ||
+        (victim == PlayerCharacter::Get() && godMode()))
+        return HitResult::Refused;
+
+    const auto valid = [&] {
+        return Read() == view && m_canAct() && !victim->IsDeleted() && !attacker->IsDeleted() && !victim->IsDead() &&
+               !m_protected(victim);
+    };
+    if (aHit.contact)
+    {
+        auto* events = EventDispatcherManager::Get();
+        if (!events)
+            return HitResult::Unavailable;
+        const TESHitEvent event{victim, attacker, aHit.contact->weapon, 0, aHit.contact->flags};
+        events->hitEvent.PushEvent(&event);
+        if (!valid())
+            return HitResult::Applied;
+    }
     if (aHit.damage > 0)
+    {
+        // 37335 releases bleedout for a permitted finisher before 38468.
+        auto& state = victim->actorState.flags1;
+        if ((state & 0x1e00000) == 0xe00000 && victim->CanBeKilledBy(attacker))
+            state &= ~0x1e00000u;
         victim->DamageHealth(aHit.damage, attacker);
-    if (victim->IsDead() || victim->IsDeleted() || Read() != view)
-        return true;
-    if (aRetaliate)
+        if (!valid())
+            return HitResult::Applied;
+    }
+    if (aReaction != HitReaction::None)
     {
         const ScopedSet reactive(s_reacting, victim);
+        const ScopedSet angry(s_anger, aReaction == HitReaction::Anger ? victim : nullptr);
         ENGINE_FUNCTION(aggression, 37671);
         ENGINE_FUNCTION(attacked, 38626);
         attacked(victim, attacker, 0, aggression(victim));
     }
-    if (aHit.stagger > 0 && !victim->IsDead() && Read() == view)
+    if (aHit.stagger > 0 && valid())
     {
         ENGINE_FUNCTION(stagger, 37710);
         stagger(victim, aHit.stagger, attacker);
     }
-    return true;
+    return HitResult::Applied;
 }
 
 void Fighting::Killed(const ActorKillCredit* apEvent) const
@@ -263,14 +336,13 @@ void Fighting::ShowHealth(ActorLife aActor)
 bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
 {
     const auto view = Read();
-    if (!view || (view->opponents.empty() && !s_reacting))
+    if (!view || (view->opponents.empty() && !s_anger))
         return false;
     const auto* actor = view->Find(apActor);
     const auto* other = view->Find(apOther);
     if (!actor || actor->side != CombatSide::Npc || !other || !other->Player() || other->dead || !m_canAct())
         return false;
     const auto it = view->opponents.find(actor->life.actor);
-    return s_reacting == apActor ||
-           (it != view->opponents.end() && it->second.npc == actor->life && it->second.hostile);
+    return s_anger == apActor || (it != view->opponents.end() && it->second.npc == actor->life && it->second.hostile);
 }
 } // namespace Coop::Native

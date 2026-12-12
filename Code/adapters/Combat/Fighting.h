@@ -28,8 +28,8 @@ class Fighting final : public CombatPort
     void DetachJobs();
     [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override;
     void Present(PlayerId aOwner, const Fight& aFight) override;
-    [[nodiscard]] int32_t Tolerance(const Strike& aHit) const override;
-    [[nodiscard]] bool Apply(const Strike& aHit, bool aRetaliate) override;
+    [[nodiscard]] std::optional<int32_t> Tolerance(const Strike& aHit) const override;
+    [[nodiscard]] HitResult Apply(const Strike& aHit, HitReaction aReaction) override;
     [[nodiscard]] bool Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller) override;
     [[nodiscard]] bool Award(ActorLife aVictim) override;
     void ShowHealth(ActorLife aActor) override;
@@ -40,6 +40,7 @@ class Fighting final : public CombatPort
     bool Stagger(Actor* apVictim, float aMagnitude, Actor* apHitter) const;
     void Killed(const ActorKillCredit* apEvent) const;
     void Health(Actor* apVictim, Actor* apHitter, float aDelta) const;
+    Actor* Eligibility(Actor* apVictim, Actor* apHitter) const;
     bool IgnoreAttack(Actor* apVictim, Actor* apHitter) const;
     static bool IgnoreSkill();
     static void* Swing(void* apActor, Engine::SignatureOf<38628>* apReal);
@@ -79,6 +80,8 @@ class Fighting final : public CombatPort
         [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim, bool aReflection = false) const;
     };
     [[nodiscard]] bool Filter(Actor* apActor, void* apCollector) const;
+    void Listen(bool aEnable);
+    bool m_listening{};
     void Release(const View& aView);
     struct Holder
     {

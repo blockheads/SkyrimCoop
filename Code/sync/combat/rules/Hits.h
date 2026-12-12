@@ -8,5 +8,5 @@ namespace Coop
 [[nodiscard]] HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection = false);
 [[nodiscard]] bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const ActorFacts& aAttacker,
                                 const ActorFacts& aVictim, ActionId aRide = {}, ActionId aOtherRide = {});
-[[nodiscard]] bool Retaliate(FriendlyHits& aHits, uint64_t aNow, int32_t aAllowed);
+[[nodiscard]] HitReaction React(FriendlyHits& aHits, uint64_t aNow, std::optional<int32_t> aAllowed);
 } // namespace Coop

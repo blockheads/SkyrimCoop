@@ -63,6 +63,10 @@ struct MagicTarget
     static_assert(offsetof(AddTargetData, eCastingSource) == 0x44);
 
     virtual ~MagicTarget();
+    virtual void Unk01();
+    virtual void Unk02();
+    virtual void Unk03();
+    virtual bool IsInvulnerable(); // 04, tested by Actor::DoDamage (37335) on the MagicTarget subobject
 
     Actor* GetTargetAsActor();
 

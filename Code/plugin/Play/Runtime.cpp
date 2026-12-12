@@ -108,6 +108,7 @@ void ConnectCombat()
         .process = [](auto... args) { return s_combat.Process(args...); },
         .damage = [](auto... args) { return s_combat.Damage(args...); },
         .deal = [](auto... args) { s_combat.Deal(args...); },
+        .deal = [](auto... args) { s_combat.Deal(args...); },
         .stagger = [](auto... args) { return s_combat.Stagger(args...); },
         .killed = [](auto... args) { s_combat.Killed(args...); },
         .health = [](auto... args) { s_combat.Health(args...); },

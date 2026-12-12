@@ -59,6 +59,15 @@ TEST_CASE("Only a live player's fresh cross-owner strike is delivered", "[HitRul
     CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
     hit.damage = 0;
     CHECK(AcceptStrike(guest, hit, 3, attacker, victim));
+    hit.stagger = 0;
+    hit.contact = WeaponContact{0x10345, 8};
+    CHECK(AcceptStrike(guest, hit, 3, attacker, victim));
+    hit.contact->flags = 16;
+    CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
+    hit.contact = WeaponContact{0xff000002, 1};
+    CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
+    hit.contact.reset();
+    hit.stagger = .5f;
     attacker.body.life = LifeId{7};
     CHECK_FALSE(AcceptStrike(guest, hit, 3, attacker, victim));
 }
@@ -66,10 +75,12 @@ TEST_CASE("Only a live player's fresh cross-owner strike is delivered", "[HitRul
 TEST_CASE("A friend's multiple effects count as one offence, forgotten after peace", "[combat]")
 {
     FriendlyHits hits;
-    CHECK_FALSE(Retaliate(hits, 0, 1));
-    CHECK_FALSE(Retaliate(hits, 20, 1));
-    CHECK_FALSE(Retaliate(hits, 31000, 1));
-    CHECK(Retaliate(hits, 32000, 1));
+    CHECK(React(hits, 0, 1) == HitReaction::None);
+    CHECK(React(hits, 20, 1) == HitReaction::None);
+    CHECK(React(hits, 31000, 1) == HitReaction::None);
+    CHECK(React(hits, 32000, 1) == HitReaction::Anger);
+    CHECK(React(hits, 33000, std::nullopt) == HitReaction::Native);
+    CHECK(React(hits, 34000, 0) == HitReaction::Anger);
 }
 
 TEST_CASE("Recent harm wins at any distance, except a close contest keeps its target", "[party-aggro]")

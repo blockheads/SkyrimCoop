@@ -9,6 +9,7 @@ namespace Hooks
 struct CombatCallbacks
 {
     uint64_t (*process)(TESObjectREFR*, HitData*, Engine::SignatureOf<38586>*);
+    Actor* (*eligibility)(Actor*, Actor*);
     bool (*damage)(Actor*, float, Actor*, bool, Engine::SignatureOf<37335>*);
     void (*deal)(Actor*, Actor*, void*, bool, Engine::SignatureOf<38627>*);
     bool (*stagger)(Actor*, float, Actor*);
