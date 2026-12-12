@@ -17,7 +17,7 @@
 #include <Utils.h>
 #include <cstdlib>
 #include <format>
-#include <holders/HolderTypes.h>
+#include <inventory/StackTypes.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -114,7 +114,7 @@ void Model(TESObjectREFR& aRef, const NiNode& aNode, bool aDetails, Json& aRow)
 // 16039 only finds existing changes. Inspecting a chest must never roll its leveled lists.
 void Contents(const TESObjectREFR& aRef, const TESContainer& aBase, Json& aRow)
 {
-    std::map<TESForm*, Coop::HolderCounts> counts;
+    std::map<TESForm*, Coop::StackCounts> counts;
     for (uint32_t i = 0; aBase.entries && i < aBase.count; ++i)
     {
         const auto* entry = aBase.entries[i];
