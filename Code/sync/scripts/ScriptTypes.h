@@ -23,9 +23,6 @@ struct ScriptMember
     PlayerId player{};
     ActorLife body{};
     std::optional<ActorKey> copy;
-    uint16_t level{};
-    float speech{};
-    std::map<uint32_t, uint8_t> perks;
     uint32_t handle{};
     bool alive{true};
     bool operator==(const ScriptMember&) const = default;
@@ -50,11 +47,16 @@ struct ScriptView
 
 enum class UpdateEvent : uint8_t
 {
-    None, RealTime, GameTime
+    None,
+    RealTime,
+    GameTime
 };
 enum class Registration : uint8_t
 {
-    None, Once, Repeat, Stop
+    None,
+    Once,
+    Repeat,
+    Stop
 };
 struct TimerChange
 {
@@ -72,7 +74,19 @@ struct ScriptEvent
 
 enum class NativeTask : uint8_t
 {
-    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Gift, Bribe, Perk, Level, Cast, FineCheck, Speech
+    Other,
+    Player,
+    Alias,
+    Story,
+    Count,
+    Remove,
+    Barter,
+    Inventory,
+    Training,
+    Gift,
+    Bribe,
+    Cast,
+    FineCheck
 };
 
 struct NativeKind
@@ -90,7 +104,6 @@ struct NativeCall
     uint32_t self{}, form{};
     bool transfer{};
     WatchedItem watch;
-    std::string_view value;
 };
 
 struct NativePlan
@@ -98,7 +111,6 @@ struct NativePlan
     NativeTask task{};
     ScriptCause cause;
     std::optional<int32_t> answer;
-    std::optional<float> skill;
     bool debit{}, remote{}, suppress{}, open{};
 };
 

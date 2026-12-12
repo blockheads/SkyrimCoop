@@ -30,20 +30,8 @@ Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) 
                 result.value = static_cast<float>(*quantity);
         break;
     }
-    case 14: // GetActorValue(Speechcraft)
-    case 277: // GetBaseActorValue
-        if (remote && member->level && argument == 17)
-            result.value = member->speech;
+    default:
         break;
-    case 80: // GetLevel
-        if (remote && member->level)
-            result.value = static_cast<float>(member->level);
-        break;
-    case 448: // HasPerk
-        if (remote && member->level && argument)
-            result.value = member->perks.contains(argument) ? 1.f : 0.f;
-        break;
-    default: break;
     }
     return result;
 }
@@ -57,13 +45,20 @@ bool DirectTest::Passes(float aValue, uint8_t aOp, float aComparison)
 {
     switch (aOp)
     {
-    case 0: return aValue == aComparison;
-    case 1: return aValue != aComparison;
-    case 2: return aValue > aComparison;
-    case 3: return aValue >= aComparison;
-    case 4: return aValue < aComparison;
-    case 5: return aValue <= aComparison;
-    default: return false;
+    case 0:
+        return aValue == aComparison;
+    case 1:
+        return aValue != aComparison;
+    case 2:
+        return aValue > aComparison;
+    case 3:
+        return aValue >= aComparison;
+    case 4:
+        return aValue < aComparison;
+    case 5:
+        return aValue <= aComparison;
+    default:
+        return false;
     }
 }
 

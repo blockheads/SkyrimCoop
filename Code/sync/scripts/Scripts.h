@@ -1,5 +1,4 @@
 #pragma once
-#include <Values/CharacterSheet.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
@@ -14,7 +13,6 @@ struct ScriptProfile
     PlayerId player{};
     ActorLife body{};
     const Bag& bag;
-    const CharacterSheet* sheet{};
     bool alive{true};
 };
 

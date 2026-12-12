@@ -19,9 +19,8 @@ bool Named(std::string_view aName, std::string_view aExpected)
 const ScriptMember* Owner(const ScriptView& aView, uint64_t aHandle)
 {
     // An alias names its quest. Only forms and active effects name their owner in the low word.
-    return (aHandle >> 32) == 0xffff || (aHandle >> 48) == 2
-               ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle))
-               : nullptr;
+    return (aHandle >> 32) == 0xffff || (aHandle >> 48) == 2 ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle))
+                                                             : nullptr;
 }
 
 ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPersonal)
@@ -57,12 +56,6 @@ NativeTask Task(std::string_view aType, std::string_view aName)
             return NativeTask::Inventory;
         if (Named(aName, "GetBribeAmount"))
             return NativeTask::Bribe;
-        if (Named(aName, "GetActorValue") || Named(aName, "GetBaseActorValue"))
-            return NativeTask::Speech;
-        if (Named(aName, "HasPerk"))
-            return NativeTask::Perk;
-        if (Named(aName, "GetLevel"))
-            return NativeTask::Level;
         if (Named(aName, "GetGoldAmount"))
             return NativeTask::Count;
     }
@@ -75,8 +68,8 @@ NativeTask Task(std::string_view aType, std::string_view aName)
     }
     if (Named(aType, "ReferenceAlias") && (Named(aName, "GetReference") || Named(aName, "GetActorReference")))
         return NativeTask::Alias;
-    if (Named(aType, "Quest") && (Named(aName, "SetStage") || Named(aName, "SetCurrentStageID") ||
-                                       Named(aName, "Start")))
+    if (Named(aType, "Quest") &&
+        (Named(aName, "SetStage") || Named(aName, "SetCurrentStageID") || Named(aName, "Start")))
         return NativeTask::Story;
     if (Named(aType, "Scene") && (Named(aName, "Start") || Named(aName, "ForceStart")))
         return NativeTask::Story;
@@ -185,7 +178,8 @@ ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aPare
     return aParent.value_or(ScriptCause{aView.world});
 }
 
-std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem, WatchedItem aWatch)
+std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem,
+                                      WatchedItem aWatch)
 {
     const auto* actor = Addressed(aView, aCause);
     if (!actor || !aView.balances || aItem == ItemId{})
@@ -197,7 +191,9 @@ std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause
         if (aItem == kGold)
             return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aView.balances->gold));
         const auto found = aView.balances->spendable.find(aItem);
-        return found == aView.balances->spendable.end() ? 0 : static_cast<int32_t>(std::min<int64_t>(INT32_MAX, found->second));
+        return found == aView.balances->spendable.end()
+                   ? 0
+                   : static_cast<int32_t>(std::min<int64_t>(INT32_MAX, found->second));
     }
     const auto person = aView.balances->bags.find(actor->player);
     if (person == aView.balances->bags.end())
@@ -226,8 +222,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
-    plan.suppress = (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) ||
-                    (aCause.personal && !actor);
+    plan.suppress =
+        (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) || (aCause.personal && !actor);
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
@@ -238,12 +234,6 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     if (!actor)
         return plan;
     const bool remote = actor->player != aView.local;
-    if (plan.task == NativeTask::Speech && remote && actor->level && Named(aCall.value, "Speechcraft"))
-        plan.skill = actor->speech;
-    if (plan.task == NativeTask::Level && remote && actor->level)
-        plan.answer = actor->level;
-    if (plan.task == NativeTask::Perk && remote && actor->level && aCall.form)
-        plan.answer = actor->perks.contains(aCall.form) ? 1 : 0;
     if (aCall.kind.gold)
         aCall.form = static_cast<uint32_t>(kGold);
     // A transfer to a named container is an item move. Do not turn it into a price.

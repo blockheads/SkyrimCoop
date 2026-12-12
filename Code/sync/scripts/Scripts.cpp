@@ -34,8 +34,8 @@ bool SameTargets(const ScriptView& aPrevious, std::span<const ActorSource> aSour
 
 Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort* apPort)
     : m_session(aSession), m_port(apPort),
-      m_input(std::make_shared<ScriptCallbacks>(ScriptView{aSession.World(), aSession.Local(), aHost,
-                                                          {{aSession.Local(), aLocal}}}))
+      m_input(std::make_shared<ScriptCallbacks>(
+          ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}}))
 {
 }
 
@@ -50,16 +50,11 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
         return;
     }
 
-    // Avoid rebuilding every player's perks and the NPC map on unchanged frames.
+    // The native copy owns its skills and perks. Only rebuild the routing view for a changed
+    // roster, bag, or live target.
     const auto same = [&](const ScriptProfile& profile, const ScriptMember& member) {
-        if (profile.player != member.player || profile.body != member.body || profile.alive != member.alive ||
-            Binding(aView, profile) != member.copy ||
-            (member.copy && m_port && !member.handle))
-            return false;
-        const auto* sheet = profile.sheet;
-        return sheet ? member.level == sheet->level && member.speech == sheet->skills[11].level &&
-                           member.perks == sheet->perks
-                     : !member.level;
+        return profile.player == member.player && profile.body == member.body && profile.alive == member.alive &&
+               Binding(aView, profile) == member.copy && (!member.copy || !m_port || member.handle);
     };
     if (old->balances && old->balances->version == aVersion && std::ranges::equal(aProfiles, old->party, same) &&
         SameTargets(*old, aSources))
@@ -97,12 +92,6 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
                 member.handle = previous->handle;
             if (!member.handle && m_port)
                 member.handle = m_port->Handle(*member.copy);
-        }
-        if (const auto* sheet = profile.sheet)
-        {
-            member.level = sheet->level;
-            member.speech = sheet->skills[11].level;
-            member.perks = sheet->perks;
         }
         next.party.push_back(std::move(member));
     }
@@ -145,8 +134,8 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice); menu && IsScriptMenu(menu->operation) &&
-        m_session.AcceptingInput())
+    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
+        menu && IsScriptMenu(menu->operation) && m_session.AcceptingInput())
         m_open = *menu;
 }
 

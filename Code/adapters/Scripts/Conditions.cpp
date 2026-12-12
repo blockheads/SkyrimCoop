@@ -1,9 +1,9 @@
 #include <Components/TESCondition.h>
 #include <Forms/TESActorBase.h>
-#include <Forms/TESGlobal.h>
 #include <Forms/TESFaction.h>
-#include <Functions/Actor.h>
+#include <Forms/TESGlobal.h>
 #include <Forms/TESQuest.h>
+#include <Functions/Actor.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -11,9 +11,9 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -30,11 +30,16 @@ TESObjectREFR* Subject(const TESConditionItem& aItem, const ConditionCheckParams
 {
     switch (aItem.runOn)
     {
-    case RunOn::kSubject: return aItem.flags.swapTarget ? aParams.targetRef : aParams.actionRef;
-    case RunOn::kTarget: return aItem.flags.swapTarget ? aParams.actionRef : aParams.targetRef;
-    case RunOn::kReference: return TESObjectREFR::GetByHandle(aItem.runOnRefHandle);
-    case RunOn::kQuestAlias: return aParams.quest ? aParams.quest->GetAliasedRef(aItem.dataId) : nullptr;
-    default: return nullptr;
+    case RunOn::kSubject:
+        return aItem.flags.swapTarget ? aParams.targetRef : aParams.actionRef;
+    case RunOn::kTarget:
+        return aItem.flags.swapTarget ? aParams.actionRef : aParams.targetRef;
+    case RunOn::kReference:
+        return TESObjectREFR::GetByHandle(aItem.runOnRefHandle);
+    case RunOn::kQuestAlias:
+        return aParams.quest ? aParams.quest->GetAliasedRef(aItem.dataId) : nullptr;
+    default:
+        return nullptr;
     }
 }
 
@@ -42,9 +47,7 @@ uint32_t Argument(const TESConditionItem& aItem)
 {
     if (!aItem.params[0] || aItem.flags.usesAliases || aItem.flags.usePackData)
         return 0;
-    if (aItem.function == 14 || aItem.function == 277)
-        return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(aItem.params[0]));
-    if (aItem.function == 47 || aItem.function == 448)
+    if (aItem.function == 47)
         return static_cast<const TESForm*>(aItem.params[0])->formID;
     return 0;
 }
@@ -54,15 +57,15 @@ float Read(const Setting& aSetting)
     return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
 }
 
-SpeechCheck Speech(Actor& aNpc, Actor& aActor, const ScriptMember& aMember)
+SpeechCheck Speech(Actor& aNpc, Actor& aActor)
 {
-    const bool published = aMember.copy && aMember.level;
-    return {published ? aMember.speech : aActor.GetActorValue(17),
-            static_cast<float>(published ? aMember.level : aActor.GetLevel()),
-            aNpc.GetActorValue(17), static_cast<float>(aNpc.GetLevel())};
+    // 37498–37500 read the process player internally, even with a different subject.
+    // Use the same copied actor that Skyrim's ordinary skill and perk queries inspect.
+    return {aActor.GetActorValue(17), static_cast<float>(aActor.GetLevel()), aNpc.GetActorValue(17),
+            static_cast<float>(aNpc.GetLevel())};
 }
 
-std::optional<float> Intimidate(Actor& aNpc, Actor& aActor, const ScriptMember& aMember)
+std::optional<float> Intimidate(Actor& aNpc, Actor& aActor)
 {
     const auto* base = Cast<TESActorBase>(aNpc.baseForm);
     if (!base)
@@ -74,7 +77,7 @@ std::optional<float> Intimidate(Actor& aNpc, Actor& aActor, const ScriptMember& 
     POINTER_SKYRIMSE(Setting, brave, 370645);
     POINTER_SKYRIMSE(Setting, foolhardy, 370648);
     const std::array factors{Read(*cowardly), Read(*cautious), Read(*average), Read(*brave), Read(*foolhardy)};
-    const auto check = Speech(aNpc, aActor, aMember);
+    const auto check = Speech(aNpc, aActor);
     float strength = check.Strength(Read(*curve));
     ENGINE_FUNCTION(apply, 23526);
     apply(43, &aActor, &aNpc, &strength);
@@ -83,21 +86,23 @@ std::optional<float> Intimidate(Actor& aNpc, Actor& aActor, const ScriptMember& 
 }
 } // namespace
 
-int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor, const ScriptMember& aMember)
+int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
 {
     POINTER_SKYRIMSE(Setting, morality, 370630);
     POINTER_SKYRIMSE(Setting, npcLevel, 370618);
     POINTER_SKYRIMSE(Setting, speech, 370627);
     POINTER_SKYRIMSE(Setting, curve, 370624);
     POINTER_SKYRIMSE(Setting, scale, 370621);
-    float price = Speech(aNpc, aActor, aMember).Bribe(aNpc.GetActorValue(3), Read(*morality), Read(*npcLevel),
-                                                      Read(*speech), Read(*curve), Read(*scale));
+    float price =
+        Speech(aNpc, aActor)
+            .Bribe(aNpc.GetActorValue(3), Read(*morality), Read(*npcLevel), Read(*speech), Read(*curve), Read(*scale));
     ENGINE_FUNCTION(apply, 23526);
     apply(46, &aActor, &aNpc, &price);
     return SpeechCheck::Cost(price);
 }
 
-bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal)
+bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+                         Engine::SignatureOf<29924>* apReal)
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
@@ -116,16 +121,16 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
         return false;
     const ScopedSet checking(s_checking, true);
     auto* player = PlayerCharacter::Get();
-    const auto held = !line && member->copy && member->handle ?
-                          Reference(member->handle, nullptr, member->copy->form) : Reference{};
+    const auto held =
+        !line && member->copy && member->handle ? Reference(member->handle, nullptr, member->copy->form) : Reference{};
     auto* actor = line ? line->character : member->player == view->local ? player : held.Get();
     if (!actor || !player || (member->player != view->local && (!member->copy || m_actors.Key(actor) != member->copy)))
         return false;
 
     auto* subject = Subject(*apItem, aParams);
     DirectTest test{apItem->function, subject == player, subject == actor,
-                          apItem->function == 72 && apItem->params[0] && apItem->params[0] == TESForm::GetById(7),
-                          Argument(*apItem)};
+                    apItem->function == 72 && apItem->params[0] && apItem->params[0] == TESForm::GetById(7),
+                    Argument(*apItem)};
     if (test.function == 47 && test.argument && (test.onPlayer || test.onCharacter))
     {
         auto* item = static_cast<TESForm*>(apItem->params[0]);
@@ -139,7 +144,8 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
     {
         if (auto* actorRef = Cast<Actor>(subject))
         {
-            auto* faction = apItem->params[0] ? static_cast<TESFaction*>(apItem->params[0]) : actorRef->GetCrimeFaction();
+            auto* faction =
+                apItem->params[0] ? static_cast<TESFaction*>(apItem->params[0]) : actorRef->GetCrimeFaction();
             ENGINE_FUNCTION(bounty, 40641);
             result.value = DirectTest::CanPay(*view, bounty(player, faction)) ? 1.f : 0.f;
         }
@@ -149,10 +155,10 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
         if (auto* npc = Cast<Actor>(subject))
         {
             if (test.function == 655)
-                result.value = Intimidate(*npc, *actor, *member);
+                result.value = Intimidate(*npc, *actor);
             else
             {
-                const auto price = Bribe(*npc, *actor, *member);
+                const auto price = Bribe(*npc, *actor);
                 if (test.function == 653)
                     result.value = static_cast<float>(price);
                 else if (const auto gold = DirectTest{48, true}.Judge(*view, cause).value)
@@ -163,7 +169,8 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
     if (result.value)
     {
         const auto& comparison = apItem->comparison;
-        const float expected = apItem->flags.global ? (comparison.global ? comparison.global->f : 0.f) : comparison.value;
+        const float expected =
+            apItem->flags.global ? (comparison.global ? comparison.global->f : 0.f) : comparison.value;
         return DirectTest::Passes(*result.value, apItem->flags.opCode, expected);
     }
 

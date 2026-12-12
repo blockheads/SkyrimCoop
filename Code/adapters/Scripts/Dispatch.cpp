@@ -15,8 +15,8 @@
 #include <algorithm>
 #include <array>
 #include <new>
-#include <vector>
 #include <scripts/DirectTypes.h>
+#include <vector>
 
 namespace Coop::Native
 {
@@ -81,8 +81,7 @@ constexpr uint32_t kPlayer = 0x14;
 class Frame
 {
   public:
-    Frame(BSScript::StackFrame& aFrame, uint32_t aCount)
-        : m_frame(aFrame), m_count(aCount)
+    Frame(BSScript::StackFrame& aFrame, uint32_t aCount) : m_frame(aFrame), m_count(aCount)
     {
     }
     NO_COPY_MOVE(Frame);
@@ -307,13 +306,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto& view = invocation.view;
     NativeCall call{kind, self};
     const bool items = kind.task == NativeTask::Remove || (kind.task == NativeTask::Count && !kind.gold);
-    if (items || kind.task == NativeTask::Training || kind.task == NativeTask::Perk)
+    if (items || kind.task == NativeTask::Training)
         call.form = Form(frame.Argument(0));
     if (kind.task == NativeTask::Remove)
         call.transfer = HandleOf(frame.Argument(3)) != 0;
-    if (kind.task == NativeTask::Speech)
-        if (const auto* first = frame.Argument(0); first && first->type == BSScript::Variable::kString && first->data.s)
-            call.value = first->data.s;
     if (items && call.form)
     {
         auto* item = TESForm::GetById(call.form);
@@ -346,17 +342,9 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             return BSScript::CallResult::kCompleted;
         }
     }
-    if (plan.skill)
-    {
-        stack->returnValue.Set(*plan.skill);
-        return BSScript::CallResult::kCompleted;
-    }
     if (plan.answer)
     {
-        if (plan.task == NativeTask::Perk)
-            stack->returnValue.Set(*plan.answer != 0);
-        else
-            stack->returnValue.Set(*plan.answer);
+        stack->returnValue.Set(*plan.answer);
         return BSScript::CallResult::kCompleted;
     }
 
@@ -379,7 +367,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             auto* npc = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
             if (!actor || !npc)
                 return Empty(*stack);
-            stack->returnValue.Set(Bribe(*npc, *actor, *member));
+            stack->returnValue.Set(Bribe(*npc, *actor));
             return BSScript::CallResult::kCompleted;
         }
         if (!frame.Substitute(actor, apVm))

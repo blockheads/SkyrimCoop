@@ -14,14 +14,11 @@ void Game::Live::RunScripts()
     if (host)
     {
         const auto& items = host->inventory;
-        const auto& playing = host->visits.records.Read().playing;
         profiles.reserve(items.JoinOrder().size());
         for (const auto id : items.JoinOrder())
         {
-            const auto it = playing.find(id);
-            const auto* sheet = it != playing.end() && it->second.sheet ? &*it->second.sheet : nullptr;
             const auto& player = items.Player(id);
-            profiles.push_back({id, player.body, items.Contents(id), sheet, player.alive});
+            profiles.push_back({id, player.body, items.Contents(id), player.alive});
         }
         version = items.RosterVersion();
         const auto previous = scripts.Input()->View()->balances;

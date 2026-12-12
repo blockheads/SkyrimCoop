@@ -17,7 +17,7 @@ constexpr uint64_t lever = 0xffff00000042;
 ScriptView Party()
 {
     ScriptView view{world, host, host};
-    view.party = {{host, first}, {guest, second, ActorKey{world, second, copy}, 15, 42.f, {{78, 1}}}};
+    view.party = {{host, first}, {guest, second, ActorKey{world, second, copy}}};
     auto amounts = std::make_shared<ScriptBalances>();
     amounts->gold = 11;
     amounts->bags[guest] = {{kGold, 5}, {ItemId{26}, 4}};
@@ -193,11 +193,16 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(query({{"ObjectReference", "GetItemCount"}, 0x14, 15}).answer == 11);
     CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 26}).answer == 4);
     CHECK_FALSE(query({{"ObjectReference", "GetItemCount"}, 99, 15}).answer);
-    CHECK(query({{"Actor", "HasPerk"}, copy, 78}).answer == 1);
-    CHECK(query({{"Actor", "GetLevel"}, 0x14}).answer == 15);
     CHECK(query({{"Actor", "ShowGiftMenu"}, 99}).answer == 0);
-    CHECK(query({{"Actor", "GetActorValue"}, 0x14, 0, false, {}, "speechCraft"}).skill == 42.f);
-    CHECK_FALSE(query({{"Actor", "GetActorValue"}, 0x14, 0, false, {}, "Health"}).skill);
+    // The VM substitutes the live actor. Skyrim reads the actor's actual value, including boosts.
+    for (const auto* name : {"GetLevel", "HasPerk", "GetActorValue", "GetBaseActorValue"})
+    {
+        const auto read = query({{"Actor", name}, 0x14});
+        CHECK(read.remote);
+        CHECK_FALSE(read.suppress);
+        CHECK_FALSE(read.answer);
+        CHECK(read.task == NativeTask::Other);
+    }
     CHECK(query({{"Faction", "CanPayCrimeGold"}, 999}).task == NativeTask::FineCheck);
     CHECK(DirectTest::CanPay(view, 11));
     CHECK_FALSE(DirectTest::CanPay(view, 12));
@@ -223,10 +228,13 @@ TEST_CASE("Direct conditions keep the NPC and read the named player before apply
     CHECK(DirectTest{47, true, false, false, 15}.Judge(view, cause).value == 11.f);
     CHECK(DirectTest{48, false, true}.Judge(view, cause).value == 11.f);
     CHECK_FALSE(DirectTest{48}.Judge(view, cause).value);
-    CHECK(DirectTest{14, true, false, false, 17}.Judge(view, cause).value == 42.f);
-    CHECK(DirectTest{448, false, true, false, 78}.Judge(view, cause).value == 1.f);
-    CHECK(DirectTest{448, false, true, false, 79}.Judge(view, cause).value == 0.f);
-    CHECK(DirectTest{80, false, true}.Judge(view, cause).value == 15.f);
+    for (const uint16_t function : std::array<uint16_t, 4>{14, 277, 448, 80})
+    {
+        const auto read = DirectTest{function, true}.Judge(view, cause);
+        CHECK(read.runOnCharacter);
+        CHECK_FALSE(read.value);
+        CHECK(read.function == function);
+    }
     CHECK(DirectTest::Passes(11.f, 3, 11.f));
     CHECK_FALSE(DirectTest::Passes(11.f, 2, 11.f));
     CHECK(DirectTest::Passes(0.f, 1, 1.f));
