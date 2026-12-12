@@ -519,7 +519,11 @@ TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tre
     const auto& [event, copy] = home.raised.front();
     CHECK(event.player == second);
     CHECK(copy.body == second);
-    CHECK(event.members.front().kind == StoryKind::Player);
+    CHECK(event.type == arrival);
+    CHECK((event.members == std::vector<StoryMember>{{StoryKind::Player}, {StoryKind::Form, 0x18a55},
+                                                     {StoryKind::Form, 0x18a56}}));
+    REQUIRE(hosts.actors.contains(second.actor));
+    CHECK(hosts.actors.at(second.actor).key == copy);
     CHECK(away.raised.empty());
     const auto view = host.ScriptInput()->View();
     const StoryVisit arrivalVisit{1, StorySource::Arrival, copy.form, 0x18a56};
@@ -561,4 +565,56 @@ TEST_CASE_METHOD(JournalGames, "A late deed cannot use a replacement or fall bac
     std::erase_if(view.party, [](const auto& member) { return member.player == ben; });
     CHECK_FALSE(host.JournalInput()->Begin({1, StorySource::Arrival}, view).process);
     host.JournalInput()->Done(1);
+}
+
+TEST_CASE_METHOD(JournalGames, "A native host arrival wins before the following guest reaches the same door",
+                 "[story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]")
+{
+    Frame();
+    const auto judge = host.JournalInput();
+    const auto view = host.ScriptInput()->View();
+    const StoryVisit firstIn{70, StorySource::Arrival, home.PlayerHandle(), 0x18a56};
+    REQUIRE(judge->Begin(firstIn, *view).process);
+    judge->Done(firstIn.id);
+    Frame();
+    CHECK(home.raised.empty());
+
+    guest.JournalInput()->deeds.Post({second, enters});
+    Frame(12);
+    REQUIRE(home.raised.size() == 1);
+    const auto& [event, copy] = home.raised.front();
+    CHECK(copy.body == second);
+    REQUIRE(event.members.size() == 3);
+    CHECK((event.members.back() == StoryMember{StoryKind::Form, 0x18a56}));
+    CHECK_FALSE(judge->Begin({1, StorySource::Arrival, copy.form, 0x18a56}, *view).process);
+    judge->Done(1);
+    CHECK(away.raised.empty());
+}
+
+TEST_CASE_METHOD(JournalGames, "A skill increase reaches the host with its owner while a copied kill stays local",
+                 "[story][skills][req:party/who-the-player-is:R1][req:party/who-the-player-is:E5]")
+{
+    constexpr uint32_t skill = 0x534b494c, kill = 0x4b494c4c;
+    home.schemas[skill] = {skill, StorySource::Ordinary, {StoryField::Integer}};
+    home.schemas[kill] = {kill, StorySource::Kill, {StoryField::Handle, StoryField::Handle}};
+    home.schemas[11] = {11, StorySource::Ordinary, {StoryField::Handle}};
+    Frame();
+    const auto input = guest.JournalInput();
+    input->deeds.Post({second, {home.schemas.at(skill), {17}}});
+    away.handles[9] = {0x1a67c, true};
+    input->deeds.Post({second, {home.schemas.at(kill), {9, 8}}});
+    input->deeds.Post({second, {home.schemas.at(11), {9}}});
+    Frame(12);
+    REQUIRE(home.raised.size() == 1);
+    const auto& [event, copy] = home.raised.front();
+    CHECK(event.type == skill);
+    CHECK((event.members == std::vector<StoryMember>{{StoryKind::Number, 17}}));
+    CHECK(event.player == second);
+    CHECK(copy.body == second);
+    const auto choice = host.JournalInput()->Begin({1, StorySource::Ordinary}, *host.ScriptInput()->View());
+    REQUIRE(choice.process);
+    REQUIRE(choice.cause);
+    CHECK(choice.cause->line.player == ben);
+    host.JournalInput()->Done(1);
+    CHECK(away.raised.empty());
 }

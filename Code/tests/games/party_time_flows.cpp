@@ -1,6 +1,7 @@
 #include <fake/FakeTime.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
+#include <time/rules/Clock.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -180,9 +181,19 @@ TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
 TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases and departures",
                  "[time][shared][req:features/time:R3]")
 {
-    home.local.rate = .5f;
-    away.local.rate = .25f;
-    Settle();
+    const auto clocks = [&](float aHost, float aGuest, float aExpected) {
+        home.local.rate = aHost;
+        away.local.rate = aGuest;
+        Settle();
+        CHECK(ClockRate(home.local.rate, home.limit) == aExpected);
+        CHECK(ClockRate(away.local.rate, away.limit) == aExpected);
+    };
+    clocks(1, .25f, .25f);
+    clocks(1, 1, 1);
+    clocks(.5f, 1, .5f);
+    clocks(1, 1, 1);
+    clocks(.5f, 1, .5f);
+    clocks(.5f, .25f, .25f);
     CHECK(home.limit == .25f);
     CHECK(away.limit == .5f);
     JoinThird();
@@ -196,12 +207,10 @@ TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases
     Settle();
     CHECK(home.limit == .25f);
     CHECK(away.limit == .5f);
-    away.local.rate = 1;
-    Settle();
+    clocks(.5f, 1, .5f);
     CHECK(home.limit == 1);
     CHECK(away.limit == .5f);
-    home.local.rate = 1;
-    Settle();
+    clocks(1, 1, 1);
     CHECK(away.limit == 1);
 }
 
