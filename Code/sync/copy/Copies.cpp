@@ -367,7 +367,8 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             m_pPort->Equip(actor, apTarget->hands);
             break;
         case BuildStep::State:
-            m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state));
+            m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state),
+                             ReconcileFactions(seen->state.factions, apTarget->state.factions));
             break;
         case BuildStep::Create:
         case BuildStep::Retire:

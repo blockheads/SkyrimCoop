@@ -265,3 +265,35 @@ TEST_CASE("Only completed equipment steps invalidate installed values", "[values
     CHECK_FALSE(EquipmentInstalled(BuildStep::Hands, BuildStep::Stale));
     CHECK_FALSE(EquipmentInstalled(BuildStep::State, BuildStep::Ready));
 }
+
+TEST_CASE("A copy changes only different effective faction ranks", "[copies][factions]")
+{
+    const std::vector<FactionRank> before{{10, 1}, {20, 0}, {30, 3}};
+    const std::vector<FactionRank> after{{10, 1}, {15, 4}, {30, 0}};
+    CHECK(ReconcileFactions(before, after) == std::vector<FactionRank>{{15, 4}, {20, -1}, {30, 0}});
+    CHECK(ReconcileFactions(after, after).empty());
+}
+
+TEST_CASE("Actor reports cannot forge a death state, NPC noise or ambiguous ranks", "[copies][factions]")
+{
+    const PlayerId host{1};
+    const ActorRole role{{SubjectId{3}, LifeId{4}}, PlayerId{2}, true};
+    ActorReport report{role.body, {7, 0x13746, "Ria", true, 50}};
+    auto& state = report.state;
+    const auto accepts = [&] { return DecideActorReport(host, role.owner, &role, report, false).has_value(); };
+    state.down = 7;
+    state.factions = {{12, 0}, {15, 2}};
+    CHECK(accepts());
+    state.down = 2;
+    CHECK_FALSE(accepts());
+    state.down = 0;
+    state.noise = 10;
+    CHECK_FALSE(accepts());
+    state.noise = 0;
+    for (const auto invalid : {FactionRank{12, 3}, FactionRank{10, 2}, FactionRank{15, -1},
+                               FactionRank{0xff001122, 1}})
+    {
+        state.factions.back() = invalid;
+        CHECK_FALSE(accepts());
+    }
+}

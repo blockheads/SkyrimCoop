@@ -205,7 +205,7 @@ void WritePool(Actor& aActor, const PoolWrite& aWrite)
 }
 } // namespace
 
-ActorCondition Condition(const Actor& aActor)
+ActorCondition Condition(const Actor& aActor, bool aPlayer)
 {
     ActorCondition state;
     state.level = aActor.GetLevel();
@@ -218,6 +218,12 @@ ActorCondition Condition(const Actor& aActor)
     state.raised = ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeReanimated;
     state.drawn = aActor.actorState.IsWeaponDrawn();
     state.sneaking = aActor.actorState.IsSneaking();
+    state.blocking = (aActor.actorState.flags2 & 0x100u) != 0;
+    if (aActor.actorState.IsBleedingOut())
+        state.down = ActorState::LifeStateOf(aActor.actorState.flags1);
+    if (!aPlayer)
+        state.noise = std::max(0, aActor.iActionValue);
+    state.factions = Memberships(aActor);
     if (aActor.IsMount())
     {
         const auto* owner = aActor.GetOwner();
@@ -329,7 +335,8 @@ void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)
         current->awaitingDeath = ActorState::LifeStateOf(actor->actorState.flags1) == ActorState::kLifeDying;
 }
 
-void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState, std::span<const PoolWrite> aWrites)
+void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
+                          std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -366,7 +373,7 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
         }
         for (const auto& write : aWrites)
             WritePool(*actor, write);
-        actor->actorState.SetSneakingFlag(aState.sneaking);
+        entry->RestoreState(*actor, aState, aRanks);
         if (!aState.dead && (actor->actorState.IsWeaponChanging() || actor->actorState.IsWeaponDrawn() != aState.drawn))
             actor->ShowWeaponDrawn(aState.drawn);
     }

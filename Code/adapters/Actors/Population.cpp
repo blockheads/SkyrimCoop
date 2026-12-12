@@ -114,7 +114,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
             faces.erase(handle);
             continue;
         }
-        row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor)};
+        row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor, false)};
     }
     m_faces = std::move(faces);
     return result;

@@ -69,6 +69,27 @@ bool StartingNpc(const Representation& aRow)
     return !aRow.record.player && (!aRow.binding || aRow.installed != aRow.binding->registration);
 }
 
+std::vector<FactionRank> ReconcileFactions(std::span<const FactionRank> aSeen, std::span<const FactionRank> aTarget)
+{
+    std::vector<FactionRank> changes;
+    while (!aSeen.empty() || !aTarget.empty())
+    {
+        if (aTarget.empty() || (!aSeen.empty() && aSeen.front().faction < aTarget.front().faction))
+        {
+            changes.push_back({aSeen.front().faction, -1});
+            aSeen = aSeen.subspan(1);
+            continue;
+        }
+        const bool present = !aSeen.empty() && aSeen.front().faction == aTarget.front().faction;
+        if (!present || aSeen.front().rank != aTarget.front().rank)
+            changes.push_back(aTarget.front());
+        if (present)
+            aSeen = aSeen.subspan(1);
+        aTarget = aTarget.subspan(1);
+    }
+    return changes;
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write settles.
@@ -80,7 +101,8 @@ bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const Actor
     // Pools settle independently and gaze comes from a different reader.
     if (!CanRender(aNext) || aSeen.alpha != aTarget.alpha || aSeen.dead != aTarget.dead)
         return false;
-    return aTarget.dead || (aSeen.drawn == aTarget.drawn && aSeen.sneaking == aTarget.sneaking);
+    return aTarget.dead || (aSeen.drawn == aTarget.drawn && aSeen.sneaking == aTarget.sneaking &&
+                            aSeen.blocking == aTarget.blocking && aSeen.down == aTarget.down);
 }
 
 std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
@@ -151,6 +173,17 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         return {};
     if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
         return {};
+    if ((state.down && state.down != 7 && state.down != 8) || state.noise < 0 ||
+        (state.noise && apRole && apRole->player) ||
+        state.factions.size() > 1024)
+        return {};
+    uint32_t previous{};
+    for (const auto& [id, rank] : state.factions)
+    {
+        if (id <= previous || id >= 0xff000000 || rank < 0)
+            return {};
+        previous = id;
+    }
     // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
     constexpr float kInstantAlpha = 2.f;
     if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||

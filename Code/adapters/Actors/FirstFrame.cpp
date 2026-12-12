@@ -1,6 +1,7 @@
 #include <NetImmerse/NiNode.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <limits>
 
 namespace Coop::Native
 {
@@ -43,7 +44,15 @@ void ActorCopies::Entry::Release()
 {
     const auto ref = Resolve();
     if (auto* actor = ref.Get())
+    {
         Show(*actor);
+        // A native action after our last write owns its own timer.
+        if (heldNoise && actor->iActionValue == heldNoise && actor->fTimerOnAction == std::numeric_limits<float>::max())
+        {
+            actor->iActionValue = 0;
+            actor->fTimerOnAction = 0;
+        }
+    }
 }
 
 bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)

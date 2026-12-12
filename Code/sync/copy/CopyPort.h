@@ -33,6 +33,6 @@ struct CopyPort
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
     virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
     virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                         std::span<const PoolWrite> aWrites) = 0;
+                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks) = 0;
 };
 } // namespace Coop

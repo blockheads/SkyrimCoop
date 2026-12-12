@@ -108,7 +108,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                 std::span<const PoolWrite> aWrites) override;
+                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks) override;
     [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override;
     [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
@@ -193,6 +193,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool awaitingDeath{};
         bool warned{};
         bool placed{};
+        int32_t heldNoise{};
+        void RestoreState(Actor& aActor, const ActorCondition& aState, std::span<const FactionRank> aRanks);
         bool forcedPose{};
         bool waiting{};
         const void* hiddenRoot{};

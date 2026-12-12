@@ -49,6 +49,7 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
 void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
+    noise[key.form] = 0;
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
     {
@@ -247,7 +248,8 @@ void Write(ActorPool& aPool, const PoolWrite& aWrite)
 }
 } // namespace
 
-void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState, std::span<const PoolWrite> aWrites)
+void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
+                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks)
 {
     auto* actor = Resolve(aActor, BuildStep::State);
     if (!actor || !actor->process)
@@ -257,6 +259,16 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
     {
         next.dead = actor->state.dead;
         next.raised = actor->state.raised;
+    }
+    noise[actor->key.form] = aState.noise;
+    next.factions = actor->state.factions;
+    for (const auto& change : aRanks)
+    {
+        auto where = std::ranges::lower_bound(next.factions, change.faction, {}, &FactionRank::faction);
+        if (where != next.factions.end() && where->faction == change.faction)
+            where = next.factions.erase(where);
+        if (change.rank >= 0)
+            next.factions.insert(where, change);
     }
     next.health = actor->state.health;
     next.magicka = actor->state.magicka;

@@ -38,6 +38,7 @@ struct FakeCopies final : CopyPort
     std::optional<Attributes> ReadValues(const ActorSource& aSource, const AttributeMask& aMask,
                                          bool aSkipDefaults) override;
     bool WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask) override;
+    std::map<uint32_t, int32_t> noise;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
     std::map<SubjectId, CopyKind> created;
@@ -111,7 +112,7 @@ struct FakeCopies final : CopyPort
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                 std::span<const PoolWrite> aWrites) override;
+                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks) override;
     void Rebuild(SubjectId aId);
 
   private:

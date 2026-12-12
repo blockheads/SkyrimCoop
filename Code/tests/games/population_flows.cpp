@@ -212,3 +212,101 @@ TEST_CASE_METHOD(Inn, "A loaded NPC keeps the latest weapon and restores its ori
     CHECK(shown.inventory == outfit);
     CHECK(shown.state.drawn);
 }
+
+TEST_CASE_METHOD(Inn, "A late guard arrives crouching, blocking and down, then stands back up",
+                 "[copies][actor-state][req:general/arriving-later:R1]")
+{
+    awayActors.unavailable.insert(kOrgnar);
+    auto& owner = homeActors.population->front().actor->state;
+    owner.sneaking = false;
+    Scan();
+    REQUIRE_FALSE(awayActors.actors.contains(kInnkeeper));
+    owner.sneaking = owner.blocking = true;
+    owner.down = GENERATE(uint8_t{7}, uint8_t{8});
+    Scan();
+    REQUIRE(guest.Actors().Status()->actors.at(kInnkeeper).record.actor.state == owner);
+    awayActors.unavailable.clear();
+    Scan();
+    const auto& copy = awayActors.actors.at(kInnkeeper);
+    CHECK(copy.state.sneaking);
+    CHECK(copy.state.blocking);
+    CHECK(copy.state.down == owner.down);
+    CHECK_FALSE(copy.state.dead);
+
+    owner.down = 0;
+    owner.sneaking = owner.blocking = false;
+    Scan();
+    CHECK(copy.state == owner);
+}
+
+TEST_CASE_METHOD(Inn, "A live faction change reaches the innkeeper and a neighbour whose reference loads later",
+                 "[copies][factions][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t neighbour = 0x10245;
+    constexpr uint32_t faction = 0x5c84e;
+    awayActors.unavailable.insert(neighbour);
+    homeActors.population->push_back({neighbour, 23, Dressed({})});
+    home.locations[23] = {hall, 100, 20, 12};
+    Scan();
+    const auto& keeper = awayActors.actors.at(kInnkeeper);
+    REQUIRE(keeper.state.factions.empty());
+    REQUIRE_FALSE(awayActors.actors.contains(SubjectId{neighbour}));
+    auto& ranks = homeActors.population->front().actor->state.factions;
+    ranks = {{faction, 2}};
+    homeActors.population->back().actor->state.factions = {{faction, 1}};
+    Scan();
+    CHECK(keeper.state.factions == ranks);
+    awayActors.unavailable.clear();
+    Scan();
+    const auto& other = awayActors.actors.at(SubjectId{neighbour});
+    CHECK(other.state.factions == std::vector<FactionRank>{{faction, 1}});
+    ranks.clear();
+    Scan();
+    CHECK(keeper.state.factions.empty());
+    CHECK(other.state.factions == std::vector<FactionRank>{{faction, 1}});
+}
+
+TEST_CASE_METHOD(Inn, "Leaving while the innkeeper makes noise returns a quiet placed actor",
+                 "[copies][actor-state][stealth][req:general/same-on-every-game:R4]")
+{
+    Scan();
+    homeActors.population->front().actor->state.noise = 100;
+    Scan();
+    REQUIRE(awayActors.actors.at(kInnkeeper).state.noise == 100);
+    REQUIRE(awayActors.noise.at(kOrgnar) == 100);
+    REQUIRE(guest.ReleaseWorld());
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
+    CHECK(awayActors.noise.at(kOrgnar) == 0);
+}
+
+TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades reach the same model",
+                 "[copies][alpha][req:features/actors:E14]")
+{
+    awayActors.unavailable.insert(kOrgnar);
+    Scan();
+    auto& alpha = homeActors.population->front().actor->state.alpha;
+    alpha = 2.25f;
+    Scan();
+    awayActors.unavailable.clear();
+    awayActors.hasProcess = GENERATE(true, false);
+    Scan();
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    const auto key = copy.key;
+    REQUIRE(key.model);
+    if (!copy.process)
+    {
+        CHECK(copy.state.alpha == 1.f);
+        copy.process = true;
+        guest.Actors().Changed(key, key);
+        Frames(5);
+    }
+    REQUIRE(copy.state.alpha == 2.25f);
+    for (const auto opacity : {.5f, 1.f})
+    {
+        alpha = opacity;
+        Scan();
+        CHECK(copy.state.alpha == opacity);
+        CHECK(copy.key == key);
+    }
+}

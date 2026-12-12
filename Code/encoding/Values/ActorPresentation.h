@@ -125,6 +125,17 @@ struct AttributeChanges
     bool operator==(const AttributeChanges&) const = default;
 };
 
+struct FactionRank
+{
+    uint32_t faction{};
+    int8_t rank{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(faction, rank);
+    }
+    bool operator==(const FactionRank&) const = default;
+};
+
 struct ActorCondition
 {
     uint32_t level{};
@@ -141,9 +152,13 @@ struct ActorCondition
     // Missing for non-mounts and private owners. Zero explicitly clears a previous owner.
     std::optional<uint32_t> mountOwner;
     bool raised{};
+    uint8_t down{}; // Only essential down (7) and bleedout (8) travel here.
+    int32_t noise{}; // NPCs only. Player exposure has its own sender.
+    std::vector<FactionRank> factions;
     template <class T> void Fields(T& a) noexcept
     {
-        a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner, raised);
+        a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner,
+          raised, down, noise, Wire::List(factions, 1024));
     }
     bool operator==(const ActorCondition&) const = default;
 };
