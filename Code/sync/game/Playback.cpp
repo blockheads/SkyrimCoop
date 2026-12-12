@@ -24,6 +24,7 @@ void Game::Host::Retire(ActorLife aBody)
     combat.Retire(aBody);
     StopPair(aBody);
     Drive(mounts.Gone(aBody));
+    physics.Retire(aBody);
     motion.Retire(aBody);
     graphs.Retire(aBody);
     holders.Retire(loop, aBody);
@@ -52,7 +53,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return;
     }
     if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
-        OnPair(aSender, aRequest))
+        physics.OnRequest(aSender, aRequest, aNow) || OnPair(aSender, aRequest))
         return;
     if (const auto* hit = MessageAs<RequestStrike>(aRequest))
         return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor),
@@ -128,6 +129,6 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             Drive(mounts.Gone(role->body));
         }
     }
-    inventory.OnRequest(loop, aSender, aRequest, aLocal);
+    inventory.OnRequest(loop, aSender, aRequest, aLocal, physics.Dragging(aSender));
 }
 } // namespace Coop

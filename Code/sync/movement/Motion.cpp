@@ -167,6 +167,7 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         if (previousState && previousState->latest.body == state->latest.body &&
             previousState->latest.action == state->latest.action)
             return;
+        m_ragdolls.erase(id);
         const bool jump = PlaceOnReceipt(previousState, *state, m_session.Local());
         auto point = state->latest;
         // Inherit the position on our timeline. An old writer can be ahead of us.

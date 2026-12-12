@@ -23,6 +23,8 @@
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
+#include <physics/Bodies.h>
+#include <physics/HostBodies.h>
 #include <time/HostTime.h>
 #include <time/PartyTime.h>
 #include <tools/HostTools.h>
@@ -49,6 +51,7 @@ struct GamePorts
     TravelCompanions* companions{};
     DialoguePort* dialogue{};
     DeathPort* death{};
+    BodyPort* physics{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -82,6 +85,10 @@ class Game
     [[nodiscard]] const Deaths& Life() const
     {
         return m_live->deaths;
+    }
+    [[nodiscard]] const Bodies& Physics() const
+    {
+        return m_live->physics;
     }
     [[nodiscard]] Motion& Movement()
     {
@@ -220,10 +227,10 @@ class Game
     static constexpr GameLoop loop{};
     struct Host
     {
-        Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
+        Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, actors, inventory, motion)
         {
         }
         Session& session;
@@ -241,6 +248,7 @@ class Game
         HostTime time;
         HostCombat combat;
         HostTravel travel;
+        HostBodies physics;
         HostDialogue dialogue;
         [[nodiscard]] bool Wiped() const
         {
@@ -292,6 +300,8 @@ class Game
         Travel travel;
         Dialogue dialogue;
         Deaths deaths;
+        Bodies physics;
+        void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);

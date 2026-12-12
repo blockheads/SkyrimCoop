@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <Values/ActorPresentation.h>
+#include <Values/BodyMotion.h>
 #include <Values/CharacterSheet.h>
 #include <Values/GraphPlayback.h>
 #include <Values/Holdings.h>
@@ -97,6 +98,8 @@ struct WorldSave
     std::vector<ActorRecord> actors;
     std::vector<MotionState> motion;
     std::vector<GraphPoint> graphs;
+    std::vector<BodySetting> settings;
+    std::vector<BodySample> bodies;
     template <class T> void Fields(T& a) noexcept
     {
         a(version);
@@ -105,7 +108,8 @@ struct WorldSave
                 return;
         const auto saved = [](auto& aFields, Character& aCharacter) { aFields(aCharacter, aCharacter.position); };
         a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536, saved), inventory,
-          Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536));
+          Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536),
+          Wire::List(settings, 65536), Wire::List(bodies, 65536));
     }
     bool operator==(const WorldSave&) const = default;
 };

@@ -20,10 +20,10 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death)
+      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics)
 {
     if (aLocal == aHost)
-        host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
+        host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
 bool Game::Live::Settled() const
@@ -34,6 +34,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
+    physics.Clear(aReplaced);
     deaths.Shutdown(loop, aReplaced, copies.View(loop));
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
@@ -73,6 +74,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     }
     time.Join(loop, aPlayer);
     motion.WriteSnapshot(aPlayer);
+    physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
@@ -157,6 +159,7 @@ void Game::Leave(PlayerId aPlayer)
     m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->time.Leave(loop, aPlayer);
     m_live->host->travel.Leave(loop, aPlayer);
+    m_live->host->physics.Leave(aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
@@ -216,6 +219,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
             for (const auto key : m_live->host->inventory.TakeKeys(loop))
                 static_cast<void>(Grant({key, 1, true}));
+            m_live->host->physics.Tick(m_now);
             m_live->host->visits.Transfer(m_now);
         }
         m_load.Finish(m_live->session, m_live->Settled());
@@ -252,6 +256,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
     m_live->motion.OnNotice(loop, aNotice, m_now);
+    m_live->physics.OnNotice(loop, aNotice, m_now);
     m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
@@ -353,6 +358,7 @@ void Game::BetweenFrames()
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         m_live->animation.BetweenFrames(loop, paired);
+        m_live->PhysicsBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);
         if (m_live->host)
             CaptureSave(*m_live->host);

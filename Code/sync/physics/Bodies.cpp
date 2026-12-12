@@ -1,6 +1,7 @@
 #include <Messages/BodyMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
 #include <movement/Motion.h>
@@ -98,6 +99,12 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         auto& watch = m_watch[*refused];
         watch.waiting = watch.released = false;
         watch.refused = true;
+    }
+    else if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
+    {
+        const BodyId id{state->latest.body.actor, state->latest.body.life};
+        if (const auto* current = Current(id); current && state->latest.action > current->latest.action)
+            Forget(id);
     }
     else if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
         Forget({retired->actor, retired->life});

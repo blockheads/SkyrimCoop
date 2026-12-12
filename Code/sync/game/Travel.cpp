@@ -18,6 +18,7 @@ void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint6
     if (effect.landed)
     {
         // Invalidate all pre-trip samples, including the previous writer of a fallen body.
+        physics.Retire(actor->body);
         motion.Restore(*actor, {ActorSample{actor->body, {}, 0, aRequest.target.place}});
     }
 }

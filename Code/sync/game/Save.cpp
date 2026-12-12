@@ -30,6 +30,7 @@ WorldSave Game::Host::Party(SaveKey aKey) const
     records.story = roster.story;
     records.player = roster.playing.at(session.Local()).character;
     records.rewards = roster.rewards;
+    records.settings = physics.Settings();
     for (const auto& [id, character] : roster.offline)
         records.characters.push_back(character);
     for (const auto& [player, progress] : roster.playing)
@@ -48,6 +49,7 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
     records.graphs = graphs.Snapshot();
+    records.bodies = physics.Snapshot();
     return records;
 }
 
@@ -139,7 +141,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;
-    const auto version = host.inventory.RosterVersion();
+    const auto version = host.inventory.RosterVersion() + host.physics.Revision();
     if (auto cached = records.Cached(version))
     {
         if (!NativeChangesPending() && host.inventory.Accounted(loop, m_live->inventory))
