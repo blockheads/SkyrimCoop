@@ -177,6 +177,7 @@ ActorCondition Condition(const Actor& aActor)
     state.alpha =
         aActor.currentProcess && aActor.currentProcess->middleProcess ? aActor.currentProcess->GetAlpha() : 1.f;
     state.dead = aActor.IsDead();
+    state.raised = ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeReanimated;
     state.drawn = aActor.actorState.IsWeaponDrawn();
     state.sneaking = aActor.actorState.IsSneaking();
     if (aActor.IsMount())
@@ -240,6 +241,32 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
         else if (auto* item = Item(after, true))
             PutOn(*actor, *item, slot, aHands.left == aHands.right ? 2 : 1);
     }
+}
+
+void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)
+{
+    auto* entry = Find(aActor.Key());
+    if (!entry || entry->kind == CopyKind::Player)
+        return;
+    const auto ref = entry->Resolve();
+    auto* actor = ref.Get();
+    if (!actor)
+        return;
+    if (aRaised)
+    {
+        // 37490 and the get-up bit from 38820. Resurrect would reset the playing graph.
+        actor->Reanimate();
+        actor->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE;
+        return;
+    }
+    if (!actor->IsDead())
+        return;
+    actor->Resurrect(false);
+    if (!actor->IsDead())
+        actor->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE | Actor::ActorFlags::CAN_SPEAK;
+    // A dying actor can refuse 37321. Wake the build on the final life transition.
+    if (auto* current = Find(aActor.Key()))
+        current->awaitingDeath = ActorState::LifeStateOf(actor->actorState.flags1) == ActorState::kLifeDying;
 }
 
 void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState, std::span<const PoolWrite> aWrites)

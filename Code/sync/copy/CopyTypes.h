@@ -44,6 +44,7 @@ struct NpcObservation
     uint32_t handle{};
     std::optional<ActorReport> actor;
     bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
+    bool revived{};  // A successful resurrection can occur entirely between censuses.
 };
 
 struct ActorLook
@@ -82,6 +83,7 @@ struct NativeActor
     std::vector<Garment> inventory;
     Hands hands;
     ActorCondition state;
+    bool awaitingDeath{};
 };
 
 struct Representation
@@ -89,6 +91,7 @@ struct Representation
     ActorRecord record;
     std::optional<ActorKey> binding;
     bool ready{};
+    uint64_t installed{}; // The first usable model completes any revival for this registration.
 };
 
 struct RegistrationChange
@@ -127,6 +130,7 @@ enum class BuildStep : uint8_t
     Retire,
     Appearance,
     Paint,
+    Revive,
     Inventory,
     Hands,
     State,

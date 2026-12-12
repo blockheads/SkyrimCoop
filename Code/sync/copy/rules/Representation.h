@@ -11,6 +11,7 @@ namespace Coop
 [[nodiscard]] std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 [[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                                std::optional<uint64_t> aThrough);
+[[nodiscard]] bool StartingNpc(const Representation& aRow);
 [[nodiscard]] bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired);
 [[nodiscard]] LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive,
                                   bool aRetired);
@@ -36,5 +37,6 @@ enum class BuildWork : uint8_t
 [[nodiscard]] BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
                                    const std::optional<ActorKey>& aAfter);
 [[nodiscard]] BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
-                                    const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen);
+                                    const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
+                                    bool aStartingNpc = false);
 } // namespace Coop

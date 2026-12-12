@@ -198,3 +198,25 @@ TEST_CASE("Only host NPC reports can change a horse's portable owner", "[copies]
     report.state.mountOwner = 0xff001234;
     CHECK_FALSE(DecideActorReport(host, host, nullptr, report, false));
 }
+
+TEST_CASE("Only the initial installation of a living NPC can stand up a placed corpse",
+          "[copies][death][req:general/once:R3]")
+{
+    const ActorKey key{WorldId{1}, {SubjectId{2}, LifeId{3}}, 33, 4, 5, 6};
+    ActorReport target{key.body};
+    NativeActor seen{key, true};
+    seen.state.dead = true;
+    const auto next = [&](bool starting) { return DecideBuild(key.world, key.body, &target, key, seen, starting); };
+    CHECK(next(true) == BuildStep::Revive);
+    CHECK(next(false) == BuildStep::State);
+    seen.awaitingDeath = true;
+    CHECK(next(true) == BuildStep::Wait);
+    seen.awaitingDeath = false;
+    target.state.dead = true;
+    CHECK(next(true) == BuildStep::Ready);
+    target.state.dead = seen.state.dead = false;
+    target.state.raised = true;
+    CHECK(next(true) == BuildStep::Revive);
+    seen.state.raised = true;
+    CHECK(next(true) == BuildStep::Ready);
+}

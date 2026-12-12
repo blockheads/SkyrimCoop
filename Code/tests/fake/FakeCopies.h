@@ -32,7 +32,11 @@ struct FakeCopies final : CopyPort
     std::map<uint32_t, ActorKey> missing;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override
     {
-        return population;
+        auto result = population;
+        if (population)
+            for (auto& npc : *population)
+                npc.revived = false;
+        return result;
     }
     void BeginGuest() override
     {
@@ -83,6 +87,10 @@ struct FakeCopies final : CopyPort
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
+    bool hasDeathPort{}, dying{};
+    unsigned resurrections{}, reanimations{};
+    void FinishDeath(SubjectId aId);
+    void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
@@ -90,6 +98,7 @@ struct FakeCopies final : CopyPort
     void Rebuild(SubjectId aId);
 
   private:
+    std::set<SubjectId> m_corpses;
     std::map<SubjectId, Hands> m_hands;
     DeferredRelease<ActorKey> m_pending;
     unsigned m_pendingRenders{};

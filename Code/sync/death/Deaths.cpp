@@ -36,8 +36,17 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
             m_corpses.try_emplace(fall->body.actor, Corpse{fall->body, row->binding});
     }
     if (const auto* row = MessageAs<NotifyActorRecord>(aNotice);
-        row && row->player && row->owner != aView.here && row->actor.state.dead)
-        m_corpses.try_emplace(row->actor.body.actor, Corpse{row->actor.body});
+        row && row->owner != aView.here && row->actor.state.dead)
+    {
+        // NPCs have no separate player fall. A live registration sees the kill once,
+        // even when there was no player killer. An arrival just inherits the corpse.
+        const auto body = row->actor.body;
+        const auto* current = Find(aView.actors, body.actor);
+        Corpse corpse{body};
+        if (!row->player && current && current->binding && current->binding->body == body)
+            corpse.live = current->binding;
+        m_corpses.try_emplace(body.actor, corpse);
+    }
     // A return retires a life too. Only a departure ends the host's commanded actors.
     if (const auto* member = MessageAs<NotifyPartyMember>(aNotice);
         m_port && aView.here == aView.host && member && !member->profile)

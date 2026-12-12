@@ -70,6 +70,7 @@ void HostActors::Died(ActorLife aBody)
     if (auto* row = Find(m_actors, aBody.actor))
     {
         row->actor.state.dead = true;
+        row->actor.state.raised = false;
         row->actor.state.health.current = 0;
         m_out.Publish(MessageFrom<NotifyActorRecord>(*row));
     }

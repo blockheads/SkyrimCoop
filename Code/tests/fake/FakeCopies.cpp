@@ -37,6 +37,7 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     }
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
+    actor.state.dead = m_corpses.erase(aBody.actor) != 0;
     actors.emplace(aBody.actor, actor);
     if (aKind != CopyKind::Placed)
         spawned.emplace(form, actor.key.registration);
@@ -61,6 +62,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     missing.clear();
     changes.clear();
     m_hands.clear();
+    m_corpses.clear();
     for (const auto& [id, actor] : actors)
     {
         if (aCleanup == CopyCleanup::AfterLoad)
@@ -96,6 +98,9 @@ void FakeCopies::Retire(const PlaybackActor& aActor)
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
+        if (actor->state.dead && created.contains(actor->key.body.actor) &&
+            created.at(actor->key.body.actor) == CopyKind::Placed)
+            m_corpses.insert(actor->key.body.actor);
         Remove(actor->key);
         visible.erase(aActor.Key().body.actor);
         actors.erase(aActor.Key().body.actor);
@@ -110,7 +115,10 @@ void FakeCopies::Rebuild(SubjectId aId)
     ++actor.key.graph;
     actor.looks.tints.clear();
     actor.hands = {};
+    const auto prior = actor.state;
     actor.state = {};
+    actor.state.dead = prior.dead;
+    actor.state.raised = prior.raised;
 }
 
 void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
@@ -134,6 +142,29 @@ void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Ent
 {
     if (auto* actor = Resolve(aActor, BuildStep::Paint); actor && actor->key.model)
         actor->looks.tints = aTints;
+}
+
+void FakeCopies::FinishDeath(SubjectId aId)
+{
+    auto& actor = actors.at(aId);
+    dying = false;
+    actor.awaitingDeath = false;
+    changes.push_back({actor.key, actor.key});
+}
+
+void FakeCopies::Revive(const PlaybackActor& aActor, bool aRaised)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Revive))
+    {
+        ++(aRaised ? reanimations : resurrections);
+        if (!aRaised && dying)
+        {
+            actor->awaitingDeath = true;
+            return;
+        }
+        actor->state.dead = false;
+        actor->state.raised = aRaised;
+    }
 }
 
 void FakeCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
@@ -176,6 +207,11 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
     if (!actor || !actor->process)
         return;
     auto next = aState;
+    if (hasDeathPort)
+    {
+        next.dead = actor->state.dead;
+        next.raised = actor->state.raised;
+    }
     next.health = actor->state.health;
     next.magicka = actor->state.magicka;
     next.stamina = actor->state.stamina;

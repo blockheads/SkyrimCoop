@@ -58,6 +58,17 @@ Appearance NpcLooks(const TESNPC& aBase)
     return looks;
 }
 
+void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool))
+{
+    const bool dead = apActor && apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && apActor->IsDead();
+    apReal(apActor, aReset);
+    if (dead && !apActor->IsDead())
+    {
+        const std::lock_guard guard(m_modelLock);
+        m_revived[apActor->formID] = apActor;
+    }
+}
+
 std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
 {
     const auto* lists = ProcessLists::Get();
@@ -67,6 +78,11 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
     std::vector<uint32_t> handles;
     AppendHandles(handles, lists->highActorHandleArray);
     AppendHandles(handles, lists->middleHighActorHandleArray);
+    std::map<uint32_t, const Actor*> revived;
+    {
+        const std::lock_guard guard(m_modelLock);
+        revived.swap(m_revived);
+    }
     std::map<uint32_t, NpcFace> faces;
     std::vector<NpcObservation> result;
     result.reserve(handles.size());
@@ -77,6 +93,8 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         if (!actor || actor->formID == 0x14 || actor->IsDisabled() || Owns(actor))
             continue;
         auto& row = result.emplace_back(NpcObservation{actor->formID, handle});
+        const auto previous = revived.find(row.form);
+        row.revived = previous != revived.end() && previous->second == actor;
         row.teammate = (actor->flags1 & Actor::kPlayerTeammate) != 0;
         const auto* npc = Cast<TESNPC>(actor->baseForm);
         if (!npc || !actor->parentCell || !actor->currentProcess)
@@ -247,6 +265,7 @@ void ActorCopies::ReleaseGuest(bool aReplaced)
     std::set<uint32_t> refused;
     {
         const std::lock_guard guard(m_modelLock);
+        m_revived.clear();
         m_finished.clear();
         refused = m_refused;
     }

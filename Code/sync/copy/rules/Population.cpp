@@ -35,7 +35,11 @@ bool SameLife(const Resident& aPrevious, const NpcObservation& aSeen)
 {
     if (aPrevious.source.handle && aPrevious.source.handle != aSeen.handle)
         return false;
-    return !aPrevious.report.state.dead || !aSeen.actor || aSeen.actor->state.dead;
+    if (!aSeen.actor)
+        return true;
+    const auto& before = aPrevious.report.state;
+    const auto& now = aSeen.actor->state;
+    return !aSeen.revived && (now.dead || (!before.dead && before.raised == now.raised));
 }
 } // namespace
 

@@ -21,11 +21,11 @@ struct Fighter
     FakeTravel travel{playback};
     FakeDeath life{actors, travel};
     Game game;
-    Fighter(PlayerId aPlayer, ActorLife aBody, bool aMovement = false)
+    Fighter(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
         : id(aPlayer), body(aBody),
           game(world, id, ana, body,
                {.inventory = bag, .copies = &actors, .movement = aMovement ? &playback : nullptr,
-                .combat = &native, .death = &life, .magic = &magic,
+                .animation = aAnimation ? &playback : nullptr, .combat = &native, .death = &life, .magic = &magic,
                 .stealth = &stealth, .tracking = &tracking})
     {
         magic.player = body;
@@ -43,7 +43,8 @@ struct FightGames
     Game& host = home.game;
     std::vector<Fighter*> guests{&guest};
     uint64_t now{1000};
-    explicit FightGames(bool aMovement = false) : guest(ben, second, aMovement)
+    explicit FightGames(bool aMovement = false, bool aAnimation = false)
+        : home(ana, first, false, aAnimation), guest(ben, second, aMovement, aAnimation)
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));

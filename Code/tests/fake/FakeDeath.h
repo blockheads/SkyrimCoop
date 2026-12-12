@@ -11,6 +11,7 @@ struct FakeDeath final : DeathPort
     FakeTravel& travel;
     FakeDeath(FakeCopies& aCopies, FakeTravel& aTravel) : copies(aCopies), travel(aTravel)
     {
+        copies.hasDeathPort = true;
     }
     DeathObservation observation;
     bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, hidden{};
@@ -150,12 +151,16 @@ struct FakeDeath final : DeathPort
         ragdoll = false;
         return true;
     }
+    bool refuseKill{};
     bool ShowDeath(const ActorKey& aCopy, bool aLive) override
     {
         const auto it = copies.actors.find(aCopy.body.actor);
         if (it == copies.actors.end() || it->second.key != aCopy)
             return false;
+        if (aLive && refuseKill)
+            return false;
         ++(aLive ? deaths : quiet);
+        it->second.state.raised = false;
         it->second.state.dead = true;
         return true;
     }

@@ -174,11 +174,14 @@ void Copies::Update(GameLoop)
         auto* row = Find(m_view.actors, result.body.actor);
         if (!MatchesLife(row, result.body))
             continue;
-        const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after);
+        const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after,
+                                      StartingNpc(*row));
         if (next == BuildStep::Stale)
             continue;
         const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
         const bool ready = CanRender(next);
+        if (ready && binding)
+            row->installed = binding->registration;
         if (row->binding != binding || row->ready != ready)
         {
             if (binding && binding->model && (!row->binding || !binding->SameModel(*row->binding)))
@@ -292,7 +295,9 @@ void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
 void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding)
 {
     auto seen = m_pPort->Observe(m_view.world, aBody.actor);
-    const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen);
+    const auto* row = apTarget ? Find(m_view.actors, aBody.actor) : nullptr;
+    const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen,
+                                  row && StartingNpc(*row));
     if (step == BuildStep::Create && apTarget)
         m_pPort->Create(m_view.world, aBody, KindOf(m_view.actors.at(aBody.actor).record), apTarget->looks);
     else if (step == BuildStep::Retire && seen)
@@ -307,6 +312,9 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             break;
         case BuildStep::Paint:
             m_pPort->Paint(actor, apTarget->looks.tints);
+            break;
+        case BuildStep::Revive:
+            m_pPort->Revive(actor, apTarget->state.raised);
             break;
         case BuildStep::Inventory:
             m_pPort->Dress(actor, apTarget->inventory);

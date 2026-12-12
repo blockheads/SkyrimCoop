@@ -124,7 +124,7 @@ bool PlayerDeath::ShowDeath(const ActorKey& aCopy, bool aLive)
     if (actor->IsDead())
         return true;
     if (aLive)
-        return m_kill(aCopy);
+        return m_kill(aCopy) && actor->IsDead();
     // Late registration starts in the recorded state. Do not replay an old death event.
     ENGINE_FUNCTION(setLife, 37612);
     setLife(actor, ActorState::kLifeDead);

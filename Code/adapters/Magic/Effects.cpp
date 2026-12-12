@@ -240,8 +240,6 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
         else if (previous && aState.commander == ActorLife{})
             actor->SetCommandingActor({});
     }
-    if (aState.raised && ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeReanimated)
-        actor->Reanimate();
     for (const auto old : aPrevious)
     {
         if (std::ranges::find(aState.drawn, old) != aState.drawn.end())

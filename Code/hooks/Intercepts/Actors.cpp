@@ -102,6 +102,16 @@ struct ValueChanged : Detour<38470>
     }
 };
 
+struct Resurrect : Detour<37321>
+{
+    static void Hook(Actor* apActor, bool aReset)
+    {
+        if (s_callbacks.resurrect)
+            return s_callbacks.resurrect(apActor, aReset, Real);
+        Real(apActor, aReset);
+    }
+};
+
 struct LoadModel : Detour<19727>
 {
     static NiAVObject* Hook(TESObjectREFR* apReference, bool aBackground)
@@ -178,6 +188,7 @@ Initializer s_actors([] {
     Install<CheckForNewPackage>();
     Install<Regenerate>();
     Install<ValueChanged>();
+    Install<Resurrect>();
     LockOrder::IgnoreFrames(EntryOf<Regenerate>());
     LockOrder::IgnoreFrames(EntryOf<ValueChanged>());
     // Skyrim runs these jobs for every actor. Their Real calls are engine work.

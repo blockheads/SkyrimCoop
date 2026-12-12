@@ -64,6 +64,11 @@ std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCo
     return writes;
 }
 
+bool StartingNpc(const Representation& aRow)
+{
+    return !aRow.record.player && (!aRow.binding || aRow.installed != aRow.binding->registration);
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write settles.
@@ -123,6 +128,8 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
 
     const auto& looks = aReport.looks;
     const auto& state = aReport.state;
+    if (state.raised && (state.dead || aSender != aHost || (apRole && apRole->player)))
+        return {};
     if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
         return {};
     // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
@@ -236,7 +243,8 @@ bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Acti
 }
 
 BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
-                      const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen)
+                      const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
+                                    bool aStartingNpc)
 {
     if (!aSeen)
         return apTarget ? BuildStep::Create : BuildStep::Gone;
@@ -255,6 +263,11 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::Appearance;
     if (!key.model)
         return BuildStep::Wait;
+    // Only a new life may stand a placed corpse up. An old living sample can still be
+    // current when a kill move has already killed the installed actor.
+    if (aStartingNpc && !apTarget->state.dead &&
+        (aSeen->state.dead || (apTarget->state.raised && !aSeen->state.raised)))
+        return aSeen->awaitingDeath ? BuildStep::Wait : BuildStep::Revive;
     if (seen.tints != want.tints)
         return BuildStep::Paint;
     if (aSeen->inventory != apTarget->inventory)

@@ -24,6 +24,7 @@ struct CopyPort
     virtual void Retire(const PlaybackActor& aActor) = 0;
     virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) = 0;
     virtual void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) = 0;
+    virtual void Revive(const PlaybackActor& aActor, bool aRaised) = 0;
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
     virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
     virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState,

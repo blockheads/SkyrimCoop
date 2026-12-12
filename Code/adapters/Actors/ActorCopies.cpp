@@ -298,7 +298,11 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (lostPaint)
             entry.painted.clear();
         const bool changed = entry.body.pools->exchange(false, std::memory_order_relaxed);
-        if (changed || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
+        const bool finalDeath = entry.awaitingDeath &&
+                                ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeDying;
+        if (finalDeath)
+            entry.awaitingDeath = false;
+        if (changed || finalDeath || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
             hands != entry.hands || lostPaint)
             result.push_back({before, entry.key});
         ++it;
@@ -326,7 +330,7 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
     if (!entry.painted.empty() && IsPainted(actor))
         looks.tints = entry.painted;
     return NativeActor{entry.key,        entry.process,     std::move(looks),
-                       Clothing(*actor), HeldItems(*actor), Condition(*actor)};
+                       Clothing(*actor), HeldItems(*actor), Condition(*actor), entry.awaitingDeath};
 }
 
 void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)

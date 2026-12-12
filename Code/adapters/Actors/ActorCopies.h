@@ -95,6 +95,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
+    void Revive(const PlaybackActor& aActor, bool aRaised) override;
+    void Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool));
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
@@ -180,6 +182,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<GraphLifetime> graph;
         bool process{};
         bool material{};
+        bool awaitingDeath{};
         bool warned{};
         bool placed{};
         bool forcedPose{};
@@ -229,6 +232,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     WorkerView<JobView> m_jobs;
     std::map<uint32_t, ActorKey> m_missing;
     std::mutex m_modelLock;
+    std::map<uint32_t, const Actor*> m_revived;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;
     struct HorseController
