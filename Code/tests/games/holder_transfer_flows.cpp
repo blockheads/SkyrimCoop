@@ -72,7 +72,7 @@ struct Players
 };
 } // namespace
 
-TEST_CASE("A guest takes part of an exact stack and stores it again", "[container-transfer]")
+TEST_CASE("A guest takes part of an exact stack and stores it again", "[container-transfer][req:features/items:R2]")
 {
     Players p;
     auto named = sword;
@@ -97,7 +97,8 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
     CHECK(p.two.Contents() == p.host.Contents());
 }
 
-TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack", "[container-transfer]")
+TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack",
+          "[container-transfer][req:features/items:E1][req:features/items:E2]")
 {
     Players p;
     auto owned = sword;
@@ -124,7 +125,8 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     CHECK(p.two.Contents().empty());
 }
 
-TEST_CASE("Two stores of the last sword spend it once even before the bag notice arrives", "[container-transfer]")
+TEST_CASE("Two stores of the last sword spend it once even before the bag notice arrives",
+          "[container-transfer][req:general/once:R1]")
 {
     Players p({{sword, 1}});
     p.one.Open();
@@ -136,7 +138,7 @@ TEST_CASE("Two stores of the last sword spend it once even before the bag notice
     CHECK(p.one.items.bag[sword] == 0);
 }
 
-TEST_CASE("Host and guests share one order while reading the last item", "[container-transfer]")
+TEST_CASE("Host and guests share one order while reading the last item", "[container-transfer][req:features/items:R1]")
 {
     Players p;
     p.host.Contents()[sword] = 1;
@@ -173,7 +175,8 @@ TEST_CASE("Host and guests share one order while reading the last item", "[conta
     CHECK(p.host.menus.Hover());
 }
 
-TEST_CASE("A stale selection and a refused native change cannot grant an item", "[container-transfer]")
+TEST_CASE("A stale selection and a refused native change cannot grant an item",
+          "[container-transfer][req:general/once:R4]")
 {
     Players p;
     p.host.Contents()[sword] = 1;
@@ -199,7 +202,7 @@ TEST_CASE("A stale selection and a refused native change cannot grant an item", 
     CHECK(p.host.menus.writes == 0);
 }
 
-TEST_CASE("A pending transfer cannot outlive the opener or the holder", "[container-transfer]")
+TEST_CASE("A pending transfer cannot outlive the opener or the holder", "[container-transfer][req:general/once:R4]")
 {
     Players p;
     p.host.Contents()[sword] = 2;
@@ -227,7 +230,8 @@ TEST_CASE("A pending transfer cannot outlive the opener or the holder", "[contai
     CHECK(p.one.items.bag.empty());
 }
 
-TEST_CASE("The same request, retransmitted during a reader wait, takes only once", "[container-transfer]")
+TEST_CASE("The same request, retransmitted during a reader wait, takes only once",
+          "[container-transfer][req:general/once:R1]")
 {
     Players p;
     p.host.Contents()[sword] = 3;
@@ -253,7 +257,8 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     CHECK(p.host.Contents().at(sword) == 2);
 }
 
-TEST_CASE("Looting a created corpse uses its life and each game's own form", "[container-transfer]")
+TEST_CASE("Looting a created corpse uses its life and each game's own form",
+          "[container-transfer][req:general/same-on-every-game:E4]")
 {
     Players p;
     constexpr uint32_t form = 0xFF123456;
@@ -279,7 +284,8 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form", "[c
     CHECK(p.one.menus.Hover());
 }
 
-TEST_CASE("A departure inside the native removal keeps exactly the observed quantity", "[container-transfer]")
+TEST_CASE("A departure inside the native removal keeps exactly the observed quantity",
+          "[container-transfer][req:general/once:R4]")
 {
     Players p;
     p.host.Contents()[sword] = 4;
@@ -302,7 +308,8 @@ TEST_CASE("A departure inside the native removal keeps exactly the observed quan
     CHECK(p.host.Contents().at(sword) == 2);
 }
 
-TEST_CASE("A late join reads current contents after a script changes the host roll", "[container-transfer]")
+TEST_CASE("A late join reads current contents after a script changes the host roll",
+          "[container-transfer][req:general/arriving-later:R1]")
 {
     Player host(ana, first);
     REQUIRE(host.game.Join(ana, {first}));
@@ -326,7 +333,7 @@ TEST_CASE("A late join reads current contents after a script changes the host ro
 }
 
 TEST_CASE("Posted menu events keep the host in the same order and a closed menu rejects a late press",
-          "[container-transfer][item-menu]")
+          "[container-transfer][req:features/items:R1][item-menu]")
 {
     Players p;
     p.host.Contents()[sword] = 3;
@@ -352,7 +359,7 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
 }
 
 TEST_CASE("The guest's open merchant list follows a host script without a second open",
-          "[container-transfer][item-menu]")
+          "[container-transfer][req:general/same-on-every-game:R2][item-menu]")
 {
     Players p;
     constexpr HolderMenu merchant{0x1A67C, 93, true};
@@ -380,7 +387,7 @@ TEST_CASE("The guest's open merchant list follows a host script without a second
 }
 
 TEST_CASE("A reader between native lists postpones only the unpaid part of the same take",
-          "[container-transfer][item-menu]")
+          "[container-transfer][req:general/once:R4][item-menu]")
 {
     Players p;
     p.host.Contents()[sword] = 3;

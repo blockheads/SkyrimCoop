@@ -436,7 +436,8 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
         carried.sheet.personal.voice = 3;
         const std::string emptySkills(size_t{18} * 13, '\0');
         const std::string emptyKnowledgeAndEffects(23, '\0');
-        check(choice, "\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x14\x03Ria\x07\x03x\0y"
+        // Nine optional stack fields leave count and name length shifted by one bit. String bytes align.
+        check(choice, "\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x28\x06\0Ria\x07\x03x\0y"
                       "\0\0\0\x48\x42\0\0\0\0\0\0\x80\x3f"s +
                           emptySkills + "\x02" + emptyKnowledgeAndEffects + "\x05\x01\0\x06\0"s);
     }
