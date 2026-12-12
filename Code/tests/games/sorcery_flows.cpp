@@ -1014,3 +1014,24 @@ TEST_CASE_METHOD(FightGames, "Seven falling-body impacts on a copy do nothing be
     CHECK(home.actors.actors.at(second.actor).state.health.current == Approx(175.7f));
     CHECK(guest.native.hits.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "A firebolt burns the other player once and the caster sees the owner's health",
+                 "[magic][friendly-fire][req:party/between-players:R1][req:features/magic:R1]")
+{
+    const bool fromHost = GENERATE(false, true);
+    auto& caster = fromHost ? home : guest;
+    auto& victim = fromHost ? guest : home;
+    victim.actors.player = Dressed(victim.body);
+    victim.magic.outcome = SpellResult::Attacked;
+    victim.magic.onApply = [&](const SpellLanding& hit) {
+        victim.actors.player->state.health.current -= hit.magnitude;
+    };
+    const SpellLanding bolt{caster.body, victim.body, 0x1c789, 0x13ca9, 0, 40.f};
+    caster.magic.input->Post(bolt);
+    Frames(14);
+    CHECK(victim.magic.applied == std::vector{bolt});
+    CHECK(caster.magic.attempts.empty());
+    CHECK(victim.native.reactions.empty());
+    CHECK(victim.actors.player->state.health.current == 140);
+    CHECK(caster.actors.actors.at(victim.body.actor).state.health.current == 140);
+}

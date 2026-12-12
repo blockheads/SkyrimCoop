@@ -75,10 +75,90 @@ TEST_CASE_METHOD(
     CHECK(home.native.hits == std::vector{Strike{second, first, 17, 0, 1}});
     CHECK(guest.native.hits == std::vector{Strike{first, second, 19, 0, 1}});
     CHECK(other.native.hits == std::vector{Strike{second, third, 21, 0, 2}});
-    for (const auto* player : {&home, &guest, &other})
+    for (auto* player : {&home, &guest, &other})
     {
         CHECK(player->native.retaliated.empty());
         CHECK_FALSE(player->game.InCombat());
+        player->actors.player = Dressed(player->body);
+        player->actors.player->state.health.current = player->native.health.at(player->body.actor);
+    }
+    Frames(12);
+    CHECK(guest.actors.actors.at(first.actor).state.health.current == 163);
+    CHECK(home.actors.actors.at(second.actor).state.health.current == 161);
+    CHECK(home.actors.actors.at(third.actor).state.health.current == 159);
+    CHECK(guest.actors.actors.at(third.actor).state.health.current == 159);
+}
+
+TEST_CASE_METHOD(FightGames, "An explosion and a reflection each cost health once when both games see the damage",
+                 "[combat][friendly-fire][req:party/between-players:R1][req:general/once:R1]")
+{
+    const bool reflected = GENERATE(false, true);
+    const Strike damage{second, first, reflected ? 5.f : 2.f};
+    const auto deal = [&](Fighter& side, CombatSide attacker, CombatSide victim) {
+        switch (CombatCallbacks::Route(attacker, victim, false, reflected))
+        {
+        case HitRoute::Native:
+            side.native.Apply(damage, HitReaction::None);
+            break;
+        case HitRoute::Relay:
+            side.native.input->Landed(damage);
+            break;
+        case HitRoute::Ignore:
+            break;
+        }
+    };
+    deal(guest, CombatSide::Here, CombatSide::OtherPlayer);
+    deal(home, CombatSide::OtherPlayer, CombatSide::Here);
+    CHECK(home.native.hits.size() == (reflected ? 1 : 0));
+    Frames(14);
+    REQUIRE(home.native.hits.size() == 1);
+    CHECK(home.native.health.at(first.actor) == 180.f - damage.damage);
+    CHECK(guest.native.hits.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "A bash staggers only the struck player once without taking health",
+                 "[combat][friendly-fire][melee-stagger][req:party/between-players:R1][req:general/once:R1]")
+{
+    JoinThird();
+    const auto direction = GENERATE(0, 1, 2);
+    auto& attacker = direction == 0 ? home : guest;
+    auto& victim = direction == 0 ? guest : direction == 1 ? home : other;
+    attacker.StrikeAt(victim.body, 0, .75f);
+    Frames(14);
+    CHECK(victim.native.hits == std::vector{Strike{attacker.body, victim.body, 0, .75f, 1}});
+    CHECK(victim.native.health.at(victim.body.actor) == 180);
+    for (const auto* side : {&home, &guest, &other})
+        if (side != &victim)
+            CHECK(side->native.hits.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "A guest kills another guest and all three games name the killer while the victim watches",
+                 "[death][friendly-fire][req:features/death:R1][req:party/between-players:R3]")
+{
+    JoinThird();
+    guest.actors.player = Dressed(second);
+    guest.actors.player->looks.name = "Lydia";
+    other.actors.player = Dressed(third);
+    other.actors.player->looks.name = "Aela";
+    Frames(10);
+    for (auto* side : {&home, &guest, &other})
+        static_cast<void>(side->game.Tools().DrainChat());
+
+    guest.StrikeAt(third, 180);
+    Frames();
+    REQUIRE(other.native.hits == std::vector{Strike{second, third, 180, 0, 1}});
+    REQUIRE(other.native.health.at(third.actor) == 0);
+    other.life.Die(other.native.hits.front().attacker);
+    Frames(12);
+    CHECK_FALSE(host.PlayingCharacter(cy)->alive);
+    CHECK(other.life.watching);
+    CHECK(other.life.reloadHeld);
+    CHECK(home.actors.actors.at(third.actor).state.dead);
+    CHECK(guest.actors.actors.at(third.actor).state.dead);
+    for (auto* side : {&home, &guest, &other})
+    {
+        CHECK(side->game.Tools().DrainChat() == std::vector<ChatLine>{{{}, {}, "Aela was killed by Lydia.", true, true}});
+        CHECK(side->native.awards.empty());
     }
 }
 
