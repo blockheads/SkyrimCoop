@@ -1,0 +1,27 @@
+#pragma once
+#include <party/ActivityTypes.h>
+#include <world/ObjectTypes.h>
+
+namespace Coop
+{
+enum class UseStep : uint8_t
+{
+    Reject,
+    Refresh,
+    Activate,
+    OfferPlant,
+    Unlock,
+    Lid,
+    Damage
+};
+
+[[nodiscard]] bool ValidObject(ObjectId aId);
+[[nodiscard]] PressStep DecidePress(const Activation& aPress, bool aHost);
+[[nodiscard]] bool MayUse(PlayerId aSender, const ActorFacts& aPlayer, const ObjectUse& aUse);
+[[nodiscard]] UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer,
+                                bool aPicking);
+[[nodiscard]] bool CompletesPick(const ObjectOrder& aReply, const HarvestGrant& aGrant, PlayerId aWinner);
+[[nodiscard]] bool CanPick(const ObjectFacts& aObject, const HarvestGrant& aGrant, ActorLife aHere);
+[[nodiscard]] bool SendClip(const std::string& aName);
+[[nodiscard]] bool ProposeDamage(float aBefore, float aAfter);
+} // namespace Coop

@@ -1,0 +1,70 @@
+#include <catch2/catch.hpp>
+#include <limits>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+#include <world/rules/Traps.h>
+
+using namespace Coop;
+
+TEST_CASE("Only plain interactions are predicted and the load door never replays", "[objects][world]")
+{
+    for (auto kind : {ObjectKind::Door, ObjectKind::Activator, ObjectKind::Lever})
+    {
+        Activation press{0xa0, 0xb0, kind};
+        CHECK(DecidePress(press, false) == PressStep::Predict);
+        CHECK(DecidePress(press, true) == PressStep::Order);
+        press.blocked = true;
+        CHECK(DecidePress(press, false) == PressStep::Order);
+        press.locked = true;
+        CHECK(DecidePress(press, false) == PressStep::Local);
+    }
+    for (auto kind : {ObjectKind::Passage, ObjectKind::Chest, ObjectKind::Other})
+        CHECK(DecidePress({0xa0, 0xb0, kind}, false) == PressStep::Local);
+    CHECK(DecidePress({0xa0, 0xb0, ObjectKind::Plant}, false) == PressStep::Order);
+}
+
+TEST_CASE("A damage proposal only lowers finite object health", "[objects][destruction]")
+{
+    CHECK(ProposeDamage(10.f, 0.f));
+    CHECK_FALSE(ProposeDamage(10.f, 10.f));
+    CHECK_FALSE(ProposeDamage(10.f, -1.f));
+    CHECK_FALSE(ProposeDamage(1.f, 10.f));
+    CHECK_FALSE(ProposeDamage(10.f, std::numeric_limits<float>::quiet_NaN()));
+    CHECK(NextDamage(10.f, 9.9f, 0.f));
+    CHECK_FALSE(NextDamage(10.f, 10.f, 0.f));
+    CHECK_FALSE(NextDamage(10.f, 0.f, 0.f));
+}
+
+TEST_CASE("A restored door uses the end key of the played sequence", "[objects][pose]")
+{
+    CHECK(EndKey(2, 2.f, 3.f) == 1.5f);
+    CHECK_FALSE(EndKey(0, 1.f, 3.f));
+    CHECK_FALSE(EndKey(2, 0.f, 3.f));
+    CHECK_FALSE(EndKey(2, std::numeric_limits<float>::quiet_NaN(), 3.f));
+}
+
+TEST_CASE("Unloaded webs wait for the current stage and a repair cancels pending damage", "[objects][world]")
+{
+    ObjectFacts web;
+    web.state.health = 10.f;
+    ObjectReport wanted;
+    wanted.state.health = 0.f;
+    auto next = PlanObject(web, wanted, ObjectHealth, false);
+    CHECK(next.wait == ObjectHealth);
+    CHECK(next.apply.fields == 0);
+    wanted.state.health = 10.f;
+    CHECK(PlanObject(web, wanted, ObjectHealth, false).wait == 0);
+    CHECK(PlanObject(web, wanted, ObjectHealth, false).apply.fields == 0);
+}
+
+TEST_CASE("Only the stepping owner supplies trap contacts and only the host runs their script", "[traps]")
+{
+    CHECK(ContactStep(true, true, false) == TrapStep::Native);
+    CHECK(ContactStep(true, false, false) == TrapStep::Drop);
+    CHECK(ContactStep(false, true, false) == TrapStep::Send);
+    CHECK(ContactStep(false, false, false) == TrapStep::Drop);
+    CHECK(ContactStep(true, false, true) == TrapStep::Native);
+    CHECK(HitStep(true, false) == TrapStep::Send);
+    CHECK(HitStep(false, true) == TrapStep::Drop);
+    CHECK_FALSE(HasTrapVectors(TrapTouch::Stop));
+}

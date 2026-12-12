@@ -1,0 +1,95 @@
+#pragma once
+#include <Values/WorldObject.h>
+#include <optional>
+#include <variant>
+
+namespace Coop
+{
+enum class ObjectKind : uint8_t
+{
+    Other,
+    Door,
+    Passage,
+    Chest,
+    Lever,
+    Activator,
+    Plant,
+    Cell
+};
+
+struct ObjectAddress
+{
+    uint32_t form{};
+    uint32_t handle{};
+    bool operator==(const ObjectAddress&) const = default;
+};
+
+struct ObjectFacts
+{
+    ObjectAddress address;
+    uint32_t base{};
+    ObjectKind kind{};
+    PhysicalState state;
+    bool model{};
+    bool blocked{};
+    bool moving{};
+    uint32_t recorded{};
+};
+
+struct Activation
+{
+    uint32_t form{};
+    uint32_t base{};
+    ObjectKind kind{};
+    bool locked{};
+    bool open{};
+    bool blocked{};
+    bool moving{};
+};
+
+enum class PressStep : uint8_t
+{
+    Local,
+    Predict,
+    Order,
+    Refuse
+};
+
+struct ObjectDirty
+{
+    uint32_t form{};
+    uint32_t fields{};
+    ObjectMotion motion;
+};
+
+struct ObjectBirth
+{
+    ObjectAddress address;
+};
+
+using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, TrapTouch, TrapBlow>;
+
+struct PullResult
+{
+    bool activated{};
+    std::string clip;
+};
+
+struct ObjectOrder
+{
+    PlayerId player{};
+    ObjectUse use;
+};
+
+struct NativeEdit
+{
+    uint32_t fields{};
+    bool snap{};
+};
+
+struct ObjectPlan
+{
+    NativeEdit apply;
+    uint32_t wait{};
+};
+} // namespace Coop

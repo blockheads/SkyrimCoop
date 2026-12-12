@@ -1,0 +1,22 @@
+#pragma once
+#include <vector>
+#include <world/ObjectTypes.h>
+
+namespace Coop
+{
+// Between frames only. Addresses are local and are checked again at the call.
+struct WorldPort
+{
+    virtual ~WorldPort() = default;
+    [[nodiscard]] virtual std::vector<uint32_t> Attached() const = 0;
+    [[nodiscard]] virtual std::optional<ObjectFacts> Inspect(uint32_t aForm) const = 0;
+    [[nodiscard]] virtual std::string Pose(ObjectAddress aObject) const = 0;
+    [[nodiscard]] virtual std::optional<ObjectAddress> Create(const ObjectReport& aObject) = 0;
+    virtual void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) = 0;
+    [[nodiscard]] virtual PullResult Activate(ObjectAddress aObject, ActorLife aPlayer, bool aHere) = 0;
+    virtual void HarvestEvent(ObjectAddress aPlant, ActorLife aPlayer) = 0;
+    [[nodiscard]] virtual bool Play(ObjectAddress aObject, const std::string& aEvent) = 0;
+    [[nodiscard]] virtual bool Touch(ObjectAddress aTrap, const TrapTouch& aTouch) = 0;
+    virtual void Hit(ObjectAddress aTrap, const TrapBlow& aBlow) = 0;
+};
+} // namespace Coop
