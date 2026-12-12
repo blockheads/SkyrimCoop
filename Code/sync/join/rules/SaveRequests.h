@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <join/SaveTypes.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,6 +22,7 @@ struct SaveAccess
     SaveMode mode{};
     uint64_t world{};
     std::shared_ptr<const std::string> records;
+    GuestPositions positions;
 };
 
 enum class SaveRequest : uint8_t

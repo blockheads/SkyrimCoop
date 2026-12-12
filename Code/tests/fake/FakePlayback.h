@@ -1,6 +1,7 @@
 #pragma once
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
+#include <core/PlacementPort.h>
 #include <deque>
 #include <fake/FakeCopies.h>
 #include <functional>
@@ -16,6 +17,22 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     }
     FakeCopies& copies;
     std::optional<Location> player;
+    bool deferPlacement{};
+    bool unreachable{};
+    int placements{};
+    [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override
+    {
+        if (unreachable)
+            return PlacementPort::Result::Unavailable;
+        ++placements;
+        if (!deferPlacement)
+            player = aTarget;
+        return PlacementPort::Result::Issued;
+    }
+    [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override
+    {
+        return player;
+    }
     std::map<uint32_t, Location> locations;
     std::vector<ActorSource> sources;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override

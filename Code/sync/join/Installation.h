@@ -1,4 +1,5 @@
 #pragma once
+#include <core/PlacementPort.h>
 #include <join/SavePort.h>
 #include <string_view>
 
@@ -28,6 +29,7 @@ class Installation
         Dress,
         Inventory, // Process readbacks while the session still refuses player input.
         Personal,
+        Placement,
         Finished,
         Failed
     };
@@ -43,16 +45,18 @@ class Installation
     {
         return m_problem;
     }
-    [[nodiscard]] std::optional<BagInstall> Apply(SavePort& aPort, uint64_t aNow);
+    [[nodiscard]] std::optional<BagInstall> Apply(SavePort& aPort, uint64_t aNow, PlacementPort* apPlacement = nullptr);
     void InventorySettled();
 
   private:
     [[nodiscard]] std::optional<BagInstall> Dress(SavePort& aPort);
+    void Place(PlacementPort* apPlacement);
     void Fail(std::string_view aReason);
     Character m_selected;
     uint64_t m_started;
     std::string m_problem;
     Step m_step{Step::Begin};
     std::optional<size_t> m_remaining;
+    bool m_moving{};
 };
 } // namespace Coop

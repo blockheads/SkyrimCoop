@@ -33,7 +33,11 @@ WorldSave Game::Host::Party(SaveKey aKey) const
     for (const auto& [id, character] : roster.offline)
         records.characters.push_back(character);
     for (const auto& [player, progress] : roster.playing)
-        records.characters.push_back(Current(player));
+    {
+        auto& record = records.characters.emplace_back(Current(player));
+        if (player != session.Local())
+            record.position = motion.Position(record.body);
+    }
     return records;
 }
 
@@ -100,9 +104,27 @@ std::optional<WorldSave> Game::SavePoint()
     return records;
 }
 
+GuestPositions Game::Positions() const
+{
+    GuestPositions positions;
+    if (!m_live->host || Paused())
+        return positions;
+    const auto& host = *m_live->host;
+    for (const auto& [player, progress] : host.visits.records.Read().playing)
+    {
+        if (player == m_hostId)
+            continue;
+        const auto body = host.inventory.Player(player).body;
+        if (const auto place = host.motion.Position(body))
+            positions.push_back({progress.character, progress.account, body, *place});
+    }
+    return positions;
+}
+
 PartyArchive::Record PartyArchive::Publish(Game& aHost)
 {
     auto bytes = aHost.SavingRecords();
+    m_positions = bytes ? aHost.Positions() : GuestPositions{};
     if (bytes && bytes != Current())
         Replace(bytes);
     return bytes;
@@ -121,11 +143,12 @@ std::shared_ptr<const std::string> Game::SavingRecords()
             return cached;
         return {};
     }
-    // Skyrim serializes the world. The ordinary co-save needs only the party's progress.
-    // A join or reload captures the current actor and object state at its own boundary.
-    const auto point = SavePoint();
+    // Movement does not invalidate the cached inventory or sheets. Pin it separately at publication.
+    auto point = SavePoint();
     if (!point)
         return {};
+    for (auto& character : point->characters)
+        character.position.reset();
     return records.Publish(version, WriteRecords(*point));
 }
 

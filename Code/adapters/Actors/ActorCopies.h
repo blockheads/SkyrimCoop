@@ -74,6 +74,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
                  std::span<const PoolWrite> aWrites) override;
+    [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override;
+    [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;

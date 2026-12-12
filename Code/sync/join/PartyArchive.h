@@ -17,6 +17,12 @@ class PartyArchive
     // Empty while a change is unsettled. Never substitute the previous solo snapshot.
     [[nodiscard]] Record Publish(Game& aHost);
 
+    // The serial publisher transfers these with the bytes returned by Publish, before the next frame.
+    [[nodiscard]] GuestPositions TakePositions()
+    {
+        return std::exchange(m_positions, {});
+    }
+
     void Replace(Record aRecords)
     {
         Remember({std::move(aRecords)});
@@ -53,6 +59,7 @@ class PartyArchive
         m_record.store(std::make_shared<const WorldRecord>(std::move(aRecord)));
     }
 
+    GuestPositions m_positions;
     std::atomic<std::shared_ptr<const WorldRecord>> m_record;
 };
 } // namespace Coop

@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cmath>
+#include <core/rules/Location.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
 #include <join/rules/Restore.h>
@@ -9,12 +11,32 @@ namespace Coop
 {
 namespace
 {
-const Character* SavedCharacter(const WorldSave& aSave, CharacterId aId)
+template <class T> auto* SavedCharacter(T& aSave, CharacterId aId)
 {
     const auto it = std::ranges::find(aSave.characters, aId, &Character::id);
     return it == aSave.characters.end() ? nullptr : &*it;
 }
 } // namespace
+
+bool AtSavedPosition(const Location& aSeen, const Location& aTarget)
+{
+    // Queued player travel lifts the target and settles it on the floor (40744).
+    return aSeen.cell == aTarget.cell && std::hypot(aSeen.x - aTarget.x, aSeen.y - aTarget.y) < 1.f &&
+           std::abs(aSeen.z - aTarget.z) <= 32.f;
+}
+
+bool ApplyPositions(WorldSave& aSave, const GuestPositions& aPositions)
+{
+    for (const auto& row : aPositions)
+    {
+        auto* saved = SavedCharacter(aSave, row.id);
+        if (!saved || row.id == aSave.player || saved->account != row.account || saved->body != row.body ||
+            !ValidLocation(row.place))
+            return false;
+        saved->position = row.place;
+    }
+    return true;
+}
 
 std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying)
 {
@@ -24,12 +46,18 @@ std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const Chara
         if (!actor.player)
             used.insert(actor.actor.body.actor);
 
+    auto connected = used;
     CharacterRoster roster;
     for (const auto& [player, current] : aPlaying)
     {
-        auto selected = ResolveCharacter(current, SavedCharacter(aSave, current.id), aSave.story, aSave.rewards,
-                                         CharacterSource::Carried);
-        if (!selected || !used.insert(selected->body.actor).second)
+        const auto* saved = SavedCharacter(aSave, current.id);
+        auto selected = ResolveCharacter(current, saved, aSave.story, aSave.rewards, CharacterSource::Carried);
+        // Only compare seats within the same roster. An absent guest may occupy a saved guest's old seat.
+        if (!selected || (saved && !used.insert(saved->body.actor).second))
+            return {};
+        if (current.id != aSave.player)
+            selected->body = current.body;
+        if (!connected.insert(selected->body.actor).second)
             return {};
         roster.emplace(player, std::move(*selected));
     }
@@ -74,17 +102,25 @@ RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, con
 {
     RestoredBody result;
     const auto body = aSelected.body;
-    const bool saved = SavedCharacter(aSave, aSelected.id) != nullptr;
-    for (const auto& track : aSave.motion)
-        if (track.latest.body == (saved ? body : aHost.body))
-        {
-            result.position = track;
-            result.position->latest.body = body;
-            break;
-        }
-    if (!saved)
+    const auto* saved = SavedCharacter(aSave, aSelected.id);
+    if (saved && saved->account != aSelected.account)
+        return {};
+    // A seat can belong to another character in the loaded world. Only the host owns the ESS position.
+    if (saved && saved->position && aSelected.id != aHost.id)
+        result.position = MotionState{ActorSample{body, {}, 0, *saved->position}};
+    else
     {
-        // A carried character arrives beside the host. A matching old form may belong to somebody else.
+        const auto host = std::ranges::find_if(aSave.motion, [&](const MotionState& aTrack) {
+            return aTrack.latest.body == aHost.body;
+        });
+        if (host != aSave.motion.end())
+        {
+            result.position = *host;
+            result.position->latest.body = body;
+        }
+    }
+    if (!saved || saved->body != body || std::ranges::count(aSave.characters, body, &Character::body) != 1)
+    {
         if (apBefore && apBefore->actor.body == body)
             result.appearance = apBefore->actor;
         return result;

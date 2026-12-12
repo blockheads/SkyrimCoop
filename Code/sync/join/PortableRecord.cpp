@@ -31,7 +31,11 @@ std::optional<std::string> Encode(const Character& aCharacter, size_t aCapacity)
     Wire::Write(writer, aCharacter);
     auto bytes = buffer.ToString(writer.Size());
     Character decoded;
-    if (!Decode(bytes, decoded) || decoded != aCharacter)
+    if (!Decode(bytes, decoded))
+        return {};
+    // Only the world save owns a position. A portable profile never changes where a new visit starts.
+    decoded.position = aCharacter.position;
+    if (decoded != aCharacter)
         return {};
     bytes += SaveTransfer::Digest(bytes);
     return bytes;

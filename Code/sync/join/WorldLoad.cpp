@@ -48,7 +48,7 @@ std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t a
     }
     if (!m_install || m_loading != LoadResult::Loaded)
         return {};
-    auto bag = m_install->Apply(*m_port, aNow);
+    auto bag = m_install->Apply(*m_port, aNow, m_placement);
     if (m_install->Current() == Installation::Step::Failed)
     {
         m_problem = m_install->Problem();
@@ -142,7 +142,10 @@ void WorldLoad::Install(Character aSelected, uint64_t aNow)
 {
     // Skyrim has already restored the host's own character from the chosen save.
     if (m_host)
+    {
         aSelected.sheet.reset();
+        aSelected.position.reset();
+    }
     m_problem = {};
     m_install.emplace(std::move(aSelected), aNow);
 }

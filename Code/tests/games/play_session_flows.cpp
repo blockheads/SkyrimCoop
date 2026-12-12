@@ -628,3 +628,109 @@ TEST_CASE_METHOD(TransportGames, "A visitor can only send native actions from th
     REQUIRE(visitor.native.input);
     CHECK(visitor.native.input->CanAct());
 }
+
+TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own place until the native write",
+                 "[play][records][movement][load][req:features/session:R2][req:features/session:R3]")
+{
+    const Location anchor{SubjectId{123}, 10};
+    const Location earlier{anchor.cell, 185, 20, 30, 1.2f, 0.1f};
+    const Location later{anchor.cell, 410};
+    local.playback.player = anchor;
+    visitor.native.afterLoad = [&] { visitor.playback.player = anchor; };
+    Connect();
+    const auto guestBody = guest.Playing()->Actors().Status()->local;
+    const auto at = [&](const Location& place) {
+        const auto* track = host.Playing()->Movement().Current(guestBody.actor);
+        return track && track->latest.place == place;
+    };
+    visitor.playback.player = earlier;
+    Until([&] { return at(earlier) && ManualSave(local) == SaveAction::Write; });
+    const auto pinned = local.native.access.Read();
+    visitor.playback.player = later;
+    Until([&] { return at(later) && ManualSave(local) == SaveAction::Write; });
+    const auto current = local.native.access.Read();
+    CHECK(pinned->records == current->records);
+    const auto bytes = WriteParty(*pinned);
+    REQUIRE(bytes);
+    const auto saved = ReadRecords(*bytes);
+    REQUIRE(saved);
+    REQUIRE(saved->characters.size() == 2);
+    CHECK_FALSE(saved->characters.front().position);
+    CHECK(saved->characters.back().position == earlier);
+    CHECK(saved->motion.empty());
+    const auto newer = WriteParty(*current);
+    REQUIRE(newer);
+    const auto moved = ReadRecords(*newer);
+    REQUIRE(moved);
+    CHECK(moved->characters.back().position == later);
+
+    Prepare(local);
+    Step();
+    bool move = false;
+    SECTION("The native move must finish before admission")
+    {
+        local.native.archive.Replace(bytes);
+        move = true;
+    }
+    SECTION("This world predates the guest")
+    {
+        auto before = *saved;
+        before.characters.pop_back();
+        local.native.archive.Replace(std::make_shared<const std::string>(WriteRecords(before)));
+    }
+    SECTION("There is no party record")
+    {
+        local.native.archive.Replace({});
+    }
+    SECTION("The saved cell is no longer attached")
+    {
+        local.native.archive.Replace(bytes);
+        visitor.playback.unreachable = true;
+    }
+    local.native.nextWorld = WorldId{42};
+    visitor.playback.deferPlacement = true;
+    Loaded(local);
+    if (move)
+    {
+        Until([&] { return visitor.playback.placements == 1; });
+        Step();
+        CHECK_FALSE(guest.InParty());
+        CHECK(visitor.playback.player == anchor);
+        visitor.playback.player = earlier; // Skyrim finishes the queued move.
+    }
+    Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+    const auto expected = move ? earlier : anchor;
+    CHECK(visitor.playback.player == expected);
+    CHECK(visitor.playback.placements == (move ? 1 : 0));
+    Until([&] { return at(expected); });
+    CHECK(local.playback.player == anchor);
+}
+
+TEST_CASE_METHOD(TransportGames, "A voluntary return ignores the saved place even for a host-kept character",
+                 "[play][join][movement][req:features/session:R2][req:features/travel:R3]")
+{
+    const Location anchor{SubjectId{123}, 10};
+    auto kept = visitor.native.Current();
+    kept.position = Location{anchor.cell, 300};
+    WorldSave records;
+    records.key = {world, ActionId{4}};
+    records.story = kept.lastWorld;
+    const auto owner = local.native.Current();
+    records.player = owner.id;
+    records.characters = {owner, kept};
+    local.native.archive.Replace(std::make_shared<const std::string>(WriteRecords(records)));
+    visitor.native.afterLoad = [&] { visitor.playback.player = anchor; };
+    Host();
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({guest.Offer()->world, guest.Offer()->records.front()}));
+    visitor.play.Selected();
+    Until([&] { return guest.InParty(); });
+    CHECK(visitor.playback.placements == 0);
+    CHECK(visitor.playback.player == anchor);
+    const auto projection = ReadRecords(visitor.files.loaded);
+    REQUIRE(projection);
+    REQUIRE(projection->characters.size() == 1);
+    CHECK_FALSE(projection->characters.front().position);
+}

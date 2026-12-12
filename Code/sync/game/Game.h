@@ -76,6 +76,7 @@ class Game
     [[nodiscard]] bool Grant(Gift aGift);
     // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
     [[nodiscard]] std::shared_ptr<const std::string> SavingRecords();
+    [[nodiscard]] GuestPositions Positions() const;
     [[nodiscard]] std::optional<WorldSave> SavePoint();
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] bool Save();

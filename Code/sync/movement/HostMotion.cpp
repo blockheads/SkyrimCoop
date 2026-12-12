@@ -104,6 +104,14 @@ void HostMotion::Restore(const ActorRole& aOwner, const MotionState& aSaved)
     }
 }
 
+std::optional<Location> HostMotion::Position(ActorLife aBody) const
+{
+    const auto* track = Find(m_tracks, aBody.actor);
+    if (!track || track->latest.body != aBody)
+        return {};
+    return track->latest.place;
+}
+
 std::vector<MotionState> HostMotion::Snapshot() const
 {
     std::vector<MotionState> rows;

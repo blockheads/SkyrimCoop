@@ -2,6 +2,7 @@
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
 #include <join/rules/Personal.h>
+#include <join/rules/Restore.h>
 #include <join/rules/Talents.h>
 
 namespace Coop
@@ -117,7 +118,34 @@ std::optional<BagInstall> Installation::Dress(SavePort& aPort)
     return {};
 }
 
-std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow)
+void Installation::Place(PlacementPort* apPlacement)
+{
+    if (!apPlacement || !m_selected.position)
+    {
+        m_step = Step::Finished;
+        return;
+    }
+    const auto& target = *m_selected.position;
+    if (!m_moving)
+    {
+        switch (apPlacement->PlacePlayer(target))
+        {
+        case PlacementPort::Result::Busy:
+            return;
+        case PlacementPort::Result::Unavailable:
+            // Keep the host's loaded spot if the saved cell is no longer safe to enter.
+            m_step = Step::Finished;
+            return;
+        case PlacementPort::Result::Issued:
+            m_moving = true;
+            break;
+        }
+    }
+    if (const auto seen = apPlacement->ReadPlayerPlace(); seen && AtSavedPosition(*seen, target))
+        m_step = Step::Finished;
+}
+
+std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, PlacementPort* apPlacement)
 {
     if (m_step == Step::Finished || m_step == Step::Failed)
         return {};
@@ -127,6 +155,8 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow)
             Fail("Timed out restoring inventory counts.");
         else if (m_step == Step::Personal)
             Fail("Timed out reading the restored inventory.");
+        else if (m_step == Step::Placement)
+            Fail("Timed out returning to the saved position.");
         else
             Fail("Timed out restoring equipment.");
         return {};
@@ -157,14 +187,20 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow)
                  !reason.empty())
             Fail(reason);
         else
-            m_step = Step::Finished;
+            m_step = Step::Placement;
     }
+    if (m_step == Step::Placement)
+        Place(apPlacement);
     return {};
 }
 
 void Installation::InventorySettled()
 {
-    if (m_step == Step::Inventory)
-        m_step = m_selected.sheet ? Step::Personal : Step::Finished;
+    if (m_step != Step::Inventory)
+        return;
+    if (m_selected.sheet)
+        m_step = Step::Personal;
+    else
+        m_step = m_selected.position ? Step::Placement : Step::Finished;
 }
 } // namespace Coop

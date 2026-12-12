@@ -1,10 +1,11 @@
 #pragma once
+#include <core/PlacementPort.h>
 #include <movement/MovementTypes.h>
 #include <span>
 
 namespace Coop
 {
-struct MovementPort
+struct MovementPort : PlacementPort
 {
     virtual ~MovementPort() = default;
     [[nodiscard]] virtual std::optional<Location> ReadLocation(const ActorSource& aSource) const = 0;

@@ -19,7 +19,8 @@ struct LoadJob
 class WorldLoad
 {
   public:
-    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort) : m_used{aInitial}, m_host(aHost), m_port(apPort)
+    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort, PlacementPort* apPlacement)
+        : m_used{aInitial}, m_host(aHost), m_port(apPort), m_placement(apPlacement)
     {
     }
     [[nodiscard]] bool Paused() const;
@@ -61,6 +62,7 @@ class WorldLoad
     std::set<WorldId> m_used;
     bool m_host;
     SavePort* m_port;
+    PlacementPort* m_placement;
     std::vector<Packet> m_departing;
     Posted<LoadObservation> m_observations;
     std::optional<LoadJob> m_load;

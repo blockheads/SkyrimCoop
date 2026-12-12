@@ -303,3 +303,90 @@ TEST_CASE("A save without a named player differs from one missing the named play
     CHECK(imported->story == StoryId{});
     CHECK(imported->newStory);
 }
+
+TEST_CASE("A rewind follows a saved character across seats and never borrows the current seat's old occupant",
+          "[join][load][movement][req:features/session:R2]")
+{
+    const Character host{
+        CharacterId{10}, {SubjectId{1}, LifeId{1}}, {}, {}, 0, true, 100, CharacterSheet{.name = "A", .base = "a"}};
+    const Character current{CharacterId{11}, {SubjectId{2}, LifeId{1}}};
+    Character earlier = current;
+    earlier.body = {SubjectId{3}, LifeId{8}};
+    earlier.position = Location{SubjectId{9}, 75};
+    Character other{CharacterId{12}, current.body};
+    other.position = Location{SubjectId{9}, 900};
+    WorldSave saved;
+    saved.key = {WorldId{4}, ActionId{3}};
+    saved.story = StoryId{7};
+    saved.player = host.id;
+    saved.characters = {host, other, earlier};
+    saved.motion.push_back({{other.body, {}, 100, *other.position}});
+    saved.graphs.push_back({{{other.body, 2}, 5, 3}, 100, 5, "OtherIdle"});
+    const PlayerId peer{2};
+    const auto following = FollowHost(&saved, host, {{peer, current}}, StoryId{8});
+    REQUIRE(following);
+    const auto& selected = following->at(peer);
+    CHECK(selected.body == current.body);
+    CHECK(selected.position == earlier.position);
+    const auto restored = PlaceOnLoad(saved, selected, nullptr, host);
+    REQUIRE(restored.position);
+    CHECK(restored.position->latest.place == *earlier.position);
+    CHECK(restored.position->latest.body == current.body);
+    CHECK_FALSE(restored.graph);
+
+    const Character missingGuest{CharacterId{13}, earlier.body};
+    const auto simulation = ResolveRoster(saved, {{peer, current}, {PlayerId{3}, missingGuest}});
+    REQUIRE(simulation);
+    CHECK(simulation->at(peer).body == current.body);
+    CHECK(simulation->at(peer).position == earlier.position);
+    CHECK_FALSE(simulation->at(PlayerId{3}).position);
+
+    saved.characters.pop_back();
+    const auto missing = FollowHost(&saved, host, {{peer, selected}}, StoryId{8});
+    REQUIRE(missing);
+    CHECK_FALSE(missing->at(peer).position);
+    CHECK_FALSE(PlaceOnLoad(saved, missing->at(peer), nullptr, host).position);
+}
+
+TEST_CASE("A position belongs to one saved character even when an offline character shares the body",
+          "[join][load][records][req:features/session:R3]")
+{
+    WorldSave saved;
+    const ActorLife seat{SubjectId{2}, LifeId{1}};
+    saved.characters = {{CharacterId{8}, seat}, {CharacterId{9}, seat}};
+    GuestPosition row{CharacterId{9}, 0, seat, {SubjectId{3}, 41}};
+    REQUIRE(ApplyPositions(saved, {row}));
+    CHECK_FALSE(saved.characters.front().position);
+    CHECK(saved.characters.back().position == row.place);
+    SECTION("Another life")
+    {
+        row.body.life = LifeId{2};
+    }
+    SECTION("Another account")
+    {
+        row.account = 99;
+    }
+    SECTION("Unknown character")
+    {
+        row.id = CharacterId{10};
+    }
+    SECTION("The native host")
+    {
+        saved.player = row.id;
+    }
+    SECTION("Missing cell")
+    {
+        row.place.cell = {};
+    }
+    CHECK_FALSE(ApplyPositions(saved, {row}));
+}
+
+TEST_CASE("An arrival needs the right cell and allows the player's native floor adjustment",
+          "[join][load][movement][req:features/session:R3]")
+{
+    const Location target{SubjectId{3}, 41, 51, 61};
+    CHECK(AtSavedPosition({target.cell, 41, 51, 71}, target));
+    CHECK_FALSE(AtSavedPosition({SubjectId{4}, 41, 51, 61}, target));
+    CHECK_FALSE(AtSavedPosition({target.cell, 41, 70, 61}, target));
+    CHECK_FALSE(AtSavedPosition({target.cell, 41, 51, 161}, target));
+}

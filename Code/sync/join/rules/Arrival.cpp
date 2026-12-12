@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/rules/Location.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Sheet.h>
@@ -9,7 +10,8 @@ namespace Coop
 {
 bool ValidCharacter(const Character& aCharacter)
 {
-    return aCharacter.sheet.has_value() == (aCharacter.account != 0) &&
+    return (!aCharacter.position || ValidLocation(*aCharacter.position)) &&
+           aCharacter.sheet.has_value() == (aCharacter.account != 0) &&
            (!aCharacter.sheet || ValidSheet(*aCharacter.sheet)) && aCharacter.id != CharacterId{} &&
            aCharacter.body.actor != SubjectId{} && aCharacter.body.life != LifeId{} &&
            std::ranges::all_of(aCharacter.bag,
@@ -25,6 +27,8 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
     Character selected = apSaved && (carried || aCurrent.lastWorld == aWorld) ? *apSaved : aCurrent;
     if (!carried)
         selected.body = aCurrent.body;
+    if (!carried || !apSaved)
+        selected.position.reset();
     // Reward progress belongs to the destination's record, never to the imported bag.
     selected.receivedThrough = apSaved ? apSaved->receivedThrough : (carried ? aRewards.size() : 0);
     selected.lastWorld = aWorld;

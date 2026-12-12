@@ -1,6 +1,8 @@
 #include <join/Images.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Restore.h>
+#include <join/rules/SaveRequests.h>
 
 namespace Coop
 {
@@ -10,6 +12,20 @@ std::string WriteRecords(const WorldSave& aWorld)
     Wire::Buffer::Writer writer(&bytes);
     Wire::Write(writer, aWorld);
     return bytes.ToString(writer.Size());
+}
+
+// Run only for an actual host save. Never reach into the game from the native save callback.
+std::shared_ptr<const std::string> WriteParty(const SaveAccess& aAccess)
+{
+    if (!aAccess.records || aAccess.positions.empty())
+        return aAccess.records;
+    auto party = ReadRecords(*aAccess.records);
+    if (!party || party->key.world != WorldId{aAccess.world} || !ApplyPositions(*party, aAccess.positions))
+        return {};
+    auto bytes = WriteRecords(*party);
+    if (bytes.size() > kMaxCoSaveRecordSize)
+        return {};
+    return std::make_shared<const std::string>(std::move(bytes));
 }
 
 std::optional<WorldSave> ReadRecords(std::string_view aBytes)

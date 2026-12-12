@@ -101,6 +101,8 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         CHECK(awayBag.bag[plainMug] == 1);
         CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
         REQUIRE(guest.Movement().Current(second.actor));
+        REQUIRE(away.player);
+        CHECK(away.player->x == 75);
         CHECK(guest.Movement().Current(second.actor)->latest.place.x == 75);
         CHECK(guest.Movement().Current(second.actor)->writer == ben);
         REQUIRE(guest.Movement().Current(guard.actor));
@@ -478,4 +480,23 @@ TEST_CASE_METHOD(SaveGames,
     brought.account = 708;
     CHECK_FALSE(host.Preview(brought));
     CHECK_FALSE(host.Enter(cy, brought));
+}
+
+TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missing arrival has a deadline",
+                 "[load][movement][req:features/session:R3]")
+{
+    brought.position = Location{hall, 150};
+    Installation install(brought, now);
+    awayBag.bag = brought.bag;
+    away.player = Location{hall, 20};
+    away.deferPlacement = true;
+    REQUIRE(install.Apply(reader, now, &away));
+    install.InventorySettled();
+    for (int frame = 1; frame <= 3; ++frame)
+        CHECK_FALSE(install.Apply(reader, now + frame, &away));
+    CHECK(away.placements == 1);
+    CHECK(install.Current() == Installation::Step::Placement);
+    CHECK_FALSE(install.Apply(reader, now + 180000, &away));
+    CHECK(install.Current() == Installation::Step::Failed);
+    CHECK_FALSE(install.Problem().empty());
 }

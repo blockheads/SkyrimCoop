@@ -247,3 +247,14 @@ TEST_CASE("Loading many small guest records bounds the picker without deleting a
     CHECK(folder.files.Load(kAccount).size() == 256);
     CHECK(std::ranges::distance(fs::directory_iterator(folder.directory)) == 257);
 }
+
+TEST_CASE("A world destination never travels in a portable character", "[join][records][req:features/session:R2]")
+{
+    const auto portable = Guest();
+    auto saved = portable;
+    saved.position = Location{SubjectId{42}, 135};
+    const auto bytes = EncodePortable(saved);
+    REQUIRE(bytes);
+    CHECK(bytes == EncodePortable(portable));
+    CHECK(DecodePortable(*bytes) == portable);
+}

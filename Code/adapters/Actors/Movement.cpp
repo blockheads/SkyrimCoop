@@ -8,6 +8,7 @@
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
+#include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -46,7 +47,60 @@ NiPoint3 Point(const Location& aTarget)
 {
     return NiPoint3(glm::vec3(aTarget.x, aTarget.y, aTarget.z));
 }
+
+PlayerCharacter* ReadyPlayer()
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || player->queuedTarget.Valid || !player->parentCell || !player->parentCell->IsFullyLoaded() ||
+        !player->GetNiNode())
+        return nullptr;
+    return player;
+}
+
+TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& aTarget)
+{
+    const auto* world = TES::Get();
+    if (!world)
+        return nullptr;
+    for (auto* cell : world->AttachedCells())
+    {
+        if (SubjectId{cell->formID} != aTarget.cell || cell->IsTemporary() || cell->IsDeleted() ||
+            !cell->IsFullyLoaded())
+            continue;
+        if (aHere.IsInterior() || cell->IsInterior())
+            return cell == &aHere ? cell : nullptr;
+        int32_t x{}, y{};
+        if (cell->worldspace && cell->worldspace == aHere.worldspace && cell->GetGrid(x, y) &&
+            std::floor(aTarget.x / 4096.f) == x && std::floor(aTarget.y / 4096.f) == y)
+            return cell;
+    }
+    return nullptr;
+}
 } // namespace
+
+PlacementPort::Result ActorCopies::PlacePlayer(const Location& aTarget)
+{
+    auto* player = ReadyPlayer();
+    if (!player)
+        return PlacementPort::Result::Busy;
+    auto* cell = AttachedDestination(*player->parentCell, aTarget);
+    if (!cell || player->GetRiddenMount())
+        return PlacementPort::Result::Unavailable;
+    Turn(*player, aTarget);
+    // 37309 warps the controller. Across exterior cells 56626 queues player travel (player-travel.md).
+    if (cell == player->parentCell)
+        player->SetPosition(Point(aTarget), true);
+    else
+        player->MoveTo(cell, Point(aTarget));
+    return PlacementPort::Result::Issued;
+}
+
+std::optional<Location> ActorCopies::ReadPlayerPlace() const
+{
+    if (const auto* player = ReadyPlayer())
+        return Position(*player);
+    return {};
+}
 
 std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) const
 {

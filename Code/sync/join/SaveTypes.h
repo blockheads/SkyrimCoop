@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Coop
 {
@@ -22,6 +23,16 @@ struct EquipmentRead
 };
 
 using CharacterRoster = std::map<PlayerId, Character>;
+
+struct GuestPosition
+{
+    CharacterId id{};
+    uint64_t account{};
+    ActorLife body;
+    Location place;
+};
+
+using GuestPositions = std::vector<GuestPosition>;
 
 struct RestoredBody
 {

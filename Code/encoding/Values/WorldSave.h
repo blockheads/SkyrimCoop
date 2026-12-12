@@ -5,6 +5,7 @@
 #include <Values/GraphPlayback.h>
 #include <Values/Holdings.h>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Coop
@@ -47,6 +48,8 @@ struct Character
     bool alive{true};
     uint64_t account{};
     std::optional<CharacterSheet> sheet;
+    // Only a world save carries the destination. Portable profiles keep no place in another world.
+    std::optional<Location> position;
     template <class T> void Fields(T& a) noexcept
     {
         a(id, body, Wire::List(bag, 65536), lastWorld, receivedThrough, alive, account, sheet);
@@ -100,7 +103,8 @@ struct WorldSave
         if constexpr (T::kReading)
             if (version != kVersion)
                 return;
-        a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536), inventory,
+        const auto saved = [](auto& aFields, Character& aCharacter) { aFields(aCharacter, aCharacter.position); };
+        a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536, saved), inventory,
           Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536));
     }
     bool operator==(const WorldSave&) const = default;

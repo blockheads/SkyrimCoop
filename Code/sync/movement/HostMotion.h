@@ -4,6 +4,7 @@
 #include <copy/CopyTypes.h>
 #include <core/Session.h>
 #include <map>
+#include <optional>
 
 namespace Coop
 {
@@ -24,6 +25,7 @@ class HostMotion
     void StartDriving(const ActorRole* apHorse, const ActorRole* apDriver);
     void StopDriving(ActorLife aDriver, const std::optional<ActorSample>& aLast);
     void Restore(const ActorRole& aOwner, const MotionState& aSaved);
+    [[nodiscard]] std::optional<Location> Position(ActorLife aBody) const;
     [[nodiscard]] std::vector<MotionState> Snapshot() const;
     void WriteSnapshot(PlayerId aPlayer);
 
