@@ -34,7 +34,9 @@ enum class ChatAction : uint8_t
     Leave,
     Steam,
     ShowDifficulty,
-    SetDifficulty
+    SetDifficulty,
+    SetTime,
+    SetWeather
 };
 
 struct ChatCommand
@@ -42,5 +44,7 @@ struct ChatCommand
     ChatAction action{};
     std::string text; // Say, local notice, or the full Steam display name for Invite.
     uint32_t difficulty{};
+    uint32_t minutes{};
+    uint32_t weather{};
 };
 } // namespace Coop

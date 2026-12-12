@@ -41,6 +41,7 @@ class Time final : public TimePort
     void Advance(float aHours) override;
     void LimitRate(float aOtherPlayers) override;
     [[nodiscard]] uint32_t RegionWeather(uint32_t aRegion, uint32_t aShown) override;
+    void ForceWeather(uint32_t aWeather) override;
     void HoldWeather(uint32_t aWeather) override;
     void OpenRest(bool aSleep) override;
     [[nodiscard]] bool RestReady() override;

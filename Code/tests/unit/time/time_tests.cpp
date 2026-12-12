@@ -92,3 +92,10 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
     CHECK_FALSE(CloseWindow(far, {1, false, false, 550}));
     CHECK(CloseWindow(far, {1, false, false, 551}));
 }
+
+TEST_CASE("Only known weather presets can reach the host's weather call", "[weather][req:features/tools:R6]")
+{
+    CHECK(WeatherCommand(0xc8220));
+    CHECK_FALSE(WeatherCommand(0));
+    CHECK_FALSE(WeatherCommand(0x14));
+}

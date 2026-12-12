@@ -40,9 +40,10 @@ struct TimeSettings
 struct SetTimeCommand
 {
     uint32_t minutes{};
+    uint32_t weather{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(minutes);
+        a(minutes, weather);
     }
     bool operator==(const SetTimeCommand&) const = default;
 };

@@ -1,5 +1,6 @@
 #include <BSTimer.h>
 #include <Forms/TESWeather.h>
+#include <Functions/World.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <Sky/Sky.h>
@@ -165,6 +166,17 @@ void Time::Updating(Sky& aSky) const
     // Do this inside 26231. Even a small backward correction otherwise ages the override by a day.
     if (m_held && Id(aSky.pOverrideWeather) == m_held && !aSky.pLastWeather)
         aSky.lastWeatherUpdate = aSky.currentGameHour;
+}
+
+void Time::ForceWeather(uint32_t aWeather)
+{
+    auto* sky = Sky::Get();
+    auto* weather = Cast<TESWeather>(TESForm::GetById(aWeather));
+    if (sky && weather)
+    {
+        ENGINE_FUNCTION(force, 26243);
+        force(sky, weather, false);
+    }
 }
 
 void Time::HoldWeather(uint32_t aWeather)

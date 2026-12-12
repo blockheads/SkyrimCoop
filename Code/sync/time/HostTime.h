@@ -34,6 +34,7 @@ class HostTime
     bool m_interrupted{};
     uint64_t m_since{};
     std::optional<uint32_t> m_minutes;
+    uint32_t m_weather{};
     std::vector<float> m_trips;
 };
 } // namespace Coop

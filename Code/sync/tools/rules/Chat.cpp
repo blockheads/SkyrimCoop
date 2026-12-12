@@ -1,3 +1,5 @@
+#include <charconv>
+#include <time/TimeTypes.h>
 #include <tools/rules/Chat.h>
 #include <tools/rules/Difficulty.h>
 #include <tools/rules/Text.h>
@@ -20,6 +22,15 @@ std::string_view TakeWord(std::string_view& aText)
     const auto word = aText.substr(0, aText.find(' '));
     aText = Trim(aText.substr(word.size()));
     return word;
+}
+
+bool ReadNumber(std::string_view aWord, uint32_t& aValue)
+{
+    if (aWord.empty())
+        return false;
+    const auto* end = aWord.data() + aWord.size();
+    const auto result = std::from_chars(aWord.data(), end, aValue);
+    return result.ec == std::errc{} && result.ptr == end;
 }
 
 // Decode one scalar so a broken sequence or a Unicode line separator cannot start a new speaker.
@@ -111,6 +122,20 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::Notify, "Use /leave without a name."};
         return {ChatAction::Leave};
     }
+    if (SameChatWord(verb, "settime"))
+    {
+        uint32_t hours{}, minutes{};
+        if (ReadNumber(TakeWord(args), hours) && hours < 24 && ReadNumber(args, minutes) && minutes < 60)
+            return {.action = ChatAction::SetTime, .minutes = hours * 60 + minutes};
+        return {ChatAction::Notify, "Use /settime <hours 0-23> <minutes 0-59>."};
+    }
+    if (SameChatWord(verb, "weather"))
+    {
+        for (const auto& preset : kWeatherPresets)
+            if (SameChatWord(args, preset.name))
+                return {.action = ChatAction::SetWeather, .weather = preset.form};
+        return {ChatAction::Notify, "Use /weather with clear, rain, snow, storm, blizzard or fog."};
+    }
     if (SameChatWord(verb, "difficulty"))
     {
         if (args.empty())
@@ -119,7 +144,7 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::SetDifficulty, {}, *choice};
         return {ChatAction::Notify, "Use /difficulty with Novice, Apprentice, Adept, Expert, Master or Legendary."};
     }
-    return {ChatAction::Notify, "Use /invite <Steam name>, /leave, /steam or /difficulty [name]."};
+    return {ChatAction::Notify, "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime or /weather."};
 }
 
 ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty)
@@ -130,7 +155,8 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
                                                 : "Waiting for the host's difficulty."};
     if (command.action == ChatAction::SetDifficulty && !aHost)
         return {ChatAction::Notify, std::string(kHostDifficultyOnly)};
-    if (!aPlaying && (command.action == ChatAction::Say || command.action == ChatAction::SetDifficulty))
+    if (!aPlaying && (command.action == ChatAction::Say || command.action == ChatAction::SetDifficulty ||
+                      command.action == ChatAction::SetTime || command.action == ChatAction::SetWeather))
         return {ChatAction::Notify, "Wait until you have joined before sending chat."};
     return command;
 }

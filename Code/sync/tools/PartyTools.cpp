@@ -1,6 +1,7 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/PairMessages.h>
 #include <Messages/PartyToolsMessages.h>
+#include <Messages/TimeMessages.h>
 #include <core/Lookup.h>
 #include <tools/PartyTools.h>
 #include <tools/rules/Chat.h>
@@ -19,6 +20,8 @@ ChatCommand PartyTools::Submit(std::string_view aText)
         Refuse(command.text);
     else if (command.action == ChatAction::SetDifficulty)
         ChooseDifficulty(command.difficulty);
+    else if (command.action == ChatAction::SetTime || command.action == ChatAction::SetWeather)
+        m_session.Send(MessageFrom<SetTimeCommandRequest>({command.minutes, command.weather}));
     else
         return command;
     return {};

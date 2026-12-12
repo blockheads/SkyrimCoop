@@ -67,6 +67,11 @@ bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t 
     return aHost != aLeader && aTrip > aPrevious && aHours > 0 && aHours <= 24.f * 31;
 }
 
+bool WeatherCommand(uint32_t aForm)
+{
+    return std::ranges::find(kWeatherPresets, aForm, &WeatherPreset::form) != std::end(kWeatherPresets);
+}
+
 bool StaticWeatherForm(uint32_t aForm)
 {
     return aForm && aForm < 0xff000000 && aForm != 0xa6858; // the world map's private weather

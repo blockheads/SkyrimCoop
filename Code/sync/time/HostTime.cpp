@@ -4,6 +4,7 @@
 #include <time/HostTime.h>
 #include <time/rules/Clock.h>
 #include <time/rules/Rest.h>
+#include <utility>
 
 namespace Coop
 {
@@ -69,7 +70,9 @@ bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequ
     }
     else if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
     {
-        if (set->minutes < 1440)
+        if (WeatherCommand(set->weather))
+            m_weather = set->weather;
+        else if (!set->weather && set->minutes < 1440)
             m_minutes = set->minutes;
     }
     else
@@ -171,6 +174,8 @@ void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
 
 void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
 {
+    if (m_weather)
+        aPort.ForceWeather(std::exchange(m_weather, 0));
     auto local = aPort.ReadTime();
     Weather(aPort, local.sky);
     if (!local.calendar || !ValidClock(*local.calendar))
