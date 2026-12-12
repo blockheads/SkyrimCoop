@@ -1,0 +1,79 @@
+#pragma once
+#include <Values/Conversation.h>
+#include <core/ActorTypes.h>
+#include <map>
+#include <optional>
+#include <utility>
+
+namespace Coop
+{
+struct Talker
+{
+    PlayerId player{};
+    ActorLife body{};
+    std::string name;
+    std::optional<float> distance;
+};
+
+struct LineForPlayer
+{
+    PlayerId player{};
+    DialogueLine line;
+    bool operator==(const LineForPlayer&) const = default;
+};
+
+struct JudgedRow
+{
+    DialogueRow display;
+    std::vector<DialogueLine> lines; // Parallel to eligible. Only the host resolves a vote to an INFO.
+    bool operator==(const JudgedRow&) const = default;
+};
+
+struct DialogueReading
+{
+    bool active{}, choices{}, goodbye{}, continued{}, shown{}, canSkip{};
+    uint32_t greeting{}, response{};
+    std::vector<LineForPlayer> lines;
+};
+
+struct LineCause
+{
+    ActionId conversation{};
+    ActorLife speaker{};
+    PlayerId player{};
+    ActorLife character{};
+    uint32_t topic{}, info{}, quest{};
+    bool judging{};
+};
+
+using CursorPosition = std::optional<std::pair<float, float>>;
+struct DialogueScreen
+{
+    bool open{}, otherMenu{}, ready{};
+    std::optional<uint32_t> highlight;
+    CursorPosition cursor;
+};
+
+struct DialogueDisplay
+{
+    ActorLife speaker{};
+    DialogueTurn turn;
+    std::vector<uint32_t> topics;
+};
+
+struct DialogueRoster
+{
+    WorldId world{};
+    PlayerId local{}, host{};
+    ActorLife player{};
+    std::map<SubjectId, ActorSource> sources;
+    std::map<SubjectId, ActorKey> copies;
+    std::map<PlayerId, ActorLife> players;
+};
+
+struct DialogueRequest
+{
+    PlayerId sender{};
+    DialogueVote vote;
+};
+} // namespace Coop
