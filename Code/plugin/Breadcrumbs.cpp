@@ -143,17 +143,6 @@ size_t Totals(const char** apWhat, uint64_t* apTotal, size_t aCapacity) noexcept
     return count;
 }
 
-bool ObservesHook(const char* acpHookName) noexcept
-{
-    // Called thousands of times a frame: recording them would cost frames and flood the ring.
-    static constexpr const char* cTooFrequent[] = {"LockForRead", "LockForWrite", "UnlockForRead",
-                                                   "UnlockForWrite", "FormAllocate", "FormFree", "FormReallocate"};
-    for (const char* pName : cTooFrequent)
-        if (strcmp(pName, acpHookName) == 0)
-            return false;
-    return true;
-}
-
 void Dump() noexcept
 {
     // Another thread may be mid-record: wait briefly, then read anyway (a torn entry beats none).

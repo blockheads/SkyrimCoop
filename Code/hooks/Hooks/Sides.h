@@ -2,6 +2,7 @@
 
 #include <ActorTokens.h>
 #include <Hooks/FunctionHook.h>
+#include <Hooks/HookName.h>
 #include <Hooks/SkseBranchPatch.h>
 
 #include <intrin.h>
@@ -224,19 +225,6 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
     template <class> friend struct Installer;
     template <class T> friend const void* Hooks::EntryOf() noexcept;
 };
-
-// T's own name, unqualified (the breadcrumbs' name for a Detour).
-template <class T> const char* NameOf() noexcept
-{
-    static const std::string s_name = []
-    {
-        std::string_view name = __FUNCSIG__; // "const char *__cdecl Hooks::SidesDetail::NameOf<struct X>(void)"
-        name = name.substr(0, name.rfind(">("));
-        name = name.substr(name.find_last_of(":< ") + 1);
-        return std::string(name);
-    }();
-    return s_name.c_str();
-}
 
 template <class T> struct Installer
 {
