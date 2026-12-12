@@ -102,9 +102,9 @@ TEST_CASE("Only a session player's weapon stays out of death drops and the corps
     CHECK(ExcludeHeldBodies(true, true));
     CHECK_FALSE(ExcludeHeldBodies(false, true));
     CHECK_FALSE(ExcludeHeldBodies(true, false));
-    CHECK(DecidePlayerPrompt(true, true) == PlayerPrompt::Drag);
-    CHECK(DecidePlayerPrompt(true, false) == PlayerPrompt::None);
-    CHECK(DecidePlayerPrompt(false, true) == PlayerPrompt::Native);
+    CHECK(DecidePlayerUse(true, true) == PlayerUse::Drag);
+    CHECK(DecidePlayerUse(true, false) == PlayerUse::None);
+    CHECK(DecidePlayerUse(false, true) == PlayerUse::Native);
 }
 
 TEST_CASE("Only death and the co-op return spare a player's summon", "[death][summon][req:features/magic:R2]")

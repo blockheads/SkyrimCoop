@@ -41,16 +41,21 @@ void Killed(Actor* apActor, Actor* apKiller)
     Native::PlayerDeath::DisableHeldCollision(*apActor);
 }
 
-std::optional<bool> Prompt(TESObjectREFR* apTarget, BSString* apText)
+PlayerUse Use(TESObjectREFR* apTarget)
 {
     const auto* copy = Controls() ? s_native->Copy(apTarget) : nullptr;
-    switch (DecidePlayerPrompt(copy != nullptr, copy && copy->IsDead()))
+    return DecidePlayerUse(copy != nullptr, copy && copy->IsDead());
+}
+
+std::optional<bool> Prompt(TESObjectREFR* apTarget, BSString* apText)
+{
+    switch (Use(apTarget))
     {
-    case PlayerPrompt::None:
+    case PlayerUse::None:
         return false;
-    case PlayerPrompt::Drag:
+    case PlayerUse::Drag:
         return Native::PlayerDeath::DragText(apText);
-    case PlayerPrompt::Native:
+    case PlayerUse::Native:
         return {};
     }
     return {};
@@ -66,6 +71,11 @@ bool Critical(Actor* apActor, uint32_t aStage)
     return true;
 }
 } // namespace
+
+bool PressPlayer(TESObjectREFR* apTarget, TESObjectREFR* apUser)
+{
+    return apUser && apUser == PlayerCharacter::Get() && Use(apTarget) != PlayerUse::Native;
+}
 
 void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInput)())
 {

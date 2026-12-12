@@ -13,15 +13,15 @@ namespace Coop
     return aKept && aDead;
 }
 
-enum class PlayerPrompt : uint8_t
+enum class PlayerUse : uint8_t
 {
     Native,
     None,
     Drag
 };
 
-[[nodiscard]] constexpr PlayerPrompt DecidePlayerPrompt(bool aPlayerCopy, bool aDead)
+[[nodiscard]] constexpr PlayerUse DecidePlayerUse(bool aPlayerCopy, bool aDead)
 {
-    return !aPlayerCopy ? PlayerPrompt::Native : aDead ? PlayerPrompt::Drag : PlayerPrompt::None;
+    return !aPlayerCopy ? PlayerUse::Native : aDead ? PlayerUse::Drag : PlayerUse::None;
 }
 } // namespace Coop

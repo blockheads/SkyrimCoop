@@ -1,5 +1,6 @@
 #include <Messages/HolderMessages.h>
 #include <Wire/NotifyMessageFactory.h>
+#include <death/rules/Equipment.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
 #include <game/GameInput.h>
@@ -283,6 +284,41 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     CHECK(p.host.Contents().at(sword) == 2);
 }
 
+TEST_CASE("A player offers no normal use or inventory even when a menu targets the corpse",
+          "[activation][container-transfer][req:party/between-players:R4]")
+{
+    Players p({{sword, 1}});
+    const bool dead = GENERATE(false, true);
+    auto target = Dressed(second);
+    if (dead)
+    {
+        p.host.game.SetPlayer(ben, {second, false});
+        target.state.dead = true;
+        target.state.health.current = 0;
+    }
+    p.one.game.Actors().Report(target);
+    p.Settle();
+    for (auto* viewer : {&p.host, &p.two})
+    {
+        const auto& copy = viewer->actors.actors.at(second.actor);
+        REQUIRE(copy.state.dead == dead);
+        const auto use = DecidePlayerUse(viewer->actors.created.at(second.actor) == CopyKind::Player, copy.state.dead);
+        CHECK(use == (dead ? PlayerUse::Drag : PlayerUse::None));
+
+        // A mod can open a menu without going through normal activation.
+        const HolderMenu menu{copy.key.form, 92, true};
+        viewer->menus.objects[menu.form] = {menu.handle, {}, {{sword, 1}}, true};
+        viewer->Open(menu);
+        p.Settle();
+        viewer->Move(HolderActions::Take, 1, sword, menu);
+        p.Settle();
+        CHECK(viewer->menus.objects.at(menu.form).items == Bag{{sword, 1}});
+        CHECK_FALSE(viewer->items.bag.contains(sword));
+    }
+    CHECK(p.host.game.HostItems()->CountStack(ben, sword) == 1);
+    CHECK(p.two.receipts == 0);
+}
+
 TEST_CASE("Looting a created corpse uses its life and each game's own form",
           "[container-transfer][req:general/same-on-every-game:E4]")
 {
@@ -296,6 +332,7 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form",
     p.host.menus.objects[form] = {91, {}, {{worn, 1}}, true};
     p.Settle();
     const auto& key = p.one.actors.actors.at(NpcSubject(form)).key;
+    CHECK(DecidePlayerUse(p.one.actors.created.at(NpcSubject(form)) == CopyKind::Player, true) == PlayerUse::Native);
     const HolderMenu corpse{key.form, 92, true};
     p.one.menus.objects[key.form] = {corpse.handle, {}, {{worn, 1}}, true};
     p.one.Open(corpse);
