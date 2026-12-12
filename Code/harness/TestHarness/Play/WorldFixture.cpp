@@ -173,19 +173,16 @@ std::optional<Json> WorldFixture(std::string_view aCommand, const Json& aRequest
         }
 
         const bool prompt = aCommand == "activate_text";
-        const bool effects = aCommand == "reference_effects";
-        if (!prompt && !effects && aCommand != "ref_enabled" && aCommand != "destruction" && aCommand != "lock" &&
+        if (!prompt && aCommand != "ref_enabled" && aCommand != "destruction" && aCommand != "lock" &&
             aCommand != "door_lock" && aCommand != "door_open")
             return {};
 
-        const auto id = Number(aRequest.at(prompt ? "ref" : effects ? "form" : "object"));
+        const auto id = Number(aRequest.at(prompt ? "ref" : "object"));
         auto* ref = id && *id ? Cast<TESObjectREFR>(TESForm::GetById(*id)) : nullptr;
         if (!ref || ref->IsDeleted())
             return Error("no such reference");
         if (prompt)
             return ActivateText(*ref);
-        if (effects)
-            return Scenery::ReferenceEffects(*ref);
         if (aCommand == "ref_enabled")
             return Json{{"ok", true}, {"enabled", !ref->IsDisabled()}};
         if (aCommand == "destruction")

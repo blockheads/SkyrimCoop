@@ -17,7 +17,7 @@ struct Visual
 };
 
 // Target and aim are handles. Resolve them only after releasing the effects lock.
-[[nodiscard]] std::vector<Visual> Visuals();
+[[nodiscard]] std::vector<Visual> Visuals(bool aPlayingOnly = false);
 
 enum class ActorRead;
 struct Attention

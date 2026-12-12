@@ -1,3 +1,4 @@
+#include <Diagnostics/EngineReads.h>
 #include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <Components/TESContainer.h>
@@ -255,7 +256,9 @@ Json WorldState(const Json& aRequest)
         auto* lists = ProcessLists::Get();
         if (!lists)
             return Error("reference effects unavailable");
-        snapshot.visuals = Playing(*lists);
+        for (const auto& row : Diagnostics::Visuals(true))
+            if (const auto target = TESObjectREFR::FormIdByHandle(row.target); target && row.form)
+                snapshot.visuals[target].insert(row.form);
     }
     const auto cells = world->AttachedCells();
     if (cells.empty())

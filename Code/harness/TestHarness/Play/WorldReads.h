@@ -29,8 +29,6 @@ inline std::optional<uint32_t> Number(const Json& aValue)
 
 std::array<float, 3> Point(const NiPoint3& aPoint);
 uint32_t Changes(const TESObjectREFR& aRef);
-Visuals Playing(ProcessLists& aLists);
-Json ReferenceEffects(const TESObjectREFR& aRef);
 Json WorldState(const Json& aRequest);
 Json FormBuffer(const Json& aRequest, bool aLoad);
 } // namespace TestHarness::Scenery

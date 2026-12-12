@@ -24,7 +24,7 @@
 
 namespace Diagnostics
 {
-std::vector<Visual> Visuals()
+std::vector<Visual> Visuals(bool aPlayingOnly)
 {
     std::vector<Visual> result;
     auto* lists = ProcessLists::Get();
@@ -35,13 +35,13 @@ std::vector<Visual> Visuals()
     for (uint32_t i = 0; effects.data && i < effects.length; ++i)
     {
         const auto* effect = Cast<ReferenceEffect>(effects[i]);
-        if (!effect)
+        if (!effect || (aPlayingOnly && (effect->bFinished || !effect->hTarget)))
             continue;
         auto& row = result.emplace_back();
         row.target = effect->hTarget;
         row.aim = effect->hAimTarget;
         row.finished = effect->bFinished;
-        row.camera = effect->pController && effect->pController->EffectAttachesToCamera();
+        row.camera = !aPlayingOnly && effect->pController && effect->pController->EffectAttachesToCamera();
         if (const auto* shader = Cast<ShaderReferenceEffect>(effects[i]))
         {
             row.shader = true;

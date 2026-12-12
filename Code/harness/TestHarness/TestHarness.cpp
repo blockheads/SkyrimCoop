@@ -40,6 +40,12 @@
 #include <TestHarness/Play/MountStatus.h>
 #include <Diagnostics/Snapshot.h>
 #include <TestHarness/Play/ActorFixture.h>
+#include <TestHarness/Play/WorldFixture.h>
+#include <TestHarness/Play/DialogueFixture.h>
+#include <TestHarness/Play/GraphFixture.h>
+#include <TestHarness/Play/CrimeFixture.h>
+#include <TestHarness/Play/ItemFixture.h>
+#include <TestHarness/Play/ScriptFixture.h>
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <Ui/UiService.h>
@@ -289,7 +295,8 @@ Json Status()
     game["script_moves"] = {{"unsupported_absolute", moves.absolute}, {"missing_marker", moves.marker},
                             {"stale_mover", moves.mover}, {"recalls", moves.recalls}};
     const auto failures = Coop::Native::ReadProviderFailures();
-    game["holders"] = {{"abandoned_training_deposits", failures.trainingDeposits},
+    game["holders"] = {{"loot_mismatches", Coop::Native::ReadLootMismatches()},
+                       {"abandoned_training_deposits", failures.trainingDeposits},
                        {"abandoned_stock_returns", failures.stockReturns},
                        {"abandoned_script_transfers", failures.scriptTransfers}};
     const auto objects = Play::ReadObjects();
@@ -323,7 +330,7 @@ Json Status()
     if (Coop::Runtime::Ready())
     {
         result.update(ActorObservations());
-        result["kill_cam"] = KillCamera();
+        result["kill_camera"] = KillCamera();
     }
     return result;
 }
@@ -610,6 +617,18 @@ Json Command(const Json& aRequest)
         return std::move(*reply);
     if (auto reply = BodyFixture(command, aRequest))
         return std::move(*reply);
+    if (auto reply = WorldFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = DialogueFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = GraphFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = CrimeFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = ItemFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = ScriptFixture(command, aRequest))
+        return std::move(*reply);
     if (command == "quest_status")
         return QuestStatus(aRequest);
     if (command == "pair_status")
@@ -680,6 +699,10 @@ void Poll()
 #endif
     if (!s_frames++)
         s_firstFrame = Clock::now();
+    if (Coop::Runtime::Ready())
+        PollGraphFixture();
+    else
+        StopGraphFixture();
     if (Play::Active())
         Play::BetweenFrames();
     else
@@ -717,6 +740,9 @@ void Poll()
 
 bool Shutdown()
 {
+    if (!StopScriptFixture())
+        return false;
+    StopGraphFixture();
     StopQuestStatus();
     StopPairStatus();
     UiService::observer.store(nullptr);
