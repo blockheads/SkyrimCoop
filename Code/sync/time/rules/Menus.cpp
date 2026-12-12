@@ -3,26 +3,23 @@
 
 namespace Coop
 {
-bool PersonalMenu(std::string_view aName)
+namespace
 {
-    constexpr std::string_view names[]{
-        "TweenMenu",     "MagicMenu",     "StatsMenu",      "InventoryMenu", "MessageBoxMenu",
-        "ContainerMenu", "FavoritesMenu", "Tutorial Menu",  "Console",       "MapMenu",
-        "Journal Menu",  "Crafting Menu", "Lockpicking Menu", "BarterMenu",  "Book Menu",
-        "Training Menu", "GiftMenu",      "Sleep/Wait Menu"};
-    return std::ranges::any_of(names, [aName](std::string_view aMenu) {
-        return std::ranges::equal(aName, aMenu, [](char aLeft, char aRight) {
-            const auto lower = [](char aLetter) {
-                return aLetter >= 'A' && aLetter <= 'Z' ? aLetter - 'A' + 'a' : static_cast<int>(aLetter);
-            };
-            return lower(aLeft) == lower(aRight);
-        });
-    });
+bool Named(std::string_view aName, std::string_view aExpected)
+{
+    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    return std::ranges::equal(aName, aExpected, {}, fold, fold);
 }
+} // namespace
 
-uint32_t SessionFlags(std::string_view aName, uint32_t aFlags, bool aPlaying)
+uint32_t SessionFlags(std::string_view aName, uint32_t aFlags, bool aPlaying, bool aSharedRest)
 {
-    return aPlaying && PersonalMenu(aName) ? aFlags & ~kPauseFlags : aFlags;
+    // Keep engine-owned transitions intact. A slider is personal until a party rest owns it.
+    if (!aPlaying || aName.empty() || Named(aName, "Main Menu") || Named(aName, "Loading Menu") ||
+        Named(aName, "LoadWaitSpinner") || Named(aName, "Fader Menu") || Named(aName, "Mist Menu") ||
+        (aSharedRest && Named(aName, "Sleep/Wait Menu")))
+        return aFlags;
+    return aFlags & ~kPauseFlags;
 }
 
 bool CloseWindow(const MenuWatch& aWatch, const MenuTarget& aTarget)

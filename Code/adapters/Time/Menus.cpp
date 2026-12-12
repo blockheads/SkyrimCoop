@@ -43,9 +43,10 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
 {
     const auto* key = aUi.LookupMenuNameByInstance(&aMenu);
     const auto* name = key ? key->AsAscii() : nullptr;
-    if (!name || (std::string_view(name) == kRest && m_wait != Wait::Idle))
+    if (!name || aUi.closingAllMenus)
         return;
-    const uint32_t flags = m_calls.flags(name, aMenu.uiMenuFlags, true);
+    const auto wait = m_wait.load();
+    const uint32_t flags = m_calls.flags(name, aMenu.uiMenuFlags, m_enabled, wait != Wait::Idle && wait != Wait::Requested);
     if (flags == aMenu.uiMenuFlags)
         return;
     const auto instance = reinterpret_cast<uintptr_t>(&aMenu);
@@ -79,6 +80,8 @@ void Time::Menus(bool aPlaying)
     if (m_wait == Wait::Closing && !ui->GetMenuOpen(kRest))
         m_wait = Wait::Idle;
     // Covers already open menus on session entry, and menus which set a freeze bit again after kShow.
+    if (ui->closingAllMenus || !ui->menuStack.data)
+        return;
     for (auto* menu : ui->menuStack)
     {
         if (!menu || !(menu->uiMenuFlags & kPause))

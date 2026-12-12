@@ -25,7 +25,7 @@ struct TimeCalls
     void (*weather)(Sky*, TESWeather*, bool, bool);
     void (*start)(const FxDelegateArgs&);
     float (*limit)(float, float);
-    uint32_t (*flags)(std::string_view, uint32_t, bool);
+    uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
 };
 
 class Time final : public TimePort
