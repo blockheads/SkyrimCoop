@@ -22,10 +22,16 @@ bool HostDialogue::Request(GameLoop, PlayerId aSender, const DialogueVote& aVote
     return false;
 }
 
-void HostDialogue::Present(GameLoop, PlayerId aPlayer)
+void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
 {
-    if (m_current.turn.conversation != ActionId{})
-        m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current}));
+    if (m_current.turn.conversation == ActionId{})
+        return;
+    if (aAlive && m_current.forced && !m_current.goodbye && !Participating(m_current, aPlayer))
+    {
+        m_current.participants.push_back(aPlayer);
+        return Publish();
+    }
+    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current}));
 }
 
 void HostDialogue::Publish()
@@ -195,6 +201,7 @@ void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, 
         Refresh(aPort, aParty);
         break;
     case VoteResult::Highlight:
+        ++m_current.highlightChange;
         m_current.highlight = vote.row;
         break;
     case VoteResult::Pick:

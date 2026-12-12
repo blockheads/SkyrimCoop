@@ -22,7 +22,7 @@ struct DialogueMenuState
     bool restore{}, pending{};
     std::optional<uint32_t> selected, shared;
     CursorPosition cursor;
-    uint32_t quiet{};
+    uint32_t followed{}, quiet{};
     uint32_t waiting{};
 };
 

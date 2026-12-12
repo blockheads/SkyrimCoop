@@ -20,11 +20,11 @@ struct FakeConversation final : DialoguePort
     std::string answer;
     PlayerId looking{};
     int closes{}, refills{}, skips{}, ends{};
-    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true};
+    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
 
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
     {
-        return true;
+        return accepting;
     }
     void Reset(bool aReplaced) override
     {

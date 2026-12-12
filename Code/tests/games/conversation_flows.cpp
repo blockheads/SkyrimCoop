@@ -381,3 +381,40 @@ TEST_CASE_METHOD(ConversationGames, "Dead players cannot draw a forced greeting 
     CHECK(guest.Current() == Conversation{});
     CHECK_FALSE(guest.menu.screen.open);
 }
+
+TEST_CASE_METHOD(ConversationGames, "Two highlights in one delivery can return to the original row",
+                 "[dialogue][dialogue-race][req:features/dialogue:R4]")
+{
+    guest.Ask();
+    home.Ask();
+    Frame(8);
+    guest.menu.screen.highlight = 1;
+    Frame(1);
+    // The first vote is already in the host's inbox when its player restores the first row.
+    for (auto& packet : guest.game.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    home.Press(DialogueAction::Highlight, 0);
+    Frame();
+    CHECK(home.Current().highlight == 0);
+    CHECK(guest.menu.screen.highlight == 0);
+    CHECK(home.menu.screen.highlight == 0);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A blocked game resumes the active forced step without replaying missed audio",
+                 "[dialogue][voice][join][force-greet][req:features/dialogue:R8]")
+{
+    home.Ask(guard, true);
+    Frame();
+    guest.menu.accepting = false;
+    host.Spoken({guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\line.wav"});
+    home.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(host.Join(cy, {third}));
+    guest.menu.accepting = true;
+    Frame();
+    CHECK(guest.menu.heard.empty());
+    CHECK(witness.menu.heard.empty());
+    CHECK(guest.menu.answer == "Work?");
+    CHECK(witness.menu.answer == "Work?");
+    CHECK(witness.Current() == home.Current());
+}

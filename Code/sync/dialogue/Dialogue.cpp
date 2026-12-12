@@ -118,6 +118,7 @@ void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal)
     if (move == HighlightStep::Follow)
     {
         m_menu.shared = m_current.highlight;
+        m_menu.followed = m_current.highlightChange;
         m_menu.selected = m_current.highlight;
         m_pPort->Highlight(m_current.highlight);
     }

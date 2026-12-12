@@ -20,7 +20,7 @@ class HostDialogue
     {
         return std::exchange(m_pending, {});
     }
-    void Present(GameLoop, PlayerId aPlayer);
+    void Present(GameLoop, PlayerId aPlayer, bool aAlive);
     void Observe(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const ActorFacts& aSpeaker);
     void Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest,
              const ActorFacts& aSpeaker);

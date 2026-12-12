@@ -73,15 +73,15 @@ struct Conversation
     DialogueTurn turn;
     ActorLife speaker{};
     PlayerId target{};
-    uint32_t greeting{}, highlight{};
+    uint32_t greeting{}, highlight{}, highlightChange{};
     bool forced{}, choices{}, goodbye{};
     std::vector<PlayerId> participants;
     std::vector<DialogueRow> rows;
     std::string picked;
     template <class T> void Fields(T& a) noexcept
     {
-        a(turn, speaker, target, greeting, highlight, forced, choices, goodbye, Wire::List(participants, kMaxPartyPlayers),
-          Wire::List(rows, kDialogueRows), Wire::Blob(picked, kDialogueText));
+        a(turn, speaker, target, greeting, highlight, highlightChange, forced, choices, goodbye,
+          Wire::List(participants, kMaxPartyPlayers), Wire::List(rows, kDialogueRows), Wire::Blob(picked, kDialogueText));
     }
     bool operator==(const Conversation&) const = default;
 };

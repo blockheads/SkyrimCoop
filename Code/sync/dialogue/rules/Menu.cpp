@@ -30,11 +30,12 @@ HighlightStep DecideHighlight(const DialogueMenuState& aMenu, const Conversation
     if (!aScreen.highlight || *aScreen.highlight >= aCurrent.rows.size() || aMenu.drawn.list != aCurrent.turn.list ||
         aMenu.drawn.step != aCurrent.turn.step || aScreen.otherMenu || !aScreen.open)
         return HighlightStep::Ignore;
-    if (aMenu.shared != aCurrent.highlight)
-        return HighlightStep::Follow;
-    // The SWF reports rollover up to two frames after the mouse moves.
-    if (aMenu.selected != aScreen.highlight && aMenu.cursor == aScreen.cursor && aMenu.quiet >= 2)
+    // A fresh key or wheel move takes priority over an echo of the previous one.
+    if (aMenu.shared && aMenu.selected && aMenu.selected != aScreen.highlight && aMenu.cursor == aScreen.cursor &&
+        aMenu.quiet >= 2)
         return HighlightStep::Share;
+    if (aMenu.shared != aCurrent.highlight || aMenu.followed != aCurrent.highlightChange)
+        return HighlightStep::Follow;
     return HighlightStep::Ignore;
 }
 

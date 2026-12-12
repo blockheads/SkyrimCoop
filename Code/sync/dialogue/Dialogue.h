@@ -19,6 +19,10 @@ class Dialogue
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, ActorLife aLocal, const Conversation* apHost);
+    void MissedFrame(GameLoop)
+    {
+        m_speech.clear();
+    }
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
