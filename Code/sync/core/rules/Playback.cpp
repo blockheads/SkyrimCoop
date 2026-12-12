@@ -32,12 +32,19 @@ PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arr
             late = std::max(late, arrival.now - arrival.stamp);
     const uint64_t delay = std::min<uint64_t>(late, 340) + 60;
     const auto target = aNow > delay ? aNow - delay : 0;
-    if (!aLast.now || (target > aLast.tick && target - aLast.tick > 1000))
-        return {aNow, target, delay};
     if (aNow <= aLast.now)
         return aLast;
     const auto dt = aNow - aLast.now;
-    const auto tick = std::clamp(target, aLast.tick + dt * 85 / 100, aLast.tick + dt * 110 / 100);
-    return {aNow, std::min(tick, aNow), delay};
+    if (!aLast.now || dt > 1000)
+        return {aNow, std::max(aLast.tick, target), delay};
+
+    // At 144 Hz every integer step at 110% rounds down to a normal frame. Carry the remainder
+    // until it buys a whole millisecond, then stop steering as soon as we meet the target.
+    const auto behind = aLast.now - aLast.tick;
+    const auto scaled = dt * (behind > delay ? 22u : 17u) + aLast.fraction;
+    const auto advanced = aLast.tick + std::min(scaled / 20, aNow - aLast.tick);
+    if ((behind > delay && advanced < target) || (behind < delay && advanced > target))
+        return {aNow, advanced, delay, scaled % 20};
+    return {aNow, std::max(aLast.tick, target), delay};
 }
 } // namespace Coop

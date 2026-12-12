@@ -43,6 +43,7 @@ struct PlaybackTime
     uint64_t now{};
     uint64_t tick{};
     uint64_t delay{};
+    uint64_t fraction{}; // Twentieths of a millisecond left over after steering.
 };
 [[nodiscard]] PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals);
 } // namespace Coop

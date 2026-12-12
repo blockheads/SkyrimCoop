@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <core/Lookup.h>
 #include <core/PlaybackClock.h>
 
@@ -8,8 +9,14 @@ LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick 
     auto& origin = m_origins[aActor][aWriter];
     origin = ObserveStamp(origin, {aNow}, aStamp);
     const auto stamp = origin.Local(aStamp);
-    if (aSample)
-        m_arrivals.push_back({aNow, stamp.value});
+    // The delay depends only on the worst late stamp in each frame. A crowd shares that slot.
+    if (aSample && stamp.value < aNow)
+    {
+        if (m_arrivals.empty() || m_arrivals.back().now != aNow)
+            m_arrivals.push_back({aNow, stamp.value});
+        else
+            m_arrivals.back().stamp = std::min(m_arrivals.back().stamp, stamp.value);
+    }
     return stamp;
 }
 

@@ -217,7 +217,11 @@ Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint
     place.y = std::lerp(first.y, last.y, fraction);
     place.z = std::lerp(first.z, last.z, first.grounded && last.grounded ? fraction : facing);
     if (aTick < aSecond.tick)
+    {
+        // The grounded controller cannot lift a capsule. Place from the first frame of takeoff.
+        place.grounded = first.grounded && last.grounded;
         place.yaw = first.yaw + std::remainder(last.yaw - first.yaw, 2.f * std::numbers::pi_v<float>) * facing;
+    }
     place.pitch = std::lerp(first.pitch, last.pitch, facing);
     return ValidLocation(place) ? place : last;
 }
