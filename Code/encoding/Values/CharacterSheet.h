@@ -51,6 +51,8 @@ struct TimedEffect
     bool operator==(const TimedEffect&) const = default;
 };
 
+inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
+
 // These clocks run only while the character is playing. File time and party time never age them.
 struct PersonalState
 {
@@ -87,7 +89,7 @@ struct CharacterSheet
     uint8_t perkPoints{};
     std::map<uint32_t, uint8_t> perks;
     std::vector<uint32_t> spells;
-    std::vector<uint32_t> words;
+    std::vector<uint32_t> words; // Personal unlocks. The destination supplies the learned words.
     std::map<uint8_t, float> values, permanent;
     std::map<uint32_t, IngredientKnowledge> ingredients;
     std::vector<uint32_t> enchantments;

@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/CharacterSheet.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +17,6 @@ namespace Coop::Native::FormState
 {
 // Player base 7 without party factions, AI or outfits. Mark these flags changed after a successful install.
 inline constexpr uint32_t kBaseFlags = 0x03000e36;
-inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
 inline constexpr std::array<uint32_t, 3> kGlobals{kMiscStats, kMagicFavorites, kPlayerControls};
 
 // Call between frames. A failed capture leaves the output alone.

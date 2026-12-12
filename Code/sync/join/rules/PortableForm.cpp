@@ -1,3 +1,4 @@
+#include <Values/CharacterSheet.h>
 #include <bit>
 #include <cmath>
 #include <join/rules/PortableForm.h>
@@ -146,7 +147,7 @@ bool InspectGlobal(uint32_t aType, std::string_view aBytes, std::vector<uint32_t
     std::vector<uint32_t> favorites;
     switch (aType)
     {
-    case 0: // MiscStatManager 36835
+    case kMiscStats: // MiscStatManager 36835
     {
         const auto count = bytes.Number(4);
         if (!count || *count > kMaxCount)
@@ -156,7 +157,7 @@ bool InspectGlobal(uint32_t aType, std::string_view aBytes, std::vector<uint32_t
                 return false;
         break;
     }
-    case 109: // MagicFavorites 52013, spells then hotkeys
+    case kMagicFavorites: // MagicFavorites 52013, spells then hotkeys
         for (unsigned list = 0; list < 2; ++list)
         {
             const auto count = bytes.Count();
@@ -171,7 +172,7 @@ bool InspectGlobal(uint32_t aType, std::string_view aBytes, std::vector<uint32_t
             }
         }
         break;
-    case 110: // PlayerControls 42363, version 78
+    case kPlayerControls: // PlayerControls 42363, version 78
         if (!bytes.Skip(6))
             return false;
         break;

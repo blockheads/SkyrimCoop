@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <join/rules/Personal.h>
 #include <join/rules/Sheet.h>
 
 namespace Coop
@@ -14,27 +15,6 @@ bool PluginForm(uint32_t aId)
 bool Nonnegative(float aNumber)
 {
     return std::isfinite(aNumber) && aNumber >= 0;
-}
-
-bool ValidPersonalState(const PersonalState& aState)
-{
-    for (const auto& item : aState.favorites)
-        if (!item.stack.WellFormed() || item.key < -1 || item.key >= 8)
-            return false;
-    for (const auto& effect : aState.effects)
-        if (!PluginForm(effect.spell) || !Nonnegative(effect.elapsed) || !Nonnegative(effect.duration) ||
-            effect.elapsed >= effect.duration)
-            return false;
-    for (const auto& [spell, seconds] : aState.cooldowns)
-        if (!PluginForm(spell) || !Nonnegative(seconds))
-            return false;
-    for (const auto& [id, bytes] : aState.globals)
-        if ((id != 0 && id != 109 && id != 110) || bytes.size() > (1U << 20))
-            return false;
-    for (const auto spell : {aState.leftSpell, aState.rightSpell, aState.voice})
-        if (spell && !PluginForm(spell))
-            return false;
-    return std::ranges::all_of(aState.damage, [](float aDamage) { return std::isfinite(aDamage) && aDamage <= 0; });
 }
 } // namespace
 
@@ -64,6 +44,6 @@ bool ValidSheet(const CharacterSheet& aSheet)
         if (!PluginForm(form))
             return false;
     return std::ranges::all_of(aSheet.spells, PluginForm) && std::ranges::all_of(aSheet.words, PluginForm) &&
-           std::ranges::all_of(aSheet.enchantments, PluginForm) && ValidPersonalState(aSheet.personal);
+           std::ranges::all_of(aSheet.enchantments, PluginForm) && Personal::Valid(aSheet.personal);
 }
 } // namespace Coop

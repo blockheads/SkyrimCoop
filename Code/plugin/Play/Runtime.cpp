@@ -1,5 +1,6 @@
 #include <ContainerEvents.h>
 #include <Intercepts/Actors.h>
+#include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Pickup.h>
 #include <LoadGameEvents.h>
@@ -9,12 +10,14 @@
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Saves/FormState.h>
 #include <atomic>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
+#include <join/rules/PortableForm.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
@@ -118,6 +121,8 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 
 void ConnectHooks()
 {
+    Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
+    Hooks::SetFormIdCallbacks({&Native::FormState::WriteId, &Native::FormState::ReadId});
     ContainerEvents::Configure(&Moved, &Changed);
     Hooks::SetActorCallbacks(
         {.level = &ReadLevel,
