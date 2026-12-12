@@ -13,7 +13,6 @@ from ..common import (
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
-    ENTER_KEY,
     ESCAPE_KEY,
     EYES_CATEGORY,
     FACE_CATEGORY,
@@ -366,9 +365,13 @@ class JoinActions:
 
     def confirm_overwrite(ctx, instance, value, verify):
         ctx.wait_for("the overwrite confirmation opens", lambda: value("iCurrentState") == 2, 5)
+        # The list can enter state 2 before its prompt starts accepting confirmation.
+        ctx.move_cursor(instance, (683, 561))
         ctx.held_a_frame(instance)
+        if value("iCurrentState") != 2:
+            raise ctx.failure("The overwrite prompt changed")
         verify(value("SaveLoadListHolder.List_mc.entryList.length"))
-        ctx.tap_key(instance, ENTER_KEY)  # Save over this game? Enter Yes. Tab No.
+        ctx.hold_key(instance, "Return", 0.16)
 
 
     def journal_new_save(ctx, instance, *, verify_overwrite=None):
