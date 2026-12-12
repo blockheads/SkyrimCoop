@@ -6,36 +6,38 @@ import subprocess
 import sys
 import uuid
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
-from ..game import LOCAL_APP_DATA, known_folder
+from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready
 from ..utilities import atomic_write
+
+
+def _returned_guest(ctx):
+    status = ctx.guest.read_status() or {}
+    return status if between_visits(status) else None
 
 
 class SessionActions:
     def rejoin_client(ctx):
         """The client joins the host's running session again, leaving it first if it is still in it."""
-        _game = ctx.game()
         if ctx.game_state("client").get("online"):
             ctx.disconnect_client()
-        if ctx.game_state("client").get("main_menu"):
+        status = ctx.wait_for("[guest] ready to rejoin", lambda: _returned_guest(ctx), 120)
+        if main_menu_ready(status):
             ctx.joins_with_world("rejoins from the main menu")
             return
-        _game = ctx.game('')
-        port = ((_game.read_status() or {}).get("session") or {}).get("port")
-        if not port:
-            raise ctx.failure("[host] no session port to rejoin")
-        _game = ctx.game('client')
-        ctx.start_session(f"join {port}", _game=_game)
-        ctx.wait_for("Each game shows the other player again", ctx.both_see_each_other, 30, _game=_game)
+        ctx.start_session(f"join {ctx.session_port()}", _game=ctx.guest)
+        ctx.wait_for("Each game shows the other player again", ctx.both_see_each_other, 30, _game=ctx.guest)
 
 
     def guest_leaves_to_main_menu(ctx):
-        """The client leaves the session as a player does (its Leave): its game goes back to the main menu, the host
-        drops it and keeps hosting."""
+        """Leave first. A visit from a loaded game restores it, so use System > Quit from there."""
         ctx.player_command("client", {"cmd": "leave_session"})
-        ctx.wait_for("[client] leaving returns it to the main menu", lambda: ctx.game_state("client").get("main_menu"), 30)
-        ctx.wait_for("[host] removes the leaving client", lambda: not ctx.session_players(""), 15)
-        if not ctx.game_state("").get("hosting"):
-            raise ctx.failure("[host] the client's leave stopped the session")
+        status = ctx.wait_for("[guest] finishes leaving", lambda: _returned_guest(ctx), 120)
+        if not main_menu_ready(status):
+            ctx.wait_for("[guest] solo game takes input", lambda: ctx.takes_input("client"), 30)
+            ctx.quit_to_main_menu("client")
+            ctx.wait_for("[guest] ready at the main menu", lambda: main_menu_ready(ctx.guest.read_status() or {}), 30)
+        ctx.wait_for("[host] keeps hosting without the departed guest",
+                     lambda: (host := ctx.game_state("")).get("hosting") is True and host.get("players") == [], 15)
 
 
     def quit_to_main_menu(ctx, instance):

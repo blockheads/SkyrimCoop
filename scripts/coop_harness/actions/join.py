@@ -39,9 +39,54 @@ from ..common import (
     WAR_PAINT_TINT,
 )
 from ..errors import TestFailure
+from ..game import playing_as
 from ..comparisons import distance
 from ..utilities import log
 from ..objects import Watch
+
+
+def _begin_join(ctx, *, choose=False):
+    port = ctx.session_port()
+    command = {"cmd": "join_world", "port": port}
+    if choose:
+        command["choose"] = True
+    request = ctx.player_command("client", command).get("request")
+    if not isinstance(request, str) or not request:
+        raise ctx.failure("[guest] join_world returned no request id")
+    return request, port
+
+
+def _observe_join(ctx, attempt):
+    """A status file can still describe the visit before the socket request."""
+    guest = ctx.guest.read_status() or {}
+    session = guest.get("session", {})
+    request = session.get("request")
+    if not isinstance(request, str) or not request or (attempt and (request, session.get("port")) != attempt):
+        return {}, {}
+    join = guest.get("game", {}).get("join", {})
+    if join.get("state") in ("refused", "ended"):
+        raise ctx.failure(f"[guest] couldn't join ({join.get('reason')}): {join.get('message')} {join.get('details')}")
+    if session.get("state") in ("failed", "disconnected"):
+        raise ctx.failure(f"[guest] join stopped: {session}")
+    return guest, join
+
+
+def _check_pick(ctx, picked, expected, named):
+    """Check source as well as identity. Two versions in the picker can share a key."""
+    if not isinstance(picked, dict) or picked.get("kind") not in ("kept", "mine", "bring", "new", "created"):
+        raise ctx.failure(f"[guest] no accepted character row: {picked}")
+    kind, key = picked["kind"], picked.get("key")
+    if expected and (kind, key) != (expected["kind"], expected["key"]):
+        raise ctx.failure(f"[guest] accepted {picked}, selected {expected}")
+    # The New button has no id. SkyrimCoop assigns one when the creator finishes.
+    record = ctx.player_record("client")
+    installed = record.get("key")
+    if (not isinstance(installed, str) or len(installed) != 16 or installed == "0000000000000000"
+            or any(c not in "0123456789abcdef" for c in installed)
+            or key != ("0000000000000000" if kind == "new" else installed)):
+        raise ctx.failure(f"[guest] installed key {installed} for picker row {picked}")
+    if named != (kind in ("new", "created")) or (named and record.get("name") != "Courier"):
+        raise ctx.failure(f"[guest] installed {record.get('name')!r} for picker row {picked}")
 
 
 class JoinActions:
@@ -484,44 +529,55 @@ class JoinActions:
 
 
     def session_port(ctx):
-        _game = ctx.game('')
-        port = ((_game.read_status() or {}).get("session") or {}).get("port")
-        if not port:
-            raise ctx.failure("[host] no session port")
+        host = ctx.host.read_status() or {}
+        port = host.get("session", {}).get("port")
+        if not playing_as(host, guest=False) or type(port) is not int or not 1 <= port <= 65535:
+            raise ctx.failure("[host] no ready local session")
         return port
 
 
-    def joins_with_world(ctx, what, timeout=240, make_character=False):
-        """The client's game joins the host's session with the host's world (harness `join_world`, as the join screen
-        will): gate, the host's save received and loaded, its character put on, then the session. With
-        make_character, a world that has no character of this player's (a late save's first join) gets a new one
-        made in the creator the join opens."""
-        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
-        ctx.wait_for(f"[client] {what}: the host's gate passes", lambda: ctx.join_status("client").get("state") in
-                 ("receiving_world", "loading", "connecting", "joined") or ctx.game_state("client").get("online")
-                 or (make_character and ctx.race_panel("_SubList1.selectedIndex") is not None), 30)
-        if make_character:
-            def creating_or_joined():
-                if ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"):
-                    return "joined"
-                return "creating" if ctx.race_panel("_SubList1.selectedIndex") is not None else None
-            if ctx.wait_for(f"[client] {what}: joins, or the creator opens", creating_or_joined, timeout) == "creating":
-                ctx.finishes_race_menu(f"{what}: names a new character", "Courier")
-        ctx.finishes_join(what, timeout)
+    def joins_with_world(ctx, what, timeout=240, make_character=False, *, expected=None):
+        """Bring the loaded character or accept the first menu row. An expected kind and key only check the result."""
+        ctx.finishes_join(what, timeout, attempt=_begin_join(ctx), make_character=make_character, expected=expected)
 
 
-    def finishes_join(ctx, what, timeout=240):
-        """The client's join goes on to the session: the host's save loaded, its character on, both games see each other."""
-        def joined():
-            status = ctx.join_status("client")
-            if status.get("state") == "refused":
-                raise ctx.failure(f"[client] couldn't join ({status.get('reason')}): {status.get('message')}")
-            return ctx.game_state("client").get("online") and not status.get("joining")
-        ctx.wait_for(f"[client] {what}: receives and loads the host's save, then joins", joined, timeout)
+    def finishes_join(ctx, what, timeout=240, *, attempt=None, make_character=False, expected=None):
+        """Follow one admission through the creator, installation and arrival in the host's current world."""
+        named = False
+
+        def ready():
+            guest, join = _observe_join(ctx, attempt)
+            menus = guest.get("menus")
+            if join.get("state") == "creating_character" and not named:
+                if not make_character:
+                    raise ctx.failure(f"[guest] {what} opened the creator instead of an existing character")
+                if (isinstance(menus, list) and RACE_MENU in menus
+                        and ctx.race_panel("_SubList1.selectedIndex") not in (None, -1)
+                        and ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.LoadingIconInstance._visible") == 0):
+                    return "creator"
+                return None
+            if (join.get("state") != "joined" or join.get("joining") is not False
+                    or not playing_as(guest, guest=True) or guest["session"].get("transfer") is not True
+                    or not isinstance(menus, list)
+                    or {"Main Menu", "Loading Menu", "Fader Menu", RACE_MENU}.intersection(menus)):
+                return None
+            host = ctx.host.read_status() or {}
+            world = guest["session"].get("world")
+            port = guest["session"].get("port")
+            if (playing_as(host, guest=False) and port and host["session"].get("port") == port
+                    and type(world) is int and world > 0 and host["session"].get("world") == world):
+                _check_pick(ctx, join.get("picked"), expected, named)
+                return "joined"
+
+        if ctx.wait_for(f"[guest] {what} in the host's world", ready, timeout) == "creator":
+            ctx.finishes_race_menu(f"{what} and names a new character", "Courier")
+            named = True
+            ctx.wait_for(f"[guest] {what} with the new character", ready, timeout)
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
-        ctx.wait_for(f"[client] {what}: takes the host's weather and calendar after its load", lambda: not ctx.world_sync_problems(), 30)
-        ctx.wait_for(f"[client] {what}: the join's fade is over", lambda: "Fader Menu" not in ctx.menus("client"), 15)
-        ctx.apply_pack_world_memcap(_game=ctx.game("client"))
+        ctx.wait_for(f"[guest] {what} with the host's weather and calendar", lambda: not ctx.world_sync_problems(), 30)
+        ctx.wait_for(f"[guest] {what} once the fade is over",
+                     lambda: "Fader Menu" not in ctx.menus("client"), 15)
+        ctx.apply_pack_world_memcap(_game=ctx.guest)
 
 
     def picker_rows(ctx, instance="client"):
@@ -530,24 +586,29 @@ class JoinActions:
 
 
     def joins_picking(ctx, what, kind, name=None, timeout=240, key=None):
-        """The client's game joins as a Steam invite does: the host's gate answers with the player's characters, the
-        join panel lists them, and the player presses the number of the first row of `kind` (and `name`, `key`: the
-        character's id, for characters sharing a name); then the join
-        goes on with it. Returns the rows shown."""
-        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port(), "choose": True})
-        ctx.wait_for(f"[client] {what}: the host's gate answers with its characters; the picker shows",
-                     lambda: ctx.join_status("client").get("state") == "choosing_character", 30)
-        rows = ctx.picker_rows()
-        index = next((i for i, row in enumerate(rows) if row["kind"] == kind and (name is None or row["name"] == name)
-                      and (key is None or row.get("key") == key)), None)
-        if index is None or index > 8:
-            raise ctx.failure(f"[client] {what}: no {kind} row {name or ''} among the first nine: {rows}")
-        element = ctx.ui_element("client", f"pick-{index}")
-        if not element.get("shown") or (rows[index]["name"] and rows[index]["name"] not in element.get("text", "")):
-            raise ctx.failure(f"[client] {what}: the join panel does not show row {index + 1} ({rows[index]}): {element}")
-        ctx.tap_key("client", 0x02 + index)  # its number key, through the game's input dispatch
-        ctx.wait_for(f"[client] {what}: the panel takes the press", lambda: ctx.join_status("client").get("state") != "choosing_character", 10)
-        ctx.finishes_join(what, timeout)
+        """Pick a visible row by number through the game's input dispatch, then verify the installed character."""
+        attempt = _begin_join(ctx, choose=True)
+
+        def shown():
+            _, panel = _observe_join(ctx, attempt)
+            if panel.get("state") != "choosing_character" or panel.get("visible") is not True:
+                return None
+            rows = panel["characters"]
+            index = next((i for i, row in enumerate(rows) if row["kind"] == kind
+                          and (name is None or row["name"] == name) and (key is None or row["key"] == key)), None)
+            if index is None or index > 8:
+                raise ctx.failure(f"[guest] {what} has no {kind} row {name or key or ''} among the first nine: {rows}")
+            element = ctx.ui_element("client", f"pick-{index}")
+            label = rows[index]["name"] or "New character"
+            if element.get("shown") is True and label in element.get("text", ""):
+                return index, rows
+
+        index, rows = ctx.wait_for(f"[guest] {what} shows the character in the picker", shown, 30)
+        ctx.tap_key("client", 0x02 + index)
+        ctx.wait_for(f"[guest] {what} accepts the key",
+                     lambda: _observe_join(ctx, attempt)[1].get("state") in
+                     ("creating_character", "receiving_world", "loading", "joined"), 10)
+        ctx.finishes_join(what, timeout, attempt=attempt, make_character=kind == "new", expected=rows[index])
         return rows
 
 
@@ -555,7 +616,9 @@ class JoinActions:
         """The client's game starts again and stays at the main menu (no save loaded), as a friend's game before joining."""
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
-        ctx.wait_for("[host] drops the client whose game ended", lambda: not ctx.game_state("").get("players"), 40, _game=_game)
+        ctx.wait_for("[host] drops the guest whose game ended",
+                     lambda: (host := ctx.game_state("")).get("hosting") is True and host.get("players") == [],
+                     40, _game=_game)
         _game = ctx.game('client')
         ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                ctx.new_run_dir("main-menu"), _game=_game)

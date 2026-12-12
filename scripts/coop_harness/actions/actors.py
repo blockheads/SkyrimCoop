@@ -6,6 +6,7 @@ import time
 from ..comparisons import is_close
 from ..common import CREATED_ID, STAGE_DEPTH
 from ..errors import TestFailure
+from ..game import between_visits
 from ..comparisons import distance
 
 
@@ -396,7 +397,8 @@ class ActorsActions:
     def disconnect_client(ctx):
         """The client leaves the session like a player quitting."""
         ctx.player_command("client", {"cmd": "disconnect"})
-        ctx.wait_for("[client] disconnected", lambda: ctx.game_state("client").get("online") is False, 10)
+        ctx.wait_for("[guest] back in the solo game or main menu",
+                     lambda: between_visits(ctx.guest.read_status() or {}), 120)
 
 
     def status_table(ctx):

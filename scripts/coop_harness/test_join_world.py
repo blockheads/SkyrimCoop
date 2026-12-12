@@ -1,0 +1,217 @@
+"""Direct local visits through the character menu, without a running game."""
+import argparse
+import unittest
+from unittest.mock import Mock, call
+
+from .actions.actors import ActorsActions
+from .actions.join import JoinActions
+from .actions.session import SessionActions
+from .common import RACE_MENU
+from .game import between_visits
+from .session import Session
+
+KEPT = dict(kind="kept", key="0000000000000002", name="Rin", level=9)
+NEW = dict(kind="new", key="0000000000000000", name="", level=0)
+
+
+def heartbeat(stage="joined", *, request="current", port=2468, world=47, state="ready", transfer=True, picked=KEPT):
+    return dict(player_id=4, player=dict(has_3d=True), line=dict(online=True), menus=["HUD Menu"],
+                session=dict(request=request, port=port, state=state, world=world, active=True,
+                             world_ready=True, transfer=transfer),
+                game=dict(join=dict(state=stage, joining=stage != "joined", picked=picked)))
+
+
+class JoinWorld(unittest.TestCase):
+    def setUp(self):
+        ctx = self.ctx = Mock()
+        ctx.failure = AssertionError
+        ctx.wait_for.side_effect = self.observe
+        ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
+        ctx.session_port.side_effect = lambda: JoinActions.session_port(ctx)
+        ctx.finishes_join.side_effect = lambda *a, **kw: JoinActions.finishes_join(ctx, *a, **kw)
+        ctx.world_sync_problems.return_value = []
+        ctx.menus.return_value = {"HUD Menu"}
+        ctx.player_record.return_value = dict(key=KEPT["key"], name="Rin")
+        ctx.both_see_each_other.return_value = {"host": {21: [1, 2, 3]}, "client": {22: [4, 5, 6]}}
+        ctx.player_command.return_value = dict(ok=True, request="current")
+        self.menu = dict(menus=["Main Menu"], player_id=0, line=dict(online=False),
+                         session=dict(active=False, world_ready=False))
+        self.solo = dict(self.menu, menus=["HUD Menu"], player=dict(has_3d=True),
+                         session=dict(active=False, world_ready=True))
+
+    @staticmethod
+    def observe(label, predicate, timeout, **kwargs):
+        for _ in range(16):
+            if result := predicate():
+                return result
+        raise AssertionError(label)
+
+    def test_late_duo_loads_only_the_host_and_joins_the_same_guest_from_the_menu(self):
+        ctx = self.ctx
+        ctx.game.side_effect = lambda who=None: Session.game(ctx, who)
+        ctx.start_session.return_value = dict(port=2468)
+        ctx.joins_with_world.side_effect = lambda *a, **kw: JoinActions.joins_with_world(ctx, *a, **kw)
+        ctx.guest.read_status.return_value = heartbeat()
+        ctx.player_copy.return_value = 22
+        args = argparse.Namespace(save="LateDragonRising", cell=None, main_menu=False, level=None, seconds=30,
+                                  npc=None, keep_running=False)
+        Session.command_duo(ctx, args)
+        host, guest = ctx.start_launch.call_args_list
+        self.assertIs(host.kwargs["_game"], ctx.game("host"))
+        self.assertEqual(host.args[0].save, args.save)
+        self.assertFalse(host.args[0].main_menu)
+        self.assertIs(guest.kwargs["_game"], ctx.game("guest"))
+        self.assertTrue(guest.args[0].main_menu)
+        ctx.start_session.assert_called_once_with("", _game=ctx.host)
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
+        ctx.place_before.assert_called_once_with("client", 22, 100)
+
+    def test_qasmoke_duo_keeps_the_file_session_commands_for_both_loaded_games(self):
+        ctx = self.ctx
+        ctx.game.side_effect = lambda who=None: Session.game(ctx, who)
+        ctx.local_player.return_value = dict(position=[0, 1, 2])
+        ctx.start_session.return_value = dict(port=2468)
+        args = argparse.Namespace(save=None, cell="QASmoke", main_menu=False, level=None, seconds=30,
+                                  npc=None, keep_running=False)
+        Session.command_duo(ctx, args)
+        self.assertEqual([c.args[0] for c in ctx.start_launch.call_args_list], [args, args])
+        self.assertEqual(ctx.start_session.call_args_list, [
+            call("", _game=ctx.host), call("join 2468", _game=ctx.guest)])
+        ctx.joins_with_world.assert_not_called()
+        ctx.player_command.assert_not_called()
+
+    def test_only_this_request_installed_in_the_current_host_world_completes_a_rejoin(self):
+        ctx = self.ctx
+        samples = [None, heartbeat(request="old"), heartbeat("refused", port=2467),
+                   heartbeat("receiving_world", state="joining", transfer=False), heartbeat("loading"),
+                   heartbeat(transfer=False), heartbeat(world=0), heartbeat(world=48),
+                   dict(heartbeat(), player_id=1), dict(heartbeat(), player=None),
+                   dict(heartbeat(), game={"join": {"state": "joined"}}),
+                   dict(heartbeat(), menus=["HUD Menu", "Fader Menu"]), heartbeat()]
+        ctx.guest.read_status.side_effect = samples
+        JoinActions.joins_with_world(ctx, "rejoin", make_character=True)
+        self.assertEqual(ctx.guest.read_status.call_count, len(samples))
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
+        ctx.finishes_race_menu.assert_not_called()
+        ctx.player_record.assert_called_once_with("client")
+        ctx.both_see_each_other.assert_called_once_with()
+        ctx.world_sync_problems.assert_called_once_with()
+        ctx.apply_pack_world_memcap.assert_called_once_with(_game=ctx.guest)
+
+    def test_new_late_save_guest_names_once_and_follows_the_original_admission(self):
+        ctx = self.ctx
+        creating = dict(heartbeat("creating_character", state="creating", transfer=False, picked=NEW), menus=[RACE_MENU])
+        ctx.guest.read_status.side_effect = [dict(creating, menus=["Loading Menu"]), creating, creating, creating,
+                                             creating, heartbeat("receiving_world", state="joining"), heartbeat(picked=NEW)]
+        ctx.race_panel.side_effect = [-1, 0, 0]
+        ctx.menu_var.side_effect = [True, 0]
+        ctx.player_record.return_value = dict(key="0000000000000003", name="Courier")
+        JoinActions.joins_with_world(ctx, "late save", make_character=True)
+        self.assertEqual(ctx.race_panel.call_count, 3)
+        ctx.finishes_race_menu.assert_called_once_with("late save and names a new character", "Courier")
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
+        ctx.player_record.assert_called_once_with("client")
+
+    def test_wrong_character_after_naming_is_a_failed_join(self):
+        ctx = self.ctx
+        ctx.guest.read_status.side_effect = [
+            dict(heartbeat("creating_character", state="creating", picked=NEW), menus=[RACE_MENU]), heartbeat(picked=NEW)]
+        ctx.race_panel.return_value = 0
+        ctx.menu_var.return_value = False
+        ctx.player_record.return_value = dict(key="0000000000000003", name="Prisoner")
+        with self.assertRaisesRegex(AssertionError, "Prisoner"):
+            JoinActions.joins_with_world(ctx, "late save", make_character=True)
+
+    def test_duplicate_names_pick_by_key_only_after_the_correct_row_is_visible(self):
+        ctx = self.ctx
+        rows = [dict(KEPT, key="0000000000000001"), KEPT]
+        panel = dict(heartbeat("choosing_character", state="joining", transfer=False),
+                     game={"join": dict(state="choosing_character", visible=True, characters=rows)})
+        ctx.guest.read_status.side_effect = [self.menu, panel, panel, panel, None, heartbeat("loading"), heartbeat()]
+        ctx.ui_element.side_effect = [dict(shown=False), dict(shown=True, text="Other"), dict(shown=True, text="Rin")]
+        self.assertEqual(JoinActions.joins_picking(ctx, "pick", "kept", key=KEPT["key"]), rows)
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468, "choose": True})
+        self.assertEqual(ctx.ui_element.call_args_list, [call("client", "pick-1")] * 3)
+        ctx.tap_key.assert_called_once_with("client", 0x03)
+
+    def test_automatic_join_needs_the_picked_key_even_when_the_installed_name_matches(self):
+        ctx = self.ctx
+        for picked in (None, dict(KEPT, key="0000000000000001"), NEW):
+            with self.subTest(picked=picked), self.assertRaisesRegex(AssertionError, "row"):
+                ctx.guest.read_status.return_value = heartbeat(picked=picked)
+                JoinActions.joins_with_world(ctx, "join")
+        ctx.both_see_each_other.assert_not_called()
+
+    def test_an_expected_row_checks_the_default_without_steering_it(self):
+        ctx = self.ctx
+        ctx.guest.read_status.return_value = heartbeat(picked=dict(KEPT, kind="mine"))
+        with self.assertRaisesRegex(AssertionError, "accepted.*mine.*selected.*kept"):
+            JoinActions.joins_with_world(ctx, "rejoin", expected=KEPT)
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
+        ctx.tap_key.assert_not_called()
+
+    def test_same_key_in_two_sources_does_not_allow_a_different_pick(self):
+        ctx = self.ctx
+        brought, portable = dict(KEPT, kind="bring"), dict(KEPT, kind="mine")
+        panel = dict(heartbeat("choosing_character", state="joining", transfer=False),
+                     game={"join": dict(state="choosing_character", visible=True, characters=[portable, brought])})
+        ctx.guest.read_status.side_effect = [panel, heartbeat("receiving_world"), heartbeat(picked=portable)]
+        ctx.ui_element.return_value = dict(shown=True, text="Rin")
+        with self.assertRaisesRegex(AssertionError, "accepted.*mine.*selected.*bring"):
+            JoinActions.joins_picking(ctx, "use the loaded version", "bring", key=brought["key"])
+        ctx.tap_key.assert_called_once_with("client", 0x03)
+        ctx.both_see_each_other.assert_not_called()
+
+    def test_a_refusal_an_ended_visit_and_cancellation_stop_the_wait(self):
+        ctx = self.ctx
+        for stage in ("refused", "ended"):
+            guest = heartbeat(stage, state="failed")
+            guest["game"]["join"].update(reason="mods_differ", message="Mismatch", details=["extra Other.esp"])
+            ctx.guest.read_status.return_value = guest
+            with self.assertRaisesRegex(AssertionError, "mods_differ.*extra Other.esp"):
+                JoinActions.joins_with_world(ctx, "join")
+        ctx.guest.read_status.return_value = heartbeat("idle", state="disconnected")
+        with self.assertRaisesRegex(AssertionError, "disconnected"):
+            JoinActions.joins_with_world(ctx, "join")
+        ctx.both_see_each_other.assert_not_called()
+
+    def test_missing_receipt_and_an_unready_host_do_not_start_the_wait(self):
+        ctx = self.ctx
+        ctx.player_command.return_value = dict(ok=True)
+        with self.assertRaisesRegex(AssertionError, "request id"):
+            JoinActions.joins_with_world(ctx, "join")
+        ctx.host.read_status.return_value = heartbeat()
+        with self.assertRaisesRegex(AssertionError, "no ready local session"):
+            JoinActions.joins_with_world(ctx, "join")
+        ctx.guest.read_status.assert_not_called()
+
+    def test_an_offline_transport_still_waits_for_the_solo_game(self):
+        ctx = self.ctx
+        leaving = dict(self.solo, session=dict(active=True, world_ready=True))
+        loading = dict(self.solo, menus=["Loading Menu"])
+        self.assertFalse(between_visits(dict(self.menu, session=dict(world_ready=False))))
+        ctx.guest.read_status.side_effect = [leaving, loading, self.solo]
+        ActorsActions.disconnect_client(ctx)
+        self.assertEqual(ctx.guest.read_status.call_count, 3)
+        ctx.quit_to_main_menu.assert_not_called()
+
+    def test_rejoin_uses_the_return_destination_instead_of_the_old_session(self):
+        ctx = self.ctx
+        ctx.game_state.return_value = {"online": False}
+        ctx.guest.read_status.side_effect = [dict(self.menu, menus=["Loading Menu"]), self.menu, self.solo]
+        SessionActions.rejoin_client(ctx)
+        ctx.joins_with_world.assert_called_once_with("rejoins from the main menu")
+        ctx.start_session.assert_not_called()
+        SessionActions.rejoin_client(ctx)
+        ctx.start_session.assert_called_once_with("join 2468", _game=ctx.guest)
+
+    def test_only_a_restored_solo_game_needs_system_quit_to_reach_the_menu(self):
+        ctx = self.ctx
+        ctx.takes_input.return_value = True
+        ctx.game_state.return_value = dict(hosting=True, players=[])
+        ctx.guest.read_status.side_effect = [self.menu, self.solo, self.menu]
+        SessionActions.guest_leaves_to_main_menu(ctx)
+        ctx.quit_to_main_menu.assert_not_called()
+        SessionActions.guest_leaves_to_main_menu(ctx)
+        ctx.quit_to_main_menu.assert_called_once_with("client")
+        self.assertEqual(ctx.player_command.call_args_list, [call("client", {"cmd": "leave_session"})] * 2)

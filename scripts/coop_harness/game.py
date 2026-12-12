@@ -53,6 +53,14 @@ def main_menu_ready(status):
             and type(status.get("player_id")) is int and status["player_id"] == 0)
 
 
+def between_visits(status):
+    """The old connection can close before Skyrim restores the solo game or returns to the menu."""
+    menus = status.get("menus")
+    return (status.get("session", {}).get("active") is False and status.get("line", {}).get("online") is False
+            and status.get("player_id") == 0 and isinstance(menus, list) and "Loading Menu" not in menus
+            and (main_menu_ready(status) if "Main Menu" in menus else player_loaded(status)))
+
+
 def _rpc_lock(connections):
     """One request at a time on a connection: together's lanes may share a game."""
     with _RPC_LOCKS_GUARD:
