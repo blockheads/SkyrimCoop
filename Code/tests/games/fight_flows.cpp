@@ -248,11 +248,20 @@ TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the
 TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, once even if the copy is rebuilding",
                  "[combat][req:party/each-players-own:R5][req:general/once:R1][req:party/who-the-player-is:R5]")
 {
+    guest.StrikeAt(guard, 30);
+    Frames();
+    REQUIRE(home.native.health.at(guard.actor) == 150);
+    CHECK(guest.native.bars == std::vector{guard});
+    auto hurt = Dressed(guard);
+    hurt.state.health.current = home.native.health.at(guard.actor);
+    host.Actors().Report(hurt);
+    Frames();
+    CHECK(guest.actors.actors.at(guard.actor).state.health.current == 150);
     guest.StrikeAt(guard, 200);
     Frames();
     CHECK(guest.native.awards.empty());
-    REQUIRE(home.native.hits.size() == 1);
-    const auto& hit = home.native.hits.front();
+    REQUIRE(home.native.hits.size() == 2);
+    const auto& hit = home.native.hits.back();
     CHECK(hit.attacker == second);
     // The protected check accepts a guest as player. Credit still belongs to the actual hitter.
     REQUIRE(CombatCallbacks::PlayerFinisher(CombatSide::OtherPlayer, CombatSide::Npc, false));
@@ -311,6 +320,15 @@ TEST_CASE_METHOD(FightGames, "A player flagged in combat without a group shows t
     REQUIRE(player.group);
     CHECK(player.enemies == std::vector{guard});
     CHECK_FALSE(guest.native.Dot(first, second));
+    constexpr ActorLife wolf{SubjectId{0x7334}, LifeId{8}};
+    host.Actors().Report(Dressed(wolf));
+    Frames(12);
+    home.native.local[wolf.actor] = {wolf, 1, 11, first, {first}};
+    Frames();
+    REQUIRE(player.enemies.size() == 2);
+    CHECK(std::ranges::find(player.enemies, guard) != player.enemies.end());
+    CHECK(std::ranges::find(player.enemies, wolf) != player.enemies.end());
+    home.native.local.erase(wolf.actor);
     home.native.local[first.actor] = {first};
     home.native.local[guard.actor].enemies = {second};
     Frames(7);
@@ -431,7 +449,7 @@ TEST_CASE_METHOD(FightGames, "The active host target follows greater damage in e
 }
 
 TEST_CASE_METHOD(FightGames, "A guard sent after the guest can turn on the nearer host and lose it on death",
-                 "[combat][party-aggro][req:features/combat:R1][req:party/which-player:R4]")
+                 "[combat][party-aggro][req:features/combat:R1][req:features/combat:R2][req:party/which-player:R4]")
 {
     home.native.local[guard.actor] = {guard, 1, 17, second, {second}};
     Frames();
@@ -447,8 +465,13 @@ TEST_CASE_METHOD(FightGames, "A guard sent after the guest can turn on the neare
     CHECK(home.native.Select(guard, std::span{options}.last(1)) == second);
     Frames();
     CHECK(guest.native.copies.at(guard.actor).target == second);
+    CHECK(guest.game.InCombat(ben));
     CHECK_FALSE(home.native.local.contains(second.actor));
     CHECK(guest.native.enemies.empty());
+    home.native.local.clear();
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).state == 0);
+    CHECK_FALSE(guest.game.InCombat(ben));
 }
 
 TEST_CASE_METHOD(FightGames, "Damage and selection retire on death, combat end, departure and shutdown",
