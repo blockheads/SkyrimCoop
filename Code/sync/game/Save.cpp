@@ -123,7 +123,7 @@ void Game::Host::DeliverRewards()
             const auto& gift = roster.rewards[index];
             if (gift.change)
             {
-                rewards.Offer(session, player, inventory.Player(player).body, progress.character, index, *gift.change);
+                rewards.Offer(session, player, inventory.Player(player).body, progress.character, index, roster.rewards);
                 break;
             }
             const auto count = RewardBalance(inventory.Contents(player), gift);

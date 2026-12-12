@@ -37,26 +37,31 @@ void HostRewards::Leave(PlayerId aPlayer)
 }
 
 void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
-                        const StoryReward& aReward)
+                        std::span<const Gift> aHistory)
 {
     auto& delivery = m_deliveries[aPlayer];
     if (delivery.sent == aBody)
         return;
-    const Payloads::RewardDelivery next{aCharacter, aIndex + 1, aReward, aIndex < delivery.history};
-    HostOutput(aSession).SendTo(aPlayer, MessageFrom<NotifyStoryReward>(next));
+    delivery.offered = RewardEnd(aHistory, aIndex);
     delivery.sent = aBody;
+    HostOutput out(aSession);
+    for (auto i = aIndex; i < delivery.offered; ++i)
+    {
+        const Payloads::RewardDelivery next{aCharacter, i + 1, *aHistory[i].change, i < delivery.history};
+        out.SendTo(aPlayer, MessageFrom<NotifyStoryReward>(next));
+    }
 }
 
-bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory)
+bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived)
 {
     auto* delivery = Find(m_deliveries, aPlayer);
-    const bool sent = delivery && delivery->sent;
     // Never save an unmarked checkpoint containing an in-flight gain against the old cursor.
     if (!aThrough)
-        return !sent;
-    if (!AcceptReward(aThrough, aReceived, sent, aHistory))
+        return !delivery || !delivery->sent;
+    if (!delivery || !delivery->sent || !AcceptReward(aThrough, aReceived, delivery->offered))
         return false;
-    delivery->sent.reset();
+    if (aThrough == delivery->offered)
+        delivery->sent.reset();
     return true;
 }
 

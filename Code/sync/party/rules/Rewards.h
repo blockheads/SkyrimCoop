@@ -16,7 +16,8 @@ struct RewardRetry
 [[nodiscard]] bool IsRevocation(const StoryReward& aReward);
 [[nodiscard]] bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet);
 [[nodiscard]] bool ValidGift(const Gift& aGift);
-[[nodiscard]] bool AcceptReward(uint64_t aThrough, uint64_t aReceived, bool aSent, std::span<const Gift> aHistory);
+[[nodiscard]] uint64_t RewardEnd(std::span<const Gift> aHistory, uint64_t aReceived);
+[[nodiscard]] bool AcceptReward(uint64_t aThrough, uint64_t aReceived, uint64_t aOffered);
 [[nodiscard]] int32_t RewardBalance(const Bag& aBag, const Gift& aGift);
 [[nodiscard]] int32_t PendingBalance(const Bag& aBag, const Gift& aGift, std::span<const Gift> aHistory,
                                        uint64_t aReceived);

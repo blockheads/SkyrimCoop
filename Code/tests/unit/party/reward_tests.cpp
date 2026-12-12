@@ -34,11 +34,16 @@ TEST_CASE("One destination cursor stops before an operation requiring the instal
     auto full = imported;
     full.bag[StackKey{kGold}] = INT32_MAX - 12;
     CHECK_FALSE(ResolveCharacter(full, nullptr, here, history, CharacterSource::Joining));
-    CHECK(AcceptReward(2, 1, true, history));
-    CHECK_FALSE(AcceptReward(2, 1, false, history));
-    CHECK_FALSE(AcceptReward(3, 1, true, history));
-    CHECK_FALSE(AcceptReward(2, 2, true, history));
-    CHECK_FALSE(AcceptReward(1, 0, true, history));
+    CHECK(RewardEnd(history, 0) == 0);
+    CHECK(RewardEnd(history, 1) == 2);
+    const std::vector longRun(200, level);
+    const auto offered = RewardEnd(longRun, 1);
+    CHECK(offered == 65);
+    CHECK(AcceptReward(2, 1, offered));
+    CHECK(AcceptReward(65, 2, offered));
+    CHECK_FALSE(AcceptReward(66, 2, offered));
+    CHECK_FALSE(AcceptReward(2, 2, offered));
+    CHECK_FALSE(AcceptReward(1, 0, 0));
 }
 
 TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards]")

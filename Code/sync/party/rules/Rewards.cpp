@@ -85,9 +85,20 @@ bool ValidGift(const Gift& aGift)
     return RewardCount(0, aGift).has_value();
 }
 
-bool AcceptReward(uint64_t aThrough, uint64_t aReceived, bool aSent, std::span<const Gift> aHistory)
+uint64_t RewardEnd(std::span<const Gift> aHistory, uint64_t aReceived)
 {
-    return aSent && aReceived < aHistory.size() && aThrough == aReceived + 1 && aHistory[aReceived].change.has_value();
+    // A following item needs the preceding sheet committed before the host credits the bag.
+    constexpr uint64_t limit = 64;
+    auto end = aReceived;
+    while (end < aHistory.size() && end - aReceived < limit && aHistory[end].change)
+        ++end;
+    return end;
+}
+
+bool AcceptReward(uint64_t aThrough, uint64_t aReceived, uint64_t aOffered)
+{
+    // Reliable delivery can split a batch across frames. Confirm any received prefix.
+    return aReceived < aThrough && aThrough <= aOffered;
 }
 
 int32_t RewardBalance(const Bag& aBag, const Gift& aGift)

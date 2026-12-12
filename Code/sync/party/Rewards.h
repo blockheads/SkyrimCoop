@@ -27,13 +27,13 @@ class HostRewards
     void Arrived(PlayerId aPlayer, uint64_t aHistory);
     void Leave(PlayerId aPlayer);
     void Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
-               const StoryReward& aReward);
-    [[nodiscard]] bool Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory);
+               std::span<const Gift> aHistory);
+    [[nodiscard]] bool Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived);
 
   private:
     struct Delivery
     {
-        uint64_t history{};
+        uint64_t history{}, offered{};
         std::optional<ActorLife> sent;
     };
     std::map<PlayerId, Delivery> m_deliveries;

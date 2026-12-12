@@ -74,8 +74,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
 {
     const auto* progress = Find(visits.records.Read().playing, aSender);
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
-        !CanApplyTalents(aSheet) ||
-        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards))
+        !CanApplyTalents(aSheet) || !rewards.Accept(aSender, aThrough, progress->receivedThrough))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.

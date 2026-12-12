@@ -1,4 +1,6 @@
 #pragma once
+#include <Opcodes.h>
+#include <Wire/Archive.h>
 #include <algorithm>
 #include <fake/SaveGames.h>
 #include <party/RewardPort.h>
@@ -125,6 +127,7 @@ struct RewardPlayer
     FakeSave save{bag, copies};
     FakeRewards native{save};
     Game game;
+    std::vector<size_t> sheetBytes;
     Character profile;
     RewardPlayer(PlayerId aSeat, ActorLife aBody, CharacterId aId, uint64_t aAccount)
         : seat(aSeat), game(world, aSeat, ana, aBody,
@@ -159,7 +162,15 @@ struct RewardGames
         {
             for (const auto& [seat, peer] : guests)
                 for (auto& packet : peer->game.Outgoing())
+                {
+                    Wire::Buffer::Reader reader(packet.bytes);
+                    WorldId stamp{};
+                    Wire::Read(reader, stamp);
+                    uint64_t opcode{};
+                    if (reader.ReadBits(opcode, sizeof(RequestOpcode) * 8) && opcode == kRequestCharacterSheet)
+                        peer->sheetBytes.push_back(packet.bytes.size());
                     host.Bind(seat).Receive(std::move(packet.bytes));
+                }
             host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
                 guests.at(packet.destination)->game.Bind(ana).Receive(std::move(packet.bytes));

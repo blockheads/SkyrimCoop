@@ -275,3 +275,25 @@ TEST_CASE_METHOD(RewardGames, "An unreadable sheet releases host saves and the n
     CHECK(host.PlayingCharacter(ben)->receivedThrough == 1);
     CHECK(away.native.attempts == 1);
 }
+
+TEST_CASE_METHOD(RewardGames, "A late arrival confirms long runs in order with one sheet per bounded batch",
+                 "[rewards][req:party/the-partys:R2][req:general/arriving-later:R3]")
+{
+    Start();
+    for (int i = 0; i < 130; ++i)
+        Story({.kind = Award::AddPerkPoints, .count = 1});
+    Frame(5);
+    away.profile.sheet->base.assign(32768, 'x');
+    Join(away);
+    Frame(300);
+    const auto current = host.PlayingCharacter(ben);
+    REQUIRE(current);
+    REQUIRE(current->receivedThrough == 130);
+    CHECK(current->sheet->perkPoints == 130);
+    CHECK(away.native.applied == home.native.applied);
+    CHECK(away.native.reads == 3);
+    REQUIRE(away.sheetBytes.size() == 3);
+    CAPTURE(current->receivedThrough, away.sheetBytes);
+    CHECK(away.sheetBytes.front() > 32768);
+    CHECK(away.sheetBytes.back() < 65536);
+}
