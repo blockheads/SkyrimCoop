@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch.hpp>
 #include <inventory/rules/Alias.h>
 
@@ -25,6 +26,27 @@ TEST_CASE("Both holders, list, life and action identify an alias result", "[req:
     CHECK(ResolveAlias(&pending, seen) == AliasStep::WaitForHolders);
     seen.atSource = true;
     CHECK(ResolveAlias(&pending, seen) == AliasStep::Reject);
+}
+
+TEST_CASE("Only a quest-created fill needs to resolve a different local form on load", "[req:features/items:E4]")
+{
+    const SubjectId source{0x39646};
+    StackKey item{ItemId{0x39654}};
+    item.quest = true;
+    AliasMove move{.list = PlacedAlias(source, item), .placed = Quantity{item, 1}};
+    const std::array local{SubjectId{0xff012345}};
+    const std::array returned{source};
+    CHECK_FALSE(HoldersChanged(move, {}, local));
+    CHECK(HoldersChanged(move, {}, returned));
+    CHECK(HoldersChanged(move, {item.base}, {}));
+
+    item.alias = SubjectId{0x3964500000010};
+    move.placed = Quantity{item, 1};
+    move.list = PlacedAlias(source, item);
+    CHECK_FALSE(HoldersChanged(move, {}, local));
+    move.list = PlacedAlias(item.alias, item);
+    CHECK_FALSE(HoldersChanged(move, {}, {}));
+    CHECK(HoldersChanged(move, {}, local));
 }
 
 TEST_CASE("Only one proven binding can be improved and its wear stays local",

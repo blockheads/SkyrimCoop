@@ -151,7 +151,8 @@ bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged, st
 {
     const auto& list = aMove.list;
     // A created fill appears under a local form number. Resolve it by alias on the next load event.
-    return aChanged.contains(list.item) || (aMove.placed && list.source == list.stack && !aAppeared.empty()) ||
+    const bool created = aMove.placed && list.source == aMove.placed->item.alias;
+    return aChanged.contains(list.item) || (created && !aAppeared.empty()) ||
            std::ranges::find(aAppeared, list.source) != aAppeared.end();
 }
 
