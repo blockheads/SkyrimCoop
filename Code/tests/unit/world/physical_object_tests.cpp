@@ -121,6 +121,15 @@ TEST_CASE("Only a placed object's current read may wait for a missing form",
     CHECK(NextRefreshRead(92, 4) == UINT64_MAX);
 }
 
+TEST_CASE("A cell load probes only sleeping references beyond its own access record", "[world][objects][arrival]")
+{
+    const auto sleeping = NextRefreshRead(92, 4);
+    CHECK(ProbeOnCellLoad(ObjectOwner, sleeping));
+    CHECK(ProbeOnCellLoad(AccessFields(ObjectKind::Passage), sleeping));
+    CHECK_FALSE(ProbeOnCellLoad(AccessFields(ObjectKind::Cell), sleeping));
+    CHECK_FALSE(ProbeOnCellLoad(ObjectOwner, NextRefreshRead(28, 3)));
+}
+
 TEST_CASE("A damage proposal only lowers finite object health", "[objects][destruction]")
 {
     CHECK(ProposeDamage(10.f, 0.f));

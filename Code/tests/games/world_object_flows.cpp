@@ -528,6 +528,80 @@ TEST_CASE_METHOD(ObjectGames, "A late interior and its linked door wake only the
     CHECK(host.CountObjects().records == 0);
 }
 
+TEST_CASE_METHOD(ObjectGames, "An interior load answers a waiting guest even when the linked door never gets a model",
+                 "[world][arrival][req:general/arriving-later:R1][req:general/arriving-later:R4]")
+{
+    constexpr uint32_t shop = 0x165b3;
+    home.objects.erase(inside);
+    auto& copy = late.At(inside);
+    copy.state.pose.cell = shop;
+    copy.model = false;
+    late.attached = {inside};
+    Join();
+    Frame(100);
+    const auto reads = home.inspections;
+    REQUIRE(reads > 0);
+
+    // The host registers the passage after the timed retries. Neither game gets a door appearance.
+    home.Put(shop, ObjectKind::Cell);
+    auto& passage = home.Put(inside, ObjectKind::Passage);
+    passage.state.pose.cell = shop;
+    passage.state.lock = {false, 50};
+    passage.model = false;
+    Frame(10);
+    REQUIRE(home.inspections == reads);
+    REQUIRE(copy.state.lock == ObjectLock{true, 25});
+    host.Objects().Inputs()->Loaded(shop);
+    Frame();
+    CHECK(copy.state.lock == passage.state.lock);
+    CHECK(late.edits == 1);
+    CHECK(away.At(inside).state.lock == ObjectLock{true, 25});
+    CHECK(home.inspections == reads + 1);
+    CHECK(home.edits == 0);
+    CHECK(host.CountObjects().records == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A cell load checks sleeping references once within the frame budget",
+                 "[world][arrival][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t shop = 0x165b3, house = 0x165a8, firstRef = 0x21101, lastRef = firstRef + 8;
+    const auto kind = GENERATE(ObjectKind::Other, ObjectKind::Activator);
+    away.Put(house, ObjectKind::Cell);
+    guest.Objects().Inputs()->Loaded(house);
+    away.Put(shop, ObjectKind::Cell);
+    guest.Objects().Inputs()->Loaded(shop);
+    for (uint32_t form = firstRef; form <= lastRef; ++form)
+    {
+        auto& copy = away.Put(form, kind);
+        copy.state.pose.cell = shop;
+        copy.recorded = ObjectOwner;
+        copy.state.owner = 0x77;
+        guest.Objects().Appeared(form);
+    }
+    Frame(150);
+    const auto reads = home.inspections;
+    REQUIRE(reads > 0);
+
+    home.Put(shop, ObjectKind::Cell).state.access = 0x40;
+    auto& source = home.Put(lastRef, kind);
+    source.state.pose.cell = shop;
+    source.model = false;
+    source.state.flags.disabled = true;
+    host.Objects().Inputs()->Loaded(shop);
+    host.Objects().Inputs()->Loaded(shop);
+    Frame(1);
+    CHECK(home.inspections == reads + 1); // The shop itself goes first.
+    Frame(1);
+    CHECK(away.At(shop).state.access == 0x40);
+    CHECK(home.inspections == reads + 9);
+    Frame(100);
+    CHECK(home.inspections == reads + 10); // No new retry series or lookup of the unrelated house.
+    CHECK(away.At(lastRef).state.flags.disabled);
+    CHECK(away.At(lastRef).state.owner == 0);
+    CHECK(away.edits == 2);
+    CHECK(home.activations.empty());
+}
+
 TEST_CASE_METHOD(ObjectGames, "A burst of missing doors cannot evict another guest's shop or all retry at once",
                  "[world][arrival][req:general/arriving-later:R1][req:general/arriving-later:R4]")
 {

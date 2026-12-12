@@ -22,6 +22,7 @@ enum class UseStep : uint8_t
 [[nodiscard]] bool MayUse(PlayerId aSender, const ActorFacts& aPlayer, const ObjectUse& aUse);
 [[nodiscard]] bool CanDeferRefresh(const ObjectUse& aUse, ActionId aCompleted);
 [[nodiscard]] uint64_t NextRefreshRead(uint64_t aFrame, unsigned aRetry);
+[[nodiscard]] bool ProbeOnCellLoad(uint32_t aObserved, uint64_t aDue);
 [[nodiscard]] UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer,
                                 bool aPicking);
 [[nodiscard]] bool CompletesPick(const ObjectOrder& aReply, const HarvestGrant& aGrant, PlayerId aWinner);

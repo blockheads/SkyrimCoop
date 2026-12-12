@@ -39,6 +39,12 @@ uint64_t NextRefreshRead(uint64_t aFrame, unsigned aRetry)
     return aRetry < delays.size() ? aFrame + delays[aRetry] : UINT64_MAX;
 }
 
+bool ProbeOnCellLoad(uint32_t aObserved, uint64_t aDue)
+{
+    // A refresh omits the parent cell. CellAccess identifies requests for the cell itself.
+    return aDue == UINT64_MAX && !(aObserved & CellAccess);
+}
+
 UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer, bool aPicking)
 {
     if (aUse.verb == ObjectVerb::Refresh)

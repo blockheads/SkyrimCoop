@@ -103,7 +103,7 @@ void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
     if (const auto* cell = std::get_if<LoadedCell>(&aEvent))
     {
         if (!m_missing.empty())
-            m_appeared.insert(cell->form);
+            m_loadedCells.insert(cell->form);
         return;
     }
     if (const auto* cue = std::get_if<VisualCue>(&aEvent))
@@ -296,9 +296,8 @@ void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
         return Refresh(aPort, aOrder, *here);
 
     // One guest walking through many cells cannot evict another guest's reads.
-    constexpr size_t limit = 256;
     auto& waiting = m_missing[aOrder.player];
-    if (waiting.size() == limit)
+    if (waiting.size() == kMissingPerGuest)
         waiting.pop_front();
     const auto due = NextRefreshRead(m_frame, 0);
     waiting.push_back({aOrder.use, due, 1});
@@ -307,7 +306,7 @@ void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
 
 void HostObjects::RetryRefreshes(WorldPort& aPort)
 {
-    if (m_missing.empty() || (m_appeared.empty() && m_nextRetry > m_frame))
+    if (m_missing.empty() || (m_appeared.empty() && m_loadedCells.empty() && m_nextRetry > m_frame))
         return;
     m_nextRetry = UINT64_MAX;
     constexpr size_t budget = 8;
@@ -316,15 +315,24 @@ void HostObjects::RetryRefreshes(WorldPort& aPort)
     {
         for (auto& row : waiting)
         {
-            if (m_appeared.contains(row.request.id.form))
+            const auto form = row.request.id.form;
+            if (m_appeared.contains(form) || m_loadedCells.contains(form))
             {
                 row.due = m_frame;
                 row.retries = 0;
             }
+            else if (!m_loadedCells.empty() && ProbeOnCellLoad(row.request.observed, row.due))
+            {
+                // 19146 fires even when some references never get 3D. Check once next frame
+                // so exact matches have this frame's budget and a miss goes back to sleep.
+                row.due = m_frame + 1;
+            }
             if (row.due <= m_frame && ready.size() < budget)
             {
                 ready.push_back({player, row.request});
-                row.due = NextRefreshRead(m_frame, row.retries++);
+                row.due = NextRefreshRead(m_frame, row.retries);
+                if (row.due != UINT64_MAX)
+                    ++row.retries;
             }
             m_nextRetry = std::min(m_nextRetry, row.due);
         }
@@ -376,6 +384,7 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
             Use(aPort, order);
     RetryRefreshes(aPort);
     m_appeared.clear();
+    m_loadedCells.clear();
     for (const auto& move : std::exchange(m_moves, {}))
         if (!Move(aPort, move, aLocal, aSources))
             ++m_ignoredMoves;

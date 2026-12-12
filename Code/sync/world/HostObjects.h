@@ -1,6 +1,7 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <cstddef>
 #include <deque>
 #include <functional>
 #include <utility>
@@ -113,10 +114,12 @@ class HostObjects
     std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;
     // A failed lookup owes a private snapshot, never a native edit or a save barrier.
+    // Sleeping reads end on reply, reader retirement or eviction. A new rest also cancels old rest reads.
+    static constexpr size_t kMissingPerGuest = 256;
     std::map<PlayerId, std::deque<MissingForm>> m_missing;
     uint64_t m_frame{}, m_nextRetry{UINT64_MAX};
     std::vector<ObjectEvent> m_events;
     std::vector<TrapTouch> m_contacts;
-    std::set<uint32_t> m_appeared;
+    std::set<uint32_t> m_appeared, m_loadedCells;
 };
 } // namespace Coop
