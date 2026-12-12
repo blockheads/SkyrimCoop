@@ -270,6 +270,54 @@ TEST_CASE("A placed chest waits for a current menu request before rolling the ho
     CHECK(p.two.receipts == 0);
 }
 
+TEST_CASE("A queued open cannot roll a chest after the guest loses control",
+          "[container-transfer][item-menu][req:features/items:E1]")
+{
+    Players p;
+    p.host.menus.untouched = chest.form;
+    GameInput input;
+    input.playing = true;
+    input.holders.Post({chest});
+    SECTION("The seat is being installed")
+    {
+        input.Deliver(p.one.game, false);
+    }
+    SECTION("Travel stopped player actions")
+    {
+        input.playing = false;
+        input.Deliver(p.one.game, true);
+        input.playing = true;
+    }
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK(p.host.menus.untouched == chest.form);
+    CHECK(p.one.receipts == 0);
+}
+
+TEST_CASE("A store rereads the remaining poison doses before sending the selection",
+          "[potions][container-transfer][req:features/items:R2]")
+{
+    const auto blade = CoatedSword();
+    Players p({{blade, 1}});
+    p.one.Open();
+    p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, blade) == 1);
+    auto used = blade;
+    --used.poisonCount;
+    // Skyrim spent a dose in place. There was no TESContainerChangedEvent.
+    p.one.items.bag.erase(blade);
+    p.one.items.bag[used] = 1;
+    GameInput input;
+    input.playing = true;
+    input.holders.Post({chest, HolderMove{HolderActions::Store, {used, 1}}});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK(p.host.Contents() == Bag{{used, 1}});
+    CHECK(p.one.items.CountStack(used) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, used) == 0);
+}
+
 TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack",
           "[container-transfer][req:features/items:E1][req:features/items:E2][req:party/the-partys:R5]")
 {
@@ -668,6 +716,7 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
     Players p;
     p.host.Contents()[sword] = 3;
     GameInput inbox;
+    inbox.playing = true;
     const HolderInput take{chest, HolderMove{HolderActions::Take, {sword, 1}}};
     inbox.holders.Post({chest});
     inbox.holders.Post(take);

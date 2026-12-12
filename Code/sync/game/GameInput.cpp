@@ -125,11 +125,17 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         else
             aGame.Time().Cancel();
     }
+    for (auto& input : holders.Drain())
+    {
+        if (!aReady || !CanControl())
+            continue;
+        // A dose or charge may have changed in place. Inventory reports the base before the press.
+        if (input.move && input.move->action.store)
+            aGame.Items().StackChanged(input.move->stack.item.base);
+        aGame.Holders().Use(std::move(input));
+    }
     if (aReady)
     {
-        for (auto& input : holders.Drain())
-            if (!fallen)
-                aGame.Holders().Use(std::move(input));
         for (const auto object : pickups.Drain())
             if (!fallen)
                 aGame.Items().PickUp(object);
