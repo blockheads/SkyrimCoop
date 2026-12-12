@@ -493,6 +493,12 @@ void ConnectHooks()
              else
                  apReal(apActor, aReset);
          },
+         .reanimate = [](Actor* apActor, void (*apReal)(Actor*)) {
+             if (CanAct())
+                 s_actors.FinishReanimate(apActor, apReal);
+             else
+                 apReal(apActor);
+         },
          .update = &UpdateCopy,
          .package = &ChoosePackage,
          .move = [](Actor* apActor,
