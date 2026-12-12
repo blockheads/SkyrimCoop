@@ -29,7 +29,7 @@ struct FakePlay final : PlayPort, ProgressPort
     SavePublication access;
     std::shared_ptr<GameInput> input;
     uint64_t revision{}, skillUses{};
-    int progressReads{}, practiceReads{}, writes{}, checks{};
+    int progressReads{}, practiceReads{}, scriptReads{}, writes{}, checks{};
     const LocalCharacters* disk{};
     std::optional<Character> stored;
     std::vector<std::string> notices;
@@ -133,6 +133,16 @@ struct FakePlay final : PlayPort, ProgressPort
         SkillExperience result{};
         for (size_t i = 0; i < result.size(); ++i)
             result[i] = files.sheet->skills[i].experience;
+        return result;
+    }
+    QuestStates ReadScriptFields() override
+    {
+        ++scriptReads;
+        if (!readable || !files.sheet)
+            return {};
+        QuestStates result;
+        for (const auto& [id, quest] : files.sheet->personal.scripts)
+            result[id].fields = quest.fields;
         return result;
     }
     std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting) override

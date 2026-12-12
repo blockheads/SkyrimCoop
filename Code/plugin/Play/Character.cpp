@@ -5,6 +5,7 @@
 #include <adapters/Saves/Knowledge.h>
 #include <adapters/Saves/Personal.h>
 #include <adapters/Saves/Talents.h>
+#include <adapters/Scripts/Body.h>
 #include <join/rules/Personal.h>
 #include <join/rules/Talents.h>
 
@@ -17,6 +18,11 @@ constexpr Native::PersonalChecks kChecks{PersonalQuestIds,       Personal::Timer
                                          Personal::Running,      Personal::CanCarry,      Personal::FinishCast,
                                          Personal::Resume};
 } // namespace
+
+QuestStates PlayerState::ReadScriptFields()
+{
+    return Native::ReadBodies(kChecks, Native::BodyRead::FieldsOnly);
+}
 
 std::optional<PersonalState> PlayerState::ReadPersonal()
 {

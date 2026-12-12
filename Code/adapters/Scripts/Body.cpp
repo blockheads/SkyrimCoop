@@ -309,8 +309,9 @@ uint64_t SkippedBodyState()
     return s_skipped.load(std::memory_order_relaxed);
 }
 
-QuestStates ReadBodies(const PersonalChecks& aChecks)
+QuestStates ReadBodies(const PersonalChecks& aChecks, BodyRead aRead)
 {
+    const bool sample = aRead == BodyRead::FieldsOnly;
     QuestStates result;
     ScriptCapture capture;
     std::set<uint32_t> seen;
@@ -320,6 +321,8 @@ QuestStates ReadBodies(const PersonalChecks& aChecks)
             continue;
         ++capture.candidates;
         const bool full = result.size() == kMaxPersonalQuests;
+        if (sample && full)
+            break;
         const QuestScripts quest(id, full);
         if (!quest.bound)
             continue;
@@ -333,9 +336,12 @@ QuestStates ReadBodies(const PersonalChecks& aChecks)
         Fields fields;
         if (fields.Read(quest, aChecks))
         {
-            fields.state.clocksKnown = ReadTimers(quest.handle, fields.state, aChecks);
-            if (!fields.state.clocksKnown)
-                SkipState("read timers for");
+            if (!sample)
+            {
+                fields.state.clocksKnown = ReadTimers(quest.handle, fields.state, aChecks);
+                if (!fields.state.clocksKnown)
+                    SkipState("read timers for");
+            }
             if (aChecks.storeQuest(result, id, std::move(fields.state)))
             {
                 ++capture.quests;
@@ -344,10 +350,14 @@ QuestStates ReadBodies(const PersonalChecks& aChecks)
             }
         }
         ++capture.omittedQuests;
-        SkipState("capture");
+        if (!sample)
+            SkipState("capture");
     }
-    const std::lock_guard lock(s_rowsLock);
-    s_capture = capture;
+    if (!sample)
+    {
+        const std::lock_guard lock(s_rowsLock);
+        s_capture = capture;
+    }
     return result;
 }
 

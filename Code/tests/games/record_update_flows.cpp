@@ -1,5 +1,6 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <algorithm>
+#include <bit>
 #include <fake/CharacterDirectory.h>
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
@@ -450,6 +451,108 @@ TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portab
     REQUIRE(changed);
     REQUIRE(changed->bag != admitted->bag);
     save(*changed, ProgressFile::Saved);
+}
+
+TEST_CASE_METHOD(TransportGames, "A silent guest hunger change reaches the host's published save during play",
+                 "[records][progress][scripts][transport][req:party/each-players-own:R9]")
+{
+    Connect();
+    auto& native = visitor.native;
+    REQUIRE(native.stored);
+    REQUIRE(visitor.files.sheet);
+    const auto player = guest.Playing()->Items().Status()->player;
+    const auto id = native.stored->id;
+    auto& scripts = visitor.files.sheet->personal.scripts;
+    auto& hunger = scripts[0xfe000894];
+    hunger.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0}};
+    hunger.clocksKnown = true;
+    hunger.game = {500, true};
+    const auto accepted = [&] {
+        const auto current = host.Playing()->PlayingCharacter(player);
+        return current && current->sheet && current->sheet->personal.scripts == scripts;
+    };
+
+    // Timer registrations can raise progress events much faster than the guest should write.
+    ++native.revision;
+    Step();
+    CHECK(native.writes == 1);
+    CHECK(native.scriptReads == 0);
+    now += 10000;
+    ++native.revision; // This full read covers the scheduled check.
+    Until(accepted);
+    REQUIRE(native.writes == 2);
+    REQUIRE(native.scriptReads == 0);
+    const auto reads = native.progressReads;
+    hunger.fields.back().bits = std::bit_cast<uint32_t>(0.25f);
+    hunger.game.ticks = 250;
+    now += 10000;
+    Step();
+    REQUIRE(native.scriptReads == 1);
+    CHECK(native.progressReads == reads);
+    CHECK(native.writes == 2);
+
+    ++hunger.fields.front().bits; // No menu, skill use or new registration.
+    now += 9998;
+    Step();
+    CHECK(native.scriptReads == 1);
+    CHECK_FALSE(accepted());
+    Step();
+    Until(accepted);
+    CHECK(native.scriptReads == 2);
+    CHECK(native.progressReads == reads + 1);
+    CHECK(native.writes == 3);
+    REQUIRE(native.stored->sheet);
+    CHECK(native.stored->sheet->personal.scripts == scripts);
+    const auto saved = local.native.archive.Open();
+    REQUIRE(saved);
+    const auto row = std::ranges::find(saved->characters, id, &Character::id);
+    REQUIRE(row != saved->characters.end());
+    REQUIRE(row->sheet);
+    CHECK(row->sheet->personal.scripts == scripts);
+
+    now += 10000;
+    Step();
+    CHECK(native.scriptReads == 3);
+    CHECK(native.progressReads == reads + 1);
+    CHECK(native.writes == 3);
+    CHECK(local.native.scriptReads == 0);
+}
+
+TEST_CASE_METHOD(TransportGames, "An incomplete script checkpoint waits for the next sample without erasing progress",
+                 "[records][progress][scripts][transport][req:party/each-players-own:R9]")
+{
+    Connect();
+    auto& native = visitor.native;
+    REQUIRE(native.stored);
+    REQUIRE(visitor.files.sheet);
+    const auto installed = native.stored;
+    auto& sheet = *visitor.files.sheet;
+    sheet.personal.scripts[100].fields.push_back({"disease", "active", FieldKind::Boolean, 1});
+
+    native.readable = false;
+    now += 10000;
+    Step();
+    CHECK(native.scriptReads == 1);
+    CHECK(native.progressReads == 1);
+    native.readable = true;
+    const auto base = std::exchange(sheet.base, {}); // The VM is readable before the rest of the sheet.
+    now += 10000;
+    Step();
+    CHECK(native.progressReads == 2);
+    sheet.base = base;
+    now += 500;
+    Step();
+    CHECK(native.scriptReads == 2);
+    CHECK(native.progressReads == 2);
+    CHECK(native.stored == installed);
+    CHECK(native.writes == 1);
+
+    now += 10000;
+    Step();
+    REQUIRE(native.stored->sheet);
+    CHECK(native.stored->sheet->personal.scripts == sheet.personal.scripts);
+    CHECK(native.progressReads == 3);
+    CHECK(native.writes == 2);
 }
 
 TEST_CASE_METHOD(TransportGames, "A guest skips timer-only writes during play and captures the final values on exit",

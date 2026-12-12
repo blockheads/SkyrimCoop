@@ -6,6 +6,7 @@ namespace Coop::Runtime
 class PlayerState final : public CharacterPort
 {
   public:
+    [[nodiscard]] static QuestStates ReadScriptFields();
     std::optional<PersonalState> ReadPersonal() override;
     std::optional<CharacterSheet> ReadTalents(CharacterSheet) override;
     std::optional<ShoutLists> SetBase(const CharacterSheet&) override;

@@ -1,6 +1,8 @@
+#include <bit>
 #include <catch2/catch.hpp>
 #include <join/rules/Progress.h>
 #include <limits>
+#include <utility>
 
 using namespace Coop;
 
@@ -299,34 +301,86 @@ TEST_CASE("A practice report includes only changed skill experience",
     CHECK_FALSE(ValidPractice({{4, std::numeric_limits<float>::infinity()}}));
 }
 
-TEST_CASE("Personal script changes wait for a full checkpoint and travel with an unrelated full report",
+TEST_CASE("A guest checks personal fields at a steady interval even across a clock reset",
           "[join][progress][scripts][req:party/each-players-own:R9]")
 {
-    const auto previous = Player();
+    CHECK(ScriptCheckDue(false, 1000, {}));
+    CHECK_FALSE(ScriptCheckDue(false, 10999, 1000));
+    CHECK(ScriptCheckDue(false, 11000, 1000));
+    CHECK(ScriptCheckDue(false, 10, 1000));
+    CHECK_FALSE(ScriptCheckDue(true, 11000, 1000));
+}
+
+TEST_CASE("Personal rows report guest progress independent of timers and binding order",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    auto previous = Player();
+    auto& initial = previous.sheet->personal.scripts[100];
+    initial.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0}};
+    initial.clocksKnown = true;
+    initial.game = {74, true};
     auto seen = previous;
-    auto& quest = seen.sheet->personal.scripts[100];
-    quest.fields.push_back({"needs", "stage", FieldKind::Integer, 2});
-    quest.clocksKnown = true;
-    quest.game = {74, true};
-    const auto plan = [&](ProgressBoundary boundary, bool host = false) {
-        return DecideProgress(previous, *previous.sheet, seen, host, ProgressFile::Saved, boundary);
-    };
-    const auto playing = plan(ProgressBoundary::Playing);
+    auto& scripts = seen.sheet->personal.scripts;
+    auto& quest = scripts.at(100);
+    bool changed = false;
+    SECTION("A newly bound quest")
+    {
+        scripts[200].fields.push_back({"disease", "active", FieldKind::Boolean, 1});
+        changed = true;
+    }
+    SECTION("A stage changed in place")
+    {
+        ++quest.fields.front().bits;
+        changed = true;
+    }
+    SECTION("Another script uses the same variable name")
+    {
+        quest.fields.front().script = "other";
+        changed = true;
+    }
+    SECTION("The same fields were visited in a different order")
+    {
+        std::swap(quest.fields.front(), quest.fields.back());
+    }
+    SECTION("A busy quest was omitted")
+    {
+        scripts.clear();
+    }
+    SECTION("Only time passed")
+    {
+        quest.game.ticks = 31;
+        quest.fields.back().bits = std::bit_cast<uint32_t>(0.5f);
+    }
+    SECTION("The timer heap was busy")
+    {
+        quest.clocksKnown = false;
+        quest.game = {};
+    }
+
+    const auto& sent = *previous.sheet;
+    CHECK(ChangedScriptFields(sent.personal.scripts, scripts) == changed);
+    const auto playing = DecideProgress(previous, sent, seen, false, ProgressFile::Saved);
     REQUIRE(playing);
-    CHECK_FALSE(playing->report);
-    CHECK_FALSE(playing->store);
-    const auto exiting = plan(ProgressBoundary::Exit);
+    CHECK(playing->report == changed);
+    CHECK(playing->store == changed);
+    const auto early =
+        DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Playing, false);
+    REQUIRE(early);
+    CHECK_FALSE(early->report);
+    CHECK_FALSE(early->store);
+    const auto exiting = DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Exit);
     REQUIRE(exiting);
     CHECK(exiting->report);
     CHECK(exiting->store);
-    const auto save = plan(ProgressBoundary::Save, true);
+    const auto save = DecideProgress(previous, sent, seen, true, ProgressFile::Saved, ProgressBoundary::Save);
     REQUIRE(save);
     CHECK(save->report);
     CHECK_FALSE(save->store);
 
     ++seen.sheet->level;
-    const auto changed = plan(ProgressBoundary::Playing);
-    REQUIRE(changed);
-    CHECK(changed->report);
-    CHECK(changed->store);
+    const auto level =
+        DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Playing, false);
+    REQUIRE(level);
+    CHECK(level->report);
+    CHECK(level->store);
 }

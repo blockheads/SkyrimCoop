@@ -26,17 +26,25 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     // sees the same name as before the menu. Compare fresh samples against the sheet.
     const auto sample = aGame.Actors().SampledName();
     const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != m_last->sheet->name;
+    const auto& reported = m_reported ? *m_reported : *m_last->sheet;
     const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
+    const bool scriptsDue = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck);
     switch (work)
     {
     case ProgressWork::Idle:
-        // One fallback read even when a refused award raised no progress event. If this
-        // reader also fails, wait for an ordinary revision or save/exit boundary.
-        if (!aGame.NeedsRewardSheet() || m_unavailable)
-            return Ready;
+        // One fallback read even when a refused award raised no progress event.
+        if (aGame.NeedsRewardSheet() && !m_unavailable)
+            break;
+        [[fallthrough]];
+    case ProgressWork::Failed: {
+        const auto result = work == ProgressWork::Failed ? WriteFailed : Ready;
+        if (!scriptsDue || !aGame.AcceptingInput())
+            return result;
+        m_lastScriptCheck = aNow;
+        if (!ChangedScriptFields(reported.personal.scripts, aPort.ReadScriptFields()))
+            return result;
         break;
-    case ProgressWork::Failed:
-        return WriteFailed;
+    }
     case ProgressWork::RetryStore:
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Failed;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
@@ -73,8 +81,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         return Ready;
     }
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
-    const auto& reported = m_reported ? *m_reported : *m_last->sheet;
-    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary) : std::nullopt;
+    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary, scriptsDue)
+                           : std::nullopt;
     // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
     if (!plan || !seen || !seen->sheet ||
         (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
@@ -92,6 +100,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto practice = ExperienceOf(*seen->sheet);
     const bool report = plan->report || practice != m_practice || aGame.NeedsRewardSheet();
     m_practice = practice;
+    if (scriptsDue || report)
+        m_lastScriptCheck = aNow;
     if (report)
     {
         aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);

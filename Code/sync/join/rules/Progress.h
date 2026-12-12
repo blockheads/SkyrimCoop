@@ -53,6 +53,9 @@ struct ProgressPlan
 [[nodiscard]] SkillUpdates ChangedSkills(const SkillExperience& aBefore, const SkillExperience& aAfter);
 [[nodiscard]] bool ValidPractice(const SkillUpdates& aSkills);
 
+[[nodiscard]] bool ScriptCheckDue(bool aHosting, uint64_t aNow, std::optional<uint64_t> aLastCheck) noexcept;
+[[nodiscard]] bool ChangedScriptFields(const QuestStates& aReported, const QuestStates& aSeen);
+
 // A new guest needs a first local copy even if installation reproduced the selected character exactly.
 [[nodiscard]] ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting,
                                         ProgressFile aFile, ProgressBoundary aBoundary = ProgressBoundary::Playing,
@@ -62,5 +65,6 @@ struct ProgressPlan
 // No plan means a failed read. Do not consume the revision.
 [[nodiscard]] std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
                                                          const Character& aSeen, bool aHosting, ProgressFile aFile,
-                                                         ProgressBoundary aBoundary = ProgressBoundary::Playing);
+                                                         ProgressBoundary aBoundary = ProgressBoundary::Playing,
+                                                         bool aCheckScripts = true);
 } // namespace Coop

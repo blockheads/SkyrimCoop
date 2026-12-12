@@ -45,6 +45,32 @@ bool ValidPractice(const SkillUpdates& aSkills)
     });
 }
 
+bool ScriptCheckDue(bool aHosting, uint64_t aNow, std::optional<uint64_t> aLastCheck) noexcept
+{
+    // A personal script can re-register on every update, raising frequent progress events.
+    constexpr uint64_t intervalMs = 10000;
+    return !aHosting && (!aLastCheck || aNow < *aLastCheck || aNow - *aLastCheck >= intervalMs);
+}
+
+bool ChangedScriptFields(const QuestStates& aReported, const QuestStates& aSeen)
+{
+    // Elapsed days advance on every read. The VM can visit bound scripts in another order.
+    const auto same = [](const ScriptField& left, const ScriptField& right) {
+        return left.script == right.script && left.name == right.name && left.kind == right.kind &&
+               (left.kind == FieldKind::ElapsedDays || left.bits == right.bits);
+    };
+    // A missing quest can be busy. Only a positive observation warrants a new checkpoint.
+    for (const auto& [id, quest] : aSeen)
+    {
+        if (quest.fields.empty())
+            continue;
+        const auto old = aReported.find(id);
+        if (old == aReported.end() || !std::ranges::is_permutation(old->second.fields, quest.fields, same))
+            return true;
+    }
+    return false;
+}
+
 ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
                           ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead,
                           bool aRenamed)
@@ -79,14 +105,17 @@ auto ProgressFields(const CharacterSheet& aSheet)
 
 std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
                                            const Character& aSeen, bool aHosting, ProgressFile aFile,
-                                           ProgressBoundary aBoundary)
+                                           ProgressBoundary aBoundary, bool aCheckScripts)
 {
     if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
         return {};
     // A report queued for a retired life can be refused even when the sheet still matches.
     const bool playing = aBoundary == ProgressBoundary::Playing;
-    const bool report = aLast.body != aSeen.body ||
-                        (playing ? ProgressFields(aReported) != ProgressFields(*aSeen.sheet) : aReported != *aSeen.sheet);
+    const auto& sheet = *aSeen.sheet;
+    const bool changed = playing ? ProgressFields(aReported) != ProgressFields(sheet) : aReported != sheet;
+    const bool report = aLast.body != aSeen.body || changed ||
+                        (playing && !aHosting && aCheckScripts &&
+                         ChangedScriptFields(aReported.personal.scripts, sheet.personal.scripts));
     const bool store = !aHosting && (aFile != ProgressFile::Saved || aLast.body != aSeen.body ||
                                      (playing ? report : aLast.sheet != aSeen.sheet) ||
                                      aLast.alive != aSeen.alive || aLast.bag != aSeen.bag);

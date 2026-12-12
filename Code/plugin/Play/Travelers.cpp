@@ -1,3 +1,4 @@
+#include <Play/Character.h>
 #include <Play/Storage.h>
 #include <Play/Travelers.h>
 #include <adapters/Inventory/Stacks.h>
@@ -173,6 +174,13 @@ std::optional<SkillExperience> Travelers::ReadPractice()
     if (Native::Creation::RaceMenu() || !Native::PlayerAlive().has_value())
         return {};
     return Native::ReadPractice();
+}
+
+QuestStates Travelers::ReadScriptFields()
+{
+    if (Native::Creation::RaceMenu() || !Native::PlayerAlive().has_value())
+        return {};
+    return PlayerState::ReadScriptFields();
 }
 
 std::optional<Character> Travelers::ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting)

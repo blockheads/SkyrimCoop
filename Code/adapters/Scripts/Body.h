@@ -10,9 +10,15 @@ struct PersonalChecks;
 // VM dispatch on the guest. Both names are borrowed for this call only.
 void CountPersonalNpcCall(std::string_view aType, std::string_view aName);
 
-// Called alongside the personal GLOB records, outside VM callbacks.
-// A missing or changed script never makes the rest of a character unavailable.
 [[nodiscard]] uint64_t SkippedBodyState();
-[[nodiscard]] QuestStates ReadBodies(const PersonalChecks& aChecks);
+
+// Between frames. A field sample skips the VM timer heaps and leaves checkpoint diagnostics intact.
+enum class BodyRead
+{
+    Checkpoint,
+    FieldsOnly
+};
+// A missing or changed script never makes the rest of a character unavailable.
+[[nodiscard]] QuestStates ReadBodies(const PersonalChecks& aChecks, BodyRead aRead = BodyRead::Checkpoint);
 void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates);
 } // namespace Coop::Native

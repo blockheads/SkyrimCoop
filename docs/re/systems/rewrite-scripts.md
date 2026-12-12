@@ -231,7 +231,7 @@ cure using AbVampire01 (2E1C3) and AbVampire02 (ED099). It has not been run in t
 
 ### How much state travels
 
-`PersonalScriptStatus().capture` describes the last native read. `candidates` counts distinct
+`PersonalScriptStatus().capture` describes the last full native read. `candidates` counts distinct
 quest IDs. `quests` and `rows` count carried quests and fields. `omittedQuests` counts bound
 quests skipped, including `overflowQuests` probed after the sixteenth accepted quest. The
 probe stops at the first binding and says nothing about that quest's fields. A stopped quest
@@ -249,10 +249,26 @@ different characters across a load. Only `skippedState` accumulates across reads
 A carried `Choice.selection` includes the sheet. A catalogue and a selection from the host's
 own records carry no sheet. The selected guest's co-save travels in the `NotifySaveChunk`
 image. Every full `RequestCharacterSheet` includes script rows, including a report due to
-another change or a reward checkpoint. During play, a row or timer change alone triggers no
-report. `RequestSkillPractice` carries only changed skill experience. A voluntary exit compares
-the full sheet and can flush a report and a local portable record. The host saves its last
-accepted guest sheet. A host save does not request a fresh read on the guest.
+another change or a reward checkpoint. `RequestSkillPractice` carries only changed skill
+experience. A voluntary exit compares the full sheet and can flush a report and a local
+portable record.
+
+During play the guest compares personal fields with its last reported sheet every ten
+seconds. Each full progress report carries the available rows and restarts the interval.
+Even if a script keeps registering timers, its fields alone can trigger at most one report
+per interval. The guest uses an ordinary full read if one is due. Otherwise it samples
+fields between frames with the same bound objects and validation, skipping both VM timer
+heaps and leaving capture diagnostics alone.
+
+A sample with new or changed fields prompts a fresh character read. Only that full read
+can trigger a report and a local write. Comparison matches fields by quest, script, name
+and type. It ignores binding order, omitted quests, elapsed days and update timers.
+Clock values travel with the next full report, even if a timestamp reset was the only edit.
+
+The host saves the last guest sheet it accepted without polling the guest or waiting.
+A host load can restore older hunger or disease if a change was still unsampled, a binding
+was busy, or the report was in flight. Loading and failed reads can extend the delay beyond
+ten seconds.
 
 The Steam 1.7.104 Survival ESL's QUST VMAD scripts and their PEX variable tables (including
 Survival_NeedBase, excluding arrays, aliases and object properties) give 17 Hunger fields,

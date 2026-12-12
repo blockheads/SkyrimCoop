@@ -26,7 +26,7 @@ class Progress
     ProgressStamp m_handled;
     uint64_t m_lastNameRead{};
     SkillExperience m_practice{};
-    std::optional<uint64_t> m_lastSkillRead;
+    std::optional<uint64_t> m_lastSkillRead, m_lastScriptCheck;
     ProgressFile m_file{};
     std::optional<uint64_t> m_unavailable;
 };
