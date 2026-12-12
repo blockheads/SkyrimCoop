@@ -47,8 +47,7 @@ CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancell
     return aSameOffer && aUpdate.completed ? CreationFinish::Capture : CreationFinish::Fail;
 }
 
-MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts,
-                                const MenuStatus& aStatus) noexcept
+MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts) noexcept
 {
     using enum MenuResponse;
     if (aFacts.leaving || (aInput.revision && *aInput.revision != aFacts.revision))
@@ -62,15 +61,21 @@ MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFa
     if (!aFacts.hasOffer || aFacts.choiceSent || aFacts.reason != JoinReason::None)
         return Ignore;
     if (aInput.action == JoinAction::Create)
-    {
-        if (!aFacts.inGame || aStatus.hasBackup)
-            return Create;
-        return aStatus.invalidRecords ? InvalidRecords : BackUp;
-    }
+        return Create;
     if (aInput.action == JoinAction::Choose && aInput.revision && aInput.character &&
         std::ranges::find(aFacts.rows, *aInput.character) != aFacts.rows.end())
         return Select;
     return Ignore;
+}
+
+BackupStep DecideBackup(const MenuStatus& aStatus, bool aCreated) noexcept
+{
+    // A new offer can arrive while still playing solo, or in the temporary creation room.
+    if (aCreated)
+        return BackupStep::Keep;
+    if (aStatus.inGame)
+        return aStatus.invalidRecords ? BackupStep::InvalidRecords : BackupStep::Take;
+    return aStatus.hasBackup ? BackupStep::Forget : BackupStep::Keep;
 }
 
 std::string_view PickerProblem(std::string_view aProblem) noexcept

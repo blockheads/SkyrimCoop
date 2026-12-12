@@ -105,15 +105,8 @@ bool CharacterMenu::Select(const PickRow& aRow)
     return true;
 }
 
-void CharacterMenu::Create(bool aBackUp)
+void CharacterMenu::Create()
 {
-    const auto revision = m_revision;
-    const bool ready = !aBackUp || m_port.BackUp();
-    if (m_revision != revision || !SameOffer())
-        return;
-    if (!ready)
-        return Notice(JoinReason::CreationUnavailable,
-                      "Skyrim couldn't save your current game. Try again when you can save.");
     if (!m_port.StartCreation())
         return Notice(JoinReason::CreationUnavailable);
     m_phase = MenuPhase::Creating;
@@ -212,7 +205,7 @@ void CharacterMenu::Observe()
 void CharacterMenu::Respond(const JoinDecision& aInput)
 {
     const auto status = m_port.Status();
-    const auto response = DecideMenuResponse(aInput, View(RoomState::Connected, status), status);
+    const auto response = DecideMenuResponse(aInput, View(RoomState::Connected, status));
     switch (response)
     {
     case MenuResponse::Ignore:
@@ -225,16 +218,30 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
     case MenuResponse::Resume:
         return Notice(JoinReason::None);
     case MenuResponse::Select:
-        if (!aInput.character || !Select(*aInput.character))
-            Notice(JoinReason::Refused);
-        return;
-    case MenuResponse::InvalidRecords:
-        return Notice(JoinReason::CreationUnavailable,
-                      "SkyrimCoop can't read this save's party record. Load another save or join from the main menu.");
-    case MenuResponse::BackUp:
     case MenuResponse::Create:
-        return Create(response == MenuResponse::BackUp);
+        break;
     }
+
+    const auto backup = DecideBackup(status, m_created.has_value());
+    if (backup == BackupStep::InvalidRecords)
+        return Notice(response == MenuResponse::Create ? JoinReason::CreationUnavailable : JoinReason::Refused,
+                      "SkyrimCoop can't read this save's party record. Load another save or join from the main menu.");
+    if (backup != BackupStep::Keep && status.hasBackup)
+        m_port.ForgetBackup();
+    if (backup == BackupStep::Take)
+    {
+        const auto revision = m_revision;
+        const bool saved = m_port.BackUp();
+        if (revision != m_revision || !SameOffer())
+            return;
+        if (!saved)
+            return Notice(response == MenuResponse::Create ? JoinReason::CreationUnavailable : JoinReason::Refused,
+                          "Skyrim couldn't save your current game. Try again when you can save.");
+    }
+    if (response == MenuResponse::Create)
+        return Create();
+    if (!aInput.character || !Select(*aInput.character))
+        Notice(JoinReason::Refused);
 }
 
 JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const

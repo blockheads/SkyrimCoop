@@ -18,6 +18,8 @@ class Scratch final
     ~Scratch();
     NO_COPY_MOVE(Scratch);
 
+    [[nodiscard]] static std::optional<SaveIdentity> CurrentIdentity();
+    [[nodiscard]] static bool RestoreIdentity(SaveIdentity aIdentity);
     [[nodiscard]] bool CanSave() const;
     [[nodiscard]] std::optional<NativeSave> Take();
     // True means submitted. Call Clear after completion or refusal, and ClearFade on refusal.

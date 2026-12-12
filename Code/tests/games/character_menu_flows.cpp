@@ -133,7 +133,7 @@ TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current pr
     CHECK(port.sent.front().shown == choice.character->shown);
     CHECK(port.sent.front().carried.has_value() == (row != 0));
     CHECK(port.selected == 1);
-    CHECK(port.backups == 0);
+    CHECK(port.backups == 1);
     CHECK(Panel().state == JoinState::ReceivingWorld);
     port.status.hasGame = true;
     port.status.entry = EntryPhase::Transfer;
@@ -283,6 +283,47 @@ TEST_CASE_METHOD(MenuFlow, "A refreshed catalogue invalidates old decisions even
     Press(0);
     REQUIRE(port.sent.size() == sent + 1);
     CHECK(port.sent.back().offered == world);
+    CHECK(port.backups == sent + 1);
+}
+
+TEST_CASE_METHOD(MenuFlow, "Every choice from solo play waits for a successful private save",
+                 "[join][pick][req:features/session:R2][req:features/session:R6]")
+{
+    const auto row = GENERATE(0u, 1u, 2u);
+    Open();
+    port.allowBackup = false;
+    Press(row);
+    CHECK(Panel().state == JoinState::Refused);
+    CHECK(Panel().message.contains("save your current game"));
+    CHECK(port.sent.empty());
+    CHECK(port.selected == 0);
+    CHECK(port.departures.empty());
+    Press({});
+    REQUIRE(Panel().state == JoinState::ChoosingCharacter);
+    port.allowBackup = true;
+    Press(row);
+    CHECK(port.backups == 2);
+    CHECK(port.selected == 1);
+    CHECK(port.sent.size() == 1);
+}
+
+TEST_CASE_METHOD(MenuFlow, "A main menu choice never returns to a previous solo picker",
+                 "[join][pick][req:features/session:R2]")
+{
+    if (GENERATE(false, true))
+    {
+        Open();
+        Press(0);
+        REQUIRE(port.status.hasBackup);
+        port.offer = catalogue;
+    }
+    native.menus.mainMenu = true;
+    Open();
+    const auto before = port.backups;
+    Press(0);
+    CHECK(port.backups == before);
+    CHECK_FALSE(port.status.hasBackup);
+    CHECK(Panel().state == JoinState::ReceivingWorld);
 }
 
 TEST_CASE_METHOD(MenuFlow,
@@ -359,7 +400,7 @@ TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and waits for Sky
     }
 }
 
-TEST_CASE_METHOD(MenuFlow, "Only creation from a running game takes a backup, before starting save protection",
+TEST_CASE_METHOD(MenuFlow, "Creation protects the original game across a fresh offer in the temporary room",
                  "[join][creation][req:features/session:R2][req:features/session:R3]")
 {
     const bool inGame = GENERATE(true, false);
@@ -389,6 +430,10 @@ TEST_CASE_METHOD(MenuFlow, "Only creation from a running game takes a backup, be
     CHECK(port.reads == (inGame ? 1u : 0u));
     CHECK(port.createdReads == 1);
     CHECK(port.sent.size() == 1);
+    Press(0);
+    CHECK(port.sent.size() == 2);
+    CHECK(port.backups == (inGame ? 1u : 0u));
+    CHECK(port.status.hasBackup == inGame);
 }
 
 TEST_CASE_METHOD(MenuFlow, "Unreadable party data explains why creation cannot back up this game",
@@ -429,7 +474,7 @@ TEST_CASE_METHOD(MenuFlow, "A refused backup or creator start keeps the original
     Press({});
     port.allowStart = true;
     Press(3);
-    CHECK(port.backups == 2);
+    CHECK(port.backups == 3);
     CHECK(port.selected == 1);
     menu.Stop();
     Frame();

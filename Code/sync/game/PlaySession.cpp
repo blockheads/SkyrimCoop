@@ -139,7 +139,6 @@ ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aB
         {
             m_port.BeginSaves(SaveMode::Guest, game.World());
             m_progress.Start(game.World(), std::move(*player), m_port.ProgressSource().ProgressRevision());
-            m_port.ForgetBackup();
         }
     }
     if (aFrame.readingItems)
@@ -204,7 +203,11 @@ void PlaySession::BetweenFrames(bool aCreating)
         return;
     const bool exiting = Leaving() && (m_network.Connecting() || m_network.Playing());
     if (LeftForMenu(frame, m_network.InParty()))
+    {
+        if (m_stage == Stage::Guest)
+            m_exit.cause = GuestDeparture::MainMenu;
         Disconnect();
+    }
     else if (exiting)
         LeaveParty(frame);
     else
@@ -260,9 +263,9 @@ void PlaySession::Depart(const PlayFrame& aFrame, bool aCreating)
             return Finish();
         if (result == LoadResult::Pending || result == LoadResult::Reverting)
             return;
-        m_port.ForgetBackup();
         m_port.ClearFade();
         m_problem = BackupFailureNotice();
+        m_port.Notify(m_problem);
         return;
     }
     case DepartureStep::RequestMenu:

@@ -153,7 +153,7 @@ struct FakePlay final : PlayPort, ProgressPort
     }
     void BackUp()
     {
-        REQUIRE(files.observations.BackUp([this](const PartyArchive::Record& aRecord) {
+        REQUIRE(files.observations.BackUp(files.identity, [this](const PartyArchive::Record& aRecord) {
             REQUIRE(files.Save({}, *aRecord));
             return std::optional{files.saved};
         }));
@@ -161,13 +161,12 @@ struct FakePlay final : PlayPort, ProgressPort
     LoadResult RestoreBackup() override
     {
         const auto before = files.loads;
-        const auto result = files.observations.RestoreBackup(files, true);
+        const auto result = files.observations.RestoreBackup(
+            files, frame.idleStorage, frame.now, [this](SaveIdentity aIdentity) {
+                return files.RestoreIdentity(aIdentity);
+            });
         restores += files.loads - before;
         return result;
-    }
-    void ForgetBackup() override
-    {
-        files.observations.ForgetBackup();
     }
     void ClearFade() override
     {

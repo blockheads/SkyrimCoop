@@ -52,6 +52,10 @@ struct FakeCharacterMenu : CharacterMenuPort
         status.hasBackup = allowBackup;
         return allowBackup;
     }
+    void ForgetBackup() override
+    {
+        status.hasBackup = false;
+    }
     bool StartCreation() override
     {
         ++starts;

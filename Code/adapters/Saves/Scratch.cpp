@@ -182,6 +182,29 @@ BGSSaveLoadManager* Scratch::ReadyToSave() const
     return canSave(manager) ? manager : nullptr;
 }
 
+std::optional<SaveIdentity> Scratch::CurrentIdentity()
+{
+    const auto* manager = BGSSaveLoadManager::Get();
+    if (!manager)
+        return {};
+    const SaveIdentity identity{manager->currentCharacterId, manager->currentCharacterModded != 0};
+    // 35749 can move a nonzero character to a different catalogue entry during a save.
+    if (identity.id && identity.modded != BGSSaveLoadManager::IsGameModded())
+        return {};
+    return identity;
+}
+
+bool Scratch::RestoreIdentity(SaveIdentity aIdentity)
+{
+    auto* manager = BGSSaveLoadManager::Get();
+    // 442580 reads id zero from a private stem. 35751 restores both current and display pairs.
+    if (!manager || manager->currentCharacterId != 0 ||
+        (aIdentity.id && aIdentity.modded != BGSSaveLoadManager::IsGameModded()))
+        return false;
+    manager->SetCurrentCharacter(aIdentity.id, aIdentity.modded);
+    return CurrentIdentity() == aIdentity;
+}
+
 bool Scratch::CanSave() const
 {
     return ReadyToSave() != nullptr;

@@ -15,6 +15,7 @@ struct CharacterMenuPort
     [[nodiscard]] virtual std::vector<Character> LoadProfiles(uint64_t aAccount) = 0;
     [[nodiscard]] virtual PlayerCapture Capture(uint64_t aAccount, CharacterSourceRow aSource) = 0;
     [[nodiscard]] virtual bool BackUp() = 0;
+    virtual void ForgetBackup() = 0;
     [[nodiscard]] virtual bool StartCreation() = 0;
     [[nodiscard]] virtual CreationUpdate PumpCreation() = 0;
     virtual void CancelCreation() = 0;

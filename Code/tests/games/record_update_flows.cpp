@@ -625,7 +625,7 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
     CHECK(archive.Solo().bytes == unreadable.bytes);
     CHECK(archive.Solo().version == unreadable.version);
     bool attempted{};
-    CHECK_FALSE(loads.BackUp([&](const PartyArchive::Record&) -> std::optional<NativeSave> {
+    CHECK_FALSE(loads.BackUp({}, [&](const PartyArchive::Record&) -> std::optional<NativeSave> {
         attempted = true;
         return {};
     }));
@@ -675,7 +675,9 @@ TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive
     REQUIRE(records);
     const auto original = GENERATE(false, true) ? records : nullptr;
     loads.Archive().Replace(original);
-    REQUIRE(loads.BackUp([&](const PartyArchive::Record& aRecords) -> std::optional<NativeSave> {
+    const auto identity = GENERATE(SaveIdentity{}, SaveIdentity{0, true}, SaveIdentity{42, false},
+                                   SaveIdentity{42, true});
+    REQUIRE(loads.BackUp(identity, [&](const PartyArchive::Record& aRecords) -> std::optional<NativeSave> {
         if (!reader.Save({}, *aRecords))
             return {};
         return std::move(reader.saved);
@@ -683,9 +685,14 @@ TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive
     CHECK(loads.HasBackup());
     CHECK(loads.Pump({{LoadEvent::Revert}}, {}).ordinary == LoadResult::Playing);
     CHECK_FALSE(loads.Archive().Current());
-    CHECK(loads.RestoreBackup(reader, false) == LoadResult::Pending);
+    const auto restore = [&](bool aIdle) {
+        return loads.RestoreBackup(reader, aIdle, 1000, [&](SaveIdentity aIdentity) {
+            return reader.RestoreIdentity(aIdentity);
+        });
+    };
+    CHECK(restore(false) == LoadResult::Pending);
     CHECK(reader.loads == 0);
-    REQUIRE(loads.RestoreBackup(reader, true) == LoadResult::Pending);
+    REQUIRE(restore(true) == LoadResult::Pending);
     REQUIRE(loads.Transferring());
     CHECK(ReadCoSave(reader.loaded.coSave) == (original ? *original : "Solo"));
     const auto wrong = GENERATE(false, true);
@@ -698,14 +705,43 @@ TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive
     const auto restored = reader.FinishLoad();
     CHECK_FALSE(restored.transfer);
     CHECK(restored.ordinary == LoadResult::Playing);
-    CHECK(loads.RestoreBackup(reader, true) == (wrong ? LoadResult::Failed : LoadResult::Loaded));
+    CHECK(restore(true) == (wrong ? LoadResult::Failed : LoadResult::Loaded));
     CHECK(reader.loads == 1);
     CHECK_FALSE(loads.Transferring());
     CHECK_FALSE(loads.Displaced());
     CHECK_FALSE(loads.TakeGuest());
     CHECK(loads.Archive().Solo().bytes == (wrong ? nullptr : original));
+    CHECK(reader.identitiesRestored == (wrong ? 0 : 1));
+    if (!wrong)
+    {
+        CHECK(reader.identity == identity);
+        CHECK(reader.display == identity);
+    }
     loads.EndVisit();
     CHECK_FALSE(loads.HasBackup());
+    const auto recovery = loads.TakeRecovery();
+    REQUIRE(recovery.size() == (wrong ? 1u : 0u));
+    if (wrong)
+    {
+        CHECK(recovery.front().identity == identity);
+        CHECK(ReadCoSave(recovery.front().files.coSave) == (original ? *original : "Solo"));
+    }
+}
+
+TEST_CASE_METHOD(SaveGames, "An ordinary load cannot inherit a return to a different solo game",
+                 "[records][load][join][req:features/session:R2]")
+{
+    auto& loads = reader.observations;
+    REQUIRE(loads.BackUp({23, true}, [&](const PartyArchive::Record& aRecords) {
+        REQUIRE(reader.Save({}, *aRecords));
+        return std::optional{reader.saved};
+    }));
+    const auto update = loads.Pump({{LoadEvent::Started, "other.ess"}, {LoadEvent::Preparing},
+                                    {LoadEvent::World}, {LoadEvent::Finished, {}, true}},
+                                   {.ready = true});
+    REQUIRE(update.ordinary == LoadResult::Loaded);
+    CHECK_FALSE(loads.HasBackup());
+    CHECK(reader.loads == 0);
 }
 
 TEST_CASE_METHOD(SaveGames, "A transferred projection belongs only to its visit, even across a late completion",

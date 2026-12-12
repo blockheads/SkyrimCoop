@@ -13,27 +13,40 @@ TEST_CASE("Menu decisions apply only to the offered revision and visible source"
     const auto pick = DecideJoinAction(panel, 4, 0);
     const auto create = DecideJoinAction(panel, 4, 1);
     const auto back = DecideJoinAction(panel, 4, {});
-    CHECK(DecideMenuResponse(pick, facts, {}) == MenuResponse::Select);
-    CHECK(DecideMenuResponse(create, facts, {}) == MenuResponse::BackUp);
-    CHECK(DecideMenuResponse(create, facts, {.invalidRecords = true}) == MenuResponse::InvalidRecords);
-    CHECK(DecideMenuResponse(create, facts, {.hasBackup = true}) == MenuResponse::Create);
-    CHECK(DecideMenuResponse(back, facts, {}) == MenuResponse::Stop);
+    CHECK(DecideMenuResponse(pick, facts) == MenuResponse::Select);
+    CHECK(DecideMenuResponse(create, facts) == MenuResponse::Create);
+    CHECK(DecideMenuResponse(back, facts) == MenuResponse::Stop);
     facts.inGame = false;
-    CHECK(DecideMenuResponse(create, facts, {.invalidRecords = true}) == MenuResponse::Create);
+    CHECK(DecideMenuResponse(create, facts) == MenuResponse::Create);
     auto wrong = pick;
     wrong.character->source = CharacterSourceRow::Local;
-    CHECK(DecideMenuResponse(wrong, facts, {}) == MenuResponse::Ignore);
+    CHECK(DecideMenuResponse(wrong, facts) == MenuResponse::Ignore);
     auto unstamped = pick;
     unstamped.revision.reset();
-    CHECK(DecideMenuResponse(unstamped, facts, {}) == MenuResponse::Ignore);
+    CHECK(DecideMenuResponse(unstamped, facts) == MenuResponse::Ignore);
     ++facts.revision;
     for (const auto& old : {pick, create, back})
-        CHECK(DecideMenuResponse(old, facts, {}) == MenuResponse::Ignore);
+        CHECK(DecideMenuResponse(old, facts) == MenuResponse::Ignore);
     facts.reason = JoinReason::CreationUnavailable;
     const auto dismiss = DecideJoinAction(DescribeJoin(facts), facts.revision, {});
-    CHECK(DecideMenuResponse(dismiss, facts, {}) == MenuResponse::Resume);
+    CHECK(DecideMenuResponse(dismiss, facts) == MenuResponse::Resume);
     facts.hasOffer = false;
-    CHECK(DecideMenuResponse(dismiss, facts, {}) == MenuResponse::Dismiss);
+    CHECK(DecideMenuResponse(dismiss, facts) == MenuResponse::Dismiss);
+}
+
+TEST_CASE("A choice protects only the solo world still being played", "[join][pick][req:features/session:R2]")
+{
+    CHECK(DecideBackup({.inGame = true, .invalidRecords = true}, false) == BackupStep::InvalidRecords);
+    MenuStatus status{.inGame = true};
+    CHECK(DecideBackup(status, false) == BackupStep::Take);
+    status.hasBackup = true;
+    CHECK(DecideBackup(status, false) == BackupStep::Take);
+    CHECK(DecideBackup(status, true) == BackupStep::Keep);
+    status = {.mainMenu = true, .hasBackup = true};
+    CHECK(DecideBackup(status, false) == BackupStep::Forget);
+    status.hasBackup = false;
+    CHECK(DecideBackup(status, false) == BackupStep::Keep);
+    CHECK(DecideBackup({.inGame = true}, true) == BackupStep::Keep);
 }
 
 TEST_CASE("The picker times out only while waiting for a game or menu outside a load",

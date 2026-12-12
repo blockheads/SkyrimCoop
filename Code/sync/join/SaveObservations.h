@@ -22,6 +22,13 @@ struct LoadUpdate
     std::optional<LoadObservation> transfer;
 };
 
+struct SoloBackup
+{
+    NativeSave files;
+    SaveIdentity identity;
+    PartyArchive::Record original;
+};
+
 // One native load at a time. Private loads retain their identity until their last callback,
 // even if the game that requested one has gone away.
 class SaveObservations
@@ -68,9 +75,14 @@ class SaveObservations
     {
         m_backup.reset();
     }
-    [[nodiscard]] bool BackUp(auto aTake)
+    // Failed returns stay separate from every subsequent visit. Only explicit recovery consumes them.
+    [[nodiscard]] std::vector<SoloBackup> TakeRecovery()
     {
-        if (m_backup || m_load || InvalidRecords())
+        return std::exchange(m_recovery, {});
+    }
+    [[nodiscard]] bool BackUp(SaveIdentity aIdentity, auto aTake)
+    {
+        if (m_backup || m_load || m_displaced || InvalidRecords())
             return false;
         auto original = m_archive.Current();
         // A solo game without WRLD needs proof of its own private load, too.
@@ -78,21 +90,39 @@ class SaveObservations
         auto files = aTake(records);
         if (!files || ReadCoSave(files->coSave) != *records)
             return false;
-        m_backup = Backup{std::move(*files), std::move(original)};
+        m_backup = Backup{{std::move(*files), aIdentity, std::move(original)}};
         return true;
     }
-    [[nodiscard]] LoadResult RestoreBackup(SavePort& aPort, bool aIdle)
+    [[nodiscard]] LoadResult RestoreBackup(SavePort& aPort, bool aIdle, uint64_t aNow, auto aRestoreIdentity)
     {
         if (!m_backup)
             return LoadResult::Failed;
         auto& backup = *m_backup;
         if (backup.result == LoadResult::Playing)
         {
-            if (!aIdle)
+            // Bound only the wait for a free scratch slot. Once submitted, the native load proof owns time.
+            if (!backup.since)
+                backup.since = aNow;
+            if (Expired(*backup.since, aNow))
+                backup.result = LoadResult::Failed;
+            else if (!aIdle)
                 return LoadResult::Pending;
-            backup.result = aPort.Load({}, backup.files);
+            else
+                backup.result = aPort.Load({}, backup.solo.files);
         }
-        return backup.result;
+        if (backup.result == LoadResult::Pending || backup.result == LoadResult::Reverting)
+            return backup.result;
+
+        auto finished = std::move(backup.solo);
+        const auto result = backup.result;
+        ForgetBackup();
+        if (result == LoadResult::Loaded && aRestoreIdentity(finished.identity))
+        {
+            m_archive.Replace(std::move(finished.original));
+            return LoadResult::Loaded;
+        }
+        m_recovery.push_back(std::move(finished));
+        return result == LoadResult::Refused ? result : LoadResult::Failed;
     }
 
     // The submitter returns the actual scratch stem or an empty name on refusal.
@@ -149,9 +179,9 @@ class SaveObservations
     };
     struct Backup
     {
-        NativeSave files;
-        PartyArchive::Record original;
+        SoloBackup solo;
         LoadResult result{LoadResult::Playing};
+        std::optional<uint64_t> since;
     };
 
     void Observe(const LoadEvent& aEvent, uint64_t aNow)
@@ -160,9 +190,11 @@ class SaveObservations
         {
             if (aEvent.kind == LoadEvent::Started)
                 m_load = Attempt{aNow};
-            // A standalone revert starts a new game. A file load can still refuse before preparation.
+            // Only a different ordinary file retires a solo pick. Creation can revert without a load.
             if (aEvent.kind == LoadEvent::Preparing || (aEvent.kind == LoadEvent::Revert && !m_load))
             {
+                if (m_load && m_load->proof.entered)
+                    ForgetBackup();
                 m_archive.Replace({});
                 m_guest.reset();
             }
@@ -188,11 +220,7 @@ class SaveObservations
         if (aLoad.key == SaveKey{})
         {
             if (m_backup)
-            {
                 m_backup->result = aResult;
-                if (aResult == LoadResult::Loaded)
-                    m_archive.Replace(m_backup->original);
-            }
             return {};
         }
         if (!aAttached)
@@ -212,6 +240,7 @@ class SaveObservations
     PartyArchive m_archive;
     std::optional<Attempt> m_load;
     std::optional<Backup> m_backup;
+    std::vector<SoloBackup> m_recovery;
     std::optional<Character> m_guest;
     bool m_displaced{};
 };

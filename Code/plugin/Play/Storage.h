@@ -3,6 +3,7 @@
 #include <Play/CoSave.h>
 #include <adapters/Saves/Scratch.h>
 #include <join/SaveObservations.h>
+#include <vector>
 
 namespace Coop
 {
@@ -42,7 +43,7 @@ class Storage final : public SavePort
         return m_loads.Displaced();
     }
     void EndVisit();
-    // Creating a character from a loaded solo game needs a way back until entry succeeds.
+    // The local solo image stays private through installation, host reloads and departure.
     [[nodiscard]] bool BackUp();
     [[nodiscard]] bool HasBackup() const
     {
@@ -50,6 +51,10 @@ class Storage final : public SavePort
     }
     [[nodiscard]] LoadResult RestoreBackup();
     void ForgetBackup();
+    [[nodiscard]] std::vector<SoloBackup> TakeRecovery()
+    {
+        return m_loads.TakeRecovery();
+    }
 
     [[nodiscard]] bool Transferring() const
     {

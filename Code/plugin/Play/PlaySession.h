@@ -81,7 +81,6 @@ class PlaySession final : private PlayPort
         return m_profiles;
     }
     LoadResult RestoreBackup() override;
-    void ForgetBackup() override;
     void ClearFade() override;
     void RequestMainMenu() override;
     void EndVisit() override;

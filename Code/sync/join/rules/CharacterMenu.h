@@ -43,9 +43,15 @@ enum class MenuResponse : uint8_t
     Dismiss,
     Resume,
     Select,
-    BackUp,
-    InvalidRecords,
     Create
+};
+
+enum class BackupStep : uint8_t
+{
+    Keep,
+    Take,
+    InvalidRecords,
+    Forget
 };
 
 [[nodiscard]] bool CanPick(const MenuStatus& aStatus) noexcept;
@@ -53,7 +59,7 @@ enum class MenuResponse : uint8_t
                                     bool aExpired) noexcept;
 [[nodiscard]] CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled,
                                                   bool aSameOffer) noexcept;
-[[nodiscard]] MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts,
-                                              const MenuStatus& aStatus) noexcept;
+[[nodiscard]] MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts) noexcept;
+[[nodiscard]] BackupStep DecideBackup(const MenuStatus& aStatus, bool aCreated) noexcept;
 [[nodiscard]] std::string_view PickerProblem(std::string_view aProblem) noexcept;
 } // namespace Coop

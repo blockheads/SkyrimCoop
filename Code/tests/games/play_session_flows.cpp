@@ -294,6 +294,8 @@ TEST_CASE_METHOD(TransportGames, "Losing the host during creation restores the b
     CHECK(ManualSave(visitor) == SaveAction::Refuse);
     visitor.play.Displaced();
     there.bag.clear();
+    // Creation can reach the menu before the host is lost. This was not a quit from party play.
+    visitor.native.frame.mainMenu = true;
     host.Close();
     for (int i = 0; i < 1000 && !guest.Closed(); ++i)
         visitor.Frame(++now, true);
@@ -308,6 +310,7 @@ TEST_CASE_METHOD(TransportGames, "Losing the host during creation restores the b
     CHECK(visitor.play.Leaving());
     CHECK(ManualSave(visitor) == SaveAction::Refuse);
     visitor.native.pauseLoad = false;
+    visitor.native.frame.mainMenu = false;
     Until([&] { return visitor.play.Idle(); });
     CHECK(there.bag.at(plainMug) == 3);
     CHECK(visitor.native.restores == 1);
@@ -315,16 +318,156 @@ TEST_CASE_METHOD(TransportGames, "Losing the host during creation restores the b
     CHECK(ManualSave(visitor) == SaveAction::Forward);
 }
 
-TEST_CASE_METHOD(TransportGames, "A failed backup return or a successful arrival needs a confirmed menu exit",
+TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact solo pair once",
+                 "[play][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    auto& native = visitor.native;
+    auto& files = visitor.files;
+    const SaveIdentity original{0xBADF00Du, true};
+    files.identity = original;
+    there.bag[plainMug] = 3;
+    native.BackUp();
+    const auto backup = files.saved;
+    there.bag[plainMug] = 9;
+    Connect();
+    REQUIRE(files.observations.HasBackup());
+    CHECK(files.identity.id == 0);
+    REQUIRE(there.bag.at(plainMug) == 9);
+    SECTION("Leave immediately after arriving")
+    {
+        visitor.play.Leave();
+    }
+    SECTION("Follow a host reload and then lose the host")
+    {
+        Prepare(local);
+        Step();
+        local.native.nextWorld = WorldId{42};
+        Loaded(local);
+        Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+        CHECK(files.observations.HasBackup());
+        host.Close();
+    }
+    SECTION("System Quit already took the player to the menu")
+    {
+        native.frame.mainMenu = true;
+        native.frame.ready = false;
+        Until([&] { return visitor.play.Idle(); });
+        CHECK(native.restores == 0);
+        CHECK(native.requests == 0);
+        CHECK_FALSE(files.observations.HasBackup());
+        CHECK(ManualSave(visitor) == SaveAction::Forward);
+        return;
+    }
+
+    native.pauseLoad = true;
+    Until([&] { return native.restores == 1; });
+    Step();
+    REQUIRE(files.prepared);
+    CHECK(files.loaded == backup);
+    CHECK(files.identity.id == 0);
+    CHECK(ManualSave(visitor) == SaveAction::Refuse);
+    now += 180001;
+    Step();
+    CHECK(native.restores == 1);
+    native.pauseLoad = false;
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(there.bag.at(plainMug) == 3);
+    CHECK(files.identity == original);
+    CHECK(files.display == original);
+    CHECK(files.identitiesRestored == 1);
+    CHECK(native.restores == 1);
+    CHECK(native.requests == 0);
+    CHECK_FALSE(files.observations.HasBackup());
+    CHECK(ManualSave(visitor) == SaveAction::Forward);
+}
+
+TEST_CASE_METHOD(TransportGames, "Only a displaced solo game needs restoration after a failed transfer",
+                 "[play][transport][load][req:features/session:R2]")
+{
+    Host();
+    Dial(visitor);
+    there.bag[plainMug] = 3;
+    visitor.native.BackUp();
+    const bool prepared = GENERATE(false, true);
+    if (prepared)
+        visitor.files.refusePersonal = true;
+    else
+        visitor.files.result = LoadResult::Refused;
+    Choose(visitor);
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(there.bag.at(plainMug) == 3);
+    CHECK(visitor.native.restores == (prepared ? 1 : 0));
+    CHECK(visitor.native.requests == 0);
+    CHECK_FALSE(visitor.files.observations.HasBackup());
+    CHECK(ManualSave(visitor) == SaveAction::Forward);
+}
+
+TEST_CASE_METHOD(TransportGames, "A failed return cannot supply the next character's backup",
+                 "[play][transport][session-exit][req:features/session:R4]")
+{
+    auto& native = visitor.native;
+    auto& files = visitor.files;
+    const SaveIdentity firstPlayer{42, false};
+    files.identity = firstPlayer;
+    there.bag[plainMug] = 2;
+    native.BackUp();
+    const auto original = files.saved;
+    Connect();
+    SECTION("A blocked scratch slot expires before Skyrim receives a load")
+    {
+        native.frame.idleStorage = false;
+        visitor.play.Leave();
+        Until([&] { return guest.Closed(); });
+        CHECK(native.restores == 0);
+        CHECK(native.requests == 0);
+        now += 180001;
+        Step();
+        native.frame.idleStorage = true;
+        Until([&] { return native.requests == 1; });
+        CHECK(native.restores == 0);
+    }
+    SECTION("A different current character prevents reassigning the catalogue after loading")
+    {
+        native.afterLoad = [&] { files.identity = {43, true}; };
+        visitor.play.Leave();
+        Until([&] { return native.requests == 1; });
+        CHECK(native.restores == 1);
+        CHECK(files.identity.id == 43);
+    }
+    CHECK(ManualSave(visitor) == SaveAction::Refuse);
+    native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(visitor.play.Problem() == BackupFailureNotice());
+    CHECK_FALSE(files.observations.HasBackup());
+
+    native.afterLoad = {};
+    native.frame.mainMenu = false;
+    files.identity = {44, true};
+    there.bag[plainMug] = 5;
+    native.BackUp();
+    const auto next = files.saved;
+    visitor.play.Joining(visitor.account);
+    visitor.play.Selected();
+    visitor.play.Displaced();
+    visitor.play.Leave();
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(files.loaded == next);
+    CHECK(files.identity.id == 44);
+    CHECK(there.bag.at(plainMug) == 5);
+    const auto recovery = files.observations.TakeRecovery();
+    REQUIRE(recovery.size() == 1);
+    CHECK(recovery.front().identity == firstPlayer);
+    CHECK(recovery.front().files == original);
+    CHECK(files.observations.TakeRecovery().empty());
+}
+
+TEST_CASE_METHOD(TransportGames, "A failed return or an arrival from the menu needs a confirmed menu exit",
                  "[play][transport][session-exit][req:features/session:R4]")
 {
     Host();
     Dial(visitor);
     Until([&] { return guest.Offer().has_value(); });
     auto& native = visitor.native;
-    native.BackUp();
-    visitor.play.Selected();
-    visitor.play.Displaced();
     const bool arrived = GENERATE(true, false);
     if (arrived)
     {
@@ -344,6 +487,9 @@ TEST_CASE_METHOD(TransportGames, "A failed backup return or a successful arrival
     }
     else
     {
+        native.BackUp();
+        visitor.play.Selected();
+        visitor.play.Displaced();
         visitor.files.result = LoadResult::Refused;
         visitor.play.Leave(GuestDeparture::FailedArrival);
     }
@@ -361,7 +507,9 @@ TEST_CASE_METHOD(TransportGames, "A failed backup return or a successful arrival
     Step();
     REQUIRE(visitor.play.Stalled());
     CHECK(visitor.play.Leaving());
-    CHECK(native.notices.size() == 1);
+    REQUIRE(native.notices.size() == (arrived ? 1u : 2u));
+    if (!arrived)
+        CHECK(native.notices.front() == BackupFailureNotice());
     CHECK(native.requests == 2);
     CHECK(ManualSave(visitor) == SaveAction::Refuse);
     native.frame.mainMenu = true;
@@ -369,6 +517,14 @@ TEST_CASE_METHOD(TransportGames, "A failed backup return or a successful arrival
     CHECK(visitor.play.Idle());
     CHECK_FALSE(visitor.play.Stalled());
     CHECK(ManualSave(visitor) == SaveAction::Forward);
+    CHECK_FALSE(visitor.files.observations.HasBackup());
+    const auto recovery = visitor.files.observations.TakeRecovery();
+    REQUIRE(recovery.size() == (arrived ? 0u : 1u));
+    if (!arrived)
+    {
+        CHECK(recovery.front().files == visitor.files.saved);
+        CHECK(native.restores == 1);
+    }
 }
 
 TEST_CASE_METHOD(TransportGames, "A prepared guest load outlives the join clock and protects the world after loss",

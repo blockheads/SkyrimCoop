@@ -21,6 +21,7 @@ class CharacterMenu final : private CharacterMenuPort, public Coop::CharacterMen
     [[nodiscard]] std::vector<Character> LoadProfiles(uint64_t aAccount) override;
     [[nodiscard]] PlayerCapture Capture(uint64_t aAccount, CharacterSourceRow aSource) override;
     [[nodiscard]] bool BackUp() override;
+    void ForgetBackup() override;
     [[nodiscard]] bool StartCreation() override;
     [[nodiscard]] CreationUpdate PumpCreation() override;
     void CancelCreation() override;

@@ -28,7 +28,6 @@ struct PlayPort
     [[nodiscard]] virtual ProgressPort& ProgressSource() = 0;
 
     [[nodiscard]] virtual LoadResult RestoreBackup() = 0;
-    virtual void ForgetBackup() = 0;
     virtual void ClearFade() = 0;
     virtual void RequestMainMenu() = 0;
     virtual void EndVisit() = 0;

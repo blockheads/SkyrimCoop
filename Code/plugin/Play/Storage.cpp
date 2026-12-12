@@ -121,13 +121,17 @@ void Storage::EndVisit()
 
 bool Storage::BackUp()
 {
-    return CanSave() &&
-           m_loads.BackUp([this](PartyArchive::Record aRecords) { return TakePrivate(m_files, std::move(aRecords)); });
+    if (!CanSave())
+        return false;
+    const auto identity = Native::Scratch::CurrentIdentity();
+    return identity && m_loads.BackUp(*identity, [this](PartyArchive::Record aRecords) {
+        return TakePrivate(m_files, std::move(aRecords));
+    });
 }
 
 LoadResult Storage::RestoreBackup()
 {
-    return m_loads.RestoreBackup(*this, Idle());
+    return m_loads.RestoreBackup(*this, Idle(), Now(), &Native::Scratch::RestoreIdentity);
 }
 
 void Storage::ForgetBackup()

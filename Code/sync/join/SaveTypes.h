@@ -38,6 +38,15 @@ struct NativeSave
     std::string coSave; // Complete .skse file, including the other plugins.
     bool operator==(const NativeSave&) const = default;
 };
+
+// Skyrim files a character by this local catalogue pair. It never comes from a guest image.
+struct SaveIdentity
+{
+    uint32_t id{};
+    bool modded{};
+    bool operator==(const SaveIdentity&) const = default;
+};
+
 enum class SaveResult : uint8_t
 {
     Waiting,

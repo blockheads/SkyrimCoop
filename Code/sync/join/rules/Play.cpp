@@ -61,7 +61,7 @@ DepartureStep DecideDeparture(const Departure& aExit, const PlayFrame& aFrame, b
     using enum DepartureStep;
     if (aCreating || aFrame.transferring || aFrame.changingWorld)
         return Wait;
-    if (!aGuest || (!aFrame.displaced && !aExit.changedRoom))
+    if (!aGuest || aExit.cause == GuestDeparture::MainMenu || (!aFrame.displaced && !aExit.changedRoom))
         return Finish;
     if (aFrame.backup)
         return RestoreBackup;

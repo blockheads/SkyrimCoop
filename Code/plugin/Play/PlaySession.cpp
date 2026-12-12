@@ -78,11 +78,6 @@ LoadResult PlaySession::RestoreBackup()
     return Saves().RestoreBackup();
 }
 
-void PlaySession::ForgetBackup()
-{
-    Saves().ForgetBackup();
-}
-
 void PlaySession::ClearFade()
 {
     Saves().ClearFade();

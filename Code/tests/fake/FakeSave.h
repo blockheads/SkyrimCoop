@@ -21,6 +21,16 @@ struct FakeSave final : SavePort, CharacterPort
     SaveKey key;
 
     SaveObservations observations;
+    SaveIdentity identity, display;
+    int identitiesRestored{};
+    bool RestoreIdentity(SaveIdentity aIdentity)
+    {
+        if (identity.id != 0)
+            return false;
+        ++identitiesRestored;
+        identity = display = aIdentity;
+        return true;
+    }
     static constexpr std::string_view kStem = "SkyrimCoopa13f";
     static constexpr std::string_view kFile = "SkyrimCoopa13f.ess";
     NativeSave saved, loaded;

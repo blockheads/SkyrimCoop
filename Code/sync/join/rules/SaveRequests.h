@@ -77,6 +77,7 @@ enum class GuestDeparture : uint8_t
 {
     None,
     Quit,
+    MainMenu,
     LostHost,
     FailedArrival
 };

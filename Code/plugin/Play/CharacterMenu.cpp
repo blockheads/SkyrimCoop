@@ -50,6 +50,11 @@ bool CharacterMenu::BackUp()
     return Saves().BackUp();
 }
 
+void CharacterMenu::ForgetBackup()
+{
+    Saves().ForgetBackup();
+}
+
 bool CharacterMenu::StartCreation()
 {
     return m_creator.Start();

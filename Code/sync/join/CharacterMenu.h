@@ -36,7 +36,7 @@ class CharacterMenu
     void Reset(MenuPhase aPhase);
     void Refresh(bool aInGame);
     [[nodiscard]] bool Select(const PickRow& aRow);
-    void Create(bool aBackUp);
+    void Create();
     void Pump();
     void End(GuestDeparture aCause);
     void FailCreation(std::string_view aProblem = {});
