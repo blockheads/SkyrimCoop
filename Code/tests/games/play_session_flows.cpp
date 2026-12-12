@@ -775,3 +775,86 @@ TEST_CASE_METHOD(TransportGames, "A voluntary return ignores the saved place eve
     REQUIRE(projection->characters.size() == 1);
     CHECK_FALSE(projection->characters.front().position);
 }
+
+TEST_CASE_METHOD(TransportGames, "Guest save and load requests stay closed through transfer and open on leaving",
+                 "[play][save][load][join][session-exit][req:features/session:R3][req:features/session:R4]")
+{
+    Host();
+    Dial(visitor);
+    Choose(visitor);
+    auto& gate = visitor.native.access;
+    const auto refused = [&](SaveRequest aRequest) {
+        const auto view = gate.Read();
+        REQUIRE(DecideSaveRequest(aRequest, *view) == SaveAction::Refuse);
+        return gate.Refusal(aRequest, DeniedSave(aRequest, view->mode));
+    };
+    CHECK(refused(SaveRequest::Load).notice.contains("Only the host loads"));
+    CHECK(refused(SaveRequest::QueueAutosave).notice.contains("Only the host saves"));
+    Until([&] { return guest.InParty(); });
+    CHECK(visitor.files.loads == 1);
+    CHECK(refused(SaveRequest::Autosave).notice.empty());
+    CHECK(refused(SaveRequest::QueueAutosave).notice.empty());
+    CHECK(refused(SaveRequest::Save).notice.contains("Only the host saves"));
+    CHECK(refused(SaveRequest::Console).notice.contains("Only the host saves"));
+    CHECK(refused(SaveRequest::QueuedLoad).notice.contains("Only the host loads"));
+    CHECK(refused(SaveRequest::Load).clearFade);
+    CHECK(visitor.files.saves == 0);
+    Until([&] { return ManualSave(local) == SaveAction::Write; });
+
+    visitor.play.Leave();
+    Until([&] { return visitor.native.requests == 1; });
+    CHECK(ManualSave(visitor) == SaveAction::Refuse);
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle() && !host.HasGuests(); });
+    CHECK(guest.Closed());
+    CHECK(host.Hosting());
+    CHECK(ManualSave(visitor) == SaveAction::Forward);
+    CHECK(DecideSaveRequest(SaveRequest::Load, *gate.Read()) == SaveAction::Forward);
+
+    visitor.native.frame.mainMenu = false;
+    std::erase_if(accounts, [&](const auto& row) { return row.second == visitor.account; });
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({guest.Offer()->world, guest.Offer()->records.front()}));
+    visitor.play.Selected();
+    Until([&] { return guest.InParty(); });
+    CHECK_FALSE(visitor.play.Leaving());
+    CHECK(refused(SaveRequest::Autosave).notice.contains("Only the host saves"));
+    CHECK(visitor.files.loads == 2);
+}
+
+TEST_CASE_METHOD(TransportGames, "A guest quitting to the main menu leaves the session",
+                 "[play][session-exit][req:features/session:R4]")
+{
+    Connect();
+    const auto player = guest.Playing()->Items().Status()->player;
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle() && !host.HasGuests(); });
+    CHECK(guest.Closed());
+    CHECK(host.Hosting());
+    CHECK_FALSE(host.Playing()->PlayingCharacter(player));
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+    CHECK(visitor.native.requests == 0);
+    CHECK(ManualSave(visitor) == SaveAction::Forward);
+}
+
+TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit and reports the lost connection",
+                 "[play][session][network][session-exit][req:features/session:R4][req:features/session:R5]")
+{
+    Connect();
+    local.native.frame.mainMenu = true;
+    Until([&] { return local.play.Idle() && visitor.native.requests == 1; });
+    CHECK(host.Closed());
+    CHECK(guest.Closed());
+    CHECK(guest.Reason() == JoinReason::LostConnection);
+    CHECK_FALSE(visitor.play.Problem().empty());
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(ManualSave(visitor) == SaveAction::Forward);
+    local.native.frame.mainMenu = false;
+    Host(WorldId{42});
+    Step();
+    CHECK_FALSE(host.HasGuests());
+    CHECK(guest.Closed());
+}

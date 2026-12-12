@@ -23,8 +23,19 @@ class SavePublication
     View Begin(SaveMode aMode, uint64_t aWorld)
     {
         auto next = std::make_shared<const SaveAccess>(SaveAccess{aMode, aWorld});
-        m_current.store(next);
+        const auto previous = m_current.exchange(next);
+        if (previous->mode != aMode || (aMode != SaveMode::Guest && previous->world != aWorld))
+            m_toldAutosave = false;
         return next;
+    }
+
+    // Serial drain only. Guest installation and host loads change worlds within the same visit.
+    [[nodiscard]] SaveRefusal Refusal(SaveRequest aRequest, SaveFailure aReason, std::string_view aChooser = {})
+    {
+        auto answer = ExplainRefusal(aRequest, aReason, m_toldAutosave, aChooser);
+        if (!answer.notice.empty() && IsAutosave(aRequest))
+            m_toldAutosave = true;
+        return answer;
     }
 
     [[nodiscard]] bool Publish(View aBoundary, std::shared_ptr<const std::string> aRecords,
@@ -38,6 +49,7 @@ class SavePublication
     }
 
   private:
+    bool m_toldAutosave{};
     std::atomic<View> m_current{std::make_shared<const SaveAccess>()};
 };
 } // namespace Coop

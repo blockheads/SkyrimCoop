@@ -7,6 +7,23 @@
 
 using namespace Coop;
 
+TEST_CASE("One autosave warning belongs to the visit across changing worlds", "[save][req:features/session:R3]")
+{
+    SavePublication gate;
+    for (int visit = 0; visit < 2; ++visit)
+    {
+        gate.Begin(SaveMode::Guest, 0);
+        CHECK_FALSE(gate.Refusal(SaveRequest::Autosave, SaveFailure::GuestSave).notice.empty());
+        for (const auto world : {1u, 2u})
+        {
+            gate.Begin(SaveMode::Guest, world);
+            CHECK(gate.Refusal(SaveRequest::QueueAutosave, SaveFailure::GuestSave).notice.empty());
+            CHECK_FALSE(gate.Refusal(SaveRequest::Save, SaveFailure::GuestSave).notice.empty());
+        }
+        gate.Begin(SaveMode::Solo, 0);
+    }
+}
+
 TEST_CASE("Solo forwards even console saves, and guests refuse direct and queued requests",
           "[save][load][req:features/session:R3]")
 {

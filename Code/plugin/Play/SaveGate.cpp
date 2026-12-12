@@ -46,7 +46,6 @@ SavePublication s_access;
 Posted<Hooks::DeferredSave> s_deferred;
 Posted<Refusal> s_denied;
 std::array<Counts, static_cast<size_t>(SaveFailure::Count)> s_counts{};
-bool s_toldAutosave{};
 
 SaveRequest Request(Hooks::SaveCall aCall)
 {
@@ -177,8 +176,6 @@ void BeginSaves(SaveMode aMode, uint64_t aWorld)
 {
     const auto previous = Access();
     const bool changed = previous->mode != aMode || previous->world != aWorld;
-    if (changed)
-        s_toldAutosave = false;
     if (changed || previous->records)
         s_access.Begin(aMode, aWorld);
 }
@@ -202,13 +199,11 @@ void DrainSaves(PartyTools* apParty)
         if (refusal.world != view->world || refusal.mode != view->mode)
             continue;
         const auto name = apParty && refusal.chooser != PlayerId{} ? apParty->Name(refusal.chooser) : std::string{};
-        const auto answer = ExplainRefusal(refusal.request, refusal.reason, s_toldAutosave, name);
+        const auto answer = s_access.Refusal(refusal.request, refusal.reason, name);
         if (answer.clearFade)
             Native::ClearRefusedLoad();
         if (answer.notice.empty())
             continue;
-        if (IsAutosave(refusal.request))
-            s_toldAutosave = true;
         if (apParty && refusal.reason == SaveFailure::Question)
             apParty->Refuse(answer.notice);
         else
