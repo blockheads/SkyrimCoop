@@ -36,7 +36,7 @@ std::optional<TravelSignal> Travel::TakeDeparture(GameLoop)
 void Travel::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* trip = MessageAs<NotifyPartyTravel>(aNotice))
-        Order(*trip, aNow);
+        Order(*trip);
     if (const auto* warning = MessageAs<NotifyLeash>(aNotice))
     {
         if (warning->State == NotifyLeash::Kind::kOut)
@@ -53,7 +53,7 @@ void Travel::CancelFollow()
     m_move.reset();
 }
 
-void Travel::Order(const Journey& aTrip, uint64_t aNow)
+void Travel::Order(const Journey& aTrip)
 {
     using Step = TravelGate::Step;
     const auto step = DecideOrder(aTrip, m_session.Local(), m_latest, m_move ? &*m_move : nullptr);
@@ -88,12 +88,12 @@ void Travel::Order(const Journey& aTrip, uint64_t aNow)
     m_departure = TravelSignal{aTrip.trip, aTrip.target, aTrip.fast, step == OrderStep::Lead,
                                GridCell(aTrip.target.place).value_or(TravelCell{})};
     if (step == OrderStep::Follow)
-        m_move = Landing{aTrip, aNow};
+        m_move = Landing{aTrip};
     else if (ours)
         m_gate->Release(std::exchange(m_number, 0), Step::Run, aTrip.trip);
 }
 
-void Travel::Depart(const TravelGate::Pending& aQueue, uint64_t aNow)
+void Travel::Depart(const TravelGate::Pending& aQueue)
 {
     // Resolve a map marker only on the serial frame. 53102 can leave both destination pointers null.
     m_number = 0;
@@ -111,8 +111,6 @@ void Travel::Depart(const TravelGate::Pending& aQueue, uint64_t aNow)
         return;
     }
     m_number = aQueue.number;
-    m_fast = move.marker != 0;
-    m_since = aNow;
     const auto event = move.marker ? TravelEvent::Fast : (move.door ? TravelEvent::Door : TravelEvent::Depart);
     Send(event, m_number, {}, *target);
 }
@@ -144,28 +142,30 @@ void Travel::Follow(uint64_t aNow)
     auto& move = *m_move;
     const auto& trip = move.journey;
     // Wait for the completion signal. Never issue MoveTo twice while Skyrim owns this move.
-    const bool waiting = move.issued || (move.arrived && trip.order == TravelOrder::Start) || aNow < move.retry;
+    const bool waiting = move.issued || (move.arrived && trip.order == TravelOrder::Start);
     auto here = waiting ? std::nullopt : m_port->Here();
     switch (DecideLanding(move, here, aNow))
     {
     case LandingStep::Wait:
         return;
-    case LandingStep::Expire:
-        CancelFollow();
-        return;
     case LandingStep::Follow:
+        ++move.attempts;
         if (const auto queued = m_port->Follow(trip.target, GridCell(trip.target.place).value_or(TravelCell{})))
         {
-            ++move.attempts;
+            move.retry = move.attempts > 1 ? aNow + 5000 : 0;
             move.issued = m_gate->Following(*queued, trip.trip);
         }
         else
-            move.retry = aNow + 100; // A missing destination must not cause a cell load on every frame.
+        {
+            // A superseded move clears its native slot next frame. Repeated failures can mean a missing cell.
+            move.retry = aNow + (move.attempts == 1 ? 100 : 5000);
+        }
         return;
     case LandingStep::Align:
         if (!m_port->Align(trip.target))
         {
             move.retry = aNow + 100;
+            move.attempts = 0;
             return;
         }
         here = m_port->Here();
@@ -205,12 +205,7 @@ void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
     }
     const auto events = m_gate->Drain();
     if (events.arrived)
-    {
         m_completed = events.arrived;
-        m_completedAt = aNow;
-    }
-    if (m_completed && aNow >= m_completedAt && aNow - m_completedAt >= 30000)
-        m_completed.reset();
     if (m_completed || !m_here || m_gather)
     {
         if (const auto here = m_port->Here())
@@ -239,7 +234,7 @@ void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
         m_check.reset();
     }
     if (events.queued)
-        Depart(*events.queued, aNow);
+        Depart(*events.queued);
     if (events.refused)
     {
         TravelRequest denied{m_player, TravelEvent::Denied, m_gate->Next()};
@@ -253,9 +248,7 @@ void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
         Send(*m_leash, m_gate->Next(), {}, {});
         m_leash.reset();
     }
-    // Fail closed for a fast travel. Doors and scripts still own a native completion callback.
-    if (m_number && aNow >= m_since && aNow - m_since >= 15000)
-        m_gate->Release(std::exchange(m_number, 0), m_fast ? TravelGate::Step::Cancel : TravelGate::Step::Run);
+    // A slow loading screen cannot release a held door before the reliable host order.
     if (m_move && !m_number)
         Follow(aNow);
 }

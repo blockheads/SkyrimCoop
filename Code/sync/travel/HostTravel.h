@@ -34,7 +34,6 @@ class HostTravel
         std::optional<Location> sample;
         Leash leash;
         ActionId moving{}, recall{};
-        uint64_t since{};
     };
     struct Check
     {
@@ -43,7 +42,7 @@ class HostTravel
         std::map<PlayerId, ActorLife> waiting;
     };
     void Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow);
-    void Start(Journey aTrip, uint64_t aNow);
+    void Start(Journey aTrip);
     void Refuse(PlayerId aBlocker, TravelBlock aReason);
     [[nodiscard]] TravelEffect Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport);
     void ClearWarning(PlayerId aPlayer, Member& aMember, bool aBack = false);

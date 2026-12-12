@@ -15,7 +15,7 @@ namespace Coop
 [[nodiscard]] std::string TravelRefusal(std::string_view aName, TravelBlock aReason);
 [[nodiscard]] bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious);
 [[nodiscard]] TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost,
-                                           const Landscape& aMap);
+                                          const Landscape& aMap);
 [[nodiscard]] bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& aReport);
 
 enum class OrderStep
@@ -36,8 +36,7 @@ enum class LandingStep
     Wait,
     Follow,
     Align,
-    Done,
-    Expire
+    Done
 };
 [[nodiscard]] LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow);
 } // namespace Coop

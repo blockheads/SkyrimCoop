@@ -67,7 +67,6 @@ struct Leash
 struct Landing
 {
     Journey journey;
-    uint64_t since{};
     uint64_t issued{};
     std::optional<Destination> arrived;
     unsigned attempts{};

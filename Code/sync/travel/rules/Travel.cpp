@@ -29,8 +29,7 @@ bool ValidDestination(const Destination& aTarget)
 
 bool ValidArrival(const Destination& aTarget)
 {
-    return aTarget.place.cell != SubjectId{} && aTarget.place.cell < SubjectId{0xff000000} &&
-           ValidDestination(aTarget);
+    return aTarget.place.cell != SubjectId{} && aTarget.place.cell < SubjectId{0xff000000} && ValidDestination(aTarget);
 }
 
 bool InLandscape(const Landscape& aMap, const Destination& aTarget)
@@ -164,9 +163,7 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
 
 LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow)
 {
-    if (aNow >= aMove.since && aNow - aMove.since >= 30000)
-        return LandingStep::Expire;
-    if (!aHere || aMove.issued)
+    if (!aHere || aMove.issued || (!aMove.attempts && aNow < aMove.retry))
         return LandingStep::Wait;
     const auto& target = aMove.journey.target;
     if (aMove.arrived)
@@ -183,7 +180,7 @@ LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>
     }
     if (OnDestination(*aHere, target) && (!target.space || GridCell(aHere->place) == GridCell(target.place)))
         return LandingStep::Align;
-    // A marker can resolve to a different cell. Only one such redirect is allowed.
-    return aMove.attempts < 2 ? LandingStep::Follow : LandingStep::Expire;
+    // A long load or a second redirect is not evidence that the trip ended.
+    return aNow < aMove.retry ? LandingStep::Wait : LandingStep::Follow;
 }
 } // namespace Coop

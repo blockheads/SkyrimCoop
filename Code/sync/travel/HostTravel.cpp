@@ -9,6 +9,7 @@ namespace Coop
 void HostTravel::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aAtHost)
 {
     m_players[aPlayer] = {{aBody, aAlive}, aPlayer != m_host && aAtHost && aAlive};
+    // Join runs after the player installed the world. A guest still transferring a save is not a voter.
     if (aAlive && m_check)
     {
         m_check->waiting[aPlayer] = aBody;
@@ -150,7 +151,7 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
     }
     if (aRequest.event == TravelEvent::Forced || aRequest.event == TravelEvent::Gather)
         trip.order = TravelOrder::Settle; // The leader is already there.
-    Start(trip, aNow);
+    Start(trip);
 }
 
 void HostTravel::Refuse(PlayerId aBlocker, TravelBlock aReason)
@@ -163,7 +164,7 @@ void HostTravel::Refuse(PlayerId aBlocker, TravelBlock aReason)
     m_out.Broadcast(MessageFrom<NotifyPartyTravel>(trip));
 }
 
-void HostTravel::Start(Journey aTrip, uint64_t aNow)
+void HostTravel::Start(Journey aTrip)
 {
     m_check.reset();
     m_trip = aTrip;
@@ -173,7 +174,6 @@ void HostTravel::Start(Journey aTrip, uint64_t aNow)
         member.joining = false;
         member.recall = {};
         member.moving = aTrip.trip;
-        member.since = aNow;
     }
     if (aTrip.order == TravelOrder::Settle)
     {
@@ -262,7 +262,7 @@ void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow)
         {
             auto trip = m_check->trip;
             trip.order = TravelOrder::Start;
-            Start(trip, aNow);
+            Start(trip);
         }
         else if (aNow >= m_check->since && aNow - m_check->since >= 10000)
             Refuse(m_check->waiting.begin()->first, TravelBlock::Busy);
@@ -286,8 +286,6 @@ void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow)
     }
     for (auto& [id, member] : m_players)
     {
-        if (member.moving != ActionId{} && aNow >= member.since && aNow - member.since >= 30000)
-            member.moving = {};
         if (id == m_host)
             continue;
         KeepTogether(id, member, *host, aNow);

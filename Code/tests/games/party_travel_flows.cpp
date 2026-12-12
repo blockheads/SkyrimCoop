@@ -61,6 +61,8 @@ TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, th
     settled.place.y += 3;
     settled.place.yaw = 2.6f;
     away.native.landing = settled;
+    now += 45000;
+    Frames(2);
     away.native.loading = false;
     Frames(15);
     Together(settled);
@@ -71,6 +73,23 @@ TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, th
     CHECK(other.native.nativeMoves == 1);
     Frames(20);
     CHECK(home.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A host still loading can follow a guest whose marker changed cells",
+                 "[travel][req:features/travel:R1][req:features/travel:R3]")
+{
+    home.native.loading = true;
+    away.native.landing = cave;
+    away.native.queue = QueuedMove{jail, 0, true};
+    Frames(12);
+    REQUIRE(away.native.Here() == cave);
+    REQUIRE(home.native.Here() == inn);
+    now += 45000;
+    Frames(3);
+    home.native.loading = false;
+    Frames(16);
+    Together(cave);
+    CHECK(home.native.nativeMoves == 2);
 }
 
 TEST_CASE_METHOD(TravelGames, "A follower that stepped off the spot stays there after the leader's late arrival",

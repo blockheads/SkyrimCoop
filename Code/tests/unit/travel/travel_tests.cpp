@@ -116,9 +116,9 @@ TEST_CASE("Settling never revives a superseded trip or sends a follower through 
     Journey trip{ActionId{6}, leader, 3, TravelOrder::Start, room};
     CHECK(DecideOrder(trip, leader, {}, nullptr) == OrderStep::Lead);
     CHECK(DecideOrder(trip, other, {}, nullptr) == OrderStep::Follow);
-    Landing move{trip, 100, 1};
+    Landing move{trip, 1};
     CHECK(DecideLanding(move, room, 112) == LandingStep::Wait);
-    CHECK(DecideLanding(move, {}, 30100) == LandingStep::Expire);
+    CHECK(DecideLanding(move, {}, 30100) == LandingStep::Wait);
     trip.order = TravelOrder::Settle;
     trip.target.place.x += 4;
     CHECK(DecideOrder(trip, other, trip.trip, &move) == OrderStep::Settle);
@@ -132,7 +132,9 @@ TEST_CASE("Settling never revives a superseded trip or sends a follower through 
     move.attempts = 1;
     CHECK(DecideLanding(move, room, 130) == LandingStep::Follow);
     move.attempts = 2;
-    CHECK(DecideLanding(move, room, 131) == LandingStep::Expire);
+    move.retry = 5100;
+    CHECK(DecideLanding(move, room, 131) == LandingStep::Wait);
+    CHECK(DecideLanding(move, room, 5100) == LandingStep::Follow);
 }
 
 TEST_CASE("The loaded footprint includes corners and follows the host across the origin", "[travel][leash]")
@@ -141,9 +143,7 @@ TEST_CASE("The loaded footprint includes corners and follows the host across the
     for (int x = -2; x <= 2; ++x)
         for (int y = -2; y <= 2; ++y)
             grid.cells.push_back({x, y});
-    const auto inside = [&](float x, float y) {
-        return InLandscape(grid, {7, {SubjectId{4}, x, y, 50000.f}});
-    };
+    const auto inside = [&](float x, float y) { return InLandscape(grid, {7, {SubjectId{4}, x, y, 50000.f}}); };
     CHECK(inside(12287.f, 12287.f));
     CHECK(inside(-8192.f, -8192.f));
     CHECK_FALSE(inside(12288.f, 0));

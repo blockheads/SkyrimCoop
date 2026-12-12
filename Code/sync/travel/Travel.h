@@ -25,8 +25,8 @@ class Travel
     [[nodiscard]] std::optional<TravelSignal> TakeDeparture(GameLoop);
 
   private:
-    void Order(const Journey& aTrip, uint64_t aNow);
-    void Depart(const TravelGate::Pending& aQueue, uint64_t aNow);
+    void Order(const Journey& aTrip);
+    void Depart(const TravelGate::Pending& aQueue);
     void Complete(const TravelGate::Pass& aPass, const Destination& aHere);
     void Follow(uint64_t aNow);
     void CancelFollow();
@@ -38,16 +38,13 @@ class Travel
     ActorLife m_player;
     uint64_t m_now{};
     uint64_t m_number{};
-    uint64_t m_since{};
     ActionId m_latest{};
     std::optional<Journey> m_check;
     std::optional<TravelEvent> m_leash;
     std::optional<Landing> m_move;
     std::optional<TravelGate::Pass> m_completed;
-    uint64_t m_completedAt{};
     std::optional<TravelSignal> m_departure;
     std::optional<uint64_t> m_warned;
-    bool m_fast{};
     bool m_here{};
     bool m_gather{};
 };
