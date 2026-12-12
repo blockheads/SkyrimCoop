@@ -1050,6 +1050,15 @@ TEST_CASE_METHOD(FightGames, "A lingering dispelled effect keeps its list positi
         CHECK(state.held == std::vector{dispelled, monitor});
         CHECK_FALSE(MagicCallbacks::SpellTarget(state, active.spell));
     }
+
+    // The owner's target pass unlinks both entries independently of a new spell or hit.
+    guest.magic.Set({second});
+    Frames(32);
+    for (const auto* side : {&home, &other})
+    {
+        const auto& known = side->magic.known;
+        CHECK((!known.contains(second.actor) || known.at(second.actor).held.empty()));
+    }
 }
 
 TEST_CASE_METHOD(FightGames, "A guest judges fire and poison locally and its copy answers the host's effect checks",

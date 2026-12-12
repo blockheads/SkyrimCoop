@@ -152,3 +152,13 @@ screen effects and effect settings without a portable form.
 
 The reads are in [the Steam 1.7.104 journal](../journal/1.7.104/agent-traps-synced.tsv).
 The copy and late-join tests exercise a flag change without a change in either form number.
+
+In the 1.7.104 executable 34061 sets ActiveEffect flag 0x40000. A forced dispel can run
+34092 with a zero time step immediately. This does not define a wall-clock lifetime for
+the list entry. The target's update loop 34527 checks the flag after updating the effect.
+If still dispelled, it sets bit 31 at RVA 5D216F and calls 34548 with immediate removal at
+5D2307. The latter unlinks the entry before invoking the callbacks at 5D3A5A. If the target
+isn't updating, the row can linger. A copy follows observed lists, without expiring rows on
+a timer. Visual changes mark a holder dirty. The additional owner scan starts 300 ms after
+the last complete pass and visits up to twelve actors per frame. The first successful
+observation without that row sends the shorter ordered list or clears the final row.

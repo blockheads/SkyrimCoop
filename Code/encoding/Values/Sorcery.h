@@ -118,6 +118,8 @@ struct SpellFlight
     bool operator==(const SpellFlight&) const = default;
 };
 
+inline constexpr uint32_t kUsageMonitor = 0x14b;
+
 struct HeldEffect
 {
     uint32_t spell{};

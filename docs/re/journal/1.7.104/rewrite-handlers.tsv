@@ -150,3 +150,9 @@ time	op	id	rva	item
 2026-12-12T22:12:32Z	comment	35727	0x622d71	{"addr":"0x140622d71","comment":"35727 moves the same save file into the queued request at +0x148. The writer can finish after Save_Impl returns."}
 2026-12-12T22:12:32Z	comment	35727	0x622e09	{"addr":"0x140622e09","comment":"35727 inline path enters the save writer through vtable slot 0x68. Completion may precede the return of Save_Impl."}
 2026-12-12T22:12:32Z	comment	109353	0x159c664	{"addr":"0x14159c664","comment":"109353 sends the write completion event synchronously. Inspect both final file identities after this call returns."}
+2026-12-12T22:46:35Z	read	34061	0x5bb3b0	{"name":"ActiveEffect::Dispel"}
+2026-12-12T22:46:35Z	read	34092	0x5bcde0	{"name":"ActiveEffect::Update"}
+2026-12-12T22:46:35Z	read	34527	0x5d2080	{"name":"MagicTarget::UpdateActiveEffects"}
+2026-12-12T22:46:35Z	read	34548	0x5d3980	{"name":"MagicTarget::UnlinkActiveEffect"}
+2026-12-12T22:46:35Z	comment	34527	0x5d216f	{"addr":"0x1405d216f","comment":"A dispelled row still present after ActiveEffect::Update gets bit 31 here. The same target pass invokes 34548(true) to unlink it. Do not expire HasMagicEffect by a timer."}
+2026-12-12T22:46:35Z	comment	34548	0x5d3a5a	{"addr":"0x1405d3a5a","comment":"The matching item has left the active list before the target and effect callbacks. The deferred branch sets bit 31 for a later target pass instead."}

@@ -144,9 +144,8 @@ bool MarkFavorite(const PlayerCharacter& aPlayer, const Favorite& aFavorite)
 
 bool Timed(const ActiveEffect& aEffect, const PersonalChecks& aChecks)
 {
-    constexpr uint32_t dispelled = 0x40000; // 34061
     return aEffect.pSpell &&
-           aChecks.running(aEffect.fElapsedSeconds, aEffect.fDuration, (aEffect.uiFlags & dispelled) != 0);
+           aChecks.running(aEffect.fElapsedSeconds, aEffect.fDuration, (aEffect.uiFlags & ActiveEffect::kDispelled) != 0);
 }
 
 uint8_t Index(const ActiveEffect& aEffect)

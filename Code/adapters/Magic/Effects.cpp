@@ -116,7 +116,7 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             if (!setting || Personal(setting) || setting->formID >= 0xff000000 || !setting->formID)
                 continue;
             const auto id = effect->pSpell ? effect->pSpell->formID : 0;
-            state.held.push_back({id < 0xff000000 ? id : 0, setting->formID, (effect->uiFlags & 0x40000) != 0});
+            state.held.push_back({id < 0xff000000 ? id : 0, setting->formID, (effect->uiFlags & ActiveEffect::kDispelled) != 0});
             if (state.held.size() == 256)
                 break;
         }

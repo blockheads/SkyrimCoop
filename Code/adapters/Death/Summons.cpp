@@ -20,7 +20,7 @@ struct Command
 
 bool Summon(const ActiveEffect* apEffect)
 {
-    if (!apEffect || (apEffect->uiFlags & 0x40000))
+    if (!apEffect || (apEffect->uiFlags & ActiveEffect::kDispelled))
         return false;
     const auto* item = static_cast<const EffectItem*>(apEffect->pEffect);
     const auto* setting = item ? item->pEffectSetting : nullptr;
