@@ -61,7 +61,8 @@ void HostInventory::OnTrade(PlayerId aSender, const Trade& aTrade)
     const auto stock = OfferFor(aSender, key);
     const auto* till = Find(m_tills, aTrade.merchant);
     const StackKey goods{aTrade.item}, gold{kGold};
-    const auto funds = aTrade.side == Side::Buy ? Spendable(aSender, kGold) : CountStack(aSender, gold);
+    const auto funds = aTrade.side == Side::Buy ? CountItem(aSender, kGold, ItemScope::Spendable)
+                                                : CountStack(aSender, gold);
     const auto result = DecideTrade(FindPlayer(aSender), stock ? &*stock : nullptr, aTrade, CountStack(aSender, goods),
                                     funds, till ? *till : 0);
     if (const auto* reason = std::get_if<Reason>(&result))
@@ -109,16 +110,10 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }
 
-int64_t HostInventory::CountItem(PlayerId aPlayer, ItemId aItem) const
+int64_t HostInventory::CountItem(PlayerId aPlayer, ItemId aItem, ItemScope aScope) const
 {
     const auto* bag = FindBag(aPlayer);
-    return bag ? Coop::CountItem(*bag, aItem) : 0;
-}
-
-int64_t HostInventory::Spendable(PlayerId aPlayer, ItemId aItem) const
-{
-    const auto* bag = FindBag(aPlayer);
-    return bag ? Coop::CountItem(*bag, aItem, ItemScope::Spendable) : 0;
+    return bag ? Coop::CountItem(*bag, aItem, aScope) : 0;
 }
 
 std::vector<Holding> HostInventory::Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const
@@ -128,14 +123,14 @@ std::vector<Holding> HostInventory::Payers(PlayerId aPlayer, ItemId aItem, const
     case Source::Specific:
         return {}; // The quest alias moves through its own transfer.
     case Source::Personal:
-        return {{aPlayer, Spendable(aPlayer, aItem)}};
+        return {{aPlayer, CountItem(aPlayer, aItem, ItemScope::Spendable)}};
     case Source::Party:
         break;
     }
     std::vector<Holding> holdings;
     holdings.reserve(m_order.size());
     for (const auto player : m_order)
-        holdings.push_back({player, Spendable(player, aItem)});
+        holdings.push_back({player, CountItem(player, aItem, ItemScope::Spendable)});
     return holdings;
 }
 

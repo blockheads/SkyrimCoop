@@ -4,7 +4,7 @@
 #include <deque>
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
-#include <party/PaymentTypes.h>
+#include <party/rules/Payment.h>
 #include <set>
 #include <span>
 
@@ -54,7 +54,7 @@ class HostInventory
     {
         return m_roster.Read().at(aPlayer).bag;
     }
-    [[nodiscard]] int64_t CountItem(PlayerId aPlayer, ItemId aItem) const;
+    [[nodiscard]] int64_t CountItem(PlayerId aPlayer, ItemId aItem, ItemScope aScope = ItemScope::Owned) const;
     [[nodiscard]] int32_t CountStack(PlayerId aPlayer, const StackKey& aItem) const;
 
     void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
@@ -121,7 +121,6 @@ class HostInventory
     };
 
     [[nodiscard]] const Bag* FindBag(PlayerId aPlayer) const;
-    [[nodiscard]] int64_t Spendable(PlayerId aPlayer, ItemId aItem) const;
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
     friend class Inventory;
