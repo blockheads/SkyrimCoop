@@ -93,14 +93,14 @@ Actor* Fighting::Eligibility(Actor* apVictim, Actor* apHitter) const
     return apHitter;
 }
 
-HitRoute Fighting::View::Route(Actor* apHitter, Actor* apVictim, bool aReflection) const
+HitRoute Fighting::Route(const Body* apFrom, const Body* apTo, Actor* apVictim, bool aReflection) const
 {
-    const auto* attacker = Find(apHitter);
-    const auto* victim = Find(apVictim);
-    const bool together = attacker && victim && attacker != victim &&
-                          CombatCallbacks::RideTogether(attacker->side, victim->side, attacker->mount, victim->mount);
-    return CombatCallbacks::Route(attacker ? attacker->side : CombatSide::World,
-                                  victim ? victim->side : CombatSide::Npc, together, aReflection);
+    // 13723 can run actor jobs before the spawn returns its handle to the combat view.
+    const auto victim = apTo ? apTo->side
+                             : (m_copies.Owns(apVictim) ? CombatSide::UnboundCopy : CombatSide::Npc);
+    const bool together = apFrom && apTo && apFrom != apTo &&
+                          CombatCallbacks::RideTogether(apFrom->side, apTo->side, apFrom->mount, apTo->mount);
+    return CombatCallbacks::Route(apFrom ? apFrom->side : CombatSide::World, victim, together, aReflection);
 }
 
 void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
@@ -111,7 +111,7 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
         return apReal(apActor, apTarget, apArrow, aLeft);
     const auto* source = view->Find(apActor);
     const auto* target = view->Find(apTarget);
-    if ((source && source->Player() && !m_canAct()) || view->Route(apActor, apTarget) == HitRoute::Ignore)
+    if ((source && source->Player() && !m_canAct()) || Route(source, target, apTarget) == HitRoute::Ignore)
         return;
     const ScopedSet swing(s_swing, apActor);
     const ScopedSet guard(s_friendly, WithoutCredit(source, target));
@@ -120,17 +120,20 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
 
 uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::SignatureOf<38586>* apReal) const
 {
-    const auto view = Read();
-    if (!view || !view->input || !apHit || !apTarget || apTarget->formType != Actor::Type)
+    if (!apHit || !apTarget || apTarget->formType != Actor::Type)
         return apReal(apTarget, apHit);
     auto* victim = static_cast<Actor*>(apTarget);
+    const auto view = Read();
+    if (!view || !view->input)
+        return Route(nullptr, nullptr, victim) == HitRoute::Ignore ? 0 : apReal(apTarget, apHit);
+    // 38185 supplies no actor aggressor. Decide before 38586 can queue, stagger or send OnHit.
     const Reference source(apHit->aggressor);
     auto* attacker = source.Get();
     const auto* from = view->Find(attacker);
     const auto* to = view->Find(victim);
     if (from && from->Player() && !m_canAct())
         return 0;
-    ImpactFrame frame{victim, attacker, view->Route(attacker, victim)};
+    ImpactFrame frame{victim, attacker, Route(from, to, victim)};
     if (frame.route == HitRoute::Ignore)
         return 0;
     if (frame.route == HitRoute::Relay)
@@ -172,7 +175,9 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
     if (apVictim && apVictim == s_valueTarget)
         return m_copies.Mode(apVictim) == ActorMode::Local && apReal(apVictim, aDamage, apHitter, aRaw);
     const bool reflected = !s_impact && s_swing && s_swing == apVictim;
-    const auto route = view->Route(apHitter, apVictim, reflected);
+    const auto* from = view->Find(apHitter);
+    const auto* to = view->Find(apVictim);
+    const auto route = Route(from, to, apVictim, reflected);
     if (route == HitRoute::Native)
     {
         if (m_copies.Mode(apVictim) != ActorMode::Local)
@@ -184,14 +189,14 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
         return false;
     // 26503 selects the incoming multiplier by comparing its argument to
     // g_thePlayer. The remote player's native body here is a Character.
-    const auto* difficultyTarget = view->Find(apVictim)->Player() ? PlayerCharacter::Get() : apVictim;
+    const auto* difficultyTarget = to->Player() ? PlayerCharacter::Get() : apVictim;
     const auto damage = GameplayFormulas::CalculateRealDamage(difficultyTarget, aDamage, aRaw);
     if (!std::isfinite(damage) || damage <= 0)
         return false;
     if (s_impact && s_impact->Matches(apVictim, apHitter))
         s_impact->hit.damage += damage;
     else
-        view->input->Landed({view->Find(apHitter)->life, view->Find(apVictim)->life, damage});
+        view->input->Landed({from->life, to->life, damage});
     return apVictim->GetActorValue(ActorValueInfo::kHealth) <= damage;
 }
 

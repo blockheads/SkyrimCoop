@@ -43,3 +43,25 @@ claims a harmless spell. This covers the storm beam. A guest-only script that us
 will show that shot locally only. Host world shots, blamed remote casts and actor shots keep their own
 routes. Direct adds from placed objects use the guest's ordinary native condition checks. The remaining
 live checks are the cast scope on the actual script job and resulting effect counts on both games.
+
+## Falling objects on Steam 1.7.104
+
+[The original read](../journal/1.7.104/agent-traps-synced.tsv) at 0x1406BB800 (38185)
+distinguishes another actor's body from a loose object. The latter builds HitData without
+an aggressor (0x1407F0330) and calls 38586. [Falling rocks](traps.md#an-objects-impact-damage-is-the-hit-actors-own-games-read-and-measured-2026-11-24)
+hit a followed copy seven times in one measured round.
+
+At dc4d621a2, Combat/WorldHits.cpp skipped 38185 on a player's copy and marked the owner's
+hit to bypass the guest's general world-hit rejection. Under own-game-first R3 the struck
+player judges world hits directly. The single 38586 intercept in Pairs.cpp forwards to
+Fighting::Process. JudgeHit ignores a world hit on a copy before ProcessHit can queue it,
+stagger it or raise its hit event. A copy published by ActorCopies during 13723 can still
+lack a combat binding. Its identity alone suffices to reject the hit. An owner's queued
+hit takes the same native route again on execution. Only that execution spends health at
+37335. No strike or private HitData bit is needed. The actor-body branch at 0x1407EC1F0
+remains Skyrim's.
+
+GameTests "[traps][impact]" drives the published victim sides for three games, checks
+seven collisions confined to the host copy and then the same impact on all three.
+The guest takes one native 4.3 hit and both copies follow the normal health report.
+Native queue timing still needs the WarehouseTraps rocks check.

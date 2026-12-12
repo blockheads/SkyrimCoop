@@ -26,6 +26,9 @@ TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck pla
     CHECK(JudgeHit(OtherPlayer, Npc, false) == HitRoute::Ignore);
     CHECK(JudgeHit(NpcCopy, Here, false) == HitRoute::Native);
     CHECK(JudgeHit(World, Here, false) == HitRoute::Native);
+    CHECK(JudgeHit(World, Npc, false) == HitRoute::Native);
+    CHECK(JudgeHit(World, UnboundCopy, false) == HitRoute::Ignore);
+    CHECK(JudgeHit(Here, UnboundCopy, false) == HitRoute::Ignore);
     CHECK(JudgeHit(NpcCopy, NpcCopy, false) == HitRoute::Ignore);
     CHECK(JudgeHit(Npc, Npc, false) == HitRoute::Native);
     CHECK(JudgeHit(OtherPlayer, Here, false, true) == HitRoute::Native);

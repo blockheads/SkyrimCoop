@@ -1005,18 +1005,29 @@ TEST_CASE_METHOD(FightGames, "An object dart and every puff fly once while the s
 }
 
 TEST_CASE_METHOD(FightGames, "Seven falling-body impacts on a copy do nothing before the player's own impact",
-                 "[traps][impact][req:general/own-game-first:R3]")
+                 "[traps][impact][req:general/own-game-first:R3][req:general/once:R1]")
 {
-    auto struck = Dressed(second);
+    guest.actors.player = Dressed(second);
+    JoinThird();
     for (int i = 0; i < 7; ++i)
-        REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::OtherPlayer, false) == HitRoute::Ignore);
+        home.native.BodyImpact(home.actors, second, 4.3f);
     Frames(8);
+    REQUIRE(guest.actors.player->state.health.current == 180.f);
+    REQUIRE(guest.native.hits.empty());
     REQUIRE(home.actors.actors.at(second.actor).state.health.current == 180.f);
-    REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::Here, false) == HitRoute::Native);
-    struck.state.health.current -= 4.3f;
-    guest.game.Actors().Report(struck);
-    Frames(9);
-    CHECK(home.actors.actors.at(second.actor).state.health.current == Approx(175.7f));
+
+    // The same rock meets all three controllers. Only the guest's own step costs health.
+    for (auto* side : {&home, &other, &guest})
+        side->native.BodyImpact(side->actors, second, 4.3f);
+    CHECK(guest.actors.player->state.health.current == Approx(175.7f));
+    CHECK(guest.native.impacts == std::vector{second});
+    Frames(12);
+    for (const auto* copy : {&home, &other})
+    {
+        CHECK(copy->native.impacts.empty());
+        CHECK(copy->actors.actors.at(second.actor).state.health.current == Approx(175.7f));
+    }
+    CHECK(guest.actors.player->state.health.current == Approx(175.7f));
     CHECK(guest.native.hits.empty());
 }
 

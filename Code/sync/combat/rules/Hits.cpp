@@ -30,7 +30,7 @@ bool PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead)
 
 HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection)
 {
-    if (aTogether)
+    if (aTogether || aVictim == CombatSide::UnboundCopy)
         return HitRoute::Ignore;
     // DealDamage can reflect onto the swinger after ProcessHit has returned.
     if (aReflection)

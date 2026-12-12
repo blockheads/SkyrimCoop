@@ -11,7 +11,8 @@ enum class CombatSide : uint8_t
     Here,
     OtherPlayer,
     Npc,
-    NpcCopy
+    NpcCopy,
+    UnboundCopy // Registered with the engine before the first combat publication.
 };
 enum class HitRoute : uint8_t
 {

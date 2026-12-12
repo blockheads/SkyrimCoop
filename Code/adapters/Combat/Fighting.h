@@ -82,7 +82,6 @@ class Fighting final : public CombatPort
         std::map<const Actor*, SubjectId> identities;
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
         [[nodiscard]] Reference Resolve(ActorLife aBody) const;
-        [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim, bool aReflection = false) const;
     };
     [[nodiscard]] WorkerView<View>::Snapshot Actors() const
     {
@@ -92,6 +91,7 @@ class Fighting final : public CombatPort
     void Value(ActiveEffect*, Actor*, float, unsigned, Engine::SignatureOf<35086>*) const;
 
   private:
+    [[nodiscard]] HitRoute Route(const Body* apFrom, const Body* apTo, Actor* apVictim, bool aReflection = false) const;
     [[nodiscard]] bool Filter(Actor* apActor, void* apCollector) const;
     void Listen(bool aEnable);
     bool m_listening{};

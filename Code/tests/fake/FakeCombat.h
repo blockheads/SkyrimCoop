@@ -15,6 +15,8 @@ struct FakeCombat final : CombatPort
     std::map<SubjectId, uint64_t> groups;
     unsigned groupStarts{}, groupJoins{};
     std::vector<Strike> hits;
+    std::vector<ActorLife> impacts;
+    std::map<SubjectId, std::pair<LifeId, CombatSide>> sides;
     std::vector<ActorLife> bars;
     std::vector<ActorLife> awards;
     std::vector<ActorLife> falls;
@@ -32,9 +34,16 @@ struct FakeCombat final : CombatPort
                  const Opponents& aEnemies, uint64_t aNow) override
     {
         deadCopies.clear();
+        sides.clear();
+        sides[aView.local.actor] = {aView.local.life, CombatSide::Here};
         for (const auto& [id, row] : aView.actors)
-            if (row.binding && !row.record.player && row.record.actor.state.dead)
+        {
+            if (!row.binding)
+                continue;
+            sides[id] = {row.binding->body.life, row.record.player ? CombatSide::OtherPlayer : CombatSide::NpcCopy};
+            if (!row.record.player && row.record.actor.state.dead)
                 deadCopies.push_back(row.binding->body);
+        }
         input = std::move(aInput);
         enemies = aEnemies;
         tick = aNow;
@@ -44,10 +53,25 @@ struct FakeCombat final : CombatPort
         if (&aInput == input.get())
         {
             input.reset();
+            sides.clear();
             copies.clear();
             enemies.clear();
             groups.clear();
         }
+    }
+    void BodyImpact(FakeCopies& aActors, ActorLife aTarget, float aDamage)
+    {
+        REQUIRE(input);
+        const auto& [life, side] = sides.at(aTarget.actor);
+        REQUIRE(life == aTarget.life);
+        const auto route = CombatCallbacks::Route(CombatSide::World, side, false);
+        REQUIRE(route != HitRoute::Relay);
+        if (route == HitRoute::Ignore)
+            return;
+        impacts.push_back(aTarget);
+        auto& target = side == CombatSide::Here ? aActors.player.value().state
+                                                : aActors.actors.at(aTarget.actor).state;
+        target.health.current -= aDamage;
     }
     [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override
     {
