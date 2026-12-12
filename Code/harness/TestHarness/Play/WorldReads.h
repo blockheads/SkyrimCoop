@@ -31,4 +31,5 @@ uint32_t Changes(const TESObjectREFR& aRef);
 Visuals Playing();
 Json ReferenceEffects(const TESObjectREFR& aRef);
 Json WorldState(const Json& aRequest);
+Json FormBuffer(const Json& aRequest, bool aLoad);
 } // namespace TestHarness::Scenery
