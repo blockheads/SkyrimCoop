@@ -184,8 +184,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return Inspect(*apRef, handle, nullptr, removal);
 
     const auto& item = apEdit->item;
-    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() ||
-        item.HasBinding() || item.cannotWear)
+    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.HasBinding() || item.cannotWear)
         return HolderRead{};
 
     auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
@@ -193,7 +192,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return HolderRead{};
     if (player && !CanEditPlayerBag())
         return {};
-    const auto* source = apEdit->player == HolderAction::Store ? player : (apEdit->delta < 0 ? apRef : nullptr);
+    const auto* source = apEdit->player && apEdit->player->store ? player : (apEdit->delta < 0 ? apRef : nullptr);
     const StackBase resolved(item, source);
     auto* base = resolved.Get();
     if (!HeldBase(base))

@@ -79,7 +79,8 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
 {
     const auto& [item, count] = aMove.stack;
     const bool store = aMove.action.store;
-    if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) || !ValidReason(aMove.action.reason))
+    if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) ||
+        !ValidReason(aMove.action.reason) || (aMove.action.gift && !IsGift(aMove.action)))
         return {};
 
     auto carried = Unworn(item);

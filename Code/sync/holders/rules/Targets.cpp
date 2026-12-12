@@ -39,7 +39,8 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
     return HolderTarget{aId, key->form, 0, key};
 }
 
-std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView, std::span<const ActorSource> aSources)
+std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
+                                              std::span<const ActorSource> aSources)
 {
     if (!aMenu.handle || !aMenu.form || aMenu.form == 0x14)
         return {};
@@ -125,7 +126,7 @@ bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aO
 
 bool IsGift(HolderAction aAction)
 {
-    return aAction.gift;
+    return aAction.gift && aAction.reason == HolderReason::Container;
 }
 
 std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,

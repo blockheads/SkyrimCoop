@@ -1,9 +1,9 @@
 #include <ContainerEvents.h>
 #include <Intercepts/Drops.h>
 #include <Intercepts/Holders.h>
-#include <PlayerCharacter.h>
 #include <Intercepts/Pickup.h>
 #include <Play/Inputs.h>
+#include <PlayerCharacter.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -31,7 +31,7 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
     const auto id = Native::PlacedId(apObject);
     if (!id)
         return false;
-    if (*id != SubjectId{} && aCount > 0 && queue->CanControl())
+    if (*id != SubjectId{} && aCount > 0)
         queue->pickups.Post(*id);
     return true;
 }
@@ -74,7 +74,7 @@ void Reader(bool aBegin)
 
 void Opened(uint32_t aHandle, bool aShop)
 {
-    if (const auto input = ActionInput())
+    if (const auto input = ActionInput(); input && input->CanControl())
     {
         auto menu = Native::OpenHolderMenu(aHandle);
         if (aShop)

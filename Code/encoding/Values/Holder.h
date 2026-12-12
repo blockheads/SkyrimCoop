@@ -42,7 +42,7 @@ inline constexpr HolderAction Take{false, HolderReason::Remove};
 inline constexpr HolderAction Steal{false, HolderReason::Steal};
 inline constexpr HolderAction Store{true, HolderReason::Container};
 inline constexpr HolderAction Give{true, HolderReason::Container, true};
-inline constexpr HolderAction Receive{false, HolderReason::Remove, true};
+inline constexpr HolderAction Receive{false, HolderReason::Container, true};
 } // namespace HolderActions
 
 struct HolderMove
@@ -110,7 +110,7 @@ struct HolderRequest
     ActorLife actor;
     HolderId holder;
     uint64_t press{};
-    std::optional<HolderMove> move; // absent on open, empty holder on close
+    std::optional<HolderMove> move;    // absent on open, empty holder on close
     std::optional<BarterPrice> barter; // present even on a shop open
     template <class T> void Fields(T& a) noexcept
     {
