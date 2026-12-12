@@ -203,7 +203,10 @@ void Motion::Track::Append(const ActorSample& aPoint, uint64_t aTick)
         correction = {};
         predicted.reset();
     }
-    else if (!predicted && !jump && last.tick < aTick && (points.size() > 1 || aPoint.tick < aTick))
+    // With only a start, allow an ordinary first interval to begin immediately. If
+    // opening samples were lost, the copy has instead been standing here for a while.
+    else if (!predicted && !jump && last.tick < aTick &&
+             (points.size() > 1 || aPoint.tick < aTick || aTick - last.tick > 100))
         predicted = Target(aTick);
     points.push_back(aPoint);
 }

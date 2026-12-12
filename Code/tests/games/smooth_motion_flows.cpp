@@ -9,6 +9,7 @@ TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frame
                  "[copies][copy-clock][wire][req:general/close-enough:R2][req:general/close-enough:R3]")
 {
     const int frame = GENERATE(7, 17, 33);
+    const auto period = GENERATE(7u, 16u, 33u);
     auto sample = Start();
     uint64_t sent = now;
     for (unsigned i = 0; i < 150; ++i)
@@ -22,7 +23,7 @@ TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frame
             host.UpdateAt(sent);
             for (auto& packet : host.Outgoing())
                 guest.Bind(ana).Receive(std::move(packet.bytes));
-            sent += 16;
+            sent += period;
         }
         guest.UpdateAt(now);
         guest.BetweenFrames();
@@ -229,7 +230,7 @@ TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at p
     homeActors.player = Dressed(first);
     awayActors.player = Dressed(second);
     home.player = Location{hall, 0, 0};
-    away.player = Location{watcher, 13000, 30};
+    away.player = Location{watcher, 0, 30};
     auto npc = Dressed({});
     npc.state.drawn = false;
     homeActors.population = std::vector<NpcObservation>{{form, 23, npc}};
@@ -240,6 +241,16 @@ TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at p
     const SubjectId id{form};
     REQUIRE(away.positions.contains(id));
     const auto registration = awayActors.actors.at(id).key;
+    REQUIRE(awayActors.visible.at(id) == registration);
+    walker.x += 4;
+    now += 20;
+    Frames(3);
+    REQUIRE(guest.Movement().Current(id));
+    CHECK(guest.Movement().Current(id)->latest.place.x == 13000);
+    // Bring the guest, alone, into the neighbouring cell. The held sample is due immediately.
+    away.player->x = 13000;
+    Frames(6);
+    CHECK(guest.Movement().Current(id)->latest.place.x == walker.x);
     for (int i = 0; i < 12; ++i)
     {
         walker.x += 4;
@@ -451,4 +462,32 @@ TEST_CASE_METHOD(PlaybackGames, "A model catches up work received during its fir
     Frame();
     CHECK(away.steps.size() == 2);
     CHECK(awayActors.visible.at(guard.actor) == key);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy resumes without a single large step",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    for (int i = 0; i < 20; ++i)
+    {
+        now += 16;
+        Frame();
+    }
+    REQUIRE(away.positions.at(guard.actor).x == 0);
+    sample.tick = now;
+    sample.place.x = 84;
+    host.Movement().Sample(world, sample);
+    Frame();
+    CHECK(away.positions.at(guard.actor).x == 0);
+    float previous{};
+    for (int i = 0; i < 23; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x >= previous);
+        CHECK(x - previous < 10.f);
+        previous = x;
+    }
+    CHECK(previous == Approx(104));
 }
