@@ -95,7 +95,7 @@ class HostCrime
     struct History
     {
         uint64_t sequence{};
-        uint32_t caught{};
+        LockRoll roll;
     };
     [[nodiscard]] bool Observe(PartyCrime aState);
     HostOutput m_out;

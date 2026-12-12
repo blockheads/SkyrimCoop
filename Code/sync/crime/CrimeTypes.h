@@ -21,6 +21,12 @@ struct JailSentence
     uint32_t losses{};
 };
 
+struct LockRoll
+{
+    uint32_t lock{}, opening{};
+    bool caught{};
+};
+
 struct FinePaid
 {
     uint32_t gold{};

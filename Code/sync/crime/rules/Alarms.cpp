@@ -15,10 +15,11 @@ bool ValidAlarm(PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlay
            aVictim.body == aAlarm.victim;
 }
 
-bool CheckLock(const Offence& aAlarm, uint32_t aCaught)
+bool CheckLock(const Offence& aAlarm, const LockRoll& aLast)
 {
-    // Each broken pick gets a roll until this opening has been reported.
-    return aAlarm.opening > aCaught;
+    // Each broken pick gets another roll only on the same unreported opening.
+    return aAlarm.opening > aLast.opening ||
+           (aAlarm.opening == aLast.opening && aAlarm.lock == aLast.lock && !aLast.caught);
 }
 
 PendingWitness JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel, ActorLife aDoer)

@@ -96,3 +96,27 @@ TEST_CASE("Only violence by a party member against an NPC uses the party crime r
     CHECK(DecideViolence(true, false, true) == Accusation::Native);
     CHECK(DecideViolence(true, false, false) == Accusation::Native);
 }
+
+TEST_CASE("A caught pocket names a live NPC and a lock roll belongs to just one menu",
+          "[CrimeRules][req:features/crime:E6][req:features/crime:R1]")
+{
+    constexpr ActorLife thief{SubjectId{7}, LifeId{3}}, npc{SubjectId{8}, LifeId{2}};
+    constexpr PlayerId guest{9};
+    const ActorFacts player{thief, guest, true, true};
+    const ActorFacts victim{npc, PlayerId{1}, false, true};
+    const Offence caught{thief, 4, npc};
+    CHECK(caught.lock == 0);
+    CHECK(caught.opening == 0);
+    CHECK(ValidAlarm(guest, caught, player, victim, 3));
+    CHECK_FALSE(ValidAlarm(guest, caught, player, victim, 4));
+    CHECK_FALSE(ValidAlarm(guest, caught, player, {npc}, 0));
+    CHECK_FALSE(ValidAlarm(guest, caught, {thief, guest, true, false}, victim, 0));
+    CHECK_FALSE(ValidAlarm(guest, {thief, 4}, player, victim, 0));
+    const Offence pick{thief, 5, {}, 0x1234, 17};
+    CHECK(ValidAlarm(guest, pick, player, {}, 4));
+    CHECK(CheckLock(pick, {pick.lock, 16, true}));
+    CHECK(CheckLock(pick, {pick.lock, 17, false}));
+    CHECK_FALSE(CheckLock(pick, {pick.lock, 17, true}));
+    CHECK_FALSE(CheckLock(pick, {pick.lock + 1, 17, false}));
+    CHECK_FALSE(CheckLock(pick, {pick.lock, 18, false}));
+}

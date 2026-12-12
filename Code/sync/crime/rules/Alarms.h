@@ -7,7 +7,7 @@ namespace Coop
 {
 [[nodiscard]] bool ValidAlarm(PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
                               const ActorFacts& aVictim, uint64_t aLast);
-[[nodiscard]] bool CheckLock(const Offence& aAlarm, uint32_t aCaught);
+[[nodiscard]] bool CheckLock(const Offence& aAlarm, const LockRoll& aLast);
 [[nodiscard]] PendingWitness JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel, ActorLife aDoer = {});
 [[nodiscard]] Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim);
 [[nodiscard]] bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);

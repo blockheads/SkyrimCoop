@@ -8,7 +8,8 @@ namespace Coop
 void HostCrime::Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
                         const ActorFacts& aVictim)
 {
-    if (!m_port)
+    // The real player's 37423 and 51981 already run on the host.
+    if (!m_port || aSender == m_host)
         return;
     auto& last = m_last[aSender];
     if (!ValidAlarm(aSender, aAlarm, aPlayer, aVictim, last.sequence))
@@ -66,14 +67,23 @@ void HostCrime::Alarm(GameLoop)
             continue;
         }
         const auto& [sender, alarm] = std::get<Proposal>(deed);
+        const auto player = m_last.find(sender);
+        if (player == m_last.end())
+            continue;
         if (!alarm.lock)
-            m_port->Pickpocket(alarm.player, alarm.victim);
-        else if (m_last.contains(sender) && CheckLock(alarm, m_last.at(sender).caught) &&
-                 m_port->TryLock(alarm.player, alarm.lock))
         {
+            m_port->Pickpocket(alarm.player, alarm.victim);
+            continue;
+        }
+        if (!CheckLock(alarm, player->second.roll))
+            continue;
+        player->second.roll = {alarm.lock, alarm.opening};
+        if (m_port->TryLock(alarm.player, alarm.lock))
+        {
+            // The native call can close the connection.
             if (const auto it = m_last.find(sender); it != m_last.end())
             {
-                it->second.caught = alarm.opening;
+                it->second.roll.caught = true;
                 m_out.SendTo(sender, MessageFrom<NotifyLockCaught>({alarm.opening}));
             }
         }
