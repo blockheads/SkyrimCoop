@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeSteam.h>
 #include <join/SteamRoom.h>
+#include <join/Tunnel.h>
 #include <join/rules/Lobby.h>
 #include <network/Link.h>
 #include <network/LoopbackPort.h>
@@ -45,11 +46,11 @@ struct Rooms
     uint16_t guestEnd{}, hostEnd{};
     Net::ConnectionId_t toHost{}, toGuest{};
 
-    void Host()
+    void Host(uint16_t aPort = 0)
     {
         REQUIRE(listener != 0);
         REQUIRE(source != 0);
-        REQUIRE(host.Host(listener));
+        REQUIRE(host.Host(aPort ? aPort : listener));
         CHECK_FALSE(host.Invite(guestId));
         (void)host.Update(now++);
         CHECK_FALSE(host.Ready());
@@ -146,6 +147,27 @@ TEST_CASE_METHOD(Rooms, "Steam requests are delivered while idle, active and fai
     CHECK(guest.Update(now++).joinRequests.empty());
 }
 
+TEST_CASE_METHOD(Rooms, "A declined invite does nothing and a host quit during admission never opens a stale port",
+                 "[steam][lobby][req:features/session:R1][req:features/session:R5]")
+{
+    Host();
+    REQUIRE(host.Invite(guestId));
+    ben.ChooseJoin(lobby);
+    REQUIRE(guest.Update(now++).joinRequests == std::vector<uint64_t>{lobby});
+    // The player declines. Only an explicit Join starts admission.
+    CHECK(guest.Update(now++).joinRequests.empty());
+    CHECK(guest.GetStatus().state == State::Idle);
+    CHECK_FALSE(ana.IsLobbyMember(lobby, guestId));
+
+    Dial();
+    (void)host.Update(now++);
+    host.Stop();
+    CHECK_FALSE(guest.Update(now++).opened);
+    REQUIRE(guest.Failed());
+    CHECK(guest.GetStatus().reason == "The host closed the Steam connection.");
+    CHECK_FALSE(guest.Update(now++).opened);
+}
+
 TEST_CASE_METHOD(
     Rooms, "An invited friend dials the authenticated Steam endpoint and ENet receives the last message before close",
     "[steam][lobby][req:features/session:R1]")
@@ -184,7 +206,8 @@ TEST_CASE_METHOD(
     REQUIRE(events.closed.size() == 1);
     CHECK(events.closed.front().port == port);
     CHECK(events.closed.front().account == account);
-    CHECK_FALSE(events.closed.front().reason.empty());
+    CHECK(events.closed.front().reason == (hostLeaves ? "The host closed the Steam connection."
+                                                      : "The guest closed the Steam connection."));
     CHECK(remaining.Account(port) == 0);
     CHECK(remaining.Failed() == hostLeaves);
     CHECK(remaining.Ready() != hostLeaves);
@@ -237,16 +260,23 @@ TEST_CASE_METHOD(Rooms, "Unknown UDP ports, nonmembers and duplicate Steam conne
     const auto duplicate = ben.Connect(hostId);
     REQUIRE(stranger != 0);
     REQUIRE(duplicate != 0);
+    const auto started = now;
     (void)host.Update(now++);
     CHECK(host.Update(now++).closed.empty());
-    const auto rejected = other.Poll();
-    REQUIRE(rejected.Connected == std::vector<SteamPort::Connection>{stranger});
+    const auto waiting = other.Poll();
+    REQUIRE(waiting.Connected == std::vector<SteamPort::Connection>{stranger});
     CHECK(other.GetConnectionInfo(stranger).Peer == hostId);
-    REQUIRE(rejected.Closed.size() == 1);
-    CHECK(rejected.Closed.front().first == stranger);
+    CHECK(waiting.Closed.empty());
     const auto second = ben.Poll();
     REQUIRE(second.Closed.size() == 1);
     CHECK(second.Closed.front().first == duplicate);
+    CHECK(host.Update(started + 29999).closed.empty());
+    CHECK(other.Poll().Closed.empty());
+    now = started + 30000;
+    CHECK(host.Update(now++).closed.empty());
+    const auto rejected = other.Poll();
+    REQUIRE(rejected.Closed.size() == 1);
+    CHECK(rejected.Closed.front().first == stranger);
     CHECK(host.Account(hostEnd) == guestId);
     host.Disconnect(strayPort);
     CHECK(host.Account(hostEnd) == guestId);
@@ -300,21 +330,114 @@ TEST_CASE_METHOD(Rooms, "Disconnecting one Steam port preserves the other guest'
     CHECK(room.Ready());
 }
 
-TEST_CASE_METHOD(Rooms, "Leaving the lobby revokes a live Steam port and losing the owner ends a guest room",
+TEST_CASE_METHOD(Rooms, "Steam can authenticate a guest before its lobby membership reaches the host",
+                 "[steam][lobby][req:features/session:R1]")
+{
+    Net::LoopbackPort local;
+    REQUIRE(local.Open());
+    Host(local.Port());
+    REQUIRE(ben.JoinLobby(lobby));
+    REQUIRE_FALSE(ben.PollLobbyRequest().Done);
+    REQUIRE(ben.PollLobbyRequest().Lobby == lobby);
+    ana.delayedMember = guestId;
+    const auto handle = ben.Connect(hostId);
+    REQUIRE(handle != 0);
+    const auto started = now;
+    (void)host.Update(now++);
+    REQUIRE(ben.Poll().Connected == std::vector<SteamPort::Connection>{handle});
+
+    const std::array<uint8_t, 3> packet{Tunnel::kDatagram, 4, 5};
+    REQUIRE(ben.Send(handle, packet.data(), packet.size(), false));
+    (void)host.Update(now++);
+    (void)host.Update(started + 29998);
+    REQUIRE(local.Receive().empty());
+    REQUIRE(ben.Poll().Closed.empty());
+
+    SECTION("A different lobby member cannot take over this pending handle")
+    {
+        FakeSteam other(hub, otherId);
+        REQUIRE(other.JoinLobby(lobby));
+        REQUIRE_FALSE(other.PollLobbyRequest().Done);
+        REQUIRE(other.PollLobbyRequest().Lobby == lobby);
+        ana.reportedPeer = otherId;
+        (void)host.Update(started + 29999);
+        REQUIRE(local.Receive().empty());
+        ana.reportedPeer.reset();
+        ana.delayedMember = 0;
+        (void)host.Update(started + 29999);
+        CHECK(local.Receive().empty());
+    }
+    SECTION("The original member becomes visible before the deadline")
+    {
+        ana.delayedMember = 0;
+        (void)host.Update(started + 29999);
+        Until([&] {
+            const auto received = local.Receive();
+            if (received.empty())
+                return false;
+            REQUIRE(received.size() == 1);
+            CHECK(received.front().Data == std::vector<uint8_t>{4, 5});
+            CHECK(host.Account(received.front().From) == guestId);
+            return true;
+        });
+    }
+    host.Stop();
+}
+
+TEST_CASE_METHOD(Rooms, "A guest exposes its local port only after verifying the original lobby owner",
+                 "[steam][lobby][infrastructure]")
+{
+    Host();
+    Dial();
+    (void)host.Update(now++);
+    ben.delayedMember = hostId;
+    CHECK_FALSE(guest.Update(now++).opened);
+    REQUIRE(guest.GetStatus().state == State::Connecting);
+    CHECK_FALSE(guest.Update(now++).opened);
+    ben.delayedMember = 0;
+    SECTION("The owner's membership arrives")
+    {
+        const auto ready = guest.Update(now++);
+        REQUIRE(ready.opened);
+        CHECK(guest.Account(ready.opened->port) == hostId);
+        CHECK_FALSE(guest.Update(now++).opened);
+    }
+    SECTION("Ownership changed before admission")
+    {
+        ana.LeaveLobby(lobby);
+        CHECK_FALSE(guest.Update(now++).opened);
+        CHECK(guest.Failed());
+    }
+}
+
+TEST_CASE_METHOD(Rooms, "A lobby membership or owner change leaves established Steam routes alone",
                  "[steam][lobby][infrastructure]")
 {
     const bool ownerLeaves = GENERATE(false, true);
     Host();
     Connect();
-    auto& room = ownerLeaves ? guest : host;
-    auto& leaving = ownerLeaves ? ana : ben;
-    const auto port = ownerLeaves ? guestEnd : hostEnd;
-    leaving.LeaveLobby(lobby);
-    const auto result = room.Update(now++);
-    REQUIRE(result.closed.size() == 1);
-    CHECK(result.closed.front().port == port);
-    CHECK(room.Account(port) == 0);
-    CHECK(room.Failed() == ownerLeaves);
+    (ownerLeaves ? ana : ben).LeaveLobby(lobby);
+    const auto reads = ana.lobbyReads + ben.lobbyReads;
+    const std::array<uint8_t, 2> data{12, 34};
+    REQUIRE(dialer->Send(toHost, data.data(), data.size(), true));
+    Until([&] {
+        dialer->Flush();
+        guest.Flush();
+        REQUIRE(host.Update(now++).closed.empty());
+        REQUIRE(guest.Update(now++).closed.empty());
+        REQUIRE(host.Account(hostEnd) == guestId);
+        REQUIRE(guest.Account(guestEnd) == hostId);
+        Net::LinkEvent event;
+        if (!server->Poll(event))
+            return false;
+        REQUIRE(event.Type == Kind::kReceive);
+        CHECK(event.Connection == toGuest);
+        CHECK(std::ranges::equal(event.Data, data));
+        return true;
+    });
+    CHECK(ana.lobbyReads + ben.lobbyReads == reads);
+    CHECK(host.Ready());
+    CHECK(guest.Ready());
 }
 
 TEST_CASE_METHOD(Rooms, "Steam lobby and connection deadlines reject late results and a new attempt can connect",

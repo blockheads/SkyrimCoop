@@ -112,14 +112,16 @@ SteamHub::Lobby* FakeSteam::Current(SteamId aLobby) const
 
 SteamPort::SteamId FakeSteam::GetLobbyOwner(SteamId aLobby) noexcept
 {
+    ++lobbyReads;
     const auto* pLobby = Current(aLobby);
     return pLobby ? pLobby->owner : 0;
 }
 
 bool FakeSteam::IsLobbyMember(SteamId aLobby, SteamId aUser) noexcept
 {
+    ++lobbyReads;
     const auto* pLobby = Current(aLobby);
-    return pLobby && pLobby->members.contains(aUser);
+    return pLobby && aUser != delayedMember && pLobby->members.contains(aUser);
 }
 
 bool FakeSteam::SetLobbyData(SteamId aLobby, const std::string& acKey, const std::string& acValue) noexcept
@@ -217,7 +219,7 @@ SteamPort::ConnectionInfo FakeSteam::GetConnectionInfo(Connection aConnection) n
     const auto it = m_links.find(aConnection);
     if (it == m_links.end() || !it->second.connected)
         return {};
-    return {it->second.account, true, "Fake Steam relay"};
+    return {reportedPeer.value_or(it->second.account), true, "Fake Steam relay"};
 }
 
 bool FakeSteam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept
