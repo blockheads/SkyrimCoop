@@ -28,6 +28,8 @@ TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck pla
     CHECK(JudgeHit(World, Here, false) == HitRoute::Native);
     CHECK(JudgeHit(NpcCopy, NpcCopy, false) == HitRoute::Ignore);
     CHECK(JudgeHit(Npc, Npc, false) == HitRoute::Native);
+    CHECK(JudgeHit(OtherPlayer, Here, false, true) == HitRoute::Native);
+    CHECK(JudgeHit(Here, OtherPlayer, false, true) == HitRoute::Ignore);
 }
 
 TEST_CASE("Only fellow player riders are passed through by weapons and projectiles", "[HitRules]")

@@ -72,7 +72,7 @@ class Fighting final : public CombatPort
         std::map<const Actor*, SubjectId> identities;
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
         [[nodiscard]] Reference Resolve(ActorLife aBody) const;
-        [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim) const;
+        [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim, bool aReflection = false) const;
     };
     [[nodiscard]] bool Filter(Actor* apActor, void* apCollector) const;
     void Release(const View& aView);

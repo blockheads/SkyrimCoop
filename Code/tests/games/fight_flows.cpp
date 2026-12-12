@@ -173,3 +173,20 @@ TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, o
     JoinThird();
     CHECK(other.native.awards.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "A player flagged in combat without a group shows the actual attackers on its copy",
+                 "[combat][copy-combat][req:features/combat:E6]")
+{
+    home.native.local[first.actor] = {first, 1};
+    home.native.local[guard.actor] = {guard, 1, 10, second, {second, first}};
+    Frames(7);
+    const auto& player = guest.native.copies.at(first.actor);
+    REQUIRE(player.group);
+    CHECK(player.enemies == std::vector{guard});
+    CHECK_FALSE(guest.native.Dot(first, second));
+    home.native.local[first.actor] = {first};
+    home.native.local[guard.actor].enemies = {second};
+    Frames(7);
+    CHECK_FALSE(player.group);
+    CHECK(player.enemies.empty());
+}

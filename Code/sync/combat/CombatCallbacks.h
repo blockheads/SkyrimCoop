@@ -12,7 +12,8 @@ struct CombatCallbacks
     virtual void LostHealth(ActorLife aNpc, ActorLife aPlayer, float aDamage) = 0;
     [[nodiscard]] static bool RideTogether(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount,
                                            uint32_t aSecondMount);
-    [[nodiscard]] static HitRoute Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether);
+    [[nodiscard]] static HitRoute Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether,
+                                        bool aReflection = false);
     [[nodiscard]] static ActorLife Select(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers,
                                           uint64_t aNow);
     [[nodiscard]] static GroupStep Group(uint64_t aWanted, uint64_t aHeld, bool aController, bool aShared, bool aTarget,

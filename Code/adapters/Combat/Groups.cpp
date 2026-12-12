@@ -121,7 +121,9 @@ std::optional<Fight> Fighting::Observe(ActorLife aActor) const
     const auto* player = PlayerCharacter::Get();
     const bool local = actor == player;
     Fight fight{aActor};
-    fight.state = local ? static_cast<uint8_t>(player->IsFlaggedInCombat()) : actor->GetCombatState();
+    fight.state = actor->GetCombatState();
+    if (local && !fight.state && player->IsFlaggedInCombat())
+        fight.state = 1;
     auto* group = local ? player->combatGroup : Group(*actor);
     if (!group)
         return fight;

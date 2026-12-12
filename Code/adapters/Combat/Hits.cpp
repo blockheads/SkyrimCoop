@@ -29,17 +29,18 @@ struct ImpactFrame
 };
 thread_local ImpactFrame* s_impact{};
 thread_local bool s_friendly{};
+thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
 } // namespace
 
-HitRoute Fighting::View::Route(Actor* apHitter, Actor* apVictim) const
+HitRoute Fighting::View::Route(Actor* apHitter, Actor* apVictim, bool aReflection) const
 {
     const auto* attacker = Find(apHitter);
     const auto* victim = Find(apVictim);
     const bool together = attacker && victim && attacker != victim &&
                           CombatCallbacks::RideTogether(attacker->side, victim->side, attacker->mount, victim->mount);
     return CombatCallbacks::Route(attacker ? attacker->side : CombatSide::World,
-                                  victim ? victim->side : CombatSide::Npc, together);
+                                  victim ? victim->side : CombatSide::Npc, together, aReflection);
 }
 
 void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
@@ -52,6 +53,7 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
     const auto* target = view->Find(apTarget);
     if ((source && source->Player() && !m_canAct()) || Together(apActor, apTarget))
         return;
+    const ScopedSet swing(s_swing, apActor);
     const ScopedSet guard(s_friendly, source && target && source != target && source->Player() && target->Player());
     apReal(apActor, apTarget, apArrow, aLeft);
 }
@@ -91,7 +93,8 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
     const auto view = m_jobs.Read();
     if (view && view->input && m_protected(apVictim))
         return false;
-    const auto route = view ? view->Route(apHitter, apVictim) : HitRoute::Native;
+    const bool reflected = !s_impact && s_swing && s_swing == apVictim;
+    const auto route = view ? view->Route(apHitter, apVictim, reflected) : HitRoute::Native;
     if (route == HitRoute::Native)
     {
         if (m_copies.Mode(apVictim) != ActorMode::Local)
@@ -100,7 +103,10 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
     }
     if (route != HitRoute::Relay || !m_canAct() || apVictim->IsHeldByKillMove())
         return false;
-    const auto damage = GameplayFormulas::CalculateRealDamage(apVictim, aDamage, aRaw);
+    // 26503 selects the incoming multiplier by comparing its argument to
+    // g_thePlayer. The remote player's native body here is a Character.
+    const auto* difficultyTarget = view->Find(apVictim)->Player() ? PlayerCharacter::Get() : apVictim;
+    const auto damage = GameplayFormulas::CalculateRealDamage(difficultyTarget, aDamage, aRaw);
     if (!std::isfinite(damage) || damage <= 0)
         return false;
     if (s_impact && s_impact->Matches(apVictim, apHitter))

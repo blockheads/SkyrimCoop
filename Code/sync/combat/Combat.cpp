@@ -14,9 +14,9 @@ bool CombatCallbacks::RideTogether(CombatSide aFirst, CombatSide aSecond, uint32
     return FellowRiders(aFirst, aSecond, aFirstMount, aSecondMount);
 }
 
-HitRoute CombatCallbacks::Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether)
+HitRoute CombatCallbacks::Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection)
 {
-    return JudgeHit(aAttacker, aVictim, aTogether);
+    return JudgeHit(aAttacker, aVictim, aTogether, aReflection);
 }
 
 ActorLife CombatCallbacks::Select(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers,
@@ -91,7 +91,7 @@ void Combat::Update(GameLoop, const CopyView& aView, uint64_t aNow)
         hit.sequence = ++m_sequence;
         m_session.Send(MessageFrom<RequestStrike>(hit));
         if (!victim->player)
-            m_health[hit.victim.actor] = hit.victim;
+            m_health = Meter{hit.victim, victim->actor.state.health.current, aNow + 1500};
     }
     // Credit requires the host's actual ActorKill event. An apparent lethal hit
     // is not evidence (essential actors and queued deaths).
@@ -177,18 +177,32 @@ void Combat::Capture(const CopyView& aView, uint64_t aNow)
     for (const auto& [id, row] : aView.actors)
     {
         const auto& record = row.record;
-        if (record.actor.state.dead)
-            continue;
         if (record.owner != aView.here)
         {
             if (row.binding)
             {
                 const auto* fight = Find(m_fights, id);
-                m_pPort->Present(record.owner,
-                                 fight && fight->body == record.actor.body ? *fight : Fight{record.actor.body});
+                Fight show = !record.actor.state.dead && fight && fight->body == record.actor.body
+                                 ? *fight
+                                 : Fight{record.actor.body};
+                if (record.player && show.state && !show.group)
+                {
+                    // 41238 can flag a player with no group. Mirror the NPCs targeting that
+                    // player without turning another player's mirrored group into an enemy.
+                    show.group = UINT32_MAX;
+                    for (const auto& [other, battle] : m_fights)
+                    {
+                        const auto* foe = Living(aView, battle.body);
+                        if (foe && !foe->player && std::ranges::find(battle.enemies, show.body) != battle.enemies.end())
+                            show.enemies.push_back(battle.body);
+                    }
+                }
+                m_pPort->Present(record.owner, show);
             }
             continue;
         }
+        if (record.actor.state.dead)
+            continue;
         const auto fight = m_pPort->Observe(record.actor.body);
         if (!fight)
             continue;
@@ -219,10 +233,21 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
             aDeath.submitted = m_pPort->Fall(*victim->binding, reward ? std::nullopt : std::optional{kill.killer});
         return aDeath.submitted && (!reward || m_pPort->Award(kill.victim));
     });
-    for (const auto& [id, body] : m_health)
-        if (Living(aView, body))
-            m_pPort->ShowHealth(body);
-    m_health.clear();
+    // EnemyHealth can refuse a full-health copy. Retry once on the actual pool write.
+    if (m_health)
+    {
+        const auto* target = Living(aView, m_health->body);
+        if (!target || aNow >= m_health->until)
+            m_health.reset();
+        else if (!m_health->shown || target->actor.state.health.current < m_health->before)
+        {
+            m_pPort->ShowHealth(m_health->body);
+            if (m_health->shown)
+                m_health.reset();
+            else
+                m_health->shown = true;
+        }
+    }
     Capture(aView, aNow);
 }
 

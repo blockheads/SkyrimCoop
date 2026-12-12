@@ -62,7 +62,14 @@ class Combat
     std::map<SubjectId, uint64_t> m_received;
     std::map<std::pair<SubjectId, SubjectId>, FriendlyHits> m_friendly;
     Opponents m_enemies;
-    std::map<SubjectId, ActorLife> m_health;
+    struct Meter
+    {
+        ActorLife body;
+        float before{};
+        uint64_t until{};
+        bool shown{};
+    };
+    std::optional<Meter> m_health;
     uint64_t m_sequence{};
     uint64_t m_next{};
 };

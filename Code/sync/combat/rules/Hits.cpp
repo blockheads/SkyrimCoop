@@ -9,9 +9,14 @@ bool FellowRiders(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, u
     return aFirstMount && aFirstMount == aSecondMount && player(aFirst) && player(aSecond);
 }
 
-HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether)
+HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool aReflection)
 {
-    if (aTogether || aAttacker == CombatSide::OtherPlayer)
+    if (aTogether)
+        return HitRoute::Ignore;
+    // DealDamage can reflect onto the swinger after ProcessHit has returned.
+    if (aReflection)
+        return aVictim == CombatSide::Here || aVictim == CombatSide::Npc ? HitRoute::Native : HitRoute::Ignore;
+    if (aAttacker == CombatSide::OtherPlayer)
         return HitRoute::Ignore;
     if (aVictim == CombatSide::OtherPlayer || aVictim == CombatSide::NpcCopy)
         return aAttacker == CombatSide::Here ? HitRoute::Relay : HitRoute::Ignore;
