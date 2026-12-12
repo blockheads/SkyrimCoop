@@ -61,38 +61,79 @@ actor's scripted hold stays intact. Report a transition only across the matching
 
 ## Wiring
 
-1. Construct a plugin-lifetime `Coop::Native::Pairs s_pairs{copies, events}` with all `PairEvents` functions
-   supplied. Bind `Hooks::BindPairs<s_pairs>()` once during startup and pass `&s_pairs` as `GamePorts::kills`.
-   Existing plugin source patterns cover both directories. The detours pass through until bound.
-2. At each serial native update boundary publish the full set of participating and eligible actors with
-   `s_pairs.Publish(world, tick, bindings)`. Use current `ActorAnimation::ObserveGraph` keys. Supply the owned
-   NPC's handle, zero for the local player and copies, and the player and copy bits separately. Forward the
-   existing graph manager destruction callback to `s_pairs.Forget(manager)`. Keep the old bindings through
-   the end of each update so a later KillActor can follow PairEnd. Tick uses the session playback time base.
-3. On `select`, use published session and owner facts and the selection rule. Return true to defer and post
-   that value to serial `Game::SelectPair`. Post `hit` to `Game::Kills().Hit` through the same ordered path.
-   Never mutate the game from a worker. Feed `Eligibility(body)` to the host check, and use the same pure
-   eligibility rule for `eligible`, including the dead, process and summon facts for native NPCs.
-4. Forward `protect`, `queued`, `cancelled`, `delivered` and `ended` to the matching callback-safe methods on
-   `Game::Kills()`. Protect all ordinary hits on a claimed victim, including third parties. For `suppress`, use
-   `Kills().Suppress(contact)` and cover start before publication with the exact registered instance and
-   `SuppressContact`. The start argument covers the first update and registration before activation.
-5. Suspend streamed graph jobs before native entry and resume from a fresh sample after exit. Check
-   `ClipDeathAllowed(key)` when coordinating copy upkeep. The port releases a copy's scripted hold at the
-   authorized kill itself. Existing movement upkeep can renew the hold. Decide centrally how two-copy
-   observers should play the scene.
-6. `Die(key)` has no attacker argument. Resolve `credit(key)` from the accepted fatality by world and victim
-   life, returning empty when no native credit is due. Pass `award` to the existing confirmed reward path.
-   Keep player crime, confirmation, fall and drag authority in sync.
-7. Stop new input, drain accepted work at native boundaries (`HasPending()`) before dropping actors on a
-   same-world stop, and let `KillMoves::Shutdown` restore while handles are valid. Call `Clear()` before world
-   replacement with callbacks still alive. Cancelled nodes remain identifiable until discarded or consumed.
-   Keep hooks and callback storage live through that drain. A missing or changed binding fails closed.
+1. In `plugin/Play/Runtime.cpp` construct one plugin-lifetime `Native::Pairs s_pairs{s_actors, &Award}`.
+   Supply a serial `void Award(const Fatality&)` for the confirmed reward. Call `Hooks::BindPairs<s_pairs>()`
+   once in `ConnectHooks` before jobs run. Set `.kills = &s_pairs` in `Runtime::Ports()`. The intercept
+   initializer installs the 1.7.104 detours. The plugin and sync source patterns already cover these files.
+2. Pass the live world's `KillMoves&` through `Game::Live` to `Game::Host` with `host.emplace(session, kills)`
+   and `pairs(aSession, activities, &aKills)`. The two-argument `HostPairs` constructor leaves native checks
+   and immediate protection disconnected. At grant the host checks its own NPCs and protects the victim
+   before the loopback notice. Only the ordered grant can start playback. In `Game::Host::OnPair` pass
+   the life returned by `pairs.Step(...)` to `EndLife(*confirmed, nullptr)` when present, as in `StopPair`.
+   This reconciles an early victim-owner confirmation on cancellation without a reward or invented fall.
+3. Once per native update, after `animation.Capture` has published the current graphs and before
+   `kills.BetweenFrames`, call `s_pairs.Publish(game.Kills().Callbacks(), aNow, bindings)` on the serial
+   thread. Use the raw monotonic milliseconds passed to `Game::UpdateAt` for both layout and task delivery.
+   Replay alone maps the writer's tick through `PlaybackClock::Frame(attacker.actor, starter, {layout.tick})`.
+   Publishing twice could close the same-update window between PairEnd and KillActor.
+4. Publish a complete set, including the local player, owned high-process NPCs and registered copies.
+   Use `s_animation.ObserveGraph(world, life)->key` after checking availability. For each
+   `Native::PairBinding{key, handle, player, copy}`, use the NPC's owned `ActorSource::handle` or zero for
+   the local player and copies. A guest player copy has both bits set. Keep the same bindings through
+   death and cleanup while valid. Forward manager destruction to `s_pairs.Forget(manager)` alongside
+   `s_animation.Forget(manager)`. A missing binding prevents proof of the old instance.
+
+### Frame and worker order
+
+Pin `game.Kills().Callbacks()` on the serial thread for that world. The adapter pins the same inbox in
+each actor binding and accepted job. Workers only read immutable values or post value reports. They never
+look up the current game. The snapshot can be absent after detach.
+
+- 38949 and 32803 call `Select`. A refused targeted selection lets 42350 retry immediately. 42828 closes
+  the native swing and posts `Hit`. Keep `kills.Update` before `session.Drain`. It admits the same open swing
+  once and sends the request. Do not also call `Game::SelectPair` or perform a second swing.
+- Keep `kills.OnNotice` on ordered delivery. Keep `kills.BetweenFrames` before motion presentation. Only
+  there can a grant enter 38953. The local token is reserved before entry for synchronous observations.
+  Both successful 32782 registrations, current membership, the two flags and the selected action still
+  have to match after the call. Start reaches the host before nested reports drained next update.
+- In graph playback, check `s_pairs.OwnsGraph(key)` before applying streamed work. Let the native graph
+  run for both participants, including on two-copy observers. Drop old replay jobs and resume from a
+  fresh point after exit. The query covers preparation and restoration. `kills.Paired(loop)` already
+  excludes playing participants from motion presentation. In copy upkeep use
+  `s_pairs.ClipDeathAllowed(key)` to avoid renewing a scripted hold during the authorized clip.
+- 38586 protects against competing blows. 63092 checks the exact registered victim. 36993 posts
+  `Queued` only after acceptance. Its result separates permission from nullable native credit.
+  Dispatch checks the same inbox, job, actor and instance. `Delivered`, `Cancelled` and `Ended` only post
+  reports. Controls can be restored while an accepted job is still pending. `Die(key, credit)` plays the
+  host's confirmed death. A false result means no call was issued. After submission, observe the same
+  life until dead or retired, even under a scripted hold. Never issue a second kill to settle the first.
+  The starter retains its original attacker even when local credit is null.
+  Keep the existing host life, motion, drag and player crime rules on their respective paths.
+
+### Saving and leaving
+
+Use `kills.Settled()` on the serial thread and also `host.pairs.Settled()` on the host. Check both alongside
+inventory in `SavePoint`, the cached `SavingRecords` branch and `CaptureSave`. Include local settlement
+when declaring installation complete in `WorldLoad::Finish`. A missing victim can leave confirmed playback
+waiting for that life to be observable again or retired. Keep progressing ordinary frames while waiting.
+
+For a normal stop, stop input and drain accepted native work while handles are valid. Run
+`kills.Shutdown(loop)` before `Game::ReleaseWorld` clears copies on leave. It closes admission, restores
+the owned halves and detaches the inbox. Repeating shutdown after detach skips native work.
+In `Runtime::PreparingLoad` call `s_pairs.DetachJobs()` immediately before handle reuse, alongside the actor
+and graph withdrawals. If the new world's inbox has not been published yet, withdraw its pinned handle
+with `Detach()` too. A forced transition cannot wait for old callbacks. On the serial thread call
+`s_pairs.Clear()` after shutting down the old world and before publishing replacement bindings.
+Cancelled task nodes stay identifiable until consumed or discarded. Keep the hook storage alive through
+that drain. `s_pairs.HasPending()` covers native work including those nodes, separately from sync settlement.
 
 ## Outstanding checks
 
-Run the low-health wolf fixture with a guest starter, then the frozen wolf and crossed attacks. Trace each
-registered handle, shared generation, task transfer and the single death with null native credit. Include a
-player victim, partial registration, a wall, a blocked starter, same-update end before kill, inline dispatch,
-a real scripted hold, duplicate queueing, cancellation, handle reuse, graph replacement and player camera
-recovery. Verify the ordinary NPC wind-up separately. No new tests or live results accompany this port.
+The fake flows exercise the callback handoff, late hits, cancellation, held deaths, recovery and credit.
+They cannot establish native queue transfer or AI fallback. Run `native-pairs` on the isolated pair
+with a guest starter. Check shared registration, guest KillActor, one death per game, null guest credit,
+the guest actor as the host's native killer, fall timing and restoration. The scenario observes engine
+events. Trace 36993 through 36991 separately for queued and inline work.
+Follow with the frozen wolf, crossed attacks, a player victim, partial registration, a wall, blocked
+starter, same-update end before kill, a real scripted hold, duplicate queueing, cancellation, handle
+reuse, graph replacement and camera recovery. Verify the ordinary NPC wind-up separately.
