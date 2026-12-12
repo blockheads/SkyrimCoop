@@ -33,6 +33,8 @@ bool ChooseRest(const FxDelegateArgs& aArgs)
     const auto queue = TimeInput();
     if (!queue)
         return false;
+    if (!queue->CanControl())
+        return true;
     const auto* menu = static_cast<const SleepWaitMenu*>(aArgs.menu);
     if (menu && aArgs.numArgs && aArgs.args && (aArgs.args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber)
     {

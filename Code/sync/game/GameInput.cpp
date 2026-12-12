@@ -23,7 +23,7 @@ void GameInput::Deliver(Game& aGame, bool aReady)
             travel.store(gate);
     }
     for (const auto& vote : votes.Drain())
-        if (aReady && CanAct())
+        if (aReady && CanAct() && (!fallen || vote.action == DialogueAction::Force))
             aGame.Conversations().Vote(vote);
     for (auto& part : speech.Drain())
         if (aReady && CanAct())

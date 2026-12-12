@@ -8,10 +8,10 @@ namespace Coop::Runtime
 {
 namespace
 {
-std::shared_ptr<RideInputs> Rides()
+std::shared_ptr<RideInputs> Rides(bool aPress = false)
 {
     const auto input = ActionInput();
-    return input ? input->rides.load() : nullptr;
+    return input && (!aPress || input->CanControl()) ? input->rides.load() : nullptr;
 }
 } // namespace
 
@@ -19,7 +19,7 @@ void ConnectMounts(Native::Riding& aRiding)
 {
     aRiding.Install({.begin =
                          [](WorldId aWorld, ActorLife aRider, ActorLife aHorse) {
-                             const auto rides = Rides();
+                             const auto rides = Rides(true);
                              return rides ? rides->Begin(aWorld, aRider, aHorse) : std::nullopt;
                          },
                      .started =
@@ -29,7 +29,7 @@ void ConnectMounts(Native::Riding& aRiding)
                          },
                      .board =
                          [](WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate) {
-                             const auto rides = Rides();
+                             const auto rides = Rides(true);
                              return rides && rides->Board(aWorld, aHorse, aDriver, aActivate);
                          },
                      .detached =

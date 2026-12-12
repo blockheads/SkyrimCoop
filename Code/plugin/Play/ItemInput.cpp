@@ -23,10 +23,12 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
     const auto queue = ActionInput();
     if (!queue)
         return false;
+    if (!queue->CanControl())
+        return true;
     const auto id = Native::PlacedId(apObject);
     if (!id)
         return false;
-    if (aCount > 0 && queue->CanAct())
+    if (aCount > 0 && queue->CanControl())
         queue->pickups.Post(*id);
     return true;
 }
@@ -34,7 +36,7 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
 bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
 {
     const auto queue = ActionInput();
-    if (!queue || aBefore == aAfter)
+    if (!queue || !queue->CanControl() || aBefore == aAfter)
         return false;
     if (aAfter)
         s_inventory.HoldAttempted();
@@ -57,7 +59,7 @@ void Reader(bool aBegin)
 void Opened(uint32_t aHandle)
 {
     const auto input = ActionInput();
-    if (input)
+    if (input && input->CanControl())
         input->holders.Post(Native::OpenHolderMenu(aHandle));
 }
 
@@ -68,7 +70,7 @@ bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBound
     if (!input)
         return false;
     auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason);
-    if (selection.input)
+    if (selection.input && input->CanControl())
         input->holders.Post(std::move(*selection.input));
     return selection.intercepted;
 }
