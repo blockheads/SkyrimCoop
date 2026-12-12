@@ -4,6 +4,26 @@
 
 namespace Coop
 {
+float SkippedSeconds(float aGameSeconds, float aTimeScale)
+{
+    if (aTimeScale <= 0 || aGameSeconds <= 0)
+        return 0;
+    const float seconds = aGameSeconds / aTimeScale;
+    return std::isfinite(seconds) ? seconds : 0.f;
+}
+
+float ActorSeconds(std::optional<float> aPrevious, const LocalTime& aNow, uint32_t aRestSeconds)
+{
+    const auto current = aNow.processSeconds;
+    if (!aPrevious || !current || !std::isfinite(*aPrevious) || !std::isfinite(*current) || *aPrevious < 0 ||
+        *current < 0)
+        return 0;
+    if (*current >= *aPrevious)
+        return *current - *aPrevious;
+    // 41338 resets above 100000. WaitStep (40485) still advances the actor by the whole step.
+    return aNow.calendar ? SkippedSeconds(static_cast<float>(aRestSeconds), aNow.calendar->TimeScale) : 0.f;
+}
+
 bool ValidClock(const TimeModel& aTime)
 {
     return aTime.Month < 12 && aTime.Day >= 1 && aTime.Day <= 31 && aTime.Time >= 0 && aTime.Time <= 24 &&

@@ -16,6 +16,8 @@ class HostTime
     void Join(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     void Interrupt(GameLoop);
+    void RecordedSheet(GameLoop, PlayerId aPlayer);
+    [[nodiscard]] float PlayedSinceSheet(PlayerId aPlayer) const;
     void CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpell, const ActorFacts& aCaster);
     [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest);
     // Called only for an accepted trip, with the leader's increasing trip number in this world.
@@ -30,6 +32,8 @@ class HostTime
     PlayerId m_host;
     HostOutput m_out;
     ClockParty m_players;
+    std::optional<float> m_processSeconds;
+    double m_playedSeconds{};
     std::optional<ClockAnchor> m_anchor;
     std::optional<RestState> m_rest;
     bool m_opened{};

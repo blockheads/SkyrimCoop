@@ -69,6 +69,29 @@ TEST_CASE("A terminal sleep update catches up exactly the seconds already counte
     CHECK_FALSE(AcceptRest(&nap, end));
 }
 
+TEST_CASE("An actor's clock follows process seconds through a pause, a reset and a rest",
+          "[time][records][own-state][req:features/session:R2][req:features/time:R1]")
+{
+    LocalTime local{TimeModel{20, 5, 201, 1, 1, 12}};
+    local.processSeconds = 501.25f;
+    CHECK(SkippedSeconds(2.75f * 3600, 20) == 495);
+    CHECK(SkippedSeconds(900, 0) == 0);
+    CHECK(ActorSeconds({}, local) == 0);
+    CHECK(ActorSeconds(501.25f, local) == 0);
+    CHECK(ActorSeconds(500.f, local) == 1.25f);
+    local.processSeconds = 0;
+    CHECK(ActorSeconds(99999.f, local) == 0);
+    // The process clock resets above 100000, but Skyrim explicitly advances the actor by this wait step.
+    CHECK(ActorSeconds(99999.f, local, 900) == 45);
+    local.processSeconds = 45;
+    CHECK(ActorSeconds(0.f, local, 900) == 45);
+    CHECK(ActorSeconds(45.f, local, 900) == 0);
+    local.processSeconds = std::numeric_limits<float>::infinity();
+    CHECK(ActorSeconds(45.f, local) == 0);
+    local.processSeconds.reset();
+    CHECK(ActorSeconds(45.f, local) == 0);
+}
+
 TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[time][world][travel]")
 {
     ClockAnchor anchor{{3600, 23.5f, 201, 11, 31, 92}, 77, .25f};

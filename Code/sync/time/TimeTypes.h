@@ -34,6 +34,7 @@ struct LocalTime
     SkyView sky;
     float rate{1.f};
     bool combat{};
+    std::optional<float> processSeconds; // ProcessLists clock used by the actor's magic update.
 };
 
 struct ClockMember
@@ -46,6 +47,7 @@ struct ClockMember
     uint64_t choice{};
     uint64_t trip{};
     bool ready{};
+    std::optional<double> sheetAt; // Playing seconds at admission or report, adjusted for this player's fast travel.
 };
 using ClockParty = std::map<PlayerId, ClockMember>;
 

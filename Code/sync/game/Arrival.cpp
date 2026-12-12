@@ -112,6 +112,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
         if (changed)
         {
             record.SetSheet(aSheet);
+            time.RecordedSheet(loop, aSender);
             tools.Sheet(loop, aSender, aSheet, inventory.Player(aSender).alive);
         }
     }

@@ -26,6 +26,20 @@ void HostTime::Leave(GameLoop, PlayerId aPlayer)
     Rates();
 }
 
+void HostTime::RecordedSheet(GameLoop, PlayerId aPlayer)
+{
+    if (auto* member = Find(m_players, aPlayer))
+        member->sheetAt.reset();
+}
+
+float HostTime::PlayedSinceSheet(PlayerId aPlayer) const
+{
+    const auto* member = Find(m_players, aPlayer);
+    if (aPlayer == m_host || !member || !member->sheetAt)
+        return 0;
+    return static_cast<float>(m_playedSeconds - *member->sheetAt);
+}
+
 void HostTime::Interrupt(GameLoop)
 {
     m_interrupted = m_rest.has_value();
@@ -86,6 +100,9 @@ void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
     if (!member || !AdvanceTrip(m_host, aLeader, member->trip, aTrip, aHours))
         return;
     member->trip = aTrip;
+    // 40445 also advances the leader's magic by the trip delta. MoveTo followers only change place.
+    if (member->sheetAt && m_anchor)
+        *member->sheetAt -= SkippedSeconds(aHours * 3600.f, m_anchor->calendar.TimeScale);
     m_trips.push_back(aHours);
 }
 
@@ -189,6 +206,14 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
         counter->remaining = aPort.StepRest();
     // 40485 also advances the calendar. Publish both values from the same completed step.
     auto local = aPort.ReadTime();
+    const auto waited =
+        m_rest && counter && counter->remaining < m_rest->remaining ? m_rest->remaining - counter->remaining : 0;
+    m_playedSeconds += ActorSeconds(m_processSeconds, local, waited);
+    m_processSeconds = local.processSeconds;
+    // A sheet accepted this frame already includes the time before receipt.
+    for (auto& [_, member] : m_players)
+        if (!member.sheetAt)
+            member.sheetAt = m_playedSeconds;
     Weather(aPort, local.sky);
     if (!local.calendar || !ValidClock(*local.calendar))
         return;

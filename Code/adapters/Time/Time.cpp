@@ -1,9 +1,11 @@
 #include <BSTimer.h>
 #include <Forms/TESWeather.h>
+#include <Functions/Core.h>
 #include <Functions/World.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <Sky/Sky.h>
+#include <TES.h>
 #include <TimeManager.h>
 #include <VersionDb.h>
 #include <adapters/Time/Time.h>
@@ -78,6 +80,11 @@ void Time::Release(bool aReplaced)
 LocalTime Time::ReadTime()
 {
     LocalTime result;
+    if (auto* lists = m_guest ? nullptr : ProcessLists::Get())
+    {
+        ENGINE_FUNCTION(readClock, 41337);
+        result.processSeconds = readClock(lists);
+    }
     if (const auto* time = TimeData::Get(); Complete(time))
         result.calendar = TimeModel{time->TimeScale->f,
                                     time->GameHour->f,

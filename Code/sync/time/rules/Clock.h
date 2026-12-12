@@ -4,6 +4,8 @@
 
 namespace Coop
 {
+[[nodiscard]] float SkippedSeconds(float aGameSeconds, float aTimeScale);
+[[nodiscard]] float ActorSeconds(std::optional<float> aPrevious, const LocalTime& aNow, uint32_t aRestSeconds = 0);
 [[nodiscard]] bool ValidClock(const TimeModel& aTime);
 [[nodiscard]] bool ValidRate(float aRate);
 [[nodiscard]] float SlowestOther(const ClockParty& aPlayers, PlayerId aPlayer);
