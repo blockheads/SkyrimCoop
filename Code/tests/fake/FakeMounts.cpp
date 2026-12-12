@@ -38,7 +38,8 @@ SeatView FakeMounts::Observe(WorldId, ActorLife aRider, ActorLife aHorse) const
         view.graph = graphs.at(id);
     view.pending = pending;
     view.nativeStarted = quickReturn;
-    view.transition = transition;
+    view.gettingOnOff = gettingOnOff;
+    view.riderPairClip = riderPairClip;
     view.mounted = links.contains(id);
     view.sitState = view.mounted && !standing.contains(id) ? 3 : 0;
     view.seatedPose = !standing.contains(id);

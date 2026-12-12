@@ -57,7 +57,7 @@ std::optional<SeatOutcome> ResolveDriver(const RideStart& aStart, const SeatView
         return {};
     if (aStart.phase == DriverPhase::Detached)
         return SeatOutcome::Refused;
-    if (aStart.phase != DriverPhase::Starting || aSeen.pending || aSeen.transition)
+    if (aStart.phase != DriverPhase::Starting || aSeen.pending || aSeen.gettingOnOff || aSeen.riderPairClip)
         return {};
     if (aStart.link && aStart.link == aSeen.link && aSeen.sitState == 3 && Installed(aSeen))
         return SeatOutcome::Seated;
@@ -68,10 +68,12 @@ RefusedStep DecideRefusedRide(const RidePress& aPress, const std::optional<Inter
                               const SeatView& aSeen, bool aEnded)
 {
     if (!aSeen.link)
-        return aSeen.pending || aSeen.transition ? RefusedStep::Wait : RefusedStep::Done;
+        return aSeen.pending || aSeen.gettingOnOff ? RefusedStep::Wait : RefusedStep::Done;
     if (!MatchesStart(aPress, *aSeen.link) || (aOriginal && aOriginal != aSeen.link))
         return RefusedStep::Done;
-    if (aSeen.transition)
+    if (aSeen.gettingOnOff || aSeen.pending)
+        return RefusedStep::Wait;
+    if (aSeen.riderPairClip)
         return aEnded ? RefusedStep::Wait : RefusedStep::EndPair;
     return RefusedStep::Stop;
 }

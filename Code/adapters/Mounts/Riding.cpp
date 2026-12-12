@@ -241,11 +241,11 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
     }
     view.steering = mount->movementDrivenControl && mount->movementDrivenControl->playerControl;
     view.sitState = actor->actorState.GetSitSleepState();
-    const bool paired = actor->InPairClip();
-    view.transition = (actor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0 || paired;
+    view.gettingOnOff = (actor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0;
+    view.riderPairClip = actor->InPairClip();
     BSFixedString riding("bIsRiding");
     EngineVirtual(actor->animationGraphHolder).GetVariableBool(&riding, &view.seatedPose);
-    view.exitPlaying = view.sitState == 4 && paired;
+    view.exitPlaying = view.sitState == 4 && view.riderPairClip;
     return view;
 }
 } // namespace Coop::Native

@@ -25,7 +25,7 @@ bool Mounts::Press(ActorLife aHorse)
         (m_attempt && m_attempt->phase != OfferPhase::Waiting))
         return false;
     const auto before = m_pPort->Observe(m_session.World(), m_local, aHorse);
-    if (before.link || before.mounted || before.transition || before.pending)
+    if (!CanApproach(before) || before.pending)
         return false;
     // A detach and the next activation may share an input frame. Order the old end before the new press.
     for (const auto& end : m_ends.Drain())

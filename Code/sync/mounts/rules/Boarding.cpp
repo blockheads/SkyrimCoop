@@ -81,10 +81,35 @@ Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts&
 bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse, ActorLife aLocal,
                  const SeatView& aSeen)
 {
-    return apWaiting && apHorse && aOffer.rider == aLocal && !aSeen.link && !aSeen.mounted && !aSeen.transition &&
+    return apWaiting && apHorse && aOffer.rider == aLocal && CanApproach(aSeen) &&
            *apWaiting == RidePress{aOffer.horse, aOffer.rider, aOffer.ride, aOffer.press} &&
            apHorse->body == aOffer.horse && apHorse->ride == aOffer.ride &&
            std::holds_alternative<Driven>(apHorse->state);
+}
+
+bool CanApproach(const SeatView& aSeen)
+{
+    return !aSeen.link && !aSeen.mounted && !aSeen.gettingOnOff && !aSeen.riderPairClip;
+}
+
+bool CanBeginRide(const Horse* apHorse, ActorLife aHorse, ActorLife aLocal, ActorLife aRider)
+{
+    return aLocal == aRider && apHorse && apHorse->body == aHorse && std::holds_alternative<Free>(apHorse->state);
+}
+
+bool CanBoardRide(const Horse* apHorse, ActorLife aHorse, ActorLife aDriver, PlayerId aPlayer, ActorLife aLocal)
+{
+    if (!apHorse || apHorse->body != aHorse)
+        return false;
+    const auto* ride = std::get_if<Driven>(&apHorse->state);
+    return ride && ride->driver.body == aDriver && ride->driver.body != aLocal && ride->driver.player != aPlayer &&
+           !ride->passengers.contains(aPlayer);
+}
+
+bool RideStarted(WorldId aWorld, const RidePress& aPress, bool aStarted, const std::optional<Interaction>& aLink)
+{
+    // A low-process start can return false after installing the requested interaction.
+    return aStarted || (aLink && aLink->world == aWorld && MatchesStart(aPress, *aLink));
 }
 
 bool MatchesStart(const RidePress& aPress, const Interaction& aLink)

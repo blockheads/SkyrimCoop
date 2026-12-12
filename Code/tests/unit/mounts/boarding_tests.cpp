@@ -79,15 +79,36 @@ TEST_CASE("A refused get-on cannot end another interaction even on the same hors
     const Interaction original{WorldId{9}, rider, horse, 44, 8};
     SeatView seen;
     seen.link = original;
-    seen.transition = true;
+    seen.gettingOnOff = true;
+    seen.riderPairClip = true;
+    CHECK(DecideRefusedRide(press, original, seen, false) == RefusedStep::Wait);
+    seen.gettingOnOff = false;
     CHECK(DecideRefusedRide(press, original, seen, false) == RefusedStep::EndPair);
     CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Wait);
-    seen.transition = false;
+    seen.riderPairClip = false;
     CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Stop);
     ++seen.link->serial;
     CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Done);
     ++seen.link->press;
     CHECK(DecideRefusedRide(press, {}, seen, false) == RefusedStep::Done);
+}
+
+TEST_CASE("Ride needs the current horse and the player actually in its slot", "[mounts][passengers]")
+{
+    Horse current{horse, ride};
+    CHECK(CanBeginRide(&current, horse, rider, rider));
+    CHECK_FALSE(CanBeginRide(&current, horse, rider, driver));
+    CHECK_FALSE(CanBoardRide(&current, horse, driver, ben, rider));
+    current.state = NpcRide{driver};
+    CHECK_FALSE(CanBoardRide(&current, horse, driver, ben, rider));
+    current.state = Driven{{ana, driver, 1}};
+    CHECK_FALSE(CanBeginRide(&current, horse, rider, rider));
+    CHECK(CanBoardRide(&current, horse, driver, ben, rider));
+    CHECK_FALSE(CanBoardRide(&current, horse, rider, ben, rider));
+    CHECK_FALSE(CanBoardRide(&current, horse, driver, ana, driver));
+    CHECK_FALSE(CanBoardRide(&current, {horse.actor, LifeId{80}}, driver, ben, rider));
+    std::get<Driven>(current.state).passengers.emplace(ben, Passenger{rider, permission, 20});
+    CHECK_FALSE(CanBoardRide(&current, horse, driver, ben, rider));
 }
 
 TEST_CASE("A rider can end only their part of the same ride", "[mounts][passengers]")
@@ -133,7 +154,7 @@ TEST_CASE("A driver reports once and gives back a grant received after detach", 
 {
     RideStart start{press};
     SeatView seen;
-    seen.transition = true;
+    seen.gettingOnOff = true;
     start.phase = DetachDriver(start.phase);
     CHECK_FALSE(ResolveDriver(start, seen));
     start.grant = permission;
@@ -141,7 +162,7 @@ TEST_CASE("A driver reports once and gives back a grant received after detach", 
 
     start.phase = DriverPhase::Starting;
     CHECK_FALSE(ResolveDriver(start, seen));
-    seen.transition = false;
+    seen.gettingOnOff = false;
     seen.sitState = 3;
     const WorldId world{9};
     start.link = seen.link = Interaction{world, rider, horse, 44, press.number};

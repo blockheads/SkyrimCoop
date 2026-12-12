@@ -27,4 +27,10 @@ struct HorseUpdate
 [[nodiscard]] bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse,
                                ActorLife aLocal, const SeatView& aSeen);
 [[nodiscard]] bool MatchesStart(const RidePress& aPress, const Interaction& aLink);
+[[nodiscard]] bool CanApproach(const SeatView& aSeen);
+[[nodiscard]] bool CanBeginRide(const Horse* apHorse, ActorLife aHorse, ActorLife aLocal, ActorLife aRider);
+[[nodiscard]] bool CanBoardRide(const Horse* apHorse, ActorLife aHorse, ActorLife aDriver, PlayerId aPlayer,
+                                ActorLife aLocal);
+[[nodiscard]] bool RideStarted(WorldId aWorld, const RidePress& aPress, bool aStarted,
+                               const std::optional<Interaction>& aLink);
 } // namespace Coop

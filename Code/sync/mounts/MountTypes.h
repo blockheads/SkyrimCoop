@@ -111,7 +111,8 @@ struct SeatView
     std::optional<Saddle> graph;
     bool pending{};
     bool nativeStarted{};
-    bool transition{};
+    bool gettingOnOff{};
+    bool riderPairClip{};
     bool mounted{};
     int sitState{};
     bool seatedPose{};
