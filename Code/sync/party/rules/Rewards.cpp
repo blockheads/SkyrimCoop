@@ -15,6 +15,13 @@ bool RewardRetry::Retry(uint64_t aNow)
     return true;
 }
 
+bool CanRequestSheet(uint64_t aNow, std::optional<uint64_t> aLast)
+{
+    // Coalesce a burst of refusals without suppressing the next ten-second sample.
+    constexpr uint64_t intervalMs = 1000;
+    return !aLast || aNow < *aLast || aNow - *aLast >= intervalMs;
+}
+
 bool AwaitReward(uint64_t aStarted, uint64_t aNow)
 {
     return aNow >= aStarted && aNow - aStarted < 5000;

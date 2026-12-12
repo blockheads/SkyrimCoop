@@ -41,11 +41,16 @@ void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
         progress->sheet->skills[index].experience = xp;
 }
 
-void PartyRecords::ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates)
+Personal::FieldResult PartyRecords::ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates, bool aSettled)
 {
     auto* progress = Find(m_roster.playing, aPlayer);
-    if (progress && progress->sheet && Personal::ApplyScriptFields(progress->sheet->personal.scripts, aUpdates))
+    if (!progress)
+        return Personal::FieldResult::Invalid;
+    auto* rows = aSettled && progress->sheet ? &progress->sheet->personal.scripts : nullptr;
+    const auto result = Personal::ApplyScriptFields(rows, aUpdates);
+    if (result == Personal::FieldResult::Updated)
         m_published.reset();
+    return result;
 }
 
 Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)

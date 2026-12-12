@@ -279,6 +279,15 @@ A bag write and the last report can differ. At exit compare the current sheet wi
 including any intervening field report. A full checkpoint supersedes queued rows before
 the last network pass.
 
+The host counts refused field reports. For a valid batch on the current character and
+life with missing slots, a changed layout or an outstanding reward, it asks that guest
+for a fresh sheet at most once a second. A quiet, empty `NotifyStoryReward` with cursor
+zero names the life in `picker`. It grants nothing. The next full progress report answers
+the request even if the fields never change again. A pending reward already owes a
+marked report and takes precedence. A repair alone causes no disk write, tries at most
+three reads with the usual 250 ms backoff and cannot request another repair in reply.
+Malformed or stale batches count as refusals but elicit no request.
+
 Only the host sees its save boundary. It saves the last guest values accepted by then
 without a round trip. An unsampled, refused or in-flight change can still be lost on a
 host load. Busy bindings and loading can extend the interval. An abrupt exit can also

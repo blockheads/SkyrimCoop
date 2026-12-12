@@ -44,7 +44,7 @@ bool Progress::ReportFields(Game& aGame, ActorLife aBody, const QuestStates& aSe
         return false; // Two captures before submission need one complete checkpoint.
     if (!m_sentScripts)
         m_sentScripts = previous;
-    if (!Personal::ApplyScriptFields(*m_sentScripts, *changes))
+    if (Personal::ApplyScriptFields(&*m_sentScripts, *changes) != Personal::FieldResult::Updated)
         return false;
     input->pendingFields = ScriptFieldUpdate{m_last->id, aBody, std::move(*changes)};
     m_fileNewer = false;
@@ -64,16 +64,14 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto sample = aGame.Actors().SampledName();
     const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != m_last->sheet->name;
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
-    if (!aHosting)
+    const auto input = aHosting ? nullptr : aGame.ScriptInput();
+    if (input && input->checkpoint.reward)
     {
-        auto& rows = aGame.ScriptInput()->rewardFields;
-        if (rows)
-        {
-            RetainMissingQuests(*rows, ReportedFields());
-            m_sentScripts = std::exchange(rows, {});
-            m_fileNewer = false;
-            m_lastScriptCheck = aNow;
-        }
+        auto& rows = input->checkpoint.reward;
+        RetainMissingQuests(*rows, ReportedFields());
+        m_sentScripts = std::exchange(rows, {});
+        m_fileNewer = false;
+        m_lastScriptCheck = aNow;
     }
     const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
     const bool scriptsDue = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck) && aGame.AcceptingInput();
@@ -85,7 +83,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const bool idle = work == ProgressWork::Idle || work == ProgressWork::Failed;
     // One fallback read even when a refused award raised no progress event.
     const bool reward = aGame.NeedsRewardSheet();
-    if (idle && !scriptsDue && (!reward || m_unavailable))
+    const bool requested = input && input->checkpoint.requested && aGame.AcceptingInput();
+    if (idle && !scriptsDue && !requested && (!reward || m_unavailable))
         return work == ProgressWork::Failed ? WriteFailed : Ready;
     if (!CanReadProgress(aBoundary, aNow, m_unavailable))
         return Unavailable;
@@ -93,7 +92,10 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto actors = aGame.Actors().Status();
     if (!actors || actors->world != m_world)
         return Unavailable;
-    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || reward ||
+    const bool repair = requested && input->checkpoint.requested == actors->local;
+    if (requested && !repair)
+        input->checkpoint.requested.reset();
+    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || reward || repair ||
                 actors->local != m_last->body;
     if (!full && !aGame.AcceptingInput())
         return Unavailable;
@@ -127,6 +129,9 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         return Ready;
     }
 
+    // The ordinary read backoff applies. A busy actor must not force full reads forever.
+    if (repair && ++input->checkpoint.attempts >= 3)
+        input->checkpoint.requested.reset();
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
     if (seen && seen->sheet && !aHosting)
         RetainMissingQuests(seen->sheet->personal.scripts,
@@ -149,7 +154,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     m_handled = revision;
     // A skill can return to its file value (reset or jail) after an intermediate XP report.
     const auto practice = ExperienceOf(*seen->sheet);
-    bool report = plan->report || practice != m_practice || reward;
+    bool report = plan->report || practice != m_practice || reward || repair;
     if (!report && aBoundary == ProgressBoundary::Playing && scriptsDue)
         report = !ReportFields(aGame, seen->body, seen->sheet->personal.scripts);
     m_practice = practice;

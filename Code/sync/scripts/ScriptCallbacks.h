@@ -3,6 +3,7 @@
 #include <Values/WorldSave.h>
 #include <atomic>
 #include <mutex>
+#include <party/RewardTypes.h>
 #include <scripts/ScriptTypes.h>
 #include <scripts/SightCallbacks.h>
 #include <set>
@@ -17,7 +18,8 @@ class ScriptCallbacks
     SightCallbacks sight;
     // Frame thread only. Progress posts between frames and Scripts submits on the next update.
     std::optional<ScriptFieldUpdate> pendingFields;
-    std::optional<QuestStates> rewardFields; // A completed gain can send a full sheet independently.
+    ScriptCheckpoint checkpoint;
+    std::atomic<uint64_t> refusedFields{};
     explicit ScriptCallbacks(ScriptView aView, std::vector<uint32_t> aLearned = {});
     [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
     void Publish(ScriptView aView);

@@ -49,8 +49,11 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* fields = MessageAs<RequestScriptFields>(aRequest))
     {
         const auto* progress = ProgressFor(aSender, fields->id, fields->body);
-        if (progress && rewards.Accept(aSender, 0, progress->receivedThrough))
-            visits.records.ScriptFields(aSender, fields->quests);
+        const bool settled = progress && rewards.Accept(aSender, 0, progress->receivedThrough);
+        const auto result = progress ? visits.records.ScriptFields(aSender, fields->quests, settled)
+                                     : Personal::FieldResult::Invalid;
+        if (result == Personal::FieldResult::Invalid || result == Personal::FieldResult::NeedSheet)
+            rewards.RefusedFields(session, aSender, result == Personal::FieldResult::NeedSheet ? fields : nullptr, aNow);
         return;
     }
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))

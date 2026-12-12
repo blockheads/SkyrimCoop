@@ -1,9 +1,20 @@
 #pragma once
+#include <Values/CharacterSheet.h>
+#include <Values/Identity.h>
 #include <Values/StoryReward.h>
 #include <array>
+#include <optional>
 
 namespace Coop
 {
+// On the frame thread, a reward may supply a full report or ask Progress to send one.
+struct ScriptCheckpoint
+{
+    std::optional<QuestStates> reward;
+    std::optional<ActorLife> requested;
+    unsigned attempts{};
+};
+
 enum class RewardProblem : uint8_t
 {
     Refused,

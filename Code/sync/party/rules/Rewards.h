@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/WorldSave.h>
+#include <optional>
 #include <party/PaymentTypes.h>
 
 namespace Coop
@@ -11,6 +12,7 @@ struct RewardRetry
     // True while another attempt is due. Reset between operations, never retry a queued VM call.
     [[nodiscard]] bool Retry(uint64_t aNow);
 };
+[[nodiscard]] bool CanRequestSheet(uint64_t aNow, std::optional<uint64_t> aLast);
 [[nodiscard]] bool AwaitReward(uint64_t aStarted, uint64_t aNow);
 [[nodiscard]] bool ValidAward(const StoryReward& aReward);
 [[nodiscard]] bool IsRevocation(const StoryReward& aReward);

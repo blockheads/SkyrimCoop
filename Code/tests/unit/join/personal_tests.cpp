@@ -451,7 +451,25 @@ TEST_CASE("Five Survival quests with the shipped scalar field counts fit a porta
     CHECK(edits->back().fields.size() == 1);
     const ScriptFieldUpdate update{CharacterId{1}, {SubjectId{2}, LifeId{3}}, *edits};
     CHECK(Wire::ToBytes(update).size() < 128);
-    REQUIRE(Personal::ApplyScriptFields(remote, *edits));
+    REQUIRE(Personal::ApplyScriptFields(&remote, *edits) == Personal::FieldResult::Updated);
     CHECK(received == sheet);
-    CHECK_FALSE(Personal::ApplyScriptFields(remote, *edits));
+    CHECK(Personal::ApplyScriptFields(&remote, *edits) == Personal::FieldResult::Unchanged);
+}
+
+TEST_CASE("A missing quest requires a sheet only for a wholly valid field report",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    using enum Personal::FieldResult;
+    const ScriptField row{"needs", "stage", FieldKind::Integer, 1};
+    QuestStates states;
+    states[100].fields = {row};
+    ScriptUpdates changes{{100, {row}}, {101, {row}}};
+    changes.front().fields.front().bits = 2;
+    CHECK(Personal::ApplyScriptFields(&states, changes) == NeedSheet);
+    CHECK(states.at(100).fields.front() == row);
+    CHECK(Personal::ApplyScriptFields(nullptr, changes) == NeedSheet);
+    changes.back().fields.push_back(row);
+    CHECK(Personal::ApplyScriptFields(&states, changes) == Invalid);
+    CHECK(Personal::ApplyScriptFields(nullptr, changes) == Invalid);
+    CHECK(states.at(100).fields.front() == row);
 }

@@ -2,6 +2,7 @@
 #include <core/Session.h>
 #include <join/Images.h>
 #include <join/SavePort.h>
+#include <join/rules/Personal.h>
 #include <deque>
 #include <functional>
 #include <map>
@@ -76,7 +77,7 @@ class PartyRecords
         return m_roster;
     }
     void Practice(PlayerId aPlayer, const SkillUpdates& aSkills);
-    void ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates);
+    [[nodiscard]] Personal::FieldResult ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates, bool aSettled);
     [[nodiscard]] std::shared_ptr<const std::string> Cached(uint64_t aInventoryVersion) const
     {
         return m_inventoryVersion == aInventoryVersion ? m_published : nullptr;

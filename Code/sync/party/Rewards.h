@@ -26,6 +26,11 @@ class HostRewards
     [[nodiscard]] std::optional<CharacterSheet> TakeSheet();
     void Arrived(PlayerId aPlayer, uint64_t aHistory);
     void Leave(PlayerId aPlayer);
+    void RefusedFields(Session& aSession, PlayerId aPlayer, const ScriptFieldUpdate* apRepair, uint64_t aNow);
+    [[nodiscard]] uint64_t Refusals() const
+    {
+        return m_refusals;
+    }
     void Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
                std::span<const Gift> aHistory);
     [[nodiscard]] bool Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived);
@@ -35,8 +40,10 @@ class HostRewards
     {
         uint64_t history{}, offered{};
         std::optional<ActorLife> sent;
+        std::optional<uint64_t> lastRequest;
     };
     std::map<PlayerId, Delivery> m_deliveries;
+    uint64_t m_refusals{};
     RewardRetry m_read;
     bool m_changed{};
     std::optional<CharacterSheet> m_observed;
@@ -45,10 +52,10 @@ class HostRewards
 class Rewards
 {
   public:
-    void Installed(GameLoop, CharacterId aCharacter, std::optional<QuestStates>& aRewardFields)
+    void Installed(GameLoop, CharacterId aCharacter, ScriptCheckpoint& aScripts)
     {
         m_character = aCharacter;
-        m_rewardFields = &aRewardFields;
+        m_scripts = &aScripts;
     }
     [[nodiscard]] bool NeedsSheet() const
     {
@@ -63,7 +70,7 @@ class Rewards
     [[nodiscard]] bool Finished(RewardPort& aPort, const Payloads::RewardDelivery& aNext, uint64_t aNow);
 
     CharacterId m_character{};
-    std::optional<QuestStates>* m_rewardFields{}; // Owned by this world's script input, which outlives Rewards.
+    ScriptCheckpoint* m_scripts{}; // Owned by this world's script input, which outlives Rewards.
     std::deque<Payloads::RewardDelivery> m_personal;
     std::deque<Payloads::RewardDelivery> m_pending;
     uint64_t m_finished{}, m_started{};

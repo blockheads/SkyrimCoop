@@ -18,6 +18,8 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
     int64_t gold{};
     if (host)
     {
+        const auto input = scripts.Input();
+        input->refusedFields.store(host->rewards.Refusals(), std::memory_order_relaxed);
         const auto& items = host->inventory;
         profiles.reserve(items.JoinOrder().size());
         for (const auto id : items.JoinOrder())
@@ -33,7 +35,7 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
             profiles.push_back(std::move(profile));
         }
         version = items.RosterVersion();
-        const auto previous = scripts.Input()->View()->balances;
+        const auto previous = input->View()->balances;
         if (!previous || previous->version != version)
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }

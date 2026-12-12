@@ -578,3 +578,115 @@ TEST_CASE_METHOD(RewardGames, "A reward report becomes the baseline for the next
     CHECK(native.progressReads == 1);
     CHECK(native.writes == 1);
 }
+
+TEST_CASE_METHOD(RewardGames, "A refused personal row gets one full repair even if its value never changes again",
+                 "[records][rewards][scripts][progress][req:party/each-players-own:R9]")
+{
+    Start();
+    away.profile.sheet->personal.scripts[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    Join(away);
+    FakePlay native(away.save, away.profile.account);
+    Progress progress;
+    progress.Start(world, away.profile, native.ProgressRevision());
+    const auto capture = [&] { return progress.Capture(away.game, native, false, now, ProgressBoundary::Playing); };
+    REQUIRE(capture() == ProgressResult::Ready);
+
+    // An earlier full report left the host with a different layout.
+    auto older = *away.save.sheet;
+    older.personal.scripts.at(100).fields.front().name = "old";
+    away.game.ReportCharacter(guestId, second, older);
+    Frame(3);
+    const auto rows = [&] { return host.PlayingCharacter(ben)->sheet->personal.scripts; };
+    REQUIRE(rows() == older.personal.scripts);
+    const auto full = away.sheetBytes.size();
+
+    auto& scripts = away.save.sheet->personal.scripts;
+    scripts.at(100).fields.front().bits = 2;
+    now += 10000;
+    REQUIRE(capture() == ProgressResult::Ready);
+    Frame(3);
+    CHECK(rows() == older.personal.scripts);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == 1);
+    CHECK(away.sheetBytes.size() == full);
+    CHECK(native.progressReads == 1);
+    SECTION("No other event prompts a checkpoint")
+    {
+        REQUIRE(capture() == ProgressResult::Ready);
+    }
+    SECTION("The first read was busy")
+    {
+        native.readable = false;
+        CHECK(capture() == ProgressResult::Unavailable);
+        const auto reads = native.progressReads;
+        native.readable = true;
+        now += 249;
+        static_cast<void>(capture());
+        CHECK(native.progressReads == reads);
+        ++now;
+        REQUIRE(capture() == ProgressResult::Ready);
+    }
+    SECTION("Continued read failures stop after three attempts")
+    {
+        native.readable = false;
+        for (int i = 0; i < 10; ++i)
+        {
+            static_cast<void>(capture());
+            now += 250;
+        }
+        CHECK(native.progressReads == 4);
+        CHECK(away.sheetBytes.size() == full);
+        return;
+    }
+    Frame(5);
+    CHECK(rows() == scripts);
+    CHECK(away.sheetBytes.size() == full + 1);
+    CHECK(away.native.applied.empty());
+    CHECK(native.writes == 1);
+    now += 10000;
+    REQUIRE(capture() == ProgressResult::Ready);
+    Frame(5);
+    CHECK(away.sheetBytes.size() == full + 1);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == 1);
+    CHECK(native.writes == 1);
+}
+
+TEST_CASE_METHOD(RewardGames, "A pending reward repairs a refused row with its own marked sheet",
+                 "[rewards][progress][scripts][req:party/each-players-own:R9][req:party/the-partys:R2]")
+{
+    Start();
+    away.profile.sheet->personal.scripts[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    Join(away);
+    FakePlay native(away.save, away.profile.account);
+    Progress progress;
+    progress.Start(world, away.profile, native.ProgressRevision());
+    const auto capture = [&] {
+        REQUIRE(progress.Capture(away.game, native, false, now, ProgressBoundary::Playing) == ProgressResult::Ready);
+    };
+    capture();
+    const auto full = away.sheetBytes.size();
+    now += 10000;
+    away.native.deferred = true;
+    Story(soul);
+    Frame(4);
+    REQUIRE(away.native.returning);
+    away.save.sheet->personal.scripts.at(100).fields.front().bits = 2;
+    capture();
+    Frame(3);
+    REQUIRE(host.ScriptInput()->PersonalStatus().refusedFields == 1);
+    capture();
+    Frame(3);
+    CHECK(away.sheetBytes.size() == full);
+    CHECK(host.PlayingCharacter(ben)->receivedThrough == 0);
+    CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts.at(100).fields.front().bits == 1);
+
+    away.native.returning->store(true);
+    Frame(6);
+    capture();
+    Frame(3);
+    CHECK(away.sheetBytes.size() == full + 1);
+    CHECK(host.PlayingCharacter(ben)->receivedThrough == 1);
+    CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts == away.save.sheet->personal.scripts);
+    CHECK(away.native.applied == std::vector{soul});
+    CHECK(native.progressReads == 1);
+    CHECK(native.writes == 1);
+}

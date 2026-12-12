@@ -314,6 +314,7 @@ uint32_t ScriptCallbacks::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurr
 ScriptStatus ScriptCallbacks::PersonalStatus() const
 {
     ScriptStatus status;
+    status.refusedFields = refusedFields.load(std::memory_order_relaxed);
     status.learned.assign(m_bodyQuests.begin(), m_bodyQuests.end());
     for (size_t i = 0; i < m_dropped.size(); ++i)
         status.dropped[i] = m_dropped[i].load(std::memory_order_relaxed);

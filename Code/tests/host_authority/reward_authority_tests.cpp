@@ -141,14 +141,17 @@ TEST_CASE_METHOD(RewardGames, "Personal field reports can only update existing s
     const auto changed = host.SavingRecords();
     REQUIRE(changed);
     CHECK(changed != old);
+    const auto refused = host.ScriptInput()->PersonalStatus().refusedFields;
     send(guestId, second, update);
     CHECK(host.SavingRecords() == changed);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == refused);
 
     away.native.deferred = true;
     Story({.kind = Award::AdvanceSkill, .amount = 4, .name = "OneHanded"});
     Frame(4);
     send(guestId, second, {{100, {quest.fields.front()}}});
     CHECK(host.PlayingCharacter(ben) == expected);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == refused + 1);
 }
 
 TEST_CASE("Personal row packets bound both counts before reading the fields",
@@ -178,4 +181,56 @@ TEST_CASE("Personal row packets bound both counts before reading the fields",
         report.quests.front().fields.front().name.resize(129, 'a');
     }
     CHECK_FALSE(Wire::FromBytes(Wire::ToBytes(report), received));
+}
+
+TEST_CASE_METHOD(RewardGames, "Only a current well-formed field mismatch can ask a guest for another sheet",
+                 "[scripts][progress][authority][req:party/each-players-own:R9]")
+{
+    Start();
+    Join(away);
+    const ScriptField row{"needs", "stage", FieldKind::Integer, 4};
+    const ScriptUpdates missing{{100, {row}}};
+    const auto send = [&](CharacterId id, ActorLife body, const ScriptUpdates& updates) {
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestScriptFields>({id, body, updates}));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    };
+    const auto requests = [&] {
+        host.UpdateAt(now);
+        int count{};
+        for (const auto& packet : host.Outgoing())
+        {
+            Wire::Buffer::Reader reader(packet.bytes);
+            WorldId stamp{};
+            Wire::Read(reader, stamp);
+            uint64_t opcode{};
+            if (reader.ReadBits(opcode, sizeof(NotifyOpcode) * 8) && opcode == kNotifyStoryReward)
+            {
+                CHECK(packet.reliable);
+                CHECK(packet.destination == ben);
+                ++count;
+            }
+        }
+        host.BetweenFrames();
+        return count;
+    };
+    send(hostId, second, missing);
+    send(guestId, first, missing);
+    send(guestId, second, {{100, {row, row}}});
+    send(guestId, second, {{100, {row}}, {101, {{"cold", "stage", FieldKind::Boolean, 2}}}});
+    CHECK(requests() == 0);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == 4);
+
+    send(guestId, second, missing);
+    send(guestId, second, missing);
+    CHECK(requests() == 1);
+    ++now;
+    send(guestId, second, missing);
+    CHECK(requests() == 0);
+    now += 10000;
+    send(guestId, second, missing);
+    CHECK(requests() == 1);
+    CHECK(host.ScriptInput()->PersonalStatus().refusedFields == 8);
+    CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts.empty());
 }

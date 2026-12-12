@@ -76,7 +76,7 @@ struct ScriptStatus
 {
     std::vector<uint32_t> learned;
     std::array<uint64_t, kBodyDropNames.size()> dropped{};
-    uint64_t skippedState{};
+    uint64_t skippedState{}, refusedFields{};
     ScriptCapture capture;
     ScriptSamples samples;
     ScriptRestore restore;

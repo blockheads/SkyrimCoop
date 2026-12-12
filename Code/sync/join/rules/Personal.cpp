@@ -133,32 +133,43 @@ bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest&& aQuest)
     return false;
 }
 
-bool ApplyScriptFields(QuestStates& aStates, const ScriptUpdates& aUpdates)
+FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdates)
 {
+    using enum FieldResult;
     if (aUpdates.empty() || aUpdates.size() > kMaxPersonalQuests)
-        return false;
-    std::vector<std::pair<uint32_t*, uint32_t>> writes;
+        return Invalid;
     for (auto it = aUpdates.begin(); it != aUpdates.end(); ++it)
     {
-        const auto quest = aStates.find(it->quest);
-        if (quest == aStates.end() || it->fields.empty() || it->fields.size() > kMaxScriptFields ||
+        if (!PluginForm(it->quest) || it->fields.empty() || it->fields.size() > kMaxScriptFields ||
             std::any_of(aUpdates.begin(), it, [&](const auto& old) { return old.quest == it->quest; }))
-            return false;
-        auto& fields = quest->second.fields;
+            return Invalid;
         for (auto row = it->fields.begin(); row != it->fields.end(); ++row)
+            if (row->kind == FieldKind::ElapsedDays || !ValidField(*row) ||
+                std::any_of(it->fields.begin(), row, [&](const auto& old) { return SameSlot(old, *row); }))
+                return Invalid;
+    }
+
+    if (!apStates)
+        return NeedSheet;
+    std::vector<std::pair<uint32_t*, uint32_t>> writes;
+    for (const auto& update : aUpdates)
+    {
+        const auto quest = apStates->find(update.quest);
+        if (quest == apStates->end())
+            return NeedSheet;
+        auto& fields = quest->second.fields;
+        for (const auto& row : update.fields)
         {
-            const auto matches = [&](const ScriptField& field) { return SameSlot(field, *row); };
-            const auto slot = std::ranges::find_if(fields, matches);
-            if (slot == fields.end() || slot->kind != row->kind || row->kind == FieldKind::ElapsedDays ||
-                !ValidField(*row) || std::any_of(it->fields.begin(), row, matches))
-                return false;
-            if (slot->bits != row->bits)
-                writes.emplace_back(&slot->bits, row->bits);
+            const auto slot = std::ranges::find_if(fields, [&](const auto& field) { return SameSlot(field, row); });
+            if (slot == fields.end() || slot->kind != row.kind)
+                return NeedSheet;
+            if (slot->bits != row.bits)
+                writes.emplace_back(&slot->bits, row.bits);
         }
     }
     for (const auto& [slot, bits] : writes)
         *slot = bits;
-    return !writes.empty();
+    return writes.empty() ? Unchanged : Updated;
 }
 
 uint32_t UnmatchedRows(const PersonalQuest& aSaved, const PersonalQuest& aHere)

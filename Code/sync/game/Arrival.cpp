@@ -181,7 +181,7 @@ void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
     Replace(World(), selected.body);
-    m_live->rewards.Installed(loop, selected.id, m_live->scripts.Input()->rewardFields);
+    m_live->rewards.Installed(loop, selected.id, m_live->scripts.Input()->checkpoint);
     if (!selected.alive)
         m_live->deaths.RestoreDeath(loop, selected.body);
     m_load.Install(selected, m_now);

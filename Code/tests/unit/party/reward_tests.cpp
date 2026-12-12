@@ -181,3 +181,13 @@ TEST_CASE("A story outfit supplies one missing garment and leaves a worn one alo
     dress.count = 2;
     CHECK_FALSE(ValidGift(dress));
 }
+
+TEST_CASE("Field repair requests coalesce within one second and tolerate a clock reset",
+          "[rewards][progress][req:party/each-players-own:R9]")
+{
+    CHECK(CanRequestSheet(0, {}));
+    CHECK_FALSE(CanRequestSheet(1000, 1000));
+    CHECK_FALSE(CanRequestSheet(1999, 1000));
+    CHECK(CanRequestSheet(2000, 1000));
+    CHECK(CanRequestSheet(1, 1000));
+}

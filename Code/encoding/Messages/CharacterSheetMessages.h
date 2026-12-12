@@ -36,7 +36,8 @@ struct RewardDelivery
     uint64_t through{};
     Coop::StoryReward reward;
     bool quiet{};
-    Coop::ActorLife picker{}; // Only personal calls (through == 0) are tied to a particular life.
+    // With no cursor, a quiet empty reward requests the picker's sheet. Actual personal awards run on that life.
+    Coop::ActorLife picker{};
 
     template <class T> void Fields(T& a) noexcept
     {

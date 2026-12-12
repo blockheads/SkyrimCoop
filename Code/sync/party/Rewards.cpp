@@ -36,6 +36,20 @@ void HostRewards::Leave(PlayerId aPlayer)
     m_deliveries.erase(aPlayer);
 }
 
+void HostRewards::RefusedFields(Session& aSession, PlayerId aPlayer, const ScriptFieldUpdate* apRepair, uint64_t aNow)
+{
+    ++m_refusals;
+    if (!apRepair || aPlayer == aSession.Local())
+        return;
+    auto* delivery = Find(m_deliveries, aPlayer);
+    if (!delivery || !CanRequestSheet(aNow, delivery->lastRequest))
+        return;
+    delivery->lastRequest = aNow;
+    // An empty, quiet delivery with no cursor asks for a checkpoint of this life only.
+    const Payloads::RewardDelivery request{apRepair->id, 0, {}, true, apRepair->body};
+    HostOutput(aSession).SendTo(aPlayer, MessageFrom<NotifyStoryReward>(request));
+}
+
 void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
                         std::span<const Gift> aHistory)
 {
@@ -71,7 +85,19 @@ bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived
 void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     const auto* next = MessageAs<NotifyStoryReward>(aNotice);
-    if (!next || next->id != m_character || next->id == CharacterId{} || !ValidAward(next->reward))
+    if (!next || next->id != m_character || next->id == CharacterId{})
+        return;
+    if (!next->through && next->quiet && next->reward == StoryReward{})
+    {
+        if (m_scripts && m_pending.empty() && next->picker.actor != SubjectId{} && next->picker.life != LifeId{} &&
+            m_scripts->requested != next->picker)
+        {
+            m_scripts->requested = next->picker;
+            m_scripts->attempts = 0;
+        }
+        return;
+    }
+    if (!ValidAward(next->reward))
         return;
     if (!next->through)
     {
@@ -80,7 +106,12 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     const auto last = m_pending.empty() ? m_finished : m_pending.back().through;
     if (next->through > last)
+    {
+        // This batch already owes a complete sheet. Never send a partial gain as a repair.
+        if (m_scripts)
+            m_scripts->requested.reset();
         m_pending.push_back(*next);
+    }
 }
 
 void Rewards::Personal(RewardPort& aPort, ActorLife aLocal, uint64_t aNow)
@@ -128,6 +159,8 @@ bool Rewards::Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport)
     // Periodic checkpoints may see only part of a batch. Its last sheet covers those changes.
     if (!m_pending.empty())
         return false;
+    if (m_scripts && aReport.id == m_character && m_scripts->requested == aReport.body)
+        m_scripts->requested.reset();
     if (m_waiting && aReport.id == m_character)
     {
         aReport.through = m_finished;
@@ -199,8 +232,8 @@ void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, Acto
     report.sheet = std::move(*sheet);
     report.through = m_finished;
     aSession.Send(report);
-    if (m_rewardFields)
-        *m_rewardFields = std::move(report.sheet.personal.scripts);
+    if (m_scripts)
+        m_scripts->reward = std::move(report.sheet.personal.scripts);
     m_reported = aLocal;
 }
 } // namespace Coop
