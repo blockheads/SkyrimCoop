@@ -62,7 +62,7 @@ class Spells final : public MagicPort
     WorkerView<View> m_jobs;
     std::atomic<bool> m_active;
     std::shared_ptr<MagicCallbacks> m_input;
-    std::atomic<bool> m_forgetEnchantments{};
+    std::atomic<bool> m_forgetEnchantments;
     std::set<uint32_t> m_enchantments;
 };
 } // namespace Coop::Native

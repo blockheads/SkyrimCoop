@@ -10,7 +10,7 @@ class Heads final : public TrackingPort
     Heads(const Fighting& aCombat, bool (*aCanAct)()) : m_combat(aCombat), m_canAct(aCanAct)
     {
     }
-    std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife aProjected) const override;
+    [[nodiscard]] std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife aProjected) const override;
     Gaze Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld) override;
     void Publish(const TrackingCallbacks& aInput, WorldId aWorld, const Looks& aLooks) override;
     void Clear(const TrackingCallbacks& aInput) override;
@@ -41,6 +41,6 @@ class Heads final : public TrackingPort
     bool (*m_canAct)();
     const TrackingCallbacks* m_input{};
     WorkerView<View> m_jobs;
-    std::atomic<bool> m_active{};
+    std::atomic<bool> m_active;
 };
 } // namespace Coop::Native

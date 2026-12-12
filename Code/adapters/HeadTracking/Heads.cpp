@@ -27,6 +27,8 @@ struct Target
     }
     Target(const Target&) = delete;
     Target& operator=(const Target&) = delete;
+    Target(Target&&) = delete;
+    Target& operator=(Target&&) = delete;
     ~Target()
     {
         if (ref)
@@ -55,7 +57,8 @@ bool Distant(Actor* apActor)
     POINTER_SKYRIMSE(float, normal, 370871);
     POINTER_SKYRIMSE(float, large, 370879);
     const bool big = apActor->race && apActor->race->size == TESRace::kSizeExtraLarge;
-    return body && (body->lodDistance < 0 || body->lodDistance > (big ? *large.Get() : *normal.Get()));
+    const auto* limit = big ? large.Get() : normal.Get();
+    return body && (body->lodDistance < 0 || (limit && body->lodDistance > *limit));
 }
 
 } // namespace

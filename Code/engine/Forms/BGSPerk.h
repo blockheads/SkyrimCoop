@@ -16,7 +16,7 @@ struct SpellItem;
 struct BGSEntryPointFunctionData
 {
     virtual ~BGSEntryPointFunctionData();
-    virtual uint32_t GetType() const = 0;
+    [[nodiscard]] virtual uint32_t GetType() const = 0;
 };
 struct BGSEntryPointFunctionDataSpellItem : BGSEntryPointFunctionData
 {

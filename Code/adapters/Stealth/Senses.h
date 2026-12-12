@@ -55,7 +55,7 @@ class Senses final : public StealthPort
     bool (*m_canAct)();
     const StealthCallbacks* m_input{};
     WorkerView<View> m_jobs;
-    std::atomic<bool> m_active{};
+    std::atomic<bool> m_active;
     mutable bool m_rebind{}; // Inspect and Publish run between frames.
 };
 } // namespace Coop::Native

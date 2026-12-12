@@ -156,7 +156,7 @@ void CompareAt(uint32_t aId, ptrdiff_t aOffset, uint32_t aGlobal)
     int32_t relative{};
     if (site)
         std::memcpy(&relative, site + 3, sizeof(relative));
-    if (!site || std::memcmp(site, "\x4c\x3b\x35", 3) || site[7] != 0x74 ||
+    if (!site || std::memcmp(site, "\x4c\x3b\x35", 3) != 0 || site[7] != 0x74 ||
         reinterpret_cast<intptr_t>(site + 7) + relative != reinterpret_cast<intptr_t>(player.Get()))
     {
         spdlog::warn("Unrecognized player comparison in {}. Keeping Skyrim's comparison.", aId);

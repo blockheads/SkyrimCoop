@@ -53,9 +53,10 @@ uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint
         if (!member.alive)
             continue;
         const bool local = member.player == aView.local;
-        if (!local && (!member.copy || !member.handle))
+        const auto key = member.copy.value_or(ActorKey{});
+        if (!local && (!key.form || !member.handle))
             continue;
-        const auto ref = local ? Reference{} : Reference(member.handle, nullptr, member.copy->form);
+        const auto ref = local ? Reference{} : Reference(member.handle, nullptr, key.form);
         auto* actor = local ? static_cast<Actor*>(PlayerCharacter::Get()) : ref.Get();
         if (!actor || (!local && m_actors.Key(actor) != member.copy))
             continue;

@@ -10,7 +10,7 @@ struct FakeTracking final : TrackingPort
     Gaze ambient;
     Looks shown;
     unsigned picks{};
-    std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife) const override
+    [[nodiscard]] std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife) const override
     {
         const auto it = sources.find(aSource.body.actor);
         if (it == sources.end())

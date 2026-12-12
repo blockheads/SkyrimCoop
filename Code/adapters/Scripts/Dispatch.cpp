@@ -246,11 +246,11 @@ void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSSc
     if (!calls)
         return;
     const auto count = apArgs && apArgs->pData ? apArgs->size : 0U;
-    std::array<uint32_t, kArguments> local;
+    std::array<uint32_t, kArguments> local{};
     std::vector<uint32_t> extra;
     if (count > local.size())
         extra.resize(count);
-    auto forms = extra.empty() ? std::span<uint32_t>{local}.first(count) : std::span<uint32_t>{extra};
+    const auto forms = extra.empty() ? std::span<uint32_t>{local}.first(count) : std::span<uint32_t>{extra};
     for (uint32_t i = 0; i < count; ++i)
         forms[i] = Form(&apArgs->pData[i]);
     calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms);
