@@ -59,8 +59,13 @@ bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSo
     if (Paused() || !host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) ||
         !host->actors.CanJoin(aTaker.body) || !m_live->session.Admit(aPlayer))
         return false;
-    host->visits.playing[aPlayer] = {aId, host->visits.rewards.size()};
-    host->visits.offline.erase(aId);
+    auto& progress = host->visits.playing[aPlayer];
+    progress = {aId, host->visits.rewards.size()};
+    if (auto saved = host->visits.offline.extract(aId))
+    {
+        progress.account = saved.mapped().account;
+        progress.sheet = std::move(saved.mapped().sheet);
+    }
     host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     host->actors.Join(aPlayer, aTaker.body, aTaker.alive);
     host->Present(aPlayer);

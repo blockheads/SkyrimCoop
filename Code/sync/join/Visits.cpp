@@ -30,7 +30,8 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
 void Visits::Ready(PlayerId aPlayer, Visitor& aVisitor)
 {
     offline.erase(aVisitor.selected.id);
-    playing[aPlayer] = {aVisitor.selected.id, aVisitor.selected.receivedThrough};
+    const auto& selected = aVisitor.selected;
+    playing[aPlayer] = {selected.id, selected.receivedThrough, selected.account, std::move(aVisitor.selected.sheet)};
     aVisitor.status.phase = EntryPhase::Ready;
     m_out.SendTo(aPlayer, MessageFrom<NotifyEntry>(aVisitor.status));
     visitors.erase(aPlayer);

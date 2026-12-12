@@ -48,6 +48,8 @@ struct Visits
     {
         CharacterId character{};
         uint64_t receivedThrough{};
+        uint64_t account{};
+        std::optional<CharacterSheet> sheet;
     };
     std::map<PlayerId, Progress> playing;
     [[nodiscard]] bool Present(CharacterId aId) const;

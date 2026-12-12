@@ -410,3 +410,33 @@ TEST_CASE_METHOD(SaveGames, "A late guest sees fresh movement and graph updates 
     CHECK(away.positions.at(guard.actor).x >= 14);
     CHECK(away.events.size() == 1);
 }
+
+TEST_CASE_METHOD(SaveGames,
+                 "Leaving keeps the selected skills, effects and knowledge private to the authenticated account",
+                 "[join][records][knowledge][req:features/session:R2]")
+{
+    brought.account = 707;
+    auto& sheet = brought.sheet.emplace();
+    sheet.name = "Bryn";
+    sheet.base = "player base";
+    sheet.level = 19;
+    sheet.skills[4] = {57, 12.5f, 50, 1};
+    sheet.perks[23] = 1;
+    sheet.ingredients[31] = {5, 3};
+    sheet.enchantments = {25};
+    sheet.personal.effects.push_back({55, 0, 9, 20});
+    sheet.personal.cooldowns[25] = 1.25f;
+    sheet.personal.favorites.push_back({StackKey{boots}, 3});
+    Arrive();
+    const auto captured = SaveNow();
+    CHECK(Saved(captured, guestId).sheet == sheet);
+    CHECK(host.SavedCharacters(707).empty());
+    host.Leave(ben);
+    REQUIRE(host.SavedCharacters(707).size() == 1);
+    CHECK(host.SavedCharacters(707).front().sheet == sheet);
+    CHECK(host.SavedCharacters(0).empty());
+    CHECK(host.SavedCharacters(708).empty());
+    brought.account = 708;
+    CHECK_FALSE(host.Preview(brought));
+    CHECK_FALSE(host.Enter(cy, brought));
+}

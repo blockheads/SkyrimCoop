@@ -65,6 +65,7 @@ class Game
     }
     [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag = {}, CharacterId aId = {},
                             BagSource aSource = BagSource::Selected);
+    [[nodiscard]] std::vector<Character> SavedCharacters(uint64_t aAccount) const;
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
     [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
     [[nodiscard]] bool Grant(Gift aGift);

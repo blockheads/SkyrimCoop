@@ -112,3 +112,56 @@ TEST_CASE("Admission requires the installed image, and terminal replies cannot r
     CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Installed, "other"}) == ReplyStep::Ignore);
     CHECK(DecideReply(start, false, 15, 15, installed) == ReplyStep::Admit);
 }
+
+TEST_CASE("A destination may replace only its own account's sheet and rejects invalid native values",
+          "[join][records][knowledge]")
+{
+    Character current{CharacterId{11}, {SubjectId{5}, LifeId{1}}};
+    current.lastWorld = StoryId{2};
+    current.account = 31;
+    auto& sheet = current.sheet.emplace();
+    sheet.name = "Orin";
+    sheet.base = "portable base";
+    REQUIRE(ValidCharacter(current));
+    auto saved = current;
+    saved.sheet->level = 12;
+    const auto preview = ResolveCharacter(current, &saved, StoryId{2}, {}, CharacterSource::Joining);
+    REQUIRE(preview);
+    CHECK(preview->sheet->level == 12);
+    saved.account = 32;
+    CHECK_FALSE(ResolveCharacter(current, &saved, StoryId{2}, {}, CharacterSource::Joining));
+
+    SECTION("Unowned sheet")
+    {
+        current.account = 0;
+    }
+    SECTION("Missing sheet")
+    {
+        current.sheet.reset();
+    }
+    SECTION("A temporary form in place of a spell")
+    {
+        sheet.spells.push_back(0xff000800);
+    }
+    SECTION("A non-finite skill")
+    {
+        sheet.skills[2].experience = std::numeric_limits<float>::infinity();
+    }
+    SECTION("An invalid actor value")
+    {
+        sheet.values[201] = 1;
+    }
+    SECTION("An expired effect")
+    {
+        sheet.personal.effects.push_back({31, 0, 1, 1});
+    }
+    SECTION("An invalid key")
+    {
+        sheet.personal.favorites.push_back({StackKey{kGold}, 8});
+    }
+    SECTION("A world global")
+    {
+        sheet.personal.globals.emplace(101, "unrelated");
+    }
+    CHECK_FALSE(ValidCharacter(current));
+}

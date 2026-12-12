@@ -1,0 +1,105 @@
+#pragma once
+#include <Values/StackKey.h>
+#include <Values/Tints.h>
+#include <array>
+#include <map>
+#include <vector>
+
+namespace Coop
+{
+struct Skill
+{
+    float level{}, experience{}, threshold{};
+    uint32_t legendary{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(level, experience, threshold, legendary);
+    }
+    bool operator==(const Skill&) const = default;
+};
+
+struct IngredientKnowledge
+{
+    uint16_t effects{}, uses{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(effects, uses);
+    }
+    bool operator==(const IngredientKnowledge&) const = default;
+};
+
+struct Favorite
+{
+    StackKey stack;
+    int8_t key{-1};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(stack, Wire::As<uint8_t>(key));
+    }
+    bool operator==(const Favorite&) const = default;
+};
+
+struct TimedEffect
+{
+    uint32_t spell{};
+    uint8_t index{};
+    float elapsed{}, duration{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(spell, index, elapsed, duration);
+    }
+    bool operator==(const TimedEffect&) const = default;
+};
+
+// These clocks run only while the character is playing. File time and party time never age them.
+struct PersonalState
+{
+    std::vector<Favorite> favorites;
+    std::map<uint32_t, std::string> globals;
+    std::array<float, 3> damage{};
+    std::vector<TimedEffect> effects;
+    std::map<uint32_t, float> cooldowns;
+    uint32_t training{};
+    bool firstPerson{};
+    uint32_t leftSpell{}, rightSpell{}, voice{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        const auto global = [](auto& archive, uint32_t& id, std::string& data) {
+            archive(id, Wire::Blob(data, 1U << 20));
+        };
+        a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
+          Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice);
+    }
+    bool operator==(const PersonalState&) const = default;
+};
+
+// Identity, bag, reward cursor and location have separate owners. Form numbers here are from
+// the checked plugin order. Created objects travel by their values in the bag.
+struct CharacterSheet
+{
+    std::string name;
+    uint16_t level{1};
+    std::string base;
+    std::vector<Tints::Entry> tints;
+    float weight{50};
+    float experience{}, threshold{};
+    std::array<Skill, 18> skills{};
+    uint8_t perkPoints{};
+    std::map<uint32_t, uint8_t> perks;
+    std::vector<uint32_t> spells;
+    std::vector<uint32_t> words;
+    std::map<uint8_t, float> values, permanent;
+    std::map<uint32_t, IngredientKnowledge> ingredients;
+    std::vector<uint32_t> enchantments;
+    PersonalState personal;
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(name, level, Wire::Blob(base, 1U << 20), Wire::List(tints, 256), weight, experience, threshold, skills,
+          perkPoints, Wire::List(perks, 65535), Wire::List(spells, 65535), Wire::List(words, 65535),
+          Wire::List(values, 255), Wire::List(permanent, 255), Wire::List(ingredients, 65535),
+          Wire::List(enchantments, 65535), personal);
+    }
+    bool operator==(const CharacterSheet&) const = default;
+};
+} // namespace Coop

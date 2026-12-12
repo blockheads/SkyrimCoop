@@ -5,6 +5,16 @@
 
 namespace Coop
 {
+std::vector<Character> Game::SavedCharacters(uint64_t aAccount) const
+{
+    std::vector<Character> records;
+    if (m_live->host && aAccount && !Paused())
+        for (const auto& [id, character] : m_live->host->visits.offline)
+            if (character.account == aAccount)
+                records.push_back(character);
+    return records;
+}
+
 std::optional<Character> Game::Preview(const Character& aCharacter) const
 {
     if (!m_live->host || Paused())

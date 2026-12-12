@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Sheet.h>
 #include <party/rules/Rewards.h>
 #include <set>
 
@@ -8,7 +9,9 @@ namespace Coop
 {
 bool ValidCharacter(const Character& aCharacter)
 {
-    return aCharacter.id != CharacterId{} && aCharacter.body.actor != SubjectId{} && aCharacter.body.life != LifeId{} &&
+    return aCharacter.sheet.has_value() == (aCharacter.account != 0) &&
+           (!aCharacter.sheet || ValidSheet(*aCharacter.sheet)) && aCharacter.id != CharacterId{} &&
+           aCharacter.body.actor != SubjectId{} && aCharacter.body.life != LifeId{} &&
            std::ranges::all_of(aCharacter.bag,
                                [](const auto& aRow) { return aRow.first.WellFormed() && aRow.second >= 0; });
 }
@@ -16,7 +19,7 @@ bool ValidCharacter(const Character& aCharacter)
 std::optional<Character> ResolveCharacter(const Character& aCurrent, const Character* apSaved, StoryId aWorld,
                                           std::span<const Gift> aRewards, CharacterSource aSource)
 {
-    if (!ValidCharacter(aCurrent) || (apSaved && apSaved->id != aCurrent.id))
+    if (!ValidCharacter(aCurrent) || (apSaved && (apSaved->id != aCurrent.id || apSaved->account != aCurrent.account)))
         return {};
     const bool carried = aSource == CharacterSource::Carried;
     Character selected = apSaved && (carried || aCurrent.lastWorld == aWorld) ? *apSaved : aCurrent;

@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <Values/ActorPresentation.h>
+#include <Values/CharacterSheet.h>
 #include <Values/GraphPlayback.h>
 #include <Values/Holdings.h>
 #include <map>
@@ -44,9 +45,11 @@ struct Character
     StoryId lastWorld{};
     uint64_t receivedThrough{};
     bool alive{true};
+    uint64_t account{};
+    std::optional<CharacterSheet> sheet;
     template <class T> void Fields(T& a) noexcept
     {
-        a(id, body, Wire::List(bag, 65536), lastWorld, receivedThrough, alive);
+        a(id, body, Wire::List(bag, 65536), lastWorld, receivedThrough, alive, account, sheet);
     }
     bool operator==(const Character&) const = default;
 };
@@ -80,7 +83,7 @@ struct SavedInventory
 // The co-op section of the co-save. Only the selected character travels with a guest's image.
 struct WorldSave
 {
-    static constexpr uint32_t kVersion = 6;
+    static constexpr uint32_t kVersion = 7;
     uint32_t version{kVersion};
     SaveKey key;
     StoryId story{};

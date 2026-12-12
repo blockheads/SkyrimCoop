@@ -9,8 +9,14 @@ Character Game::Host::Current(PlayerId aPlayer) const
 {
     const auto& progress = visits.playing.at(aPlayer);
     const auto& taker = inventory.Player(aPlayer);
-    return {progress.character,       taker.body, inventory.Contents(aPlayer), visits.story,
-            progress.receivedThrough, taker.alive};
+    return {progress.character,
+            taker.body,
+            inventory.Contents(aPlayer),
+            visits.story,
+            progress.receivedThrough,
+            taker.alive,
+            progress.account,
+            progress.sheet};
 }
 
 WorldSave Game::Host::Snapshot(SaveKey aKey) const
