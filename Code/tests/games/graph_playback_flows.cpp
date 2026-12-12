@@ -421,3 +421,42 @@ TEST_CASE_METHOD(PlaybackGames, "A graph restored after a missed unload puts the
     REQUIRE(away.restores.size() == 2);
     CHECK(away.props.at(guard.actor) == working.props);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops animating the graph",
+                 "[animation][replay-start][req:features/animation:R1][req:features/animation:R4]")
+{
+    Start();
+    const auto copy = awayActors.actors.at(guard.actor).key;
+    auto point = Loop();
+    Point(point);
+    Frames(2);
+    REQUIRE(guest.Graphs().Played().size() == 1);
+
+    away.deferGraph = true;
+    home.Emit(source, {point.next, {Event(14), StepAt(925)}});
+    Frames(2);
+    REQUIRE_FALSE(away.scheduled.expired());
+    // The actor is still loaded. Its owner no longer has a graph to record.
+    home.local.erase(guard.actor);
+    Frames(4);
+    CHECK(away.scheduled.expired());
+    CHECK(away.resumed == std::vector{guard});
+    CHECK(guest.Graphs().Played().empty());
+    CHECK(guest.Movement().Current(guard.actor));
+    CHECK(awayActors.actors.at(guard.actor).key == copy);
+
+    away.deferGraph = false;
+    auto returned = source;
+    ++returned.graph;
+    home.local[guard.actor] = returned;
+    point = Loop(returned.graph, 985);
+    home.Emit(returned, point);
+    Frames(2);
+    CHECK(away.restores.size() == 1);
+    now = 1060;
+    Frames(4);
+    CHECK(away.events.empty());
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.restores.back() == point);
+    CHECK(guest.Graphs().Played().size() == 1);
+}

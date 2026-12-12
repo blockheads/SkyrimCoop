@@ -46,6 +46,12 @@ class Animation
     Session& m_session;
     PlaybackClock& m_clock;
     AnimationPort* m_pPort;
+    struct Recording
+    {
+        ActorKey key;
+        GraphStreamId stream;
+    };
+    std::map<SubjectId, Recording> m_recordings;
     std::map<SubjectId, StreamPosition> m_refresh;
     std::map<SubjectId, Stream> m_streams;
     ClipQueue m_clips;

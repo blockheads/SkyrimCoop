@@ -16,6 +16,7 @@ class HostGraphs
     void Restore(const ActorRole& aRole, GraphPoint aPoint);
     void OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint);
     void OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRun& aRun);
+    void OnEnd(PlayerId aSender, const ActorRole* apActor, GraphStreamId aStream);
     void OnRefresh(PlayerId aSender, const GraphStreamId& aStream);
     [[nodiscard]] std::vector<GraphPoint> Snapshot() const;
     void WriteSnapshot(PlayerId aPlayer);

@@ -14,6 +14,7 @@ bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>
     if (!CanCapture(m_session.World(), aKey, aGraph, aPoint.next.stream) || !aGraph ||
         aGraph->project != aPoint.project || !AcceptPoint(Find(m_refresh, aKey.body.actor), aPoint))
         return false;
+    m_recordings[aKey.body.actor] = {aKey, aPoint.next.stream};
     m_session.Send(MessageFrom<RequestGraphPoint>(aPoint));
     return true;
 }
@@ -23,7 +24,18 @@ void Animation::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_
     if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
-    for (const auto& recording : m_pPort->Collect(world, aSources, aNow))
+    const auto batch = m_pPort->Collect(world, aSources, aNow);
+    // A copy can stay loaded and keep moving after its owner loses the high process.
+    // Only an observed registration change ends a recording. A quiet frame is valid.
+    std::erase_if(m_recordings, [&](const auto& aRow) {
+        const auto& [key, stream] = aRow.second;
+        if (CanBind(key, m_pPort->ObserveGraph(world, key.body)))
+            return false;
+        m_session.Send(MessageFrom<RequestGraphEnd>(stream));
+        m_refresh.erase(key.body.actor);
+        return true;
+    });
+    for (const auto& recording : batch)
     {
         const auto& key = recording.key;
         const auto graph = m_pPort->ObserveGraph(world, key.body);
@@ -49,8 +61,21 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
+        m_recordings.erase(retired->actor);
         m_streams.erase(retired->actor);
         m_refresh.erase(retired->actor);
+    }
+    if (const auto* end = MessageAs<NotifyGraphEnd>(aNotice))
+    {
+        auto* current = Find(m_streams, end->body.actor);
+        if (!current || !CanEndGraph(current->position, *end))
+            return;
+        // Dropping the last tickets and job cancels pending work. Remember the generation
+        // so an old input or sync point cannot take the graph back.
+        *current = {{GraphCursor{*end}, 0, GraphPhase::Ended}};
+        if (m_pPort)
+            m_pPort->ResumeNative(m_session.World(), end->body);
+        return;
     }
     if (const auto* refresh = MessageAs<NotifyGraphRefresh>(aNotice))
         m_refresh[refresh->next.stream.body.actor] = *refresh;
@@ -59,7 +84,7 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
         auto& stream = m_streams[gap->body.actor];
         stream = {};
         stream.position.next.stream = *gap;
-        stream.position.interrupted = true;
+        stream.position.state = GraphPhase::Interrupted;
     }
     ActorLife body;
     if (const auto* point = MessageAs<NotifyGraphPoint>(aNotice))
@@ -76,7 +101,7 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
         return;
     const auto* stream = Find(m_streams, body.actor);
     const auto* actor = Find(aActors.actors, body.actor);
-    if (actor && actor->record.actor.body == body && stream && !stream->position.interrupted)
+    if (actor && actor->record.actor.body == body && stream && stream->position.state == GraphPhase::Playing)
         m_clock.Graph(body.actor, actor->record.owner, {stream->position.tick});
 }
 
@@ -125,7 +150,7 @@ void Animation::OnRun(const GraphRun& aRun)
 
 void Animation::Interrupt(Stream& aStream)
 {
-    aStream.position.interrupted = true;
+    aStream.position.state = GraphPhase::Interrupted;
     aStream.job.reset();
     aStream.loads.clear();
     aStream.inputs.clear();
@@ -137,7 +162,7 @@ std::vector<GraphTime> Animation::Played() const
 {
     std::vector<GraphTime> times;
     for (const auto& [id, stream] : m_streams)
-        if (stream.installed && !stream.position.interrupted)
+        if (stream.installed && stream.position.state == GraphPhase::Playing)
             times.push_back({*stream.installed, stream.played});
     return times;
 }
@@ -148,7 +173,9 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
     auto* stream = Find(m_streams, key.body.actor);
     if (!stream || !m_pPort || stream->position.next.stream.body != key.body)
         return;
-    if (stream->position.interrupted)
+    if (stream->position.state == GraphPhase::Ended)
+        return;
+    if (stream->position.state == GraphPhase::Interrupted)
     {
         if (const auto retry = RetryPoint(m_clock.Tick(), stream->retryAfter))
         {

@@ -49,6 +49,11 @@ bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<Native
            aGraph->key == aKey && aGraph->project;
 }
 
+bool CanEndGraph(const StreamPosition& aCurrent, GraphStreamId aStream)
+{
+    return aCurrent.state != GraphPhase::Ended && aCurrent.next.stream == aStream;
+}
+
 bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
 {
     const auto& next = aPoint.next;
@@ -68,14 +73,18 @@ bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
     if (!apPosition)
         return true;
     const auto& last = apPosition->next;
-    return next.stream.body == last.stream.body && (next.stream.generation > last.stream.generation ||
-                                                    (next.stream == last.stream && next.operation >= last.operation &&
-                                                     next.update >= last.update && aPoint.tick >= apPosition->tick));
+    if (next.stream.body != last.stream.body)
+        return false;
+    if (next.stream.generation != last.stream.generation)
+        return next.stream.generation > last.stream.generation;
+    return apPosition->state != GraphPhase::Ended && next.operation >= last.operation && next.update >= last.update &&
+           aPoint.tick >= apPosition->tick;
 }
 
 bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint)
 {
-    return !apCurrent || apCurrent->interrupted || apCurrent->next != aPoint.next || (!apCurrent->tick && aPoint.tick);
+    return !apCurrent || apCurrent->state != GraphPhase::Playing || apCurrent->next != aPoint.next ||
+           (!apCurrent->tick && aPoint.tick);
 }
 
 RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
@@ -83,11 +92,12 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
     if (aRun.inputs.empty() || !aRun.first.stream.generation || aRun.first.update > aRun.first.operation)
         return {};
     if (apPosition &&
-        (aRun.first.stream != apPosition->next.stream || apPosition->interrupted ||
+        (aRun.first.stream != apPosition->next.stream || apPosition->state != GraphPhase::Playing ||
          aRun.first.operation < apPosition->next.operation || aRun.first.update < apPosition->next.update))
         return {};
     const bool gap = !apPosition || aRun.first != apPosition->next;
-    StreamPosition after{aRun.first, apPosition ? apPosition->tick : 0, gap};
+    StreamPosition after{aRun.first, apPosition ? apPosition->tick : 0,
+                         gap ? GraphPhase::Interrupted : GraphPhase::Playing};
     for (const auto& input : aRun.inputs)
     {
         if (input.variables.sit > 15 || !ValidChanges(input) || after.next.operation == UINT64_MAX)

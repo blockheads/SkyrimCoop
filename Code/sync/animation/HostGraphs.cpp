@@ -57,9 +57,20 @@ void HostGraphs::OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRu
     m_out.Broadcast(MessageFrom<NotifyGraphRun>(aRun), aSender);
 }
 
+void HostGraphs::OnEnd(PlayerId aSender, const ActorRole* apActor, GraphStreamId aStream)
+{
+    auto* current = Find(m_streams, aStream.body.actor);
+    if (!current || !OwnsGraph(apActor, aSender, aStream.body) || !CanEndGraph(current->position, aStream))
+        return;
+    current->position.state = GraphPhase::Ended;
+    current->current.reset();
+    current->refreshing = false;
+    m_out.Broadcast(MessageFrom<NotifyGraphEnd>(aStream), aSender);
+}
+
 void HostGraphs::SendPoint(Stream& aStream, PlayerId aPlayer)
 {
-    if (aStream.owner == aPlayer)
+    if (aStream.owner == aPlayer || aStream.position.state == GraphPhase::Ended)
         return;
     if (aStream.current)
         return m_out.SendTo(aPlayer, MessageFrom<NotifyGraphPoint>(*aStream.current));

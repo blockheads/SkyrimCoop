@@ -57,14 +57,21 @@ struct GraphCursor
 };
 
 // The owner must capture at least this far into the stream to satisfy a refresh.
+enum class GraphPhase : uint8_t
+{
+    Playing,
+    Interrupted,
+    Ended
+};
+
 struct StreamPosition
 {
     GraphCursor next;
     uint64_t tick{};
-    bool interrupted{};
+    GraphPhase state{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(next, tick, interrupted);
+        a(next, tick, state);
     }
     bool operator==(const StreamPosition&) const = default;
 };

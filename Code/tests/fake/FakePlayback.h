@@ -90,6 +90,12 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         sources.assign(aSources.begin(), aSources.end());
         return recorder ? recorder->Drain() : std::exchange(recordings, {});
     }
+    std::vector<ActorLife> resumed;
+    void ResumeNative(WorldId aWorld, ActorLife aBody) override
+    {
+        if (const auto key = Resolve(aBody.actor); key && key->world == aWorld && key->body == aBody)
+            resumed.push_back(aBody);
+    }
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
     [[nodiscard]] std::vector<GraphProp> Props(const ActorKey& aActor) const override;
     void Unload(const ActorKey& aActor, uint32_t aForm) override;

@@ -32,6 +32,7 @@ class ActorAnimation final : public AnimationPort
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     void RequestPoint(const ActorKey& aActor) override;
     std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
+    void ResumeNative(WorldId aWorld, ActorLife aBody) override;
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
 
     char Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const;
@@ -67,6 +68,7 @@ class ActorAnimation final : public AnimationPort
         std::atomic<uint32_t> project;
         std::atomic<uint64_t> tick;
         std::atomic<bool> active;
+        bool reset{}; // Serial thread only. Replace this channel at the next publication.
         std::atomic<std::weak_ptr<GraphJob>> replay;
     };
     struct View

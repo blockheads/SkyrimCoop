@@ -1,3 +1,4 @@
+#include <AI/AIProcess.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Misc/BSFixedString.h>
 #include <PlayerCharacter.h>
@@ -56,7 +57,9 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
         return {};
     const Reference ref(aSource);
     auto* actor = ref.Get();
-    const auto* model = actor ? actor->GetNiNode() : nullptr;
+    if (!actor || (aSource.handle && (!actor->currentProcess || actor->currentProcess->processLevel != 0)))
+        return {};
+    const auto* model = actor->GetNiNode();
     const void* manager{};
     // Graph zero is third person even when the owner's camera is in first person.
     const auto* graph = model ? actor->GraphKey(0, &manager) : nullptr;
@@ -94,7 +97,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
     {
         const auto& key = binding.key;
         auto channel = Find(key.world, key.body);
-        if (!channel || channel->recorder || channel->binding.key != key)
+        if (!channel || channel->recorder || channel->reset || channel->binding.key != key)
             channel = std::make_shared<Channel>(binding);
         view->byGraph.push_back(std::move(channel));
     }
@@ -117,6 +120,13 @@ void ActorAnimation::RequestPoint(const ActorKey& aActor)
     const auto channel = Find(aActor.world, aActor.body);
     if (channel && channel->binding.key == aActor && channel->recorder)
         channel->recorder->RequestPoint();
+}
+
+void ActorAnimation::ResumeNative(WorldId aWorld, ActorLife aBody)
+{
+    // A worker may still own the previous channel. Never let that worker reactivate the new one.
+    if (auto channel = Find(aWorld, aBody); channel && !channel->recorder)
+        channel->reset = true;
 }
 
 void ActorAnimation::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)

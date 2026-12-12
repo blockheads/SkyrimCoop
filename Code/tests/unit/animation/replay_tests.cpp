@@ -76,3 +76,18 @@ TEST_CASE("Word edits are ordered, bounded and relative to a complete baseline",
     sample.incremental = false;
     CHECK_FALSE(ValidChanges(sample));
 }
+
+TEST_CASE("A closed recording cannot restart until the next generation", "[animation][lifetime]")
+{
+    const GraphStreamId id{{SubjectId{18}, LifeId{3}}, 7};
+    StreamPosition last{{id, 27, 14}, 900};
+    CHECK(CanEndGraph(last, id));
+    CHECK_FALSE(CanEndGraph(last, {id.body, 6}));
+    last.state = GraphPhase::Ended;
+    CHECK_FALSE(CanEndGraph(last, id));
+    GraphPoint point{last.next, 901, 73, "walk"};
+    CHECK_FALSE(AcceptPoint(&last, point));
+    CHECK(DecideRun(&last, {last.next, {{GraphOperation::Update, 903, 0.02f}}}).step == Feed::Reject);
+    ++point.next.stream.generation;
+    CHECK(AcceptPoint(&last, point));
+}

@@ -14,6 +14,7 @@ namespace Coop
 [[nodiscard]] bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody);
 [[nodiscard]] bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph,
                               GraphStreamId aStream);
+[[nodiscard]] bool CanEndGraph(const StreamPosition& aCurrent, GraphStreamId aStream);
 [[nodiscard]] bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint);
 [[nodiscard]] RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun);
 [[nodiscard]] ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,

@@ -63,6 +63,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return graphs.OnPoint(aSender, actors.Role(point->next.stream.body.actor), *point);
     if (const auto* run = MessageAs<RequestGraphRun>(aRequest))
         return graphs.OnRun(aSender, actors.Role(run->first.stream.body.actor), *run);
+    if (const auto* end = MessageAs<RequestGraphEnd>(aRequest))
+        return graphs.OnEnd(aSender, actors.Role(end->body.actor), *end);
     if (const auto* ask = MessageAs<RequestGraphRefresh>(aRequest))
         return graphs.OnRefresh(aSender, *ask);
     if (const auto* report = MessageAs<RequestActorReport>(aRequest))
