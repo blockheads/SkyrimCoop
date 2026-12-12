@@ -20,11 +20,14 @@ TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck pla
         CHECK(JudgeHit(Here, other, false) == HitRoute::Relay);
         CHECK(JudgeHit(World, other, false) == HitRoute::Ignore);
         CHECK(JudgeHit(Npc, other, false) == HitRoute::Ignore);
+        CHECK(JudgeHit(OtherPlayer, other, false) == HitRoute::Ignore);
     }
     CHECK(JudgeHit(Here, OtherPlayer, true) == HitRoute::Ignore);
     CHECK(JudgeHit(OtherPlayer, Here, false) == HitRoute::Ignore);
     CHECK(JudgeHit(OtherPlayer, Npc, false) == HitRoute::Ignore);
     CHECK(JudgeHit(NpcCopy, Here, false) == HitRoute::Native);
+    CHECK(JudgeHit(NpcCopy, Npc, false) == HitRoute::Ignore);
+    CHECK(JudgeHit(OtherPlayer, Npc, false, true) == HitRoute::Native);
     CHECK(JudgeHit(World, Here, false) == HitRoute::Native);
     CHECK(JudgeHit(World, Npc, false) == HitRoute::Native);
     CHECK(JudgeHit(World, UnboundCopy, false) == HitRoute::Ignore);
@@ -117,6 +120,49 @@ TEST_CASE("Recent harm wins at any distance, except a close contest keeps its ta
     players[1].visible = true;
     CHECK(ChooseTarget(enemy, next, players, 10000) == first);
     CHECK(ChooseTarget(enemy, next, {}, 10000) == ActorLife{});
+}
+
+TEST_CASE("Only real damage refreshes a player's share of the fight",
+          "[party-aggro][req:features/combat:R1]")
+{
+    Enemy enemy{wolf};
+    Hurt(enemy, first, 10, 0);
+    for (const auto rejected : {0.f, -1.f, std::numeric_limits<float>::quiet_NaN(),
+                                std::numeric_limits<float>::infinity()})
+    {
+        Hurt(enemy, next, rejected, 4000);
+        Hurt(enemy, first, rejected, 4000);
+    }
+    REQUIRE(enemy.injuries == std::vector<Harm>{{first, 10, 0}});
+    Hurt(enemy, first, 5, 5000);
+    REQUIRE(enemy.injuries.size() == 1);
+    CHECK(enemy.injuries.front().amount == Approx(10)); // Half the old hit and all of the new one.
+    CHECK(enemy.injuries.front().tick == 5000);
+}
+
+TEST_CASE("A lost attacker can draw the enemy back only while visible and still remembered",
+          "[party-aggro][req:features/combat:R1][req:party/which-player:R4]")
+{
+    Enemy enemy{wolf};
+    std::array players{Candidate{first, 250, true, false, 1}, Candidate{next, 30, true, true, 0}};
+    auto& lost = players[1];
+    lost.visible = true;
+    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    Hurt(enemy, next, 30, 0);
+    CHECK(ChooseTarget(enemy, first, players, 0) == next);
+    lost.visible = false;
+    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    lost.visible = true;
+    lost.sneaking = true;
+    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    lost.sneaking = false;
+    for (const auto distance : {-1.f, std::numeric_limits<float>::quiet_NaN()})
+    {
+        lost.distance = distance;
+        CHECK(ChooseTarget(enemy, next, players, 0) == first);
+    }
+    lost.distance = 30;
+    CHECK(ChooseTarget(enemy, first, players, 30000) == first);
 }
 
 TEST_CASE("A copy joins the owner's group, repairs a warp and drops a superseded controller", "[compass]")

@@ -51,8 +51,11 @@ TEST_CASE_METHOD(FightGames, "A refused strike spends no friendly allowance and 
     guest.StrikeAt(guard, 10);
     Frames(7);
     CHECK(home.native.enemies.at(guard.actor).hostile);
-    home.native.local[guard.actor] = {guard, 1, 77, second, {second}};
+    // The guard can fight the guest who earned its anger or the other player. Either fight settles it.
+    const auto target = GENERATE(true, false) ? first : second;
+    home.native.local[guard.actor] = {guard, 1, 77, target, {target}};
     Frames(7);
+    CHECK(home.native.enemies.at(guard.actor).hostile);
     home.native.local.clear();
     Frames(7);
     CHECK_FALSE(home.native.enemies.at(guard.actor).hostile);

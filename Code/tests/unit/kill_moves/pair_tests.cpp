@@ -257,6 +257,28 @@ TEST_CASE("A finishing job needs the original task source, scene, lives and loca
     CHECK_FALSE(PermitTask(view, task));
 }
 
+TEST_CASE("A paired bash or victim event cannot start a kill move",
+          "[kill-move][req:features/kill-moves:R2]")
+{
+    CHECK(DeferPair(attack, PairSource::Selection));
+    auto other = attack;
+    for (const auto* name : {"pa_1HMShieldBash", "KillMove1HMWolfA", "pa_K"})
+    {
+        other.selection.lead = name;
+        CHECK_FALSE(DeferPair(other, PairSource::Selection));
+    }
+}
+
+TEST_CASE("A live player needs no NPC process flag to pair", "[kill-move][req:features/kill-moves:R2]")
+{
+    PairEligibility actor{actors.attacker};
+    CHECK_FALSE(CanPair(actor));
+    actor.player = true;
+    CHECK(CanPair(actor));
+    actor.dead = true;
+    CHECK_FALSE(CanPair(actor));
+}
+
 TEST_CASE("Only the host's current processable NPC can take a native role", "[kill-move]")
 {
     PairEligibility npc{actors.victim, false, false, false, true, false};

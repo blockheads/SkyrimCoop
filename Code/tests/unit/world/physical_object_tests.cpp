@@ -137,8 +137,12 @@ TEST_CASE("Only the stepping owner supplies trap contacts and only the host runs
     CHECK(ContactStep(false, true, false) == TrapStep::Send);
     CHECK(ContactStep(false, false, false) == TrapStep::Drop);
     CHECK(ContactStep(true, false, true) == TrapStep::Native);
+    CHECK(HitStep(true, true) == TrapStep::Native);
     CHECK(HitStep(true, false) == TrapStep::Send);
     CHECK(HitStep(false, true) == TrapStep::Drop);
+    CHECK(HitStep(false, false) == TrapStep::Drop);
+    CHECK(HasTrapVectors(TrapTouch::Start));
+    CHECK(HasTrapVectors(TrapTouch::Hit));
     CHECK_FALSE(HasTrapVectors(TrapTouch::Stop));
 }
 
