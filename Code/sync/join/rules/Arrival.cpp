@@ -69,6 +69,22 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
     return selected;
 }
 
+void RetainKeys(Bag& aBag, const Bag* apSaved, std::span<const Gift> aReceived, std::set<ItemId> aKeys)
+{
+    // The destination, not a name or a claimed story id, establishes which keys belong here.
+    // An earned key can be a different stack variant. Bindings are resolved separately by ArrivalBag.
+    if (apSaved)
+        for (const auto& [item, count] : *apSaved)
+            if (count && !item.HasBinding())
+                aKeys.erase(item.base);
+    if (aKeys.empty())
+        return;
+    for (const auto& gift : aReceived)
+        if (gift.key)
+            aKeys.erase(gift.item);
+    std::erase_if(aBag, [&](const auto& aRow) { return aKeys.contains(aRow.first.base); });
+}
+
 bool Expired(uint64_t aRequested, uint64_t aNow)
 {
     return aNow >= aRequested && aNow - aRequested >= 180000;

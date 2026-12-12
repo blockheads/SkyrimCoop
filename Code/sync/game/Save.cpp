@@ -250,8 +250,15 @@ void Game::CaptureSave(Host& aHost)
     for (auto& [player, projection] : batch->guests)
     {
         auto& visitor = visits.visitors.at(player);
-        auto bag = ArrivalBag(std::move(visitor.selected.bag), aHost.inventory.Contents(m_hostId),
-                              visits.records.Read().offline.contains(visitor.selected.id));
+        auto& selected = visitor.selected;
+        const auto* saved = Find(visits.records.Read().offline, selected.id);
+        std::set<ItemId> keys;
+        for (const auto& [item, _] : selected.bag)
+            if (!item.HasBinding() && m_ports.inventory.IsKey(item.base))
+                keys.insert(item.base);
+        RetainKeys(selected.bag, saved ? &saved->bag : nullptr,
+                   std::span(records.rewards).first(selected.receivedThrough), std::move(keys));
+        auto bag = ArrivalBag(std::move(selected.bag), aHost.inventory.Contents(m_hostId), saved != nullptr);
         if (!bag)
             return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
         visitor.selected.bag = std::move(*bag);

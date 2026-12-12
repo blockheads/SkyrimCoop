@@ -7,6 +7,18 @@
 
 using namespace Coop;
 
+TEST_CASE("A visitor can keep keys from this story's grants and its own retained record", "[join][party-items]")
+{
+    const StackKey foreign{ItemId{5}}, retained{ItemId{6}}, granted{ItemId{7}};
+    auto owned = granted;
+    owned.owner = ItemId{11};
+    const Bag previous{{retained, 1}};
+    Bag brought{{foreign, 1}, {retained, 1}, {owned, 1}, {StackKey{kGold}, 500}};
+    const std::array history{Gift{granted.base, 1, true}};
+    RetainKeys(brought, &previous, history, {foreign.base, retained.base, granted.base});
+    CHECK(brought == Bag{{retained, 1}, {owned, 1}, {StackKey{kGold}, 500}});
+}
+
 TEST_CASE("The destination owns reward progress and the guest receives only the selected bag", "[join][rewards]")
 {
     const StoryId here{28};

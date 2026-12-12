@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/SaveGames.h>
 #include <join/Images.h>
 #include <party/rules/Ownership.h>
@@ -344,9 +345,21 @@ TEST_CASE_METHOD(SaveGames, "A picked-up key tops up a later arrival without bri
     // This copy belongs to the previous world. It cannot satisfy the destination's personal key reward.
     const auto foreign = Bound(key.base, 6);
     brought.bag[foreign] = 1;
+    const StackKey other{ItemId{0x2b3a0}};
+    homeBag.keys.insert(other.base);
+    brought.bag[other] = 1;
     Arrive();
     CHECK_FALSE(awayBag.bag.contains(foreign));
+    CHECK_FALSE(awayBag.bag.contains(other));
+    CHECK(awayBag.bag.at(goldStack) == 41);
+    CHECK(awayBag.bag.at(StackKey{boots}) == 2);
     CHECK(awayBag.bag.at(key) == 1);
+    const auto records = ReadRecords(SaveNow());
+    REQUIRE(records);
+    const auto guestRecord = std::ranges::find(records->characters, guestId, &Character::id);
+    REQUIRE(guestRecord != records->characters.end());
+    CHECK_FALSE(guestRecord->bag.contains(other));
+    CHECK(guestRecord->bag.at(key) == 1);
     CHECK(awayBag.bag[StackKey{keepsake}] == 0);
     CHECK(homeBag.bag.at(key) == 1);
     CHECK(host.HostItems()->CountStack(ben, key) == 1);

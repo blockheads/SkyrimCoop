@@ -1,6 +1,7 @@
 #pragma once
 #include <join/SaveTypes.h>
 #include <optional>
+#include <set>
 #include <span>
 
 namespace Coop
@@ -9,6 +10,7 @@ namespace Coop
 [[nodiscard]] std::optional<Character> ResolveCharacter(const Character& aCurrent, const Character* apSaved,
                                                         StoryId aWorld, std::span<const Gift> aRewards,
                                                         CharacterSource aSource);
+void RetainKeys(Bag& aBag, const Bag* apSaved, std::span<const Gift> aReceived, std::set<ItemId> aKeys);
 [[nodiscard]] bool Expired(uint64_t aRequested, uint64_t aNow);
 [[nodiscard]] SaveStep DecideSave(SaveBoundary aBoundary, uint64_t aRequested, uint64_t aNow);
 [[nodiscard]] LoadStep ResolveLoad(LoadResult aPhase, LoadResult aReport);
