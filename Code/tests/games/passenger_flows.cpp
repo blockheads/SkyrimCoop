@@ -375,3 +375,28 @@ TEST_CASE_METHOD(RideGames, "A late guest finds a guest driver already in the sa
     REQUIRE(late.game.Movement().Current(bay.actor));
     CHECK(late.game.Movement().Current(bay.actor)->writer == ben);
 }
+
+TEST_CASE_METHOD(RideGames, "A dead horse releases both riders without handing the reins to the passenger",
+                 "[mounts][passengers][ride-end][req:features/mounts:R3]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    auto dead = Dressed(bay);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    host.Actors().Report(dead);
+    Frame(10);
+    for (auto* game : {&home, &benGame, &cyGame})
+    {
+        CHECK_FALSE(game->game.Rides().Current(bay.actor));
+        CHECK_FALSE(game->game.Rides().Inputs()->Driving());
+        CHECK_FALSE(game->game.Rides().Press(bay));
+        CHECK(game->native.links.empty());
+        CHECK(game->native.slots.empty());
+        CHECK(game->native.controllers.empty());
+        CHECK(game->native.graphs.empty());
+    }
+    REQUIRE(host.Rides().Press(grey));
+    Frame(8);
+    CHECK(home.Ride(grey).driver.player == ana);
+}

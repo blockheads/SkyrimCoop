@@ -199,7 +199,8 @@ std::vector<HorseReport> Riding::Horses() const
         const auto& row = frame->actors.at(source.body.actor);
         const Reference ref(row.handle, row.identity, row.key.form);
         const auto* horse = ref.Get();
-        if (!horse || !horse->IsMount())
+        // Death retires the ride. A loaded carcass must not report a new free horse every frame.
+        if (!horse || !horse->IsMount() || horse->IsDead())
             continue;
         std::optional<ActorLife> npc;
         if (const auto slot = HeldBy(horse))
