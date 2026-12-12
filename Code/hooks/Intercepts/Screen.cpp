@@ -9,6 +9,9 @@ namespace Hooks
 namespace
 {
 std::atomic<const ScreenCalls*> s_calls;
+#if COOP_TEST_HARNESS
+std::atomic<void (*)(const char*)> s_observe;
+#endif
 
 struct ScriptBox : Detour<442726>
 {
@@ -25,8 +28,13 @@ struct HudMessage : Detour<52933>
 {
     static void Hook(const char* apText, const char* apSound, bool aQueue)
     {
-        if (const auto* calls = s_calls.load(); !calls || !calls->hud(apText))
-            Real(apText, apSound, aQueue);
+        if (const auto* calls = s_calls.load(); calls && calls->hud(apText))
+            return;
+#if COOP_TEST_HARNESS
+        if (const auto shown = s_observe.load())
+            shown(apText);
+#endif
+        Real(apText, apSound, aQueue);
     }
 };
 
@@ -40,4 +48,11 @@ void SetScreenCalls(const ScreenCalls* apCalls)
 {
     s_calls.store(apCalls);
 }
+
+#if COOP_TEST_HARNESS
+void SetHudObserver(void (*apShown)(const char*))
+{
+    s_observe.store(apShown);
+}
+#endif
 } // namespace Hooks

@@ -10,4 +10,7 @@ struct ScreenCalls
 };
 
 void SetScreenCalls(const ScreenCalls* apCalls);
+#if COOP_TEST_HARNESS
+void SetHudObserver(void (*apShown)(const char*));
+#endif
 } // namespace Hooks
