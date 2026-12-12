@@ -73,6 +73,7 @@ class HostHolders
                                       std::span<const ActorSource> aSources);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);
     void PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aStock);
+    void StockChanged(const Storefront& aShop);
     void RefreshShops(const std::set<uint32_t>& aChanged);
     void ReturnStock();
     struct Watched

@@ -33,11 +33,19 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     }
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
         m_refusal = refusal->reason;
+    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
+    {
+        const HolderId id{gone->actor, gone->life};
+        m_replicas.erase(id);
+        if (m_open && m_open->id == id)
+        {
+            m_open.reset();
+            CloseShop();
+        }
+    }
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
         return;
-    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
-        m_replicas.erase({gone->actor, gone->life});
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
         if (!ShowContents(contents->holder, m_open, aView))

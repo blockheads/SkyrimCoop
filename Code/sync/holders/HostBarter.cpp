@@ -40,6 +40,13 @@ void HostHolders::PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aSt
     m_out.SendTo(aPlayer, MessageFrom<NotifyShop>(aShop.view));
 }
 
+void HostHolders::StockChanged(const Storefront& aShop)
+{
+    for (auto& [player, other] : m_shops)
+        if (other.merchant.id == aShop.merchant.id || (aShop.chest.form && aShop.chest.form == other.chest.form))
+            other.refresh = true;
+}
+
 void HostHolders::RefreshShops(const std::set<uint32_t>& aChanged)
 {
     for (auto& [player, shop] : m_shops)
@@ -80,6 +87,8 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
             return {true};
         if (stock->merchant != request.holder)
             return finish(Reason::Gone);
+        // 24495 can reset the chest without a separate event for each list.
+        StockChanged(shop);
         auto& current = m_shops[sender];
         current = std::move(shop);
         PublishShop(sender, current, std::move(*stock));
@@ -108,9 +117,7 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
 
     auto& sale = std::get<Sale>(plan);
     m_missingStock = 0;
-    for (auto& [player, other] : m_shops)
-        if (other.merchant.id == shop->merchant.id || (shop->chest.form && shop->chest.form == other.chest.form))
-            other.refresh = true;
+    StockChanged(*shop);
 
     // Nothing goes to a player's ledger until both native legs have crossed. Each verified list
     // has an inverse, including a short withdrawal before a reader or script interrupts the next.
