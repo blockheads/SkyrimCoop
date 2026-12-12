@@ -93,6 +93,7 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
                it->second.handle != aRow.second.handle;
     });
     m_jobs.Publish(std::move(next));
+    m_riders.store(std::ranges::count_if(m_rows, [](const Body& aBody) { return aBody.mount != 0; }) >= 2);
     m_hostility.store(std::ranges::any_of(aEnemies, [](const auto& aRow) { return aRow.second.hostile; }));
     auto expected = State::Publishing;
     m_state.compare_exchange_strong(expected, State::Ready);
@@ -116,6 +117,7 @@ void Fighting::Clear(const CombatCallbacks& aInput)
     m_state.store(State::Idle);
     m_jobs.Detach();
     m_hostility.store(false);
+    m_riders.store(false);
     if (view)
         Release(*view);
     Listen(false);

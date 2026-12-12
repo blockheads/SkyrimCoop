@@ -20,7 +20,8 @@ void* Fighting::Swing(void* apActor, Engine::SignatureOf<38628>* apReal)
 
 bool Fighting::Together(Actor* apActor, const TESObjectREFR* apTarget) const
 {
-    if (!Active() || !apTarget || apTarget->formType != Actor::Type || apActor == apTarget || !m_canAct())
+    if (!m_riders.load(std::memory_order_relaxed) || !apTarget || apTarget->formType != Actor::Type ||
+        apActor == apTarget)
         return false;
     const auto view = Read();
     if (!view)
@@ -28,7 +29,7 @@ bool Fighting::Together(Actor* apActor, const TESObjectREFR* apTarget) const
     const auto* target = static_cast<const Actor*>(apTarget);
     const auto* first = view->Find(apActor);
     const auto* other = view->Find(target);
-    if (!first || !other || !first->Player() || !other->Player())
+    if (!first || !other || !first->Player() || !other->Player() || !m_canAct())
         return false;
     return CombatCallbacks::RideTogether(first->side, other->side, first->mount, other->mount);
 }
@@ -45,12 +46,12 @@ bool Fighting::Filter(Actor* apActor, void* apCollector) const
 
 bool Fighting::Sweep(void* apCollector) const
 {
-    return !s_swinger || Filter(s_swinger, apCollector);
+    return !s_swinger || !m_riders.load(std::memory_order_relaxed) || Filter(s_swinger, apCollector);
 }
 
 void Fighting::Impact(Projectile* apShot, void* apCollector) const
 {
-    if (!Active() || !apShot || !m_canAct())
+    if (!m_riders.load(std::memory_order_relaxed) || !Active() || !apShot || !m_canAct())
         return;
     const Reference shooter(apShot->hShooter);
     if (shooter.Get())

@@ -225,9 +225,10 @@ void Combat::Present(const CopyView& aView, uint64_t aNow)
         if (!row.binding || row.record.owner == aView.here)
             continue;
         auto& display = m_display[id];
-        if (display.binding != *row.binding || display.dead != row.record.actor.state.dead)
+        if (display.binding != *row.binding || display.dead != row.record.actor.state.dead ||
+            display.ready != row.ready)
         {
-            display = {*row.binding, 0, row.record.actor.state.dead};
+            display = {*row.binding, 0, row.record.actor.state.dead, row.ready};
             m_changed.insert(id);
         }
     }

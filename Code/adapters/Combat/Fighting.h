@@ -111,6 +111,7 @@ class Fighting final : public CombatPort
     };
     std::atomic<State> m_state{State::Idle};
     std::atomic<bool> m_hostility{};
+    std::atomic<bool> m_riders{};
     std::atomic<uint64_t> m_now{};
     WorkerView<View> m_jobs;
     std::vector<Body> m_rows;

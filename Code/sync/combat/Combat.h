@@ -65,6 +65,7 @@ class Combat
         ActorKey binding;
         uint64_t until{};
         bool dead{};
+        bool ready{};
     };
     std::map<SubjectId, Display> m_display;
     std::set<SubjectId> m_changed;

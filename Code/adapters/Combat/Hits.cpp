@@ -16,8 +16,8 @@ namespace Coop::Native
 {
 namespace
 {
-// ProcessHit can queue itself. Only the invocation actually reaching 37335 or
-// 37710 produces a strike. A nested hit gets its own frame.
+// ProcessHit can queue itself. Only the invocation producing contact, damage
+// or stagger sends a strike. A nested hit gets its own frame.
 struct ImpactFrame
 {
     Actor* victim{};

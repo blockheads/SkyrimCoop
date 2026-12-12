@@ -133,10 +133,13 @@ bool Fighting::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8
         return true;
     // 0xFF treats a non-player's own list of foes as evidence against it.
     // A player's mirrored list must not start a reciprocal fight.
-    const auto view = Read();
-    const auto* other = view ? view->Find(apOther) : nullptr;
-    if (other && other->side == CombatSide::OtherPlayer && aFlags == 0xFF)
-        aFlags = 0;
+    if (aFlags == 0xFF)
+    {
+        const auto view = Read();
+        const auto* other = view ? view->Find(apOther) : nullptr;
+        if (other && other->side == CombatSide::OtherPlayer)
+            aFlags = 0;
+    }
     return apReal(apActor, apOther, aAggression, aFlags);
 }
 
