@@ -53,15 +53,65 @@ struct HolderMove
     bool operator==(const HolderMove&) const = default;
 };
 
+// The price is the player's own Speech/perk result. The host owns what is available.
+struct BarterPrice
+{
+    ActionId revision{};
+    int32_t unit{};
+    int32_t till{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(revision, unit, till);
+    }
+    bool operator==(const BarterPrice&) const = default;
+};
+
+struct ShopStock
+{
+    HolderId merchant;
+    ActionId revision{};
+    Bag carried;
+    uint32_t chest{};
+    Bag stored;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(merchant, revision, Wire::List(carried, 65536), chest, Wire::List(stored, 65536));
+    }
+    bool operator==(const ShopStock&) const = default;
+};
+
+struct ShopView
+{
+    uint64_t opening{};
+    ShopStock stock;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(opening, stock);
+    }
+    bool operator==(const ShopView&) const = default;
+};
+
+struct BarterResult
+{
+    uint64_t press{};
+    std::optional<Reason> refusal;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(press, refusal);
+    }
+    bool operator==(const BarterResult&) const = default;
+};
+
 struct HolderRequest
 {
     ActorLife actor;
     HolderId holder;
     uint64_t press{};
     std::optional<HolderMove> move; // absent on open, empty holder on close
+    std::optional<BarterPrice> barter; // present even on a shop open
     template <class T> void Fields(T& a) noexcept
     {
-        a(actor, holder, press, move);
+        a(actor, holder, press, move, barter);
     }
     bool operator==(const HolderRequest&) const = default;
 };

@@ -254,7 +254,9 @@
     X(NotifyObjectState) \
     X(NotifyObjectClip) \
     X(NotifyHarvest) \
-    X(NotifyTrapBlow)
+    X(NotifyTrapBlow) \
+    X(NotifyShop) \
+    X(NotifyBarter)
 
 #define COOP_OPCODE(aName) k##aName,
 

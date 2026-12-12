@@ -1,0 +1,60 @@
+#include <catch2/catch.hpp>
+#include <holders/rules/Barter.h>
+
+namespace
+{
+using namespace Coop;
+const StackKey gold{kGold};
+const StackKey knife{ItemId{88}};
+
+TEST_CASE("A shop exchanges whole selections against one personal purse and the actual till", "[barter]")
+{
+    StackKey named = knife;
+    named.name = "North";
+    named.health = 1.2f;
+    StackKey otherGold = gold;
+    otherGold.owner = ItemId{31};
+    const ShopStock stock{
+        {SubjectId{10}, LifeId{2}}, ActionId{3}, {{knife, 1}, {gold, 4}}, 77, {{named, 2}, {gold, 6}}};
+    const BarterPrice quote{stock.revision, 7, 10};
+    const HolderMove buy{HolderAction::Take, {named, 2}};
+    const Bag purse{{gold, 9}, {otherGold, 5}};
+    const auto order = PlanBarter(stock, quote, buy, purse);
+    REQUIRE(std::holds_alternative<Sale>(order));
+    const auto& sale = std::get<Sale>(order);
+    CHECK(sale.player == std::vector<Amount>{{gold, -9}, {otherGold, -5}, {named, 2}});
+    REQUIRE(sale.writes.size() == 2);
+    CHECK(sale.writes[0].chest);
+    CHECK(sale.writes[0].edit.item == named);
+    CHECK(sale.writes[0].edit.delta == -2);
+    CHECK(sale.writes[1].edit.delta == 14);
+
+    CHECK(std::get<Reason>(PlanBarter(stock, quote, buy, {{gold, 13}})) == Reason::Insufficient);
+    CHECK(std::get<Reason>(PlanBarter(stock, {ActionId{1}, 7, 10}, buy, purse)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, 7, 11}, buy, purse)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, INT32_MAX, 10}, buy, purse)) == Reason::Overflow);
+    CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderAction::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
+}
+
+TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack", "[barter]")
+{
+    const ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{gold, 2}}};
+    const BarterPrice price{shop.revision, 7, 5};
+    const auto result = PlanBarter(shop, price, {HolderAction::Store, {knife, 1}}, {{knife, 1}});
+    REQUIRE(std::holds_alternative<Sale>(result));
+    const auto& sale = std::get<Sale>(result);
+    CHECK(sale.player == std::vector<Amount>{{knife, -1}, {gold, 5}});
+    REQUIRE(sale.writes.size() == 3);
+    CHECK(sale.writes[0].edit.delta + sale.writes[1].edit.delta == -5);
+    CHECK(sale.writes.back().chest);
+    for (int i = 0; i != 4; ++i)
+    {
+        auto item = knife;
+        item.worn = i == 0;
+        item.quest = i == 1;
+        item.cannotWear = i == 2;
+        item.alias = i == 3 ? SubjectId{0x100000001} : SubjectId{};
+        CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderAction::Store, {item, 1}}, {{item, 1}})));
+    }
+}
+} // namespace

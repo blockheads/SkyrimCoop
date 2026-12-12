@@ -19,6 +19,8 @@ struct HolderInput
     HolderMenu menu;
     std::optional<HolderMove> move;
     bool unreadable{};
+    std::optional<BarterPrice> barter;
+    float speech{}; // local only, earned on acceptance
 };
 
 struct HolderTarget
@@ -65,6 +67,7 @@ struct HolderRead
     int32_t attempted{};
     // Whole native lists. Never reconcile a binding by deleting or synthesizing its items.
     std::vector<Quantity> bindings;
+    uint32_t vendorChest{}; // placed reference, zero when the merchant holds the till
 };
 
 struct HolderEdit
