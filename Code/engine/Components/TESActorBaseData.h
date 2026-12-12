@@ -38,13 +38,6 @@ struct TESActorBaseData : BaseFormComponent
     };
 
     [[nodiscard]] bool IsEssential() const noexcept { return flags & BaseFlags::IS_ESSENTIAL; }
-    void SetEssential(bool aSet) noexcept
-    {
-        if (aSet)
-            flags |= BaseFlags::IS_ESSENTIAL;
-        else
-            flags &= ~BaseFlags::IS_ESSENTIAL;
-    }
 
     GameArray<FactionInfo> factions;
 };

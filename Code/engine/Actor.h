@@ -188,11 +188,6 @@ struct Actor : TESObjectREFR
     [[nodiscard]] bool IsPlayerSummon() const noexcept;
     [[nodiscard]] bool IsInCombat() const noexcept;
     [[nodiscard]] Actor* GetCombatTarget() const noexcept;
-    [[nodiscard]] bool HasPerk(uint32_t aPerkFormId) const noexcept;
-    [[nodiscard]] uint8_t GetPerkRank(uint32_t aPerkFormId) const noexcept;
-    [[nodiscard]] bool IsWearingBodyPiece() const noexcept;
-    [[nodiscard]] bool ShouldWearBodyPiece() const noexcept;
-    [[nodiscard]] bool IsVampireLord() const noexcept;
     // Actor::IsInRagdollState (37491).
     [[nodiscard]] bool IsInRagdollState() const noexcept;
     // Character 38619: in a deferred kill, as KillActorHandler tests it.
@@ -212,7 +207,6 @@ struct Actor : TESObjectREFR
 
     // Setters
     void SetLevelMod(uint32_t aLevel) noexcept;
-    void SetActorValue(uint32_t aId, float aValue) noexcept;
     void ForceActorValue(ActorValueOwner::ForceMode aMode, uint32_t aId, float aValue) noexcept;
     // Health damage as the engine's hits take it, with the attacker for its death rules and kill credit.
     void DamageHealth(float aDamage, Actor* apAttacker) noexcept;
@@ -235,17 +229,12 @@ struct Actor : TESObjectREFR
     [[nodiscard]] BGSScene* GetCurrentScene() const noexcept;
     // Actor::GetCombatState (38556): 0 none, 1 fighting, 2 searching (its group's search state).
     [[nodiscard]] uint8_t GetCombatState() const noexcept;
-    // Its own flag and its base's.
-    void SetEssentialEx(bool aSet) noexcept;
-    // A player's copy: in the player's faction (0xDB1), as the player's allies take the player.
-    void JoinPlayerFaction() noexcept;
     // Its abilities and worn enchantments cast again (CommonLibSSE-NG CastPermanentMagic, 38753).
     void CastPermanentMagic(bool aWornItemEnchantments, bool aBaseSpells, bool aRaceSpells, bool aEveryActorAbility) noexcept;
     // Its 3D rebuilt from its reference (CommonLibSSE-NG DoReset3D, 40255).
     void DoReset3D(bool aUpdateWeight) noexcept;
 
     // Actions
-    void RemoveFromAllFactions() noexcept;
     void QueueUpdate() noexcept;
     // On its mount at once, with no package or animation, as InitiateMountPackage links a low-process rider. For a
     // copy, which runs no AI: its owner's actions play the rest, the replayed getting off unlinking it too.
@@ -255,15 +244,8 @@ struct Actor : TESObjectREFR
     // Off its mount at once, no exit clip, as MountInteraction 40352 does when the exit pair is refused: sit state 0
     // (AIProcess::SetSitSleepState 39912), then FinishDismount (38696: beside the mount, flags cleared, Detach).
     void EndRideNow() noexcept;
-    // Off its mount as a get-off clip ends (Actor::FinishDismount 38696: beside the mount, Detach), its sit state left.
-    void FinishDismount() noexcept;
-    // Onto a mount another rider holds: linked (unless already), then seated as a get-on's clip ends (sit state 3, then
-    // Actor::OnInteractionSeated 41533, as PairedStopHandler 42868).
-    void SeatOnMount(Actor* apMount) noexcept;
     // Actor::OnInteractionSeated (41533): what a get-on's end runs once seated.
     void OnInteractionSeated() noexcept;
-    // Linked and seated at once by the engine's quick get-on (HorseEnterInstant, no paired clip), a ridden mount too.
-    bool SitOnMountQuick(Actor* apMount) noexcept;
     // The furniture it sits or sleeps in: Character::GetOccupiedFurniture (38708), not a mount; null while standing.
     [[nodiscard]] TESObjectREFR* GetSeatFurniture() const noexcept;
     // Its own ExtraInteraction's link (a rider's to its mount), else null.
@@ -271,9 +253,6 @@ struct Actor : TESObjectREFR
     // The mount it rides, driver or passenger: its own link's target while it is the link's rider (a mount's slot holds
     // its rider's link too), else null.
     [[nodiscard]] TESObjectREFR* GetRiddenMount() const noexcept;
-    // On a mount: its one slot (ExtraDataList::SetInteractionData 12074, which adds only to an empty one) set to
-    // the rider's link; aReplace empties it first.
-    void HoldRider(Actor* apRider, bool aReplace) noexcept;
     // Actor::EvaluatePackage (37401): the package chosen again now.
     void EvaluatePackageNow(bool aResetAI = false) noexcept;
     // A mount's half of a pair (MountBehavior DismountSynced, HorseBehavior.hkx) ends on PairEnd, which only the
@@ -285,27 +264,14 @@ struct Actor : TESObjectREFR
     void SetPowerCooldown(SpellItem* apPower, float aSeconds) noexcept;
     // Its active effects (MagicTarget::GetActiveEffectList, 38795), null without a process.
     [[nodiscard]] GameList<ActiveEffect>* GetActiveEffects() noexcept;
-    void Reset() noexcept;
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;
-    // The action again with no target and no events, as PlayerControls' second try (42350) after a refused pair:
-    // the idle tree picks a plain swing.
-    bool PerformPlainly(BGSAction* apAction) noexcept;
-    // A kill move's victim: the kill move kills it (KillActorHandler 42838, crediting its partner).
-    [[nodiscard]] bool IsHeldByKillMove() const noexcept;
     [[nodiscard]] bool IsInKillMove() const noexcept;
-    // What the KillMoveEnd event does (KillMoveEndHandler 42871).
-    void EndKillMove() noexcept;
-    // Character::EnterKillMove (38613): the kill move flag, a deferred kill, its killer (none for the attacker).
-    void EnterKillMove(Actor* apKiller) noexcept;
-    // Ends every pair it is in, as the engine does when its graphs change: its clips stop on both halves.
-    void EndPairs() noexcept;
     // A participant of a running pair (BGSSynchronizedAnimationManager::IsInInstance 32808): from before its half's event.
     [[nodiscard]] bool InPair() const noexcept;
     [[nodiscard]] bool InPairClip() noexcept;
     void StopPairClip() noexcept;
-    void Respawn() noexcept;
     // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md
     void Reanimate() noexcept;
@@ -328,14 +294,6 @@ struct Actor : TESObjectREFR
     };
 
     bool IsMount() const noexcept { return flags2 & ActorFlags::IS_A_MOUNT; }
-
-    void SetEssential(bool aSetEssential) noexcept
-    {
-        if (aSetEssential)
-            flags2 |= ActorFlags::IS_ESSENTIAL;
-        else
-            flags2 &= ~ActorFlags::IS_ESSENTIAL;
-    }
 
     bool IsAngryWithPlayer() const noexcept { return flags2 & ActorFlags::ANGRY_WITH_PLAYER; }
 

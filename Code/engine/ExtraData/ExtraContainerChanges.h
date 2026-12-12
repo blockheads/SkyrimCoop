@@ -6,7 +6,6 @@ struct BGSLoadFormBuffer;
 struct BGSSaveFormBuffer;
 struct TESObjectREFR;
 struct TESForm;
-struct TESObjectARMO;
 
 struct ExtraContainerChanges : BSExtraData
 {
@@ -25,8 +24,6 @@ struct ExtraContainerChanges : BSExtraData
 
     struct Data
     {
-
-        TESObjectARMO* GetArmor(uint32_t aSlotId) noexcept;
         // Favorites the stack (apList, or one of the entry's split off), as the item menus do (InventoryChanges::SetFavorite 16098).
         void SetFavorite(Entry* apEntry, ExtraDataList* apList) noexcept;
 

@@ -73,6 +73,4 @@ struct ActorState : IMovementState
     [[nodiscard]] bool IsKnockedDown() const noexcept { return GetKnockState() >= 1 && GetKnockState() <= 4; }
 
     [[nodiscard]] bool IsBleedingOut() const noexcept { return (flags1 & 0x1E00000) == 0x1000000 || (flags1 & 0x1E00000) == 0xE00000; }
-
-    bool SetWeaponDrawn(bool aDraw) noexcept;
 };

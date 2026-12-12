@@ -1,8 +1,6 @@
 #include <CopyCombatGroups.h>
-#include <Forms/BGSAction.h>
+#include <Actor.h>
 #include <Interface/ItemMenuWatch.h>
-#include <Animation/ActorMediator.h>
-#include <Animation/TESActionData.h>
 #include <BSAnimationGraphManager.h>
 #include <References.h>
 #include <EquipManager.h>
@@ -21,7 +19,6 @@
 #include <ExtraData/ExtraFactionChanges.h>
 #include <Memory.h>
 #include <RefrInteraction.h>
-#include <Forms/TESLevItem.h>
 #include <Combat/CombatController.h>
 
 
@@ -54,8 +51,6 @@
 #include <BSAnimationGraphManager.h>
 #include <Havok/hkbStateMachine.h>
 #include <Havok/hkbBehaviorGraph.h>
-#include <Forms/BGSOutfit.h>
-#include <Forms/TESObjectARMO.h>
 
 
 #include <RTTI.h>
@@ -136,9 +131,7 @@ void Actor::QueueUpdate() noexcept
     auto* pSetting = INISettingCollection::Get()->GetSetting("bUseFaceGenPreprocessedHeads:General");
     const auto originalValue = pSetting->data;
     pSetting->data = 0;
-    ENGINE_FUNCTION(QueueUpdate, 40255);
-
-    QueueUpdate(this, true);
+    DoReset3D(true);
 
     pSetting->data = originalValue;
 }
@@ -167,19 +160,6 @@ void Actor::ShowWeaponDrawn(bool aDrawn) noexcept
         s_drawn(nullptr, this);
     else
         s_sheathed(this);
-}
-
-void Actor::SetEssentialEx(bool aSet) noexcept
-{
-    SetEssential(aSet);
-    if (TESNPC* pBase = Cast<TESNPC>(baseForm))
-        pBase->actorData.SetEssential(aSet);
-}
-
-void Actor::JoinPlayerFaction() noexcept
-{
-    if (const auto* pPlayerFaction = Cast<TESFaction>(TESForm::GetById(0xDB1)))
-        SetFactionRank(pPlayerFaction, 1);
 }
 
 void Actor::CastPermanentMagic(bool aWornItemEnchantments, bool aBaseSpells, bool aRaceSpells, bool aEveryActorAbility) noexcept
@@ -239,68 +219,11 @@ void Actor::SwitchRace(TESRace* apRace, bool aPlayer) noexcept
         s_switchRace(this, apRace, aPlayer);
 }
 
-bool Actor::HasPerk(uint32_t aPerkFormId) const noexcept
-{
-    return GetPerkRank(aPerkFormId) != 0;
-}
-
-uint8_t Actor::GetPerkRank(uint32_t aPerkFormId) const noexcept
-{
-    BGSPerk* pPerk = Cast<BGSPerk>(TESForm::GetById(aPerkFormId));
-    if (!pPerk)
-        return 0;
-    ENGINE_FUNCTION(getPerkRank, 37698);
-
-    return getPerkRank(this, pPerk);
-}
-
 void Actor::InterruptCast(bool abRefund) noexcept
 {
     ENGINE_FUNCTION(s_interruptCast, 38757);
 
     s_interruptCast(this, abRefund);
-}
-
-bool Actor::IsWearingBodyPiece() const noexcept
-{
-    return GetContainerChanges()->GetArmor(32) != nullptr;
-}
-
-bool Actor::ShouldWearBodyPiece() const noexcept
-{
-    const TESNPC* pBase = Cast<TESNPC>(baseForm);
-    if (!pBase)
-        return false;
-
-    const BGSOutfit* pDefaultOutfit = pBase->outfits[0];
-    if (!pDefaultOutfit)
-        return false;
-
-    for (auto* pItem : pDefaultOutfit->outfitItems)
-    {
-        const TESObjectARMO* pArmor = nullptr;
-
-        if (pItem->formType == FormType::Armor)
-            pArmor = Cast<TESObjectARMO>(pItem);
-        else if (pItem->formType == FormType::LeveledItem)
-        {
-            const TESLevItem* pLevItem = Cast<TESLevItem>(pItem);
-            if (!pLevItem || !pLevItem->pLeveledListA || !pLevItem->pLeveledListA->pForm)
-                continue;
-
-            pArmor = Cast<TESObjectARMO>(pLevItem->pLeveledListA->pForm);
-        }
-        else
-            continue;
-
-        if (!pArmor)
-            continue;
-
-        if (pArmor->IsBodyPiece()) 
-            return true;
-    }
-
-    return false;
 }
 
 // Get owner of a summon or raised corpse
@@ -365,11 +288,6 @@ float Actor::GetActorTemporaryValue(uint32_t aId) const noexcept
     return GetActorValueModifier(ActorValueOwner::ForceMode::TEMPORARY, aId);
 }
 
-void Actor::SetActorValue(uint32_t aId, float aValue) noexcept
-{
-    EngineVirtual(actorValueOwner).SetValue(aId, aValue);
-}
-
 void Actor::ForceActorValue(ActorValueOwner::ForceMode aMode, uint32_t aId, float aValue) noexcept
 {
     const float initialValue = aMode == ActorValueOwner::ForceMode::PERMANENT 
@@ -403,14 +321,6 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
     s_setFactionRankInternal(this, apFaction, aRank);
 }
 
-void Actor::RemoveFromAllFactions() noexcept
-{
-    ENGINE_FUNCTION(removeFromAllFactions, 54735);
-    auto* vm = GameVM::Get();
-    if (vm && vm->virtualMachine)
-        removeFromAllFactions(vm->virtualMachine, 0, this);
-}
-
 bool Actor::PutOnMount(Actor* apMount) noexcept
 {
     ENGINE_FUNCTION(s_construct, 40345); // MountInteraction::MountInteraction
@@ -425,25 +335,10 @@ bool Actor::PutOnMount(Actor* apMount) noexcept
     return true;
 }
 
-void Actor::SeatOnMount(Actor* apMount) noexcept
-{
-    const RefrInteraction* pLink = GetOwnInteraction();
-    const bool cLinked = pLink && TESObjectREFR::GetByHandle(pLink->actorHandle) == this && TESObjectREFR::GetByHandle(pLink->targetHandle) == apMount;
-    if (!cLinked && !PutOnMount(apMount))
-        return;
-    actorState.SetSitSleepStateFlags(3);
-    OnInteractionSeated();
-}
-
 void Actor::OnInteractionSeated() noexcept
 {
     ENGINE_FUNCTION(s_onSeated, 41533);
     s_onSeated(this);
-}
-
-bool Actor::SitOnMountQuick(Actor* apMount) noexcept
-{
-    return PutOnMount(apMount) && PutActorOnMountQuick();
 }
 
 TESObjectREFR* Actor::GetSeatFurniture() const noexcept
@@ -470,18 +365,6 @@ TESObjectREFR* Actor::GetRiddenMount() const noexcept
     if (!pLink || TESObjectREFR::GetByHandle(pLink->actorHandle) != this)
         return nullptr;
     return TESObjectREFR::GetByHandle(pLink->targetHandle);
-}
-
-void Actor::HoldRider(Actor* apRider, bool aReplace) noexcept
-{
-    RefrInteraction* pLink = apRider ? apRider->GetOwnInteraction() : nullptr;
-    if (aReplace || !pLink)
-    {
-        RefrInteraction* pNone = nullptr;
-        extraData.SetInteraction(&pNone);
-    }
-    if (pLink)
-        extraData.SetInteraction(&pLink);
 }
 
 void Actor::EvaluatePackageNow(bool aResetAI) noexcept
@@ -511,12 +394,6 @@ void Actor::EndRideNow() noexcept
         uint32_t noFurniture = 0; // g_invalidRefHandle
         s_setSitSleepState(currentProcess, this, 0, &noFurniture, -1);
     }
-    s_finishDismount(this);
-}
-
-void Actor::FinishDismount() noexcept
-{
-    ENGINE_FUNCTION(s_finishDismount, 38696);
     s_finishDismount(this);
 }
 
@@ -612,16 +489,6 @@ bool Actor::IsInKillMove() const noexcept
     return s_isInKillMove.Get()(this);
 }
 
-void Actor::EndPairs() noexcept
-{
-    // BGSSynchronizedAnimationManager::EndPairsOf 32809; its instances send the halves PairEnd, then PairedStop.
-    ENGINE_FUNCTION(s_endPairsOf, 32809);
-    POINTER_SKYRIMSE(void*, s_manager, 401100);
-    const uint32_t cHandle = GetHandle().handle.iBits;
-    s_endPairsOf.Get()(*s_manager.Get(), &cHandle);
-    StopPairClip();
-}
-
 bool Actor::InPair() const noexcept
 {
     ENGINE_FUNCTION(s_isInInstance, 32808);
@@ -646,66 +513,12 @@ void Actor::StopPairClip() noexcept
     SendAnimationEvent(&stop);
 }
 
-void Actor::EnterKillMove(Actor* apKiller) noexcept
-{
-    ENGINE_FUNCTION(s_enterKillMove, 38613);
-    s_enterKillMove.Get()(this, apKiller);
-}
-
-void Actor::EndKillMove() noexcept
-{
-    // Character 38614: clears the kill move flag, and kills an actor with a recorded killer.
-    ENGINE_FUNCTION(s_endKillMove, 38614);
-    s_endKillMove.Get()(this);
-}
-
-bool Actor::IsHeldByKillMove() const noexcept
-{
-    // In a deferred kill, as KillActorHandler tests it: a kill move holds its victim so until KillActor.
-    return IsInKillMove() && IsInDeferredKill();
-}
-
-bool Actor::PerformPlainly(BGSAction* apAction) noexcept
-{
-    if (!apAction)
-        return false;
-    // Through 38949's own entry, as 42350's Func5 (41557) goes: our hook records and sends it, and its swing ends the
-    // yield's blow guard (ReplayState::StartsAttack).
-    ENGINE_FUNCTION(s_performAction, 38949);
-    TESActionData actionData(2, this, apAction, nullptr);
-    const bool cTaken = s_performAction.Get()(ActorMediator::Get(), &actionData) != 0;
-    spdlog::debug("{:X} performs {:X} with no target: '{}' {}", formID, apAction->formID, actionData.eventName.AsAscii(), cTaken ? "taken" : "refused");
-    return cTaken;
-}
-
-void Actor::Reset() noexcept
-{
-    // 56219 queues ResetFunctor with one optional target reference.
-    ENGINE_FUNCTION(reset, 56219);
-    auto* vm = GameVM::Get();
-    if (vm && vm->virtualMachine)
-        reset(vm->virtualMachine, 0, this, nullptr);
-}
-
-void Actor::Respawn() noexcept
-{
-    Resurrect(false);
-    Reset();
-}
-
 void Actor::Reanimate() noexcept
 {
     ENGINE_FUNCTION(s_setReanimated, 37490);
     s_setReanimated(this, true);
     actorState.flags2 &= ~ActorState::kGettingUpReanimated;
 }
-
-bool Actor::IsVampireLord() const noexcept
-{
-    return race && race->formID == 0x200283A;
-}
-
-
 
 uint8_t Actor::GetCombatState() const noexcept
 {
