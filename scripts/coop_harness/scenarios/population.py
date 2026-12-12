@@ -170,6 +170,37 @@ def measure(ctx, originals, start, check):
     return start
 
 
+def released(sample, quick):
+    return (not sample["remaining"] and (not quick or (sample["first_copy"] >= CREATED_ID
+            and 0 < sample["left_frame"] <= sample["frames"] - 60)))
+
+
+def verify_retirement(ctx, copies=None):
+    # A disabled actor can disappear from both process lists while still in Skyrim's form table.
+    last = {}
+    quick = copies is None
+
+    def sample():
+        for who, forms in (copies or {"guest": []}).items():
+            last[who] = ctx.player_command(who, {"cmd": "retirement", "forms": sorted(forms)})
+        return all(released(row, quick) for row in last.values())
+
+    ctx.wait_for("spawned actors leave the form table", sample, 8, explain=lambda: str(last))
+    for who, row in last.items():
+        forms = [row["first_copy"]] if quick else sorted(copies[who])
+        log(f"[{who}] retired {', '.join(f'{form:08X}' for form in forms)} "
+            f"leave_frame={row['left_frame']} confirmed_frame={row['frames']}")
+
+
+def quick_leave(ctx):
+    """Close on the first remote player registration while its model may still be loading."""
+    fresh(ctx, INN)
+    host = ctx.start_session("", _game=ctx.host)
+    ctx.player_command("guest", {"cmd": "leave_on_copy"})
+    ctx.start_session(f"join {host['port']}", _game=ctx.guest, until="disconnected")
+    verify_retirement(ctx)
+
+
 def run(ctx):
     """Orgnar follows the host. Leaving restores the guest's own innkeeper and hidden chicken."""
     fresh(ctx, INN)
@@ -201,10 +232,12 @@ def run(ctx):
         f"sit={actor['sit']} tick={first['graph_tick']} to {actor['graph_tick']}")
     last = measure(ctx, originals, moved_rows, lambda h, g, seconds: playing(first, inn(h, g, guest_only), seconds))
 
-    temporary = {a["form"] for a in last["guest"]["actors"] if a["mode"] == "copy" and a["form"] >= CREATED_ID}
+    copies = {who: {a["form"] for a in row["actors"] if a["mode"] == "copy" and a["form"] >= CREATED_ID}
+              for who, row in last.items()}
     ctx.player_command("guest", {"cmd": "disconnect"})
     observe(ctx, "the guest's original Orgnar and chicken are local and rendered again",
-            lambda h, g: restored(g, original, guest_only, temporary))
+            lambda h, g: restored(g, original, guest_only, copies["guest"]))
+    verify_retirement(ctx, copies)
     status = ctx.player_command("guest", {"cmd": "status"})
     if (status["session"]["state"] != "disconnected" or status["line"]["online"]
             or status["player"] or not status["session"]["world_ready"]):

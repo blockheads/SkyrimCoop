@@ -939,6 +939,14 @@ class NpcCopies(unittest.TestCase):
         self.assertIn("level=1 expected 2", detail)
         self.assertLess(len(detail), 1024)
 
+    def test_quick_leave_needs_a_real_first_copy_and_an_empty_form_table_after_a_second_of_frames(self):
+        row = dict(remaining=[], frames=453, left_frame=393, first_copy=0xFF000834)
+        self.assertTrue(population.released(row, True))
+        for change in (dict(remaining=[dict(disabled=True, deleted=True)]), dict(frames=452),
+                       dict(first_copy=0), dict(first_copy=population.ORGNAR), dict(left_frame=0)):
+            self.assertFalse(population.released(dict(row, **change), True))
+        self.assertFalse(population.released(dict(row, remaining=[dict(disabled=True, deleted=True)]), False))
+
     def scenario(self, name, cell, samples):
         ctx = Session()
         self.addCleanup(ctx.close)
@@ -953,6 +961,11 @@ class NpcCopies(unittest.TestCase):
             if request == {"cmd": "disconnect"}:
                 calls.append((who, "disconnect"))
                 return {"ok": True}
+            if request.get("cmd") == "retirement":
+                self.assertIn(("guest", "disconnect"), calls)
+                self.assertIn(0xFF000812, request["forms"])
+                self.assertNotIn(self.guest_only, request["forms"])
+                return dict(remaining=[], frames=400 + now // 20, left_frame=0)
             if request == {"cmd": "population"}:
                 return dict(actors=actors[who], frames=400 + now // 20, frame_ms=3000 + now,
                             pending_clips=0, changed_models=int(who == "guest"))
@@ -966,7 +979,8 @@ class NpcCopies(unittest.TestCase):
         def wait_for(label, check, timeout, **kw):
             nonlocal now
             now += 5000
-            actors["host"], actors["guest"] = next(samples)
+            if label != "spawned actors leave the form table":
+                actors["host"], actors["guest"] = next(samples)
             result = check()
             self.assertTrue(result, label)
             return result

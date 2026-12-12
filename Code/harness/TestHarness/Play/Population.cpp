@@ -78,6 +78,25 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
 }
 } // namespace
 
+uint32_t PlayerCopy()
+{
+    if (const auto view = Coop::LocalPlay::ActorStatus())
+        for (const auto& [id, report] : view->actors)
+            if (report.record.player && report.binding)
+                return report.binding->form;
+    return 0;
+}
+
+Json RegisteredForms(const Json& aForms)
+{
+    Json remaining = Json::array();
+    for (const auto& id : aForms)
+        if (auto* form = TESForm::GetById(id.get<uint32_t>()))
+            remaining.push_back(
+                {{"form", form->formID}, {"deleted", form->IsDeleted()}, {"disabled", form->IsDisabled()}});
+    return remaining;
+}
+
 Json Population(uint64_t aFrames, int64_t aFrameMs)
 {
     const auto* lists = ProcessLists::Get();

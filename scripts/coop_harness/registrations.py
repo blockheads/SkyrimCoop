@@ -84,6 +84,7 @@ JOURNEY_FLOWS = frozenset({
 def register_flows(registry):
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
+    registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded")  # hand-written: leave at first registration
     registry.add("npc-copies-exterior", ["npc", "copies", "movement"], population.exterior, fixture="loaded")  # hand-written: adoption and frame costs in Whiterun
     registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded")  # hand-written: the local harness exposes activation and native item counts
     from .scenarios import party_aggro
