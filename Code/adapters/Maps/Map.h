@@ -7,7 +7,9 @@
 #include <utility>
 #include <vector>
 
+struct IMenu;
 struct MapMenu;
+class UI;
 struct TESForm;
 
 namespace Coop::Native
@@ -16,6 +18,12 @@ struct CompassSlots
 {
     uint32_t start{}, count{};
     bool operator==(const CompassSlots&) const = default;
+};
+
+struct MapDisplay
+{
+    CompassSlots slots;
+    uint32_t mapFailures{}, hudFailures{};
 };
 
 class Map final : public MapPort
@@ -31,12 +39,13 @@ class Map final : public MapPort
     void Show(const PartyMarkers& aMarkers) override;
     void Clear() override;
     void Attach();
+    void Opening(UI& aUi, IMenu& aMenu);
     void Draw(MapMenu& aMenu);
     void BeforeCompass();
     void AfterCompass(bool aDrew);
-    [[nodiscard]] CompassSlots Slots() const
+    [[nodiscard]] MapDisplay Display() const
     {
-        return m_slots.load();
+        return {m_slots.load(), m_mapFailures.load(), m_hudFailures.load()};
     }
 
   private:
@@ -58,6 +67,10 @@ class Map final : public MapPort
         std::optional<NiPoint3> point{};
         std::optional<std::pair<double, double>> screen{};
     };
+    void CompassFailed(const char* apPart);
+    std::atomic<unsigned> m_failedLayers{};
+    std::atomic<bool> m_failedHud{};
+    std::atomic<uint32_t> m_mapFailures{}, m_hudFailures{};
     std::string m_layer;
     std::vector<Clip> m_clips;
     uint64_t m_drawn{};

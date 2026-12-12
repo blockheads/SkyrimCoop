@@ -155,9 +155,11 @@ Json MapStatus(uint32_t aReference)
     const auto ports = Coop::Runtime::Ports();
     Json result{{"ok", true}, {"map_ready", map && map->controlsReady}, {"local_map", map && map->localMapShown},
                 {"local_map_ready", map && map->localMapControlsReady}, {"players", Json::array()}};
-    const auto slots = static_cast<const Coop::Native::Map*>(ports.maps)->Slots();
-    result["compass_start"] = slots.start;
-    result["compass_count"] = slots.count;
+    const auto display = static_cast<const Coop::Native::Map*>(ports.maps)->Display();
+    result["compass_start"] = display.slots.start;
+    result["compass_count"] = display.slots.count;
+    result["map_failures"] = display.mapFailures;
+    result["compass_failures"] = display.hudFailures;
     POINTER_SKYRIMSE(CompassFrames, frames, 406118);
     if (frames.Get())
         result["compass_frame"] = frames->player;

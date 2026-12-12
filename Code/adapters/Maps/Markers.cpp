@@ -3,12 +3,15 @@
 #include <Functions/References.h>
 #include <Interface/Menus/MapMenu.h>
 #include <Interface/PartyMarkerLabel.h>
+#include <Interface/UI.h>
 #include <NetImmerse/NiCamera.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Maps/Map.h>
 #include <adapters/Maps/Movie.h>
 #include <algorithm>
+#include <spdlog/spdlog.h>
+#include <string_view>
 
 namespace Coop::Native
 {
@@ -116,6 +119,20 @@ void Map::Attach()
     m_view.Reset();
 }
 
+void Map::Opening(UI& aUi, IMenu& aMenu)
+{
+    if (!m_failedLayers && !m_failedHud)
+        return;
+    const auto* key = aUi.LookupMenuNameByInstance(&aMenu);
+    const auto* name = key ? key->AsAscii() : nullptr;
+    if (!name)
+        return;
+    if (std::string_view(name) == "MapMenu")
+        m_failedLayers = 0;
+    else if (std::string_view(name) == "HUD Menu")
+        m_failedHud = false;
+}
+
 void Map::Draw(MapMenu& aMenu)
 {
     if (!aMenu.uiMovie)
@@ -135,14 +152,30 @@ void Map::Draw(MapMenu& aMenu)
         m_layer.clear();
         m_clips.clear();
     }
-    if (empty)
+    const unsigned bit = local ? 2u : 1u;
+    if (empty || (m_failedLayers.load() & bit) || !(local ? aMenu.localMapControlsReady : aMenu.controlsReady))
         return;
+    const auto failed = [&](const char* apPart) {
+        movie.Invoke((layer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);
+        m_layer.clear();
+        m_clips.clear();
+        // A broken local layer should leave a working world map available and vice versa.
+        if (!m_failedLayers.fetch_or(bit))
+        {
+            ++m_mapFailures;
+            spdlog::warn("Party markers unavailable until MapMenu reopens (check map.swf, {}.{})", root, apPart);
+        }
+    };
+    const auto width = Read(movie, root + ".MapWidth");
+    const auto height = Read(movie, root + ".MapHeight");
+    if (!width || !height || !(*width > 0 && *height > 0))
+        return failed("MapWidth/MapHeight");
     if (m_layer.empty() || !Read(movie, layer + "._visible"))
     {
         m_layer.clear();
         m_clips.clear();
-        if (!AttachLayer(movie, parent))
-            return;
+        if (!AttachLayer(movie, parent) || !Read(movie, layer + "._visible"))
+            return failed("MarkerContainer");
         m_layer = layer;
         for (const auto& [player, marker] : view->members)
         {
@@ -150,12 +183,8 @@ void Map::Draw(MapMenu& aMenu)
             auto path = layer;
             path += '.';
             path += name;
-            if (!AttachPin(movie, layer, name, m_clips.size() + 1))
-            {
-                movie.Invoke((layer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);
-                m_layer.clear();
-                return;
-            }
+            if (!AttachPin(movie, layer, name, m_clips.size() + 1) || !Read(movie, path + "._visible"))
+                return failed("PlayerSetMarker");
             Set(movie, path + "._visible", Boolean(false));
             Set(movie, path + ".enabled", Boolean(false));
             Set(movie, path + ".hitTestDisable", Boolean(true));
@@ -167,8 +196,6 @@ void Map::Draw(MapMenu& aMenu)
 
     auto* camera = local ? aMenu.localMapCamera
                          : aMenu.worldCamera.cameraNode ? aMenu.worldCamera.GetNiCamera() : nullptr;
-    const auto width = Read(movie, root + ".MapWidth");
-    const auto height = Read(movie, root + ".MapHeight");
     const auto world = aMenu.worldSpace ? aMenu.worldSpace->formID : 0;
     std::size_t index{};
     for (const auto& [id, marker] : view->members)
@@ -184,7 +211,7 @@ void Map::Draw(MapMenu& aMenu)
         }
         NiPoint3 screen;
         std::optional<std::pair<double, double>> next;
-        if (camera && width && height && clip.point && camera->WorldPtToScreenPt3(*clip.point, screen) &&
+        if (camera && clip.point && camera->WorldPtToScreenPt3(*clip.point, screen) &&
             screen.z >= 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1)
             next.emplace(static_cast<double>(screen.x) * *width, static_cast<double>(1.f - screen.y) * *height);
         if (clip.screen == next)
