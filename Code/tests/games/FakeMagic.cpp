@@ -63,8 +63,6 @@
 #include <EngineNames.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
-#include <travel/RemoveWaypointEvent.h>
-#include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
 #include <core/GridCells.h>
 #include <scripts/PartyNatives.h>

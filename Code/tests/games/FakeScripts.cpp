@@ -30,8 +30,6 @@
 #include <scripts/RoutedCallEvent.h>
 #include <core/PlayerProgressEvent.h>
 #include <EngineNames.h>
-#include <travel/RemoveWaypointEvent.h>
-#include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
 #include <core/GridCells.h>
 #include <scripts/PartyNatives.h>

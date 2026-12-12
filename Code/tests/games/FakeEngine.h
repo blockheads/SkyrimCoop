@@ -12,7 +12,6 @@
 // world's references (locks, containers' items) with the change records the engine keeps, and the actors (the
 // player, placed and placeatme NPCs, copies: where, health, death, bleedout, enabled).
 #include "StillBridges.h"
-#include <travel/PartyMarkers.h>
 #include <combat/PartyThreat.h>
 #include <CopyPackage.h>
 #include <animation/ReplayState.h>
@@ -2073,23 +2072,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         return Actors.contains(aFormId) && Actors.at(aFormId).ShownVisuals.contains(aEffectFormId);
     }
-    // The player's map marker: placed in the map by the player (our hook on SetWaypoint raises it), or another
-    // player's applied through the engine's own call (no event).
-    struct Marker
-    {
-        glm::vec3 Position{};
-        uint32_t WorldSpace = 0;
-    };
-    std::optional<Marker> Waypoint;
-    void PlacesMarker(const glm::vec3& acPosition, uint32_t aWorldSpace);
-    void RemovesMarker();
-    void SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept override
-    {
-        Waypoint = Marker{{aX, aY, aZ}, aWorldSpaceFormId};
-    }
-    void RemovePlayerWaypoint() noexcept override { Waypoint.reset(); }
-    PartyMarkerSet PartyMarkers;
-    void SetPartyMarkers(const PartyMarkerSet& acMarkers) noexcept override { PartyMarkers = acMarkers; }
     // The clock's speed: this game's own wish (a kill cam, raised by our BSTimer hook) and the party's, the slower
     // running (TimeCalls::SetSharedMultiplier).
     float WantedTimeScale = 1.f;

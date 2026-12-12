@@ -213,9 +213,6 @@ public:
     void GetPlayerPosition(float& aX, float& aY, float& aZ) const noexcept override;
     [[nodiscard]] uint32_t GetPlayerParentCellId() const noexcept override;
     [[nodiscard]] uint32_t GetPlayerWorldSpaceId() const noexcept override;
-    void SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept override;
-    void RemovePlayerWaypoint() noexcept override;
-    void SetPartyMarkers(const PartyMarkerSet& acMarkers) noexcept override;
     [[nodiscard]] bool IsPlayerAlive() const noexcept override;
     [[nodiscard]] bool IsPlayerMounted() const noexcept override;
     [[nodiscard]] bool IsPlayerGettingOnOffMount() const noexcept override;

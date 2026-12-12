@@ -186,8 +186,6 @@ std::optional<bool> IsLockpickBuilt() noexcept;
 std::optional<bool> IsFirstPersonModelHidden() noexcept;
 std::optional<bool> IsLocalMapShown() noexcept;
 std::optional<bool> IsLocalMapReady() noexcept;
-// Removes it, as the map's "Remove It" does (40536).
-void ClearPlayerMapMarker() noexcept;
 // A number or boolean (1/0) in an open menu's movie ("_root.Menu_mc.bFadedIn"); none: no such menu or value.
 std::optional<double> GetMenuVariable(const char* acpMenu, const char* acpPath) noexcept;
 // A string there (StartMenu's strCurrentState); none: no such menu or string.

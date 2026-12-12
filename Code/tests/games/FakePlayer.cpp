@@ -10,7 +10,6 @@
 #include <characters/ActorValueChangeEvent.h>
 #include <characters/ActorDeathChangeEvent.h>
 #include <actorstate/DeathActions.h>
-#include <travel/SetWaypointEvent.h>
 #include <core/PlayerFormChangeEvent.h>
 #include <core/World.h>
 
@@ -181,16 +180,6 @@ void FakeEngine::HoldDeathControls(bool aHold) noexcept
     else if (!aHold && DeathControlsHeld)
         Controls |= Holds.GiveBack(0xFFFFFFFE, flags) & DeathControlsBefore;
     DeathControlsHeld = aHold;
-}
-
-void FakeEngine::PlacesMarker(const glm::vec3& acPosition, uint32_t aWorldSpace)
-{
-    Vector3_NetQuantize position;
-    position.x = acPosition.x;
-    position.y = acPosition.y;
-    position.z = acPosition.z;
-    World::Get().GetRunner().Trigger(SetWaypointEvent(position, aWorldSpace));
-    Waypoint = Marker{acPosition, aWorldSpace};
 }
 
 void FakeEngine::ChoosesDifficulty(uint32_t aDifficulty)

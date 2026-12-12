@@ -111,7 +111,6 @@
 #include <Functions/SaveLoad.h>
 #include <ActorStateCalls.h>
 #include <WorldCalls.h>
-#include <TravelCalls.h>
 #include <ItemCalls.h>
 #include <MovementCalls.h>
 #include <ActorExtension.h>
@@ -2337,12 +2336,6 @@ std::optional<double> GetMenuVariable(const char* acpMenu, const char* acpPath) 
     case GFxValue::kNumber: return value.value.number;
     default: return std::nullopt;
     }
-}
-
-void ClearPlayerMapMarker() noexcept
-{
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 std::optional<InputState> GetInputState() noexcept

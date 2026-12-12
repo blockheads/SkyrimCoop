@@ -245,13 +245,6 @@ nlohmann::json BodyVelocity(Harness&, const nlohmann::json& acRequest)
     return EngineCalls::SetBodyVelocity(acRequest.value("target", 0u), cVelocity.data()) ? Ok() : Error("no dynamic body");
 }
 
-// {"cmd": "clear_map_marker"}: removes the player's map marker in this game only (outside the map, nothing is sent).
-nlohmann::json ClearMapMarker(Harness&, const nlohmann::json&)
-{
-    EngineCalls::ClearPlayerMapMarker();
-    return Ok();
-}
-
 // {"cmd": "wake", "ref": id}: wakes the reference's bodies where they are (EngineCalls::WakeBodies): staged in the
 // air by the console, it falls and settles as a dropped object does.
 nlohmann::json Wake(Harness&, const nlohmann::json& acRequest)
@@ -262,7 +255,7 @@ nlohmann::json Wake(Harness&, const nlohmann::json& acRequest)
 constexpr Command cCommands[] = {
     {"console", true, &Console}, {"console_result", false, &ConsoleResult}, {"menu", false, &Menu}, {"menu_flags", false, &MenuFlags}, {"first_person", true, &FirstPerson}, {"third_person", true, &ThirdPerson},
     {"strip", true, &Strip}, {"unequip_all", true, &UnequipAllCommand}, {"lower_hands", true, &LowerHandsCommand}, {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing},
-    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"clear_map_marker", true, &ClearMapMarker},
+    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand},
     {"wake", true, &Wake},
     {"body_velocity", true, &BodyVelocity},
 };

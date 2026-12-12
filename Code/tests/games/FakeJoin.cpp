@@ -16,7 +16,6 @@
 #include <combat/HitEvent.h>
 #include <magic/EffectRules.h>
 #include <magic/SpellCastEvent.h>
-#include <travel/RemoveWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
 #include <scripts/SystemQuests.h>
 #include <ranges>
@@ -259,13 +258,6 @@ bool FakeEngine::PlayerSaves(const std::string& acName)
     SaveImpl();
     Saves.push_back(acName);
     return true;
-}
-
-// From the map ("Remove It"): the only removal our hook raises.
-void FakeEngine::RemovesMarker()
-{
-    World::Get().GetRunner().Trigger(RemoveWaypointEvent());
-    Waypoint.reset();
 }
 
 // HookSetGlobalTimeMultiplier: a change of this game's own, raised while connected.

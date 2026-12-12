@@ -5,7 +5,6 @@
 #include <Functions/References.h>
 #include <WorldCalls.h>
 #include <ItemCalls.h>
-#include <TravelCalls.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -49,28 +48,6 @@ uint32_t SkyrimBridge::GetPlayerWorldSpaceId() const noexcept
             return pWS->formID;
     }
     return 0;
-}
-
-void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept
-{
-    BridgeTrail::Record("SetPlayerWaypoint", aWorldSpaceFormId);
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    TESForm* pWorldOrCell = TESForm::GetById(aWorldSpaceFormId);
-    // 40535 reads the form's type without a null check.
-    if (!pPlayer || !pWorldOrCell || (pWorldOrCell->formType != FormType::WorldSpace && pWorldOrCell->formType != FormType::Cell))
-        return;
-    NiPoint3 pos;
-    pos.x = aX;
-    pos.y = aY;
-    pos.z = aZ;
-    TravelCalls::SetWaypoint(*pPlayer, &pos, pWorldOrCell);
-}
-
-void SkyrimBridge::RemovePlayerWaypoint() noexcept
-{
-    BridgeTrail::Record("RemovePlayerWaypoint", 0);
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 bool SkyrimBridge::IsPlayerAlive() const noexcept
