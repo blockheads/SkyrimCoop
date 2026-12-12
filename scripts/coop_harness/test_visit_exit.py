@@ -119,8 +119,8 @@ class VisitExit(unittest.TestCase):
         self.assertIsNone(visit_exit.guest_id(dict(records, player=74), guest))
 
     def test_stored_gold_needs_the_right_character_body_and_digest(self):
-        # Wire v7, character 300, player subject 2, life 1, one plain gold stack of 37.
-        payload = bytes.fromhex("07 ac02 8280808010 01 01 0f00008012")
+        # Wire v8, character 300, player subject 2, life 1, one plain gold stack of 37.
+        payload = bytes.fromhex("08 ac02 8280808010 01 01 0f00000025")
         record = payload + hashlib.sha256(payload).digest()
         self.assertEqual(visit_exit.portable_gold(record, 300, 2), 37)
         for data, identity, seat in ((record, 301, 2), (record, 300, 3), (record[:-1], 300, 2),

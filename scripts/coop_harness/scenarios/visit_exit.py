@@ -80,7 +80,7 @@ def guest_id(records, guest):
 
 
 def portable_gold(record, identity, seat):
-    """Read only the v7 Character prefix through gold. In a fresh inn only plain stacks precede it."""
+    """Read only the v8 Character prefix through gold. In a fresh inn only plain stacks precede it."""
     payload = record[:-32]
     if not payload or hashlib.sha256(payload).digest() != record[-32:]:
         raise ValueError("bad portable record digest")
@@ -104,15 +104,15 @@ def portable_gold(record, identity, seat):
         raise ValueError("bad portable integer")
 
     version, character, subject, life = number(), number(), number(), number()
-    if version != 7 or character != identity or subject != ((1 << 32) | seat) or not life:
+    if version != 8 or character != identity or subject != ((1 << 32) | seat) or not life:
         raise ValueError("wrong portable version, character or player body")
     stacks = number()
     if stacks > 65536:
         raise ValueError("oversized portable inventory")
     for _ in range(stacks):
         item = number()
-        # StackKey's eight presence bits, optional charge, six flags and the effect count.
-        if item > 0xF or bits(15) or number():
+        # StackKey's nine presence bits, optional charge, six flags and the effect count.
+        if item > 0xF or bits(16) or number():
             break
         count = number()
         if item == 0xF:
