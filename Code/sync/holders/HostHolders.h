@@ -20,6 +20,9 @@ struct HolderResult
     std::optional<Amount> amount;
     std::optional<BoundTake> bound;
     std::vector<Amount> purchase;
+    std::optional<HolderTarget> source;
+    ItemId owner{};
+    HolderAction action{};
 };
 
 class HostHolders
@@ -42,6 +45,8 @@ class HostHolders
                                      std::span<const ActorSource> aSources);
     [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                                   std::span<const ActorSource> aSources);
+    // Credit one stack, returning the observed increase, or no result while a reader holds the list.
+    [[nodiscard]] std::optional<int32_t> Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);

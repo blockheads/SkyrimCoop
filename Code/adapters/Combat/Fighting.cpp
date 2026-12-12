@@ -55,7 +55,8 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
             aSide == CombatSide::Here || aSide == CombatSide::OtherPlayer ? apActor->GetRiddenMount() : nullptr;
         const auto record = aActors.actors.find(aBody.actor);
         const bool dead = record != aActors.actors.end() && record->second.record.actor.state.dead;
-        m_rows.push_back({aBody, aSide, apActor, apActor->formID, dead, mount ? mount->formID : 0, handle});
+        m_rows.push_back({aBody, aSide, apActor, apActor->formID, dead, mount ? mount->formID : 0, handle,
+                          apActor->currentProcess});
     };
     for (const auto& source : aSources)
     {

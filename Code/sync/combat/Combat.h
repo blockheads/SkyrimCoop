@@ -18,6 +18,7 @@ class Combat
     void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow);
     void Shutdown(GameLoop);
     void Spell(GameLoop, ActorLife aCaster, ActorLife aVictim, uint64_t aNow);
+    void Pardoned(GameLoop, std::span<const ActorLife> aFighters);
     [[nodiscard]] CombatLosses Losses() const
     {
         return m_losses;
@@ -87,6 +88,7 @@ class Combat
     std::map<LifeKey, uint64_t> m_received;
     std::map<std::pair<LifeKey, LifeKey>, FriendlyHits> m_friendly;
     Opponents m_enemies;
+    std::map<SubjectId, ActorLife> m_pardoned;
     struct Meter
     {
         ActorLife body;

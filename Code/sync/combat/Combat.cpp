@@ -124,16 +124,31 @@ void Combat::Update(GameLoop, const CopyView& aView, uint64_t aNow)
     RefreshEnemies(aView, aNow);
 }
 
+void Combat::Pardoned(GameLoop, std::span<const ActorLife> aFighters)
+{
+    for (const auto fighter : aFighters)
+    {
+        m_enemies.erase(fighter.actor);
+        m_pardoned[fighter.actor] = fighter;
+    }
+}
+
 void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
 {
     if (aView.host != aView.here)
         return;
+    // Skyrim takes time to leave combat after 41340. Do not give the paid guard its target back.
+    std::erase_if(m_pardoned, [&](const auto& aRow) {
+        const auto* fight = Find(m_fights, aRow.first);
+        return !fight || fight->body != aRow.second || !fight->state || !LivingCombatant(aView, aRow.second);
+    });
     std::erase_if(m_enemies, [&](const auto& aRow) { return !LivingCombatant(aView, aRow.second.npc); });
     for (const auto& hit : m_input->injuries.Drain())
     {
         const auto* player = LivingCombatant(aView, hit.attacker);
         if (!LivingCombatant(aView, hit.victim) || !player || !player->player)
             continue;
+        m_pardoned.erase(hit.victim.actor);
         auto& enemy = m_enemies[hit.victim.actor];
         enemy.npc = hit.victim;
         Hurt(enemy, hit.attacker, hit.damage, aNow);
@@ -152,7 +167,7 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
     for (const auto& [id, fight] : m_fights)
     {
         const auto* actor = LivingCombatant(aView, fight.body);
-        if (!actor || actor->player || !fight.state)
+        if (!actor || actor->player || !fight.state || m_pardoned.contains(id))
             continue;
         for (const auto target : fight.enemies)
             if (const auto* player = LivingCombatant(aView, target); player && player->player)

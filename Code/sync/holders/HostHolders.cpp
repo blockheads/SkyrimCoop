@@ -134,6 +134,8 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return reject(Reason::Insufficient);
     }
 
+    const auto action = request.move->action;
+    const auto owner = seen->owner;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
     if (progress.remaining && !progress.moved)
         return {true};
@@ -149,7 +151,33 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     }
     else
         m_pending.pop_front();
-    return {progress.remaining != 0, Amount{plan->carried, progress.moved}};
+    return {.waiting = progress.remaining != 0,
+            .amount = Amount{plan->carried, progress.moved},
+            .source = *target,
+            .owner = owner,
+            .action = action};
+}
+
+std::optional<int32_t> HostHolders::Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount)
+{
+    if (!m_pPort || aCount <= 0)
+        return 0;
+    auto before = m_pPort->Read(aTarget);
+    if (!before)
+        return {};
+    aItem.worn = aItem.wornLeft = false;
+    const auto* current = Find(before->items, aItem);
+    const auto held = current ? *current : 0;
+    if (!before->handle || held < 0 || held > INT32_MAX - aCount)
+        return 0;
+    const HolderEdit edit{std::move(aItem), held, aCount};
+    auto after = m_pPort->Change(aTarget, edit);
+    if (!after)
+        return {};
+    const auto moved = -ObservedMove(edit, *before, *after);
+    if (after->handle)
+        Remember(aTarget, std::move(*after));
+    return moved;
 }
 
 bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,

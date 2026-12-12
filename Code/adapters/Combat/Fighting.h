@@ -58,6 +58,7 @@ class Fighting final : public CombatPort
     bool Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
                 Engine::SignatureOf<37534>* apReal) const;
 
+    // Read-only identity and retained handle resolution for native reactions.
     struct Body
     {
         ActorLife life;
@@ -67,6 +68,7 @@ class Fighting final : public CombatPort
         bool dead{};
         uint32_t mount{};
         uint32_t handle{};
+        const AIProcess* process{};
         [[nodiscard]] bool Player() const;
         bool operator==(const Body&) const = default;
     };
