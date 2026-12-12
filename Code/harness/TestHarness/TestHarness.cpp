@@ -1,9 +1,9 @@
 #include <Camera/PlayerCamera.h>
 #include <Diagnostics/LogRing.h>
 #include <Forms/TESRace.h>
-#include <Functions/References.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
+#include <Intercepts/Objects.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
@@ -508,8 +508,7 @@ Json Command(const Json& aRequest)
     auto* object = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(id)));
     if (!object || object->IsDeleted() || object->IsDisabled())
         return Error("no live reference");
-    ENGINE_FUNCTION(activate, 19796);
-    activate.Get()(object, PlayerCharacter::Get(), 0, nullptr, 1, 0);
+    Hooks::PressReference(object, PlayerCharacter::Get(), 0, nullptr, 1, 0);
     return {{"ok", true}};
 }
 
