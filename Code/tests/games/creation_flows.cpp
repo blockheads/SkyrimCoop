@@ -1,0 +1,357 @@
+#include <catch2/catch.hpp>
+#include <fake/FakeCreation.h>
+#include <join/CreationRun.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+using Call = FakeCreation::Call;
+using State = CreationRun::State;
+
+struct Creator
+{
+    FakeCreation game;
+    CreationRun run{game};
+    uint64_t now{};
+
+    State Frame(uint64_t aElapsed = 1)
+    {
+        now += aElapsed;
+        return run.Pump(now);
+    }
+
+    void RequestMenu()
+    {
+        game.menus = {.mainMenu = true};
+        game.inRoom = game.dressed = false;
+        REQUIRE(run.Start(now));
+        REQUIRE(Frame() == State::Creating);
+        game.menus = {};
+        game.inRoom = true;
+        REQUIRE(Frame() == State::Creating);
+        game.dressed = true;
+        REQUIRE(Frame() == State::Creating);
+        REQUIRE_FALSE(game.calls.empty());
+        REQUIRE(game.calls.back() == Call::Open);
+    }
+
+    void RequestSpells()
+    {
+        RequestMenu();
+        game.menus.raceMenu = true;
+        REQUIRE(Frame() == State::Creating);
+        game.named = true;
+        game.menus = {};
+        REQUIRE(Frame() == State::Creating);
+        REQUIRE(Frame() == State::Creating);
+        REQUIRE(game.spells);
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(Creator, "A guest from a running game leaves it once and waits for the room, outfit and name",
+                 "[join][creation][req:features/session:R2][req:features/session:E10]")
+{
+    REQUIRE(run.Start(now));
+    CHECK_FALSE(run.Displaced());
+    REQUIRE(Frame() == State::Creating);
+    CHECK(run.Displaced());
+    CHECK_FALSE(run.Start(now));
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls == std::vector{Call::Return});
+    game.menus = {.loading = true, .mainMenu = true};
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls == std::vector{Call::Return});
+    game.menus.loading = false;
+    CHECK(Frame() == State::Creating);
+    game.menus = {.loading = true};
+    CHECK(Frame() == State::Creating);
+    CHECK(game.roomReads == 0);
+    game.menus = {};
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls == std::vector{Call::Return, Call::Enter});
+
+    game.inRoom = true;
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame() == State::Creating);
+    CHECK(game.dressReads == 1);
+    game.dressed = true;
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls == std::vector{Call::Return, Call::Enter, Call::Dress, Call::Open});
+
+    game.menus.raceMenu = true;
+    CHECK(Frame(200000) == State::Creating);
+    CHECK(Frame(200000) == State::Creating);
+    game.named = true;
+    game.menus = {.naming = true};
+    CHECK(Frame(200000) == State::Creating);
+    game.menus = {};
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls.back() == Call::Watch);
+    CHECK(Frame() == State::Creating);
+    REQUIRE(game.spells);
+    CHECK(Frame() == State::Creating);
+    CHECK(game.grantReads == 0);
+
+    *game.spells = true;
+    game.grants.dawnguard = true;
+    CHECK(Frame() == State::Creating);
+    game.grants.perk = true;
+    CHECK(Frame(3000) == State::Creating);
+    game.grants.ability = true;
+    CHECK(Frame() == State::Completed);
+    CHECK(run.Displaced());
+    run.Cancel();
+    CHECK(Frame() == State::Completed);
+    CHECK(game.calls ==
+          std::vector{Call::Return, Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "Missing start data or a refused fade leaves the original game in place",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    game.available = false;
+    REQUIRE(run.Start(now));
+    CHECK(Frame() == State::Failed);
+    CHECK_FALSE(run.Displaced());
+    CHECK(game.calls == std::vector{Call::End});
+
+    game.available = true;
+    game.refuse = Call::Return;
+    REQUIRE(run.Start(now));
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame() == State::Failed);
+    CHECK_FALSE(run.Displaced());
+    CHECK(game.calls == std::vector{Call::End, Call::Return, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "A cancelled fade returns to the menu without starting the temporary world",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    REQUIRE(run.Start(now));
+    REQUIRE(Frame() == State::Creating);
+    run.Cancel();
+    CHECK(Frame() == State::Creating);
+    CHECK(run.Displaced());
+    game.menus = {.loading = true, .mainMenu = true};
+    CHECK(Frame() == State::Creating);
+    CHECK(game.calls == std::vector{Call::Return});
+    game.menus.loading = false;
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Return, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "Cancellation at room submission or during loading waits for a safe return",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    game.menus.mainMenu = true;
+    REQUIRE(run.Start(now));
+    SECTION("The native call reports a lost session before returning")
+    {
+        game.onEnter = [this] { run.Cancel(); };
+        REQUIRE(Frame() == State::Creating);
+    }
+    SECTION("The invite is refused as loading begins")
+    {
+        REQUIRE(Frame() == State::Creating);
+        run.Cancel();
+    }
+    REQUIRE(run.Displaced());
+    game.menus = {.loading = true};
+    CHECK(Frame() == State::Creating);
+    CHECK_FALSE(run.Start(now));
+    CHECK(game.roomReads == 0);
+    CHECK(game.calls == std::vector{Call::Enter});
+    game.menus = {};
+    CHECK(Frame() == State::Creating);
+    game.inRoom = true;
+    CHECK(Frame() == State::Failed);
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Enter, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "A cancelled outfit waits for the two equips without opening the creator",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    game.menus.mainMenu = true;
+    REQUIRE(run.Start(now));
+    REQUIRE(Frame() == State::Creating);
+    game.menus = {};
+    game.inRoom = true;
+    REQUIRE(Frame() == State::Creating);
+    run.Cancel();
+    CHECK(Frame() == State::Creating);
+    game.dressed = true;
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "A refused join lets the player finish the race menu without submitting spells",
+                 "[join][creation][req:features/session:R2][req:features/session:R4][req:features/session:R6]")
+{
+    RequestMenu();
+    CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open});
+    SECTION("The request is queued but the menu has not appeared yet")
+    {
+        run.Cancel();
+        CHECK(Frame() == State::Creating);
+        game.menus.raceMenu = true;
+    }
+    SECTION("The player is already choosing a race")
+    {
+        game.menus.raceMenu = true;
+        REQUIRE(Frame() == State::Creating);
+        REQUIRE(game.calls.back() == Call::Watch);
+        run.Cancel();
+    }
+    const auto before = game.calls;
+    CHECK(Frame() == State::Creating);
+    run.Cancel();
+    game.menus = {.naming = true};
+    game.named = true;
+    CHECK(Frame(200000) == State::Creating);
+    CHECK(game.calls == before);
+    CHECK_FALSE(run.Start(now));
+    game.menus = {};
+    CHECK(Frame() == State::Failed);
+    CHECK(Frame() == State::Failed);
+    CHECK(run.Displaced());
+    REQUIRE(game.calls.size() == before.size() + 1);
+    CHECK(game.calls.back() == Call::End);
+    CHECK_FALSE(game.spells);
+}
+
+TEST_CASE_METHOD(Creator, "A menu close alone never names the character or authorizes capture",
+                 "[join][creation][req:features/session:R2]")
+{
+    RequestMenu();
+    game.menus.raceMenu = true;
+    game.named = true; // An earlier rename did not occur in this watch.
+    REQUIRE(Frame() == State::Creating);
+    REQUIRE_FALSE(game.named);
+    game.menus = {};
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "A native refusal ends exactly once without retrying the refused operation",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    game.menus.mainMenu = true;
+    REQUIRE(run.Start(now));
+    SECTION("Room entry is refused")
+    {
+        game.refuse = Call::Enter;
+        REQUIRE(Frame() == State::Creating);
+        CHECK_FALSE(run.Displaced());
+    }
+    SECTION("Clothing is refused")
+    {
+        REQUIRE(Frame() == State::Creating);
+        game.menus = {};
+        game.inRoom = true;
+        game.refuse = Call::Dress;
+        REQUIRE(Frame() == State::Creating);
+    }
+    SECTION("The menu cannot open")
+    {
+        REQUIRE(Frame() == State::Creating);
+        game.menus = {};
+        game.inRoom = true;
+        REQUIRE(Frame() == State::Creating);
+        game.dressed = true;
+        game.refuse = Call::Open;
+        REQUIRE(Frame() == State::Creating);
+    }
+    REQUIRE_FALSE(game.calls.empty());
+    REQUIRE(game.refuse == game.calls.back());
+    const auto before = game.calls.size();
+    CHECK(Frame() == State::Failed);
+    CHECK(Frame() == State::Failed);
+    REQUIRE(game.calls.size() == before + 1);
+    CHECK(game.calls.back() == Call::End);
+}
+
+TEST_CASE_METHOD(Creator, "A refused watch or script cannot produce a character",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    RequestMenu();
+    game.menus.raceMenu = true;
+    SECTION("Skyrim cannot identify the open menu")
+    {
+        game.refuse = Call::Watch;
+        REQUIRE(Frame() == State::Creating);
+        CHECK(Frame(200000) == State::Creating);
+        game.menus = {};
+    }
+    SECTION("Skyrim rejects the Papyrus call")
+    {
+        REQUIRE(Frame() == State::Creating);
+        game.named = true;
+        game.menus = {};
+        REQUIRE(Frame() == State::Creating);
+        game.refuse = Call::Spells;
+        REQUIRE(Frame() == State::Creating);
+    }
+    REQUIRE_FALSE(game.calls.empty());
+    REQUIRE(game.refuse == game.calls.back());
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls.back() == Call::End);
+    CHECK_FALSE(game.spells);
+}
+
+TEST_CASE_METHOD(Creator, "Loading blocks cleanup even past the engine deadline",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    game.menus.mainMenu = true;
+    REQUIRE(run.Start(now));
+    REQUIRE(Frame() == State::Creating);
+    game.menus = {.loading = true};
+    CHECK(Frame(180000) == State::Creating);
+    CHECK(game.calls == std::vector{Call::Enter});
+    game.menus = {};
+    game.inRoom = true;
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Enter, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "Cancellation drains the dispatched spell call and ignores stale results on retry",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    RequestSpells();
+    const auto previous = game.spells;
+    run.Cancel();
+    CHECK(Frame() == State::Creating);
+    CHECK_FALSE(run.Start(now));
+    SECTION("The script returns after the join was refused")
+    {
+        *previous = true;
+        CHECK(Frame() == State::Failed);
+    }
+    SECTION("The script is still pending at the deadline")
+    {
+        CHECK(Frame(180000) == State::Failed);
+    }
+    CHECK(game.calls.back() == Call::End);
+    RequestSpells();
+    *previous = true;
+    CHECK(Frame() == State::Creating);
+    *game.spells = true;
+    CHECK(Frame() == State::Completed);
+}
+
+TEST_CASE_METHOD(Creator, "Pending startup grants share the bounded finalization wait",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    RequestSpells();
+    game.grants = {.dawnguard = true, .ability = true};
+    *game.spells = true;
+    CHECK(Frame(179999) == State::Creating);
+    CHECK(Frame() == State::Failed);
+    game.grants.perk = true;
+    CHECK(Frame() == State::Failed);
+    CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
+}

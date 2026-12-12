@@ -13,15 +13,16 @@ class NewCharacter final
     void Install();
     [[nodiscard]] bool Start(); // The caller has secured the player's original game.
     [[nodiscard]] State Pump();
-    void Cancel();
-    void Shutdown(); // With the naming hook quiescent, before releasing the plugin.
+    void Cancel(); // Keep pumping until the native menus and load have finished.
+    [[nodiscard]] bool Displaced() const
+    {
+        return m_run.Displaced();
+    }
+    // With the naming hook quiescent. On false, keep the plugin alive and retry next frame.
+    [[nodiscard]] bool Shutdown();
 
   private:
-    [[nodiscard]] CreationFacts Observe();
-    [[nodiscard]] bool Perform(CreationStep aStep);
-
-    bool m_installed{};
-    CreationRun m_run;
     Native::Creation m_creation;
+    CreationRun m_run{m_creation};
 };
 } // namespace Coop::Runtime

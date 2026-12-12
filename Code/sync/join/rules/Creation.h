@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <join/CreationTypes.h>
 
 namespace Coop
 {
@@ -14,24 +15,23 @@ enum class CreationStep : uint8_t
     Customize,
     Finalize,
     AddRaceSpells,
+    Closing, // An operation was refused or the join ended while Skyrim owned a menu.
     Complete,
     Failed
 };
 
 struct CreationFacts
 {
+    CreationMenus menus;
     bool available{};
-    bool mainMenu{};
-    bool loading{};
     bool inRoom{}; // The new player has a model in the start cell.
     bool dressed{};
-    bool raceMenu{};
-    bool naming{}; // Message box or text entry.
     bool named{};
     bool spellsGiven{};
-    bool refused{};
-    bool expired{}; // Start a fresh engine deadline on entering Finalize.
+    CreationGrants grants;
+    bool cancelled{};
+    bool expired{};
 };
 
-[[nodiscard]] CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts);
+[[nodiscard]] CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noexcept;
 } // namespace Coop

@@ -1,5 +1,7 @@
 #include <DefaultObjectManager.h>
 #include <EquipManager.h>
+#include <Forms/BGSPerk.h>
+#include <Forms/SpellItem.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Core.h>
@@ -7,10 +9,12 @@
 #include <Interface/UI.h>
 #include <Misc/GameVM.h>
 #include <PlayerCharacter.h>
+#include <SaveLoad.h>
 #include <SaveLoadManager.h>
 #include <TES.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
+#include <adapters/Saves/Exit.h>
 #include <intrin.h>
 
 namespace Coop::Native
@@ -56,11 +60,18 @@ struct NoArguments final : BSScript::IFunctionArguments
     }
 };
 
+constinit std::atomic<uint32_t> s_raceSpellCallbacks{};
+
 // Papyrus may return on a script thread after the session has abandoned this start.
 struct RaceSpellsReturned final : BSScript::IStackCallbackFunctor
 {
     explicit RaceSpellsReturned(const std::shared_ptr<std::atomic<bool>>& aDone) : done(aDone)
     {
+        ++s_raceSpellCallbacks;
+    }
+    ~RaceSpellsReturned() override
+    {
+        --s_raceSpellCallbacks;
     }
     void operator()(BSScript::Variable) override
     {
@@ -70,7 +81,12 @@ struct RaceSpellsReturned final : BSScript::IStackCallbackFunctor
 };
 } // namespace
 
-bool Creation::Available()
+bool Creation::CallbacksIdle()
+{
+    return s_raceSpellCallbacks.load() == 0;
+}
+
+bool Creation::Available() const
 {
     return Room() != nullptr;
 }
@@ -87,6 +103,19 @@ bool Creation::Loading()
     static const BSFixedString name("Loading Menu");
     const auto* ui = UI::Get();
     return !ui || ui->GetMenuOpen(name);
+}
+
+CreationMenus Creation::Menus() const
+{
+    const auto* game = BGSSaveLoadGame::Get();
+    if (Loading() || (game && game->IsSavingOrLoading()))
+        return {.loading = true};
+    return {.mainMenu = MainMenu(), .raceMenu = RaceMenu(), .naming = Naming()};
+}
+
+bool Creation::ReturnToMenu()
+{
+    return RequestMainMenu();
 }
 
 bool Creation::EnterRoom()
@@ -125,7 +154,7 @@ bool Creation::InRoom() const
            player->GetNiNode();
 }
 
-bool Creation::Dress() const
+bool Creation::Dress()
 {
     if (!InRoom() || RaceMenu())
         return false;
@@ -186,7 +215,7 @@ bool Creation::Naming()
     return ui && (ui->GetMenuOpen(message) || ui->GetMenuOpen(text));
 }
 
-bool Creation::OpenMenu() const
+bool Creation::OpenMenu()
 {
     if (!InRoom() || RaceMenu())
         return false;
@@ -200,20 +229,24 @@ bool Creation::WatchName()
     auto* ui = UI::Get();
     if (!m_character || !ui || !RaceMenu())
         return false;
-    m_named = 0;
-    m_menu = reinterpret_cast<uintptr_t>(ui->FindMenuByName(RaceMenuName()));
-    return m_menu != 0;
+    const auto menu = reinterpret_cast<uintptr_t>(ui->FindMenuByName(RaceMenuName()));
+    if (!menu)
+        return false;
+    m_expectedMenu.store(menu);
+    m_watching = true;
+    return true;
 }
 
 void Creation::ChangedName(uintptr_t aMenu, bool aNonempty)
 {
-    if (aNonempty)
-        m_named = aMenu;
+    // 52415 starts closing the menu. Match its 'this' during that call, without dereferencing it.
+    if (aMenu && aNonempty)
+        m_expectedMenu.compare_exchange_strong(aMenu, 0);
 }
 
 bool Creation::Named() const
 {
-    return m_menu && m_named == m_menu;
+    return m_watching && m_expectedMenu.load() == 0;
 }
 
 bool Creation::AddRaceSpells()
@@ -255,14 +288,37 @@ bool Creation::SpellsGiven() const
     return m_spells && m_spells->load();
 }
 
+CreationGrants Creation::Grants() const
+{
+    // DLC1Init's two grants observed after COC on 1.7.104 (docs/design/testing.md).
+    const auto* mods = ModManager::Get();
+    const auto* dlc = mods ? mods->GetByName("Dawnguard.esm") : nullptr;
+    if (!dlc || !dlc->IsLoaded())
+        return {};
+
+    CreationGrants grants{.dawnguard = true};
+    auto* player = PlayerCharacter::Get();
+    if (!player)
+        return grants;
+    const auto perk = dlc->GetFormId(0xD83A);
+    const auto ability = dlc->GetFormId(0x12CCC);
+    for (const auto* entry : player->perkRanks)
+        if (entry && entry->rank && entry->perk && entry->perk->formID == perk)
+            grants.perk = true;
+    for (uint32_t i = 0; i < player->addedSpells.size; ++i)
+        if (const auto* spell = player->addedSpells.Get(i); spell && spell->formID == ability)
+            grants.ability = true;
+    return grants;
+}
+
 void Creation::End()
 {
     const auto* saves = BGSSaveLoadManager::Get();
     if (m_character && saves && saves->currentCharacterId == m_character && PlayerCharacter::Get())
         InChargen(false);
     m_character = 0;
-    m_menu = 0;
-    m_named = 0;
+    m_watching = false;
+    m_expectedMenu.store(0);
     m_spells.reset();
 }
 } // namespace Coop::Native

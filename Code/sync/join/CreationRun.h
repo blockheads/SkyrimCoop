@@ -1,12 +1,12 @@
 #pragma once
-#include <cstdint>
-#include <join/rules/Arrival.h>
+#include <NoCopyMove.h>
+#include <join/CreationPort.h>
 #include <join/rules/Creation.h>
 
 namespace Coop
 {
-// One transition per frame. Only a change of step authorizes a native call.
-class CreationRun
+// One attempt at a time. Pump between frames, including after cancellation, until cleanup finishes.
+class CreationRun final
 {
   public:
     enum class State : uint8_t
@@ -16,45 +16,29 @@ class CreationRun
         Failed
     };
 
-    [[nodiscard]] State Status() const
+    explicit CreationRun(CreationPort& aPort) : m_port(aPort)
     {
-        if (m_step == CreationStep::Complete)
-            return State::Completed;
-        return m_step == CreationStep::Failed ? State::Failed : State::Creating;
     }
+    NO_COPY_MOVE(CreationRun);
 
-    [[nodiscard]] CreationStep Step() const
+    [[nodiscard]] bool Start(uint64_t aNow);
+    [[nodiscard]] State Pump(uint64_t aNow);
+    void Cancel();
+    [[nodiscard]] State Status() const;
+    // A fade or room start was accepted. Keep the original game for recovery until the visit ends.
+    [[nodiscard]] bool Displaced() const
     {
-        return m_step;
-    }
-
-    [[nodiscard]] bool Start(uint64_t aNow)
-    {
-        if (Status() == State::Creating)
-            return false;
-        m_step = CreationStep::Begin;
-        m_since = aNow;
-        return true;
-    }
-
-    [[nodiscard]] bool Advance(uint64_t aNow, CreationFacts aFacts)
-    {
-        aFacts.expired = Expired(m_since, aNow);
-        const auto next = DecideCreation(m_step, aFacts);
-        if (next == m_step)
-            return false;
-        m_step = next;
-        m_since = aNow;
-        return true;
-    }
-
-    [[nodiscard]] bool Cancel()
-    {
-        return Advance(m_since, {.refused = true});
+        return m_displaced;
     }
 
   private:
+    [[nodiscard]] CreationFacts Observe(uint64_t aNow) const;
+    [[nodiscard]] bool Perform(CreationStep aStep);
+
+    CreationPort& m_port;
     CreationStep m_step{CreationStep::Failed};
     uint64_t m_since{};
+    bool m_cancelled{};
+    bool m_displaced{};
 };
 } // namespace Coop

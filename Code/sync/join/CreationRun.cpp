@@ -1,0 +1,101 @@
+#include <join/CreationRun.h>
+#include <join/rules/Arrival.h>
+
+namespace Coop
+{
+CreationRun::State CreationRun::Status() const
+{
+    if (m_step == CreationStep::Complete)
+        return State::Completed;
+    return m_step == CreationStep::Failed ? State::Failed : State::Creating;
+}
+
+bool CreationRun::Start(uint64_t aNow)
+{
+    if (Status() == State::Creating)
+        return false;
+    m_step = CreationStep::Begin;
+    m_since = aNow;
+    m_cancelled = false;
+    m_displaced = false;
+    return true;
+}
+
+void CreationRun::Cancel()
+{
+    m_cancelled = true;
+}
+
+CreationFacts CreationRun::Observe(uint64_t aNow) const
+{
+    using enum CreationStep;
+    CreationFacts facts{.menus = m_port.Menus(), .cancelled = m_cancelled, .expired = Expired(m_since, aNow)};
+    if (facts.menus.loading)
+        return facts;
+    if (m_step == EnterRoom || m_step == Dress)
+        facts.inRoom = m_port.InRoom();
+    if (m_step == Dress && facts.inRoom)
+        facts.dressed = m_port.Dressed();
+    if (m_step == AddRaceSpells)
+        facts.spellsGiven = m_port.SpellsGiven();
+    if (facts.cancelled)
+        return facts;
+
+    if (m_step == Begin || m_step == ReturnToMenu)
+        facts.available = m_port.Available();
+    if (m_step == Finalize || m_step == AddRaceSpells)
+        facts.inRoom = m_port.InRoom();
+    if (m_step == Customize)
+        facts.named = m_port.Named();
+    if (facts.spellsGiven && facts.inRoom)
+        facts.grants = m_port.Grants();
+    return facts;
+}
+
+bool CreationRun::Perform(CreationStep aStep)
+{
+    using enum CreationStep;
+    switch (aStep)
+    {
+    case ReturnToMenu:
+        return m_port.ReturnToMenu();
+    case EnterRoom:
+        return m_port.EnterRoom();
+    case Dress:
+        return m_port.Dress();
+    case OpenMenu:
+        return m_port.OpenMenu();
+    case Customize:
+        return m_port.WatchName();
+    case AddRaceSpells:
+        return m_port.AddRaceSpells();
+    case Complete:
+    case Failed:
+        m_port.End();
+        return true;
+    case Finalize:
+    case Closing:
+        return true;
+    case Begin:
+        return false;
+    }
+    return false;
+}
+
+CreationRun::State CreationRun::Pump(uint64_t aNow)
+{
+    if (Status() != State::Creating)
+        return Status();
+    const auto next = DecideCreation(m_step, Observe(aNow));
+    if (next == m_step)
+        return State::Creating;
+
+    m_step = next;
+    m_since = aNow;
+    if (!Perform(next))
+        m_step = CreationStep::Closing; // Reobserve the menus before releasing chargen.
+    else if (next == CreationStep::ReturnToMenu || next == CreationStep::EnterRoom)
+        m_displaced = true;
+    return Status();
+}
+} // namespace Coop
