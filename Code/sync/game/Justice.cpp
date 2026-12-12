@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <core/Lookup.h>
+#include <crime/rules/Alarms.h>
 #include <game/Game.h>
 #include <utility>
 
@@ -9,7 +10,11 @@ void Game::Live::UpdateCrime(Host& aHost)
 {
     auto& input = crime.Input(loop);
     auto& bags = aHost.inventory;
-    aHost.crime.Update(loop, input);
+    auto& records = aHost.visits.records;
+    for (const auto sentence : aHost.crime.Update(loop, input))
+        for (const auto& [id, player] : records.Read().playing)
+            if (id != session.Local() && player.sheet)
+                records.Practice(id, SentenceLoss(*player.sheet, sentence.losses));
     for (const auto& fine : input.fines.Drain())
     {
         if (fine.gold)
@@ -21,7 +26,7 @@ void Game::Live::UpdateCrime(Host& aHost)
     }
     for (const auto& order : input.confiscations.Drain())
         for (const auto player : bags.JoinOrder())
-            aHost.crime.Collect(loop, order, player, aHost.visits.records.Read().playing.at(player).character,
+            aHost.crime.Collect(loop, order, player, records.Read().playing.at(player).character,
                                 bags.Player(player).body, bags.Contents(player));
 }
 

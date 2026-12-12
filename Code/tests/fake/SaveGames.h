@@ -23,13 +23,16 @@ struct SaveGames
     uint64_t now{1200};
     explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr,
               DialoguePort* apHostTalk = nullptr, DialoguePort* apGuestTalk = nullptr,
-              WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr)
+              WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr,
+              CrimePort* apHomeCrime = nullptr, CrimePort* apAwayCrime = nullptr)
         : host{world, ana, ana, first,
                {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
-                .holders = &homeHolders, .dialogue = apHostTalk, .objects = apHomeWorld, .followers = &followers, .maps = apHomeMap}},
+                .holders = &homeHolders, .dialogue = apHostTalk, .objects = apHomeWorld,
+                 .crime = apHomeCrime, .followers = &followers, .maps = apHomeMap}},
           guest{world, ben, ana, second,
                 {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
-                 .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld, .maps = apAwayMap}}
+                 .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld,
+                 .crime = apAwayCrime, .maps = apAwayMap}}
     {
         REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
         host.HostItems()->Place({cup, plainMug, true});
