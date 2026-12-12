@@ -227,7 +227,8 @@ TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelR
 std::optional<Destination> HostTravel::SettledAt(PlayerId aPlayer) const
 {
     const auto* member = Find(m_players, aPlayer);
-    if (!member || member->moving != ActionId{} || member->joining || member->recall != ActionId{} ||
+    // A vote already owns an earlier trip number. Do not overtake it with a private return.
+    if (m_check || !member || member->moving != ActionId{} || member->joining || member->recall != ActionId{} ||
         !member->player.here || !ValidArrival(*member->player.here))
         return {};
     return member->player.here;

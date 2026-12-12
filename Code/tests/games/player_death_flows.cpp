@@ -221,3 +221,44 @@ TEST_CASE_METHOD(SaveGames, "A mid-wipe guest chats immediately and loads only t
     CHECK(awayBag.bag.at(goldStack) == 41);
     CHECK(reader.loads == 1);
 }
+
+TEST_CASE_METHOD(DeathGames, "A fight supersedes a queued return and only a fresh landing can stand the player",
+                 "[death][travel][req:features/respawn:R1]")
+{
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    away.travel.loading = true;
+    now += 10500;
+    Frames(5);
+    REQUIRE(away.travel.queue);
+    Send(cy, MessageFrom<RequestFight>({third, 1}));
+    Frames(5);
+    CHECK(away.travel.cancelled == 1);
+    CHECK_FALSE(away.travel.queue);
+    away.travel.loading = false;
+    Send(cy, MessageFrom<RequestFight>({third}));
+    Frames(3);
+    now += 9000;
+    Frames(4);
+    CHECK(away.death.revives == 0);
+    now += 1000;
+    Frames(16);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.stood == inn);
+}
+
+TEST_CASE_METHOD(DeathGames, "A fast-travel vote wins over a simultaneous return",
+                 "[death][travel][req:features/spectating:R3]")
+{
+    away.death.Die();
+    Frames(6);
+    witness.travel.markers[14] = cave;
+    witness.travel.queue = QueuedMove{{}, 14};
+    Frames(); // The marker goes to the host on the next update.
+    now += 10500;
+    Frames(28);
+    CHECK(away.travel.checks == 0);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.stood == cave);
+}

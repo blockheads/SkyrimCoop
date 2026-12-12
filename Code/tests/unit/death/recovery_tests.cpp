@@ -80,3 +80,15 @@ TEST_CASE("Recovery requires the same body, its landing and a living anchor", "[
     member.body = *NextLife(down);
     CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Wait);
 }
+
+TEST_CASE("One authorization cannot issue two revives while waiting for native readback", "[death][physics]")
+{
+    CHECK(DecideBody(LifeStage::Dying, false, false, false) == BodyStep::Report);
+    CHECK(DecideBody(LifeStage::Dead, true, false, false) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Dying, true, true, false) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Dead, true, true, false) == BodyStep::Revive);
+    CHECK(DecideBody(LifeStage::Dead, true, true, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, true, true, true) == BodyStep::RemoveRagdoll);
+    CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Waiting, false));
+    CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Wiped, false));
+}

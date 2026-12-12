@@ -25,6 +25,7 @@ class Travel
     [[nodiscard]] std::optional<TravelSignal> TakeDeparture(GameLoop);
 
   private:
+    void Life(ActorLife aPlayer);
     void Order(const Journey& aTrip);
     void Depart(const TravelGate::Pending& aQueue);
     void Complete(const TravelGate::Pass& aPass, const Destination& aHere);

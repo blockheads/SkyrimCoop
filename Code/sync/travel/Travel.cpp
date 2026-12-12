@@ -1,3 +1,4 @@
+#include <Messages/CopyMessages.h>
 #include <Messages/TravelMessages.h>
 #include <travel/Travel.h>
 #include <travel/rules/Leash.h>
@@ -35,6 +36,9 @@ std::optional<TravelSignal> Travel::TakeDeparture(GameLoop)
 
 void Travel::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
+    // Close the old life here, before any later party orders in this same reliable batch.
+    if (const auto* player = MessageAs<NotifyPlayerLife>(aNotice))
+        Life(*player);
     if (const auto* trip = MessageAs<NotifyPartyTravel>(aNotice))
         Order(*trip);
     if (const auto* warning = MessageAs<NotifyLeash>(aNotice))
@@ -187,24 +191,31 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
     m_move.reset();
 }
 
+void Travel::Life(ActorLife aPlayer)
+{
+    if (aPlayer == m_player)
+        return;
+    if (m_player != ActorLife{})
+    {
+        m_gate->Retire();
+        m_number = 0;
+        m_move.reset();
+        m_completed.reset();
+        m_check.reset();
+        m_departure.reset();
+        m_leash.reset();
+        m_gather = false;
+    }
+    m_player = aPlayer;
+    m_here = false;
+}
+
 void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
 {
     if (!m_port || !m_session.AcceptingInput())
         return;
     m_now = aNow;
-    if (m_player != aPlayer)
-    {
-        if (m_player != ActorLife{})
-        {
-            m_gate->Retire();
-            m_number = 0;
-            m_move.reset();
-            m_completed.reset();
-            m_gather = false;
-        }
-        m_player = aPlayer;
-        m_here = false;
-    }
+    Life(aPlayer);
     const auto events = m_gate->Drain();
     if (events.arrived)
         m_completed = events.arrived;
