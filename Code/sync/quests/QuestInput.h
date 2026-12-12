@@ -30,7 +30,7 @@ class QuestInput
     // A missing slot reads the original save. An explicit empty slot hides even a saved target.
     [[nodiscard]] std::optional<RoleAddress> Role(uint32_t aQuest, uint32_t aSlot) const;
     [[nodiscard]] ShownRoles Roles(uint32_t aQuest) const;
-    void Show(uint32_t aQuest, ShownRoles aRoles);
+    void Show(uint32_t aQuest, ShownRoles aRoles, bool aStopped);
 
     // The script owner identifies a personal system quest. An event on an alias alone proves nothing.
     void Personal(uint32_t aQuest);
@@ -45,7 +45,7 @@ class QuestInput
     // Leaf lock. Only copy facts under it, never call the engine, a port or another inbox.
     mutable std::mutex m_lock;
     std::map<uint32_t, ShownRoles> m_shown;
-    std::set<uint32_t> m_personal;
+    std::set<uint32_t> m_personal, m_stopped;
     JournalChanges m_changes;
     uint32_t m_localHandle{};
     PartyLocations m_locations;

@@ -61,11 +61,15 @@ ENGINE_SIGNATURE(24791, BGSHeadPart**(TESNPC*)); // TESNPC::GetBaseOverlays
 ENGINE_SIGNATURE(24792, uint32_t(TESNPC*)); // TESNPC::GetNumBaseOverlays
 ENGINE_SIGNATURE(24988, void(TESQuest*, bool)); // TESQuest::SetFailed
 ENGINE_SIGNATURE(24991, void(TESQuest*, bool)); // TESQuest::sub_24991
+ENGINE_SIGNATURE(25000, void(TESQuest*)); // execute startup stages
+ENGINE_SIGNATURE(25001, void(TESQuest*)); // execute shutdown stages
 ENGINE_SIGNATURE(25003, bool(TESQuest*, bool*, bool)); // TESQuest::EnsureQuestStarted
 ENGINE_SIGNATURE(25004, bool(TESQuest*, uint16_t)); // TESQuest::SetStage
 ENGINE_SIGNATURE(25014, void(TESQuest*)); // TESQuest::Reset
+ENGINE_SIGNATURE(25015, void(TESQuest*)); // begin scenes on quest start
 ENGINE_SIGNATURE(25042, BGSBaseAlias*(TESQuest*, uint32_t)); // TESQuest::GetRefAlias
 ENGINE_SIGNATURE(25048, bool(TESQuest*, void*, void*, bool*)); // TESQuest::FillAliases
+ENGINE_SIGNATURE(25049, void(TESQuest*)); // clear all aliases on stop
 ENGINE_SIGNATURE(25051, void(TESQuest*, BGSBaseAlias*)); // TESQuest::ClearRefAlias
 ENGINE_SIGNATURE(25052, void(TESQuest*, uint32_t, TESObjectREFR*)); // TESQuest::ForceRefIntoAlias
 ENGINE_SIGNATURE(25053, void(TESQuest*, BGSBaseAlias*)); // TESQuest::ClearLocationAlias

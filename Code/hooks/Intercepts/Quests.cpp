@@ -56,12 +56,39 @@ struct Objective final : BSTEventSink<ObjectiveEvent>
     }
 } s_objective;
 
+bool Refused(const TESQuest* apQuest)
+{
+    return apQuest && s_calls.refuseWrite && s_calls.refuseWrite(apQuest->formID);
+}
+
+// A quest already present in the save can still be on the story manager's lists.
+template <uint32_t Id> struct QuestStep : Detour<Id>
+{
+    static void Hook(TESQuest* apQuest)
+    {
+        if (!Refused(apQuest))
+            Detour<Id>::Real(apQuest);
+    }
+};
+
+template <uint32_t Id> struct QueueQuest : Detour<Id>
+{
+    static void Hook(void* apTeller, TESQuest* apQuest)
+    {
+        if (!Refused(apQuest))
+            Detour<Id>::Real(apTeller, apQuest);
+    }
+};
+
 struct Reset : Detour<25014>
 {
     static void Hook(TESQuest* apQuest)
     {
-        Real(apQuest);
-        Changed(apQuest);
+        if (!Refused(apQuest))
+        {
+            Real(apQuest);
+            Changed(apQuest);
+        }
     }
 };
 
@@ -69,8 +96,11 @@ template <uint32_t Id> struct Clear : Detour<Id>
 {
     static void Hook(TESQuest* apQuest, BGSBaseAlias* apAlias)
     {
-        Detour<Id>::Real(apQuest, apAlias);
-        Changed(apQuest);
+        if (!Refused(apQuest))
+        {
+            Detour<Id>::Real(apQuest, apAlias);
+            Changed(apQuest);
+        }
     }
 };
 
@@ -78,15 +108,13 @@ template <uint32_t Id, class T> struct Force : Detour<Id>
 {
     static void Hook(TESQuest* apQuest, uint32_t aSlot, T* apFill)
     {
-        Detour<Id>::Real(apQuest, aSlot, apFill);
-        Changed(apQuest);
+        if (!Refused(apQuest))
+        {
+            Detour<Id>::Real(apQuest, aSlot, apFill);
+            Changed(apQuest);
+        }
     }
 };
-
-bool Refused(const TESQuest* apQuest)
-{
-    return apQuest && s_calls.refuseWrite && s_calls.refuseWrite(apQuest->formID);
-}
 
 struct SetStage : Detour<25004>
 {
@@ -247,6 +275,12 @@ Initializer s_quests([] {
         Install<ReadReference>();
         Install<ReadLocation>();
     }
+    Install<QueueQuest<32485>>();
+    Install<QueueQuest<32486>>();
+    Install<QuestStep<25000>>();
+    Install<QuestStep<25001>>();
+    Install<QuestStep<25015>>();
+    Install<QuestStep<25049>>();
     Install<Reset>();
     Install<Clear<25051>>();
     Install<Force<25052, TESObjectREFR>>();

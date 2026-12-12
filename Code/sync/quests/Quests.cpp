@@ -64,7 +64,7 @@ std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, const QuestRole& aRol
 }
 
 void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
-                  const QuestObjectHere& aObjects, bool aRetry)
+                  const QuestObjectHere& aObjects, bool aRetry, bool aStopped)
 {
     const auto previous = m_input->Roles(aQuest);
     auto shown = aRetry && !aRoles.empty() ? previous : ShownRoles{};
@@ -84,8 +84,8 @@ void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const C
     if (aRetry || !waiting.empty())
         m_waiting[aQuest] = std::move(waiting);
     // HUDMenu's normal target refresh reads the new slots, even for an already listed objective.
-    if (shown != previous)
-        m_input->Show(aQuest, shown);
+    if (!aRetry || shown != previous)
+        m_input->Show(aQuest, shown, aStopped);
 
     // Two slots may name one remote reference. Release only promotions acquired by this journal.
     if (auto* loaded = Find(m_promoted, aQuest))
@@ -117,7 +117,7 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
             continue;
         opened.insert(quest);
         m_port->Open(quest, BeginJournal(*before, record.flags, live.contains(quest)));
-        Show(quest, record.roles, aView, aObjects, false);
+        Show(quest, record.roles, aView, aObjects, false, !(record.flags & kQuestStarted));
     }
     if (!aPage.history.empty())
         for (const auto& entry : MissingEntries(m_port->History(), aPage.history))

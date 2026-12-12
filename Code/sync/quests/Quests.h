@@ -32,7 +32,7 @@ class Quests
     std::optional<LocatedRole> Locate(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView,
                                       const QuestObjectHere& aObjects);
     void Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
-              const QuestObjectHere& aObjects, bool aRetry);
+              const QuestObjectHere& aObjects, bool aRetry, bool aStopped = false);
     Session& m_session;
     QuestPort* m_port;
     std::shared_ptr<QuestInput> m_input;

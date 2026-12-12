@@ -204,7 +204,9 @@ TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the
     row = {lute, kQuestRunning | kQuestShown, 15, {15}, {{15, 1}}, {{5, RoleKind::Location, {0x18a56}}}};
     host.JournalInput()->Changed(lute);
     Frame();
-    REQUIRE(away.records[lute] == row);
+    REQUIRE(away.records[lute].stage == row.stage);
+    CHECK(away.records[lute].objectives == row.objectives);
+    CHECK((guest.JournalInput()->Role(lute, 5) == RoleAddress{0, 0x18a56}));
     row.flags = kQuestComplete | kQuestShown;
     row.roles.clear();
     host.JournalInput()->Changed(lute);
@@ -276,6 +278,31 @@ TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared
     CHECK(input->Drain().moved.empty());
 }
 
+TEST_CASE_METHOD(JournalGames, "Stopping a transferred quest hides the saved target without clearing its native alias",
+                 "[world][quests][actor-alias]")
+{
+    const QuestRole original{4, RoleKind::Reference, {0x1a677}};
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {{20, 1}}, {original}};
+    away.records[radiant] = row;
+    Frame();
+    const auto input = guest.JournalInput();
+    CHECK(input->Role(radiant, 4) == RoleAddress{0x1a677});
+    row = {radiant};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(input->Role(radiant, 4) == RoleAddress{});
+    CHECK(away.records.at(radiant).roles == std::vector{original});
+    CHECK(away.notices.empty());
+    row = {radiant, 1, 10, {10}, {}, {{4, RoleKind::Reference, {0x1a678}}}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(input->Role(radiant, 4) == RoleAddress{0x1a678});
+    input->Personal(radiant);
+    CHECK_FALSE(input->Role(radiant, 4));
+    CHECK(away.records.at(radiant).roles == std::vector{original});
+}
+
 TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its inventory a second time",
                  "[world][quests][actor-alias]")
 {
@@ -326,7 +353,7 @@ TEST_CASE_METHOD(JournalGames, "Two markers release one remote promotion only af
     host.JournalInput()->Changed(radiant);
     Frame();
     CHECK(away.released == std::vector{ref});
-    CHECK_FALSE(guest.JournalInput()->Role(radiant, 4));
+    CHECK(guest.JournalInput()->Role(radiant, 4) == RoleAddress{});
 }
 
 TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and clear independently of stage playback",

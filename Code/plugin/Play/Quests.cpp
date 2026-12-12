@@ -99,10 +99,10 @@ uint64_t Visit(void* apManager, const BGSStoryEvent* apEvent, void* apTimer, boo
     const auto game = ActionInput();
     const auto input = game ? game->quests.load() : nullptr;
     const auto calls = game ? game->ActiveScripts() : nullptr;
-    if (!input || !calls || !apEvent || !apTimedOut)
+    if (!input || !apEvent || !apTimedOut)
         return original();
     const auto visit = Native::VisitStory(*apEvent);
-    const auto choice = input->Begin(visit, *calls->View());
+    const auto choice = calls ? input->Begin(visit, *calls->View()) : StoryChoice{input->host};
     if (!choice.process)
     {
         *apTimedOut = false;

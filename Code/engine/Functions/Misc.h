@@ -39,6 +39,8 @@ ENGINE_SIGNATURE(32330, BGSStoryEvent*(BGSStoryEvent*, uint32_t, const void*));
 ENGINE_SIGNATURE(32359, uint32_t(BGSStoryEventManager*, uint32_t, const void*)); // BGSStoryEventManager::AddEvent_Impl
 ENGINE_SIGNATURE(32372, uint64_t(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)); // BGSStoryManager::ProcessEvent
 ENGINE_SIGNATURE(32374, void(void*, int32_t, const uint32_t*, TESForm*, TESForm*, bool, float, float)); // BGSStoryManager::sub_32374
+ENGINE_SIGNATURE(32485, void(void*, TESQuest*)); // BGSStoryTeller::BeginStartUpQuest
+ENGINE_SIGNATURE(32486, void(void*, TESQuest*)); // BGSStoryTeller::BeginShutDownQuest
 ENGINE_SIGNATURE(35254, MenuTopicManager::Dialogue*(MenuTopicManager::Dialogue*, TESQuest*, TESTopic*, TESTopicInfo*, TESObjectREFR*, bool));
 ENGINE_SIGNATURE(35267, bool(MenuTopicManager*, bool aSkipHidden)); // MenuTopicManager::FirstOption
 ENGINE_SIGNATURE(35269, void(MenuTopicManager*, uint32_t aIndex)); // MenuTopicManager::SelectDialogue
