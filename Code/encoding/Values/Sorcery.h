@@ -28,7 +28,8 @@ enum class LandingKind : uint8_t
 {
     Ordinary,
     Summon,
-    Raise
+    Raise,
+    HitSpell // 38766 casts the selected spell through the victim's instant caster
 };
 enum class RecipeKind : uint8_t
 {

@@ -32,6 +32,7 @@ class Spells final : public MagicPort
     void Interrupt(ActorMagicCaster*) const;
     bool Guest() const;
     bool Add(MagicTarget*, MagicTarget::AddTargetData&, Engine::SignatureOf<34526>*) const;
+    bool HitSpell(Actor*, SpellItem*, Actor*) const;
     bool CopyPerks(const Actor*) const;
     void Evaluate(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*) const;
     static std::optional<bool> CasterCondition(const TESConditionItem*, ConditionCheckParams&,

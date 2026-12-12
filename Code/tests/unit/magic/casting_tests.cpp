@@ -110,6 +110,22 @@ TEST_CASE("A crafted landing identifies exactly one ordered entry without local 
     CHECK_FALSE(valid());
 }
 
+TEST_CASE("An attack perk selects a whole spell on the attacker and Skyrim casts it once on the victim",
+          "[EffectRules]")
+{
+    const PlayerId guest{33}, host{12};
+    const ActorFacts from{{SubjectId{44}, LifeId{72}}, guest, true, true};
+    const ActorFacts to{{SubjectId{48}, LifeId{82}}, host, false, true};
+    SpellLanding proc{.caster = from.body, .target = to.body, .spell = 123, .kind = LandingKind::HitSpell};
+    CHECK(AcceptLanding(guest, host, proc, from, to, {}, {}));
+    CHECK_FALSE(AcceptLanding(host, host, proc, from, to, {}, {}));
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, ActionId{8}, ActionId{8}));
+    proc.effect = 456;
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, {}, {}));
+    CHECK(JudgeLanding({SpellSide::NpcCopy, SpellSide::NpcCopy, true, true}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({SpellSide::Npc, SpellSide::Npc, true, false}) == SpellLandingStep::Native);
+}
+
 TEST_CASE("Protection and fellow riders refuse even a correctly identified player spell", "[EffectRules]")
 {
     const PlayerId guest{33}, host{12};

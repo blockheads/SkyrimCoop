@@ -1,3 +1,5 @@
+#include <DirectCall.h>
+#include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/JitAssembly.h>
 #include <Hooks/Memory.h>
@@ -6,6 +8,7 @@
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <cstring>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -13,6 +16,27 @@ namespace
 {
 MagicCallbacks s_magic{};
 bool s_guarded{};
+
+Engine::SignatureOf<38766>* s_hitSpell{};
+
+void HitSpell(Actor* apVictim, SpellItem* apSpell, Actor* apAttacker, TESBoundObject* apWeapon)
+{
+    if (!s_magic.hitSpell || !s_magic.hitSpell(apVictim, apSpell, apAttacker))
+        s_hitSpell(apVictim, apSpell, apAttacker, apWeapon);
+}
+
+void InstallHitSpell(uint32_t aCaller, ptrdiff_t aOffset)
+{
+    const HookGate gate(__FILE__);
+    if (PatchesSuppressed() || !aOffset)
+        return;
+    const VersionDbPtr<uint8_t> caller(aCaller);
+    ENGINE_FUNCTION(apply, 38766);
+    if (auto* site = DirectCall::Match(caller.Get(), aOffset, reinterpret_cast<uintptr_t>(apply.Get())))
+        SwapCall(site, s_hitSpell, &HitSpell);
+    else
+        spdlog::warn("Hit perk site {} changed, keeping its native call", aCaller);
+}
 
 struct SpellCast : Detour<34144>
 {
@@ -207,6 +231,9 @@ bool GuardLaunch()
 }
 Initializer s_magicHooks([] {
     s_guarded = GuardLaunch();
+    InstallHitSpell(38748, SkyrimRuntime::WeaponHitSpell);
+    InstallHitSpell(38627, SkyrimRuntime::BashHitSpell);
+    InstallHitSpell(43710, SkyrimRuntime::ArrowHitSpell);
     Install<SpellCast>();
     Install<InterruptCast>();
     Install<UpdateCast>();

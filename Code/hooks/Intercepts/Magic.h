@@ -14,6 +14,7 @@ struct MagicCallbacks
     void (*interrupt)(ActorMagicCaster*);
     bool (*guest)();
     bool (*add)(MagicTarget*, MagicTarget::AddTargetData&, Engine::SignatureOf<34526>*);
+    bool (*hitSpell)(Actor*, SpellItem*, Actor*);
     bool (*copyPerks)(const Actor*);
     void (*evaluate)(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*);
     void (*visual)(ActiveEffect*, bool, bool);

@@ -2,6 +2,7 @@
 #include <Effects/ActiveEffect.h>
 #include <Events.h>
 #include <Forms/MagicItem.h>
+#include <Forms/SpellItem.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -27,6 +28,31 @@ LandingKind Kind(const EffectSetting& aEffect)
     return LandingKind::Ordinary;
 }
 } // namespace
+bool Spells::HitSpell(Actor* apVictim, SpellItem* apSpell, Actor* apAttacker) const
+{
+    // At these three calls the perk has already chosen a spell. Inside 38766
+    // Skyrim switches to the victim's own caster, so 34526 alone loses the attacker.
+    const auto view = Read();
+    if (!view || !m_canAct() || !apVictim || !apSpell || !apAttacker)
+        return false;
+    const auto step = MagicCallbacks::Landing({Side(*view, apAttacker), Side(*view, apVictim), apAttacker == apVictim,
+                                               view->guest, false, m_combat.Together(apAttacker, apVictim),
+                                               LandingKind::HitSpell});
+    if (step == SpellLandingStep::Native)
+        return false;
+    if (step == SpellLandingStep::AskOwner)
+    {
+        const auto* from = view->actors->Find(apAttacker);
+        const auto* to = view->actors->Find(apVictim);
+        if (from && to && !apSpell->IsTemporary())
+            view->input->Post(SpellLanding{.caster = from->life, .target = to->life, .spell = apSpell->formID,
+                                           .kind = LandingKind::HitSpell});
+        else
+            view->input->Unsupported();
+    }
+    return true;
+}
+
 bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engine::SignatureOf<34526>* apReal) const
 {
     if (&aData == s_add)
@@ -96,6 +122,15 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Refused;
     if (!m_copies.Trained(e.caster, *caster))
         return SpellResult::Missing;
+    if (e.kind == LandingKind::HitSpell)
+    {
+        auto* selected = ::Cast<SpellItem>(TESForm::GetById(e.spell));
+        if (!selected || m_copies.Mode(target) != ActorMode::Local)
+            return SpellResult::Refused;
+        ENGINE_FUNCTION(apply, 38766);
+        apply(target, selected, caster, nullptr);
+        return SpellResult::Applied;
+    }
     LandingSpell resolved(e);
     auto* spell = resolved.Get();
     if (!spell || e.entry >= spell->listOfEffects.length)

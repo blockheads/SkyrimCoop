@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <fake/FightGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -216,19 +215,19 @@ TEST_CASE_METHOD(FightGames, "A guest hit perk lands once alongside the physical
     state.training.emplace().perks = {{0xfe003492, 1}};
     guest.magic.Set(state);
     Frames(8);
-    const SpellLanding bleed{second, guard, 0xfe004574, 0xfe004575, 0, 5.f};
+    const SpellLanding bleed{.caster = second, .target = guard, .spell = 0xfe004574, .kind = LandingKind::HitSpell};
     // DealDamage on the attacker's game runs its perk entry and ProcessHit.
     REQUIRE(CombatCallbacks::Route(CombatSide::Here, CombatSide::NpcCopy, false) == HitRoute::Relay);
     guest.StrikeAt(guard, 12.f);
-    home.magic.outcome = SpellResult::Attacked;
-    REQUIRE(MagicCallbacks::Landing({SpellSide::Player, SpellSide::NpcCopy}) == SpellLandingStep::AskOwner);
+    REQUIRE(MagicCallbacks::Landing({SpellSide::Player, SpellSide::NpcCopy, false, true, false, false, bleed.kind}) ==
+            SpellLandingStep::AskOwner);
     guest.magic.input->Post(bleed);
     // Neither a replayed swing nor a nested native add by the copy can produce a second proc.
     CHECK(CombatCallbacks::Route(CombatSide::OtherPlayer, CombatSide::Npc, false) == HitRoute::Ignore);
-    CHECK(MagicCallbacks::Landing({SpellSide::OtherPlayer, SpellSide::Npc}) == SpellLandingStep::Ignore);
+    CHECK(MagicCallbacks::Landing({SpellSide::OtherPlayer, SpellSide::Npc, false, false, false, false, bleed.kind}) ==
+          SpellLandingStep::Ignore);
     Frames(12);
-    // A hostile landing asks Combat for a reaction but never another damaging strike.
-    CHECK(std::ranges::count_if(home.native.hits, [](const Strike& hit) { return hit.damage != 0; }) == 1);
+    CHECK(home.native.hits.size() == 1);
     CHECK(home.native.health.at(guard.actor) == 168.f);
     CHECK(home.magic.applied == std::vector{bleed});
     CHECK(home.magic.ranks == std::vector{state.training->perks});

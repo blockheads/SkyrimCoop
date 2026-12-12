@@ -118,14 +118,19 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
                    const ActorFacts& aTarget, ActionId aRide, ActionId aOther)
 {
     if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource) || aTarget.body != aEffect.target ||
-        aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !Form(aEffect.effect) || !std::isfinite(aEffect.magnitude) ||
+        aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !std::isfinite(aEffect.magnitude) ||
         !std::isfinite(aEffect.strength) || !Finite(aEffect.point) || aEffect.hand > 4 || aEffect.source >= 0xff000000)
+        return false;
+    if (aEffect.kind != LandingKind::HitSpell && !Form(aEffect.effect))
         return false;
     if (aEffect.kind == LandingKind::Summon)
         return aFrom != aHost && aEffect.caster == aEffect.target;
     if (aTarget.owner == aFrom || (aRide != ActionId{} && aRide == aOther) ||
         (aTarget.use && aTarget.use->role == Role::Victim))
         return false;
+    if (aEffect.kind == LandingKind::HitSpell)
+        return aTarget.alive && Form(aEffect.spell) &&
+               aEffect == SpellLanding{.caster = aEffect.caster, .target = aEffect.target, .spell = aEffect.spell, .kind = aEffect.kind};
     if (aEffect.kind == LandingKind::Raise)
         return aTarget.owner == aHost && !aTarget.player && !aTarget.alive;
     return aEffect.kind == LandingKind::Ordinary && aTarget.alive;
