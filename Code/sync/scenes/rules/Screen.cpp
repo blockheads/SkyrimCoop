@@ -1,8 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <scenes/rules/Screen.h>
-#include <scripts/rules/Invocation.h>
-#include <travel/rules/Travel.h>
 
 namespace Coop
 {
@@ -17,13 +15,15 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
     return aCause.personal ? aLocal : PlayerId{};
 }
 
-PlayerPart DecidePart(const ScriptView& aView, const ScriptCause& aCause, uint32_t aForm)
+PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm) const
 {
-    if (!ScriptPlayer(aView, aForm))
+    if (!aForm || (aForm != 0x14 && std::ranges::none_of(aView.party, [aForm](const ScriptMember& member) {
+                       return member.copy && member.copy->form == aForm;
+                   })))
         return PlayerPart::Original;
-    if (aCause.world != aView.world || (aCause.departed && !aCause.story && !aCause.line.info))
+    if (cause.world != aView.world || (cause.departed && !cause.story && !cause.line.info))
         return PlayerPart::Ignore;
-    const auto audience = ScreenAudience(aCause, aView.local);
+    const auto audience = ScreenAudience(cause, aView.local);
     if (audience == aView.local)
         return PlayerPart::Local;
     if (aView.local != aView.host)
@@ -31,7 +31,7 @@ PlayerPart DecidePart(const ScriptView& aView, const ScriptCause& aCause, uint32
     if (audience == PlayerId{})
         return PlayerPart::Party;
     const auto member = std::ranges::find(aView.party, audience, &ScriptMember::player);
-    return member != aView.party.end() && member->body == aCause.line.character && !member->travelling
+    return member != aView.party.end() && member->body == cause.line.character && !member->travelling
                ? PlayerPart::Guest
                : PlayerPart::Ignore;
 }
@@ -169,7 +169,8 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
     case ScreenOp::Idle:
         return aEffect.form && !aEffect.release;
     case ScreenOp::Move:
-        return !aEffect.release && ValidDestination(aEffect.move);
+        // Travel::Stage checks the cell, coordinates and grid before touching the native slot.
+        return !aEffect.release && (aEffect.move.space || aEffect.move.place.cell != SubjectId{});
     case ScreenOp::Animation:
         return !aEffect.release && !aEffect.text.empty() && aEffect.text.size() <= 256;
     case ScreenOp::Notice:

@@ -18,7 +18,6 @@
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
 #include <adapters/Travel/PlayerTravel.h>
-#include <scenes/rules/Screen.h>
 #include <algorithm>
 #include <array>
 #if COOP_TEST_HARNESS
@@ -540,7 +539,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (callback == 54732 || callback == 55380 || callback == 56199)
     {
         const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
-        const auto part = DecidePart(*view, plan.cause, target);
+        const auto part = SceneSource{plan.cause}.Part(*view, target);
         if (part == PlayerPart::Ignore)
             return Empty(*stack);
         if (part != PlayerPart::Original)
@@ -792,7 +791,7 @@ BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::
         return apReal(apJob, apResult);
 
     const auto view = calls->View();
-    const auto part = DecidePart(*view, tag->cause, kPlayer);
+    const auto part = SceneSource{tag->cause}.Part(*view, kPlayer);
     const auto screens = input->screens.load();
     if (!screens || !input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
         return new (apResult) BSScript::Variable();

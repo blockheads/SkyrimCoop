@@ -4,15 +4,6 @@
 
 namespace Coop
 {
-enum class PlayerPart : uint8_t
-{
-    Original, // Non-player reference
-    Local,
-    Party,
-    Guest,
-    Ignore
-};
-[[nodiscard]] PlayerPart DecidePart(const ScriptView& aView, const ScriptCause& aCause, uint32_t aForm);
 [[nodiscard]] bool StagesPlayer(ScreenOp aOp);
 
 // No player denotes a story moment on every screen.

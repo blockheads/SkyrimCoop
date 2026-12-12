@@ -4,7 +4,6 @@
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
 #include <join/rules/SaveRequests.h>
-#include <scenes/rules/Screen.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -639,9 +638,9 @@ TEST_CASE_METHOD(SceneGames, "A story idle or graph event plays on each player o
     const auto target = GENERATE(0x14U, 0xff001234U);
     const ScreenEffect idle{.op = ScreenOp::Idle, .form = 0x10deb8};
     const ScreenEffect animation{.op = ScreenOp::Animation, .text = "IdleForceDefaultState"};
-    REQUIRE(DecidePart(view, quest.cause, target) == PlayerPart::Party);
-    CHECK(DecidePart(view, quest.cause, 0x13486) == PlayerPart::Original);
-    CHECK(DecidePart(view, quest.cause, copy + 1) == PlayerPart::Original);
+    REQUIRE(quest.Part(view, target) == PlayerPart::Party);
+    CHECK(quest.Part(view, 0x13486) == PlayerPart::Original);
+    CHECK(quest.Part(view, copy + 1) == PlayerPart::Original);
     for (const auto& effect : {idle, animation})
     {
         REQUIRE(home.Play(effect, nullptr)); // The world VM ran its native on the host's own player.
@@ -663,11 +662,11 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
 {
     constexpr uint32_t copy = 0xff001234;
     ScriptView view{world, ana, ana, {{ana, first}, {ben, second, ActorKey{world, second, copy, 1}}}};
-    REQUIRE(DecidePart(view, lever.cause, copy) == PlayerPart::Guest);
-    CHECK(DecidePart(view, lever.cause, 0x14) == PlayerPart::Guest);
+    REQUIRE(lever.Part(view, copy) == PlayerPart::Guest);
+    CHECK(lever.Part(view, 0x14) == PlayerPart::Guest);
     auto story = lever.cause;
     story.story = true;
-    CHECK(DecidePart(view, story, copy) == PlayerPart::Party);
+    CHECK(SceneSource{story}.Part(view, copy) == PlayerPart::Party);
     const ScreenEffect start{.op = ScreenOp::Animation, .text = "BleedOutStart"};
     const ScreenEffect stop{.op = ScreenOp::Animation, .text = "BleedOutStop"};
     vm->Post(lever, start);
@@ -679,5 +678,5 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
     CHECK(away.played[0].text == start.text);
     CHECK(away.played[1].text == stop.text);
     view.party.pop_back();
-    CHECK(DecidePart(view, lever.cause, 0x14) == PlayerPart::Ignore);
+    CHECK(lever.Part(view, 0x14) == PlayerPart::Ignore);
 }

@@ -5,12 +5,22 @@
 
 namespace Coop
 {
+enum class PlayerPart : uint8_t
+{
+    Original, // Non-player reference
+    Local,
+    Party,
+    Guest,
+    Ignore
+};
+
 // The calling script's object identifies a hold across waits and separate fragments.
 // It is meaningful only on the VM that made the call.
 struct SceneSource
 {
     ScriptCause cause;
     uint64_t owner{};
+    [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm) const;
     [[nodiscard]] bool RelayBox(const ScriptView& aView) const;
     [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
 };
