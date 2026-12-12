@@ -599,26 +599,31 @@ TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former tw
     CHECK(away.At(firstTwin).state.scale == 100);
 }
 
-TEST_CASE("Shared globals catch up on join and guests keep personal writes", "[globals][world][req:general/same-on-every-game:R4]")
+TEST_CASE("Shared globals catch up on join and guests keep personal writes",
+          "[globals][world][req:general/same-on-every-game:R4][req:party/each-players-own:R6]")
 {
-    constexpr uint32_t story = 0x87e1c, mod = 0xfe02a801, beast = 0x2000011, hour = 0x38;
+    constexpr uint32_t story = 0x87e1c, mod = 0xfe02a801, beast = 0x2000011, hour = 0x38, vampire = 0xed06d;
     ObjectGames games(false);
     for (auto* port : {&games.home, &games.away, &games.late})
     {
         port->globals[story] = {story, 3.f};
         port->globals[mod] = {mod, 1.f};
         port->globals[beast] = {.form = beast, .value = 8.f, .personal = true};
+        port->globals[vampire] = {
+            .form = vampire, .value = 0.f, .personal = GlobalReading::CharacterCounter("PlayerIsVampire", false)};
         port->globals[hour] = {.form = hour, .value = 16.f, .calendar = true};
     }
     games.away.globals[story].value = 0.f;
     games.host.Objects().Inputs()->Wrote({story}); // Changed while the initial save was in flight.
     games.away.globals[beast].value = 4.f;
+    games.away.globals[vampire].value = 1.f;
     games.away.globals[hour].value = 15.f;
     games.Frame();
     CHECK(games.away.globals[story].value == 3.f);
     CHECK(games.away.globalEdits == 1);
     games.home.globals[story].value = 7.f;
     games.host.Objects().Inputs()->Wrote({story});
+    games.host.Objects().Inputs()->Wrote({vampire});
     games.home.globals[beast].value -= 2.f;
     games.host.Objects().Inputs()->Wrote({beast});
     games.away.globals[mod].value = 20.f;
@@ -632,6 +637,8 @@ TEST_CASE("Shared globals catch up on join and guests keep personal writes", "[g
     CHECK(games.away.globals[mod].value == 20.f);
     CHECK(games.late.globals[mod].value == 99.f);
     CHECK(games.away.globals[beast].value == 4.f);
+    CHECK(games.away.globals[vampire].value == 1.f);
+    CHECK(games.home.globals[vampire].value == 0.f);
     CHECK(games.away.globals[hour].value == 15.f);
     games.away.globals[story].value = 123.f;
     games.guest.Objects().Inputs()->Wrote({story});

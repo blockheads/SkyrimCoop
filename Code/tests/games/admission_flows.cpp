@@ -791,3 +791,59 @@ TEST_CASE_METHOD(AdmissionGames, "A retained outfit wears the bound sword on the
     CHECK(here.bag.at(quest) == 1);
     CHECK_FALSE(here.bag.contains(worn));
 }
+
+TEST_CASE_METHOD(AdmissionGames,
+                 "Vampire appearance, abilities and counters belong to the selected player across visits",
+                 "[transport][join][vampirism][records][req:party/each-players-own:R6][req:features/session:R2]")
+{
+    constexpr uint32_t vampire = 0xed06d, ability = 0x2e1c3, hunger = 0x2e1c4;
+    const bool hostVampire = GENERATE(false, true);
+    home.player = Dressed({});
+    away.player = Dressed({});
+    home.player->looks.race = hostVampire ? 0x88794 : 0x13746;
+    away.player->looks.race = 0x13745;
+    local.sheet->base = hostVampire ? "Nord vampire" : "Nord";
+    local.sheet->personal.counters[vampire] = hostVampire ? 1.f : 0.f;
+    if (hostVampire)
+        local.sheet->spells = {ability};
+    carried.sheet->base = "Khajiit";
+    carried.sheet->personal.counters[vampire] = 0;
+    reader.inheritedSheet = *local.sheet;
+
+    const auto port = host.Host(world, local);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    Select();
+    Until([&] { return guest.InParty() && home.actors.size() == 1; });
+    REQUIRE(ReadCharacter(reader).sheet == carried.sheet);
+    if (!hostVampire)
+    {
+        // The native disease has already changed this player's base, appearance and ability.
+        reader.sheet->base = "Khajiit vampire";
+        reader.sheet->personal.counters[vampire] = 1;
+        reader.sheet->spells = {ability};
+        away.player->looks.race = 0x88845;
+        const auto body = guest.Playing()->Actors().Status()->local;
+        Until([&] { return home.actors.at(body.actor).looks.race == 0x88845; });
+        CHECK(home.player->looks.race == 0x13746);
+        reader.sheet->spells = {hunger};
+        guest.Playing()->ReportCharacter(guestId, body, *reader.sheet);
+        Until([&] { return host.Playing()->PlayingCharacter(PlayerId{2})->sheet == reader.sheet; });
+    }
+    const auto expected = ReadCharacter(reader).sheet;
+    REQUIRE(expected);
+    CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == local.sheet);
+    guest.Close();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    reader.inheritedSheet = *local.sheet;
+    reader.sheet.reset();
+    REQUIRE(guest.Connect(port));
+    Until([&] { return guest.Offer().has_value(); });
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({world, guest.Offer()->records.front()}));
+    Until([&] { return guest.InParty(); });
+    CHECK(ReadCharacter(reader).sheet == expected);
+    CHECK(reader.inheritedSheet.personal.counters.at(vampire) == (hostVampire ? 0.f : 1.f));
+    CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == local.sheet);
+}
