@@ -171,6 +171,14 @@ TEST_CASE("Only actor pools allow engine rounding in the state readback", "[acto
     read = state;
     read.health.current = std::numeric_limits<float>::infinity();
     CHECK_FALSE(SameCondition(read, state));
+    ActorCondition dragon;
+    dragon.health = {3000, 0, 40};
+    auto wounded = dragon;
+    wounded.health.current += std::nextafter(3000.f, 4000.f) - 3000.f;
+    CHECK(SameCondition(wounded, dragon));
+    CHECK(ReconcilePools(wounded, dragon).empty());
+    wounded.health.current += .01f;
+    CHECK_FALSE(SameCondition(wounded, dragon));
     read.health.current = 90.01f;
     CHECK_FALSE(SameCondition(read, state));
     CHECK(ReconcilePools(read, state).size() == 1);

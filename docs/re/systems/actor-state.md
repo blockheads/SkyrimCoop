@@ -220,6 +220,14 @@ guest: WeapEquip from the stream ... its own weaponDraw (3) ... Unequip from the
 - `Actor::Resurrect` 37321 writes neither flag, and does not look at the answer of the graph's reset action
   (`0x140678643`).
 
+## Copies and value readback in the rewrite
+
+Compare a restored current value with tolerance for the magnitudes of the permanent and
+temporary modifiers. A small remaining value may result from subtracting two large numbers.
+Stop after the first readback. A registration change or a value callback (38470) wakes that
+copy. If Skyrim refuses a write without a callback, the next owner report or registration change
+will retry it. The actor remains available to graph playback while a stat differs.
+
 ## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
 
 Read in IDA on 1.7.104 (journaled in `agent-third-party-natives.tsv`, plus `40098` in `agent-shout-kill-crash.tsv`),

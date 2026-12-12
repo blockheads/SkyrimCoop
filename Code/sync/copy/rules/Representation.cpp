@@ -15,17 +15,19 @@ bool ValidPool(const ActorPool& aPool)
 
 // Skyrim reads the total back after adding several single-precision modifiers.
 // Allow the rounding of those sums, including cancellation near zero.
-bool SameValue(float aSeen, float aTarget)
+bool SameValue(float aSeen, float aTarget, float aModifierScale = 0)
 {
-    const float scale = std::max(std::abs(aSeen), std::abs(aTarget));
+    const float scale = std::max({std::abs(aSeen), std::abs(aTarget), aModifierScale});
     const float tolerance = std::max(.0001f, 4 * std::numeric_limits<float>::epsilon() * scale);
     return std::isfinite(scale) && std::abs(aSeen - aTarget) <= tolerance;
 }
 
 bool SamePool(const ActorPool& aSeen, const ActorPool& aTarget)
 {
+    // A dragon at 40 of 3000 health loses precision at 3000 when damage is added.
+    const float maximum = std::max(std::abs(aTarget.permanent), std::abs(aTarget.temporary));
     return SameValue(aSeen.permanent, aTarget.permanent) && SameValue(aSeen.temporary, aTarget.temporary) &&
-           SameValue(aSeen.current, aTarget.current);
+           SameValue(aSeen.current, aTarget.current, maximum);
 }
 
 void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aSeen, const ActorPool& aTarget)
