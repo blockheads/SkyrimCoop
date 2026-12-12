@@ -56,7 +56,7 @@ LoadResult CheckLoad(const LoadProof& aProof, bool aReady, bool aExpired, bool a
     if (!*aProof.finished || (aTransfer && !aProof.nameMatches) || aProof.recordsMatch == false)
         return LoadResult::Failed;
     if (!aProof.world || !aReady)
-        return LoadResult::Reverting;
+        return aExpired ? LoadResult::Failed : LoadResult::Reverting;
     // The serialization callbacks have run by the time the world is playable.
     return aTransfer && !aProof.recordsMatch ? LoadResult::Failed : LoadResult::Loaded;
 }

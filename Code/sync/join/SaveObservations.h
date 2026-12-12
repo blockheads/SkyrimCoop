@@ -119,7 +119,7 @@ class SaveObservations
         if (!m_load)
             return update;
         auto& load = *m_load;
-        const bool expired = Expired(load.started, aFrame.now);
+        const bool expired = Expired(load.since, aFrame.now);
         if (Transferring())
         {
             const auto result = CheckTransfer(load.proof, aFrame.ready, expired, aFrame.mainMenu);
@@ -139,7 +139,7 @@ class SaveObservations
   private:
     struct Attempt
     {
-        uint64_t started{};
+        uint64_t since{};
         SaveKey key;
         std::string stem;
         std::string expected;
@@ -170,6 +170,9 @@ class SaveObservations
         if (!m_load)
             return;
         auto& load = *m_load;
+        // Never charge native loading against the time left for the player to become usable.
+        if (aEvent.kind == LoadEvent::Finished && !load.proof.finished)
+            load.since = aNow;
         load.proof = ObserveLoad(load.proof, aEvent, load.stem, load.expected);
         if (aEvent.kind == LoadEvent::Preparing && load.key != SaveKey{})
             m_displaced = true;

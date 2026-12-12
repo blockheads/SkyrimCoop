@@ -21,7 +21,8 @@ enum class LoadStatus : uint8_t
     Present
 };
 
-// Only complete, singular WRLD records carry bytes. A solo save can repeat an unreadable one verbatim.
+// Solo saves can preserve a complete WRLD of an unfamiliar version. Duplicate records and
+// incomplete reads have no unambiguous byte sequence to preserve.
 struct WorldRecord
 {
     std::shared_ptr<const std::string> bytes;
