@@ -10,6 +10,7 @@ struct TravelEffect
 {
     bool landed{};
     std::string_view command;
+    float hours{};
 };
 
 class HostTravel
@@ -44,7 +45,7 @@ class HostTravel
     void Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow);
     void Start(Journey aTrip, uint64_t aNow);
     void Refuse(PlayerId aBlocker, TravelBlock aReason);
-    [[nodiscard]] bool Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport);
+    [[nodiscard]] TravelEffect Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport);
     void ClearWarning(PlayerId aPlayer, Member& aMember, bool aBack = false);
     void KeepTogether(PlayerId aPlayer, Member& aMember, const Member& aHost, uint64_t aNow);
     HostOutput m_out;

@@ -21,6 +21,7 @@ class TravelGate
         ActionId trip{};
         bool following{};
         bool forced{};
+        float hours{};
     };
     struct Pending
     {

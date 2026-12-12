@@ -18,12 +18,12 @@ struct Destination
 
 enum class TravelEvent : uint8_t
 {
-    Here,       // First observation, or a personal move.
+    Here, // First observation, or a personal move.
     Depart,
     Door,
     Fast,
     Gather,
-    Forced,     // A move built inside 40438, such as release from jail.
+    Forced, // A move built inside 40438, such as release from jail.
     Checked,
     Denied, // Skyrim rejected a map selection before a move was queued.
     Arrived,
@@ -51,9 +51,10 @@ struct TravelRequest
     ActionId trip{};   // Only a reply names the host's action.
     Destination target;
     TravelBlock block{};
+    float hours{}; // Suppressed calendar advance on the map leader’s game.
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, event, number, trip, target, block);
+        a(body, event, number, trip, target, block, hours);
     }
     bool operator==(const TravelRequest&) const = default;
 };

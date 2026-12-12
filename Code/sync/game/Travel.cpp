@@ -11,6 +11,8 @@ void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint6
         return;
     travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
     const auto effect = travel.OnRequest(loop, aSender, aRequest, aNow);
+    if (effect.hours > 0)
+        time.Travel(loop, aSender, static_cast<uint64_t>(aRequest.trip), effect.hours);
     if (!effect.command.empty())
         tools.Command(loop, aSender, effect.command);
     if (effect.landed)

@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeTime.h>
 #include <fake/FakeTravel.h>
 #include <fake/Party.h>
 
@@ -16,10 +17,16 @@ struct TravelingGame
     FakeCopies copies;
     FakePlayback playback{copies};
     FakeTravel native{playback};
+    FakeTime clock;
     Game game;
     TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart)
         : game(world, aPlayer, ana, aBody,
-               {.inventory = items, .copies = &copies, .movement = &playback, .travel = &native, .companions = &native})
+               {.inventory = items,
+                .copies = &copies,
+                .movement = &playback,
+                .time = &clock,
+                .travel = &native,
+                .companions = &native})
     {
         native.Stand(aStart);
         native.grid = {road.space, {{-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}}};

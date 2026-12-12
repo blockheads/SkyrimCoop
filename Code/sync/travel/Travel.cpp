@@ -133,7 +133,10 @@ void Travel::Complete(const TravelGate::Pass& aPass, const Destination& aHere)
         Send(TravelEvent::Forced, aPass.number, {}, aHere);
         return;
     }
-    Send(aPass.trip == ActionId{} ? TravelEvent::Here : TravelEvent::Arrived, aPass.number, aPass.trip, aHere);
+    if (aPass.trip == ActionId{})
+        return Send(TravelEvent::Here, aPass.number, {}, aHere);
+    m_session.Send(MessageFrom<PartyTravelRequest>(
+        {m_player, TravelEvent::Arrived, aPass.number, aPass.trip, aHere, TravelBlock::None, aPass.hours}));
 }
 
 void Travel::Follow(uint64_t aNow)

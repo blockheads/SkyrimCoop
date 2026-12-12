@@ -16,6 +16,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
     Landscape grid;
     std::optional<TravelConditions> conditions{TravelConditions{}};
     std::map<uint32_t, Destination> markers;
+    float skippedHours{};
     std::optional<QueuedMove> queue;
     std::optional<Destination> landing;
     std::vector<Destination> follows;
@@ -83,7 +84,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
     {
         if (!queue)
             return;
-        const auto pass = aGate.Before(*queue);
+        auto pass = aGate.Before(*queue);
         if (pass.step == TravelGate::Step::Wait)
             return;
         if (pass.step == TravelGate::Step::Cancel)
@@ -101,6 +102,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
         Stand(target);
         menu = dialogue = false;
         ++nativeMoves;
+        pass.hours = skippedHours;
         aGate.Moved(pass);
     }
 };

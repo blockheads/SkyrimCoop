@@ -162,7 +162,6 @@ class Game
     {
         return m_live->time;
     }
-    void TravelHours(PlayerId aLeader, uint64_t aTrip, float aHours);
     [[nodiscard]] PartyTools& Tools()
     {
         return m_live->tools;

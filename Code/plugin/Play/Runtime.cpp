@@ -6,16 +6,16 @@
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Holders.h>
+#include <Intercepts/LiveMenus.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
-#include <Intercepts/LiveMenus.h>
 #include <Intercepts/Pickup.h>
 #include <Intercepts/SaveList.h>
 #include <Intercepts/Time.h>
+#include <Intercepts/Travel.h>
 #include <Interface/Menus/MapMenu.h>
 #include <Interface/Menus/SleepWaitMenu.h>
 #include <Interface/UI.h>
-#include <Intercepts/Travel.h>
 #include <LoadGameEvents.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -35,6 +35,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
 #include <adapters/Time/Time.h>
+#include <adapters/Time/TravelClock.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <atomic>
 #include <chrono>
@@ -206,9 +207,13 @@ uintptr_t ProcessTravel(PlayerCharacter* apPlayer, Engine::SignatureOf<40438>* a
             return 0;
     }
     // 40438 also builds moves internally (jail). Its return is set only after a native move.
+    Native::TravelClock clock;
     const auto moved = apReal(apPlayer);
     if (moved && input->CanAct())
+    {
+        pass.hours = clock.Hours();
         gate->Moved(pass);
+    }
     return moved;
 }
 
@@ -419,37 +424,43 @@ void ConnectHooks()
     Hooks::SetTimeCallbacks({
         .skip = [](TimeData& aTime, float aSeconds) { return Playing() && s_time.Skip(aTime, aSeconds); },
         .rate = [](float aRate) { return Playing() ? s_time.Requested(aRate) : aRate; },
-        .weather = [](TESWeather* apWeather, bool aOverride) {
-            if (Playing())
-                s_time.Weather(apWeather, aOverride);
-        },
-        .updating = [](Sky& aSky) {
-            if (Playing())
-                s_time.Updating(aSky);
-        },
+        .weather =
+            [](TESWeather* apWeather, bool aOverride) {
+                if (Playing())
+                    s_time.Weather(apWeather, aOverride);
+            },
+        .updating =
+            [](Sky& aSky) {
+                if (Playing())
+                    s_time.Updating(aSky);
+            },
         .choose = &ChooseRest,
         .cancel = &CancelRest,
         .consume = &RestMessage,
     });
     Hooks::SetLiveMenuCallbacks({
         .playing = &Playing,
-        .opening = [](UI& aUi, IMenu& aMenu) {
-            if (Playing())
-                s_time.Opening(aUi, aMenu);
-        },
+        .opening =
+            [](UI& aUi, IMenu& aMenu) {
+                if (Playing())
+                    s_time.Opening(aUi, aMenu);
+            },
         .mapOpen = [] { return Playing() && s_time.MapOpen(); },
-        .model = [](bool aHide) {
-            if (Playing() && (!aHide || s_time.MapOpen()))
-                s_time.PlayerModel(aHide);
-        },
-        .localMap = [](MapMenu& aMenu) {
-            if (Playing() && !aMenu.PausesGame())
-                aMenu.ClearFlag(IMenu::kFreezeFrameBackground);
-        },
-        .consume = [](MapMenu& aMenu, const UIMessage& aMessage) {
-            return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
-                   aMessage.menu != "MapMenu";
-        },
+        .model =
+            [](bool aHide) {
+                if (Playing() && (!aHide || s_time.MapOpen()))
+                    s_time.PlayerModel(aHide);
+            },
+        .localMap =
+            [](MapMenu& aMenu) {
+                if (Playing() && !aMenu.PausesGame())
+                    aMenu.ClearFlag(IMenu::kFreezeFrameBackground);
+            },
+        .consume =
+            [](MapMenu& aMenu, const UIMessage& aMessage) {
+                return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
+                       aMessage.menu != "MapMenu";
+            },
     });
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     Hooks::SetTravelCallbacks(&ProcessTravel, &TravelPermission);

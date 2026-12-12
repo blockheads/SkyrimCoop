@@ -16,10 +16,10 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, Ga
 Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
                  std::optional<uint32_t> aDifficulty)
     : session(aWorld, aLocal, aHost), tools(session, aHost), time(session, aHost, aPorts.time),
-      inventory(session, aPorts.inventory, aActor),
-      copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
-      animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
-      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders), combat(session, aPorts.combat), travel(session, aPorts.travel)
+      inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
+      motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
+      mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
+      combat(session, aPorts.combat), travel(session, aPorts.travel)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
@@ -27,8 +27,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() &&
-           (!host || (host->pairs.Settled() && host->holders.Settled()));
+    return inventory.Settled(loop) && kills.Settled() && (!host || (host->pairs.Settled() && host->holders.Settled()));
 }
 
 void Game::Live::EndActivities(bool aReplaced)
@@ -157,12 +156,6 @@ void Game::Leave(PlayerId aPlayer)
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
         m_live->host->Retire(*body);
-}
-
-void Game::TravelHours(PlayerId aLeader, uint64_t aTrip, float aHours)
-{
-    if (m_live->host && !Paused())
-        m_live->host->time.Travel(loop, aLeader, aTrip, aHours);
 }
 
 void Game::Update(bool aFrozen)

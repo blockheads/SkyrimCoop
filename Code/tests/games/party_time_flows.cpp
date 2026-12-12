@@ -120,22 +120,6 @@ TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets", "[
     CHECK(away.local.calendar == home.local.calendar);
 }
 
-TEST_CASE_METHOD(ClockGames, "An accepted guest trip advances once and a host trip already advanced",
-                 "[time][world][travel][req:features/travel:R1]")
-{
-    host.TravelHours(ben, 8, 2.75f);
-    host.TravelHours(ben, 8, 2.75f);
-    host.TravelHours(ana, 9, 2.75f);
-    guest.TravelHours(ben, 9, 2.75f);
-    Settle();
-    CHECK(home.advances == 1);
-    CHECK(home.local.calendar->Time == 1.25f);
-    CHECK(away.local.calendar == home.local.calendar);
-    home.Advance(1.5f);
-    Settle();
-    CHECK(away.local.calendar->Time == 2.75f);
-}
-
 TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases and departures",
                  "[time][shared][req:features/time:R3]")
 {

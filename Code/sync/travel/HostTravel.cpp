@@ -103,7 +103,7 @@ TravelEffect HostTravel::OnRequest(GameLoop, PlayerId aSender, const TravelReque
         }
         return {};
     case TravelEvent::Arrived:
-        return {Arrive(aSender, *member, aRequest)};
+        return Arrive(aSender, *member, aRequest);
     case TravelEvent::LeashOn:
     case TravelEvent::LeashOff:
     case TravelEvent::ToggleLeash:
@@ -130,7 +130,8 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
 {
     const auto& home = m_players.at(m_host).player.here;
     const auto order = DecideDeparture(aRequest, home.value_or(Destination{}), m_map);
-    Journey trip{m_out.NewAction(), aLeader, aRequest.number, order, aRequest.target, aRequest.event == TravelEvent::Fast};
+    Journey trip{
+        m_out.NewAction(), aLeader, aRequest.number, order, aRequest.target, aRequest.event == TravelEvent::Fast};
     // A new target replaces the same player's pending marker, even for a personal move.
     if (m_check && (order != TravelOrder::Personal || m_check->trip.leader == aLeader))
         Refuse({}, TravelBlock::None);
@@ -183,10 +184,11 @@ void HostTravel::Start(Journey aTrip, uint64_t aNow)
     m_out.Broadcast(MessageFrom<NotifyPartyTravel>(aTrip));
 }
 
-bool HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport)
+TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport)
 {
     if (aReport.trip == ActionId{} || !ValidArrival(aReport.target))
-        return false;
+        return {};
+    TravelEffect effect{.landed = true};
     if (aReport.trip == aMember.recall && !aReport.number)
     {
         aMember.recall = {};
@@ -196,10 +198,12 @@ bool HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& 
     {
         if (!m_trip || aReport.trip != aMember.moving || aReport.trip != m_trip->trip ||
             aReport.number != m_trip->number)
-            return false;
+            return {};
         aMember.moving = {};
         if (LeadsArrival(*m_trip, aPlayer, aReport))
         {
+            if (m_trip->fast)
+                effect.hours = aReport.hours;
             // 40744 can put the traveller somewhere different from the requested marker.
             m_trip->order = TravelOrder::Settle;
             m_trip->target = aReport.target;
@@ -207,7 +211,7 @@ bool HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& 
         }
     }
     aMember.player.here = aReport.target;
-    return true;
+    return effect;
 }
 
 void HostTravel::ClearWarning(PlayerId aPlayer, Member& aMember, bool aBack)

@@ -3,6 +3,32 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advances the shared clock",
+                 "[time][world][travel][req:features/travel:R1][req:general/once:R1]")
+{
+    away.native.markers.emplace(88, road);
+    away.native.skippedHours = 2.75f;
+    other.native.skippedHours = 4; // Even if a following engine reports elapsed time.
+    away.native.queue = QueuedMove{{}, 88};
+    Frames(15);
+    Together(road);
+    CHECK(home.clock.advances == 1);
+    CHECK(home.clock.local.calendar->Time == 1.25f);
+    CHECK(away.clock.local.calendar == home.clock.local.calendar);
+    CHECK(other.clock.local.calendar == home.clock.local.calendar);
+
+    // The host's native calendar already advanced during its own travel.
+    home.clock.Advance(1.5f);
+    home.native.skippedHours = 1.5f;
+    home.native.markers.emplace(72, inn);
+    home.native.queue = QueuedMove{{}, 72};
+    Frames(15);
+    Together(inn);
+    CHECK(home.clock.advances == 2);
+    CHECK(away.clock.local.calendar->Time == 2.75f);
+    CHECK(other.clock.local.calendar == home.clock.local.calendar);
+}
+
 TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, then its actual landing wins",
                  "[travel][req:features/travel:R1][req:features/travel:R3]")
 {
@@ -230,7 +256,8 @@ TEST_CASE_METHOD(TravelGames, "A map refusal before a move is queued names the p
     CHECK(home.native.follows.empty());
 }
 
-TEST_CASE_METHOD(TravelGames, "A scripted fast travel signals each game once and leaves the fare to the actual script debit",
+TEST_CASE_METHOD(TravelGames,
+                 "A scripted fast travel signals each game once and leaves the fare to the actual script debit",
                  "[travel][fast-travel][req:features/travel:R1][req:party/party-payment:R4]")
 {
     // A carriage's actual debit comes from its world script and can be delayed past the travel.
