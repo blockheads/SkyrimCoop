@@ -50,6 +50,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     for (const auto& lesson : tuition.Drain())
         if (aReady && CanAct())
             aGame.Trained(lesson);
+    for (const auto drop : drops.Drain())
+        if (aReady && CanAct())
+            aGame.Items().Dropped(drop);
     if (reviewBag.exchange(false))
         aGame.Items().ReviewBag();
     for (const auto item : changed.Drain())

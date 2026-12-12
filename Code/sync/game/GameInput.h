@@ -5,6 +5,7 @@
 #include <core/Posted.h>
 #include <holders/HolderTypes.h>
 #include <dialogue/DialogueCallbacks.h>
+#include <inventory/InventoryTypes.h>
 #include <memory>
 #include <time/TimeTypes.h>
 
@@ -21,6 +22,7 @@ struct GameInput final : DialogueCallbacks
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
     Posted<SubjectId> pickups;
+    Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
