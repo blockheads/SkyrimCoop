@@ -33,6 +33,19 @@ TEST_CASE("Tempering one of two swords leaves one plain and one tempered", "[Ite
     CHECK(StackChanges(before, before).empty());
 }
 
+TEST_CASE("Changing a bound stack releases its previous key before reusing a zero-count key",
+          "[ItemChanges][req:party/the-partys:R4]")
+{
+    StackKey sword{ItemId{0x12eb7}};
+    sword.alias = SubjectId{0x3964500000006};
+    auto worn = sword;
+    worn.worn = true;
+    const Bag drawn{{sword, 0}, {worn, 1}};
+    const Bag stowed{{sword, 1}, {worn, 0}};
+    CHECK(StackChanges(drawn, stowed) == std::vector<Amount>{{worn, -1}, {sword, 1}});
+    CHECK(StackChanges(stowed, drawn) == std::vector<Amount>{{sword, -1}, {worn, 1}});
+}
+
 TEST_CASE("Removing a named stack without a list still reports its name", "[ItemChanges][req:features/items:E14]")
 {
     const StackKey loose{ItemId{0x747FB}};

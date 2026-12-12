@@ -402,8 +402,10 @@ TEST_CASE_METHOD(ActorGames, "A plain sword cannot displace the marked sword whe
     auto owner = Dressed(second);
     auto worn = sword;
     worn.worn = true;
-    for (const bool equip : {true, false})
+    // Both keys remain in the view at zero after their first use. Exercise both directions again.
+    for (const bool equip : {true, false, true, false})
     {
+        CAPTURE(equip);
         awayBag.bag[sword] = equip ? 0 : 1;
         awayBag.bag[worn] = equip ? 1 : 0;
         guest.Items().StackChanged(sword.base);
@@ -414,6 +416,8 @@ TEST_CASE_METHOD(ActorGames, "A plain sword cannot displace the marked sword whe
         Settle();
         CHECK(home.actors.at(second.actor).hands == owner.hands);
         CHECK(host.HostItems()->CountStack(ben, equip ? worn : sword) == 1);
+        CHECK(host.HostItems()->CountStack(ben, equip ? sword : worn) == 0);
+        CHECK(host.HostItems()->CountItem(ben, sword.base) == 2);
         CHECK(host.HostItems()->CountStack(ben, plain) == 1);
         CHECK(host.HostItems()->CountStack(ana, sword) == 1);
         CHECK(awayBag.marked.contains(equip ? worn : sword));

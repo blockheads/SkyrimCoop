@@ -29,16 +29,22 @@ int32_t Missing(int64_t aDesired, int32_t aObserved)
 std::vector<Amount> StackChanges(const Bag& aBefore, const Bag& aAfter)
 {
     std::vector<Amount> changes;
+    // The host checks the number of copies of an alias on each report. Release the old key first
+    // even when the new key is already in the view at zero and sorts before it (e.g. unequipping).
     for (const auto& [key, count] : aBefore)
     {
         const auto current = aAfter.find(key);
         const auto delta = (current == aAfter.end() ? 0 : current->second) - count;
-        if (delta)
+        if (delta < 0)
             changes.push_back({key, delta});
     }
     for (const auto& [key, count] : aAfter)
-        if (count && !aBefore.contains(key))
-            changes.push_back({key, count});
+    {
+        const auto old = aBefore.find(key);
+        const auto delta = count - (old == aBefore.end() ? 0 : old->second);
+        if (delta > 0)
+            changes.push_back({key, delta});
+    }
     return changes;
 }
 
