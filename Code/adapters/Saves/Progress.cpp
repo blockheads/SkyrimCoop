@@ -21,7 +21,7 @@ namespace
 // Menu callbacks may run on the UI thread. A failed read must not consume a close.
 struct MenuChanges final : BSTEventSink<MenuOpenCloseEvent>
 {
-    std::atomic<uint64_t> menus{}, raceMenus{};
+    std::atomic<uint64_t> menus, raceMenus;
 
     BSTEventResult OnEvent(const MenuOpenCloseEvent* apEvent, const EventDispatcher<MenuOpenCloseEvent>*) override
     {

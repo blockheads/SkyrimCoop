@@ -108,7 +108,7 @@ TEST_CASE("Save and departure read again and compare each destination's last suc
           "[join][progress][req:features/session:R2]")
 {
     const ProgressFacts facts;
-    for (auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
+    for (const auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
     {
         CHECK(ProgressDue(100, 101, boundary));
         CHECK(DecideProgress(facts, facts, {}, 101, boundary).capture == ProgressCapture::Report);
