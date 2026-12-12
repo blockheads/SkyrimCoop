@@ -150,7 +150,7 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     CHECK(home.magic.ranks == std::vector{training.perks});
     for (unsigned i = 0; i < 8; ++i)
         guest.magic.input->Post(fire);
-    caster.invisible = true;
+    caster.invisibility = 1.f;
     guest.magic.Set(caster);
     Frames(25);
     CHECK(home.magic.applied.size() == 9);
