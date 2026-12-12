@@ -4592,7 +4592,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
                 ctx.game_state.return_value = {"online": True}
-                ctx.failure.side_effect = TestFailure
+                ctx.failure = TestFailure
                 return ctx
 
             for rows, saves in (([], 0), (["0BADF00D"], 0), ([], 2)):
