@@ -728,7 +728,7 @@ TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack 
 }
 
 TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, return late or never become readable",
-                 "[script-items][req:party/who-the-player-is:R2][req:features/items:E5]")
+                 "[script-items][req:party/who-the-player-is:R2][req:features/items:E5][req:features/tools:R2]")
 {
     constexpr uint32_t chest = 0x1a001;
     const auto cause = Pick();
@@ -748,14 +748,39 @@ TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, retur
         CHECK(awayBag.bag.at(goldStack) == 3);
         CHECK(holders.exhausted.empty());
     }
+    SECTION("a different player can take from an unrelated placed chest meanwhile")
+    {
+        constexpr HolderMenu other{0x1a003, 25};
+        holders.objects[other.form].handle = other.handle;
+        holders.objects.at(other.form).items[goldStack] = 4;
+        Frames();
+        host.Holders().Use({other});
+        Frames();
+        host.Holders().Use({other, HolderMove{HolderActions::Take, {goldStack, 2}}});
+        Frames();
+        CHECK(homeBag.bag.at(goldStack) == 3);
+        CHECK(holders.objects.at(other.form).items.at(goldStack) == 2);
+        CHECK_FALSE(host.SavePoint());
+        holders.objects[chest].handle = 22;
+        Frames();
+        CHECK(holders.objects.at(chest).items.at(goldStack) == 2);
+        CHECK(awayBag.bag.at(goldStack) == 3);
+    }
     SECTION("the list stays borrowed or the placed form never resolves")
     {
         holders.reading = GENERATE(true, false);
         Frames();
         CHECK_FALSE(host.SavePoint());
+        static_cast<void>(guest.Tools().DrainChat());
+        static_cast<void>(host.Tools().DrainChat());
         now += 31000;
         Frames();
         CHECK(holders.exhausted.size() == 1);
+        const auto lines = guest.Tools().DrainChat();
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front().system);
+        CHECK(lines.front().text.find("Gold") != std::string::npos);
+        CHECK(host.Tools().DrainChat().empty());
         holders.reading = false;
         holders.objects[chest].handle = 22;
         Frames();
