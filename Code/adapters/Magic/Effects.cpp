@@ -110,13 +110,13 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
     if (auto* effects = actor->GetActiveEffects())
         for (const auto* effect : *effects)
         {
-            if (!effect || effect->uiFlags & 0x40000)
+            if (!effect)
                 continue;
             const auto* setting = Setting(*effect);
             if (!setting || Personal(setting) || setting->formID >= 0xff000000 || !setting->formID)
                 continue;
             const auto id = effect->pSpell ? effect->pSpell->formID : 0;
-            state.held.push_back({id < 0xff000000 ? id : 0, setting->formID});
+            state.held.push_back({id < 0xff000000 ? id : 0, setting->formID, (effect->uiFlags & 0x40000) != 0});
             if (state.held.size() == 256)
                 break;
         }
@@ -140,9 +140,11 @@ std::optional<bool> Spells::Has(MagicTarget* apTarget, MagicItem* apSpell, Effec
     const auto it = view->copies->find(body->life.actor);
     if (it == view->copies->end() || it->second.body != body->life)
         return false;
+    if (apSpell)
+        return MagicCallbacks::SpellTarget(it->second, apSpell->formID);
     for (const auto& held : it->second.held)
     {
-        if ((apSpell && held.spell == apSpell->formID) || (apEffect && held.effect == apEffect->formID))
+        if (apEffect && held.effect == apEffect->formID)
             return true;
         if (!apKeyword)
             continue;

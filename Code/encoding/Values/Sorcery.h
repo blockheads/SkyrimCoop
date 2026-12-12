@@ -122,9 +122,10 @@ struct HeldEffect
 {
     uint32_t spell{};
     uint32_t effect{};
+    bool dispelled{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(spell, effect);
+        a(spell, effect, dispelled);
     }
     bool operator==(const HeldEffect&) const = default;
 };

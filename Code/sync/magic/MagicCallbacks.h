@@ -22,6 +22,7 @@ struct MagicCallbacks
     static CastingStep Casting(const CastFacts& aCast);
     static ShotStep Shot(SpellSide aSide, bool aChannel, bool aGuest, bool aRemote, bool aScripted = false);
     static bool CanLaunch(const SpellFlight& aShot, bool aChannel, bool aExplodes);
+    [[nodiscard]] static bool SpellTarget(const AuraState& aState, uint32_t aSpell);
     static bool Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);
 
   private:

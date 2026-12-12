@@ -23,5 +23,6 @@ namespace Coop
 [[nodiscard]] bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody,
                                  const ActorFacts& aLeader);
 [[nodiscard]] bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);
+[[nodiscard]] bool IsSpellTarget(const AuraState& aState, uint32_t aSpell);
 [[nodiscard]] bool EmptyEffects(const AuraState& aState);
 } // namespace Coop

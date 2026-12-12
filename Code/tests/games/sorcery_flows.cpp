@@ -1031,6 +1031,27 @@ TEST_CASE_METHOD(FightGames, "Copies keep distinct spells with the same effect i
         CHECK(side->magic.known.at(second.actor).held == std::vector{lower, higher});
 }
 
+TEST_CASE_METHOD(FightGames, "A lingering dispelled effect keeps its list position but stops matching its spell",
+                 "[magic][effects][req:features/magic:R1][req:general/arriving-later:R1]")
+{
+    constexpr HeldEffect active{0xb0002, 0x9f28f};
+    constexpr HeldEffect dispelled{active.spell, active.effect, true};
+    constexpr HeldEffect monitor{active.spell, 0x14b};
+    guest.magic.Set({second, {}, false, {active, monitor}});
+    Frames(8);
+    REQUIRE(MagicCallbacks::SpellTarget(home.magic.known.at(second.actor), active.spell));
+
+    guest.magic.Set({second, {}, false, {dispelled, monitor}});
+    Frames(8);
+    JoinThird();
+    for (const auto* side : {&home, &other})
+    {
+        const auto& state = side->magic.known.at(second.actor);
+        CHECK(state.held == std::vector{dispelled, monitor});
+        CHECK_FALSE(MagicCallbacks::SpellTarget(state, active.spell));
+    }
+}
+
 TEST_CASE_METHOD(FightGames, "A guest judges fire and poison locally and its copy answers the host's effect checks",
                  "[traps][effects][req:features/magic:R1][req:general/own-game-first:R3]")
 {

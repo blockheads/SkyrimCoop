@@ -90,6 +90,17 @@ TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot",
     CHECK_FALSE(FlashVisual(true, true, false, 0, true));
     CHECK_FALSE(FlashVisual(false, false, false, 0, true));
 }
+TEST_CASE("Spell target skips dispelled and usage-monitor rows and keeps searching", "[EffectRules]")
+{
+    AuraState state;
+    state.held = {{44, 101, true}, {44, 0x14b}, {0, 101}, {45, 101}};
+    CHECK_FALSE(IsSpellTarget(state, 0));
+    CHECK_FALSE(IsSpellTarget(state, 44));
+    CHECK(IsSpellTarget(state, 45));
+    state.held.push_back({44, 102});
+    CHECK(IsSpellTarget(state, 44));
+}
+
 TEST_CASE("A copy can know a held effect even when its source spell has no shared form number",
           "[OwnerEffects][req:features/magic:R1]")
 {

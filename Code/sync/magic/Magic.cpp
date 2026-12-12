@@ -28,6 +28,10 @@ bool MagicCallbacks::CanLaunch(const SpellFlight& aShot, bool aChannel, bool aEx
 {
     return CanReplayShot(aShot, aChannel, aExplodes);
 }
+bool MagicCallbacks::SpellTarget(const AuraState& aState, uint32_t aSpell)
+{
+    return IsSpellTarget(aState, aSpell);
+}
 bool MagicCallbacks::Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget)
 {
     return FlashVisual(aHasArt, aNoHit, aPersist, aDuration, aFireAndForget);

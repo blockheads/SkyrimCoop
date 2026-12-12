@@ -140,3 +140,15 @@ Compare solo Whiterun cost for hot condition, effect and launch callbacks. No ti
 Use population.spell_landings for sender unsupported, host rejected, and target stale, expired,
 refused and applied. For the void 38766 call applied counts dispatch, so verify the actual effect too.
 Training counts successful updates. Skipped perk counts include host filtering and local registration.
+
+### Three questions about a held effect
+
+Preserve the owner's list order and the dispelled flag on each shared effect. IsSpellTarget
+(34513, visitor 34578) skips dispelled effects and Usage Monitor (0x14B) and keeps looking for
+another row from that spell. HasMagicEffect (34517) still sees those rows. The keyword visitor
+(34518, 34576) also sees them and returns the first matching row's spell. A source with no
+portable spell form can still identify its effect. The adapter continues to exclude personal
+screen effects and effect settings without a portable form.
+
+The reads are in [the Steam 1.7.104 journal](../journal/1.7.104/agent-traps-synced.tsv).
+The copy and late-join tests exercise a flag change without a change in either form number.

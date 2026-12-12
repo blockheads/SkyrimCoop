@@ -210,6 +210,15 @@ bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFac
     return Owns(aFrom, aFlash.body, aBody) && Form(aFlash.effect);
 }
 
+bool IsSpellTarget(const AuraState& aState, uint32_t aSpell)
+{
+    // 34578 filters only the spell query. Effect and keyword queries see the whole list in order.
+    return aSpell && std::ranges::any_of(aState.held, [aSpell](const HeldEffect& aHeld) {
+        constexpr uint32_t usageMonitor = 0x14b;
+        return aHeld.spell == aSpell && !aHeld.dispelled && aHeld.effect != usageMonitor;
+    });
+}
+
 bool EmptyEffects(const AuraState& aState)
 {
     return aState.invisibility == 0.f && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
