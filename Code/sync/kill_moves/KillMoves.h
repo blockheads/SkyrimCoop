@@ -2,6 +2,7 @@
 #include <Values/ActorPresentation.h>
 #include <atomic>
 #include <core/GameLoop.h>
+#include <core/PlaybackClock.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <kill_moves/KillMovePort.h>
@@ -25,7 +26,7 @@ class KillMoves
     [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
     void Update(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, uint64_t aPlayback);
+    void BetweenFrames(GameLoop, const PlaybackClock& aClock);
     [[nodiscard]] std::span<const ActorLife> Paired(GameLoop) const
     {
         return m_paired;
@@ -49,7 +50,7 @@ class KillMoves
         std::set<ActionId> startedHere;
     };
     void Publish();
-    void Start(Run& aRun, uint64_t aPlayback);
+    void Start(Run& aRun, const PlaybackClock& aClock);
     void Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout = {});
     void Finish(Run& aRun);
     void Restore(Run& aRun, bool aFailed);

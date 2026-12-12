@@ -2,7 +2,6 @@
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
 #include <movement/MovementTypes.h>
-#include <span>
 
 namespace Coop
 {
@@ -24,9 +23,7 @@ namespace Coop
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
-[[nodiscard]] uint64_t PlaybackStamp(Arrival aOrigin, uint64_t aStamp);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
-[[nodiscard]] PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                                     const Representation* apRow, const std::optional<Controller>& aSeen,

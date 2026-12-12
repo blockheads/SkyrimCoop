@@ -84,7 +84,7 @@ void HostMotion::WriterLeft(PlayerId aPlayer)
 {
     for (const auto& [id, body] : m_bodies)
         if (const auto* track = Find(m_tracks, id); track && track->writer == aPlayer && !track->resting)
-            Install({track->latest, m_host, true});
+            Install({ActorSample{body, {}, 0, track->latest.place}, m_host, true});
 }
 
 void HostMotion::Retire(ActorLife aBody)
@@ -116,6 +116,11 @@ std::vector<MotionState> HostMotion::Snapshot() const
 void HostMotion::WriteSnapshot(PlayerId aPlayer)
 {
     for (const auto& [id, track] : m_tracks)
-        m_out.SendTo(aPlayer, MessageFrom<NotifyMotionState>(track));
+    {
+        auto snapshot = track;
+        if (snapshot.resting)
+            snapshot.latest.tick = 0;
+        m_out.SendTo(aPlayer, MessageFrom<NotifyMotionState>(snapshot));
+    }
 }
 } // namespace Coop

@@ -12,6 +12,7 @@ using Coop::GraphStreamId;
 using Coop::Handoff;
 using Coop::MotionEdit;
 using Coop::MotionState;
+using Coop::StreamPosition;
 // clang-format off
 } // namespace Payloads
 struct RequestActorSample final : MessageOf<Payloads::ActorSample, kRequestActorSample> {};
@@ -25,5 +26,5 @@ struct NotifyMotionState final : MessageOf<Payloads::MotionState, kNotifyMotionS
 struct NotifyGraphPoint final : MessageOf<Payloads::GraphPoint, kNotifyGraphPoint> {};
 struct NotifyGraphRun final : MessageOf<Payloads::GraphRun, kNotifyGraphRun> {};
 struct NotifyGraphGap final : MessageOf<Payloads::GraphStreamId, kNotifyGraphGap> {};
-struct NotifyGraphRefresh final : MessageOf<Payloads::GraphStreamId, kNotifyGraphRefresh> {};
+struct NotifyGraphRefresh final : MessageOf<Payloads::StreamPosition, kNotifyGraphRefresh> {};
 // clang-format on

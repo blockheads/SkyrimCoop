@@ -70,13 +70,13 @@ PairPlayback FollowPair(PairPlayback aLocal, PairPhase aHost)
     return aLocal == PairPlayback::Playing ? PairPlayback::Finishing : aLocal;
 }
 
-StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay, uint64_t aPlayback,
+StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay, PlaybackFrame aFrame,
                       const PairObservation& aBefore)
 {
     const auto& attack = aPair.attack;
     if (!aReplay && (!apSwing || apSwing->closed || apSwing->attack != attack))
         return StartStep::Refuse;
-    if (aReplay && (aPair.layout.tick > aPlayback || !aBefore.attacker || !aBefore.victim))
+    if (aReplay && (!aFrame.Due({aPair.layout.tick}) || !aBefore.attacker || !aBefore.victim))
         return StartStep::Wait;
     if (!aBefore.attacker || !aBefore.victim || !Ready(aWorld, *aBefore.attacker, attack.attacker) ||
         !Ready(aWorld, *aBefore.victim, attack.victim))

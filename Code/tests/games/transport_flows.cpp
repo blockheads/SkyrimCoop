@@ -1,5 +1,5 @@
 #include <fake/ActorGames.h>
-#include <fake/FakePlayback.h>
+#include <fake/PlaybackGames.h>
 #include <harness/TestHarness/Play/LocalSession.h>
 #include <harness/TestHarness/Play/Session.h>
 
@@ -493,8 +493,8 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     FakeInventory hostItems, guestItems;
     FakeCopies home, away;
     FakePlayback here(home), there(away);
-    LocalSession host{{hostItems, &home, &here}, "Skyrim.esm", {}};
-    LocalSession guest{{guestItems, &away, &there}, "Skyrim.esm", {}};
+    LocalSession host{{hostItems, &home, &here, &here}, "Skyrim.esm", {}};
+    LocalSession guest{{guestItems, &away, &there, &there}, "Skyrim.esm", {}};
     home.player = Dressed({});
     away.player = Dressed({});
     away.player->looks.name = "Guest";
@@ -528,7 +528,15 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     REQUIRE(host.Playing()->Movement().Current(other.actor));
     CHECK(host.Playing()->Movement().Current(other.actor)->resting);
     const auto calls = home.calls.size();
+    const ActorKey key{world, other, 20, 2, 3, 4};
+    there.local[other.actor] = key;
+    auto point = Loop(1, now + 120000);
+    point.next.stream.body = other;
+    guest.Playing()->Graphs().Point(key, point);
+    guest.Playing()->Graphs().Inputs(key, {point.next, {Event(31), StepAt(point.tick + 60)}});
     advance(30);
+    CHECK(here.restores == std::vector{point});
+    CHECK(here.events.size() == 1);
     CHECK(home.calls.size() == calls);
     for (int i = 0; i < 45; ++i)
     {

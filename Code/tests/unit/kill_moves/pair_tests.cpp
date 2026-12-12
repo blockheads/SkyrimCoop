@@ -28,18 +28,18 @@ TEST_CASE("The starter needs its open swing, replay needs the approved time and 
 {
     auto seen = ReadyPair();
     SwingWindow window{attack};
-    CHECK(DecideStart(world, pair, &window, false, 0, seen) == StartStep::Perform);
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Perform);
     window.closed = true;
-    CHECK(DecideStart(world, pair, &window, false, 0, seen) == StartStep::Refuse);
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Refuse);
     window.closed = false;
     ++window.attack.selection.idle;
-    CHECK(DecideStart(world, pair, &window, false, 0, seen) == StartStep::Refuse);
-    CHECK(DecideStart(world, pair, nullptr, true, 104, seen) == StartStep::Wait);
-    CHECK(DecideStart(world, pair, nullptr, true, 105, seen) == StartStep::Perform);
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Refuse);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{104}}, seen) == StartStep::Wait);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Perform);
     seen.victim->ragdoll = true;
-    CHECK(DecideStart(world, pair, nullptr, true, 105, seen) == StartStep::Refuse);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Refuse);
     seen.victim.reset();
-    CHECK(DecideStart(world, pair, nullptr, true, 105, seen) == StartStep::Wait);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Wait);
 }
 
 TEST_CASE("A successful call must have created the same selected instance on both original actors", "[kill-move]")

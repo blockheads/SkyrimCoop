@@ -50,7 +50,7 @@ bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
 
 bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint)
 {
-    return !apCurrent || apCurrent->interrupted || apCurrent->next != aPoint.next;
+    return !apCurrent || apCurrent->interrupted || apCurrent->next != aPoint.next || (!apCurrent->tick && aPoint.tick);
 }
 
 RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
@@ -94,15 +94,9 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
     return {gap ? Feed::Interrupt : Feed::Append, after};
 }
 
-bool CanDisplayGraph(const Representation* apActor, ActorLife aBody)
-{
-    return apActor && apActor->record.actor.body == aBody && apActor->ready && apActor->binding &&
-           apActor->binding->graph;
-}
-
 ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                         const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint, const TimedInput* apInput,
-                        uint64_t aTick)
+                        PlaybackFrame aFrame)
 {
     if (!aNative || aNative->key != aKey)
         return ReplayStep::Wait;
@@ -110,11 +104,11 @@ ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& 
         return ReplayStep::Refresh;
     if (apPoint)
     {
-        if (apPoint->project != aNative->project || apPoint->tick > aTick)
+        if (apPoint->project != aNative->project || !aFrame.Due({apPoint->tick}))
             return ReplayStep::Wait;
         return ReplayStep::Restore;
     }
-    if (!aInstalled || !apInput || !apInput->due || *apInput->due > aTick)
+    if (!aInstalled || !apInput || !apInput->due || !aFrame.Due({*apInput->due}))
         return ReplayStep::Wait;
     return ReplayStep::Perform;
 }

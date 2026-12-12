@@ -1,5 +1,6 @@
 #include <animation/rules/Replay.h>
 #include <catch2/catch.hpp>
+#include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
 using namespace Coop;
 
@@ -76,9 +77,15 @@ TEST_CASE("A player's movement waits for the current grant and closes with one r
 
 TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]")
 {
-    CHECK(PlaybackStamp({2000, 1960}, 1980) == 1980);
-    CHECK(PlaybackStamp({2000, 202000}, 202020) == 2020);
-    CHECK(PlaybackStamp({202000, 2000}, 2020) == 202020);
+    const auto idle = ObserveStamp({}, {31000}, {1000});
+    const auto live = ObserveStamp(idle, {32000}, {32000});
+    CHECK(live.Local({32100}).value == 32100);
+    CHECK(ClockOrigin{{2000}, {1960}}.Local({1980}).value == 1980);
+    CHECK(ClockOrigin{{2000}, {202000}}.Local({202020}).value == 2020);
+    CHECK(ClockOrigin{{202000}, {2000}}.Local({2020}).value == 202020);
+    CHECK(ClockOrigin{{2000}, {202000}}.Local({201990}).value == 1990);
+    CHECK(ClockOrigin{{2000}, {202000}}.Local({10}).value == 0);
+    CHECK(ClockOrigin{{202000}, {2000}}.Local({UINT64_MAX}).value == UINT64_MAX);
 }
 
 TEST_CASE("Landing tolerates controller rounding and rest still steps the capsule", "[copy-step]")
@@ -115,4 +122,25 @@ TEST_CASE("A registered copy without 3D can change cells but cannot step", "[cop
     CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Place);
     ++seen.key.registration;
     CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Hold);
+}
+
+TEST_CASE("A pose changing hands starts the next writer's sequence afresh", "[movement][copy-clock]")
+{
+    const ActorLife horse{SubjectId{10}, LifeId{1}};
+    const ActorLife rider{SubjectId{11}, LifeId{2}};
+    const PlayerId host{1}, guest{2};
+    const ActorRole npc{horse, host}, player{rider, guest, true};
+    const MotionState ride{{horse, ActionId{4}, 120001, {SubjectId{3}, 5}}, host};
+    const auto handed = DecideHandoff(&npc, &player, &ride, host, host, {horse, ride.latest.action, rider});
+    REQUIRE(handed);
+    auto first = handed->latest;
+    first.tick = 200;
+    CHECK(AcceptSample(&*handed, guest, first));
+    CHECK_FALSE(AcceptSample(&*handed, host, ride.latest));
+    const auto rest = EndDrive({ride.latest, guest, false, rider}, rider, host);
+    REQUIRE(rest);
+    CHECK(DecideMotion(&npc, &*rest, host, {MotionChange::Start, first}));
+    const auto loaded = RestoreMotion(npc, ride, host);
+    REQUIRE(loaded);
+    CHECK(loaded->latest.tick == 0);
 }

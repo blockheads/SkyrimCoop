@@ -172,3 +172,34 @@ TEST_CASE_METHOD(PlaybackGames, "An actor returns through a door after the old c
     CHECK(guest.Actors().Status()->actors.at(guard.actor).ready);
     CHECK(away.positions.at(guard.actor) == sample.place);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A new driver uses its own clock and rejects late samples from either driver",
+                 "[copy-step][copy-clock][req:general/once:R4]")
+{
+    host.Movement().Change({MotionChange::Start, {guard, {}, 121000, {hall, 4}}});
+    Frames(2);
+    REQUIRE(away.targets.contains(guard.actor));
+    const auto previous = guest.Movement().Current(guard.actor)->latest;
+    host.Movement().Handover({guard, previous.action, second});
+    Frames(2);
+    const auto assigned = *guest.Movement().Current(guard.actor);
+    REQUIRE(assigned.writer == ben);
+    CHECK_FALSE(away.targets.contains(guard.actor));
+    REQUIRE(assigned.latest.place == previous.place);
+    auto sample = assigned.latest;
+    sample.tick = 1050;
+    sample.place.x = 13;
+    guest.Movement().Sample(world, sample);
+    now = 1200;
+    Frames(4);
+    CHECK(host.Movement().Current(guard.actor)->latest == sample);
+    auto stale = previous;
+    ++stale.tick;
+    host.Movement().Sample(world, stale);
+    auto outOfOrder = sample;
+    --outOfOrder.tick;
+    outOfOrder.place.x = 3;
+    guest.Movement().Sample(world, outOfOrder);
+    Frames(4);
+    CHECK(host.Movement().Current(guard.actor)->latest == sample);
+}

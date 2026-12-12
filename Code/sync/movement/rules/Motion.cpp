@@ -51,8 +51,20 @@ std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionSt
         return {};
     // Loading ends a fall, drag or ride. A body stays where the save placed it.
     sample.action = {};
+    sample.tick = 0;
     return MotionState{sample, aActor.alive ? aActor.owner : aHost, !aActor.alive || aSaved.resting};
 }
+
+namespace
+{
+ActorSample InheritPose(const MotionState& aPrevious, PlayerId aWriter)
+{
+    auto sample = aPrevious.latest;
+    if (aPrevious.writer != aWriter)
+        sample.tick = 0;
+    return sample;
+}
+} // namespace
 
 std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRole* apDragger, PlayerId aSender,
                                       const BodyDrag& aRequest)
@@ -61,7 +73,7 @@ std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRol
         !CanMove(apDragger, aRequest.dragger) || apTrack->latest.body != aRequest.body ||
         apTrack->latest.action != aRequest.seen || apTrack->driver != ActorLife{})
         return {};
-    return MotionState{apTrack->latest, aSender, false, aRequest.dragger};
+    return MotionState{InheritPose(*apTrack, aSender), aSender, false, aRequest.dragger};
 }
 
 std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
@@ -73,7 +85,10 @@ std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender
         sample.tick < apTrack->latest.tick || sample.place.cell != apTrack->latest.place.cell ||
         !ValidLocation(sample.place))
         return {};
-    return MotionState{sample, aHost, true};
+    auto rest = sample;
+    if (aSender != aHost)
+        rest.tick = 0;
+    return MotionState{rest, aHost, true};
 }
 
 bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint)
@@ -123,14 +138,14 @@ std::optional<MotionState> DecideHandoff(const ActorRole* apActor, const ActorRo
         !apDriver->player || !apTrack || apTrack->latest.body != aChange.body ||
         apTrack->latest.action != aChange.action || apTrack->driver != ActorLife{})
         return {};
-    return MotionState{apTrack->latest, apDriver->owner, false, apDriver->body};
+    return MotionState{InheritPose(*apTrack, apDriver->owner), apDriver->owner, false, apDriver->body};
 }
 
 std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost)
 {
     if (aTrack.driver != aLeaving)
         return {};
-    return MotionState{aTrack.latest, aHost, true};
+    return MotionState{InheritPose(aTrack, aHost), aHost, true};
 }
 
 bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere)
@@ -138,39 +153,10 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
     return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer);
 }
 
-uint64_t PlaybackStamp(Arrival aOrigin, uint64_t aStamp)
-{
-    // Preserve a shared clock when the skew fits the playback buffer. For different
-    // uptime epochs, keep the writer's spacing relative to its reliable start.
-    const auto gap = std::max(aOrigin.now, aOrigin.stamp) - std::min(aOrigin.now, aOrigin.stamp);
-    if (gap <= 400)
-        return aStamp;
-    const auto elapsed = aStamp - std::min(aStamp, aOrigin.stamp);
-    return aOrigin.now + std::min(elapsed, UINT64_MAX - aOrigin.now);
-}
-
 bool Reached(const Location& aSeen, const Location& aGoal)
 {
     // A warp cannot set the controller's ground contact. Havok also rounds its final position.
     return aSeen.cell == aGoal.cell && std::hypot(aSeen.x - aGoal.x, aSeen.y - aGoal.y, aSeen.z - aGoal.z) < 0.5f;
-}
-
-PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals)
-{
-    // Keep the last three seconds of jitter. Steer at 85–110% without rewinding a displayed frame.
-    uint64_t late{};
-    for (const auto& arrival : aArrivals)
-        if (arrival.now >= arrival.stamp && aNow >= arrival.now && aNow - arrival.now <= 3000)
-            late = std::max(late, arrival.now - arrival.stamp);
-    const uint64_t delay = std::min<uint64_t>(late, 340) + 60;
-    const auto target = aNow > delay ? aNow - delay : 0;
-    if (!aLast.now || (target > aLast.tick && target - aLast.tick > 1000))
-        return {aNow, target, delay};
-    if (aNow <= aLast.now)
-        return aLast;
-    const auto dt = aNow - aLast.now;
-    const auto tick = std::clamp(target, aLast.tick + dt * 85 / 100, aLast.tick + dt * 110 / 100);
-    return {aNow, std::min(tick, aNow), delay};
 }
 
 Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick)

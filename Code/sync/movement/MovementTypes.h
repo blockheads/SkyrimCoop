@@ -23,15 +23,4 @@ enum class TravelStep : uint8_t
     Drive
 };
 
-struct PlaybackTime
-{
-    uint64_t now{};
-    uint64_t tick{};
-    uint64_t delay{};
-};
-struct Arrival
-{
-    uint64_t now{};
-    uint64_t stamp{};
-};
 } // namespace Coop

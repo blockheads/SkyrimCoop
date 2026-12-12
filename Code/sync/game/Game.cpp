@@ -13,8 +13,9 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, Ga
 
 Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts)
     : session(aWorld, aLocal, aHost), inventory(session, aPorts.inventory, aActor),
-      copies(session, aHost, aActor, aPorts.copies), motion(session, aPorts.movement),
-      animation(session, aPorts.animation), mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills)
+      copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
+      animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
+      kills(session, aActor, aPorts.kills)
 {
     if (aLocal == aHost)
         host.emplace(session);
@@ -166,8 +167,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);
         m_live->animation.Capture(loop);
-        m_live->copies.Play(loop, [this](const PlaybackActor& aActor) {
-            m_live->animation.Play(loop, aActor, m_live->motion.Playback());
+        m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
+            m_live->animation.Play(loop, aActor, aOwner);
         });
     }
     m_running = false;
@@ -182,7 +183,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->copies.OnNotice(loop, aNotice);
     m_live->motion.OnNotice(loop, aNotice, m_now);
-    m_live->animation.OnNotice(loop, aNotice);
+    m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->mounts.OnNotice(loop, aNotice);
     m_live->kills.OnNotice(loop, aNotice);
 }
@@ -204,7 +205,7 @@ void Game::BetweenFrames()
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
         m_live->motion.Capture(loop, m_live->copies.Status()->local, m_now);
-        m_live->kills.BetweenFrames(loop, m_live->motion.Playback());
+        m_live->kills.BetweenFrames(loop, m_live->clock);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop));

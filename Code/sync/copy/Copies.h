@@ -35,7 +35,11 @@ class Copies
     {
         for (const auto& [id, row] : m_view.actors)
             if (row.binding && AllowActivity(&m_view, *row.binding, !row.record.player, Activity::Render))
-                aPresent(PlaybackActor(*row.binding));
+                aPresent(PlaybackActor(*row.binding), row.record.owner);
+    }
+    [[nodiscard]] const CopyView& View(GameLoop) const
+    {
+        return m_view;
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void Capture(GameLoop, uint64_t aNow);

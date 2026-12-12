@@ -105,7 +105,9 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         REQUIRE(guest.Movement().Current(guard.actor));
         CHECK(guest.Movement().Current(guard.actor)->latest.place.x == 44);
         REQUIRE_FALSE(away.restores.empty());
-        CHECK(away.restores.back() == Loop());
+        auto pose = Loop(1, 0);
+        pose.next = {{guard, 1}};
+        CHECK(away.restores.back() == pose);
         CHECK(awayActors.actors.at(guard.actor).key.world == stamp);
         CHECK(away.events.empty());
         host.HostItems()->Quote(ben, {plate, boots}, {7, 4});
@@ -322,6 +324,24 @@ TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without revivi
     CHECK(row->actor.state.dead);
 }
 
+TEST_CASE("Restoring a position from an earlier session accepts movement immediately",
+          "[load][copy-clock][req:features/session:R3]")
+{
+    SaveGames old;
+    old.home.player = Location{hall, 10};
+    old.now = 240000;
+    old.Frame(5);
+    const auto saved = old.SaveNow();
+    SaveGames next;
+    next.home.player = Location{hall, 20};
+    REQUIRE(next.host.Load(nextWorld, saved));
+    next.Frame(20);
+    const auto* current = next.host.Movement().Current(first.actor);
+    REQUIRE(current);
+    CHECK(current->latest.place == *next.home.player);
+    CHECK(current->latest.tick <= next.now);
+}
+
 TEST_CASE_METHOD(SaveGames, "A host resumes grants after a deferred bag install",
                  "[load][rewards][req:features/session:R3]")
 {
@@ -337,4 +357,55 @@ TEST_CASE_METHOD(SaveGames, "A host resumes grants after a deferred bag install"
     Frame(5);
     CHECK(host.HostItems()->CountItem(ana, kGold) == 17);
     CHECK(homeBag.bag.at(goldStack) == 17);
+}
+
+TEST_CASE_METHOD(SaveGames, "The first graph in a loaded world can replace a saved high generation",
+                 "[load][animation][req:features/animation:R3]")
+{
+    host.Actors().Report(Dressed(guard));
+    host.Graphs().Point(source, Loop(17, 240000));
+    Frame(6);
+    Arrive();
+    const auto save = SaveNow();
+    REQUIRE(host.Load(nextWorld, save));
+    Frame(26);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    auto fresh = source;
+    fresh.world = nextWorld;
+    home.local[guard.actor] = fresh;
+    auto pose = Loop(1, now - 100);
+    pose.state = "IdleReady";
+    host.Graphs().Point(fresh, pose);
+    Frame(5);
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.restores.back() == pose);
+}
+
+TEST_CASE_METHOD(SaveGames, "A late guest sees fresh movement and graph updates after a long idle",
+                 "[join][copy-clock][req:features/animation:R4]")
+{
+    host.Actors().Report(Dressed(guard));
+    host.Movement().Change({MotionChange::Start, {guard, {}, 1000, {hall, 4}}});
+    const auto pose = Loop(1, 1000);
+    host.Graphs().Point(source, pose);
+    Frame(4);
+    auto sample = host.Movement().Current(guard.actor)->latest;
+    sample.tick = 1100;
+    host.Movement().Change({MotionChange::Rest, sample});
+    Frame(4);
+    now = 31000;
+    Arrive();
+    sample = host.Movement().Current(guard.actor)->latest;
+    sample.tick = now;
+    host.Movement().Change({MotionChange::Start, sample});
+    Frame(3);
+    sample = host.Movement().Current(guard.actor)->latest;
+    sample.tick += 100;
+    sample.place.x = 14;
+    host.Movement().Sample(world, sample);
+    host.Graphs().Inputs(source, {pose.next, {Event(9), StepAt(sample.tick)}});
+    now += 210;
+    Frame(6);
+    CHECK(away.positions.at(guard.actor).x >= 14);
+    CHECK(away.events.size() == 1);
 }

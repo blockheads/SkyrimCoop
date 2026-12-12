@@ -71,38 +71,46 @@ void Motion::SendSamples(GameLoop)
 void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
+    {
         m_tracks.erase(retired->actor);
+        m_clock.Retire(retired->actor);
+    }
     if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
     {
         const auto id = state->latest.body.actor;
         const bool jump = PlaceOnReceipt(Current(id), *state, m_session.Local());
-        const Arrival origin{aNow, state->latest.tick};
         auto point = state->latest;
-        point.tick = PlaybackStamp(origin, point.tick);
-        m_tracks[id] = {*state, {point}, jump, origin};
+        // Inherit the position on our timeline. An old writer can be ahead of us.
+        if (point.tick)
+            point.tick = m_clock.Observe(id, state->writer, {point.tick}, aNow, false).value;
+        else if (const auto* previous = Find(m_tracks, id))
+            point.tick = std::clamp(previous->points.back().tick, m_clock.Tick(), std::max(aNow, m_clock.Tick()));
+        else
+            point.tick = m_clock.Tick();
+        m_tracks[id] = {*state, {point}, jump};
     }
     if (const auto* sample = MessageAs<NotifyActorSample>(aNotice))
     {
         auto* track = Find(m_tracks, sample->body.actor);
         if (!track || !AcceptSample(&track->state, track->state.writer, *sample))
             return;
+        const bool inherited = !track->state.latest.tick;
         track->state.latest = *sample;
         auto point = *sample;
-        point.tick = PlaybackStamp(track->origin, point.tick);
+        point.tick = m_clock.Observe(sample->body.actor, track->state.writer, {point.tick}, aNow, true).value;
+        if (inherited && track->points.back().tick >= point.tick)
+            track->points.back().tick = std::min(m_clock.Tick(), point.tick);
         track->points.push_back(point);
-        m_arrivals.push_back({aNow, point.tick});
     }
 }
 
 void Motion::Advance(GameLoop, uint64_t aNow)
 {
-    std::erase_if(m_arrivals,
-                  [aNow](const Arrival& aArrival) { return aNow > aArrival.now && aNow - aArrival.now > 3000; });
-    m_time = AdvanceClock(m_time, aNow, m_arrivals);
+    m_clock.Advance(aNow);
     for (auto& [id, track] : m_tracks)
     {
         auto& points = track.points;
-        while (points.size() > 2 && (points[1].tick <= m_time.tick || points.size() > 256))
+        while (points.size() > 2 && (points[1].tick <= m_clock.Tick() || points.size() > 256))
             points.pop_front();
     }
 }
@@ -123,7 +131,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
             continue;
         const auto& points = track.points;
         const auto target =
-            points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_time.tick);
+            points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_clock.Tick());
         const auto seen = m_pPort->ObserveController(aActors.world, track.state.latest.body);
         const auto step =
             DecideStep(aActors.world, aActors.here, track.state, Find(aActors.actors, id), seen, target, track.jump);

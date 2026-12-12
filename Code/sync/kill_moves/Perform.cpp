@@ -22,7 +22,7 @@ struct LayoutSweep final : PairSweep
 
 } // namespace
 
-void KillMoves::Start(Run& aRun, uint64_t aPlayback)
+void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
 {
     const auto& pair = aRun.pair;
     const auto& attack = pair.attack;
@@ -30,8 +30,9 @@ void KillMoves::Start(Run& aRun, uint64_t aPlayback)
     if (!m_session.AcceptingInput() || (replay ? pair.phase != PairPhase::Playing : pair.phase != PairPhase::Starting))
         return;
     const auto before = m_pPort->Observe(attack);
+    const auto frame = aClock.Frame(attack.attacker.actor, pair.starter, {pair.layout.tick});
     const auto step =
-        DecideStart(m_session.World(), pair, Find(m_swings, attack.attacker.actor), replay, aPlayback, before);
+        DecideStart(m_session.World(), pair, Find(m_swings, attack.attacker.actor), replay, frame, before);
     if (step == StartStep::Wait)
         return;
     aRun.playback = PairPlayback::Performing;
@@ -133,7 +134,7 @@ void KillMoves::ApplyDeaths()
         m_pPort->Award(event);
 }
 
-void KillMoves::BetweenFrames(GameLoop, uint64_t aPlayback)
+void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
 {
     m_paired.clear();
     if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
@@ -151,7 +152,7 @@ void KillMoves::BetweenFrames(GameLoop, uint64_t aPlayback)
         if (run.playback == PairPlayback::Finishing)
             Restore(run, false);
         if (run.playback == PairPlayback::Waiting)
-            Start(run, aPlayback);
+            Start(run, aClock);
         if (run.pair.phase == PairPhase::Retired)
             RevokePermission(run);
         if (run.instance && run.playback == PairPlayback::Playing)

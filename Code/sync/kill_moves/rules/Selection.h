@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/ActorPresentation.h>
+#include <core/rules/Playback.h>
 #include <kill_moves/PairTypes.h>
 #include <party/ActivityTypes.h>
 
@@ -14,7 +15,7 @@ namespace Coop
                                         const ActorFacts& aAttacker, const ActorFacts& aVictim);
 [[nodiscard]] PairPlayback FollowPair(PairPlayback aLocal, PairPhase aHost);
 [[nodiscard]] StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay,
-                                    uint64_t aPlayback, const PairObservation& aBefore);
+                                    PlaybackFrame aFrame, const PairObservation& aBefore);
 [[nodiscard]] PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay);
 [[nodiscard]] bool AllowSweep(const PairAction& aAction, const Sweep& aSweep);
 [[nodiscard]] std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,

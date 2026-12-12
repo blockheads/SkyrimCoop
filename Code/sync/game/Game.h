@@ -4,6 +4,7 @@
 #include <copy/Copies.h>
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
+#include <core/PlaybackClock.h>
 #include <death/HostDeaths.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
@@ -150,6 +151,7 @@ class Game
         Session session;
         Inventory inventory;
         Copies copies;
+        PlaybackClock clock;
         Motion motion;
         Animation animation;
         Mounts mounts;

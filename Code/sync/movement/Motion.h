@@ -2,6 +2,7 @@
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
+#include <core/PlaybackClock.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <deque>
@@ -15,7 +16,8 @@ namespace Coop
 class Motion
 {
   public:
-    Motion(Session& aSession, MovementPort* apPort) : m_session(aSession), m_pPort(apPort)
+    Motion(Session& aSession, PlaybackClock& aClock, MovementPort* apPort)
+        : m_session(aSession), m_clock(aClock), m_pPort(apPort)
     {
     }
     void Change(const MotionEdit& aEdit);
@@ -25,7 +27,7 @@ class Motion
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;
     [[nodiscard]] uint64_t Playback() const
     {
-        return m_time.tick;
+        return m_clock.Tick();
     }
 
     void Capture(GameLoop, ActorLife aLocal, uint64_t aNow);
@@ -41,14 +43,12 @@ class Motion
         MotionState state;
         std::deque<ActorSample> points;
         bool jump{};
-        Arrival origin;
     };
     Session& m_session;
     Posted<ActorSample> m_samples;
+    PlaybackClock& m_clock;
     MovementPort* m_pPort;
     std::map<SubjectId, Track> m_tracks;
     std::optional<MovementReport> m_sent;
-    PlaybackTime m_time;
-    std::vector<Arrival> m_arrivals;
 };
 } // namespace Coop

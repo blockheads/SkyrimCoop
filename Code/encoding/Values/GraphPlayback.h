@@ -55,6 +55,19 @@ struct GraphCursor
     bool operator==(const GraphCursor&) const = default;
 };
 
+// The owner must capture at least this far into the stream to satisfy a refresh.
+struct StreamPosition
+{
+    GraphCursor next;
+    uint64_t tick{};
+    bool interrupted{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(next, tick, interrupted);
+    }
+    bool operator==(const StreamPosition&) const = default;
+};
+
 struct GraphPoint
 {
     GraphCursor next;

@@ -1,6 +1,7 @@
 #pragma once
 #include <animation/ReplayTypes.h>
 #include <copy/CopyTypes.h>
+#include <core/rules/Playback.h>
 
 namespace Coop
 {
@@ -12,7 +13,6 @@ namespace Coop
 [[nodiscard]] RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun);
 [[nodiscard]] ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                                       const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
-                                      const TimedInput* apInput, uint64_t aTick);
+                                      const TimedInput* apInput, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);
-[[nodiscard]] bool CanDisplayGraph(const Representation* apActor, ActorLife aBody);
 } // namespace Coop

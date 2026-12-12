@@ -152,3 +152,54 @@ TEST_CASE_METHOD(PlaybackGames, "A copy arriving mid-loop is in its owner's loop
     CHECK(away.restores.size() == 1);
     CHECK(away.events.size() == 1);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "Movement and graph events share the same clock with different game uptimes",
+                 "[animation][copy-clock][req:features/animation:R4]")
+{
+    const uint64_t start = 121000;
+    host.Movement().Change({MotionChange::Start, {guard, {}, start, {hall, 10}}});
+    const auto point = Loop(1, start);
+    Point(point);
+    auto sample = host.Movement().Current(guard.actor)->latest;
+    sample.tick += 200;
+    sample.place.x = 50;
+    host.Movement().Sample(world, sample);
+    host.Graphs().Inputs(source, {point.next, {Event(43), StepAt(start + 100)}});
+    Frames(3);
+    now = 1159;
+    Frame();
+    CHECK(away.events.empty());
+    now = 1160;
+    Frame();
+    CHECK(away.positions.at(guard.actor).x == Approx(30));
+    CHECK(away.restores == std::vector{point});
+    CHECK(away.events.size() == 1);
+    REQUIRE(guest.Graphs().Played().size() == 1);
+    CHECK(guest.Graphs().Played().front().tick == start + 100);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A graph refresh survives a temporarily unavailable capture",
+                 "[animation][replay-start][req:features/animation:R3]")
+{
+    auto point = Loop();
+    Point(point);
+    REQUIRE(away.restores.size() == 1);
+    host.Graphs().Inputs(source, {point.next, {Event(8), StepAt(920)}});
+    Frames(3);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    guest.Actors().Changed(old);
+    home.captured.reset();
+    Frames(10);
+    home.captured = point;
+    Frames(5);
+    CHECK(away.restores.size() == 1);
+    point.next.operation += 2;
+    ++point.next.update;
+    point.tick = 920;
+    home.captured = point;
+    Frames(12);
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.restores.back() == point);
+    CHECK(away.events.size() == 1);
+}

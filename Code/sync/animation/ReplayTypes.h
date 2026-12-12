@@ -10,13 +10,6 @@ struct NativeGraph
     uint32_t project{};
 };
 
-struct StreamPosition
-{
-    GraphCursor next;
-    uint64_t tick{};
-    bool interrupted{};
-};
-
 enum class Feed : uint8_t
 {
     Reject,

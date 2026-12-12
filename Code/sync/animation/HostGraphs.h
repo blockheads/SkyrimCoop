@@ -13,6 +13,7 @@ class HostGraphs
     explicit HostGraphs(Session& aSession) : m_out(aSession)
     {
     }
+    void Restore(const ActorRole& aRole, GraphPoint aPoint);
     void OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint);
     void OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRun& aRun);
     void OnRefresh(PlayerId aSender, const GraphStreamId& aStream);
@@ -26,7 +27,7 @@ class HostGraphs
         PlayerId owner{};
         StreamPosition position;
         std::optional<GraphPoint> current;
-        std::set<PlayerId> waiting;
+        bool refreshing{};
     };
     void SendPoint(Stream& aStream, PlayerId aPlayer);
     HostOutput m_out;

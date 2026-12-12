@@ -2,6 +2,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <animation/Animation.h>
 #include <animation/rules/Replay.h>
+#include <copy/CopyTypes.h>
 #include <core/Lookup.h>
 #include <utility>
 
@@ -22,9 +23,18 @@ void Animation::Changed(const ActorKey& aSource)
     m_recordings.Post({aSource, std::monostate{}});
 }
 
+bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint)
+{
+    if (!CanCapture(m_session.World(), aKey, aGraph, aPoint.next.stream) || !aGraph ||
+        aGraph->project != aPoint.project || !AcceptPoint(Find(m_refresh, aKey.body.actor), aPoint))
+        return false;
+    m_session.Send(MessageFrom<RequestGraphPoint>(aPoint));
+    return true;
+}
+
 void Animation::Capture(GameLoop)
 {
-    if (!m_pPort)
+    if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
     for (const auto& recording : m_recordings.Drain())
@@ -33,8 +43,8 @@ void Animation::Capture(GameLoop)
         const auto graph = m_pPort->ObserveGraph(world, key.body);
         if (const auto* point = std::get_if<GraphPoint>(&recording.data))
         {
-            if (CanCapture(world, key, graph, point->next.stream) && graph && graph->project == point->project)
-                m_session.Send(MessageFrom<RequestGraphPoint>(*point));
+            if (SendPoint(key, graph, *point))
+                m_refresh.erase(key.body.actor);
         }
         else if (const auto* run = std::get_if<GraphRun>(&recording.data))
         {
@@ -42,20 +52,20 @@ void Animation::Capture(GameLoop)
                 m_session.Send(MessageFrom<RequestGraphRun>(*run));
         }
         else if (CanBind(key, graph))
-            m_refresh[key.body.actor] = {key.body};
+            m_refresh.try_emplace(key.body.actor, StreamPosition{{{key.body}}});
     }
-    for (const auto& [id, stream] : std::exchange(m_refresh, {}))
-    {
+    // A model can be rebuilding when the owner receives a refresh. Retire cancels this work.
+    std::erase_if(m_refresh, [&](const auto& aRow) {
+        const auto& stream = aRow.second.next.stream;
         const auto graph = m_pPort->ObserveGraph(world, stream.body);
-        if (!graph)
-            continue;
+        if (!graph || graph->key.body != stream.body || !CanBind(graph->key, graph))
+            return false;
         const auto point = m_pPort->Capture(graph->key);
-        if (point && CanCapture(world, graph->key, graph, point->next.stream) && graph->project == point->project)
-            m_session.Send(MessageFrom<RequestGraphPoint>(*point));
-    }
+        return point && SendPoint(graph->key, graph, *point);
+    });
 }
 
-void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice)
+void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
@@ -63,7 +73,7 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_refresh.erase(retired->actor);
     }
     if (const auto* refresh = MessageAs<NotifyGraphRefresh>(aNotice))
-        m_refresh[refresh->body.actor] = *refresh;
+        m_refresh[refresh->next.stream.body.actor] = *refresh;
     if (const auto* gap = MessageAs<NotifyGraphGap>(aNotice))
     {
         auto& stream = m_streams[gap->body.actor];
@@ -71,10 +81,23 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice)
         stream.position.next.stream = *gap;
         stream.position.interrupted = true;
     }
+    ActorLife body;
     if (const auto* point = MessageAs<NotifyGraphPoint>(aNotice))
+    {
         OnPoint(*point);
-    if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
+        body = point->next.stream.body;
+    }
+    else if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
+    {
         OnRun(*run);
+        body = run->first.stream.body;
+    }
+    else
+        return;
+    const auto* stream = Find(m_streams, body.actor);
+    const auto* actor = Find(aActors.actors, body.actor);
+    if (actor && actor->record.actor.body == body && stream && !stream->position.interrupted)
+        m_clock.Graph(body.actor, actor->record.owner, {stream->position.tick});
 }
 
 void Animation::OnPoint(const GraphPoint& aPoint)
@@ -134,18 +157,19 @@ std::vector<GraphTime> Animation::Played() const
     return times;
 }
 
-void Animation::Play(GameLoop, const PlaybackActor& aActor, uint64_t aTick)
+void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
 {
     const auto& key = aActor.Key();
     auto* stream = Find(m_streams, key.body.actor);
     if (!stream || !m_pPort || stream->position.next.stream.body != key.body || stream->position.interrupted)
         return;
+    const auto frame = m_clock.Frame(key.body.actor, aOwner);
     for (;;)
     {
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);
         const auto* point = stream->point ? &*stream->point : nullptr;
         const auto* front = stream->inputs.empty() ? nullptr : &stream->inputs.front();
-        const auto step = DecideReplay(key, graph, stream->installed, point, front, aTick);
+        const auto step = DecideReplay(key, graph, stream->installed, point, front, frame);
         if (step == ReplayStep::Wait)
             return;
         if (step == ReplayStep::Refresh)

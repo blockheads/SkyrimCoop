@@ -5,17 +5,32 @@
 
 namespace Coop
 {
+void HostGraphs::Restore(const ActorRole& aRole, GraphPoint aPoint)
+{
+    // A saved pose precedes the first operation of the new owner's first generation.
+    aPoint.next = {{aPoint.next.stream.body, 1}};
+    aPoint.tick = 0;
+    OnPoint(aRole.owner, &aRole, aPoint);
+}
+
 void HostGraphs::OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint)
 {
     const auto body = aPoint.next.stream.body;
     const auto* previous = Find(m_streams, body.actor);
-    if (!OwnsGraph(apActor, aSender, body) || !AcceptPoint(previous ? &previous->position : nullptr, aPoint))
+    if (!OwnsGraph(apActor, aSender, body))
         return;
+    if (!AcceptPoint(previous ? &previous->position : nullptr, aPoint))
+    {
+        // Inputs may advance the host's cursor while a refresh is in flight.
+        if (previous && previous->refreshing)
+            m_out.SendTo(aSender, MessageFrom<NotifyGraphRefresh>(previous->position));
+        return;
+    }
     auto& stream = m_streams[body.actor];
     stream.owner = aSender;
     stream.position = {aPoint.next, aPoint.tick};
     stream.current = aPoint;
-    stream.waiting.clear();
+    stream.refreshing = false;
     m_out.Broadcast(MessageFrom<NotifyGraphPoint>(aPoint), aSender);
 }
 
@@ -34,8 +49,9 @@ void HostGraphs::OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRu
     stream.current.reset();
     if (answer.step == Feed::Interrupt)
     {
+        stream.refreshing = true;
         m_out.Broadcast(MessageFrom<NotifyGraphGap>(aRun.first.stream), aSender);
-        m_out.SendTo(aSender, MessageFrom<NotifyGraphRefresh>(aRun.first.stream));
+        m_out.SendTo(aSender, MessageFrom<NotifyGraphRefresh>(stream.position));
         return;
     }
     m_out.Broadcast(MessageFrom<NotifyGraphRun>(aRun), aSender);
@@ -47,8 +63,10 @@ void HostGraphs::SendPoint(Stream& aStream, PlayerId aPlayer)
         return;
     if (aStream.current)
         return m_out.SendTo(aPlayer, MessageFrom<NotifyGraphPoint>(*aStream.current));
-    if (aStream.waiting.insert(aPlayer).second && aStream.waiting.size() == 1)
-        m_out.SendTo(aStream.owner, MessageFrom<NotifyGraphRefresh>(aStream.position.next.stream));
+    if (aStream.refreshing)
+        return;
+    aStream.refreshing = true;
+    m_out.SendTo(aStream.owner, MessageFrom<NotifyGraphRefresh>(aStream.position));
 }
 
 void HostGraphs::OnRefresh(PlayerId aSender, const GraphStreamId& aStream)

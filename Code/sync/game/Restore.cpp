@@ -44,7 +44,7 @@ void Game::Host::RestoreBody(const Visitor& aVisitor)
     if (aVisitor.body.position)
         motion.Restore(*role, *aVisitor.body.position);
     if (aVisitor.body.graph)
-        graphs.OnPoint(role->owner, role, *aVisitor.body.graph);
+        graphs.Restore(*role, *aVisitor.body.graph);
 }
 
 void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
@@ -101,7 +101,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     {
         const auto* role = host.actors.Role(point.next.stream.body.actor);
         if (role && !role->player)
-            host.graphs.OnPoint(m_hostId, role, point);
+            host.graphs.Restore(*role, point);
     }
 
     if (roster.size() == 1)
