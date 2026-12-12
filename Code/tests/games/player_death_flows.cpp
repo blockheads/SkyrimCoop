@@ -1,3 +1,4 @@
+#include <Messages/ArrivalMessages.h>
 #include <Messages/FightMessages.h>
 #include <death/rules/Recovery.h>
 #include <fake/DeathGames.h>
@@ -195,6 +196,29 @@ TEST_CASE_METHOD(DeathGames, "A spell ending while its caster is dead is never r
     CHECK_FALSE(home.death.summons.contains(second.actor));
     CHECK(home.copies.deleted.contains(second.actor));
     CHECK(home.copies.actors.at(second.actor).key.registration != caster.registration);
+}
+
+TEST_CASE_METHOD(DeathGames, "The reload order reaching a dead guest is not a departure",
+                 "[death][summon][load][req:features/magic:R2]")
+{
+    away.death.summons[second.actor] = {12, 18};
+    away.death.Die();
+    Frames(6);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(away.death.reloadHeld);
+
+    // The guest adopts a new session before the host's save has even arrived.
+    Session sender(world, ana, ana);
+    REQUIRE(sender.Admit(ana));
+    REQUIRE(sender.Admit(ben));
+    HostOutput(sender).SendTo(ben, MessageFrom<NotifyReload>({rewindWorld, second}));
+    for (auto& packet : sender.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    guest.UpdateAt(++now);
+    REQUIRE(guest.World() == rewindWorld);
+    CHECK_FALSE(guest.AcceptingInput());
+    CHECK_FALSE(away.death.reloadHeld);
+    CHECK(away.death.summons.at(second.actor) == std::vector<uint32_t>{12, 18});
 }
 
 TEST_CASE_METHOD(DeathGames, "A guest leaving during return frees the waiting caster and its commands",
