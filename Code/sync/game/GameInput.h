@@ -10,6 +10,7 @@
 #include <memory>
 #include <scripts/ScriptCallbacks.h>
 #include <time/TimeTypes.h>
+#include <travel/TravelTypes.h>
 
 namespace Coop
 {
@@ -64,7 +65,12 @@ struct GameInput final : DialogueCallbacks, ScriptGate
         return (aPress ? CanControl() : !replaced) ? rides.load() : nullptr;
     }
     void PublishLife(const Game& aGame);
-    void Mirrored(const QueuedMove& aMove) override;
+    void ScriptMove(const QueuedMove& aMove, bool aParty) override;
+    void MoveGuest(const GuestMove& aMove) override
+    {
+        if (CanAct())
+            moves.Post(aMove);
+    }
     [[nodiscard]] uint64_t JudgementRevision() const override
     {
         const auto calls = scripts.load();
@@ -91,6 +97,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
   private:
     Posted<std::optional<MapPoint>> pins;
     Posted<WeatherSpell> weather;
+    Posted<GuestMove> moves;
     Posted<DialogueVote> votes;
     Posted<NpcSpeech> speech;
 };

@@ -169,6 +169,7 @@ class Game
     {
         return m_live->maps;
     }
+    void MoveGuest(const GuestMove& aMove);
     [[nodiscard]] Travel& Trips()
     {
         return m_live->travel;

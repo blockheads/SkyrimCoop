@@ -506,8 +506,7 @@ void Game::BetweenFrames()
                                       m_now);
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
-        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
-                                     [this](const Destination& at) { return m_live->travel.Stage(loop, at); });
+        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop));
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
         if (m_ports.maps && m_live->session.AcceptingInput())
         {

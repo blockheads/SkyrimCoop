@@ -31,10 +31,15 @@ void GameInput::PublishLife(const Game& aGame)
     fallen = aGame.Life().Screen().visible;
 }
 
-void GameInput::Mirrored(const QueuedMove& aMove)
+void GameInput::ScriptMove(const QueuedMove& aMove, bool aParty)
 {
     if (const auto gate = travel.load(); gate && CanAct())
-        gate->Mirrored(aMove);
+    {
+        if (aParty)
+            gate->Story(aMove);
+        else
+            gate->Mirrored(aMove);
+    }
 }
 
 bool GameInput::PickPin(std::optional<MapPoint> aPin)
@@ -59,6 +64,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         if (travel.load() != gate)
             travel.store(gate);
     }
+    for (const auto& move : moves.Drain())
+        if (aReady && CanAct())
+            aGame.MoveGuest(move);
     for (const auto& pin : pins.Drain())
         aGame.Maps().Pick(pin, aReady && CanControl());
     for (const auto event : markers.Drain())

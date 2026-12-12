@@ -50,6 +50,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Travel/PlayerTravel.h>
 #include <chrono>
 #include <core/Profile.h>
 #include <format>
@@ -272,6 +273,9 @@ Json Status()
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
     game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
+    const auto moves = Coop::Native::ReadMoveIssues();
+    game["script_moves"] = {{"unsupported_absolute", moves.absolute}, {"missing_marker", moves.marker},
+                            {"stale_mover", moves.mover}, {"recalls", moves.recalls}};
     const auto failures = Coop::Native::ReadProviderFailures();
     game["holders"] = {{"abandoned_training_deposits", failures.trainingDeposits},
                        {"abandoned_stock_returns", failures.stockReturns},

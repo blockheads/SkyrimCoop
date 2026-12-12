@@ -4,6 +4,19 @@
 
 namespace Coop
 {
+void Game::MoveGuest(const GuestMove& aMove)
+{
+    if (!m_live->host || !m_live->session.AcceptingInput() || aMove.world != World())
+        return;
+    auto& host = *m_live->host;
+    const auto* role = host.actors.Role(aMove.body.actor);
+    if (role && role->player && role->owner == aMove.player && role->body == aMove.body)
+    {
+        host.travel.Observe(loop, aMove.player, role->body, role->alive, host.motion.Position(role->body));
+        host.travel.MoveGuest(loop, aMove);
+    }
+}
+
 void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
 {
     const auto* actor = actors.Role(aRequest.body.actor);
