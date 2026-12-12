@@ -221,7 +221,6 @@ ActorCondition Condition(const Actor& aActor)
     state.blocking = (aActor.actorState.flags2 & 0x100u) != 0;
     if (aActor.actorState.IsBleedingOut())
         state.down = ActorState::LifeStateOf(aActor.actorState.flags1);
-    state.factions = Memberships(aActor);
     if (aActor.IsMount())
     {
         const auto* owner = aActor.GetOwner();
@@ -334,8 +333,7 @@ void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)
 }
 
 void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                          std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
-                          std::optional<bool> aDraw)
+                          std::span<const PoolWrite> aWrites, std::optional<bool> aDraw)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -374,7 +372,7 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
         }
         for (const auto& write : aWrites)
             WritePool(*actor, write);
-        entry->RestoreState(*actor, aState, aRanks);
+        entry->RestoreState(*actor, aState);
         if (aDraw && !actor->IsDeleted() && !actor->IsDead())
             actor->ShowWeaponDrawn(*aDraw);
     }

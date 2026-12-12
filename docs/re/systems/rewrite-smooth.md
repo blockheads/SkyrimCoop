@@ -109,3 +109,27 @@ The population command reports copy_waits.draw_corrections per game. Count each 
 draw or sheathe after its 250 ms grace period, including retries after a refusal. An initial
 request, a clip finishing on time or a dead actor does not count. This measures requests,
 not whether the native action subsequently finished.
+
+## Faction changes
+
+A membership list no longer appears in Condition, ActorReport or its readback. Use the
+[writer list](change-events.md) for 37677 (rank), 37688 (remove), 37686 (console add),
+37381 (crime faction) and 54735 (clear all, [typed void return](typed-natives.md)).
+The latter two can bypass an individual rank edit. These hooks forward only a signal.
+While input is open the adapter coalesces form numbers under a lock, never a saved actor
+pointer. A form number can wake a read, it cannot authorize a write.
+
+The first resolved owner or a signal reads the base and ExtraFactionChanges. A changed
+list, including a final empty list, travels once as its own reliable row for that actor life.
+The host verifies owner, current life and unique ascending plugin faction IDs. It retains
+the latest row through the visit and sends it after the actor image to later arrivals.
+No persistent row is needed across a load. The next owner reads Skyrim again. The copy
+compares on arrival, replacement model or local faction write. It uses the two rank natives
+only for differences, with a fresh registration check per write. Dynamic factions lack a
+cross-game identity and are excluded. A mod editing a list directly around all five writers
+has no signal until a fresh read. These are effective ranks, not a crime-faction override.
+
+During regeneration the frame still checks source and installation keys. No membership
+vector is built, copied into the published copy view, or serialized by a health update.
+The population flow counts reads on both games over five health changes. It also exercises
+an unavailable neighbour, guest-side drift, a replacement model and late admission.

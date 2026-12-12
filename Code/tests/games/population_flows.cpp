@@ -353,22 +353,77 @@ TEST_CASE_METHOD(Inn, "A live faction change reaches the innkeeper and a neighbo
     homeActors.population->push_back({neighbour, 23, Dressed({})});
     home.locations[23] = {hall, 100, 20, 12};
     Scan();
-    const auto& keeper = awayActors.actors.at(kInnkeeper);
-    REQUIRE(keeper.state.factions.empty());
+    REQUIRE(awayActors.actors.contains(kInnkeeper));
+    REQUIRE(awayActors.factions.at(kOrgnar).empty());
     REQUIRE_FALSE(awayActors.actors.contains(SubjectId{neighbour}));
-    auto& ranks = homeActors.population->front().actor->state.factions;
+    auto& ranks = homeActors.factions[kOrgnar];
     ranks = {{faction, 2}};
-    homeActors.population->back().actor->state.factions = {{faction, 1}};
+    homeActors.factions[neighbour] = {{faction, 1}};
+    homeActors.factionChanges = {kOrgnar, neighbour};
     Scan();
-    CHECK(keeper.state.factions == ranks);
+    CHECK(awayActors.factions.at(kOrgnar) == ranks);
     awayActors.unavailable.clear();
     Scan();
-    const auto& other = awayActors.actors.at(SubjectId{neighbour});
-    CHECK(other.state.factions == std::vector<FactionRank>{{faction, 1}});
+    CHECK(awayActors.factions.at(neighbour) == std::vector<FactionRank>{{faction, 1}});
+    const auto ownerReads = homeActors.factionReads;
+    const auto copyReads = awayActors.factionReads;
+    for (int i = 0; i < 5; ++i)
+    {
+        homeActors.population->front().actor->state.health.current += 1;
+        Scan();
+    }
+    CHECK(awayActors.actors.at(kInnkeeper).state.health.current == 185);
+    CHECK(homeActors.factionReads == ownerReads);
+    CHECK(awayActors.factionReads == copyReads);
+
+    awayActors.factions[kOrgnar].clear();
+    awayActors.factionChanges.insert(kOrgnar);
+    Frames(2);
+    CHECK(awayActors.factions.at(kOrgnar) == ranks);
     ranks.clear();
+    homeActors.factionChanges.insert(kOrgnar);
     Scan();
-    CHECK(keeper.state.factions.empty());
-    CHECK(other.state.factions == std::vector<FactionRank>{{faction, 1}});
+    CHECK(awayActors.factions.at(kOrgnar).empty());
+    CHECK(awayActors.factions.at(neighbour) == std::vector<FactionRank>{{faction, 1}});
+}
+
+TEST_CASE_METHOD(ActorGames, "A guest's ranks reach the host and a later arrival without a fresh actor report",
+                 "[copies][factions][req:general/arriving-later:R1]")
+{
+    away.factions[0x14] = {{0x1234, 1}};
+    guest.Actors().Report(Dressed(second));
+    Settle();
+    const auto& copy = home.actors.at(second.actor);
+    REQUIRE(home.factions.at(copy.key.form) == away.factions.at(0x14));
+    away.factions[0x14].front().rank = 4;
+    away.factionChanges.insert(0x14);
+    Settle();
+    CHECK(home.factions.at(copy.key.form) == away.factions.at(0x14));
+
+    FakeInventory bag;
+    FakeCopies actors;
+    Game later{world, cy, ana, third, {.inventory = bag, .copies = &actors}};
+    REQUIRE(host.Join(cy, {third}));
+    for (auto& packet : host.Outgoing())
+        if (packet.destination == cy)
+            later.Bind(ana).Receive(std::move(packet.bytes));
+    for (int i = 0; i < 10; ++i)
+    {
+        later.Update();
+        later.BetweenFrames();
+    }
+    const auto& other = actors.actors.at(second.actor);
+    CHECK(actors.factions.at(other.key.form) == away.factions.at(0x14));
+    actors.factions[other.key.form].clear();
+    const auto previous = other.key;
+    actors.Rebuild(second.actor);
+    later.Actors().Changed(previous, other.key);
+    for (int i = 0; i < 10; ++i)
+    {
+        later.Update();
+        later.BetweenFrames();
+    }
+    CHECK(actors.factions.at(other.key.form) == away.factions.at(0x14));
 }
 
 TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades reach the same model",

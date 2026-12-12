@@ -137,6 +137,18 @@ struct FactionRank
     bool operator==(const FactionRank&) const = default;
 };
 
+struct ActorFactions
+{
+    ActorLife body;
+    // An empty list explicitly leaves every faction.
+    std::vector<FactionRank> ranks;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, Wire::List(ranks, 1024));
+    }
+    bool operator==(const ActorFactions&) const = default;
+};
+
 struct ActorCondition
 {
     uint32_t level{};
@@ -154,11 +166,10 @@ struct ActorCondition
     std::optional<uint32_t> mountOwner;
     bool raised{};
     uint8_t down{}; // Only essential down (7) and bleedout (8) travel here.
-    std::vector<FactionRank> factions;
     template <class T> void Fields(T& a) noexcept
     {
         a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner,
-          raised, down, Wire::List(factions, 1024));
+          raised, down);
     }
     bool operator==(const ActorCondition&) const = default;
 };

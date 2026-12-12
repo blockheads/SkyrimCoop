@@ -282,16 +282,22 @@ TEST_CASE("Actor reports cannot forge a death state or ambiguous ranks", "[copie
     auto& state = report.state;
     const auto accepts = [&] { return DecideActorReport(host, role.owner, &role, report, false).has_value(); };
     state.down = 7;
-    state.factions = {{12, 0}, {15, 2}};
     CHECK(accepts());
     state.down = 2;
     CHECK_FALSE(accepts());
-    state.down = 0;
+    ActorFactions membership{role.body, {{12, 0}, {15, 2}}};
+    CHECK(AcceptFactions(role.owner, &role, membership));
+    CHECK_FALSE(AcceptFactions(host, &role, membership));
+    CHECK_FALSE(AcceptFactions(role.owner, nullptr, membership));
+    auto old = membership;
+    old.body.life = LifeId{8};
+    CHECK_FALSE(AcceptFactions(role.owner, &role, old));
+    CHECK(AcceptFactions(role.owner, &role, {role.body, {}}));
     for (const auto invalid : {FactionRank{12, 3}, FactionRank{10, 2}, FactionRank{15, -1},
                                FactionRank{0xff001122, 1}})
     {
-        state.factions.back() = invalid;
-        CHECK_FALSE(accepts());
+        membership.ranks.back() = invalid;
+        CHECK_FALSE(AcceptFactions(role.owner, &role, membership));
     }
 }
 

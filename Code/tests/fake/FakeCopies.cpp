@@ -370,9 +370,45 @@ void Write(ActorPool& aPool, const PoolWrite& aWrite)
 }
 } // namespace
 
+std::set<uint32_t> FakeCopies::ChangedFactions()
+{
+    return std::exchange(factionChanges, {});
+}
+
+std::optional<std::vector<FactionRank>> FakeCopies::ReadFactions(const ActorSource& aSource)
+{
+    ++factionReads;
+    return factions[aSource.handle ? aSource.form : 0x14u];
+}
+
+std::optional<std::vector<FactionRank>> FakeCopies::ReadFactions(const PlaybackActor& aActor)
+{
+    ++factionReads;
+    const auto it = actors.find(aActor.Key().body.actor);
+    if (it == actors.end() || it->second.key != aActor.Key())
+        return {};
+    return factions[it->second.key.form];
+}
+
+bool FakeCopies::SetFactions(const PlaybackActor& aActor, std::span<const FactionRank> aRanks)
+{
+    const auto it = actors.find(aActor.Key().body.actor);
+    if (it == actors.end() || it->second.key != aActor.Key())
+        return false;
+    auto& rows = factions[it->second.key.form];
+    for (const auto& change : aRanks)
+    {
+        auto where = std::ranges::lower_bound(rows, change.faction, {}, &FactionRank::faction);
+        if (where != rows.end() && where->faction == change.faction)
+            where = rows.erase(where);
+        if (change.rank >= 0)
+            rows.insert(where, change);
+    }
+    return true;
+}
+
 void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
-                         std::optional<bool> aDraw)
+                         std::span<const PoolWrite> aWrites, std::optional<bool> aDraw)
 {
     auto* actor = Resolve(aActor, BuildStep::State);
     if (!actor || !actor->process || (actor->state.dead && !aState.dead))
@@ -392,15 +428,6 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
             next.drawn = *aDraw;
             actor->weaponChanging = false;
         }
-    }
-    next.factions = actor->state.factions;
-    for (const auto& change : aRanks)
-    {
-        auto where = std::ranges::lower_bound(next.factions, change.faction, {}, &FactionRank::faction);
-        if (where != next.factions.end() && where->faction == change.faction)
-            where = next.factions.erase(where);
-        if (change.rank >= 0)
-            next.factions.insert(where, change);
     }
     next.health = actor->state.health;
     next.magicka = actor->state.magicka;

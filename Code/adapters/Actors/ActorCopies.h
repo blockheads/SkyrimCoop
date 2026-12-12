@@ -12,6 +12,7 @@
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
 #include <mutex>
+#include <set>
 #include <vector>
 
 struct Actor;
@@ -112,9 +113,13 @@ class ActorCopies final : public CopyPort, public MovementPort
     void FinishReanimate(Actor* apActor, void (*apReal)(Actor*));
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
+    void FactionChanged(const Actor* apActor);
+    [[nodiscard]] std::set<uint32_t> ChangedFactions() override;
+    [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) override;
+    [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const PlaybackActor& aActor) override;
+    [[nodiscard]] bool SetFactions(const PlaybackActor& aActor, std::span<const FactionRank> aRanks) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
-                 std::optional<bool> aDraw) override;
+                 std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override;
     [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
@@ -202,7 +207,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool awaitingDeath{};
         bool warned{};
         bool placed{};
-        void RestoreState(Actor& aActor, const ActorCondition& aState, std::span<const FactionRank> aRanks);
+        void RestoreState(Actor& aActor, const ActorCondition& aState);
         bool forcedPose{};
         bool waiting{};
         const void* hiddenRoot{};
@@ -260,6 +265,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_valueLock;
     ValueChanges m_changedValues;
     std::map<uint32_t, Spawn> m_promoted;
+    std::mutex m_factionLock;
+    std::set<uint32_t> m_changedFactions;
     std::mutex m_modelLock;
     void RecordRevival(Actor* apActor);
     std::map<uint32_t, const Actor*> m_revived;

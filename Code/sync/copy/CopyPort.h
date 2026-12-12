@@ -1,5 +1,6 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <set>
 #include <span>
 #include <string_view>
 
@@ -34,8 +35,11 @@ struct CopyPort
     virtual void Revive(const PlaybackActor& aActor, bool aRaised) = 0;
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
     virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
+    [[nodiscard]] virtual std::set<uint32_t> ChangedFactions() = 0;
+    [[nodiscard]] virtual std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) = 0;
+    [[nodiscard]] virtual std::optional<std::vector<FactionRank>> ReadFactions(const PlaybackActor& aActor) = 0;
+    [[nodiscard]] virtual bool SetFactions(const PlaybackActor& aActor, std::span<const FactionRank> aRanks) = 0;
     virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
-                         std::optional<bool> aDraw) = 0;
+                         std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) = 0;
 };
 } // namespace Coop

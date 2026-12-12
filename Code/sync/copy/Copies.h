@@ -73,6 +73,14 @@ class Copies
     void Discover(const Looks& aLooks);
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
+    void SyncFactions(std::span<const ActorLife> aPaired);
+    struct Membership
+    {
+        std::vector<FactionRank> ranks;
+        std::optional<ActorKey> installed;
+    };
+    std::map<SubjectId, Membership> m_factions;
+    std::map<SubjectId, ActorFactions> m_sentFactions;
     void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding,
                const NpcDeparture& aDeparture = {});
 

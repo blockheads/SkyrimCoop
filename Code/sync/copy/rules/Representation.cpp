@@ -72,6 +72,20 @@ bool StartingNpc(const Representation& aRow)
     return !aRow.record.player && (!aRow.binding || aRow.installed != aRow.binding->registration);
 }
 
+bool AcceptFactions(PlayerId aSender, const ActorRole* apRole, const ActorFactions& aChange)
+{
+    if (!apRole || apRole->body != aChange.body || apRole->owner != aSender || aChange.ranks.size() > 1024)
+        return false;
+    uint32_t previous{};
+    for (const auto& [id, rank] : aChange.ranks)
+    {
+        if (id <= previous || id >= 0xff000000 || rank < 0)
+            return false;
+        previous = id;
+    }
+    return true;
+}
+
 std::vector<FactionRank> ReconcileFactions(std::span<const FactionRank> aSeen, std::span<const FactionRank> aTarget)
 {
     std::vector<FactionRank> changes;
@@ -192,15 +206,8 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         return {};
     if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
         return {};
-    if ((state.down && state.down != 7 && state.down != 8) || state.factions.size() > 1024)
+    if (state.down && state.down != 7 && state.down != 8)
         return {};
-    uint32_t previous{};
-    for (const auto& [id, rank] : state.factions)
-    {
-        if (id <= previous || id >= 0xff000000 || rank < 0)
-            return {};
-        previous = id;
-    }
     // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
     constexpr float kInstantAlpha = 2.f;
     if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||

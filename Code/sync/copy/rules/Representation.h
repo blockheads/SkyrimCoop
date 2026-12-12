@@ -7,6 +7,7 @@ namespace Coop
 {
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget);
+[[nodiscard]] bool AcceptFactions(PlayerId aSender, const ActorRole* apRole, const ActorFactions& aChange);
 [[nodiscard]] std::vector<FactionRank> ReconcileFactions(std::span<const FactionRank> aSeen,
                                                           std::span<const FactionRank> aTarget);
 [[nodiscard]] bool NeedsDraw(const NativeActor& aSeen, const ActorCondition& aTarget);

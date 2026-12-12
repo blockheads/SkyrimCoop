@@ -138,9 +138,15 @@ struct FakeCopies final : CopyPort
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
+    std::map<uint32_t, std::vector<FactionRank>> factions;
+    std::set<uint32_t> factionChanges;
+    unsigned factionReads{};
+    [[nodiscard]] std::set<uint32_t> ChangedFactions() override;
+    [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) override;
+    [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const PlaybackActor& aActor) override;
+    [[nodiscard]] bool SetFactions(const PlaybackActor& aActor, std::span<const FactionRank> aRanks) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
-                 std::optional<bool> aDraw) override;
+                 std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     void Rebuild(SubjectId aId);
 
   private:

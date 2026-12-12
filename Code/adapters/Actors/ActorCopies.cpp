@@ -494,6 +494,10 @@ bool ActorCopies::FinishRetirements(uint64_t aNowMs)
 
 void ActorCopies::Clear(CopyCleanup aCleanup)
 {
+    {
+        const std::lock_guard lock(m_factionLock);
+        m_changedFactions.clear();
+    }
     m_followers.clear();
     m_originalFollowers.clear();
     (void)ChangedValues();

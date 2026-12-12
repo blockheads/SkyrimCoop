@@ -99,6 +99,13 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
                     copy.pending.set(id);
         }
     }
+    if (const auto* membership = MessageAs<NotifyActorFactions>(aNotice))
+    {
+        const auto id = membership->body.actor;
+        const auto* row = Find(m_view.actors, id);
+        if (MatchesLife(row, membership->body) && PresentHere(m_view.here, row->record))
+            m_factions[id] = {membership->ranks, {}};
+    }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
         const auto* row = Find(m_view.actors, body->actor);
@@ -114,6 +121,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_poses.erase(body->actor);
         m_values.erase(body->actor);
         m_reads.erase(body->actor);
+        m_factions.erase(body->actor);
+        m_sentFactions.erase(body->actor);
         m_dirty = true;
     }
 }
@@ -300,6 +309,7 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
     {
         ReadValues();
         ShowValues(aPaired);
+        SyncFactions(aPaired);
     }
     if (m_population == Population::Adopting && m_session.AcceptingInput())
     {
@@ -397,9 +407,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             const auto draw = CorrectDraw(*seen, apTarget->state, due, m_now);
             if (due && draw)
                 ++m_drawCorrections;
-            m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state),
-                             ReconcileFactions(seen->state.factions, apTarget->state.factions),
-                             draw);
+            m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state), draw);
             break;
         }
         case BuildStep::Create:
