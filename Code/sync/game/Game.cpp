@@ -61,7 +61,7 @@ bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSo
         return false;
     auto& progress = host->visits.playing[aPlayer];
     progress = {aId, host->visits.rewards.size()};
-    if (auto saved = host->visits.offline.extract(aId))
+    if (const auto saved = host->visits.offline.extract(aId))
     {
         progress.account = saved.mapped().account;
         progress.sheet = std::move(saved.mapped().sheet);
