@@ -31,6 +31,7 @@ struct FakeRewards final : RewardPort
     std::vector<bool> quiet;
     std::shared_ptr<std::atomic_bool> returning;
     std::set<uint32_t> learned, factions;
+    std::map<uint32_t, int32_t> ranks;
     std::optional<CharacterSheet> ReadSheet() override
     {
         return readable ? save.sheet : std::nullopt;
@@ -81,6 +82,9 @@ struct FakeRewards final : RewardPort
             break;
         case RemoveSpell:
             std::erase(sheet.spells, aReward.form);
+            break;
+        case Relationship:
+            ranks[aReward.form] = aReward.count;
             break;
         case AddToFaction:
             factions.insert(aReward.form);

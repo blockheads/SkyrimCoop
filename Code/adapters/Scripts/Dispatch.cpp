@@ -399,7 +399,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         call.target = Form(frame.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || kind.task == NativeTask::Add ||
                        (kind.task == NativeTask::Count && !kind.gold);
-    if (items || kind.task == NativeTask::Training)
+    if (items || kind.task == NativeTask::Training || kind.relationship)
         call.form = Form(frame.Argument(0));
     if (items && call.form)
     {
@@ -452,7 +452,22 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
 
     std::optional<ScriptGrant> grant;
-    if (kind.award != Award::None && view->host == view->local)
+    if (plan.rankPlayer)
+    {
+        if (plan.rankPlayer != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, plan.rankPlayer))
+            return Empty(*stack);
+        if (kind.award == Award::Relationship)
+        {
+            const auto* rank = frame.Argument(1);
+            const auto* other = Cast<Actor>(TESForm::GetById(plan.rankOther));
+            if (rank && rank->type == BSScript::Variable::kInteger && other && other->baseForm)
+            {
+                const auto source = SourceOf(*calls, top.pPrevious ? caller : 0, plan.rankPlayer);
+                grant = invocation.Grant(source, {Award::Relationship, other->baseForm->formID, rank->data.i});
+            }
+        }
+    }
+    else if (!kind.relationship && kind.award != Award::None && view->host == view->local)
     {
         const auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
         grant = invocation.Grant(source, ReadAward(frame, kind.award));

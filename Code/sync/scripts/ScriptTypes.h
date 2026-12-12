@@ -112,7 +112,7 @@ struct NativeKind
     bool utility{}, gold{};
     uint8_t target{};
     Award award{};
-    bool method{}, startsQuest{};
+    bool method{}, startsQuest{}, relationship{};
 };
 
 struct ScriptGrant
@@ -146,6 +146,7 @@ struct NativePlan
     std::optional<WeatherSpell> weather;
     bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
     std::optional<ScriptAction> items;
+    uint32_t rankPlayer{}, rankOther{};
 };
 
 struct ScriptInvocation

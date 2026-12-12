@@ -70,6 +70,14 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     const auto perk = script.Grant({copy}, {Award::AddPerk, 0xabc});
     REQUIRE(perk);
     CHECK(perk->only == PlayerId{});
+    const auto rank = script.Plan({{"Actor", "SetRelationshipRank"}, 99, copy});
+    CHECK(rank.rankPlayer == copy);
+    CHECK(rank.rankOther == 99);
+    CHECK_FALSE(rank.remote);
+    const auto inverse = script.Plan({{"Actor", "GetRelationshipRank"}, 0x14, 99});
+    CHECK(inverse.rankPlayer == 0x14);
+    CHECK(inverse.rankOther == 99);
+    CHECK_FALSE(script.Plan({{"Actor", "SetRelationshipRank"}, 88, 99}).rankPlayer);
     const auto wall = script.Grant({0x14}, {Award::TeachWord, 0x13e22});
     REQUIRE(wall);
     CHECK(wall->only == PlayerId{});

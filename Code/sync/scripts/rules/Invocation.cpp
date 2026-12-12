@@ -247,6 +247,10 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
             weather = WeatherAction::Release;
     }
     startsQuest = Named(aType, "Quest") && Named(aName, "Start");
+    relationship =
+        Named(aType, "Actor") && (Named(aName, "GetRelationshipRank") || Named(aName, "SetRelationshipRank"));
+    if (relationship && Named(aName, "SetRelationshipRank"))
+        award = Award::Relationship;
     for (const auto& native : kRewardNatives)
         if (Named(aType, native.type) && Named(aName, native.function))
         {
@@ -311,6 +315,18 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         plan.cause.personal = false;
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
+    // 54759 keys both directions by NPC base. A copy has a temporary base.
+    if (aCall.kind.relationship && aCall.self && aCall.form && aView.local == aView.host)
+    {
+        const bool first = ScriptPlayer(aView, aCall.self) != nullptr;
+        const bool second = ScriptPlayer(aView, aCall.form) != nullptr;
+        if (first != second)
+        {
+            plan.rankPlayer = first ? aCall.self : aCall.form;
+            plan.rankOther = first ? aCall.form : aCall.self;
+            plan.remote = false;
+        }
+    }
     plan.targetPlayer =
         plan.task == NativeTask::Cast &&
         (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));

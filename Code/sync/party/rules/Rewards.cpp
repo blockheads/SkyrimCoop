@@ -25,6 +25,8 @@ bool ValidAward(const StoryReward& aReward)
         return !name.empty() && !form && count > 0 && count <= 100 && amount == 0;
     case AddPerkPoints:
         return name.empty() && !form && count > 0 && count <= 255 && amount == 0;
+    case Relationship:
+        return form && form != 7 && name.empty() && count >= -4 && count <= 4 && amount == 0;
     case SetFactionRank:
         return form && name.empty() && count >= -128 && count <= 127 && amount == 0;
     case AddPerk:

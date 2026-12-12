@@ -1,5 +1,6 @@
 #include <Forms/BGSPerk.h>
 #include <Forms/TESForm.h>
+#include <Functions/Forms.h>
 #include <Misc/GameVM.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -104,10 +105,20 @@ bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::a
     const auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
     auto* player = PlayerCharacter::Get();
-    if (!vm || !player || call == kRewardNatives.end())
+    if (!vm || !player)
         return false;
     auto* form = aReward.form ? TESForm::GetById(aReward.form) : nullptr;
-    if (aReward.form && !Matches(aReward.kind, form))
+    if (aReward.kind == Award::Relationship)
+    {
+        if (!form || form->formType != FormType::Npc || form->IsDeleted() || !player->baseForm)
+            return false;
+        // 24075 takes the two bases, so an unloaded spouse needs no actor or copy.
+        ENGINE_FUNCTION(setRank, 24075);
+        setRank(player->baseForm, form, aReward.count);
+        aDone->store(true);
+        return true;
+    }
+    if (call == kRewardNatives.end() || (aReward.form && !Matches(aReward.kind, form)))
         return false;
 
     // A late join loaded the host's learned words from the ESS. Do not show an old wall again.

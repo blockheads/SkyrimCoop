@@ -44,16 +44,19 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     CHECK_FALSE(away.native.quiet.front());
 
     host.ScriptInput()->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+    Story({Award::Relationship, 0x1414D, 4});
     Story({Award::RemovePerk, perk});
     Frame(12);
-    CHECK(away.native.applied.size() == 8);
-    CHECK(other.native.applied.size() == 7);
-    CHECK(home.native.applied.size() == 7);
+    CHECK(away.native.applied.size() == 9);
+    CHECK(other.native.applied.size() == 8);
+    CHECK(home.native.applied.size() == 8);
+    CHECK(away.native.ranks.at(0x1414D) == 4);
+    CHECK(other.native.ranks == home.native.ranks);
     for (const auto player : {ana, ben, cy})
     {
         const auto current = host.PlayingCharacter(player);
         REQUIRE(current);
-        CHECK(current->receivedThrough == 7);
+        CHECK(current->receivedThrough == 8);
         CHECK_FALSE(current->sheet->perks.contains(perk));
     }
 }

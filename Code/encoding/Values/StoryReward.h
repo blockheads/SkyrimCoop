@@ -24,7 +24,8 @@ enum class Award : uint8_t
     RemoveShout,
     SetFactionRank,
     AddToFaction,
-    RemoveFromFaction
+    RemoveFromFaction,
+    Relationship // The stable NPC base, never an actor handle or a copy's temporary base.
 };
 
 struct StoryReward
