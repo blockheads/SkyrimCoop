@@ -136,3 +136,23 @@ TEST_CASE("An absent copy loses its pair until its own registered arrival, regar
     CHECK_FALSE(pairs.Contains(11, 33));
     CHECK(pairs.Contains(11, 22));
 }
+
+TEST_CASE("A late follower cannot displace a pair already sharing the arrival spot",
+          "[arrival-overlap][followers][req:features/travel:R3][req:party/between-players:R5]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}};
+    const auto arrived = DecideOverlaps({}, players, 1);
+    players.emplace(2, PlayerCapsule{kInn, 18, 65, true});
+    players.emplace(3, PlayerCapsule{kInn, 18, 130, true});
+    players.at(3).place.z += 100; // Same coordinates on the floor above.
+    const auto following = DecideOverlaps(arrived, players, 2);
+    REQUIRE(following.Contains(11, 22));
+    CHECK(following.Contains(11, 65));
+    CHECK(following.Contains(22, 65));
+    const auto upstairs = DecideOverlaps(following, players, 3);
+    CHECK(upstairs == following);
+
+    players.erase(2);
+    CHECK(DecideOverlaps(upstairs, players, 0) == arrived);
+    CHECK(following.Contains(11, 65)); // An earlier physics reader still has its complete set.
+}

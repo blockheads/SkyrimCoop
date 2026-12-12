@@ -109,3 +109,23 @@ TEST_CASE("An engine-created exterior cell is addressed by worldspace and signed
     CHECK(GeneratedCell(0xff001234, 5, 20) == SubjectId{});
     CHECK(GeneratedCell(60, 65535, 0) == SubjectId{});
 }
+
+TEST_CASE("One late arrival changes the shared delay immediately and expires after its own window",
+          "[copy-clock][req:general/close-enough:R4]")
+{
+    const auto before = AdvanceClock({}, 9984, {});
+    const Arrival heard[]{{10000, 9780}, {10000, 9980}, {10000, 10001}};
+    const auto spike = AdvanceClock(before, 10000, heard);
+    CHECK(spike.delay == 220 + 60);
+    CHECK(spike.tick > before.tick);
+    CHECK(spike.tick < before.tick + 16);
+    CHECK(AdvanceClock(spike, 10000, heard).tick == spike.tick);
+
+    // After a stall, jump to the delayed tick. Only the old spike ages out on the next frame.
+    const Arrival window[]{{10000, 9780}, {12990, 12970}};
+    const auto resumed = AdvanceClock(spike, 13000, window);
+    CHECK(resumed.tick == 13000 - 280);
+    const auto next = AdvanceClock(resumed, 13001, window);
+    CHECK(next.delay == 20 + 60);
+    CHECK(next.tick == resumed.tick + 1);
+}
