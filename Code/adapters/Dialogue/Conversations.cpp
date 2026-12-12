@@ -363,6 +363,25 @@ uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<3
     return result;
 }
 
+void Conversations::PartyGold(int64_t aGold)
+{
+    if (m_gold != aGold)
+    {
+        m_gold = aGold;
+        m_judged.reset();
+    }
+}
+
+bool Conversations::CountGold(TESObjectREFR* apSubject, TESForm* apItem, double* apResult) const
+{
+    const auto* context = ActiveLine();
+    if (!context || !context->line.judging || !apItem || ItemId{apItem->formID} != kGold || !apResult ||
+        (apSubject != context->character && apSubject != PlayerCharacter::Get()))
+        return false;
+    *apResult = static_cast<double>(m_gold);
+    return true;
+}
+
 void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const DialogueRoster& aRoster)
 {
     const auto input = m_input();

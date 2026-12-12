@@ -9,6 +9,7 @@ namespace Hooks
 {
 struct DialogueCallbacks
 {
+    bool (*countGold)(TESObjectREFR*, TESForm*, double*);
     bool (*activate)(TESObjectREFR*, TESObjectREFR*);
     bool (*otherPlayer)(Actor*);
     bool (*start)(Actor*, bool, TESTopicInfo*, bool&);

@@ -21,6 +21,11 @@ struct FakeConversation final : DialoguePort
     int closes{}, refills{}, skips{}, ends{}, ready{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
 
+    int64_t gold{};
+    void PartyGold(int64_t aGold) override
+    {
+        gold = aGold;
+    }
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
     {
         return accepting;

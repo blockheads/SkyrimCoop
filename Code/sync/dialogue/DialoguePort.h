@@ -13,6 +13,7 @@ class DialoguePort
     virtual void Reset(bool aReplaced) = 0;
 
     // The host alone runs the conversation.
+    virtual void PartyGold(int64_t aGold) = 0;
     [[nodiscard]] virtual std::optional<float> Distance(ActorLife aSpeaker, ActorLife aPlayer) = 0;
     virtual void Face(const LineCause& aCause) = 0;
     [[nodiscard]] virtual bool Start(const LineCause& aCause, bool aForced) = 0;
