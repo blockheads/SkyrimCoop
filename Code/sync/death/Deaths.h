@@ -36,7 +36,8 @@ class Deaths
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Observe(GameLoop, ActorLife aLocal);
     void Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired);
-    void Shutdown(GameLoop, bool aReplaced, const CopyView& aView);
+    void Leave(GameLoop, const CopyView& aView);
+    void Shutdown(GameLoop, bool aReplaced);
 
   private:
     void Hold();

@@ -1,5 +1,6 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/DeathMessages.h>
+#include <Messages/PartyToolsMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
 #include <death/Deaths.h>
@@ -36,17 +37,16 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     }
     if (const auto* row = MessageAs<NotifyActorRecord>(aNotice);
         row && row->player && row->owner != aView.here && row->actor.state.dead)
-    {
-        const auto* before = Find(aView.actors, row->actor.body.actor);
-        if (before && before->binding && before->binding->body == row->actor.body && !before->record.actor.state.dead)
-            m_dismiss.push_back(*before->binding);
         m_corpses.try_emplace(row->actor.body.actor, Corpse{row->actor.body});
-    }
+    // A return retires a life too. Only a departure ends the host's commanded actors.
+    if (const auto* member = MessageAs<NotifyPartyMember>(aNotice);
+        m_port && aView.here == aView.host && member && !member->profile)
+        for (const auto& [id, row] : aView.actors)
+            if (row.record.player && row.record.owner == member->player && row.binding &&
+                row.binding->body == row.record.actor.body)
+                m_dismiss.push_back(*row.binding);
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
-        const auto* row = Find(aView.actors, body->actor);
-        if (row && row->record.player && row->binding && row->binding->body == *body)
-            m_dismiss.push_back(*row->binding);
         if (const auto* corpse = Find(m_corpses, body->actor); corpse && corpse->body == *body)
             m_corpses.erase(body->actor);
     }
@@ -104,10 +104,7 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
         return true;
     const auto stage = m_seen->stage;
     if (m_restoring && (stage != LifeStage::Alive || m_port->RestoreDeath()))
-    {
         m_restoring = false;
-        m_port->Dismiss(nullptr);
-    }
     switch (DecideBody(stage, m_down, m_returning, m_ragdoll))
     {
     case BodyStep::Report: {
@@ -115,7 +112,6 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
         m_status = {aLocal, RecoveryStage::Counting};
         const auto killer = m_seen->killer != ActorLife{} ? m_seen->killer : m_controls->Killer();
         m_session.Send(MessageFrom<RequestPlayerFall>({aLocal, killer}));
-        m_port->Dismiss(nullptr);
         break;
     }
     case BodyStep::Revive:
@@ -211,19 +207,24 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
         Watch(aView, *m_seen);
 }
 
-void Deaths::Shutdown(GameLoop, bool aReplaced, const CopyView& aView)
+void Deaths::Leave(GameLoop, const CopyView& aView)
+{
+    if (!m_started)
+        return;
+    m_port->Dismiss(nullptr);
+    if (aView.here != aView.host)
+        return;
+    for (const auto& key : std::exchange(m_dismiss, {}))
+        m_port->Dismiss(&key);
+    for (const auto& [id, row] : aView.actors)
+        if (row.record.player && row.binding && row.binding->body == row.record.actor.body)
+            m_port->Dismiss(&*row.binding);
+}
+
+void Deaths::Shutdown(GameLoop, bool aReplaced)
 {
     if (std::exchange(m_started, false))
     {
-        if (!aReplaced)
-        {
-            m_port->Dismiss(nullptr);
-            for (const auto& key : m_dismiss)
-                m_port->Dismiss(&key);
-            for (const auto& [id, row] : aView.actors)
-                if (row.record.player && row.binding && row.binding->body == row.record.actor.body)
-                    m_port->Dismiss(&*row.binding);
-        }
         Release(aReplaced);
         m_port->HoldReload(false);
     }

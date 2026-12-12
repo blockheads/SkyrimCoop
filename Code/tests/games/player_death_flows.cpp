@@ -19,8 +19,8 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     Frames(10);
     REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
     CHECK(away.death.enabled == 0xe0);
-    CHECK_FALSE(away.death.summons.contains(second.actor));
-    CHECK_FALSE(home.death.summons.contains(second.actor));
+    CHECK(away.death.summons.at(second.actor) == std::vector<uint32_t>{12, 18});
+    CHECK(home.death.summons.at(second.actor) == std::vector<uint32_t>{73, 74});
     CHECK(home.death.summons.contains(first.actor));
     CHECK_FALSE(away.death.watching);
     CHECK(guest.Life().Screen().visible);
@@ -46,9 +46,27 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     CHECK(home.death.deaths == 1);
     CHECK(host.HostItems()->CountStack(ben, goldStack) == 47);
     REQUIRE(guest.ReleaseWorld());
+    CHECK_FALSE(away.death.summons.contains(second.actor));
     CHECK_FALSE(away.death.reloadHeld);
     CHECK_FALSE(away.death.watching);
     CHECK(away.death.enabled == 0xff);
+}
+
+TEST_CASE_METHOD(DeathGames, "Leaving while dead ends only that caster's remaining commands",
+                 "[death][summon][req:features/magic:R2]")
+{
+    home.death.summons[second.actor] = {12, 18};
+    home.death.summons[third.actor] = {31};
+    away.death.Die();
+    Frames(8);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(home.death.summons.contains(second.actor));
+    host.Leave(ben);
+    Frames(4);
+    CHECK_FALSE(home.death.summons.contains(second.actor));
+    CHECK(home.death.summons.at(third.actor) == std::vector<uint32_t>{31});
+    REQUIRE(host.ReleaseWorld());
+    CHECK_FALSE(home.death.summons.contains(third.actor));
 }
 
 TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to a story and resume on a rebuilt copy",
@@ -94,6 +112,8 @@ TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to 
 TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight counts and revival keeps permanent traits",
                  "[death][physics][req:features/respawn:R1][req:features/respawn:R2][req:features/spectating:R4]")
 {
+    away.death.summons[second.actor] = {12, 18};
+    home.death.summons[second.actor] = {73, 74};
     away.death.abilities = {7, 11};
     away.death.timed = {4};
     guest.Life().Controls()->ash = true;
@@ -141,6 +161,8 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
     CHECK(away.death.enabled == 0xfe);
     CHECK(away.death.abilities == std::vector<uint32_t>{7, 11});
     CHECK(away.death.timed.empty());
+    CHECK(away.death.summons.at(second.actor) == std::vector<uint32_t>{12, 18});
+    CHECK(home.death.summons.at(second.actor) == std::vector<uint32_t>{73, 74});
     CHECK(away.death.stood == inn);
     CHECK(home.copies.actors.at(second.actor).hands == away.copies.player->hands);
     CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
