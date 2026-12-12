@@ -62,6 +62,9 @@ void CountPacket(bool aRequest, std::string_view aBytes)
             s_journal.bytes += aBytes.size();
             ++s_journal.pages;
             s_journal.records += page.records.size();
+            for (const auto& record : page.records)
+                if (!record.roles.empty())
+                    ++s_journal.withRoles;
             s_journal.history += page.history.size();
         }
     }

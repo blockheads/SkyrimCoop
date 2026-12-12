@@ -44,7 +44,7 @@ void Disconnect();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
 struct QuestSnapshot
 {
-    uint64_t bytes{}, pages{}, records{}, history{};
+    uint64_t bytes{}, pages{}, records{}, withRoles{}, history{};
 };
 [[nodiscard]] QuestSnapshot ReadQuestSnapshot();
 struct ObjectProgress

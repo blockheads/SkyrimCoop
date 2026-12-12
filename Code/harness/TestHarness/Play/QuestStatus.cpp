@@ -146,6 +146,16 @@ Json QuestStatus(const Json& aRequest)
             roles.push_back({role.slot, location, ref});
     }
     const auto snapshot = Coop::LocalPlay::ReadQuestSnapshot();
+    Json running;
+    // One host sample after admission. Never scan the installed quests on each status poll.
+    if (aRequest.value("census", false) && input && input->host)
+    {
+        uint32_t count{};
+        for (const auto id : journal->Quests())
+            if (const auto flags = journal->Flags(id); flags && (*flags & Coop::kQuestStarted) && input->Shared(id))
+                ++count;
+        running = count;
+    }
     const auto log = journal->History();
     for (const auto& entry : log)
         if (entry.quest == form)
@@ -179,6 +189,7 @@ Json QuestStatus(const Json& aRequest)
             {"objectives", objectives}, {"listed", listed}, {"roles", roles}, {"history", history},
             {"journal_length", log.size()}, {"snapshot_bytes", snapshot.bytes}, {"snapshot_pages", snapshot.pages},
             {"snapshot_records", snapshot.records}, {"snapshot_history", snapshot.history},
+            {"snapshot_role_records", snapshot.withRoles}, {"shared_running", running},
             {"native_roles", native}, {"marker_reads", targets},
             {"stages", counts.stages}, {"skipped", counts.skipped}, {"fragments", counts.fragments},
             {"copies", handles}, {"player_handle", journal->PlayerHandle()}, {"arrivals", arrivals}};

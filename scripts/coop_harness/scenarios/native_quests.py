@@ -38,13 +38,15 @@ def run(ctx):
         before = wait_for(ctx, "host has stage 15 before admission", LUTE_QUEST,
                           lambda h, g: 15 in h["done"] and 15 not in g["done"] and h["stages"])
         pickup.connect(ctx)
-        loaded = wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
-                          lambda h, g: h["snapshot_pages"] and matches(h, g)
-                          and not g["stages"] and not g["fragments"])
-        host = loaded["host"]
+        wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
+                 lambda h, g: h["snapshot_pages"] and matches(h, g)
+                 and not g["stages"] and not g["fragments"])
+        host = ctx.player_command("host", {"cmd": "quest_status", "quest": LUTE_QUEST, "census": True})
         print(f"Journal with {host['journal_length']} entries sent {host['snapshot_bytes']} bytes "
               f"in {host['snapshot_pages']} pages with {host['snapshot_records']} quests "
-              f"and {host['snapshot_history']} history entries")
+              f"and {host['snapshot_history']} history entries. "
+              f"{host['snapshot_role_records']} records carried roles, "
+              f"{host['shared_running']} shared quests currently running")
         read(ctx, arm=True)
         ctx.console_on("guest", "setstage BardsCollegeLute 20")
         attempted = read(ctx)
