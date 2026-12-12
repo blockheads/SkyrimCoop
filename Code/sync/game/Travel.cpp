@@ -65,6 +65,8 @@ void Game::TravelBetweenFrames()
     }
     if (const auto departure = m_live->travel.TakeDeparture(loop))
     {
+        if (!departure->personal)
+            m_live->dialogue.Depart(loop, m_live->copies.View(loop).local);
         if (m_live->host)
             m_live->host->followers.Departing(*departure);
         if (m_ports.companions)
