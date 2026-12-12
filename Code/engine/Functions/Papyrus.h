@@ -14,6 +14,7 @@ struct Actor;
 struct BSFixedString;
 struct DeleteFunctor;
 struct ItemFilter;
+struct RemoveItemFunctor;
 struct SetMotionTypeFunctor;
 struct TESObjectREFR;
 
@@ -22,6 +23,7 @@ ENGINE_SIGNATURE(54680, Actor*(BSScript::IVirtualMachine*, uint32_t aStack, cons
 ENGINE_SIGNATURE(54945, bool(BSScript::IVirtualMachine*, uint32_t aStack, const Actor*)); // Actor.IsInCombat
 ENGINE_SIGNATURE(55744, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::CastFunctor::operator()
 ENGINE_SIGNATURE(56095, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::AddItemFunctor::Func1_56095
+ENGINE_SIGNATURE(56098, BSScript::Variable*(RemoveItemFunctor*, BSScript::Variable*)); // RemoveItemFunctor::operator()
 ENGINE_SIGNATURE(56101, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::MoveToFunctor::Func1_56101
 ENGINE_SIGNATURE(56116, BSScript::Variable*(DeleteFunctor*, BSScript::Variable*)); // SkyrimScript::DeleteFunctor::operator()
 ENGINE_SIGNATURE(56154, bool(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*)); // ObjectReference.Delete

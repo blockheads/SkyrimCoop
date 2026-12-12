@@ -9,6 +9,7 @@
 #include <Hooks/Sides.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Physics.h>
+#include <Intercepts/Scripts.h>
 #include <Misc/GameVM.h>
 #include <QueuedReference.h>
 #include <RuntimeVersion.h>
@@ -136,7 +137,7 @@ struct QueuePostRender : Detour<53955>
             const auto* job = reinterpret_cast<const DeleteFunctor*>(*appJob);
             s_callbacks.queueDelete(job, job->handle);
         }
-        return Real(apVM, appJob);
+        return PostScriptJob(apVM, appJob, &Real);
     }
 };
 

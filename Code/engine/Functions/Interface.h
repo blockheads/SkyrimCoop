@@ -49,6 +49,7 @@ ENGINE_SIGNATURE(52486, UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&)); // Slee
 ENGINE_SIGNATURE(52488, void(const FxDelegateArgs&));
 ENGINE_SIGNATURE(52489, void(const FxDelegateArgs&)); // SleepWaitMenu::Cancel
 ENGINE_SIGNATURE(52538, void(StatsMenu*, int32_t)); // StatsMenu::ModifyPerkPoints
+ENGINE_SIGNATURE(52942, void(Actor*)); // training menu, called by 55582
 ENGINE_SIGNATURE(53102, UI_MESSAGE_RESULTS(MapMenu*, UIMessage&)); // MapMenu::sub_53102
 ENGINE_SIGNATURE(53111, uint64_t(MapMenu*)); // MapMenu::RefreshMarkers
 ENGINE_SIGNATURE(53112, uint64_t(MapMenu*, bool)); // MapMenu::sub_53112

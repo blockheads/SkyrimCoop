@@ -1,0 +1,24 @@
+time	op	id	rva	item
+2026-12-12T16:37:11Z	read	56218	0xa48340	{"name":"papyrus::ObjectReference::RemoveItem"}
+2026-12-12T16:37:11Z	read	104651	0x14a9c10	{"name":"NativeFunctionBase::Call"}
+2026-12-12T16:37:11Z	read	104848	0x14b98f0	{"name":"BSScript::Internal::VirtualMachine::sub_104848"}
+2026-12-12T16:37:11Z	read	104943	0x14c65a0	{"name":"coop_RealCallQueued"}
+2026-12-12T16:37:11Z	read	53954	0x9dad40	{"name":"SkyrimVM::QueueDelayFunctor"}
+2026-12-12T16:37:18Z	read	53997	0x9df7d0	{"name":"BSTEventSink_TESTopicInfoEvent_::Handle"}
+2026-12-12T16:37:18Z	read	104800	0x14b3800	{"name":"BSScript::Internal::VirtualMachine::SendEvent"}
+2026-12-12T16:37:37Z	read	56098	0xa418e0	{"name":"SkyrimScript__RemoveItemFunctor__Run"}
+2026-12-12T16:37:37Z	read		0x19a7fb0	{"name":"SkyrimScript::RemoveItemFunctor::vtable[1]"}
+2026-12-12T16:42:59Z	read	55744	0xa329d0	{"name":"SkyrimScript::CastFunctor::operator()"}
+2026-12-12T16:42:59Z	read	54728	0xa017c0	{"name":"papyrus::Actor::OpenInventory"}
+2026-12-12T16:42:59Z	read	55582	0xa2aea0	{"name":"papyrus::Game::ShowTrainingMenu"}
+2026-12-12T16:42:59Z	read	50955	0x901cc0	{"name":"BarterMenu::OpenMenu"}
+2026-12-12T16:42:59Z	read	52942	0x992270	{"name":"sub_140992270"}
+2026-12-12T16:42:59Z	read	40659	0x75a660	{"name":"PlayerCharacter::PayFine"}
+2026-12-12T16:42:59Z	read	104480	0x149e350	{"name":"Stack::Dtor"}
+2026-12-12T16:42:59Z	read	105220	0x14d5f10	{"name":"coop_RealCompare"}
+2026-12-12T16:42:59Z	read	53955	0x9dae10	{"name":"SkyrimVM::QueuePostRenderCall"}
+2026-12-12T16:44:01Z	read	37511	0x68a930	{"name":"PlayerCharacter::sub_37511"}
+2026-12-12T16:44:01Z	read	37498	0x6882e0	{"name":"Actor::sub_37498"}
+2026-12-12T16:44:01Z	read	37499	0x688470	{"name":"Actor::GetBribeAmount"}
+2026-12-12T16:44:01Z	read	37500	0x6885e0	{"name":"Actor::WillIntimidateSucceed"}
+2026-12-12T16:44:01Z	read	29924	0x4a7b10	{"name":"TESConditionItem::IsTrue"}
