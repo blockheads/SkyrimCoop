@@ -3,6 +3,7 @@
 #include <fake/ConversationGames.h>
 #include <fake/FakeScripts.h>
 #include <fake/RewardGames.h>
+#include <string>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -290,6 +291,83 @@ TEST_CASE("A spoken barter fragment opens on its picker and advances only that c
     CHECK(picker.save.sheet->skills[0].experience == 0);
     CHECK((remote ? games.home : games.away).native.applied.empty());
     CHECK(observer.native.applied.empty());
+}
+
+TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
+          "[dialogue][scripts][player-stats][load][req:party/each-players-own:R2][req:features/session:R3]")
+{
+    using namespace std::string_literals;
+    FakeConversation talk, mirror;
+    FakeScripts home, away;
+    RewardGames games(&talk, &mirror, &away, &home);
+    games.Start();
+    games.Join(games.away);
+    auto& guest = games.away.game;
+    const auto oldHost = games.host.ScriptInput();
+    const auto oldGuest = guest.ScriptInput();
+    const ScriptCause deed{world, {{}, {}, ben, second}};
+    constexpr WaitingStack stack{77, 401, 12};
+    for (const auto* stat : {"Bribes", "Intimidations"})
+    {
+        REQUIRE(oldHost->WaitForStat(stack, deed, {StatKind::Query, stat}) == ScriptPost::Queued);
+        games.Frame(5);
+    }
+    REQUIRE(home.statReturns.size() == 2);
+    REQUIRE(away.statCalls.size() == 2);
+    REQUIRE(away.statCalls.back().ticket == 2);
+
+    SECTION("Skyrim loaded a host save")
+    {
+        const auto saved = games.host.SavePoint();
+        REQUIRE(saved);
+        REQUIRE(games.host.ResumeHost(rewindWorld, games.home.profile, &*saved));
+        games.Frame(5);
+        REQUIRE(games.host.Saving() == SaveResult::Writing);
+        games.Finish(games.away);
+    }
+    SECTION("The host requested the earlier image")
+    {
+        REQUIRE(games.host.Load(rewindWorld, games.home.save.saved));
+        games.Frame(24);
+    }
+    REQUIRE(guest.World() == rewindWorld);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    REQUIRE(guest.ScriptInput() != oldGuest);
+    const auto vm = games.host.ScriptInput();
+    REQUIRE(vm != oldHost);
+
+    talk.reading.lines = {{ben, {10, 0x36A32, 12, "Persuade"}}};
+    games.host.Actors().Report(Dressed(guard));
+    games.Frame(8);
+    guest.Conversations().Vote({DialogueAction::Talk, second, guard});
+    games.Frame(8);
+    REQUIRE(mirror.screen.open);
+    guest.Conversations().Vote(MakeVote(guest.Conversations().Current(), second, DialogueAction::Pick));
+    games.Frame(8);
+    REQUIRE(talk.picks.size() == 1);
+    const auto line = talk.picks.front();
+    REQUIRE(line.player == ben);
+    REQUIRE(line.info == 0x36A32);
+
+    vm->Query(5, ScriptCause{rewindWorld, line}, 0, {});
+    vm->Start(5, stack.instance);
+    const auto plan = vm->Native(stack.instance, 0).Plan({{"Game", "IncrementStat"}});
+    REQUIRE(plan.remote);
+    REQUIRE_FALSE(plan.suppress);
+    away.miscStats = "\x01\0\0\0\x0b\0Persuasions\0\x01\0\0\0"s;
+    REQUIRE(vm->WaitForStat(stack, plan.cause, {StatKind::Increment, "Persuasions", 1}) == ScriptPost::Queued);
+    games.Frame(5);
+    REQUIRE(away.statCalls.size() == 3);
+    CHECK(away.statCalls.back().ticket == 1);
+    CHECK(away.stats.at("Persuasions") == 1);
+    CHECK(home.statCalls.empty());
+    REQUIRE(home.statReturns.size() == 3);
+    CHECK(home.statReturns.back().first == stack);
+    CHECK_FALSE(home.statReturns.back().second);
+    const auto recorded = games.host.PlayingCharacter(ben);
+    REQUIRE(recorded);
+    REQUIRE(recorded->sheet);
+    CHECK(recorded->sheet->personal.globals.at(kMiscStats) == away.miscStats);
 }
 
 TEST_CASE_METHOD(ConversationGames, "A speaker turns to its guest, follows the next picker and releases its gaze",
