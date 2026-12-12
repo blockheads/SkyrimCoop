@@ -15,7 +15,7 @@ constexpr PlayerId guest{44}, host{29};
 TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck player", "[HitRules]")
 {
     using enum CombatSide;
-    for (auto other : {OtherPlayer, NpcCopy})
+    for (const auto other : {OtherPlayer, NpcCopy})
     {
         CHECK(JudgeHit(Here, other, false) == HitRoute::Relay);
         CHECK(JudgeHit(World, other, false) == HitRoute::Ignore);

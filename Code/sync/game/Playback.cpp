@@ -50,6 +50,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* fight = MessageAs<RequestFight>(aRequest))
     {
         std::vector<ActorFacts> enemies;
+        enemies.reserve(fight->enemies.size());
         for (const auto enemy : fight->enemies)
             enemies.push_back(Facts(enemy.actor));
         return combat.Report(aSender, *fight, Facts(fight->body.actor), enemies);

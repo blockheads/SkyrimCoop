@@ -258,7 +258,7 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     p.one.Move(HolderAction::Take, 1);
     p.one.game.Update();
     p.one.game.BetweenFrames();
-    auto packets = p.one.game.Outgoing();
+    const auto packets = p.one.game.Outgoing();
     REQUIRE_FALSE(packets.empty());
     for (const auto& packet : packets)
     {

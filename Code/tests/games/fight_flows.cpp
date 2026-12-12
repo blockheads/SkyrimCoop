@@ -40,7 +40,7 @@ TEST_CASE_METHOD(
     CHECK(home.native.hits == std::vector{Strike{second, first, 17, 0, 1}});
     CHECK(guest.native.hits == std::vector{Strike{first, second, 19, 0, 1}});
     CHECK(other.native.hits == std::vector{Strike{second, third, 21, 0, 2}});
-    for (auto* player : {&home, &guest, &other})
+    for (const auto* player : {&home, &guest, &other})
     {
         CHECK(player->native.retaliated.empty());
         CHECK_FALSE(player->game.InCombat());
@@ -137,9 +137,10 @@ TEST_CASE_METHOD(FightGames, "Unavailable references delay one hit, never carry 
     CHECK(home.native.hits.size() == 1);
 }
 
-TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the next one", "[combat][req:general/once:R4]")
+TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the next one",
+                 "[combat][req:general/once:R4]")
 {
-    auto old = guest.native.input;
+    const auto old = guest.native.input;
     REQUIRE(guest.game.ReleaseWorld());
     old->Landed({second, guard, 24});
     Frames();

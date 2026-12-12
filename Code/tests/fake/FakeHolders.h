@@ -48,7 +48,7 @@ struct FakeHolders final : HolderPort
     {
         if (beforeWrite)
             beforeWrite();
-        const auto before = Read(aTarget);
+        auto before = Read(aTarget);
         if (!before || !before->handle || refuse)
             return before;
         auto& row = objects.at(aTarget.form);
@@ -84,7 +84,7 @@ struct FakeHolders final : HolderPort
   private:
     const FakeInventory& m_inventory;
 
-    HolderRead Inspect(uint32_t aForm) const
+    [[nodiscard]] HolderRead Inspect(uint32_t aForm) const
     {
         auto result = objects.at(aForm);
         // The alias mover and menu inspect the same physical list.

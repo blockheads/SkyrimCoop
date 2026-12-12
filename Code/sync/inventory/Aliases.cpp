@@ -8,6 +8,8 @@ namespace Coop
 AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
 {
     const auto& move = aWork.move;
+    if (!move.placed)
+        return {move, AliasAccess::Cancelled};
     const auto& stack = *move.placed;
     const auto id = move.list.source;
     if (aWork.operation == AliasOperation::Move)

@@ -30,7 +30,7 @@ bool ReadNumber(std::string_view aWord, uint32_t& aValue)
     if (aWord.empty())
         return false;
     const auto* end = std::to_address(aWord.end());
-    const auto result = std::from_chars(aWord.data(), end, aValue);
+    const auto result = std::from_chars(std::to_address(aWord.begin()), end, aValue);
     return result.ec == std::errc{} && result.ptr == end;
 }
 
@@ -159,7 +159,9 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::SetDifficulty, {}, *choice};
         return {ChatAction::Notify, "Use /difficulty with Novice, Apprentice, Adept, Expert, Master or Legendary."};
     }
-    return {ChatAction::Notify, "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa or /leash [on|off]."};
+    return {
+        ChatAction::Notify,
+        "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa or /leash [on|off]."};
 }
 
 ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty)

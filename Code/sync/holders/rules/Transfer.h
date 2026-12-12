@@ -11,7 +11,7 @@ namespace Coop
                                                      std::span<const ActorSource> aSources);
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
 [[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
-                                                     std::span<const ActorSource> aSources);
+                                                            std::span<const ActorSource> aSources);
 [[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView);
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
@@ -23,7 +23,7 @@ namespace Coop
 struct BoundTake
 {
     ActorLife actor;
-    SubjectId source;
+    SubjectId source{};
     StackKey item;
 };
 [[nodiscard]] std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder);

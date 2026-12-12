@@ -98,14 +98,15 @@ void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
         return;
     case RestDecision::Refuse:
         member.choice = aRequest.id;
-        return m_out.SendTo(aSender, MessageFrom<NotifyWaitState>(
-                                         {{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
+        return m_out.SendTo(aSender,
+                            MessageFrom<NotifyWaitState>({{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
     case RestDecision::Open:
         member.choice = aRequest.id;
         for (auto& [_, player] : m_players)
             player.ready = false;
-        m_rest = RestState{m_out.NewAction(), aSender, aRequest.id, aRequest.hours, aRequest.sleep,
-                           RestPhase::Opening, aRequest.hours * 3600};
+        m_rest =
+            RestState{m_out.NewAction(),    aSender, aRequest.id, aRequest.hours, aRequest.sleep, RestPhase::Opening,
+                      aRequest.hours * 3600};
         m_opened = m_interrupted = false;
         return;
     case RestDecision::Ready:
@@ -117,9 +118,8 @@ void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
     }
 }
 
-void HostTime::Countdown(TimePort& aPort, const TimeModel& aCalendar, uint64_t aNow)
+void HostTime::Countdown(RestState& rest, TimePort& aPort, const TimeModel& aCalendar, uint64_t aNow)
 {
-    auto& rest = *m_rest;
     if (!m_opened)
         m_since = aNow;
     const auto before = rest.remaining;
@@ -128,8 +128,8 @@ void HostTime::Countdown(TimePort& aPort, const TimeModel& aCalendar, uint64_t a
         // Sample even on an interrupt. The driver may have run another native step this frame.
         if (const auto counter = aPort.Remaining())
         {
-            const auto left = DriveRest(*counter, aNow, m_nextStep, m_interrupted) ? aPort.StepRest()
-                                                                                  : counter->remaining;
+            const auto left =
+                DriveRest(*counter, aNow, m_nextStep, m_interrupted) ? aPort.StepRest() : counter->remaining;
             if (left < before)
             {
                 rest.remaining = left;
@@ -189,12 +189,18 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
     if (!local.calendar || !ValidClock(*local.calendar))
         return;
     if (m_rest)
-        return Countdown(aPort, *local.calendar, aNow);
+        return Countdown(*m_rest, aPort, *local.calendar, aNow);
     if ((!m_trips.empty() || m_minutes) && local.calendar->TimeScale > 0)
     {
-        for (auto hours : m_trips)
-            for (; hours > 0; hours -= 24)
-                aPort.Advance(std::min(hours, 24.f));
+        for (const float hours : m_trips)
+        {
+            // Skyrim fires a day change at most once per advance.
+            const auto days = static_cast<unsigned>(hours / 24.f);
+            for (unsigned i = 0; i < days; ++i)
+                aPort.Advance(24.f);
+            if (const auto remainder = hours - static_cast<float>(days) * 24.f; remainder > 0)
+                aPort.Advance(remainder);
+        }
         m_trips.clear();
         if (m_minutes)
         {

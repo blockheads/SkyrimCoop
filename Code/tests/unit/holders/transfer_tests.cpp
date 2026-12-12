@@ -1,3 +1,4 @@
+#include <bit>
 #include <catch2/catch.hpp>
 #include <holders/rules/Transfer.h>
 
@@ -42,7 +43,7 @@ TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change 
 {
     HolderRead chest{31, {}, {{ring, 2}}};
     CHECK_FALSE(PlanHolderMove({HolderAction::Take, {ring, -1}}, chest, {}));
-    CHECK_FALSE(PlanHolderMove({static_cast<HolderAction>(9), {ring, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove({std::bit_cast<HolderAction>(uint8_t{9}), {ring, 1}}, chest, {}));
     auto bound = ring;
     bound.quest = true;
     chest.items[bound] = 1;

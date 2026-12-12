@@ -38,7 +38,7 @@ struct ClockGames
     {
         for (auto& packet : aGame.Outgoing())
         {
-            auto& receiver = packet.destination == ana ? host : packet.destination == ben ? guest : third;
+            const auto& receiver = packet.destination == ana ? host : packet.destination == ben ? guest : third;
             receiver.Bind(aSender).Receive(std::move(packet.bytes));
         }
     }
@@ -173,7 +173,7 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
     }
     Settle();
     REQUIRE(home.driver);
-    for (auto* game : {&home, &away, &last})
+    for (const auto* game : {&home, &away, &last})
     {
         CHECK(game->sleeping == sleeping);
         CHECK(game->starts == 1);
@@ -191,7 +191,7 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
     CHECK(home.local.calendar == TimeModel{20, 1.5f, 202, 0, 1, 84});
     CHECK(away.advances == 0);
     CHECK(last.advances == 0);
-    for (auto* game : {&home, &away, &last})
+    for (const auto* game : {&home, &away, &last})
     {
         CHECK(game->elapsed == 10800);
         CHECK(game->stops == 1);
@@ -217,7 +217,7 @@ TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelli
     third.Time().Cancel();
     home.Step(300);
     Settle();
-    for (auto* game : {&home, &away, &last})
+    for (const auto* game : {&home, &away, &last})
     {
         CHECK(game->elapsed == 1200);
         CHECK(game->interrupted == 1);

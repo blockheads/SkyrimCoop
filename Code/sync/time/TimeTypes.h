@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Rest.h>
+#include <array>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -11,8 +12,12 @@ struct WeatherPreset
     std::string_view name;
     uint32_t form;
 };
-inline constexpr WeatherPreset kWeatherPresets[]{{"clear", 0x81a},   {"rain", 0xc821f},    {"snow", 0x4d7fb},
-                                                 {"storm", 0xc8220}, {"blizzard", 0xc8221}, {"fog", 0xc821e}};
+inline constexpr std::array<WeatherPreset, 6> kWeatherPresets{{{"clear", 0x81a},
+                                                               {"rain", 0xc821f},
+                                                               {"snow", 0x4d7fb},
+                                                               {"storm", 0xc8220},
+                                                               {"blizzard", 0xc8221},
+                                                               {"fog", 0xc821e}}};
 
 struct SkyView
 {

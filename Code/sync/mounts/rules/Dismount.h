@@ -18,8 +18,8 @@ enum class LinkStep : uint8_t
 };
 struct LinkCleanup
 {
-    LinkStep step;
-    bool releaseBindings;
+    LinkStep step{LinkStep::Keep};
+    bool releaseBindings{};
     bool endHorsePair{};
 };
 

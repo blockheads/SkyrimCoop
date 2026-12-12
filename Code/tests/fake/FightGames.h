@@ -36,7 +36,7 @@ struct FakeCombat final : CombatPort
             copies.clear();
         }
     }
-    std::optional<Fight> Observe(ActorLife aActor) const override
+    [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override
     {
         const auto it = local.find(aActor.actor);
         return it == local.end() ? Fight{aActor} : it->second;
@@ -45,7 +45,7 @@ struct FakeCombat final : CombatPort
     {
         copies[aFight.body.actor] = aFight;
     }
-    int32_t Tolerance(const Strike&) const override
+    [[nodiscard]] int32_t Tolerance(const Strike&) const override
     {
         return tolerance;
     }
@@ -79,7 +79,7 @@ struct FakeCombat final : CombatPort
     {
         bars.push_back(aActor);
     }
-    bool Dot(ActorLife aEnemy, ActorLife aPlayer) const
+    [[nodiscard]] bool Dot(ActorLife aEnemy, ActorLife aPlayer) const
     {
         const auto& group = copies.at(aEnemy.actor).enemies;
         return std::ranges::find(group, aPlayer) != group.end();
@@ -137,9 +137,12 @@ struct FightGames
                     host.Bind(player->id).Receive(std::move(packet.bytes));
             host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
-                for (auto* player : guests)
+                for (const auto* player : guests)
                     if (packet.destination == player->id)
+                    {
                         player->game.Bind(ana).Receive(std::move(packet.bytes));
+                        break;
+                    }
             host.BetweenFrames();
             for (auto* player : guests)
             {
