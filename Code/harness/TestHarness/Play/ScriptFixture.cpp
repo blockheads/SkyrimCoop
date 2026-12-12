@@ -11,6 +11,7 @@
 #include <TestHarness/Play/ScriptFixture.h>
 #include <TestHarness/Play/ScriptVM.h>
 #include <cmath>
+#include <map>
 #include <mutex>
 #include <scripts/ScriptTypes.h>
 #include <type_traits>
@@ -126,7 +127,7 @@ const Type::VariableInfo* Declaration(const Type& aType, std::string_view aField
 bool PrepareFixture(Setup aSetup, Vm& aVm, BSScript::Object& aObject, Variable& aSlot, uintptr_t aType,
                     const Json& aValue)
 {
-    if (!CanChange() || (aObject.lockedBy & ~uintptr_t{1}))
+    if (aSetup == Setup::ReadOnly || !CanChange() || (aObject.lockedBy & ~uintptr_t{1}))
         return false;
     if (aSetup == Setup::PlayerRace)
     {
@@ -137,7 +138,10 @@ bool PrepareFixture(Setup aSetup, Vm& aVm, BSScript::Object& aObject, Variable& 
             return false;
         Variable packed;
         packed.SetForm(race, &aVm);
-        if (!packed.GetObject() || packed.type != aType)
+        auto* bound = packed.GetObject();
+        const auto handle = bound ? bound->GetHandle() : 0;
+        if (!BSScript::IsFormHandle(handle) || BSScript::FormIdOfHandle(handle) != race->formID ||
+            packed.type != aType || (aObject.lockedBy & ~uintptr_t{1}))
             return false;
         ENGINE_FUNCTION(assign, 104297);
         assign(&aSlot, &packed);
@@ -181,6 +185,9 @@ Json Inspect(Vm& aVm, const Json& aRequest, bool aState)
     auto* slot = declared ? object->GetVariable(name.c_str()) : nullptr;
     if (!slot || !declared)
         return Error("No such variable or auto property");
+    if ((object->lockedBy & ~uintptr_t{1}) &&
+        (slot->type == Variable::kString || slot->type == Variable::kObject || slot->type > Variable::kMax))
+        return Error("Script is busy");
     if (aRequest.contains("form"))
         return Error("Use value with a form object for fixture setup");
     if (aRequest.contains("value") &&

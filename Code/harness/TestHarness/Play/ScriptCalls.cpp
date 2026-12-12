@@ -8,6 +8,7 @@
 #include <game/GameInput.h>
 #include <intrin.h>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <scripts/rules/Body.h>
 #include <vector>
@@ -23,11 +24,17 @@ Replies s_results;
 // Only the command thread changes the owner. A disconnect can replace the inbox without a load event.
 void CheckWorld(const std::shared_ptr<Coop::GameInput>& aGame)
 {
-    static std::weak_ptr<Coop::GameInput> owner;
-    if (owner.owner_before(aGame) || aGame.owner_before(owner))
+    static std::weak_ptr<Coop::GameInput> s_owner;
+    if (!aGame)
+    {
+        // Travel can close input while this same VM is still running the latent stack.
+        if (const auto paused = s_owner.lock(); paused && !paused->replaced.load())
+            return;
+    }
+    if (s_owner.owner_before(aGame) || aGame.owner_before(s_owner))
     {
         ForgetCalls();
-        owner = aGame;
+        s_owner = aGame;
     }
 }
 
@@ -94,6 +101,9 @@ bool Pack(Vm& aVm, Variable& aOut, Variable::Type aType, const Json& aValue)
         aOut.SetForm(form, &aVm);
         auto* object = aOut.GetObject();
         if (!object || !object->pType || !object->pType->IsA(reinterpret_cast<const Type*>(aType)))
+            return false;
+        const auto handle = object->GetHandle();
+        if (!BSScript::IsFormHandle(handle) || BSScript::FormIdOfHandle(handle) != id)
             return false;
         // 105148 compares type words exactly, including Actor arguments declared as ObjectReference.
         aOut.type = aType;
