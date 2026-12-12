@@ -15,6 +15,8 @@ struct ScriptCalls
     void (*end)(BSScript::Stack*);
     BSScript::CallResult (*native)(BSScript::IFunction*, BSScript::Stack**, void*, BSScript::IVirtualMachine*, bool,
                                    Engine::SignatureOf<104651>*);
+    BSScript::CallResult (*method)(BSScript::IFunction*, BSScript::Stack**, void*, BSScript::IVirtualMachine*, bool,
+                                   Engine::SignatureOf<105466>*);
     bool (*equal)(BSScript::CodeTasklet*, BSScript::Variable*, BSScript::Variable*);
     bool (*queue)(void*, GuestScripts::DelayFunctor**, Engine::SignatureOf<53954>*);
     BSScript::Variable* (*move)(GuestScripts::DelayFunctor*, BSScript::Variable*, Engine::SignatureOf<56101>*);

@@ -183,6 +183,7 @@ void ConnectScripts()
         .start = [](auto... args) { s_scripts.Start(args...); },
         .end = [](auto* apStack) { s_scripts.End(apStack); },
         .native = [](auto... args) { return s_scripts.Call(args...); },
+        .method = [](auto... args) { return s_scripts.Method(args...); },
         .equal = [](auto... args) { return s_scripts.Equal(args...); },
         .queue = [](auto... args) { return s_scripts.Queue(args...); },
         .move = [](auto... args) { return s_scripts.Move(args...); },

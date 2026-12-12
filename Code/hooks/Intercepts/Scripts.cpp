@@ -80,6 +80,18 @@ struct CallNative : Detour<104651>
     }
 };
 
+struct CallMethod : Detour<105466>
+{
+    static constexpr bool kRecorded = false;
+    static BSScript::CallResult Hook(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
+                                     BSScript::IVirtualMachine* apVm, bool aFlag)
+    {
+        if (const auto* calls = s_calls.load())
+            return calls->method(apFunction, appStack, apLogger, apVm, aFlag, &Real);
+        return Real(apFunction, appStack, apLogger, apVm, aFlag);
+    }
+};
+
 struct Compare : Detour<105220>
 {
     static constexpr bool kRecorded = false;
@@ -158,6 +170,7 @@ Initializer s_install([] {
     Install<StartStack>();
     Install<EndStack>();
     Install<CallNative>();
+    Install<CallMethod>();
     Install<Compare>();
     Install<QueueJob>();
     Install<MoveJob>();
