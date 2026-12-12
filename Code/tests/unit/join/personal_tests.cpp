@@ -1,4 +1,5 @@
 #include <Wire/Archive.h>
+#include <bit>
 #include <catch2/catch.hpp>
 #include <join/rules/Personal.h>
 #include <join/rules/Sheet.h>
@@ -258,25 +259,51 @@ TEST_CASE("A brewed effect and one that just ended leave the rest of a playable 
     CHECK_FALSE(Personal::Capture(seen));
 }
 
-TEST_CASE("Hunger travels as played days and only the first three stages rearm the vampire timer",
-          "[vampirism][system-quests][req:party/each-players-own:R9]")
+TEST_CASE("A personal clock moves between calendars without interpreting an unrelated float as a timestamp",
+          "[join][scripts][req:party/each-players-own:R9]")
 {
-    const auto hungry = Personal::Hunger(2, 0x13745, 80.f, 78.75f);
-    REQUIRE(hungry);
-    CHECK(hungry->days == 1.25f);
-    CHECK(hungry->cureRace == 0x13745);
-    const auto back = Personal::Feeding(*hungry, 1.f);
-    CHECK(back.last == -0.25f);
-    CHECK(back.interval == 12.f);
-    CHECK(Personal::Feeding({3, 0, 2}, 16).interval == 12.f);
-    CHECK(Personal::Feeding({4, 0, 3}, 16).interval == 0);
-    CHECK(Personal::Feeding({}, 16).interval == 0);
-    CHECK(Personal::Hunger(0, 0x13745, 80.f, 1.f) == VampireState{});
-    CHECK_FALSE(Personal::Hunger(5, 0, 80.f, 0.f));
-    CHECK_FALSE(Personal::Hunger(1, 0xff000123, 80.f, 70.f));
-    PersonalState invalid;
-    invalid.vampire = {1, 0, std::numeric_limits<float>::infinity()};
-    CHECK_FALSE(Personal::Valid(invalid));
-    invalid.vampire = {0, 0, 2};
-    CHECK_FALSE(Personal::Valid(invalid));
+    ScriptField fed{"playervampirequestscript", "::lastfeedtime_var", FieldKind::Float, std::bit_cast<uint32_t>(78.75f)};
+    REQUIRE(Personal::StoreField(fed, 80.f));
+    CHECK(fed.kind == FieldKind::ElapsedDays);
+    CHECK(std::bit_cast<float>(fed.bits) == 1.25f);
+    const auto local = Personal::LoadField(fed, fed, 1.f);
+    REQUIRE(local);
+    CHECK(std::bit_cast<float>(*local) == -0.25f);
+    ScriptField mod{"waterneed", "::lastfeedtime_var", FieldKind::Float, std::bit_cast<uint32_t>(78.75f)};
+    REQUIRE(Personal::StoreField(mod, 80.f));
+    CHECK(mod.kind == FieldKind::Float);
+    CHECK(Personal::LoadField(mod, mod, 1.f) == mod.bits);
+    CHECK_FALSE(Personal::LoadField(mod, fed, 1.f));
+    auto changed = mod;
+    changed.kind = FieldKind::Integer;
+    CHECK_FALSE(Personal::LoadField(mod, changed, 1.f));
+}
+
+TEST_CASE("A quest timer keeps a repeating interval or one remaining delay through clock wrap",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    CHECK(Personal::Timer({240, 87, false}, 230) == ScriptTimer{87, false});
+    CHECK(Personal::Timer({240, 87, true}, 230) == ScriptTimer{10, true});
+    CHECK(Personal::Timer({240, 87, true}, 241) == ScriptTimer{1, true});
+    CHECK(Personal::Timer({4, 87, true}, UINT32_MAX - 2) == ScriptTimer{7, true});
+    CHECK(Personal::Timer({}, 240) == ScriptTimer{});
+}
+
+TEST_CASE("An unportable personal script leaves the rest of a character available",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    PersonalState seen;
+    seen.training = 3;
+    seen.scripts[100].fields = {{"thirst", "water", FieldKind::Integer, 3}};
+    seen.scripts[101].fields = {{"changed", "race", FieldKind::Race, 0xff000444}};
+    seen.scripts[102].fields = {{"broken", "duration", FieldKind::Float, 0x7fc00000}};
+    seen.scripts[103].game = {0, true};
+    seen.scripts[104].fields.resize(kMaxScriptFields + 1);
+    seen.scripts[0xff000001] = {};
+    CHECK_FALSE(Personal::Valid(seen));
+    const auto carried = Personal::Capture(seen);
+    REQUIRE(carried);
+    CHECK(carried->training == 3);
+    REQUIRE(carried->scripts.size() == 1);
+    CHECK(carried->scripts.at(100) == seen.scripts.at(100));
 }

@@ -68,17 +68,54 @@ struct TimedEffect
 inline constexpr uint32_t kMiscStats = 0, kMagicFavorites = 109, kPlayerControls = 110;
 inline constexpr uint32_t kMaxPersonalCounters = 256;
 
-struct VampireState
+inline constexpr uint32_t kMaxPersonalQuests = 16, kMaxScriptFields = 64;
+
+enum class FieldKind : uint8_t
 {
-    uint8_t stage{};
-    uint32_t cureRace{};
-    float days{}; // Elapsed since feeding. GameDaysPassed belongs to the destination.
+    Boolean,
+    Integer,
+    Float,
+    ElapsedDays,
+    Race
+};
+
+struct ScriptField
+{
+    std::string script, name;
+    FieldKind kind{};
+    uint32_t bits{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(stage, cureRace, days);
+        a(Wire::Blob(script, 128), Wire::Blob(name, 128), kind, bits);
     }
-    bool operator==(const VampireState&) const = default;
+    bool operator==(const ScriptField&) const = default;
 };
+
+// Ticks left for a single delivery, interval for a repeating update. Zero means no registration.
+struct ScriptTimer
+{
+    uint32_t ticks{};
+    bool once{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(ticks, once);
+    }
+    bool operator==(const ScriptTimer&) const = default;
+};
+
+struct PersonalQuest
+{
+    std::vector<ScriptField> fields;
+    bool clocksKnown{};
+    ScriptTimer real, game;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::List(fields, kMaxScriptFields), clocksKnown, real, game);
+    }
+    bool operator==(const PersonalQuest&) const = default;
+};
+
+using QuestStates = std::map<uint32_t, PersonalQuest>;
 
 // These clocks run only while the character is playing. File time and party time never age them.
 struct PersonalState
@@ -91,7 +128,7 @@ struct PersonalState
     uint32_t training{};
     bool firstPerson{};
     uint32_t leftSpell{}, rightSpell{}, voice{};
-    VampireState vampire;
+    QuestStates scripts;
     std::map<uint32_t, float> counters; // Personal GLOB records, separate from save block types.
     template <class T> void Fields(T& a) noexcept
     {
@@ -100,7 +137,7 @@ struct PersonalState
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
           Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,
-          Wire::List(counters, kMaxPersonalCounters), vampire);
+          Wire::List(counters, kMaxPersonalCounters), Wire::List(scripts, kMaxPersonalQuests));
     }
     bool operator==(const PersonalState&) const = default;
 };

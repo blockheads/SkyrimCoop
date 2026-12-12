@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <fake/FakeScripts.h>
 #include <fake/RewardGames.h>
 #include <join/rules/Personal.h>
@@ -19,6 +20,31 @@ constexpr uint32_t vampire = 0xed06d, firstPower = 0x2e1c3, secondPower = 0x2e1c
 constexpr uint32_t nord = 0x13746, khajiit = 0x13745, nordVampire = 0x88794, khajiitVampire = 0x88845;
 constexpr uint64_t quest = 0xffff000eafd5, disease = 0x2001200000014;
 
+struct Hunger
+{
+    uint32_t stage{}, cureRace{};
+    float days{};
+    bool operator==(const Hunger&) const = default;
+};
+
+PersonalQuest Record(Hunger aState)
+{
+    constexpr auto script = "playervampirequestscript";
+    PersonalQuest record;
+    record.fields = {{script, "::vampirestatus_var", FieldKind::Integer, aState.stage},
+                     {script, "::curerace_var", FieldKind::Race, aState.cureRace},
+                     {script, "::lastfeedtime_var", FieldKind::ElapsedDays, std::bit_cast<uint32_t>(aState.days)}};
+    record.clocksKnown = true;
+    record.game.ticks = aState.stage ? 500u : 0u; // Vanilla registers a repeating 12 game hours.
+    return record;
+}
+
+Hunger Progress(const CharacterSheet& aSheet)
+{
+    const auto& fields = aSheet.personal.scripts.at(kVampireQuest).fields;
+    return {fields.at(0).bits, fields.at(1).bits, std::bit_cast<float>(fields.at(2).bits)};
+}
+
 // The few statements from PlayerVampireQuestScript exercised below. The VM belongs to each game.
 // Routing, timer ownership, actor reports, records, wire, arrival and the journal use production code.
 struct Body
@@ -27,6 +53,10 @@ struct Body
     CharacterSheet& Sheet() const
     {
         return player.save.sheet.value();
+    }
+    PersonalQuest& Script() const
+    {
+        return Sheet().personal.scripts.at(kVampireQuest);
     }
     void Race(uint32_t aRace)
     {
@@ -47,7 +77,7 @@ struct Body
         REQUIRE(self.personal);
         REQUIRE(self.line.character == player.profile.body);
         auto& sheet = Sheet();
-        auto& state = sheet.personal.vampire;
+        auto state = Progress(sheet);
         if (aAction == falion)
         {
             if (state.cureRace)
@@ -71,7 +101,7 @@ struct Body
             std::erase(sheet.spells, secondPower);
         }
         sheet.personal.counters[vampire] = state.stage ? 1.f : 0.f;
-        player.save.hungerHours = Personal::Feeding(state, player.save.daysPassed).interval;
+        Script() = Record(state);
         vm->Registered(quest, RegistrationFor(state.stage ? "RegisterForUpdateGameTime" : "UnregisterForUpdateGameTime"),
                        self);
     }
@@ -85,7 +115,7 @@ struct Body
     }
     void Hunger()
     {
-        if (player.save.hungerHours <= 0.f)
+        if (!Script().game.ticks)
             return;
         const auto vm = player.game.ScriptInput();
         const auto event = vm->Event({quest, "OnUpdateGameTime"}, {});
@@ -95,10 +125,11 @@ struct Body
         vm->Query(41, event, quest, {}, "OnUpdateGameTime");
         vm->Start(41, 42);
         REQUIRE(vm->Native(42, 0).cause.line.character == player.profile.body);
-        auto& state = Sheet().personal.vampire;
+        auto state = Progress(Sheet());
         REQUIRE(state.stage == 1);
         ++state.stage;
         ++state.days;
+        Script() = Record(state);
         std::erase(Sheet().spells, firstPower);
         Sheet().spells.push_back(secondPower);
         vm->End(42);
@@ -115,6 +146,8 @@ struct VampireVisit
     {
         games.Start();
         host.Race(nord);
+        host.Sheet().personal.scripts[kVampireQuest] = Record({});
+        games.away.profile.sheet->personal.scripts[kVampireQuest] = Record({});
         host.Sheet().personal.counters[vampire] = 0;
         games.away.profile.sheet->personal.counters[vampire] = 0;
     }
@@ -153,7 +186,7 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     CHECK(games.home.copies.player->looks.race == nord);
     CHECK(guest.Has(firstPower));
     CHECK_FALSE(host.Has(firstPower));
-    CHECK(host.Sheet().personal.vampire.stage == 0);
+    CHECK(Progress(host.Sheet()).stage == 0);
     CHECK(host.Sheet().personal.counters.at(vampire) == 0);
     CHECK(guest.Sheet().personal.counters.at(vampire) == 1);
 
@@ -173,8 +206,8 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     Deliver(feed);
     CHECK(guest.Has(firstPower));
     CHECK_FALSE(guest.Has(secondPower));
-    CHECK(guest.Sheet().personal.vampire.stage == 1);
-    CHECK(host.Sheet().personal.vampire.stage == 0);
+    CHECK(Progress(guest.Sheet()).stage == 1);
+    CHECK(Progress(host.Sheet()).stage == 0);
 
     if (GENERATE(false, true))
     {
@@ -190,11 +223,11 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     CHECK(games.home.copies.player->looks.race == nord);
     for (const auto& owner : {guest, host})
     {
-        CHECK(owner.Sheet().personal.vampire.stage == 0);
+        CHECK(Progress(owner.Sheet()).stage == 0);
         CHECK(owner.Sheet().personal.counters.at(vampire) == 0);
         CHECK_FALSE(owner.Has(firstPower));
         CHECK_FALSE(owner.Has(secondPower));
-        CHECK(owner.player.save.hungerHours == 0);
+        CHECK(owner.Script().game.ticks == 0);
     }
 }
 
@@ -203,13 +236,14 @@ TEST_CASE_METHOD(VampireVisit, "A returning vampire keeps the guest record's rac
 {
     Join();
     guest.Turn();
-    guest.Sheet().personal.vampire.days = 0.75f;
+    guest.Script() = Record({1, khajiit, 0.75f});
+    guest.Script().game = {125, false}; // This installation uses a different recurring interval.
     games.away.game.ReportCharacter(guestId, second, guest.Sheet());
     games.Frame(6);
     const auto kept = games.host.PlayingCharacter(ben);
     REQUIRE(kept);
     REQUIRE(kept->sheet);
-    CHECK(kept->sheet->personal.vampire == VampireState{1, khajiit, 0.75f});
+    CHECK(Progress(*kept->sheet) == Hunger{1, khajiit, 0.75f});
     host.Turn();
     host.Hunger();
     games.host.Leave(ben);
@@ -218,38 +252,39 @@ TEST_CASE_METHOD(VampireVisit, "A returning vampire keeps the guest record's rac
     RewardPlayer back{cy, third, guestId, 202};
     back.profile.lastWorld = kept->lastWorld;
     back.save.inheritedSheet = host.Sheet();
-    back.save.daysPassed = 124;
     games.Join(back);
     Body returned{back};
-    REQUIRE(returned.Sheet().personal.vampire == VampireState{1, khajiit, 0.75f});
+    REQUIRE(Progress(returned.Sheet()) == Hunger{1, khajiit, 0.75f});
     CHECK(returned.Sheet().personal.counters.at(vampire) == 1);
-    CHECK(back.save.hungerHours == 12);
-    CHECK(back.save.lastFeed == 123.25f);
+    CHECK(returned.Script().game == ScriptTimer{125, false});
+    const auto& stamp = returned.Script().fields.at(2);
+    const auto last = Personal::LoadField(stamp, stamp, 124.f);
+    REQUIRE(last);
+    CHECK(std::bit_cast<float>(*last) == 123.25f);
     CHECK_FALSE(back.game.JournalInput()->Shared(kVampireQuest));
     REQUIRE(returned.Has(firstPower));
     REQUIRE_FALSE(returned.Has(secondPower));
     returned.Hunger();
     CHECK_FALSE(returned.Has(firstPower));
     CHECK(returned.Has(secondPower));
-    CHECK(host.Sheet().personal.vampire == VampireState{2, nord, 1});
+    CHECK(Progress(host.Sheet()) == Hunger{2, nord, 1});
 }
 
 TEST_CASE_METHOD(VampireVisit, "A first visit clears the host save's vampire quest and hunger registration",
                  "[vampirism][system-quests][join][req:party/each-players-own:R9]")
 {
     host.Turn();
-    games.away.save.hungerHours = 12;
     Join();
     CHECK_FALSE(games.away.game.JournalInput()->Shared(kVampireQuest));
     guest.Hunger();
-    CHECK(guest.Sheet().personal.vampire == VampireState{});
+    CHECK(Progress(guest.Sheet()) == Hunger{});
     CHECK(guest.Sheet().personal.counters.at(vampire) == 0);
-    CHECK(games.away.save.hungerHours == 0);
+    CHECK(guest.Script().game.ticks == 0);
     CHECK_FALSE(guest.Has(firstPower));
     CHECK_FALSE(guest.Has(secondPower));
-    CHECK(host.Sheet().personal.vampire.stage == 1);
+    CHECK(Progress(host.Sheet()).stage == 1);
     CHECK(host.Has(firstPower));
-    CHECK(games.home.save.hungerHours == 12);
+    CHECK(host.Script().game.ticks == 500);
 }
 
 TEST_CASE("A guest joins with an already running Dawnguard quest and receives its player alias updates",

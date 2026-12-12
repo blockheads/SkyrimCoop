@@ -55,7 +55,6 @@ struct FakeSave final : SavePort, CharacterPort
     std::map<uint32_t, std::string> talentNames;
     KnowledgeChanges discoveries;
     PersonalCondition afterEffects;
-    float daysPassed{}, lastFeed{}, hungerHours{};
     Personal::Adjustments deltas;
     std::vector<Personal::Selection> selections;
     std::vector<uint32_t> added, casts;

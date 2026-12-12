@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 #include <join/rules/Personal.h>
@@ -37,11 +38,33 @@ bool PortableCooldown(const std::pair<const uint32_t, float>& aPower)
     return PluginForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
 }
 
-bool ValidHunger(const VampireState& aVampire)
+bool ValidField(const ScriptField& aField)
 {
-    if (!aVampire.stage)
-        return aVampire == VampireState{};
-    return aVampire.stage <= 4 && aVampire.cureRace < 0xff000000 && aVampire.days >= 0 && aVampire.days <= 3;
+    const auto name = [](const std::string& text) {
+        return !text.empty() && text.size() <= 128 && text.find('\0') == std::string::npos;
+    };
+    if (!name(aField.script) || !name(aField.name))
+        return false;
+    switch (aField.kind)
+    {
+    case FieldKind::Boolean: return aField.bits <= 1;
+    case FieldKind::Integer: return true;
+    case FieldKind::Float:
+    case FieldKind::ElapsedDays: return std::isfinite(std::bit_cast<float>(aField.bits));
+    case FieldKind::Race: return aField.bits < 0xff000000;
+    default: return false;
+    }
+}
+
+bool ValidQuest(const std::pair<const uint32_t, PersonalQuest>& aQuest)
+{
+    const auto& [id, quest] = aQuest;
+    if (!PluginForm(id) || quest.fields.size() > kMaxScriptFields ||
+        (!quest.clocksKnown && (quest.real.ticks || quest.game.ticks)) ||
+        (quest.real.once && !quest.real.ticks) || (quest.game.once && !quest.game.ticks) ||
+        quest.real.ticks > 86400000 || quest.game.ticks > INT32_MAX)
+        return false;
+    return std::ranges::all_of(quest.fields, ValidField);
 }
 
 bool ValidDamage(float aDamage)
@@ -50,24 +73,37 @@ bool ValidDamage(float aDamage)
 }
 } // namespace
 
-std::optional<VampireState> Hunger(int32_t aStage, uint32_t aRace, float aDay, float aLast)
+ScriptTimer Timer(UpdateTicks aEntry, uint32_t aNow)
 {
-    if (!aStage)
-        return VampireState{};
-    if (aStage < 1 || aStage > 4 || !std::isfinite(aDay) || !std::isfinite(aLast))
-        return {};
-    // PlayerVampireQuestScript tests the elapsed time against one, two and three days.
-    const VampireState result{static_cast<uint8_t>(aStage), aRace, std::clamp(aDay - aLast, 0.f, 3.f)};
-    if (!ValidHunger(result))
-        return {};
-    return result;
+    if (!aEntry.once)
+        return {aEntry.interval, false};
+    const uint32_t left = aEntry.due - aNow;
+    return {left == 0 || left > INT32_MAX ? 1u : left, true};
 }
 
-FeedClock Feeding(const VampireState& aVampire, float aDay)
+bool StoreField(ScriptField& aField, float aDay)
 {
-    if (!aVampire.stage)
+    // The VM describes this property only as a float. Other floats might be durations, gains or settings.
+    if (aField.kind == FieldKind::Float && aField.script == "playervampirequestscript" &&
+        aField.name == "::lastfeedtime_var")
+    {
+        aField.kind = FieldKind::ElapsedDays;
+        aField.bits = std::bit_cast<uint32_t>(aDay - std::bit_cast<float>(aField.bits));
+    }
+    return ValidField(aField);
+}
+
+std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& aHere, float aDay)
+{
+    if (aHere.script != aSaved.script || aHere.name != aSaved.name ||
+        aSaved.kind != aHere.kind || !ValidField(aSaved))
         return {};
-    return {aDay - aVampire.days, aVampire.stage < 4 ? 12.f : 0.f};
+    if (aSaved.kind != FieldKind::ElapsedDays)
+        return aSaved.bits;
+    const float local = aDay - std::bit_cast<float>(aSaved.bits);
+    if (!std::isfinite(local))
+        return {};
+    return std::bit_cast<uint32_t>(local);
 }
 
 bool Running(float aElapsed, float aDuration, bool aDispelled)
@@ -93,6 +129,9 @@ bool FinishCast(uint32_t aCast, uint32_t aCurrent)
 
 std::optional<PersonalState> Capture(PersonalState aSeen)
 {
+    std::erase_if(aSeen.scripts, std::not_fn(ValidQuest));
+    while (aSeen.scripts.size() > kMaxPersonalQuests)
+        aSeen.scripts.erase(std::prev(aSeen.scripts.end()));
     std::erase_if(aSeen.favorites, std::not_fn(PortableFavorite));
     std::erase_if(aSeen.effects, std::not_fn(PortableEffect));
     std::erase_if(aSeen.cooldowns, std::not_fn(PortableCooldown));
@@ -116,7 +155,8 @@ bool Valid(const PersonalState& aState)
     for (const auto form : {aState.leftSpell, aState.rightSpell, aState.voice})
         if (form && !PluginForm(form))
             return false;
-    if (!ValidHunger(aState.vampire) || aState.counters.size() > kMaxPersonalCounters)
+    if (aState.scripts.size() > kMaxPersonalQuests || !std::ranges::all_of(aState.scripts, ValidQuest) ||
+        aState.counters.size() > kMaxPersonalCounters)
         return false;
     for (const auto& [id, value] : aState.counters)
         if (!PluginForm(id) || (id >= 0x35 && id <= 0x3a) || !std::isfinite(value))

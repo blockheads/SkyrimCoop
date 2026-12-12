@@ -7,8 +7,9 @@
 
 namespace Coop::Personal
 {
-[[nodiscard]] std::optional<VampireState> Hunger(int32_t aStage, uint32_t aRace, float aDay, float aLast);
-[[nodiscard]] FeedClock Feeding(const VampireState& aVampire, float aDay);
+[[nodiscard]] ScriptTimer Timer(UpdateTicks aEntry, uint32_t aNow);
+[[nodiscard]] bool StoreField(ScriptField& aField, float aDay);
+[[nodiscard]] std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& aHere, float aDay);
 
 // Drop observations that cannot travel. A malformed record received from another game instead fails Valid.
 [[nodiscard]] std::optional<PersonalState> Capture(PersonalState aSeen);
