@@ -100,7 +100,6 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
     objects.Join(loop, aPlayer, player.body, aSave);
-    holders.Join(loop, aPlayer);
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
@@ -378,6 +377,9 @@ void Game::TransferItems()
 {
     auto& live = *m_live;
     const auto sources = live.copies.Sources(loop);
+    const CreatedContainers created{
+        [&live](uint32_t form) { return live.host ? live.host->objects.Id(form) : live.objects.Shared(form); },
+        [&live](ObjectId id) { return live.host ? live.host->objects.CreatedChest(id) : live.objects.ReplicaOf(id); }};
     if (live.host)
     {
         auto& host = *live.host;
@@ -397,7 +399,7 @@ void Game::TransferItems()
                                     ? &host.inventory.Contents(role->owner)
                                     : nullptr;
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   role, sources, other, m_now);
+                                                   role, sources, other, m_now, created);
             if (!result.refusal.empty())
                 host.tools.Refuse(loop, player, result.refusal);
             else if (const auto& debit = result.debit)
@@ -431,9 +433,6 @@ void Game::TransferItems()
         }
     }
     const auto& view = live.copies.View(loop);
-    const CreatedContainers created{
-        [&live](uint32_t form) { return live.host ? live.host->objects.Id(form) : live.objects.Shared(form); },
-        [&live](ObjectId id) { return live.host ? live.host->objects.CreatedChest(id) : live.objects.ReplicaOf(id); }};
     const auto changed =
         live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr, created);
     live.inventory.StackChanged(changed);
