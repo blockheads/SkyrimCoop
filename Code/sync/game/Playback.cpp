@@ -70,6 +70,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return OnTravel(aSender, *trip, aNow);
     if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
         return objects.Request(loop, aSender, Facts(use->player.actor), *use);
+    if (const auto* command = MessageAs<RequestWorldCommand>(aRequest))
+        return objects.Command(loop, aSender, Facts(command->player.actor), *command);
     if (const auto* points = MessageAs<RequestBeastPoints>(aRequest))
         return objects.BeastPoints(loop, aSender, Facts(points->player.actor), *points);
     if (const auto* touch = MessageAs<RequestTrapTouch>(aRequest))

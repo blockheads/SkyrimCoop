@@ -531,7 +531,12 @@ void Game::BetweenFrames()
         {
             const auto& view = m_live->copies.View(loop);
             if (m_live->host)
-                m_live->host->objects.BetweenFrames(loop, *m_ports.objects, view.local, m_live->copies.Sources(loop));
+            {
+                auto& host = *m_live->host;
+                for (const auto& stack : host.objects.Commands(loop, *m_ports.objects))
+                    host.inventory.Spawn(loop, stack);
+                host.objects.BetweenFrames(loop, *m_ports.objects, view.local, m_live->copies.Sources(loop));
+            }
             m_live->objects.BetweenFrames(loop, view, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
