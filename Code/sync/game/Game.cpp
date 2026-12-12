@@ -100,6 +100,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
     objects.Join(loop, aPlayer, player.body, aSave);
+    holders.Join(loop, aPlayer);
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
@@ -430,7 +431,11 @@ void Game::TransferItems()
         }
     }
     const auto& view = live.copies.View(loop);
-    const auto changed = live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr);
+    const CreatedContainers created{
+        [&live](uint32_t form) { return live.host ? live.host->objects.Id(form) : live.objects.Shared(form); },
+        [&live](ObjectId id) { return live.host ? live.host->objects.CreatedChest(id) : live.objects.ReplicaOf(id); }};
+    const auto changed =
+        live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr, created);
     live.inventory.StackChanged(changed);
 }
 
