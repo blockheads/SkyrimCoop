@@ -12,6 +12,7 @@ namespace Coop
 {
 struct InventoryView;
 struct CopyView;
+struct CombatLosses;
 namespace LocalPlay
 {
 [[nodiscard]] bool Active();
@@ -38,6 +39,7 @@ struct PairProgress
 };
 [[nodiscard]] PairProgress ReadPair(ActorLife aVictim);
 [[nodiscard]] bool PartyInCombat();
+[[nodiscard]] CombatLosses LostCombatWork();
 [[nodiscard]] std::vector<GraphTime> Played();
 [[nodiscard]] Net::WireTotals Totals();
 [[nodiscard]] std::map<std::string, uint64_t> SentBytes();

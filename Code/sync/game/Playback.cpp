@@ -19,7 +19,7 @@ ActorFacts Game::Host::Facts(SubjectId aId) const
 
 void Game::Host::Retire(ActorLife aBody)
 {
-    combat.Gone(aBody);
+    combat.Retire(aBody);
     StopPair(aBody);
     Drive(mounts.Gone(aBody));
     motion.Retire(aBody);

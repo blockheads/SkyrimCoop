@@ -56,6 +56,10 @@ class Game
     Game& operator=(const Game&) = delete;
     Game(Game&&) = delete;
     Game& operator=(Game&&) = delete;
+    [[nodiscard]] CombatLosses LostCombatWork() const
+    {
+        return m_live->combat.Losses();
+    }
     // With no player, any living party member counts (waiting, travel and respawn).
     [[nodiscard]] bool InCombat(PlayerId aPlayer = {}) const
     {

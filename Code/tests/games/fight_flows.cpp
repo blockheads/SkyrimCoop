@@ -117,6 +117,7 @@ TEST_CASE_METHOD(FightGames, "A busy combat group retries briefly and a later ch
     CHECK(attempts > 1);
     Frames(20);
     CHECK(guest.native.presentations.at(guard.actor) == attempts);
+    CHECK(guest.game.LostCombatWork().groups == 1);
     guest.native.busy = false;
     home.native.local[guard.actor].state = 2;
     Frames();
@@ -205,6 +206,22 @@ TEST_CASE_METHOD(FightGames, "A returning guest with a new life on the same acto
     Frames();
     REQUIRE(home.native.hits.size() == 3);
     CHECK(home.native.hits.back() == Strike{fresh, guard, 17, 0, 1});
+}
+
+TEST_CASE_METHOD(FightGames, "A missing target expires once and late readiness cannot apply the old hit",
+                 "[combat][req:general/once:R4]")
+{
+    home.native.missing = true;
+    guest.StrikeAt(guard, 7);
+    Frames(30);
+    home.native.missing = false;
+    Frames();
+    CHECK(home.native.hits.empty());
+    CHECK(host.LostCombatWork().strikes == 1);
+    guest.StrikeAt(guard, 8);
+    Frames();
+    REQUIRE(home.native.hits.size() == 1);
+    CHECK(home.native.hits.front().damage == 8);
 }
 
 TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the next one",

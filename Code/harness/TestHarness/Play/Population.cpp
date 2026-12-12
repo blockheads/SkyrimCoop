@@ -314,8 +314,10 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     }
     std::erase_if(s_privateBases, [](const auto& aRow) { return TESForm::GetById(aRow.first) != aRow.second; });
     const auto* player = PlayerCharacter::Get();
+    const auto lost = Coop::LocalPlay::LostCombatWork();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
+            {"expired_combat", {{"strikes", lost.strikes}, {"groups", lost.groups}, {"credits", lost.credits}}},
             {"actors", std::move(actors)},
             {"party_combat", Coop::LocalPlay::PartyInCombat()},
             {"player_combat", player && player->IsFlaggedInCombat()},
