@@ -8,7 +8,7 @@
 namespace Coop
 {
 // Independent of world saves. Version 7 is the first guest file format on this branch.
-inline constexpr uint32_t kPortableVersion = 10;
+inline constexpr uint32_t kPortableVersion = 11;
 inline constexpr size_t kMaxPortableBytes = size_t{8} * 1024 * 1024;
 
 [[nodiscard]] std::optional<std::string> EncodePortable(const Character& aCharacter);
