@@ -369,3 +369,41 @@ TEST_CASE_METHOD(Party, "A late reference appearance wakes a guest by binding ac
     CHECK(authority.CountStack(ben, book) == 1);
     CHECK(away.deletes == 0);
 }
+
+TEST_CASE_METHOD(ActorGames, "A plain sword cannot displace the marked sword when its owner equips and clears it",
+                 "[items-part][party-items][req:party/the-partys:R4][req:general/same-on-every-game:R4]")
+{
+    const auto sword = Bound(ItemId{0x12eb7}, 6);
+    const StackKey plain{sword.base};
+    PlaceItem(homeBag, sword);
+    PlaceItem(awayBag, sword);
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(awayBag.marked.contains(sword));
+    awayBag.bag[plain] = 1;
+    guest.Items().StackChanged(sword.base);
+    Settle();
+    CHECK(host.HostItems()->CountStack(ben, plain) == 1);
+    CHECK(host.HostItems()->CountStack(ben, sword) == 1);
+    CHECK(host.HostItems()->CountStack(ana, plain) == 0);
+    auto owner = Dressed(second);
+    auto worn = sword;
+    worn.worn = true;
+    for (const bool equip : {true, false})
+    {
+        awayBag.bag[sword] = equip ? 0 : 1;
+        awayBag.bag[worn] = equip ? 1 : 0;
+        guest.Items().StackChanged(sword.base);
+        owner.hands = {};
+        if (equip)
+            owner.hands.right = sword.base;
+        guest.Actors().Report(owner);
+        Settle();
+        CHECK(home.actors.at(second.actor).hands == owner.hands);
+        CHECK(host.HostItems()->CountStack(ben, equip ? worn : sword) == 1);
+        CHECK(host.HostItems()->CountStack(ben, plain) == 1);
+        CHECK(host.HostItems()->CountStack(ana, sword) == 1);
+        CHECK(awayBag.marked.contains(equip ? worn : sword));
+        CHECK_FALSE(awayBag.marked.contains(plain));
+    }
+}
