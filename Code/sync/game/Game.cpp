@@ -34,7 +34,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
-    deaths.Shutdown(loop, aReplaced);
+    deaths.Shutdown(loop, aReplaced, copies.View(loop));
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);

@@ -31,7 +31,11 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aK
     if (apCredit)
         motion.Fall(*apCredit);
     else
+    {
+        if (actor.player)
+            motion.Fall(aBody, actor.owner);
         StopPair(aBody);
+    }
 }
 
 bool Game::Host::Wait(PlayerId aPlayer, const Character& aChoice)
