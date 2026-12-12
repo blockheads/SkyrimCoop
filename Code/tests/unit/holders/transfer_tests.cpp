@@ -1,0 +1,77 @@
+#include <catch2/catch.hpp>
+#include <holders/rules/Transfer.h>
+
+namespace
+{
+using namespace Coop;
+const StackKey ring{ItemId{0x1CF2B}};
+} // namespace
+
+TEST_CASE("A roll's item taken from a chest counts none, not one", "[container-transfer]")
+{
+    // 16059 retains the leveled list at zero. 16108 would report one.
+    CHECK(HolderCounts{3, 1, 1, true}.Total() == 1);
+    CHECK(HolderCounts{3, 0, 1, true}.Total() == 0);
+    CHECK(HolderCounts{3, 0, 1, true}.Loose() == 0);
+    // A null list must not run into protected copies.
+    CHECK(HolderCounts{4, -1, 2, false}.Loose() == 1);
+}
+
+TEST_CASE("Only the requested exact stack can cross, within both balances", "[container-transfer]")
+{
+    auto named = ring;
+    named.name = "Sun";
+    const HolderRead chest{31, {}, {{ring, 6}, {named, 2}}};
+    const HolderMove take{HolderAction::Take, {named, 4}};
+    const HolderMove put{HolderAction::Store, {named, 4}};
+    REQUIRE_FALSE(PlanHolderMove(put, chest, {{ring, 8}}));
+    REQUIRE_FALSE(PlanHolderMove(take, chest, {{named, INT32_MAX}}));
+    const auto transfer = PlanHolderMove(take, chest, {});
+    REQUIRE(transfer);
+    CHECK(transfer->edit.before == 2);
+    CHECK(transfer->edit.delta == -2);
+    CHECK(transfer->carried == named);
+    CHECK(ObservedMove(transfer->edit, chest, {31, {}, {{named, 1}}}) == 1);
+    CHECK(ObservedMove(transfer->edit, chest, {32, {}, {}}) == 0);
+    CHECK(ObservedMove(transfer->edit, chest, chest) == 0);
+}
+
+TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change either holder", "[container-transfer]")
+{
+    HolderRead chest{31, {}, {{ring, 2}}};
+    CHECK_FALSE(PlanHolderMove({HolderAction::Take, {ring, -1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove({static_cast<HolderAction>(9), {ring, 1}}, chest, {}));
+    auto bound = ring;
+    bound.quest = true;
+    chest.items[bound] = 1;
+    CHECK_FALSE(PlanHolderMove({HolderAction::Take, {bound, 1}}, chest, {}));
+    auto worn = ring;
+    worn.wornLeft = true;
+    chest.items[worn] = 1;
+    const HolderMove take{HolderAction::Take, {worn, 1}};
+    CHECK_FALSE(PlanHolderMove(take, chest, {}));
+    chest.process = true;
+    const auto plan = PlanHolderMove(take, chest, {});
+    REQUIRE(plan);
+    CHECK(plan->carried == ring);
+    CHECK_FALSE(PlanHolderMove({HolderAction::Store, {worn, 1}}, chest, {{worn, 1}}));
+    // Unequipped but still there. Losing the worn key alone is not a removal.
+    CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}}) == 0);
+}
+
+TEST_CASE("An actor holder needs that NPC's current life and host handle", "[container-transfer]")
+{
+    constexpr ActorLife npc{SubjectId{0x1822}, LifeId{4}};
+    constexpr ActorSource sources[]{{npc, 0x1822, 99}};
+    ActorRole role{npc, PlayerId{1}, false, false};
+    const HolderId id{npc.actor, npc.life};
+    REQUIRE(HostTarget(id, &role, sources));
+    CHECK_FALSE(HostTarget({npc.actor, LifeId{3}}, &role, sources));
+    CHECK_FALSE(HostTarget(id, &role, {}));
+    CHECK_FALSE(HostTarget(id, nullptr, sources));
+    role.player = true;
+    CHECK_FALSE(HostTarget(id, &role, sources));
+    CHECK_FALSE(HostTarget({npc.actor}, &role, sources));
+    CHECK_FALSE(HostTarget({SubjectId{0xFF000011}}, nullptr, {}));
+    CHECK_FALSE(HostTarget({SubjectId{0x14}}, nullptr, {}));
+}
