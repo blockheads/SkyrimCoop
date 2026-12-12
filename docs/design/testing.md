@@ -21,6 +21,14 @@ harness or lifetime checks that make no gameplay assertion. A link identifies th
 Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
 gate still includes unported UI, harness and peer checks.
 
+For changes involving files, paths or runtime-specific C++ behaviour, also run
+`scripts/check_windows_tests.sh` on Linux. It builds the four Windows test binaries with
+the plugin's clang-cl toolchain and runs them in a dedicated `build/wine-msvc-tests` prefix
+using the configured Proton. This needs no games or duo. The Windows C runtime rejected
+`ios::noreplace` while writing the first portable guest record in `20261212-074118-duo`.
+The new game case and the existing record unit case reproduced exit `0xc0000409` on
+Windows binaries under Proton. Both passed under Linux even before the fix.
+
 For one short iteration use the same sanitized configuration.
 
 ```bash
