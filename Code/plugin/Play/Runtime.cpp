@@ -179,7 +179,7 @@ void ConnectScripts()
     Hooks::SetScriptCalls(&callbacks);
     static constexpr Hooks::SpatialCalls spatial{
         .phase = [](auto... args) { return s_scripts.Phase(args...); },
-        .list = [](const TESCondition* list, ConditionCheckParams& params, Engine::SignatureOf<29895>* real) {
+        .list = [](const TESCondition* list, ConditionCheckParams& params, Engine::SignatureOf<29889>* real) {
             return s_scripts.List(list, params, real);
         },
         .command = [](auto... args) { return s_scripts.Command(args...); },
