@@ -177,7 +177,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         ActorKey key;
         std::optional<Location> goal;
         uint16_t level{};
-        bool player{};
+        bool player{}, reportedScene{};
         BGSScene* scene{};
         TESPackage* package{};
         // A per-registration signal. A late worker only wakes its original body.

@@ -328,6 +328,8 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
               {"timeouts", waits.timeouts},
               {"draw_corrections", waits.drawCorrections}}},
             {"sent_motion", {{"samples", motion.samples}, {"bytes", motion.bytes}}},
+            {"package_changes", view ? view->packageChanges : 0},
+            {"package_only", view ? view->packageOnly : 0},
             {"spell_landings",
              {{"unsupported", hits.unsupported},
               {"rejected", hits.rejected},

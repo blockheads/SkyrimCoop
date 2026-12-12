@@ -3,6 +3,12 @@
 
 namespace Coop
 {
+bool SceneQuery::FromReport() const
+{
+    // A host scene can put a guest's body in a role, including a forced greeting.
+    return guest || !player;
+}
+
 SubjectId PlayerSubject(PlayerId aPlayer)
 {
     return aPlayer == PlayerId{} ? SubjectId{} : SubjectId{(1ULL << 32) | static_cast<uint32_t>(aPlayer)};

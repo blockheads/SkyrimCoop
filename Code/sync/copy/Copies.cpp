@@ -131,6 +131,18 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 namespace
 {
+void CountPackageChange(CopyView& aView, const ActorReport& aBefore, const ActorReport& aAfter)
+{
+    if (aBefore.body != aAfter.body || aBefore.state.package == aAfter.state.package)
+        return;
+    ++aView.packageChanges;
+    auto state = aBefore.state;
+    state.package = aAfter.state.package;
+    if (state == aAfter.state && aBefore.looks == aAfter.looks && aBefore.inventory == aAfter.inventory &&
+        aBefore.hands == aAfter.hands)
+        ++aView.packageOnly;
+}
+
 void IdentifyFurniture(ActorCondition& aState, const Copies::SeatId& aId)
 {
     if (aState.furniture.form)
@@ -161,6 +173,8 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
         player->state.gaze = look->gaze;
     if (player != m_report)
     {
+        if (m_report)
+            CountPackageChange(m_view, *m_report, *player);
         m_report = std::move(player);
         Report(*m_report);
     }
@@ -218,7 +232,11 @@ void Copies::Discover(const Looks& aLooks, const SeatId& aId)
         RetireNpc(body, read ? m_pPort->Departure(source) : NpcDeparture{});
     }
     for (const auto& report : census.changed)
+    {
+        if (const auto* previous = Find(m_residents, report.body.actor))
+            CountPackageChange(m_view, previous->report, report);
         Report(report);
+    }
     m_residents = std::move(census.present);
     m_sources.resize(1);
     m_teammates.clear();

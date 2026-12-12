@@ -1,6 +1,7 @@
 #include <AI/AIProcess.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <Memory.h>
@@ -95,14 +96,15 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
     return body ? body->level : 0;
 }
 
-// Only stable plugin forms are published. A null answer on a copy masks any dormant ExtraPackage.
+// The host's own scene may hold the visitor as an actor. In that case 37247 answers directly.
 bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
 {
     const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
-    if (body)
-        aScene = body->scene;
-    return body != nullptr;
+    if (!body || !body->reportedScene)
+        return false;
+    aScene = body->scene;
+    return true;
 }
 
 bool ActorCopies::CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const
@@ -170,7 +172,9 @@ void ActorCopies::Publish()
     {
         jobs->actors.push_back(entry.body);
         jobs->actors.back().key = entry.key;
-        jobs->actors.back().player = entry.kind == CopyKind::Player;
+        auto& copy = jobs->actors.back();
+        copy.player = entry.kind == CopyKind::Player;
+        copy.reportedScene = SceneQuery{m_guest, copy.player}.FromReport();
     }
     std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
     for (const auto& [id, horse] : m_horses)
@@ -394,12 +398,15 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
         looks.name = actor->GetDisplayFullName();
     if (!entry.painted.empty() && IsPainted(actor))
         looks.tints = entry.painted;
+    auto condition = Condition(*actor);
+    // Compare the applied report, independently of what the host scene currently answers.
+    condition.scene = entry.body.scene ? entry.body.scene->formID : 0;
     return NativeActor{entry.key,
                        entry.process,
                        std::move(looks),
                        Clothing(*actor),
                        HeldItems(*actor),
-                       Condition(*actor),
+                       condition,
                        entry.awaitingDeath,
                        actor->actorState.IsWeaponChanging(),
                        player ? 0U : npc->formID};

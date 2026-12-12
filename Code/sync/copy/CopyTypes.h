@@ -39,6 +39,12 @@ enum class CopyKind : uint8_t
     Created
 };
 
+struct SceneQuery
+{
+    bool guest{}, player{};
+    [[nodiscard]] bool FromReport() const;
+};
+
 struct NpcObservation
 {
     uint32_t form{};
@@ -152,6 +158,7 @@ struct CopyView
     ActorLife local{};
     std::map<SubjectId, Representation> actors;
     std::set<std::pair<SubjectId, LifeId>> retired;
+    uint64_t packageChanges{}, packageOnly{};
 };
 enum class LifeStep : uint8_t
 {
