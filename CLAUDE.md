@@ -28,10 +28,10 @@ Use `git show dc4d621a2:<path>` to consult the previous native mechanics and acc
   Run `scripts/check.sh --rewrite` for the active Windows plugin and loader, sanitized offline suites and
   both lint passes. Keep one implementation and exercise its production path in the tests. List a feature's
   real hooks and adapters with its port before calling the feature integrated.
-- The user reserved the duo for final integration. Skip baseline runs, mid-rewrite scenarios and retries.
-  The ordinary bug-fix sequence below applies outside this rewrite. During the rewrite reproduce a regression in
-  the fake first and record native gaps for the final game checks. Use Steam 1.7.104. Keep 1.6.1170 configurable
-  and leave legacy validation for explicit requests.
+- Keep broad duo runs for final integration. Skip baselines and routine reruns between changes.
+  The user approved a focused [placed pickup check](docs/design/testing.md#local-pickup-path).
+  During the rewrite reproduce regressions in the fake first and record outstanding native checks.
+  The ordinary bug-fix sequence below applies outside this rewrite.
 
 ## Project constraints
 

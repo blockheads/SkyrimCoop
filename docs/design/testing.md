@@ -9,11 +9,14 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 `GameTests` is the gate for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite).
 During the cutover Xmake includes the ported cases explicitly. Preserve unported cases and compare the
 built list with the original situations at `dc4d621a2`. Report coverage per target. Run the complete gate
-once the plugin and harness are wired. Reserve the duo for final integration.
+once the plugin and harness are wired. Keep broad duo runs for final integration.
 
 Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four native suites with ASan
 and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
 copy boundaries, and runs clang-tidy and the AST checks on both builds. It never starts Skyrim.
+The [requirement check](../../scripts/check_game_requirements.py) asks the built GameTests binary for its tags
+and test names. Give a gameplay case a tag such as `[req:features/physics:R2]`. Use `[infrastructure]` for
+harness or lifetime checks that make no gameplay assertion. A link identifies the rule exercised. Full coverage still needs review.
 Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
 gate still includes unported UI, harness and peer checks.
 
@@ -46,14 +49,26 @@ two competing guests, release and regrab, late arrival, load replacement and dis
 [stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
 an inventory reader and scripts that change or consume a pickup.
 
-For final integration, use the harness builds on two loaded games on one machine. Match the runtime and
-ordered plugins, close item menus, and use a fresh placed stack that both games resolve to the same base.
-After claiming the duo, run the [placed pickup scenario](../../scripts/coop_harness/scenarios/pickup.py).
-Substitute the cell and the reference's hex form ID. Skip the first line for an already loaded pair.
+The 2026-12-12 check used two fresh Steam 1.7.104 games with the same plugin order and the harness
+from `6c3937c6c`. Both reported a heartbeat and a loaded world. The [scenario](../../scripts/coop_harness/scenarios/pickup.py)
+connected them once, then activated three placed references in order. Both games lost each reference and
+both reported the expected inventory counts.
+
+| Taker | Fort Greenwall reference | Host before → after | Guest before → after |
+|---|---|---|---|
+| Guest | Tankard `000F83CC` | 0 → 0 | 0 → 1 |
+| Guest | Stack of three arrows `0008A8EE` | 23 → 23 | 23 → 26 |
+| Host | Tankard `000F83CD` | 0 → 1 | 1 → 1 |
+
+To repeat on fresh saves, check shared ownership before launch and each scenario. The harness queues
+and claims the duo. Stop your own pair as soon as the check ends, including on failure.
 
 ```bash
-python3 scripts/coop_test.py duo --load-only --keep-running --cell CELL
-python3 scripts/coop_test.py scenario placed-pickup --object HEX --taker guest --quantity 20
+python3 scripts/coop_test.py duo --load-only --keep-running --cell FortGreenwall01
+python3 scripts/coop_test.py scenario placed-pickup --object 000F83CC --taker guest
+python3 scripts/coop_test.py scenario placed-pickup --object 0008A8EE --taker guest --quantity 3
+python3 scripts/coop_test.py scenario placed-pickup --object 000F83CD --taker host
+python3 scripts/coop_test.py stop
 ```
 
 The scenario checks both native quantities, activates once and waits for the reference to disappear on both
@@ -70,9 +85,11 @@ Verify the result separately.
 - Check `pickup_status` on both games. Wait for `known` and check both `present` and `native_present`.
   A null native result means unresolved. It cannot establish removal. Check `held` independently.
 - Compare the winner's count before and after. `carried` counts the original stack. `carried_base` includes
-  new ownership and equipped variants. Compare them to `expected` and `expected_base` respectively. Null means an active reader prevented observation. Use an ordinary
-  cup for the first check, then a stack, a different leveled roll, a refused hold and a rapid regrab.
-- Reserve these in-game checks for final integration. Steam, the previous UI and scenario command set,
+  new ownership and equipped variants. Compare them to `expected` and `expected_base` respectively.
+  Null means an active reader prevented observation.
+- Activation through the command server bypasses physical button timing. A refused hold, a rapid regrab,
+  remote carry motion and a different leveled roll still need live checks.
+  Steam admission, the previous UI and scenario command set,
   dynamic drops, created potions, actor copies, movement playback and save installation still need native work.
 
 ### Evidence from the implemented milestones

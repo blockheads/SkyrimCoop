@@ -135,6 +135,9 @@ for target in UnitTests HostAuthorityTests TPTests GameTests; do
         step "run $target" game_tests
     else
         step "run $target" "$BIN/$target$EXE"
+        if [[ $target == GameTests ]]; then
+            step "game requirements" "$PY" scripts/check_game_requirements.py "$BIN/$target$EXE"
+        fi
     fi
 done
 check_layers() {

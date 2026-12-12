@@ -36,7 +36,8 @@ TEST_CASE("A blocked hold consumes release. A new tap takes the carried cup",
     CHECK_FALSE(taker.Items().Status()->objects.at(cup).grip);
 }
 
-TEST_CASE("Wakes survive the gap between native work and its completion", "[engine-scheduling][loose]")
+TEST_CASE("Wakes survive the gap between native work and its completion",
+          "[engine-scheduling][loose][req:general/once:R1]")
 {
     Party p;
     const auto snapshot = p.guest.Items().Status();

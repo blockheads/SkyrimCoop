@@ -119,7 +119,7 @@ TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new wri
 }
 
 TEST_CASE_METHOD(PlaybackGames, "The controller is resolved again after the renderer changes during placement",
-                 "[copy-step][lifetime]")
+                 "[copy-step][lifetime][req:features/movement:E1]")
 {
     auto sample = Start();
     const auto old = awayActors.actors.at(guard.actor).key;

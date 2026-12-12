@@ -422,7 +422,7 @@ TEST_CASE_METHOD(Party, "A different placed book must match the host roll before
 }
 
 TEST_CASE_METHOD(Party, "Clearing an item waits for telekinesis to end without releasing the spell",
-                 "[items][loose][physics][telekinesis]")
+                 "[items][loose][physics][telekinesis][req:features/physics:R2]")
 {
     home.held = cup;
     home.telekinesis = true;

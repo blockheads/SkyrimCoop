@@ -15,7 +15,7 @@ GraphPoint Idle(uint64_t aStream, const std::string& aName)
 } // namespace
 
 TEST_CASE_METHOD(PlaybackGames, "A copy deleted while its movement idle's clips load leaves no load on its lock",
-                 "[animation][clip-lifetime][held-clip-loads]")
+                 "[animation][clip-lifetime][req:features/animation:E6][held-clip-loads]")
 {
     Point(Idle(1, "Carry"));
     REQUIRE(away.jobs.size() == 1);
@@ -44,7 +44,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy deleted while its movement idle's clips 
 
 TEST_CASE_METHOD(PlaybackGames,
                  "A copy's second instant idle while its first's clips load leaves the first's callback live",
-                 "[animation][clip-lifetime][next-clip-load]")
+                 "[animation][clip-lifetime][req:features/animation:E6][next-clip-load]")
 {
     Point(Idle(1, "Lift"));
     REQUIRE(away.jobs.size() == 1);
@@ -70,7 +70,7 @@ TEST_CASE_METHOD(PlaybackGames,
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A clip can complete synchronously and reenter the main loop before queue returns",
-                 "[animation][clip-lifetime][deferred-clips]")
+                 "[animation][clip-lifetime][req:features/animation:E6][deferred-clips]")
 {
     away.synchronous = true;
     away.onQueue = [&] {
@@ -95,7 +95,7 @@ TEST_CASE_METHOD(PlaybackGames, "A clip can complete synchronously and reenter t
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A stale file result cannot bind to a rebuilt graph at the same form",
-                 "[animation][clip-lifetime][lifetime]")
+                 "[animation][clip-lifetime][req:features/animation:E6][lifetime]")
 {
     Point(Idle(1, "Lift"));
     REQUIRE(away.jobs.size() == 1);
@@ -114,7 +114,7 @@ TEST_CASE_METHOD(PlaybackGames, "A stale file result cannot bind to a rebuilt gr
 
 TEST_CASE_METHOD(PlaybackGames,
                  "A copy's interaction ending while its next idle's clips load leaves no load on a freed callback",
-                 "[animation][clip-lifetime]")
+                 "[animation][clip-lifetime][req:features/animation:E6]")
 {
     Point(Idle(1, "Idle"));
     REQUIRE(away.jobs.size() == 1);
@@ -134,7 +134,8 @@ TEST_CASE_METHOD(PlaybackGames,
     CHECK(away.bound.size() == 1);
 }
 
-TEST_CASE("World teardown drains raw file readers before releasing their storage", "[animation][clip-lifetime]")
+TEST_CASE("World teardown drains raw file readers before releasing their storage",
+          "[animation][clip-lifetime][infrastructure]")
 {
     FakeCopies actors;
     FakeInventory bag;
@@ -159,7 +160,8 @@ TEST_CASE("World teardown drains raw file readers before releasing their storage
     CHECK(native.bound.empty());
 }
 
-TEST_CASE("Teardown lets a worker finish a clip it has already taken from the queue", "[animation][clip-lifetime]")
+TEST_CASE("Teardown lets a worker finish a clip it has already taken from the queue",
+          "[animation][clip-lifetime][infrastructure]")
 {
     FakeCopies actors;
     FakePlayback native(actors);
@@ -183,7 +185,7 @@ TEST_CASE("Teardown lets a worker finish a clip it has already taken from the qu
 }
 
 TEST_CASE("Closing a world unpublishes gameplay views before the native drain calls back",
-          "[animation][clip-lifetime][engine-scheduling]")
+          "[animation][clip-lifetime][infrastructure][engine-scheduling]")
 {
     FakeInventory bag;
     FakeCopies copies;

@@ -111,7 +111,8 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
     CHECK(shown.looks.tints.empty());
 }
 
-TEST_CASE("A registration replaced during an equip needs a new binding, even at the same form", "[copies][lifetime]")
+TEST_CASE("A registration replaced during an equip needs a new binding, even at the same form",
+          "[copies][lifetime][req:general/arriving-later:R1]")
 {
     ActorGames p;
     p.host.Actors().Report(Dressed(guard));

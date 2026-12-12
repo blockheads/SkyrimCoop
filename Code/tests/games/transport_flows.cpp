@@ -164,7 +164,8 @@ TEST_CASE_METHOD(LocalGames, "Closing a host retires its callback queue and disc
     CHECK(here.objects.at(cup));
 }
 
-TEST_CASE("The harness accepts exactly a session id with an optional nonzero join port", "[harness][transport]")
+TEST_CASE("The harness accepts exactly a session id with an optional nonzero join port",
+          "[harness][transport][infrastructure]")
 {
     const std::string id = "0123456789abcdef0123456789abcdef";
     CHECK(TestHarness::JoinPort(id) == 0);

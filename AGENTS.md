@@ -6,9 +6,9 @@ everything there applies. The rule below is repeated here because it matters mos
 ## Handler rewrite
 
 For the rewrite follow [the project guide](CLAUDE.md#handler-rewrite) and the
-[implementation order](docs/design/rewrite.md#11-build-order-for-the-full-rewrite). The user chose offline
-GameTests during the rewrite and reserved Skyrim and the duo for final integration. Preserve existing scenarios
-and the intent of the fast tests. The ordinary bug-fix flow below applies outside this rewrite.
+[implementation order](docs/design/rewrite.md#11-build-order-for-the-full-rewrite). Use offline GameTests between changes.
+Keep broad duo runs for final integration. The approved placed pickup check is recorded in
+[testing](docs/design/testing.md#local-pickup-path). Preserve existing scenarios and the intent of the fast tests. The ordinary bug-fix flow below applies outside this rewrite.
 
 ## The bug-fix flow (the most important rule here)
 

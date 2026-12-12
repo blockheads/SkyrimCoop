@@ -370,6 +370,8 @@ consume a placed item's pending tap. A normal short press never reaches that cha
 player alone and calls DestroyMouseSprings for **any** nonzero mode at player `+0xB04`. Check mode 1 and
 the actual held identity immediately before releasing. These are code reads. The rewritten hooks still
 need the final live check for a refused hold, a new tap and a change of held object.
+The [placed pickup run](../../design/testing.md#local-pickup-path) on 2026-12-12 verified activation
+through 19796 and the resulting transfers. The command enters below 42420 and cannot test button timing.
 
 ## Dragging a corpse (read in IDA on 1.7.104, 2026-11-27)
 
