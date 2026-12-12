@@ -189,6 +189,7 @@ struct CrimeGame
     }
     void Step(uint64_t aNow)
     {
+        actors.Render();
         travel.Process(*game.Trips().Gate());
         game.UpdateAt(aNow);
         game.BetweenFrames();

@@ -492,6 +492,7 @@ TEST_CASE("A guest leaving a fine owes its share and only the evidence the host 
         REQUIRE(box.items.at(stolen) == 1);
     }
     games.Frame();
+    REQUIRE_FALSE(home.actors.Deleting()); // Only the evidence reader still holds this save.
     CHECK_FALSE(host.SavingRecords());
     const auto character = static_cast<CharacterId>(second.actor);
     CHECK_FALSE(host.CanReceivePlayer(character));
