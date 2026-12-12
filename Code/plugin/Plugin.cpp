@@ -21,7 +21,6 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 #if COOP_TEST_HARNESS
-#include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/TestHarness.h>
 #endif
 
@@ -100,8 +99,6 @@ void BetweenFrames()
     CrashHandler::OnMainLoopTick();
     (void)Coop::Runtime::FinishFileJobs();
 #if COOP_TEST_HARNESS
-    if (!Coop::LocalPlay::Active())
-        Coop::Runtime::OnlineFrame();
     TestHarness::Poll();
 #else
     Coop::Runtime::OnlineFrame();

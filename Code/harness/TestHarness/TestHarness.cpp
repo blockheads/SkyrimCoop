@@ -3,6 +3,7 @@
 #include <Functions/References.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
+#include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
@@ -17,6 +18,7 @@
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
@@ -148,6 +150,9 @@ Json Status()
     const auto totals = Play::Totals();
     return {{"ok", true},
             {"pid", GetCurrentProcessId()},
+            {"menus", OpenMenus()},
+            {"frames", {{"frames", s_frames}}},
+            {"game", {{"cursor", Cursor()}}},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
             {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},
             {"console_id", s_files.ConsoleId()},
@@ -285,6 +290,8 @@ Json Command(const Json& aRequest)
         request();
         return {{"ok", true}, {"reload", ReloadStatus()}};
     }
+    if (auto menu = MenuCommand(command, aRequest))
+        return std::move(*menu);
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
     if (command == "save_folder")
@@ -415,7 +422,10 @@ void Poll()
 #endif
     if (!s_frames++)
         s_firstFrame = Clock::now();
-    Play::BetweenFrames();
+    if (Play::Active())
+        Play::BetweenFrames();
+    else
+        Coop::Runtime::OnlineFrame();
     if (s_files.Directory().empty())
         return;
     if (SawFirstCopy(s_frames))

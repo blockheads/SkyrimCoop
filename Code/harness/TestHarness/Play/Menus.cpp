@@ -1,0 +1,190 @@
+#include <AI/Movement/PlayerControls.h>
+#include <BSInput/InputEvent.h>
+#include <Functions/Core.h>
+#include <Interface/GFxArray.h>
+#include <Interface/GFxMovie.h>
+#include <Interface/IMenu.h>
+#include <Interface/MenuCursor.h>
+#include <Interface/UI.h>
+#include <TestHarness/Play/Menus.h>
+#include <VersionDb.h>
+#include <adapters/Saves/Exit.h>
+#include <nlohmann/json.hpp>
+#include <unordered_map>
+
+namespace TestHarness
+{
+namespace
+{
+InputEventSource* GetInputDeviceManager() noexcept;
+// Gives the event the user event it maps to in the open menu or gameplay, as the poll does
+// (ControlMap::MapUserEvents 68542; the map's P is PlacePlayerMarker), then sends it.
+bool MapAndSend(InputEvent& aEvent, BSFixedString& aUserEvent) noexcept
+{
+    InputEventSource* pInputDeviceManager = GetInputDeviceManager();
+    BSInputEnableManager* pControlMap = BSInputEnableManager::Get(); // ControlMap
+    if (!pInputDeviceManager || !pControlMap)
+        return false;
+
+    aUserEvent.Release();
+    ENGINE_FUNCTION(s_mapUserEvents, 68542); // ControlMap::MapUserEvents
+    s_mapUserEvents.Get()(pControlMap, &aEvent);
+
+    ENGINE_FUNCTION(s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
+    InputEvent* pChain = &aEvent;
+    s_sendEvent.Get()(pInputDeviceManager, &pChain);
+    return true;
+}
+
+bool SendButton(InputEvent::Device aDevice, uint32_t aIdCode, bool aDown) noexcept
+{
+    // One event per button for the whole run (sinks may keep a pointer to one).
+    static std::unordered_map<uint64_t, ButtonEvent> s_events;
+    const VersionDbPtr<void> buttonEventVtable(208708);
+    ButtonEvent& event = s_events[(static_cast<uint64_t>(aDevice) << 32) | aIdCode];
+    event.header.pVtable = buttonEventVtable.GetPtr();
+    event.header.device = aDevice;
+    event.header.eventType = InputEvent::kButton;
+    event.header.pNext = nullptr;
+    event.idCode = aIdCode;
+    event.value = aDown ? 1.f : 0.f;
+    event.heldDownSecs = aDown ? 0.f : 0.05f;
+    return MapAndSend(event.header, event.userEvent);
+}
+bool SendKey(uint32_t aScanCode, bool aDown) noexcept
+{
+    return SendButton(InputEvent::kKeyboard, aScanCode, aDown);
+}
+
+InputEventSource* GetInputDeviceManager() noexcept
+{
+    POINTER_SKYRIMSE(InputEventSource*, s_inputDeviceManager, 402776);
+    return *s_inputDeviceManager.Get();
+}
+
+bool SendChar(uint32_t aCharacter) noexcept
+{
+    InputEventSource* pInputDeviceManager = GetInputDeviceManager();
+    if (!pInputDeviceManager)
+        return false;
+    static CharEvent s_event{};
+    const VersionDbPtr<void> charEventVtable(236705);
+    s_event.header.pVtable = charEventVtable.GetPtr();
+    s_event.header.device = static_cast<InputEvent::Device>(5); // as CharEvent's constructor (68634)
+    s_event.header.eventType = InputEvent::kChar;
+    s_event.header.pNext = nullptr;
+    s_event.keyCode = aCharacter;
+
+    ENGINE_FUNCTION(s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
+    InputEvent* pChain = &s_event.header;
+    s_sendEvent.Get()(pInputDeviceManager, &pChain);
+    return true;
+}
+
+bool SendMouseButton(uint32_t aButton, bool aDown) noexcept
+{
+    return SendButton(InputEvent::kMouse, aButton, aDown);
+}
+
+bool SendMouseMove(int32_t aDeltaX, int32_t aDeltaY) noexcept
+{
+    static MouseMoveEvent s_event{};
+    const VersionDbPtr<void> mouseMoveEventVtable(236703);
+    s_event.header.pVtable = mouseMoveEventVtable.GetPtr();
+    s_event.header.device = InputEvent::kMouse;
+    s_event.header.eventType = InputEvent::kMouseMove;
+    s_event.header.pNext = nullptr;
+    s_event.idCode = 0xA;
+    s_event.mouseInputX = aDeltaX;
+    s_event.mouseInputY = aDeltaY;
+    return MapAndSend(s_event.header, s_event.userEvent);
+}
+
+} // namespace
+
+using Json = nlohmann::json;
+namespace
+{
+Json CopyValue(const GFxValue& aValue)
+{
+    switch (aValue.type & GFxValue::kTypeMask)
+    {
+    case GFxValue::kBoolean:
+        return aValue.value.boolean;
+    case GFxValue::kNumber:
+        return aValue.value.number;
+    case GFxValue::kString: {
+        const char* text = aValue.value.string;
+        if (text && (aValue.type & GFxValue::kManaged))
+            text = *reinterpret_cast<const char* const*>(text);
+        if (text)
+            return std::string(text);
+        return nullptr;
+    }
+    default:
+        return nullptr;
+    }
+}
+
+Json ReadValue(const std::string& aMenu, const std::string& aPath)
+{
+    const BSFixedString name(aMenu.c_str());
+    auto* ui = UI::Get();
+    const auto* menu = ui && ui->GetMenuOpen(name) ? ui->FindMenuByName(name) : nullptr;
+    GFxValue value{};
+    Json result;
+    if (menu && menu->uiMovie && menu->uiMovie->GetVariable(&value, aPath.c_str()))
+        result = CopyValue(value);
+    GFxArray::Release(value);
+    return result;
+}
+
+Json Sent(bool aSent)
+{
+    if (aSent)
+        return {{"ok", true}};
+    return {{"ok", false}, {"error", "Input unavailable"}};
+}
+} // namespace
+
+Json OpenMenus()
+{
+    Json names = Json::array();
+    if (auto* ui = UI::Get(); ui && !ui->closingAllMenus && ui->menuStack.data)
+        for (auto* menu : ui->menuStack)
+            if (const auto* name = ui->LookupMenuNameByInstance(menu); name && name->AsAscii())
+                names.emplace_back(name->AsAscii());
+    return names;
+}
+
+Json Cursor()
+{
+    if (const auto* cursor = MenuCursor::Get())
+        return Json::array({cursor->cursorPosX, cursor->cursorPosY});
+    return nullptr;
+}
+
+std::optional<Json> MenuCommand(std::string_view aName, const Json& aRequest)
+{
+    if (aName == "key")
+        return Sent(SendKey(aRequest.value("scan", 0u), aRequest.value("down", true)));
+    if (aName == "mouse")
+    {
+        if (aRequest.contains("button"))
+            return Sent(SendMouseButton(aRequest.value("button", 0u), aRequest.value("down", true)));
+        return Sent(SendMouseMove(aRequest.value("dx", 0), aRequest.value("dy", 0)));
+    }
+    if (aName == "char")
+    {
+        for (const char code : aRequest.value("text", ""))
+            if (static_cast<unsigned char>(code) > 127 || !SendChar(static_cast<unsigned char>(code)))
+                return Sent(false);
+        return Sent(true);
+    }
+    if (aName == "menu_var")
+        return Json{{"ok", true}, {"value", ReadValue(aRequest.value("menu", ""), aRequest.value("path", ""))}};
+    if (aName == "main_menu")
+        return Sent(Coop::Native::RequestMainMenu());
+    return std::nullopt;
+}
+} // namespace TestHarness

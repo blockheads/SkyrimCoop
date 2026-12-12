@@ -363,7 +363,7 @@ class JoinActions:
         return value
 
 
-    def journal_new_save(ctx, instance):
+    def journal_new_save(ctx, instance, *, verify_overwrite=None):
         """The player opens the Journal's System, Save and picks New Save, as a player saves (the engine names it:
         MakeSaveName 35749). The save written (.ess), or None when none was (a guest's refused)."""
         folder = ctx.save_file(instance, "menus").parent
@@ -388,15 +388,23 @@ class JoinActions:
             ctx.wait_for("the save list opens", lambda: value("iCurrentState") == 1 and
                          value("SaveLoadListHolder.List_mc.entryList.length"), 10)
             ctx.move_cursor(instance, (700, 150))
+            row = 1 if verify_overwrite else 0
             for _ in range(40):
                 selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-                if selected == 0:
+                if selected == row:
                     break
-                ctx.tap_key(instance, DOWN_KEY if selected < 0 else UP_KEY)
+                ctx.tap_key(instance, DOWN_KEY if selected < row else UP_KEY)
                 ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
             else:
-                raise ctx.failure("couldn't select New Save")
+                raise ctx.failure(f"couldn't select save row {row}")
+            if verify_overwrite:
+                verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
             ctx.tap_key(instance, ACTIVATE_KEY)
+            if verify_overwrite:
+                ctx.wait_for("the overwrite confirmation opens", lambda: value("iCurrentState") not in (1, None), 5)
+                ctx.move_cursor(instance, (700, 560))
+                verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
+                ctx.click(instance)
             if instance:
                 return None
             saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
@@ -404,8 +412,8 @@ class JoinActions:
             ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
             return saved
         finally:
-            # A save may already have closed the journal. Force-hide only cleans up a refused save's list.
-            if "Journal Menu" in ctx.menus(instance):
+            # A refused guest save can leave the Journal open.
+            if instance and "Journal Menu" in ctx.menus(instance):
                 ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
                 ctx.wait_for("the journal closes after saving", lambda: "Journal Menu" not in ctx.menus(instance), 10)
 

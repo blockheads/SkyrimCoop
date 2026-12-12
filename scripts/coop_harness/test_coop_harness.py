@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from .reporting import Reporting
-from .scenarios import native_save
+from .scenarios import native_save, solo_save
 
 
 class NativeSave(unittest.TestCase):
@@ -118,6 +118,33 @@ class NativeSave(unittest.TestCase):
             with ExitStack() as files, self.assertRaises(FileExistsError):
                 native_save.checkpoint(self.ctx, files, host, guest)
             self.assertEqual(guest.read_bytes(), b"keep")
+
+    def test_journal_overwrite_requires_exactly_the_unchanged_pair_created_here(self):
+        with tempfile.TemporaryDirectory() as root:
+            save = Path(root) / "save.ess"
+            pair = (save, save.with_suffix(".skse"))
+            for path in pair:
+                path.write_bytes(b"test")
+            before = {path: path.stat() for path in pair}
+            solo_save.verify_only_save(self.ctx, save, before, 2)
+            for rows in (None, 1, 3):
+                with self.assertRaises(AssertionError):
+                    solo_save.verify_only_save(self.ctx, save, before, rows)
+            other = Path(root) / "other.ess"
+            other.touch()
+            with self.assertRaises(AssertionError):
+                solo_save.verify_only_save(self.ctx, save, before, 2)
+            other.replace(save)
+            with self.assertRaises(AssertionError):
+                solo_save.verify_only_save(self.ctx, save, before, 2)
+
+    def test_solo_rejects_any_refused_write_even_if_a_file_appeared(self):
+        counts = {"busy": {"total": 0}, "missing_record": {"total": 0}}
+        self.ctx.player_command.return_value = {"session": {"save_refusals": counts}, "line": {"online": False}}
+        solo_save.refusals(self.ctx)
+        counts["missing_record"]["total"] = 1
+        with self.assertRaises(AssertionError):
+            solo_save.refusals(self.ctx)
 
     @staticmethod
     def paths(root):
