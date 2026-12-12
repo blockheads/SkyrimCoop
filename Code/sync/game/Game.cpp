@@ -373,7 +373,7 @@ void Game::TransferItems()
             if (const auto& debit = result.debit)
             {
                 const ScriptPayment payment(debit->item, debit->watch);
-                host.inventory.Charge(player, debit->item, debit->count, payment.For(debit->source));
+                host.inventory.Charge(debit->picker, debit->item, debit->count, payment.For(debit->source));
             }
             else if (!result.purchase.empty())
                 host.inventory.BoughtOrSold(loop, player, result.purchase);

@@ -22,6 +22,7 @@ struct ScriptMove
 
 struct ScriptDebit
 {
+    PlayerId picker;
     Operation source;
     ItemId item;
     uint32_t count;

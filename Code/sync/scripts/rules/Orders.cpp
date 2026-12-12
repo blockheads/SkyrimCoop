@@ -49,8 +49,7 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
         return {};
     switch (aRequest.operation)
     {
-    case ScriptOp::Price:
-        return {Operation::WorldScript};
+    case ScriptOp::Price: // An unwatched item belongs to this player alone.
     case ScriptOp::Personal:
         return {Operation::Personal};
     case ScriptOp::Add:

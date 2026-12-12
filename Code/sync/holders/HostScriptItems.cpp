@@ -7,7 +7,12 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
 {
     // A following RemoveItem without a destination must see a delayed AddItem or withdrawal.
     if (aCharge)
-        m_pending.push_back({aMove.player, ScriptDebit{*aCharge, aMove.item, aMove.count, aMove.watch}});
+    {
+        // A shared bill belongs to the host queue even when the picker leaves. Keep the
+        // original picker for distributing remainders among the remaining players.
+        const auto owner = *aCharge == Operation::WorldScript ? m_host : aMove.player;
+        m_pending.push_back({owner, ScriptDebit{aMove.player, *aCharge, aMove.item, aMove.count, aMove.watch}});
+    }
     else
         m_pending.push_back({aMove.player, ScriptMove{aMove}});
 }
