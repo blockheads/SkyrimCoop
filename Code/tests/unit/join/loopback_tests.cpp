@@ -15,7 +15,7 @@ void PollUntil(auto aDone)
     while (!aDone())
     {
         if (std::chrono::steady_clock::now() >= deadline)
-            FAIL("Timed out waiting for IPv6 loopback traffic");
+            FAIL("Timed out waiting for IPv4 loopback traffic");
         std::this_thread::yield();
     }
 }
@@ -87,51 +87,65 @@ TEST_CASE("A tunnel preserves source ports, datagram boundaries and every byte t
     CHECK(receiver.Receive().empty());
 }
 
-TEST_CASE("An oversized incoming datagram is discarded whole and the next packet survives", "[join][loopback]")
+TEST_CASE("The local transport uses only 127.0.0.1", "[join][loopback]")
+{
+    const auto address = Net::LoopbackAddress(12345);
+    REQUIRE(address.type == ENET_ADDRESS_TYPE_IPV4);
+    const std::array<uint8_t, 4> expected{127, 0, 0, 1};
+    CHECK(std::ranges::equal(address.host.v4, expected));
+    CHECK(address.port == 12345);
+    CHECK(Net::LoopbackAddress(0).port == 0);
+}
+
+TEST_CASE("One drain skips both oversized and truncated datagrams and keeps the next packet", "[join][loopback]")
 {
     Net::LoopbackPort receiver;
     REQUIRE(receiver.Open());
     // Bypass the tunnel's send limit to exercise its receive limit independently.
-    ENetAddress address{};
-    enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV6);
-    address.port = receiver.Port();
-    const auto sender = enet_socket_create(ENET_ADDRESS_TYPE_IPV6, ENET_SOCKET_TYPE_DATAGRAM);
+    const auto address = Net::LoopbackAddress(receiver.Port());
+    const auto sender = enet_socket_create(address.type, ENET_SOCKET_TYPE_DATAGRAM);
     REQUIRE(sender != ENET_SOCKET_NULL);
-    std::array<uint8_t, ENET_PROTOCOL_MAXIMUM_MTU + 1> bytes{};
+    const auto local = Net::LoopbackAddress(0);
+    if (enet_socket_bind(sender, &local) < 0)
+    {
+        enet_socket_destroy(sender);
+        FAIL("Could not bind the oversized datagram sender to IPv4 loopback");
+    }
+    const auto source = Net::BoundLoopbackPort(sender);
+    std::array<uint8_t, ENET_PROTOCOL_MAXIMUM_MTU + 2> bytes{};
     ENetBuffer buffer{};
     buffer.data = bytes.data();
-    buffer.dataLength = bytes.size();
+    buffer.dataLength = bytes.size() - 1;
     const int oversized = enet_socket_send(sender, &address, &buffer, 1);
+    // Exceed even the guard byte so Winsock reports WSAEMSGSIZE.
+    buffer.dataLength = bytes.size();
+    const int truncated = enet_socket_send(sender, &address, &buffer, 1);
     bytes.front() = 42;
     buffer.dataLength = 1;
     const int valid = enet_socket_send(sender, &address, &buffer, 1);
     enet_socket_destroy(sender);
-    REQUIRE(oversized == static_cast<int>(bytes.size()));
+    REQUIRE(source != 0);
+    REQUIRE(oversized == static_cast<int>(bytes.size()) - 1);
+    REQUIRE(truncated == static_cast<int>(bytes.size()));
     REQUIRE(valid == 1);
-    PollUntil([&] {
-        const auto packets = receiver.Receive();
-        if (packets.empty())
-            return false;
-        REQUIRE(packets.size() == 1);
-        REQUIRE(packets.front().Data == std::vector<uint8_t>{42});
-        return true;
-    });
+    const auto packets = receiver.Receive();
+    REQUIRE(packets.size() == 1);
+    CHECK(packets.front().From == source);
+    CHECK(packets.front().Data == std::vector<uint8_t>{42});
+    CHECK(receiver.Receive().empty());
 }
 
-TEST_CASE("Two IPv6 tunnel ends carry a real ENet handshake, fragmented request and reply", "[join][loopback]")
+TEST_CASE("Two IPv4 tunnel ends carry a real ENet handshake, fragmented request and reply", "[join][loopback]")
 {
     const auto host = Net::MakeLink();
     const auto guest = Net::MakeLink();
     const auto listener = host->ListenLocal(1);
     REQUIRE(listener != 0);
-    REQUIRE(guest->Open(1));
+    REQUIRE(guest->OpenLocal(1));
     Net::LoopbackPort hostEnd, guestEnd;
     REQUIRE(hostEnd.Open());
     REQUIRE(guestEnd.Open());
-    ENetAddress address{};
-    enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV6);
-    address.port = guestEnd.Port();
-    const auto outgoing = guest->Connect(address);
+    const auto outgoing = guest->Connect(Net::LoopbackAddress(guestEnd.Port()));
     REQUIRE(outgoing != 0);
 
     std::vector<uint8_t> request(ENET_PROTOCOL_MAXIMUM_MTU + 1, 0x5a);

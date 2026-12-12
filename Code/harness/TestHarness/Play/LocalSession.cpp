@@ -4,6 +4,7 @@
 #include <copy/rules/Population.h>
 #include <harness/TestHarness/Play/LocalSession.h>
 #include <limits>
+#include <network/LoopbackPort.h>
 
 namespace Coop
 {
@@ -82,12 +83,9 @@ bool LocalSession::Connect(uint16_t aPort)
     if (!Closed() || !aPort || m_loadOrder.empty())
         return false;
     auto link = Net::MakeLink();
-    if (!link->Open(1))
+    if (!link->OpenLocal(1))
         return false;
-    ENetAddress address{};
-    enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV6);
-    address.port = aPort;
-    m_server = link->Connect(address);
+    m_server = link->Connect(Net::LoopbackAddress(aPort));
     if (!m_server)
         return false;
     m_input = std::make_shared<GameInput>();

@@ -34,10 +34,12 @@ struct Link
 
     // The host's listener: up to aPeers connections on aPort (dual stack: IPv4 clients too).
     virtual bool Listen(uint16_t aPort, bool aDualStack, size_t aPeers) noexcept = 0;
-    // A listener for games on this machine only. Returns its ephemeral IPv6 port or zero.
+    // A listener for games on this machine only. Returns its ephemeral loopback port or zero.
     [[nodiscard]] virtual uint16_t ListenLocal(size_t aPeers) noexcept = 0;
     // A game's outgoing side: aPeers enet peers, one per connection it holds at a time.
     virtual bool Open(size_t aPeers) noexcept = 0;
+    // Dial only on loopback. In-memory links have no socket family to select.
+    [[nodiscard]] virtual bool OpenLocal(size_t aPeers) noexcept { return Open(aPeers); }
     virtual ConnectionId_t Connect(const ENetAddress& acAddress) noexcept = 0;
 
     // The next event; false when there is none.

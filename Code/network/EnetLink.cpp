@@ -51,10 +51,23 @@ struct EnetLink final : Link
 
     uint16_t ListenLocal(size_t aPeers) noexcept override
     {
-        ENetAddress address{};
-        enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV6);
-        m_pHost = enet_host_create(ENET_ADDRESS_TYPE_IPV6, &address, aPeers, kChannels, 0, 0);
-        return m_pHost ? BoundPort(m_pHost->socket, ENET_ADDRESS_TYPE_IPV6) : 0;
+        const auto address = LoopbackAddress(0);
+        m_pHost = enet_host_create(address.type, &address, aPeers, kChannels, 0, 0);
+        if (!m_pHost)
+            return 0;
+        const auto port = BoundLoopbackPort(m_pHost->socket);
+        if (!port)
+        {
+            enet_host_destroy(m_pHost);
+            m_pHost = nullptr;
+        }
+        return port;
+    }
+
+    bool OpenLocal(size_t aPeers) noexcept override
+    {
+        // ENet uses the same host for either role. ANY would require an IPv6 socket even for 127.0.0.1.
+        return ListenLocal(aPeers) != 0;
     }
 
     bool Open(size_t aPeers) noexcept override

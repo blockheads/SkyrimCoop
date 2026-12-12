@@ -10,10 +10,12 @@
 
 namespace Net
 {
-// Zero when the system cannot read the bound address.
-[[nodiscard]] uint16_t BoundPort(ENetSocket aSocket, ENetAddressType aType) noexcept;
+// The local listener, dialer and Steam tunnel all use the same IPv4 endpoint.
+[[nodiscard]] ENetAddress LoopbackAddress(uint16_t aPort) noexcept;
+// Zero unless the socket is bound to 127.0.0.1.
+[[nodiscard]] uint16_t BoundLoopbackPort(ENetSocket aSocket) noexcept;
 
-// One end of a Steam tunnel. Bind only to ::1, like Link::ListenLocal.
+// One end of a Steam tunnel.
 struct LoopbackPort
 {
     struct Datagram
