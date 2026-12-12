@@ -228,7 +228,7 @@ character installation. It skips Steam invites and the interactive picker.
   loaded and returned with matching records after 972 ms. We stopped the scenario because it
   remained in joining. Skyrim supplied the file extension. The guard compared the whole leaf
   with the stem. The fake and admission flow now cover that leaf and an unrelated one.
-- Run `20261212-062410-duo` on `393c9976d` took 104 ms to save. The guest reported entry
+- Run `20261212-062409-duo` on `393c9976d` took 104 ms to save. The guest reported entry
   after 3 seconds. The comparison exited early on a different host perk digest. The next
   check waits for both starting characters to settle, records perk IDs and reads both players
   before comparing them.
