@@ -1,6 +1,7 @@
 #pragma once
 #include <adapters/Animation/ClipStatus.h>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace Coop
@@ -10,6 +11,7 @@ struct GamePorts;
 namespace Runtime
 {
 [[nodiscard]] Native::ClipStatus PendingClips();
+[[nodiscard]] uint64_t FollowRestarts();
 void ConnectHooks();
 void PreparingLoad(bool aBeforeRevert = false);
 void Stop();

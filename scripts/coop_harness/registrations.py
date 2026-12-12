@@ -107,6 +107,7 @@ def register_flows(registry):
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")
     registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded")
+    registry.add("native-follower-idle", ["followers", "dialogue"], native_followers.idle, fixture="loaded")
     registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded")  # hand-written: E, steering, passenger and native bindings
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
     registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded")  # hand-written: leave at first registration

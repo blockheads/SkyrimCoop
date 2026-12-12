@@ -164,6 +164,7 @@ void Companions::Restart(const CompanionRef& aFollower)
     const Reference ref(aFollower.handle, nullptr, aFollower.form);
     if (Matches(ref.Get(), aFollower) && ref.Get()->currentProcess)
     {
+        ++m_restarts;
         spdlog::debug("Restarting Follow for {:08X}", aFollower.form);
         ref.Get()->EvaluatePackageNow(true);
     }

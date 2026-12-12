@@ -1,4 +1,7 @@
 """Recruit two kinds of companion in fresh QASmoke games, then change the leader and trade."""
+import math
+from time import monotonic
+
 from . import pickup, population
 from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
 
@@ -98,7 +101,7 @@ def choose(ctx, who, forms, topic):
     raise ctx.failure(f"[{who}] the highlight never reached {topic:X}")
 
 
-def run(ctx):
+def recruit(ctx):
     population.fresh(ctx, HOME_CELL)
     pickup.connect(ctx)
     human = spawn(ctx, int(LYDIA, 16))
@@ -108,6 +111,11 @@ def run(ctx):
     choose(ctx, "guest", human, RECRUIT)
     check(ctx, human, "human", "guest")
     close(ctx)
+    return human
+
+
+def run(ctx):
+    human = recruit(ctx)
     dog = spawn(ctx, DOG)
     ctx.activate_on("guest", dog["guest"])
     check(ctx, dog, "animal", "guest")
@@ -135,3 +143,38 @@ def run(ctx):
     check(ctx, human, "human", dismissed=True)
     check(ctx, dog, "animal", "guest")
     close(ctx)
+
+
+def beside(actors, member, leader):
+    follower = population.one(actors, "subject", member)
+    player = population.one(actors, "subject", leader)
+    return (population.rendered(follower, "local") and population.rendered(player, "copy")
+            and math.dist(follower["position"], player["position"]) < 350)
+
+
+def idle(ctx):
+    """A single teammate resting beside the guest can idle without repeated package resets."""
+    human = recruit(ctx)
+
+    def sample():
+        status = ctx.player_command("host", {"cmd": "follower_status", "actor": human["host"]})
+        if status["ready"] and status["member"] and status["teammate"] and not status["waiting"]:
+            actors = ctx.player_command("host", {"cmd": "population"})["actors"]
+            if beside(actors, status["subject"], status["leader"]):
+                return status
+
+    initial = ctx.wait_for("the follower reaches its guest", sample, 20)
+    start = monotonic()
+    next_read = start
+
+    def quiet():
+        nonlocal next_read
+        if monotonic() < next_read:
+            return False
+        current = sample()
+        if not current or any(initial[k] != current[k] for k in ("subject", "life", "leader", "restarts")):
+            raise ctx.failure(f"Follower moved away, changed leaders or restarted Follow. Before {initial}, now {current}")
+        next_read = monotonic() + 1
+        return monotonic() - start >= 30
+
+    ctx.wait_for("30 seconds beside the guest with zero Follow restarts", quiet, 40)

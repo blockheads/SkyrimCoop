@@ -500,6 +500,11 @@ Native::ClipStatus PendingClips()
     return s_animation.Clips();
 }
 
+uint64_t FollowRestarts()
+{
+    return s_followers.Restarts();
+}
+
 std::size_t PendingDeletions()
 {
     return s_actors.PendingDeletions();

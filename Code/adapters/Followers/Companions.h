@@ -26,6 +26,10 @@ class Companions final : public FollowerPort
     void Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced) override;
     [[nodiscard]] bool Bring(const CompanionRef& aActor, const Destination& aArrival) override;
 
+    [[nodiscard]] uint64_t Restarts() const
+    {
+        return m_restarts;
+    }
     void Attach();
     void Detach();
     [[nodiscard]] static Companion Interaction(Actor& aActor);
@@ -39,5 +43,6 @@ class Companions final : public FollowerPort
   private:
     ActorCopies& m_actors;
     WorkerView<FollowTargets> m_targets;
+    uint64_t m_restarts{};
 };
 } // namespace Coop::Native

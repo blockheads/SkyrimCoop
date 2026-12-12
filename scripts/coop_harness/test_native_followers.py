@@ -1,6 +1,6 @@
 import unittest
 
-from .scenarios.native_followers import agreed
+from .scenarios.native_followers import agreed, beside
 
 
 class NativeFollowers(unittest.TestCase):
@@ -29,3 +29,12 @@ class NativeFollowers(unittest.TestCase):
         self.assertFalse(agreed(self.rows, self.forms, "human", None, None, dismissed=True))
         self.rows["host"].update(teammate=False, human=0)
         self.assertTrue(agreed(self.rows, self.forms, "human", None, None, dismissed=True))
+
+    def test_idle_requires_the_actual_live_leader_beside_the_host_original(self):
+        owner = dict(subject=234, position=[1, 2, 3], model=True, root=[1, 2, 3], dead=False, mode="local")
+        guest = dict(owner, subject=91, mode="copy")
+        self.assertTrue(beside([owner, guest], 234, 91))
+        self.assertFalse(beside([owner, guest], 234, 90))
+        self.assertFalse(beside([owner, guest, guest], 234, 91))
+        guest["position"] = [900, 2, 3]
+        self.assertFalse(beside([owner, guest], 234, 91))

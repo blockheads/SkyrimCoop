@@ -169,6 +169,7 @@ Json FollowerStatus(uint32_t aForm)
             {"waiting", state.waiting},
             {"teammate", (actor->flags1 & Actor::kPlayerTeammate) != 0},
             {"wait_value", actor->GetActorValue(95)},
+            {"restarts", Coop::Runtime::FollowRestarts()},
             {"sneaking", actor->actorState.IsSneaking()},
             {"following", process ? TESObjectREFR::ActorIdByHandle(process->followTarget) : 0u},
             {"trade", handle ? TESObjectREFR::ActorIdByHandle(handle) : 0u},
