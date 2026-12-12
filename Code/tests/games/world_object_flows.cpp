@@ -461,6 +461,70 @@ TEST_CASE_METHOD(ObjectGames, "A guest's local change record is corrected even w
     CHECK(home.edits == 0);
 }
 
+TEST_CASE_METHOD(ObjectGames, "A door lookup racing attachment still clears the guest's saved edits",
+                 "[world][objects][arrival][req:general/arriving-later:R1]")
+{
+    home.objects.erase(door);
+    auto& copy = away.At(door);
+    copy.recorded = ObjectOwner | ObjectScale;
+    copy.state.owner = 0x77;
+    copy.state.scale = 225;
+    guest.Objects().Appeared(door);
+    Frame(2);
+    REQUIRE(home.inspections == 1);
+    REQUIRE(copy.state.scale == 225);
+
+    // GetById starts working before the model arrives. No further load event on either game.
+    auto& source = home.Put(door, ObjectKind::Door);
+    source.model = false;
+    source.state.lock = {true, 50};
+    Frame();
+    CHECK(copy.state == source.state);
+    CHECK(away.snaps == 1);
+    CHECK(away.activations.empty());
+    CHECK(host.CountObjects().records == 0);
+    const auto reads = home.inspections;
+    Frame(60);
+    CHECK(home.inspections == reads);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A late interior and its linked door wake only their own waiting guests",
+                 "[world][arrival][req:general/arriving-later:R1][req:general/arriving-later:R4]")
+{
+    constexpr uint32_t shop = 0x165b3;
+    home.objects.erase(inside);
+    away.Put(shop, ObjectKind::Cell);
+    late.Put(shop, ObjectKind::Cell);
+    late.attached = {inside};
+    Join();
+    guest.Objects().Inputs()->Loaded(shop);
+    Frame(512);
+    const auto reads = home.inspections;
+    REQUIRE(reads > 0);
+    CHECK(reads < 20);
+    Frame(64);
+    CHECK(home.inspections == reads);
+
+    auto& cell = home.Put(shop, ObjectKind::Cell);
+    cell.state.owner = 0x93b17;
+    cell.state.access = 0x40;
+    auto& passage = home.Put(inside, ObjectKind::Passage);
+    passage.state.lock = {false, 50};
+    host.Objects().Inputs()->Loaded(shop);
+    Frame();
+    CHECK(away.At(shop).state == cell.state);
+    CHECK(late.At(shop).state.owner == 0);
+    CHECK(late.At(inside).state.lock == ObjectLock{true, 25});
+
+    // Neither side has a change flag on the near door. The load event still names it.
+    host.Objects().Appeared(inside);
+    Frame();
+    CHECK(late.At(inside).state.lock == passage.state.lock);
+    CHECK(away.At(inside).state.lock == ObjectLock{true, 25});
+    CHECK(home.edits == 0);
+    CHECK(host.CountObjects().records == 0);
+}
+
 TEST_CASE_METHOD(ObjectGames, "A scripted ring's current pose is read again after a guest rebuilds its model",
                  "[objects][world][pose][req:general/arriving-later:R1]")
 {

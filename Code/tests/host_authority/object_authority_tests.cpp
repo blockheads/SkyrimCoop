@@ -150,3 +150,66 @@ TEST_CASE("Only the guest reattaching a door receives its current lock and clear
     CHECK(replies.front().state.scale == 100);
     CHECK(replies.front().state.lock == here.state.lock);
 }
+
+TEST_CASE("Only current readers get the late reference and a missing press never runs later",
+          "[world][objects][arrival][req:features/session:R4][req:general/arriving-later:R3]")
+{
+    using namespace Coop::Tests;
+    FakeWorld engine;
+    FakeInventory bag;
+    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    REQUIRE(host.Join(cy, {third}));
+    constexpr uint32_t door = 0x1a002;
+    const auto send = [&](PlayerId player, ObjectUse use) {
+        Session sender(world, player, ana);
+        sender.Send(MessageFrom<RequestObjectUse>(use));
+        host.Bind(player).Receive(sender.Outgoing().front().bytes);
+    };
+    send(ben, {second, {door}, ObjectVerb::Refresh});
+    send(cy, {third, {door}, ObjectVerb::Activate, {}, 0x1402});
+    ObjectUse refresh{third, {door}, ObjectVerb::Refresh};
+    refresh.observed = ObjectOwner;
+    send(cy, refresh);
+    host.Update();
+    host.BetweenFrames();
+    static_cast<void>(host.Outgoing());
+
+    SECTION("The reader left")
+    {
+        host.Leave(ben);
+    }
+    SECTION("The reader has a new life on the same connection")
+    {
+        host.SetPlayer(ben, {{second.actor, LifeId{71}}});
+    }
+    refresh.observed = ObjectScale;
+    send(cy, refresh);
+    host.Update();
+    host.BetweenFrames();
+    static_cast<void>(host.Outgoing());
+    engine.Put(door, ObjectKind::Door);
+    host.Objects().Appeared(door);
+    unsigned replies{};
+    for (int frame = 0; frame < 12; ++frame)
+    {
+        host.Update();
+        host.BetweenFrames();
+        for (const auto& packet : host.Outgoing())
+        {
+            const auto notice = ReadNotice(packet);
+            if (const auto* state = MessageAs<NotifyObjectState>(*notice))
+            {
+                ++replies;
+                CHECK(packet.destination == cy);
+                CHECK(state->id == refresh.id);
+                CHECK(state->snap);
+                CHECK((state->fields & ObjectOwner) != 0);
+                CHECK((state->fields & ObjectScale) != 0);
+            }
+        }
+    }
+    CHECK(replies == 1);
+    CHECK(engine.activations.empty());
+}
