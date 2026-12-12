@@ -104,6 +104,14 @@ std::optional<ActorLife> HostActors::Leave(PlayerId aPlayer)
 
 std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMessage& aMessage)
 {
+    if (const auto* ask = MessageAs<RequestNpcRefresh>(aMessage))
+    {
+        // The NPC owner is always this host, even while a guest drives its movement.
+        const auto* record = Record(ask->actor);
+        if (CanRefreshNpc(record, *ask))
+            m_out.SendTo(aSender, MessageFrom<NotifyActorRecord>(*record));
+        return {};
+    }
     if (const auto* report = MessageAs<RequestActorReport>(aMessage))
     {
         const auto body = report->body;

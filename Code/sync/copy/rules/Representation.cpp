@@ -110,6 +110,17 @@ std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCo
     return writes;
 }
 
+bool CanRefreshNpc(const ActorRecord* apRecord, ActorLife aBody)
+{
+    return apRecord && !apRecord->player && apRecord->actor.body == aBody;
+}
+
+bool NeedsPackageRefresh(const Representation& aRow, const NativeActor& aSeen)
+{
+    return !aRow.askedPackage && CanRefreshNpc(&aRow.record, aSeen.key.body) && aSeen.process &&
+           !aSeen.loading && !aSeen.state.dead && aSeen.state.package != aRow.record.actor.state.package;
+}
+
 bool StartingNpc(const Representation& aRow)
 {
     return !aRow.record.player && (!aRow.binding || aRow.installed != aRow.binding->registration);

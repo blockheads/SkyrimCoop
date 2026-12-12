@@ -82,6 +82,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         auto& row = m_view.actors[id];
         if (record->owner == m_view.here && !MatchesLife(&row, record->actor.body))
             m_reads[id] = {SharedValues(record->player), !record->player};
+        if (row.record.actor.state.package != record->actor.state.package)
+            row.askedPackage = false;
         row.ready = CanKeepShowing(row, *record);
         row.record = *record;
         if (PresentHere(m_view.here, *record))
@@ -281,6 +283,16 @@ void Copies::Update(GameLoop, uint64_t aNow)
             m_drawDue.erase(result.body.actor);
             continue;
         }
+        // Try the local record first. A refused package readback gets one new ordered reply,
+        // even when the owner's observations have not changed since its original report.
+        if (result.after && result.after->state.package == row->record.actor.state.package)
+            row->askedPackage = false;
+        else if (result.attempted == BuildStep::State && result.after && m_session.AcceptingInput() &&
+                 NeedsPackageRefresh(*row, *result.after))
+        {
+            row->askedPackage = true;
+            m_session.Send(MessageFrom<RequestNpcRefresh>(result.body));
+        }
         // Real clothing or hands can apply enchantments after the owner's value arrived.
         if (EquipmentInstalled(result.attempted, next))
         {
@@ -340,6 +352,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
                 if (change.replacement && change.replacement->model &&
                     (!row->binding || !change.replacement->SameModel(*row->binding)))
                     m_unseen[key.body.actor] = aNow;
+                row->askedPackage = false;
                 row->binding = change.replacement;
                 row->ready = false;
                 m_dirty = true;

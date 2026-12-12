@@ -386,3 +386,24 @@ TEST_CASE("Only a custom display name has no source after 12769", "[names][copie
     CHECK_FALSE((NameCache{true, true, 1}.Keep()));
     CHECK_FALSE((NameCache{false, false, -1}.Keep()));
 }
+
+TEST_CASE("Only a live NPC with a mismatched package needs a fresh record", "[ai][records]")
+{
+    const ActorLife life{SubjectId{88}, LifeId{3}};
+    Representation row{{PlayerId{7}, false, ActorReport{life}}};
+    NativeActor seen{{WorldId{1}, life, 88, 1, 1, 1}, true};
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    seen.state.package = 0x5c84b; // A stale ExtraPackage when the owner has none.
+    CHECK(NeedsPackageRefresh(row, seen));
+    row.askedPackage = true;
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    row.askedPackage = false;
+    seen.state.dead = true;
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    seen.state.dead = false;
+    row.record.player = true;
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+    row.record.player = false;
+    seen.key.body.life = LifeId{4};
+    CHECK_FALSE(NeedsPackageRefresh(row, seen));
+}

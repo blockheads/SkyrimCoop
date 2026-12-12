@@ -745,3 +745,51 @@ TEST_CASE_METHOD(ActorGames, "A copy's name, magicka and mid-sheathe faults are 
     CHECK(compare() == BuildStep::Ready);
     CHECK(copy.key == key);
 }
+
+TEST_CASE_METHOD(ActorGames, "A refused package repair asks the host once and reapplies its current NPC record",
+                 "[copies][ai][records][copy-records][req:features/actors:E13][req:general/same-on-every-game:R4]")
+{
+    auto owner = Dressed(guard);
+    owner.state.package = 0x5c84b;
+    host.Actors().Report(owner);
+    Settle();
+    auto& copy = away.actors.at(guard.actor);
+    REQUIRE(copy.state.package == owner.state.package);
+    const auto key = copy.key;
+    const auto previous = guest.Actors().Status();
+    copy.state.package = 0;
+    away.refuse = BuildStep::State;
+    away.calls.clear();
+    guest.Actors().Changed(key);
+    Step();
+    REQUIRE(copy.state.package == 0);
+    guest.Update(); // Observe the refused write. No new actor sample from the host.
+    auto request = guest.Outgoing();
+    REQUIRE(request.size() == 1);
+    REQUIRE(request.front().reliable);
+    host.Bind(ben).Receive(std::move(request.front().bytes));
+    host.Update();
+    auto reply = host.Outgoing();
+    REQUIRE(reply.size() == 1);
+    REQUIRE(reply.front().reliable);
+    const auto notice = ReadNotice(reply.front());
+    const auto* record = MessageAs<NotifyActorRecord>(*notice);
+    REQUIRE(record);
+    CHECK(record->actor == owner);
+    const bool stillBusy = GENERATE(false, true);
+    if (!stillBusy)
+        away.refuse.reset();
+    guest.Bind(ana).Receive(std::move(reply.front().bytes));
+    Settle();
+    CHECK(guest.Actors().Status() != previous);
+    CHECK(copy.key == key);
+    CHECK(std::ranges::count(away.calls, BuildStep::State) == 2);
+    if (stillBusy)
+    {
+        CHECK(copy.state.package == 0);
+        away.refuse.reset();
+        guest.Actors().Changed(key);
+        Settle();
+    }
+    CHECK(copy.state.package == owner.state.package);
+}

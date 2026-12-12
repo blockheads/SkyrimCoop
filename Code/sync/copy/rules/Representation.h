@@ -21,6 +21,8 @@ namespace Coop
 [[nodiscard]] bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed);
 [[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                                std::optional<uint64_t> aThrough);
+[[nodiscard]] bool CanRefreshNpc(const ActorRecord* apRecord, ActorLife aBody);
+[[nodiscard]] bool NeedsPackageRefresh(const Representation& aRow, const NativeActor& aSeen);
 [[nodiscard]] bool StartingNpc(const Representation& aRow);
 [[nodiscard]] bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired);
 [[nodiscard]] LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive,

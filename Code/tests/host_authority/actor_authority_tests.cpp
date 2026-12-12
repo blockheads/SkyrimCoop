@@ -1,4 +1,6 @@
+#include <Messages/CopyMessages.h>
 #include <fake/ActorGames.h>
+#include <fake/ArrivalPackets.h>
 #include <limits>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -36,4 +38,34 @@ TEST_CASE("Only the host declares NPCs and each player reports just their admitt
     p.Settle();
     CHECK(p.home.actors.empty());
     CHECK_FALSE(p.host.Actors().Status()->actors.contains(second.actor));
+}
+
+TEST_CASE("A package refresh addresses one current NPC and only the requesting guest", "[copies][records][ai]")
+{
+    Session session(world, ana, ana);
+    HostActors actors(session);
+    for (const auto& [player, body] : {std::pair{ana, first}, std::pair{ben, second}, std::pair{cy, third}})
+    {
+        REQUIRE(session.Admit(player));
+        actors.Join(player, body, true);
+    }
+    auto report = Dressed(guard);
+    report.state.package = 0x5c84b;
+    CHECK_FALSE(actors.OnRequest(ana, MessageFrom<RequestActorReport>(report)));
+    CHECK_FALSE(actors.OnRequest(ana, MessageFrom<RequestActorReport>(Dressed(first))));
+    static_cast<void>(session.Outgoing());
+    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(first)));
+    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>({guard.actor, LifeId{1}})));
+    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(guard)));
+    const auto packets = session.Outgoing();
+    REQUIRE(packets.size() == 1);
+    CHECK(packets.front().destination == ben);
+    const auto message = ReadNotice(packets.front());
+    const auto* current = MessageAs<NotifyActorRecord>(*message);
+    REQUIRE(current);
+    CHECK(current->actor == report);
+    REQUIRE(actors.OnRequest(ana, MessageFrom<RequestRetireActor>({guard})) == guard);
+    static_cast<void>(session.Outgoing());
+    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(guard)));
+    CHECK(session.Outgoing().empty());
 }
