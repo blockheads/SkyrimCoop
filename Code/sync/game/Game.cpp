@@ -444,7 +444,7 @@ void Game::BetweenFrames()
             m_live->objects.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
-        m_live->RunScripts();
+        m_live->RunScripts(m_now);
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);

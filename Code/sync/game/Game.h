@@ -324,7 +324,7 @@ class Game
         [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Talk(DialoguePort* apPort);
-        void RunScripts();
+        void RunScripts(uint64_t aNow);
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);
         [[nodiscard]] bool Settled() const;

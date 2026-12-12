@@ -4,8 +4,10 @@
 
 namespace Coop
 {
-void Game::Live::RunScripts()
+void Game::Live::RunScripts(uint64_t aNow)
 {
+    if (!scripts.Present(loop, copies.View(loop), aNow))
+        tools.Refuse("The character is unavailable. Try talking to them again.");
     if (!session.AcceptingInput())
         return;
     std::vector<ScriptProfile> profiles;
@@ -26,7 +28,6 @@ void Game::Live::RunScripts()
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
-    scripts.Present(loop, copies.View(loop));
 }
 
 void Game::OrderScript(PlayerId aSender, const ScriptAction& aRequest)
