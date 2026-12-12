@@ -12,6 +12,7 @@ struct TransferStats
     size_t aheadBytes{};
     size_t aheadDropped{};
     size_t superseded{};
+    size_t deferred{};
     size_t payloadBytes{};
     bool fromStore{};
     bool againstHeld{};

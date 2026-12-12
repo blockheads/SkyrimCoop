@@ -90,6 +90,7 @@ struct SteamPort
     [[nodiscard]] virtual Connection Connect(SteamId aPeer) noexcept = 0;
     [[nodiscard]] virtual bool Accept(Connection aConnection) noexcept = 0;
     [[nodiscard]] virtual ConnectionInfo GetConnectionInfo(Connection aConnection) noexcept = 0;
+    [[nodiscard]] virtual bool CanSendBackground(Connection aConnection) noexcept = 0;
     [[nodiscard]] virtual bool Send(Connection aConnection, const void* apData, size_t aSize,
                                     bool aReliable) noexcept = 0;
     [[nodiscard]] virtual std::vector<std::vector<uint8_t>> Receive(Connection aConnection) noexcept = 0;

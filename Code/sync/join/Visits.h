@@ -2,6 +2,8 @@
 #include <core/Session.h>
 #include <join/Images.h>
 #include <join/SavePort.h>
+#include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -106,6 +108,8 @@ struct Visits
     void Abort(SaveResult aResult, EntryPhase aReason);
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);
+    void AdvanceBackground(uint64_t aNow, const std::function<bool(PlayerId)>& aCanSend);
+    [[nodiscard]] size_t Deferred() const { return m_deferred; }
     void Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer);
     void Stage(SharedImage aImage);
     [[nodiscard]] std::optional<SharedImage> Distribution() const;
@@ -132,17 +136,20 @@ struct Visits
     Session& m_session;
     HostOutput m_out;
     SaveLibrary& m_library;
+    struct Recipient
+    {
+        PlayerId player{};
+        size_t offset{};
+    };
     struct Upload
     {
         SaveTransfer::Stream stream;
-        std::vector<PlayerId> recipients;
-        size_t next{}, offset{};
+        std::deque<Recipient> recipients;
     };
     std::map<PlayerId, std::vector<std::string>> m_held;
     Upload m_upload;
-    size_t m_superseded{};
+    size_t m_superseded{}, m_deferred{};
     uint64_t m_nextPiece{};
-    void AdvanceBackground(uint64_t aNow);
     [[nodiscard]] bool Start(PlayerId aPlayer, Visitor& aVisitor);
 };
 } // namespace Coop

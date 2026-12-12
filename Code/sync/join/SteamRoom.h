@@ -55,6 +55,7 @@ class SteamRoom
     [[nodiscard]] Events Update(uint64_t aNowMs);
     void Flush();
     [[nodiscard]] uint64_t Account(uint16_t aPeerPort) const;
+    [[nodiscard]] bool CanSendBackground(uint16_t aPeerPort) const;
     void Disconnect(uint16_t aPeerPort);
     [[nodiscard]] const Status& GetStatus() const
     {

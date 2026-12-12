@@ -83,8 +83,10 @@ Game::~Game()
     m_live->Shutdown(m_cleanup != CopyCleanup::Leave);
 }
 
-std::vector<Packet> Game::Outgoing()
+std::vector<Packet> Game::Outgoing(const std::function<bool(PlayerId)>& aCanSendBackground)
 {
+    if (m_live->host && !Paused() && m_live->session.AcceptingInput())
+        m_live->host->visits.AdvanceBackground(m_now, aCanSendBackground);
     return m_load.Outgoing(m_live->session, m_now);
 }
 

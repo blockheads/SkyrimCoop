@@ -110,6 +110,7 @@ class NetworkGame final
     GamePorts m_ports;
     LocalInstall m_install;
     AccountLookup m_account;
+    SteamRoom* m_room{};
     PacketObserver m_observer;
     JoinFailure m_failure;
     std::string m_notification;

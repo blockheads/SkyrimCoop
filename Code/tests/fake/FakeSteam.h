@@ -79,6 +79,11 @@ class FakeSteam final : public SteamPort
     [[nodiscard]] Connection Connect(SteamId aPeer) noexcept override;
     [[nodiscard]] bool Accept(Connection aConnection) noexcept override;
     [[nodiscard]] ConnectionInfo GetConnectionInfo(Connection aConnection) noexcept override;
+    SteamId congested{};
+    [[nodiscard]] bool CanSendBackground(Connection aConnection) noexcept override
+    {
+        return GetConnectionInfo(aConnection).Peer != congested;
+    }
     [[nodiscard]] bool Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept override;
     [[nodiscard]] std::vector<std::vector<uint8_t>> Receive(Connection aConnection) noexcept override;
     void Close(Connection aConnection) noexcept override;

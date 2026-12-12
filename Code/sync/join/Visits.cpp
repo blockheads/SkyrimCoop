@@ -134,6 +134,9 @@ void Visits::Cancel(PlayerId aPlayer)
 {
     waiting.erase(aPlayer);
     m_held.erase(aPlayer);
+    std::erase_if(m_upload.recipients, [aPlayer](const auto& aSeat) { return aSeat.player == aPlayer; });
+    if (m_upload.recipients.empty())
+        m_upload.stream = {};
     if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
     {
         capture.reset();
@@ -223,7 +226,6 @@ void Visits::Transfer(uint64_t aNow)
         Reject(player, EntryPhase::TimedOut);
     for (const auto player : failed)
         Reject(player, EntryPhase::Failed);
-    AdvanceBackground(aNow);
 }
 
 void Visits::Stage(SharedImage aImage)
@@ -251,7 +253,8 @@ std::optional<SharedImage> Visits::Distribution() const
     const auto& playing = records.Read().playing;
     if (playing.size() <= 1)
         return std::nullopt;
-    // The newest image that every current guest says it holds. A newcomer can force one full distribution.
+    // A newcomer who has yet to offer a base can join the next upload without slowing this one.
+    bool offered = false;
     auto common = m_library.Held();
     for (const auto& [player, _] : playing)
     {
@@ -259,10 +262,11 @@ std::optional<SharedImage> Visits::Distribution() const
             continue;
         const auto* held = Find(m_held, player);
         if (!held)
-            return SharedImage{};
+            continue;
+        offered = true;
         std::erase_if(common, [&](const auto& id) { return std::ranges::find(*held, id) == held->end(); });
     }
-    return m_library.Base({}, common);
+    return offered ? m_library.Base({}, common) : SharedImage{};
 }
 
 void Visits::Distribute(PreparedWorld aSave)
@@ -283,30 +287,41 @@ void Visits::Distribute(PreparedWorld aSave)
         // A guest who joined during compression may lack the chosen base. The next reload can repair it.
         if (!aSave.stream.Base.empty() && (!held || std::ranges::find(*held, aSave.stream.Base) == held->end()))
             continue;
-        m_upload.recipients.push_back(player);
+        if (!held || std::ranges::find(*held, aSave.stream.Save) == held->end())
+            m_upload.recipients.push_back({player});
     }
     if (!m_upload.recipients.empty())
         m_upload.stream = std::move(aSave.stream);
 }
 
-void Visits::AdvanceBackground(uint64_t aNow)
+void Visits::AdvanceBackground(uint64_t aNow, const std::function<bool(PlayerId)>& aCanSend)
 {
     auto& send = m_upload;
-    if (send.stream.Data.empty() || aNow < m_nextPiece)
+    if (send.recipients.empty() || aNow < m_nextPiece)
         return;
-    // Share one 256 KiB/s budget across the party on the reliable lane. Never burst after a long frame.
-    const auto player = send.recipients[send.next++];
-    if (Playing(player))
+    // One 32 KiB piece across the party per tick. A busy guest keeps its offset and yields its turn.
+    m_nextPiece = aNow + 125;
+    for (auto left = send.recipients.size(); left; --left)
     {
-        m_out.SendTo(player, send.stream.Piece(send.offset, true));
-        m_nextPiece = aNow + 125;
+        auto seat = send.recipients.front();
+        send.recipients.pop_front();
+        if (!Playing(seat.player))
+            continue;
+        if (aCanSend && !aCanSend(seat.player))
+        {
+            ++m_deferred;
+            send.recipients.push_back(seat);
+            continue;
+        }
+        auto chunk = send.stream.Piece(seat.offset, true);
+        seat.offset += chunk.Data.size();
+        m_out.SendTo(seat.player, std::move(chunk));
+        if (seat.offset < send.stream.Data.size())
+            send.recipients.push_back(seat);
+        break;
     }
-    if (send.next < send.recipients.size())
-        return;
-    send.next = 0;
-    send.offset += NotifySaveChunk::kMaxData;
-    if (send.offset >= send.stream.Data.size())
-        send = {};
+    if (send.recipients.empty())
+        send.stream = {};
 }
 
 void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)

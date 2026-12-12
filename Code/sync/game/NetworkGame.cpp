@@ -40,6 +40,7 @@ JoinFailure Admission::DescribeRefusal(const Payloads::Answer& aAnswer)
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom)
     : NetworkGame(aPorts, std::move(aInstall), [&aRoom](uint16_t aPort) { return aRoom.Account(aPort); })
 {
+    m_room = &aRoom;
 }
 
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount)
@@ -143,8 +144,14 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
 
     // Admit against this frame's world and clock. Queue the seat before any of its game packets.
     aSide.Advance(aNow);
+    const auto canSendBackground = [this, &aSide](PlayerId aPlayer) {
+        const auto peer = aSide.Destination(aPlayer);
+        const auto& transport = *m_line->link;
+        return peer && transport.CanSendBackground(peer) &&
+               (!m_room || m_room->CanSendBackground(transport.PeerPort(peer)));
+    };
     if (m_game)
-        for (const auto& packet : m_game->Outgoing())
+        for (const auto& packet : m_game->Outgoing(canSendBackground))
         {
             const auto peer = aSide.Destination(packet.destination);
             if (!peer)

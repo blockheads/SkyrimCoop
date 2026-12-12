@@ -139,6 +139,8 @@ struct Api
     EResult (*AcceptConnection)(void*, HSteamNetConnection){};
     bool (*CloseConnection)(void*, HSteamNetConnection, int, const char*, bool){};
     bool (*CloseListenSocket)(void*, HSteamListenSocket){};
+    EResult (*ConnectionStatus)(void*, HSteamNetConnection, SteamNetConnectionRealTimeStatus_t*, int,
+                                SteamNetConnectionRealTimeLaneStatus_t*){};
     EResult (*SendMessage)(void*, HSteamNetConnection, const void*, uint32, int, int64*){};
     int (*ReceiveMessages)(void*, HSteamNetConnection, SteamNetworkingMessage_t**, int){};
     void (*RunCallbacks)(void*){};
@@ -197,6 +199,8 @@ struct Api
             spdlog::error("Steam: steam_api64.dll lacks a required export");
         if (Loaded)
         {
+            // Without queue telemetry, disable only the optional upload during play.
+            Resolve(ConnectionStatus, "SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus");
             // Optional: older wrappers can still join invites handed to a running game.
             Resolve(Apps, "SteamAPI_SteamApps_v008");
             Resolve(GetLaunchCommandLine, "SteamAPI_ISteamApps_GetLaunchCommandLine");
@@ -726,6 +730,17 @@ SteamPort::ConnectionInfo Steam::GetConnectionInfo(Connection aConnection) noexc
     if (it == impl.connections.end() || it->second.invalid)
         return {};
     return it->second.info;
+}
+
+bool Steam::CanSendBackground(Connection aConnection) noexcept
+{
+    const auto& impl = *m_pImpl;
+    if (!impl.sockets || !impl.api.ConnectionStatus)
+        return false;
+    SteamNetConnectionRealTimeStatus_t status{};
+    // ENet owns reliability. Its datagrams are themselves sent as unreliable Steam messages.
+    return impl.api.ConnectionStatus(impl.sockets, aConnection, &status, 0, nullptr) == k_EResultOK &&
+           status.m_cbPendingReliable == 0 && status.m_cbPendingUnreliable == 0;
 }
 
 bool Steam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept

@@ -150,6 +150,13 @@ struct EnetLink final : Link
         return ReadQuality(aConnection, *cpPeer);
     }
 
+    [[nodiscard]] bool CanSendBackground(ConnectionId_t aConnection) const noexcept override
+    {
+        const auto* peer = PeerOf(aConnection);
+        // Bytes awaiting acknowledgement can coexist with a new chunk. Unsent reliable data goes first.
+        return peer && peer->state == ENET_PEER_STATE_CONNECTED && enet_list_empty(&peer->outgoingSendReliableCommands);
+    }
+
     [[nodiscard]] uint16_t PeerPort(ConnectionId_t aConnection) const noexcept override { return PeerOf(aConnection)->address.port; }
 
     [[nodiscard]] WireTotals Totals() const noexcept override { return ReadTotals(m_pHost); }

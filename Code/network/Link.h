@@ -45,6 +45,8 @@ struct Link
     // The next event; false when there is none.
     virtual bool Poll(LinkEvent& aEvent) noexcept = 0;
     virtual bool Send(ConnectionId_t aConnection, const void* apData, uint32_t aSize, bool aReliable) noexcept = 0;
+    // Loopback fakes drain immediately. A real transport can reserve its queue for live traffic.
+    [[nodiscard]] virtual bool CanSendBackground(ConnectionId_t) const noexcept { return true; }
     virtual void Flush() noexcept = 0;
     // Ends it with aCode; Later: once what is queued for it is delivered.
     virtual void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool aLater = false) noexcept = 0;

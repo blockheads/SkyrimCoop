@@ -801,3 +801,18 @@ TEST_CASE_METHOD(SaveGames, "A guest withdraws a corrupt prefix and verifies the
     REQUIRE(replacement);
     REQUIRE(held->Verified(replacement->Id));
 }
+
+TEST_CASE_METHOD(SaveGames, "A guest with no offer does not force the party to resend a known world",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    const auto files = SaveNow();
+    Share(*this, files);
+    FinishSharing(*this);
+    REQUIRE(guest.Transfer().ahead == 1);
+    REQUIRE(host.Join(cy, {third}));
+    const auto pending = host.Distribution();
+    REQUIRE(pending);
+    REQUIRE(*pending);
+    CHECK((*pending)->Id == ShareWorld(files)->Id);
+}

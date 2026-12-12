@@ -126,6 +126,12 @@ uint64_t SteamRoom::Account(uint16_t aPeerPort) const
     return it == m_routes.end() ? 0 : it->second.endpoint.account;
 }
 
+bool SteamRoom::CanSendBackground(uint16_t aPeerPort) const
+{
+    const auto it = ByPort(aPeerPort);
+    return it != m_routes.end() && m_steam.CanSendBackground(it->first);
+}
+
 void SteamRoom::Disconnect(uint16_t aPeerPort)
 {
     const auto it = ByPort(aPeerPort);

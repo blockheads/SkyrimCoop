@@ -15,6 +15,7 @@
 #include <followers/Followers.h>
 #include <head_tracking/HeadTracking.h>
 #include <holders/Holders.h>
+#include <functional>
 #include <holders/HostHolders.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
@@ -271,7 +272,7 @@ class Game
     {
         return m_live->session.Bind(aSender);
     }
-    [[nodiscard]] std::vector<Packet> Outgoing();
+    [[nodiscard]] std::vector<Packet> Outgoing(const std::function<bool(PlayerId)>& aCanSendBackground = {});
     [[nodiscard]] HostInventory* HostItems()
     {
         return !Paused() && m_live->host ? &m_live->host->inventory : nullptr;

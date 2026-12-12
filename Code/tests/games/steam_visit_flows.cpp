@@ -545,3 +545,27 @@ TEST_CASE_METHOD(SteamVisit, "A main menu Steam pick installs the kept or newly 
     CHECK(joined->id == expected.id);
     CHECK(joined->account == kFriend);
 }
+
+TEST_CASE_METHOD(SteamVisit, "Only the congested guest yields its background save turn in a Steam room",
+                 "[steam][visit][save-cache][req:features/session:R3]")
+{
+    Host();
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    Choose(other, retained, CharacterSourceRow::Host);
+    Until([&] { return other.net.InParty(); });
+    auto& party = *host.net.Playing();
+    auto files = host.files.saved;
+    REQUIRE_FALSE(files.game.empty());
+    files.game.back() ^= 1;
+    host.steam.congested = kGuest;
+    party.Distribute(PrepareWorld(files));
+    Until([&] { return other.net.Playing()->Transfer().ahead == 1; });
+    CHECK(party.Transfer().deferred > 0);
+    CHECK(guest.net.Playing()->Transfer().ahead == 0);
+    CHECK(guest.net.InParty());
+    host.steam.congested = 0;
+    Until([&] { return guest.net.Playing()->Transfer().ahead == 1; });
+    CHECK(guest.net.Playing()->Transfer().aheadDropped == 0);
+    CHECK(other.net.Playing()->Transfer().ahead == 1);
+}

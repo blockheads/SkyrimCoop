@@ -65,7 +65,10 @@ TransferStats Game::Transfer() const
 {
     auto result = m_load.Transfer();
     if (m_live->host)
+    {
         result.superseded = m_live->host->visits.Superseded();
+        result.deferred = m_live->host->visits.Deferred();
+    }
     return result;
 }
 
