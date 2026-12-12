@@ -1,4 +1,5 @@
 #include <Forms/TESFaction.h>
+#include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
@@ -12,6 +13,7 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Quests/Story.h>
+#include <adapters/Saves/Progress.h>
 #include <adapters/Scenes/Capture.h>
 #include <adapters/Scripts/Arguments.h>
 #include <adapters/Scripts/Dispatch.h>
@@ -26,6 +28,7 @@
 #endif
 #include <new>
 #include <scripts/DirectTypes.h>
+#include <scripts/rules/Body.h>
 #include <utility>
 #include <vector>
 #include <Values/WorldVisual.h>
@@ -451,6 +454,57 @@ bool Dispatch::Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, 
     return calls && calls->SamePlayer(Key(apTask->pStack), left, right);
 }
 
+BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
+                                      BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<105466>* apReal)
+{
+    const auto original = [&] { return apReal(apFunction, appStack, apLogger, apVm, aFlag); };
+    auto* stack = appStack ? *appStack : nullptr;
+    auto* top = stack ? stack->pTop : nullptr;
+    if (!top || !top->pPrevious || !apFunction || !apVm)
+        return original();
+    const auto calls = Active();
+    if (!calls)
+        return original();
+    const auto quest = Form(&top->self);
+    if (!quest || quest == kPlayer || quest >= 0xff000000 || !BodyMethod(Text(apFunction->GetObjectTypeName())))
+        return original();
+    const auto caller = HandleOf(&top->pPrevious->self);
+    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
+        return original();
+    const auto invocation = calls->Native(Key(stack), caller);
+    if (quest != kVampireQuest)
+    {
+        // Only learn a helper from its own character. A stage or objective on a story quest is not evidence.
+        if (invocation.cause.personal && !invocation.cause.setup && !calls->BodyQuest(quest))
+            if (const auto* form = TESForm::GetById(quest); form && form->formType == FormType::Quest &&
+                static_cast<const TESQuest*>(form)->objectives.Empty())
+                calls->StartedQuest(quest, true);
+        return original();
+    }
+    const auto action = VampireAction(Text(apFunction->GetName()));
+    if (action == BodyAction::None || apFunction->GetReturnType().type != BSScript::Variable::kEmpty ||
+        apFunction->GetParamCount() != (action == BodyAction::Feed ? 0U : 1U))
+        return original();
+
+    auto cause = invocation.cause;
+    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == 0x5c625)
+        cause.line.quest = 0x5c625;
+    if (!calls->InvokeBody(cause, action))
+        return Empty(*stack);
+    // A common cure may have received the doer's copy from Game.GetPlayer. The callee owns this frame.
+    if (action != BodyAction::Feed)
+    {
+        ScriptArguments args(*top, 1);
+        auto* actor = args.Argument(0);
+        if (!actor || !PlayerCharacter::Get())
+            return Empty(*stack);
+        if (Form(actor) != kPlayer)
+            actor->SetActor(PlayerCharacter::Get(), apVm);
+    }
+    SignalProgress();
+    return original();
+}
+
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                                     BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<104651>* apReal)
 {
@@ -475,6 +529,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto invocation = calls->Native(Key(stack), caller);
     const auto& view = invocation.view;
     NativeCall call{kind, self};
+    if (kind.task == NativeTask::Story && self)
+        call.bodyQuest = calls->BodyQuest(self);
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
         call.overrideWeather = frame.Flag(0);
@@ -745,8 +801,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    if (kind.startsQuest && self)
-        calls->StartedQuest(self, invocation.cause.personal || (caller >> 48) == 2);
+    if (kind.startsQuest && self && !call.bodyQuest)
+        calls->StartedQuest(self, plan.cause.personal);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
     {
@@ -762,7 +818,11 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         if (graphTarget && input->ActiveScripts() == calls)
             input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)
+        {
             calls->Registered(handle, kind.timer, plan.cause);
+            if (plan.cause.personal && calls->BodyQuest(handle))
+                SignalProgress();
+        }
         if (plan.remote && plan.task == NativeTask::Alias && Form(&stack->returnValue) == kPlayer)
         {
             if (!actor)

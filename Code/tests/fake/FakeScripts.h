@@ -13,6 +13,17 @@ struct FakeScripts final : ScriptPort
         int32_t count;
         bool operator==(const Change&) const = default;
     };
+    std::vector<uint32_t> installed;
+    std::vector<BodyAction> actions;
+    std::vector<uint32_t> PersonalQuests() const override
+    {
+        return installed;
+    }
+    bool Invoke(BodyAction aAction) override
+    {
+        actions.push_back(aAction);
+        return true;
+    }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;
     std::vector<std::pair<uint32_t, bool>> returns;

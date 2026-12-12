@@ -45,6 +45,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     {
         return Active() ? m_read() : std::nullopt;
     }
+    [[nodiscard]] std::vector<uint32_t> PersonalQuests() const override;
+    [[nodiscard]] bool Invoke(BodyAction aAction) override;
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
@@ -63,6 +65,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     bool Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, BSScript::Variable* apRight);
     BSScript::CallResult Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                               BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<104651>* apReal);
+    BSScript::CallResult Method(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
+                                BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<105466>* apReal);
     bool Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::SignatureOf<53954>* apReal);
     BSScript::Variable* Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
                              Engine::SignatureOf<56101>* apReal);

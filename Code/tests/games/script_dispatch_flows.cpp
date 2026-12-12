@@ -1043,3 +1043,37 @@ TEST_CASE_METHOD(ScriptGames, "A guest deed's forced restraint targets the stand
     CHECK_FALSE(homeBag.bag.contains(StackKey{ItemId{call.form}}));
     CHECK_FALSE(awayBag.bag.contains(StackKey{ItemId{call.form}}));
 }
+
+TEST_CASE("A guest's transformation starts a local quest and keeps its stages and alias off the journal",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    ScriptGames games;
+    const auto guest = games.guest.ScriptInput();
+    const auto journal = games.guest.JournalInput();
+    constexpr uint32_t transformation = 0x020071d0;
+    constexpr uint64_t playerEffect = 0x2001200000014;
+    const auto cause = guest->Event({playerEffect, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    guest->Query(12, cause, playerEffect, {});
+    guest->Start(12, 13);
+    const auto call = guest->Native(13, playerEffect).Plan({{"Quest", "Start"}, transformation});
+    CHECK_FALSE(call.suppress);
+    guest->StartedQuest(transformation, call.cause.personal);
+    guest->End(13);
+    games.Frames();
+    CHECK_FALSE(journal->Shared(transformation));
+    CHECK_FALSE(journal->Shared(0x2ba16));
+    CHECK(journal->Shared(0x5c625));
+    CHECK(games.host.JournalInput()->Shared(transformation));
+    const auto update = guest->Event({0xffff020071d0, "OnUpdate"}, {});
+    REQUIRE(update);
+    CHECK(update->line.character == second);
+    CHECK(update->personal);
+    const auto local = games.vm->Event({0x2001200000014, "OnEffectStart"}, {});
+    REQUIRE(local);
+    CHECK(local->line.character == first);
+    const auto change = guest->Event({0x0003020071d0, "OnRaceSwitchComplete"}, {});
+    REQUIRE(change);
+    CHECK(change->personal);
+    CHECK_FALSE(guest->Event({0x00030005c625, "OnRaceSwitchComplete"}, {}));
+}

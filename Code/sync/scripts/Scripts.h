@@ -41,6 +41,7 @@ class Scripts
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;
+    std::vector<BodyCall> m_calls;
     std::optional<ScriptMenu> m_open;
     std::optional<uint64_t> m_waiting;
     std::map<SightKey, SightWatch> m_watches;

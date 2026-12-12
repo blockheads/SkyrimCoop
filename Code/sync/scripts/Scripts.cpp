@@ -38,6 +38,9 @@ Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort
       m_input(std::make_shared<ScriptCallbacks>(
           ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}}))
 {
+    if (m_port)
+        for (auto quest : m_port->PersonalQuests())
+            m_input->StartedQuest(quest, true);
 }
 
 void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
@@ -132,6 +135,14 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
 
 void Scripts::Submit(GameLoop)
 {
+    for (const auto& call : m_input->DrainBodies())
+    {
+        const auto view = m_input->View();
+        const auto player = std::ranges::find(view->party, call.body, &ScriptMember::body);
+        if (m_session.AcceptingInput() && view->host == view->local && player != view->party.end() &&
+            player->player != view->local && !player->travelling)
+            HostOutput(m_session).SendTo(player->player, MessageFrom<NotifyBodyCall>(call));
+    }
     for (const auto& order : m_input->Drain())
         if (m_session.AcceptingInput())
             m_session.Send(MessageFrom<RequestScriptAction>(order));
@@ -139,6 +150,13 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (const auto* call = MessageAs<NotifyBodyCall>(aNotice); call && m_session.AcceptingInput())
+    {
+        const auto view = m_input->View();
+        if (view->local != view->host && !view->party.empty() && view->party.front().body == call->body &&
+            call->action > BodyAction::None && call->action <= BodyAction::Cure)
+            m_calls.push_back(*call);
+    }
     if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
         menu && IsScriptMenu(menu->operation) && m_session.AcceptingInput())
     {
@@ -159,6 +177,9 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
 {
+    for (const auto& call : std::exchange(m_calls, {}))
+        if (m_port && m_session.AcceptingInput() && call.body == aView.local)
+            static_cast<void>(m_port->Invoke(call.action));
     const auto menu = std::exchange(m_open, {});
     if (!menu || !m_port || !m_session.AcceptingInput() || menu->character != aView.local)
         return true;
