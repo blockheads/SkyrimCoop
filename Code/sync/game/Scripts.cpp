@@ -15,6 +15,7 @@ void Game::Live::RunScripts()
     {
         const auto& items = host->inventory;
         const auto& playing = host->visits.records.Read().playing;
+        profiles.reserve(items.JoinOrder().size());
         for (const auto id : items.JoinOrder())
         {
             const auto it = playing.find(id);

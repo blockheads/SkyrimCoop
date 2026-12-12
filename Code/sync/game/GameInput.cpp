@@ -5,6 +5,9 @@ namespace Coop
 {
 void GameInput::PublishLife(const Game& aGame)
 {
+    const auto calls = aGame.ScriptInput();
+    if (scripts.load() != calls)
+        scripts.store(calls);
     const auto controls = aGame.Life().Controls();
     if (death.load() != controls)
         death.store(controls);
@@ -16,9 +19,6 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     const auto world = aReady ? aGame.Objects().Inputs() : nullptr;
     if (objects.load() != world)
         objects.store(world);
-    const auto calls = aGame.ScriptInput();
-    if (scripts.load() != calls)
-        scripts.store(calls);
     const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
     if (rides.load() != current)
         rides.store(current);
