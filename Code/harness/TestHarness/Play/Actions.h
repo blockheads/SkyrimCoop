@@ -1,39 +1,38 @@
 #pragma once
 
-#include "TestHarness/ActionSteer.h"
-#include "TestHarness/EngineCalls.h"
+#include <TestHarness/Play/ActionSteer.h>
+#include <TestHarness/Play/PlayerInput.h>
 
 #include <nlohmann/json.hpp>
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace TestHarness
+namespace TestHarness::Controls
 {
-struct Harness;
-
-// A checked action (docs/design/checked-actions.md): the player acts frame by frame in the game, not from Python
-// between frames. It waits until ready, turns and holds buttons each frame, fails on the frame a kept condition
-// breaks, ends when its until conditions hold, and records watched values. One at a time. Game thread.
+// One checked action at a time on the game thread. Keep conditions are checked on the very frame
+// that can end the action, before reporting success.
 class Actions
 {
 public:
     // {"cmd": "act", ...}: starts one (a running one is cancelled). The spec's errors refuse it.
-    nlohmann::json Start(Harness& aHarness, const nlohmann::json& acSpec);
+    [[nodiscard]] nlohmann::json Start(const nlohmann::json& acSpec);
     // Its phase, and once ended its outcome.
     [[nodiscard]] nlohmann::json State() const;
-    void Cancel(Harness& aHarness);
+    void Cancel();
+    [[nodiscard]] bool HoldsButton(Button aButton) const;
     // Once a frame, in the world.
-    void Poll(Harness& aHarness);
+    void Poll();
 
 private:
     struct Point
     {
         uint32_t Ref = 0; // 0x14 the player
-        std::optional<std::array<float, 3>> At;
+        std::optional<Position> At;
     };
     struct Condition
     {
@@ -61,13 +60,12 @@ private:
     [[nodiscard]] bool Parse(const nlohmann::json& acSpec, std::string& aError);
     [[nodiscard]] static bool ParsePoint(const nlohmann::json& acValue, Point& aPoint);
     [[nodiscard]] static bool ParseCondition(const nlohmann::json& acValue, Condition& aCondition, std::string& aError);
-    [[nodiscard]] static std::optional<std::array<float, 3>> PlaceOf(const Point& acPoint);
+    [[nodiscard]] static std::optional<Position> PlaceOf(const Point& acPoint);
     // Whether it holds now, and what was read (for a failure's reason).
     [[nodiscard]] bool Holds(const Condition& acCondition, std::string& aRead) const;
     [[nodiscard]] std::optional<float> Measure(const Watch& acWatch) const;
     [[nodiscard]] std::optional<std::array<float, 2>> AimGoal() const;
-    void End(Harness& aHarness, const std::string& acStatus, const std::string& acReason);
-    void Release(Harness& aHarness);
+    void End(const std::string& acStatus, const std::string& acReason);
     [[nodiscard]] nlohmann::json Watched() const;
 
     Phase m_phase = Phase::Idle;
@@ -75,7 +73,8 @@ private:
     std::string m_name;
     std::vector<Condition> m_ready, m_until, m_keep;
     std::vector<Watch> m_watches;
-    std::vector<EngineCalls::Button> m_buttons;
+    std::vector<Button> m_buttons;
+    size_t m_pressed{};
     // Turning: to fixed angles, or toward a reference each frame (its yaw, and its pitch unless fixed).
     std::optional<float> m_yaw, m_pitch;
     Point m_face;
@@ -90,9 +89,8 @@ private:
     std::chrono::steady_clock::time_point m_started, m_lastPoll;
     double m_runSeconds = 0.0;
     uint64_t m_frames = 0;
-    std::array<float, 3> m_playerStart{};
-    std::vector<std::pair<uint32_t, std::array<float, 3>>> m_starts; // moved_less's references at the start
+    std::vector<std::pair<uint32_t, Position>> m_starts; // moved_less's references at the start
     nlohmann::json m_outcome;
     nlohmann::json m_seriesRows = nlohmann::json::array();
 };
-} // namespace TestHarness
+} // namespace TestHarness::Controls

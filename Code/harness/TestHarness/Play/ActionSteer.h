@@ -5,9 +5,8 @@
 #include <cstdint>
 #include <optional>
 
-// The pure halves of the harness's checked actions (docs/design/checked-actions.md): steering an angle by mouse
-// counts, and the extremes a watch records. No engine.
-namespace ActionSteer
+// Mouse steering and measurements shared by the checked actions and their offline tests.
+namespace TestHarness::ActionSteer
 {
 // goal - at in degrees, the short way round (-180..180].
 [[nodiscard]] inline float AngleError(float aGoal, float aAt) noexcept
@@ -41,7 +40,10 @@ struct Axis
                 const float cMeasured = cTurned / static_cast<float>(LastSent);
                 if (std::fabs(cMeasured) > 1e-4f && std::fabs(cMeasured) < 2.f)
                 {
-                    DegreesPerCount = Measured ? 0.5f * DegreesPerCount + 0.5f * cMeasured : cMeasured;
+                    // An opposite response (e.g. camera recentering) must never average the scale down to zero.
+                    DegreesPerCount = Measured && DegreesPerCount * cMeasured > 0.f
+                                          ? 0.5f * (DegreesPerCount + cMeasured)
+                                          : cMeasured;
                     Measured = true;
                 }
             }
@@ -85,4 +87,4 @@ struct Extremes
         }
     }
 };
-} // namespace ActionSteer
+} // namespace TestHarness::ActionSteer

@@ -1,11 +1,10 @@
-// The checked actions' pure halves (docs/design/checked-actions.md): steering an angle by mouse counts.
 #include <catch2/catch.hpp>
 
-#include <TestHarness/ActionSteer.h>
+#include <harness/TestHarness/Play/ActionSteer.h>
 
 #include <cmath>
 
-using namespace ActionSteer;
+using namespace TestHarness::ActionSteer;
 
 TEST_CASE("An angle's error is the short way round", "[action-steer]")
 {
@@ -53,6 +52,23 @@ TEST_CASE("A turn reaches its goal without passing it, at any sensitivity, never
         CHECK(std::fabs(AngleError(cGoal, view.At)) <= 0.5f);
         CHECK(frames < 200); // 90 degrees at 1 a frame, with every seventh frame lost
     }
+}
+
+TEST_CASE("A reversed mouse response cannot cancel the learned scale", "[action-steer]")
+{
+    Axis axis;
+    CHECK(axis.Step(45.f, 0.f, 1.f, 0.25f) == 1);
+    CHECK(axis.Step(45.f, 0.125f, 1.f, 0.25f) == 8);
+    CHECK(axis.Step(45.f, -0.875f, 1.f, 0.25f) == -8);
+}
+
+TEST_CASE("An unresponsive view bounds its probes and can start moving after a fade", "[action-steer]")
+{
+    Axis axis;
+    for (int frame = 0; frame < 30; ++frame)
+        CHECK(std::abs(axis.Step(10.f, 355.f, 1.f, 0.1f)) <= 256);
+    CHECK(axis.Step(10.f, 359.f, 1.f, 0.1f) == 64);
+    CHECK(axis.Step(10.f, 10.f, 1.f, 0.1f) == 0);
 }
 
 TEST_CASE("A watch keeps a value's lowest and highest with their frames", "[action-steer]")

@@ -1,19 +1,12 @@
-#include "TestHarness/Actions.h"
-
-#include "TestHarness/Commands.h"
-#include "TestHarness/Harness.h"
-
-
-#include <glm/glm.hpp>
-
+#include <TestHarness/Play/Actions.h>
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <glm/glm.hpp>
+#include <spdlog/spdlog.h>
 
-namespace TestHarness
+namespace TestHarness::Controls
 {
-using namespace EngineCalls;
-
 namespace
 {
 constexpr uint32_t cPlayer = 0x14;
@@ -24,27 +17,17 @@ double Since(std::chrono::steady_clock::time_point aStart) noexcept
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - aStart).count();
 }
 
-// No menu but the HUD, no kill cam: a fade, a loading screen or the console swallows a player's input.
-// LoadWaitSpinner can stay open after a coc while keys still move the player (docs/design/repro-mcp.md).
-bool TakesInput() noexcept
-{
-    for (const auto& cMenu : GetOpenMenus())
-        if (cMenu != "HUD Menu" && cMenu != "LoadWaitSpinner")
-            return false;
-    return !IsKillCamPlaying();
-}
-
-float DistanceXy(const std::array<float, 3>& a, const std::array<float, 3>& b) noexcept
+float DistanceXy(const Position& a, const Position& b) noexcept
 {
     return std::hypot(a[0] - b[0], a[1] - b[1]);
 }
 
-float Distance(const std::array<float, 3>& a, const std::array<float, 3>& b) noexcept
+float Distance(const Position& a, const Position& b) noexcept
 {
     return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
 }
 
-std::string Round(const std::optional<std::array<float, 3>>& acAt)
+std::string Round(const std::optional<Position>& acAt)
 {
     return acAt ? std::format("({:.0f}, {:.0f}, {:.0f})", (*acAt)[0], (*acAt)[1], (*acAt)[2]) : "nowhere";
 }
@@ -78,7 +61,8 @@ bool Actions::ParseCondition(const nlohmann::json& acValue, Condition& aConditio
         aError = "a condition is a name or {name: arguments}: " + acValue.dump();
         return false;
     }
-    const auto& [cKind, cArgs] = *acValue.items().begin();
+    const auto& cKind = acValue.begin().key();
+    const auto& cArgs = acValue.begin().value();
     aCondition.Kind = cKind;
     if (cKind == "on_ground" || cKind == "takes_input")
         aCondition.Flag = cArgs.get<bool>();
@@ -97,7 +81,7 @@ bool Actions::ParseCondition(const nlohmann::json& acValue, Condition& aConditio
     }
     else if (cKind == "moved_less")
     {
-        if (!cArgs.is_array() || cArgs.size() != 2 || !ParsePoint(cArgs[0], aCondition.A))
+        if (!cArgs.is_array() || cArgs.size() != 2 || !ParsePoint(cArgs[0], aCondition.A) || !aCondition.A.Ref)
         {
             aError = "moved_less takes [reference, distance]";
             return false;
@@ -114,7 +98,12 @@ bool Actions::ParseCondition(const nlohmann::json& acValue, Condition& aConditio
 
 bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
 {
-    *this = Actions{};
+    for (const auto* key : {"ready", "until", "keep", "buttons", "watch"})
+        if (acSpec.contains(key) && !acSpec[key].is_array())
+        {
+            aError = std::string(key) + " must be a list";
+            return false;
+        }
     m_name = acSpec.value("name", std::string("act"));
     const auto cConditions = [&](const char* acpKey, std::vector<Condition>& aInto) {
         for (const auto& cValue : acSpec.value(acpKey, nlohmann::json::array()))
@@ -135,9 +124,14 @@ bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
         for (const char* cpKind : {"distance", "distance_xy", "z", "z_between"})
             if (cValue.contains(cpKind))
                 watch.Kind = cpKind;
-        const auto& cArgs = cValue[watch.Kind.empty() ? "distance" : watch.Kind];
+        if (watch.Kind.empty() || cValue.size() != 2)
+        {
+            aError = "a watch needs a name and one measurement";
+            return false;
+        }
+        const auto& cArgs = cValue[watch.Kind];
         const bool cPair = watch.Kind != "z";
-        if (watch.Kind.empty() || watch.Name.empty() ||
+        if (watch.Name.empty() || std::ranges::find(m_watches, watch.Name, &Watch::Name) != m_watches.end() ||
             (cPair ? !(cArgs.is_array() && cArgs.size() == 2 && ParsePoint(cArgs[0], watch.A) && ParsePoint(cArgs[1], watch.B))
                    : !ParsePoint(cArgs, watch.A)))
         {
@@ -148,10 +142,15 @@ bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
     }
     for (const auto& cValue : acSpec.value("buttons", nlohmann::json::array()))
     {
-        const auto cButton = PlayerInput::ButtonByName(cValue.get<std::string>());
+        const auto cButton = ButtonByName(cValue.get<std::string>());
         if (!cButton)
         {
             aError = "unknown button " + cValue.dump();
+            return false;
+        }
+        if (std::ranges::find(m_buttons, *cButton) != m_buttons.end())
+        {
+            aError = "repeated button " + cValue.dump();
             return false;
         }
         m_buttons.push_back(*cButton);
@@ -174,15 +173,27 @@ bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
         }
         m_rate = cTurn.value("rate", m_rate);
         m_aimTolerance = cTurn.value("tolerance", m_aimTolerance);
+        if ((!m_yaw && !m_pitch && !m_hasFace) || m_rate <= 0.f || m_aimTolerance <= 0.f ||
+            !std::isfinite(m_yaw.value_or(0.f)) || !std::isfinite(m_pitch.value_or(0.f)) ||
+            !std::isfinite(m_rate) || !std::isfinite(m_aimTolerance))
+        {
+            aError = "turn needs a goal, positive rate and positive tolerance";
+            return false;
+        }
     }
     m_allowMenus = acSpec.value("allow_menus", false);
     m_series = acSpec.value("series", false);
     m_readySeconds = acSpec.value("ready_seconds", m_readySeconds);
     m_seconds = acSpec.value("seconds", m_seconds);
+    if (m_seconds < 0 || m_readySeconds < 0)
+    {
+        aError = "action times must be nonnegative";
+        return false;
+    }
     return true;
 }
 
-std::optional<std::array<float, 3>> Actions::PlaceOf(const Point& acPoint)
+std::optional<Position> Actions::PlaceOf(const Point& acPoint)
 {
     if (acPoint.At)
         return acPoint.At;
@@ -198,8 +209,8 @@ std::optional<std::array<float, 2>> Actions::AimGoal() const
         const auto cTarget = PlaceOf(m_face);
         if (!cMe || !cTarget)
             return std::nullopt;
-        // From the eyes to an actor's chest or to an object itself (EngineCalls::FacePlayerToward).
-        const bool cActor = m_face.Ref && GetCharacterState(m_face.Ref) >= 0;
+        // From the eyes to an actor's chest or to an object itself.
+        const bool cActor = ActorTarget(m_face.Ref);
         const float cDx = (*cTarget)[0] - (*cMe)[0], cDy = (*cTarget)[1] - (*cMe)[1];
         const float cDz = ((*cMe)[2] + 115.f) - ((*cTarget)[2] + (cActor ? 85.f : 0.f));
         yaw = glm::degrees(std::atan2(cDx, cDy));
@@ -217,9 +228,9 @@ bool Actions::Holds(const Condition& acCondition, std::string& aRead) const
     const std::string& cKind = acCondition.Kind;
     if (cKind == "on_ground")
     {
-        const int32_t cState = GetCharacterState(cPlayer);
+        const int32_t cState = CharacterState();
         aRead = std::format("character state {}", cState);
-        return (cState == 0) == acCondition.Flag;
+        return cState >= 0 && (cState == 0) == acCondition.Flag;
     }
     if (cKind == "takes_input")
     {
@@ -229,7 +240,7 @@ bool Actions::Holds(const Condition& acCondition, std::string& aRead) const
     }
     if (cKind == "holding")
     {
-        const uint32_t cHeld = GetGrabbedObject();
+        const uint32_t cHeld = Grabbed();
         aRead = cHeld ? std::format("holds {:X}", cHeld) : "holds nothing";
         return cHeld == acCondition.Id;
     }
@@ -255,7 +266,7 @@ bool Actions::Holds(const Condition& acCondition, std::string& aRead) const
     if (cKind == "moved_less")
     {
         const auto cNow = PlaceOf(acCondition.A);
-        const auto it = std::ranges::find(m_starts, acCondition.A.Ref, &std::pair<uint32_t, std::array<float, 3>>::first);
+        const auto it = std::ranges::find(m_starts, acCondition.A.Ref, &std::pair<uint32_t, Position>::first);
         if (!cNow || it == m_starts.end())
         {
             aRead = std::format("{:X} is gone", acCondition.A.Ref);
@@ -293,28 +304,24 @@ std::optional<float> Actions::Measure(const Watch& acWatch) const
     return acWatch.Kind == "distance_xy" ? DistanceXy(*cA, *cB) : Distance(*cA, *cB);
 }
 
-nlohmann::json Actions::Start(Harness& aHarness, const nlohmann::json& acSpec)
+nlohmann::json Actions::Start(const nlohmann::json& acSpec)
 {
-    if (m_phase == Phase::Ready || m_phase == Phase::Running)
-        Cancel(aHarness);
-    const uint32_t cId = m_id + 1;
+    Actions next;
     std::string error;
-    if (!Parse(acSpec, error))
-    {
-        m_id = cId;
-        return Error(error);
-    }
-    m_id = cId;
+    if (!next.Parse(acSpec, error))
+        return {{"ok", false}, {"error", error}};
+    next.m_id = m_id + 1;
+    Cancel();
+    *this = std::move(next);
     m_phase = Phase::Ready;
     m_started = m_lastPoll = std::chrono::steady_clock::now();
     spdlog::info("Action {} '{}': waiting until ready", m_id, m_name);
     return {{"ok", true}, {"id", m_id}};
 }
 
-void Actions::Release(Harness& aHarness)
+bool Actions::HoldsButton(Button aButton) const
 {
-    for (const auto cButton : m_buttons)
-        (void)aHarness.Input.Set(cButton, false);
+    return m_phase == Phase::Running && std::ranges::find(m_buttons, aButton) != m_buttons.end();
 }
 
 nlohmann::json Actions::Watched() const
@@ -328,12 +335,14 @@ nlohmann::json Actions::Watched() const
     return watched;
 }
 
-void Actions::End(Harness& aHarness, const std::string& acStatus, const std::string& acReason)
+void Actions::End(const std::string& acStatus, const std::string& acReason)
 {
-    if (m_phase == Phase::Running)
-        Release(aHarness);
+    bool released = true;
+    while (m_pressed)
+        if (!Set(m_buttons[--m_pressed], false))
+            released = false;
     m_phase = Phase::Ended;
-    m_outcome = {{"status", acStatus}, {"reason", acReason}, {"frame", m_frames}, {"seconds", m_runSeconds},
+    m_outcome = {{"status", released ? acStatus : "failed"}, {"reason", released ? acReason : "button release unavailable"}, {"frame", m_frames}, {"seconds", m_runSeconds},
                  {"real_seconds", Since(m_started)}, {"watched", Watched()}};
     if (m_series)
         m_outcome["series"] = std::move(m_seriesRows);
@@ -341,10 +350,10 @@ void Actions::End(Harness& aHarness, const std::string& acStatus, const std::str
                  acReason.empty() ? "" : ": ", acReason);
 }
 
-void Actions::Cancel(Harness& aHarness)
+void Actions::Cancel()
 {
     if (m_phase == Phase::Ready || m_phase == Phase::Running)
-        End(aHarness, "cancelled", "");
+        End("cancelled", "");
 }
 
 nlohmann::json Actions::State() const
@@ -359,7 +368,7 @@ nlohmann::json Actions::State() const
     return state;
 }
 
-void Actions::Poll(Harness& aHarness)
+void Actions::Poll()
 {
     if (m_phase != Phase::Ready && m_phase != Phase::Running)
         return;
@@ -374,23 +383,29 @@ void Actions::Poll(Harness& aHarness)
             if (!Holds(cCondition, read))
             {
                 if (Since(m_started) > m_readySeconds)
-                    End(aHarness, "not_ready", std::format("{} never held: {}", cCondition.Kind, read));
+                    End("not_ready", std::format("{} never held: {}", cCondition.Kind, read));
                 return;
             }
         m_phase = Phase::Running;
-        if (const auto cMe = ReferencePlace(cPlayer))
-            m_playerStart = *cMe;
-        for (const auto& cCondition : m_keep)
-            if (cCondition.Kind == "moved_less")
-                if (const auto cAt = PlaceOf(cCondition.A))
-                    m_starts.emplace_back(cCondition.A.Ref, *cAt);
-        for (const auto cButton : m_buttons)
-            (void)aHarness.Input.Set(cButton, true);
+        for (const auto* list : {&m_keep, &m_until})
+            for (const auto& cCondition : *list)
+                if (cCondition.Kind == "moved_less")
+                    if (const auto cAt = PlaceOf(cCondition.A))
+                        m_starts.emplace_back(cCondition.A.Ref, *cAt);
+        for (const auto button : m_buttons)
+        {
+            if (Down(button) || !Set(button, true))
+            {
+                End("failed", "button already held or input unavailable");
+                return;
+            }
+            ++m_pressed;
+        }
         spdlog::info("Action {} '{}': ready after {:.2f} s, running", m_id, m_name, Since(m_started));
         return;
     }
 
-    // Paused or in a menu: no frame of the action, no time on its clock (OpenMW's tests skip a paused world).
+    // A paused frame adds no time to the running action.
     if (!m_allowMenus && !TakesInput())
         return;
     ++m_frames;
@@ -413,12 +428,12 @@ void Actions::Poll(Harness& aHarness)
     for (const auto& cCondition : m_keep)
         if (!Holds(cCondition, read))
         {
-            End(aHarness, "failed", std::format("frame {} ({:.2f} s): {} broke: {}", m_frames, m_runSeconds, cCondition.Kind, read));
+            End("failed", std::format("frame {} ({:.2f} s): {} broke: {}", m_frames, m_runSeconds, cCondition.Kind, read));
             return;
         }
     if (!m_until.empty() && std::ranges::all_of(m_until, [&](const Condition& acCondition) { std::string unused; return Holds(acCondition, unused); }))
     {
-        End(aHarness, "done", "");
+        End("done", "");
         return;
     }
     if (m_runSeconds > m_seconds)
@@ -430,7 +445,7 @@ void Actions::Poll(Harness& aHarness)
                 why = std::format("{} not reached: {}", cCondition.Kind, read);
                 break;
             }
-        End(aHarness, m_until.empty() ? "done" : "timeout", why);
+        End(m_until.empty() ? "done" : "timeout", why);
         return;
     }
 
@@ -442,41 +457,8 @@ void Actions::Poll(Harness& aHarness)
                 const float cMax = std::max(0.05f, m_rate * static_cast<float>(cDelta));
                 const int32_t cDx = m_yawAxis.Step((*cGoal)[0], (*cAt)[0], cMax, m_aimTolerance * 0.5f);
                 const int32_t cDy = m_pitchAxis.Step((*cGoal)[1], (*cAt)[1], cMax, m_aimTolerance * 0.5f);
-                if (cDx || cDy)
-                    (void)SendMouseMove(cDx, cDy);
+                if ((cDx || cDy) && !MoveMouse(cDx, cDy))
+                    End("failed", "mouse input unavailable");
             }
 }
-
-namespace
-{
-// {"cmd": "act", "name", "ready": [...], "turn": {"yaw", "pitch", "face", "rate", "tolerance"}, "buttons": [...],
-//  "until": [...], "keep": [...], "watch": [...], "series", "seconds", "ready_seconds", "allow_menus"}: a checked
-// action (docs/design/checked-actions.md). Returns its id; "act_state" reads its phase and outcome.
-nlohmann::json Act(Harness& aHarness, const nlohmann::json& acRequest)
-{
-    return aHarness.Actions.Start(aHarness, acRequest);
-}
-
-nlohmann::json ActState(Harness& aHarness, const nlohmann::json&)
-{
-    return aHarness.Actions.State();
-}
-
-nlohmann::json ActCancel(Harness& aHarness, const nlohmann::json&)
-{
-    aHarness.Actions.Cancel(aHarness);
-    return aHarness.Actions.State();
-}
-
-constexpr Command cCommands[] = {
-    {"act", true, &Act},
-    {"act_state", false, &ActState},
-    {"act_cancel", false, &ActCancel},
-};
-} // namespace
-
-std::span<const Command> ActionCommands()
-{
-    return cCommands;
-}
-} // namespace TestHarness
+} // namespace TestHarness::Controls
