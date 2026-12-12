@@ -71,7 +71,7 @@ struct JournalGames
 } // namespace
 
 TEST_CASE_METHOD(JournalGames, "A late reader catches up silently while a live guest sees the selected items in order",
-                 "[world][quests]")
+                 "[world][quests][req:party/the-partys:R1][req:general/arriving-later:R3][req:features/world:E4]")
 {
     home.records[lute] = {lute, 1, 15, {15}, {{15, 1}}};
     home.log = {firstItem};
@@ -116,7 +116,7 @@ TEST_CASE_METHOD(JournalGames, "A late reader catches up silently while a live g
 }
 
 TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the guest's screen choices",
-                 "[world][quests]")
+                 "[world][quests][req:party/the-partys:R1][req:features/world:E4]")
 {
     Frame();
     auto& row = home.records[lute];
@@ -147,7 +147,7 @@ TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the
 }
 
 TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second completion and a personal quest stays local",
-                 "[world][quests]")
+                 "[world][quests][req:party/the-partys:R1][req:general/once:R1]")
 {
     guest.JournalInput()->Personal(radiant);
     home.records[radiant].flags = 1;
@@ -164,7 +164,7 @@ TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second c
 }
 
 TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and clear independently of stage playback",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
     Frame();
     auto& row = home.records[radiant];
@@ -194,7 +194,7 @@ TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and 
 }
 
 TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live copy and forgets a superseded retry",
-                 "[world][quests][actor-alias]")
+                 "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
     Frame();
     constexpr uint32_t actor = 0xff002134;
@@ -223,7 +223,7 @@ TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live
 }
 
 TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tree with the correct character",
-                 "[world][story][arrivals]")
+                 "[world][story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]")
 {
     Frame();
     const auto owner = guest.JournalInput();
@@ -259,7 +259,7 @@ TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tre
 }
 
 TEST_CASE_METHOD(JournalGames, "A late deed cannot use a replacement or fall back to the host's player",
-                 "[world][story]")
+                 "[world][story][req:party/who-the-player-is:R1][req:party/who-the-player-is:R2]")
 {
     Frame();
     const auto input = guest.JournalInput();
