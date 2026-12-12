@@ -90,7 +90,7 @@ bool HostTools::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMes
         case DifficultyStep::Ignore:
             break;
         case DifficultyStep::Refuse:
-            m_out.SendTo(aSender, MessageFrom<NotifyChatLine>({{}, kHostDifficultyOnly}));
+            m_out.SendTo(aSender, MessageFrom<NotifyChatLine>({{}, std::string(kHostDifficultyOnly)}));
             break;
         case DifficultyStep::Publish:
             m_difficulty = setting->value;

@@ -1,5 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
+#include <ScopedSet.h>
 #include <adapters/Saves/Scratch.h>
 #include <atomic>
 #include <join/SavePublication.h>
@@ -39,6 +40,7 @@ class SaveWrite
         if (s_writing.test_and_set())
             return SaveFailure::Busy;
         SaveWrite call(std::move(aRecords));
+        const ScopedSet current(s_current, &call);
         const bool saved = aSave();
         return DecideSaveResult(saved, call.m_records != nullptr, call.m_written);
     }
@@ -49,15 +51,12 @@ class SaveWrite
     }
 
   private:
-    explicit SaveWrite(std::shared_ptr<const std::string> aRecords) noexcept
-        : m_records(std::move(aRecords))
+    explicit SaveWrite(std::shared_ptr<const std::string> aRecords) noexcept : m_records(std::move(aRecords))
     {
-        s_current = this;
     }
     NO_COPY_MOVE(SaveWrite);
     ~SaveWrite()
     {
-        s_current = nullptr;
         s_writing.clear();
     }
 

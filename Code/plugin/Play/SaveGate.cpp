@@ -22,8 +22,8 @@ struct Refusal
 
 struct Counts
 {
-    std::atomic<uint64_t> autosaves{};
-    std::atomic<uint64_t> other{};
+    std::atomic<uint64_t> autosaves;
+    std::atomic<uint64_t> other;
 };
 
 struct PrivateCall
@@ -131,7 +131,7 @@ SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept
 
 void WatchSaveRequests()
 {
-    Native::SetSaveRowSource([]() noexcept { return s_access.Read()->mode == SaveMode::Guest; });
+    Native::SetSaveRowSource([] noexcept { return s_access.Read()->mode == SaveMode::Guest; });
     Hooks::SetSaveRequestCallbacks({&Save, &Forward});
 }
 

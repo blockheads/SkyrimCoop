@@ -8,7 +8,7 @@ namespace Coop
 [[nodiscard]] std::string_view DifficultyName(uint32_t aValue) noexcept;
 [[nodiscard]] std::optional<uint32_t> DifficultyNumber(std::string_view aName) noexcept;
 
-inline constexpr char kHostDifficultyOnly[] = "Only the host can change the difficulty.";
+inline constexpr std::string_view kHostDifficultyOnly = "Only the host can change the difficulty.";
 enum class DifficultyStep : uint8_t
 {
     Ignore,

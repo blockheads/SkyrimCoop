@@ -38,7 +38,7 @@ class NetworkGame final
 
     void Update(uint64_t aNow);
     void BetweenFrames();
-    void Close(std::string aProblem = {});
+    void Close(std::string_view aProblem = {});
     void Lost(uint16_t aPort, std::string aReason);
     [[nodiscard]] std::shared_ptr<GameInput> Callbacks() const
     {

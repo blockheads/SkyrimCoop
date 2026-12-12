@@ -129,7 +129,7 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
         return {ChatAction::Notify, aDifficulty ? "Difficulty is " + std::string(DifficultyName(*aDifficulty)) + "."
                                                 : "Waiting for the host's difficulty."};
     if (command.action == ChatAction::SetDifficulty && !aHost)
-        return {ChatAction::Notify, kHostDifficultyOnly};
+        return {ChatAction::Notify, std::string(kHostDifficultyOnly)};
     if (!aPlaying && (command.action == ChatAction::Say || command.action == ChatAction::SetDifficulty))
         return {ChatAction::Notify, "Wait until you have joined before sending chat."};
     return command;

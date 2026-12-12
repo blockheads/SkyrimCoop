@@ -16,7 +16,7 @@ inline auto ReadNotice(const Packet& aPacket)
 }
 
 // A third arrival also announces itself to the existing guest. No other traffic is expected here.
-inline void DeliverArrival(Game& aHost, Game& aNewcomer)
+inline void DeliverArrival(Game& aHost, const Game& aNewcomer)
 {
     unsigned arrivals{};
     for (auto& packet : aHost.Outgoing())

@@ -203,7 +203,7 @@ void NetworkGame::Lost(uint16_t aPort, std::string aReason)
         }
 }
 
-void NetworkGame::Close(std::string aProblem)
+void NetworkGame::Close(std::string_view aProblem)
 {
     if (!m_line)
         return;

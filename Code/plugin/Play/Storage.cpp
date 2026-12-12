@@ -162,13 +162,14 @@ LoadResult Storage::RestoreBackup()
 {
     if (!m_backup)
         return LoadResult::Failed;
-    if (m_backup->result == LoadResult::Playing)
+    auto& backup = *m_backup;
+    if (backup.result == LoadResult::Playing)
     {
         if (!Idle())
             return LoadResult::Pending;
-        m_backup->result = Load({}, m_backup->files);
+        backup.result = Load({}, backup.files);
     }
-    return m_backup->result;
+    return backup.result;
 }
 
 void Storage::ForgetBackup()

@@ -46,7 +46,7 @@ DifficultyChange FollowDifficulty(uint32_t aNative, std::optional<uint32_t> aSha
     if (aShared)
         change.previous = aPrevious.value_or(aNative);
     if (aNative != *target)
-        change.apply = *target;
+        change.apply = target;
     return change;
 }
 } // namespace Coop

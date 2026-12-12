@@ -24,7 +24,8 @@ TEST_CASE("Chat preserves literal text and complete UTF-8 characters on one line
     {
         const std::string prefix(kChatMaxLength - letter.size(), 'a');
         CHECK(ChatText(prefix + letter + "!") == prefix + letter);
-        CHECK(ChatText(prefix + "b" + letter) == prefix + "b");
+        const auto full = prefix + "b";
+        CHECK(ChatText(full + letter) == full);
     }
     CHECK(PartyName("onlineHOST: staff", guest) == "Player 3");
     CHECK(PartyName(" \r\n", guest, "Ria") == "Ria");
@@ -56,8 +57,8 @@ TEST_CASE("Only local commands reach Steam and refusals stay local", "[chat][ste
 TEST_CASE("Names may coincide while roster identities, life, health and host status remain distinct",
           "[party][req:features/tools:R3]")
 {
-    CharacterSheet sheet{"Ria", 12};
-    auto member = DescribeMember(guest, second, true, &sheet, nullptr);
+    const CharacterSheet sheet{"Ria", 12};
+    const auto member = DescribeMember(guest, second, true, &sheet, nullptr);
     CHECK(member.health == -1.f);
     ActorRecord actor{guest, true, {second}};
     actor.actor.state = {26, {150, 50, 130}};
@@ -73,7 +74,7 @@ TEST_CASE("Names may coincide while roster identities, life, health and host sta
     actor.actor.body = first;
     CHECK_FALSE(ObserveMember(&member, actor));
 
-    PartyProfiles members{{host, {first, "Ria", 1}}, {guest, *seen}, {local, {}}};
+    const PartyProfiles members{{host, {first, "Ria", 1}}, {guest, *seen}, {local, {}}};
     const auto rows = DescribeRoster(members, local, host);
     REQUIRE(rows.size() == 2);
     CHECK(rows.front().player == host);
