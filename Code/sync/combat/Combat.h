@@ -17,6 +17,10 @@ class Combat
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow);
     void Shutdown(GameLoop);
+    [[nodiscard]] CombatLosses Losses() const
+    {
+        return m_losses;
+    }
     [[nodiscard]] bool InCombat(const CopyView& aView, PlayerId aPlayer) const;
 
   private:
@@ -30,6 +34,11 @@ class Combat
         {
             injuries.Post({aPlayer, aNpc, aDamage});
         }
+        void Stopped(ActorLife aCopy) override
+        {
+            stopped.Post(aCopy);
+        }
+        Posted<ActorLife> stopped;
         void Killed(KillCredit aCredit) override
         {
             kills.Post(aCredit);
@@ -44,11 +53,21 @@ class Combat
         uint64_t until{};
     };
     void Deliver(const CopyView& aView, uint64_t aNow);
+    void Present(const CopyView& aView, uint64_t aNow);
     void Capture(const CopyView& aView, uint64_t aNow);
     void RefreshEnemies(const CopyView& aView, uint64_t aNow);
     Session& m_session;
     CombatPort* m_pPort;
     std::shared_ptr<Input> m_input{std::make_shared<Input>()};
+    CombatLosses m_losses;
+    struct Display
+    {
+        ActorKey binding;
+        uint64_t until{};
+        bool dead{};
+    };
+    std::map<SubjectId, Display> m_display;
+    std::set<SubjectId> m_changed;
     std::map<SubjectId, Fight> m_seen;
     std::map<SubjectId, Fight> m_fights;
     std::vector<Pending> m_pending;

@@ -27,7 +27,7 @@ class Fighting final : public CombatPort
     void Clear(const CombatCallbacks& aInput) override;
     void DetachJobs();
     [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override;
-    void Present(PlayerId aOwner, const Fight& aFight) override;
+    bool Present(PlayerId aOwner, const Fight& aFight) override;
     [[nodiscard]] std::optional<int32_t> Tolerance(const Strike& aHit) const override;
     [[nodiscard]] HitResult Apply(const Strike& aHit, HitReaction aReaction) override;
     [[nodiscard]] bool Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller) override;
@@ -47,6 +47,7 @@ class Fighting final : public CombatPort
     bool Together(Actor* apActor, const TESObjectREFR* apTarget) const;
     bool Sweep(void* apCollector) const;
     void Impact(Projectile* apShot, void* apCollector) const;
+    void Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const;
     bool Copy(Actor* apActor) const;
     bool Held(CombatGroup* apGroup) const;
     bool Update(Actor* apActor) const;

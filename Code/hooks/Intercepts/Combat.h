@@ -21,6 +21,7 @@ struct CombatCallbacks
     bool (*together)(Actor*, TESObjectREFR*);
     bool (*sweep)(void*);
     void (*impact)(Projectile*, void*);
+    void (*stop)(Actor*, Engine::SignatureOf<38566>*);
     bool (*copy)(Actor*);
     bool (*held)(CombatGroup*);
     bool (*update)(Actor*);

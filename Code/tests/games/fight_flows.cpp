@@ -89,7 +89,11 @@ TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking 
     CHECK(guest.native.Dot(guard, second));
     CHECK(guest.native.copies.at(guard.actor).target == first);
     CHECK(guest.game.InCombat(ben));
+    const auto writes = guest.native.presentations.at(guard.actor);
+    Frames(20);
+    CHECK(guest.native.presentations.at(guard.actor) == writes);
     guest.native.copies.erase(guard.actor);
+    guest.native.input->Stopped(guard);
     Frames();
     CHECK(guest.native.Dot(guard, second));
     JoinThird();
@@ -101,6 +105,22 @@ TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking 
     CHECK_FALSE(guest.native.Dot(guard, second));
     CHECK_FALSE(host.InCombat());
     CHECK_FALSE(other.game.InCombat());
+}
+
+TEST_CASE_METHOD(FightGames, "A busy combat group retries briefly and a later change wakes it again",
+                 "[combat][copy-combat][req:features/combat:R2]")
+{
+    guest.native.busy = true;
+    home.native.local[guard.actor] = {guard, 1, 81, second, {second}};
+    Frames(30);
+    const auto attempts = guest.native.presentations.at(guard.actor);
+    CHECK(attempts > 1);
+    Frames(20);
+    CHECK(guest.native.presentations.at(guard.actor) == attempts);
+    guest.native.busy = false;
+    home.native.local[guard.actor].state = 2;
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).state == 2);
 }
 
 TEST_CASE_METHOD(FightGames, "A distant player's own fight blocks the party until that player dies",

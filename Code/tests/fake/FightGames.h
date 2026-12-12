@@ -22,6 +22,8 @@ struct FakeCombat final : CombatPort
     bool invulnerable{};
     std::vector<HitReaction> reactions;
     bool missing{};
+    bool busy{};
+    std::map<SubjectId, uint32_t> presentations;
 
     void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView&, std::span<const ActorSource>,
                  const Opponents& aEnemies, uint64_t aNow) override
@@ -43,9 +45,13 @@ struct FakeCombat final : CombatPort
         const auto it = local.find(aActor.actor);
         return it == local.end() ? Fight{aActor} : it->second;
     }
-    void Present(PlayerId, const Fight& aFight) override
+    bool Present(PlayerId, const Fight& aFight) override
     {
+        ++presentations[aFight.body.actor];
+        if (busy)
+            return false;
         copies[aFight.body.actor] = aFight;
+        return true;
     }
     [[nodiscard]] std::optional<int32_t> Tolerance(const Strike&) const override
     {

@@ -12,7 +12,7 @@ struct CombatPort
                          std::span<const ActorSource> aSources, const Opponents& aEnemies, uint64_t aNow) = 0;
     virtual void Clear(const CombatCallbacks& aInput) = 0;
     [[nodiscard]] virtual std::optional<Fight> Observe(ActorLife aActor) const = 0;
-    virtual void Present(PlayerId aOwner, const Fight& aFight) = 0;
+    virtual bool Present(PlayerId aOwner, const Fight& aFight) = 0;
     [[nodiscard]] virtual std::optional<int32_t> Tolerance(const Strike& aHit) const = 0;
     // Only Unavailable permits retry. Never retry a native write.
     [[nodiscard]] virtual HitResult Apply(const Strike& aHit, HitReaction aReaction) = 0;

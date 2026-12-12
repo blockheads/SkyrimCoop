@@ -21,20 +21,40 @@ thread_local bool s_holding{};
 // controller. Never walk the manager's resizable group array on this thread.
 struct StartLock
 {
-    StartLock() : holding(s_holding, true)
+    StartLock()
     {
         POINTER_SKYRIMSE(volatile long, spin, 403935);
-        lock = spin.Get();
-        while (_InterlockedCompareExchange(lock, 1, 0) != 0)
-            Sleep(0);
+        if (_InterlockedCompareExchange(spin.Get(), 1, 0) == 0)
+            lock = spin.Get();
     }
     ~StartLock()
     {
-        _InterlockedExchange(lock, 0);
+        if (lock)
+            _InterlockedExchange(lock, 0);
     }
     NO_COPY_MOVE(StartLock);
-    ScopedSet<bool> holding;
     volatile long* lock{};
+};
+
+// 44711 and 44704 acquire the group lock recursively. Claim an existing
+// group without waiting before entering either routine with 403935 held.
+struct GroupWrite
+{
+    GroupWrite() = default;
+    bool Acquire(CombatGroup* apGroup)
+    {
+        if (!apGroup || !apGroup->lock.TryLockForWrite())
+            return false;
+        lock = &apGroup->lock;
+        return true;
+    }
+    ~GroupWrite()
+    {
+        if (lock)
+            lock->UnlockForWrite();
+    }
+    NO_COPY_MOVE(GroupWrite);
+    BSReadWriteLock* lock{};
 };
 
 CombatGroup* Group(const Actor& aActor)
@@ -51,12 +71,24 @@ std::vector<uint32_t> Targets(CombatGroup& aGroup)
     return result;
 }
 
-void Stop(Actor* apActor)
+void StopCopy(Actor* apActor)
 {
+    const ScopedSet holding(s_holding, true);
     ENGINE_FUNCTION(stop, 38566);
     stop(apActor);
 }
 } // namespace
+
+void Fighting::Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const
+{
+    if (!Active() || s_holding || !apActor->pCombatController)
+        return apReal(apActor);
+    const auto view = Read();
+    const auto* row = view ? view->Find(apActor) : nullptr;
+    apReal(apActor);
+    if (row && (row->side == CombatSide::OtherPlayer || row->side == CombatSide::NpcCopy))
+        view->input->Stopped(row->life);
+}
 
 bool Fighting::Copy(Actor* apActor) const
 {
@@ -141,26 +173,26 @@ std::optional<Fight> Fighting::Observe(ActorLife aActor) const
     return fight;
 }
 
-void Fighting::Present(PlayerId aOwner, const Fight& aFight)
+bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
 {
     const auto view = Read();
     if (!view || !m_canAct())
-        return;
+        return false;
     const auto copy = view->Resolve(aFight.body);
     auto* actor = copy.Get();
     if (!actor || !actor->parentCell || m_copies.Mode(actor) != ActorMode::Copy)
-        return;
+        return false;
     const auto id = aFight.body.actor;
     const auto it = m_held.find(id);
     if (!aFight.group && !actor->pCombatController)
     {
         m_held.erase(id);
-        return;
+        return true;
     }
     POINTER_SKYRIMSE(CombatManager*, manager, 405246);
     auto* service = *manager.Get();
     if (!service)
-        return;
+        return false;
     const auto key = aFight.group ? (static_cast<uint64_t>(aOwner) << 32) | *aFight.group : 0;
     const auto held = it == m_held.end() ? 0 : it->second.group;
     const auto target = view->Resolve(aFight.target);
@@ -189,22 +221,30 @@ void Fighting::Present(PlayerId aOwner, const Fight& aFight)
     ENGINE_FUNCTION(join, 46874);
     ENGINE_FUNCTION(empty, 46899);
     ENGINE_FUNCTION(remove, 44705);
+    const auto step = [&](uint64_t aPrevious) {
+        return CombatCallbacks::Group(key, aPrevious, actor->pCombatController != nullptr,
+                                      member.Get() && Group(*member.Get()), first.Get() != nullptr, aFight.state != 0);
+    };
+    if (step(held) == GroupStep::Stop)
     {
-        const StartLock lock;
-        auto* shared = member.Get() ? Group(*member.Get()) : nullptr;
-        const auto step = [&](uint64_t aPrevious) {
-            return CombatCallbacks::Group(key, aPrevious, actor->pCombatController != nullptr, shared != nullptr,
-                                          first.Get() != nullptr, aFight.state != 0);
-        };
-        auto action = step(held);
+        StopCopy(actor);
+        m_held.erase(id);
+        if (!key || Read() != view)
+            return true;
+    }
+    {
+        const StartLock startLock;
+        if (!startLock.lock)
+            return false;
+        const ScopedSet holding(s_holding, true);
+        const auto action = step(held);
         if (action == GroupStep::Stop)
-        {
-            Stop(actor);
-            m_held.erase(id);
-            action = step(0);
-        }
-        if (!key || action == GroupStep::Stop)
-            return;
+            return false;
+        auto* shared = member.Get() ? Group(*member.Get()) : nullptr;
+        auto* existing = action == GroupStep::Join ? shared : Group(*actor);
+        GroupWrite write;
+        if (existing && !write.Acquire(existing))
+            return false;
         CombatController* controller{};
         if (action == GroupStep::Start)
             controller = start(service, actor, first.Get());
@@ -218,17 +258,22 @@ void Fighting::Present(PlayerId aOwner, const Fight& aFight)
         if (controller && !actor->pCombatController)
             actor->pCombatController = controller;
         auto* group = Group(*actor);
+        // A native refusal can leave a member without a controller. Do not
+        // create a second group on a timer. Wait for a new owner observation.
         if (!group)
-            return;
+            return true;
         m_held[id] = {aFight.body, actor->GetHandle().handle.iBits, key};
-        auto previous = Targets(*group);
+        if (existing ? existing != group : !write.Acquire(group))
+            return false;
+        std::vector<uint32_t> previous;
+        for (const auto& entry : group->targets)
+            previous.push_back(entry.targetHandle);
         for (const auto body : aFight.enemies)
         {
             const auto enemy = view->Resolve(body);
             if (enemy.Get() && !std::erase(previous, enemy.Get()->GetHandle().handle.iBits))
                 start(service, actor, enemy.Get());
         }
-        const BSWriteLockGuard write(group->lock);
         for (const auto handle : previous)
         {
             const Reference enemy(handle);
@@ -243,6 +288,7 @@ void Fighting::Present(PlayerId aOwner, const Fight& aFight)
         if (controller->targetHandle != (target.Get() ? target.Get()->GetHandle().handle.iBits : 0))
             controller->SetTarget(target.Get());
     }
+    return true;
 }
 
 void Fighting::Release(const View& aView)
@@ -251,10 +297,7 @@ void Fighting::Release(const View& aView)
     {
         const auto ref = aView.Resolve(holder.life);
         if (auto* actor = ref.Get(); actor && actor->pCombatController && m_copies.Mode(actor) == ActorMode::Copy)
-        {
-            const StartLock lock;
-            Stop(actor);
-        }
+            StopCopy(actor);
     }
 }
 } // namespace Coop::Native

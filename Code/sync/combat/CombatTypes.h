@@ -60,6 +60,13 @@ enum class HitResult : uint8_t
     Applied
 };
 
+struct CombatLosses
+{
+    uint32_t strikes{};
+    uint32_t groups{};
+    uint32_t credits{};
+};
+
 struct FriendlyHits
 {
     uint64_t last{};

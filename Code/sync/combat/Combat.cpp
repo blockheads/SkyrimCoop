@@ -46,6 +46,7 @@ void Combat::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_defeats.push_back({*credit});
     if (const auto* fight = MessageAs<NotifyFight>(aNotice))
     {
+        m_changed.insert(fight->body.actor);
         if (fight->state || fight->group)
             m_fights[fight->body.actor] = *fight;
         else
@@ -161,6 +162,64 @@ void Combat::Deliver(const CopyView& aView, uint64_t aNow)
     std::erase_if(m_friendly, [&](const auto& aRow) { return aNow - aRow.second.last > 30000; });
 }
 
+void Combat::Present(const CopyView& aView, uint64_t aNow)
+{
+    for (const auto body : m_input->stopped.Drain())
+        if (LivingCombatant(aView, body))
+            m_changed.insert(body.actor);
+
+    std::erase_if(m_display, [&](const auto& aRow) {
+        const auto* row = Find(aView.actors, aRow.first);
+        if (row && row->binding && row->record.owner != aView.here)
+            return false;
+        m_changed.insert(aRow.first);
+        return true;
+    });
+    for (const auto& [id, row] : aView.actors)
+    {
+        if (!row.binding || row.record.owner == aView.here)
+            continue;
+        auto& display = m_display[id];
+        if (display.binding != *row.binding || display.dead != row.record.actor.state.dead)
+        {
+            display = {*row.binding, 0, row.record.actor.state.dead};
+            m_changed.insert(id);
+        }
+    }
+    // A group shares its target array. A flagged player's synthetic group
+    // also depends on the NPCs listing that player as an enemy.
+    std::set<std::pair<PlayerId, uint32_t>> groups;
+    for (const auto id : m_changed)
+    {
+        const auto* fight = Find(m_fights, id);
+        const auto* row = Find(aView.actors, id);
+        if (row && fight && fight->group)
+            groups.emplace(row->record.owner, *fight->group);
+    }
+    for (auto& [id, display] : m_display)
+    {
+        const auto& record = aView.actors.at(id).record;
+        const auto* fight = Find(m_fights, id);
+        const bool refresh =
+            m_changed.contains(id) ||
+            (!m_changed.empty() && fight &&
+             ((record.player && !fight->group) || (fight->group && groups.contains({record.owner, *fight->group})) ||
+              std::ranges::any_of(fight->enemies, [&](ActorLife aBody) { return m_changed.contains(aBody.actor); })));
+        if (!refresh && !display.until)
+            continue;
+        if (!display.until)
+            display.until = aNow + 1000;
+        if (aNow >= display.until)
+        {
+            ++m_losses.groups;
+            display.until = 0;
+        }
+        else if (m_pPort->Present(record.owner, CopyFight(aView, m_fights, record)))
+            display.until = 0;
+    }
+    m_changed.clear();
+}
+
 void Combat::Capture(const CopyView& aView, uint64_t aNow)
 {
     if (aNow < m_next)
@@ -170,13 +229,7 @@ void Combat::Capture(const CopyView& aView, uint64_t aNow)
     for (const auto& [id, row] : aView.actors)
     {
         const auto& record = row.record;
-        if (record.owner != aView.here)
-        {
-            if (row.binding)
-                m_pPort->Present(record.owner, CopyFight(aView, m_fights, record));
-            continue;
-        }
-        if (record.actor.state.dead)
+        if (record.owner != aView.here || record.actor.state.dead)
             continue;
         const auto fight = m_pPort->Observe(record.actor.body);
         if (!fight)
@@ -224,6 +277,7 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
         }
     }
     Capture(aView, aNow);
+    Present(aView, aNow);
 }
 
 void Combat::Shutdown(GameLoop)

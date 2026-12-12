@@ -118,6 +118,7 @@ void ConnectCombat()
         .together = [](auto... args) { return s_combat.Together(args...); },
         .sweep = [](auto... args) { return s_combat.Sweep(args...); },
         .impact = [](auto... args) { s_combat.Impact(args...); },
+        .stop = [](auto... args) { s_combat.Stop(args...); },
         .copy = [](auto... args) { return s_combat.Copy(args...); },
         .held = [](auto... args) { return s_combat.Held(args...); },
         .update = [](auto... args) { return s_combat.Update(args...); },

@@ -124,6 +124,16 @@ struct Impact : Detour<44204>
     }
 };
 
+struct StopCombat : Detour<38566>
+{
+    static void Hook(Actor* apActor)
+    {
+        if (s_combat.stop)
+            return s_combat.stop(apActor, &Real);
+        Real(apActor);
+    }
+};
+
 struct StartGroup : Detour<46873>
 {
     static CombatController* Hook(CombatManager* apManager, Actor* apActor, Actor* apTarget)
@@ -226,6 +236,7 @@ Initializer s_combatHooks([] {
     Install<InCone>();
     Install<Sweep>();
     Install<Impact>();
+    Install<StopCombat>();
     Install<StartGroup>();
     Install<JoinGroup>();
     Install<UpdateGroup>();
