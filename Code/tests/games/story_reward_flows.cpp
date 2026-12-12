@@ -1,0 +1,160 @@
+#include <fake/RewardGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t perk = 0xFE123ABC, power = 0x02008125, word = 0x13E22, title = 0xA2C8E;
+const StoryReward soul{.kind = Award::ModActorValue, .amount = 1.f, .name = "DragonSouls"};
+} // namespace
+
+TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit levels and perks through its own game",
+                 "[rewards][req:party/the-partys:R2]")
+{
+    RewardPlayer other{cy, third, CharacterId{0x1111222233334444}, 303};
+    Start();
+    Join(away);
+    Join(other);
+    home.native.multiplier = 1.25f;
+    away.native.multiplier = 2;
+    other.native.multiplier = .5f;
+    Story({.kind = Award::AdvanceSkill, .amount = 10, .name = "OneHanded"});
+    Story({.kind = Award::IncrementSkill, .name = "OneHanded"});
+    Story({.kind = Award::IncrementSkillBy, .count = 5, .name = "OneHanded"});
+    Story({.kind = Award::AddPerkPoints, .count = 2});
+    Story({Award::AddPerk, perk});
+    Story({.kind = Award::ModActorValue, .amount = 25.f, .name = "CarryWeight"});
+    CHECK_FALSE(host.SavingRecords());
+    Frame(32);
+    for (const auto* player : {&home, &away, &other})
+    {
+        const auto current = host.PlayingCharacter(player->seat);
+        REQUIRE(current);
+        REQUIRE(current->sheet);
+        CHECK(current->receivedThrough == 6);
+        CHECK(current->sheet->skills[0].experience == 10 * player->native.multiplier);
+        CHECK(current->sheet->skills[0].level == 6);
+        CHECK(current->sheet->perkPoints == 2);
+        CHECK(current->sheet->perks.contains(perk));
+        CHECK(current->sheet->permanent.at(32) == 325);
+        CHECK(player->native.applied == home.native.applied);
+    }
+    CHECK(home.native.applied.size() == 6);
+    CHECK_FALSE(away.native.quiet.front());
+
+    host.ScriptInput()->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+    Story({Award::RemovePerk, perk});
+    Frame(12);
+    CHECK(away.native.applied.size() == 8);
+    CHECK(other.native.applied.size() == 7);
+    CHECK(home.native.applied.size() == 7);
+    for (const auto player : {ana, ben, cy})
+    {
+        const auto current = host.PlayingCharacter(player);
+        REQUIRE(current);
+        CHECK(current->receivedThrough == 7);
+        CHECK_FALSE(current->sheet->perks.contains(perk));
+    }
+}
+
+TEST_CASE_METHOD(RewardGames, "A new character catches up through a transfer and a returning one keeps a spent soul",
+                 "[rewards][dragonborn][req:party/the-partys:R2][req:party/the-partys:R3]"
+                 "[req:party/each-players-own:R4][req:general/arriving-later:R3][req:general/arriving-later:R5]")
+{
+    Start();
+    REQUIRE(host.Grant({token, 3}));
+    Story({Award::TeachWord, word});
+    Story(soul);
+    Story({.kind = Award::AddSpell, .form = power, .verbose = true});
+    Frame(10);
+    Begin(away);
+    Story({Award::RemoveSpell, power});
+    Story({Award::AddToFaction, title});
+    Frame();
+    REQUIRE(host.Grant({token, 2}));
+    REQUIRE(away.native.applied.empty());
+    Finish(away);
+    Frame(20);
+    REQUIRE(away.save.sheet);
+    CHECK(away.native.learned.contains(word));
+    CHECK(away.native.factions.contains(title));
+    CHECK(away.native.quiet == std::vector<bool>(5, true));
+    CHECK(away.save.sheet->spells.empty());
+    CHECK(away.save.sheet->values.at(133) == 1);
+    CHECK(away.bag.bag.at(StackKey{token}) == 5);
+
+    auto personal = *away.save.sheet;
+    personal.values[133] = 0;
+    personal.words.push_back(word);
+    away.game.ReportCharacter(guestId, second, personal);
+    Frame(4);
+    CHECK(home.save.sheet->values.at(133) == 1);
+    CHECK(home.save.sheet->words.empty());
+    host.Leave(ben);
+    guests.erase(ben);
+    Story({Award::RemoveFromFaction, title});
+    Story({Award::UnlockWord, word + 1});
+    Frame(10);
+    const auto bytes = host.SavingRecords();
+    REQUIRE(bytes);
+    const auto saved = ReadRecords(*bytes);
+    REQUIRE(saved);
+    REQUIRE(saved->rewards.size() == 9);
+
+    RewardGames reopened;
+    reopened.home.profile.sheet = home.save.sheet;
+    reopened.Start(&*saved);
+    reopened.away.profile.lastWorld = saved->story;
+    reopened.away.profile.receivedThrough = 999; // Never trust the local file's cursor.
+    reopened.Join(reopened.away);
+    reopened.Frame(12);
+    const auto returned = reopened.host.PlayingCharacter(ben);
+    REQUIRE(returned);
+    CHECK(returned->receivedThrough == 9);
+    CHECK(returned->sheet->values.at(133) == 0);
+    CHECK(returned->sheet->words == std::vector<uint32_t>{word, word + 1});
+    CHECK(returned->bag.at(StackKey{token}) == 5);
+    CHECK(reopened.away.native.applied ==
+          std::vector<StoryReward>{{Award::RemoveFromFaction, title}, {Award::UnlockWord, word + 1}});
+    CHECK(reopened.home.native.applied.empty());
+}
+
+TEST_CASE_METHOD(RewardGames, "A delayed VM completion and unavailable sheet never repeat or skip over a gain",
+                 "[rewards][req:party/the-partys:R3][req:general/arriving-later:R3]")
+{
+    Start();
+    Join(away);
+    away.native.ready = false;
+    Story(soul);
+    Frame(4);
+    REQUIRE(host.Grant({kGold, 9}));
+    Frame(4);
+    CHECK(away.native.applied.empty());
+    away.native.ready = true;
+    away.native.deferred = true;
+    now += 1000;
+    Frame(3);
+    REQUIRE(away.native.returning);
+    REQUIRE(away.save.sheet);
+    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    Frame(3);
+    const auto before = host.PlayingCharacter(ben);
+    REQUIRE(before);
+    CHECK(before->receivedThrough == 0);
+    CHECK(before->sheet->values.at(133) == 0);
+    CHECK_FALSE(before->bag.contains(goldStack));
+    away.native.readable = false;
+    away.native.returning->store(true);
+    Frame(4);
+    CHECK(host.PlayingCharacter(ben) == before);
+    away.native.readable = true;
+    now += 250;
+    Frame(12);
+    const auto after = host.PlayingCharacter(ben);
+    REQUIRE(after);
+    CHECK(after->receivedThrough == 2);
+    CHECK(after->sheet->values.at(133) == 1);
+    CHECK(after->bag.at(goldStack) == 9);
+    CHECK(away.native.applied == std::vector{soul});
+}
