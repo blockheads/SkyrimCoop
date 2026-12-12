@@ -45,7 +45,8 @@ bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView
         else
         {
             const auto* actor = Find(aView.actors, aRole.actor.actor);
-            if (!actor || !actor->binding || actor->binding->body != aRole.actor)
+            if (!actor || !actor->ready || !actor->binding || actor->binding->body != aRole.actor ||
+                actor->record.actor.body != aRole.actor)
                 return false;
             local.copy = actor->binding;
         }

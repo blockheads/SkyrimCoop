@@ -1,3 +1,4 @@
+#include <copy/rules/Population.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeQuests.h>
 #include <fake/FakeScripts.h>
@@ -207,17 +208,70 @@ TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live
     hosts.population = std::vector<NpcObservation>{{actor, 17, Dressed({})}};
     Frame(25);
     CHECK(away.roles.empty());
+    const auto id = NpcSubject(actor);
+    const auto pending = guest.Actors().Status();
+    REQUIRE(pending->actors.contains(id));
+    const auto life = pending->actors.at(id).record.actor.body;
+    CHECK_FALSE(pending->actors.at(id).binding);
+    CHECK_FALSE(guests.actors.contains(id));
+
+    // AfterBuild sleeps after a refused Create. A new report for the same life wakes it.
     guests.refuse.reset();
-    Frame(20);
+    guests.hasProcess = false;
+    ++hosts.population->front().actor->state.level;
+    Frame(10);
+    REQUIRE(guests.actors.contains(id));
+    auto& native = guests.actors.at(id);
+    REQUIRE(native.key.body == life);
+    REQUIRE(guest.Actors().Status()->actors.at(id).binding == native.key);
+    REQUIRE_FALSE(guest.Actors().Status()->actors.at(id).ready);
+    CHECK(away.roles.empty());
+
+    // The registration becomes usable without another change to the quest.
+    native.process = true;
+    guest.Actors().Changed(native.key);
+    Frame(10);
+    REQUIRE(guest.Actors().Status()->actors.at(id).ready);
     REQUIRE(away.roles.size() == 1);
     const auto& target = away.roles.front();
     REQUIRE(target.copy);
     CHECK(target.copy->form != actor);
+    CHECK(target.copy->body == life);
     CHECK(target.copy->body == target.role.actor);
     CHECK(away.notices.size() == 1);
     row.roles = {{3}};
     host.JournalInput()->Changed(radiant);
     Frame(20);
+    CHECK(away.records[radiant].roles == row.roles);
+    CHECK(away.notices.size() == 1);
+}
+
+TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy becoming ready",
+                 "[world][quests][actor-alias]")
+{
+    Frame();
+    constexpr uint32_t actor = 0xff002145;
+    const auto id = NpcSubject(actor);
+    guests.hasProcess = false;
+    hosts.population = std::vector<NpcObservation>{{actor, 27, Dressed({})}};
+    Frame(12);
+    REQUIRE(guests.actors.contains(id));
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {}, {{3, RoleKind::Reference, {actor}}}};
+    host.JournalInput()->Notice({radiant, 10, 3});
+    Frame();
+    REQUIRE_FALSE(guest.Actors().Status()->actors.at(id).ready);
+    CHECK(away.roles.empty());
+
+    row.roles = {{3}};
+    host.JournalInput()->Changed(radiant);
+    auto& native = guests.actors.at(id);
+    native.process = true;
+    guest.Actors().Changed(native.key);
+    Frame(16);
+    REQUIRE(guest.Actors().Status()->actors.at(id).ready);
+    REQUIRE(away.roles.size() == 1);
+    CHECK_FALSE(away.roles.front().copy);
     CHECK(away.records[radiant].roles == row.roles);
     CHECK(away.notices.size() == 1);
 }
