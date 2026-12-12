@@ -26,7 +26,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
     Posted<std::optional<MapPoint>> pins;
-    Posted<MarkerEvent> markers;
+    Posted<uint32_t> markers;
     Posted<SubjectId> pickups;
     Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;

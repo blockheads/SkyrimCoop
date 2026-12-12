@@ -29,7 +29,7 @@ Engine::SignatureOf<19796> PressReference;
 
 struct ReferenceCallbacks
 {
-    void (*changed)(const TESForm*, uint32_t, bool, const void*);
+    void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);
     void (*moved)(TESObjectREFR*);
     void (*created)(uint32_t);

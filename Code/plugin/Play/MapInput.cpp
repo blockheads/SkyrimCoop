@@ -24,9 +24,9 @@ void Remove()
 }
 } // namespace
 
-void MapChanged(const TESForm* apForm, uint32_t aFlags, const void* apCaller)
+void MapChanged(const TESForm* apForm, uint32_t aFlags)
 {
-    if (const auto event = Native::Map::Change(apForm, aFlags, apCaller))
+    if (const auto event = Native::Map::Change(apForm, aFlags))
         if (const auto input = ActionInput())
             input->markers.Post(*event);
 }

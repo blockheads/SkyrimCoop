@@ -26,7 +26,7 @@ namespace Runtime
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectMaps();
-void MapChanged(const TESForm* apForm, uint32_t aFlags, const void* apCaller);
+void MapChanged(const TESForm* apForm, uint32_t aFlags);
 void AttachMap(bool aAttached);
 [[nodiscard]] MapPort& Maps();
 void ConnectItems();
