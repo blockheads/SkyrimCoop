@@ -198,8 +198,8 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
         return false;
     if (Side(*view, actor) == SpellSide::OtherPlayer && !Train(*actor, aState))
         return false;
-    const auto previous = actor->GetActorValue(ActorValueInfo::kInvisibility);
-    if (previous > 0.f || aState.invisibility > 0.f)
+    const auto previousInvisibility = actor->GetActorValue(ActorValueInfo::kInvisibility);
+    if (previousInvisibility > 0.f || aState.invisibility > 0.f)
     {
         if (!actor->GetNiNode() || !actor->currentProcess)
             return false;
