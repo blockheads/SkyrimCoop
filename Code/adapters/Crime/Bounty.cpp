@@ -5,6 +5,7 @@
 #include <Memory.h>
 #include <PlayerCharacter.h>
 #include <RuntimeVersion.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <Utils.h>
 #include <adapters/Actors/Reference.h>
@@ -16,6 +17,8 @@ namespace Coop::Native
 {
 namespace
 {
+thread_local bool s_applying{};
+
 bool PlayerEnemy(const TESFaction* aFaction) noexcept
 {
     // TESFaction flags +0x58, kPlayerIsEnemy (24504/24505, 1.7.104).
@@ -77,6 +80,44 @@ void UpdateGuestTrespass(Actor* aActor)
 }
 } // namespace
 
+void Justice::Listen(bool aEnable)
+{
+    if constexpr (SkyrimRuntime::CrimeSites)
+    {
+        // All three gold writers dispatch through this accessor after updating the player's map.
+        using Events = EventDispatcher<CrimeGoldEvent>*();
+        const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        auto* events = reinterpret_cast<Events*>(image + SkyrimRuntime::CrimeGoldEvents)();
+        if (aEnable)
+            events->RegisterSink(this);
+        else
+            events->UnRegisterSink(this);
+    }
+}
+
+BSTEventResult Justice::OnEvent(const CrimeGoldEvent*, const EventDispatcher<CrimeGoldEvent>*)
+{
+    Changed();
+    return BSTEventResult::kOk;
+}
+
+void Justice::Changed() const
+{
+    if (s_applying)
+        return;
+    if (const auto world = m_world.load())
+        world->input->Changed();
+}
+
+bool Justice::Enemy(TESFaction* apFaction, Engine::SignatureOf<24504>* apReal) const
+{
+    const bool was = PlayerEnemy(apFaction);
+    const bool current = apReal(apFaction);
+    if (was && !current)
+        Changed();
+    return current;
+}
+
 PartyCrime Justice::Read() const
 {
     PartyCrime result;
@@ -108,6 +149,7 @@ void Justice::Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent)
     auto* player = PlayerCharacter::Get();
     if (!player)
         return;
+    const ScopedSet applying(s_applying, true);
     reinterpret_cast<CrimeEngine::Player*>(player)->TheftWarnings = aCurrent.warnings;
     using Set = void(PlayerCharacter*, TESFaction*, bool, uint32_t);
     const auto set = reinterpret_cast<Set**>(*reinterpret_cast<uintptr_t**>(player))[SkyrimRuntime::SetCrimeGoldSlot];

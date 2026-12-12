@@ -8,6 +8,7 @@ namespace Coop
 struct CrimeCallbacks
 {
     virtual ~CrimeCallbacks() = default;
+    virtual void Changed() = 0;
     virtual void Alarm(Offence aAlarm) = 0;
     virtual void Report(BountyLine aLine) = 0;
     virtual void Confiscate(Confiscation aOrder) = 0;

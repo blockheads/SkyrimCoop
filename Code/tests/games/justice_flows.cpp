@@ -91,9 +91,9 @@ TEST_CASE_METHOD(CrimeGames, "The hold restores a pardoned guest and keeps each 
     Join();
     CHECK(other.law.state == home.law.state);
     CHECK(other.law.lines.empty());
-    home.law.state = {};
+    home.law.Write({});
     Frame();
-    guest.law.state = {{{holdFaction, 3, 0, 99, 11, true}}, 1};
+    guest.law.Write({{{holdFaction, 3, 0, 99, 11, true}}, 1});
     Frame();
     CHECK(guest.law.state == PartyCrime{});
     CHECK(other.law.state == PartyCrime{});
@@ -118,7 +118,7 @@ TEST_CASE_METHOD(CrimeGames, "Only the successful theft from a holder is valued 
     CHECK(home.law.thefts.front().stack == Quantity{Stolen(), 2});
     REQUIRE(bags.CountStack(ben, Stolen()) == 2);
     Join({{Stolen(), 3}});
-    home.law.state.warnings = 1;
+    home.law.Write({{}, 1});
     home.holders.reading = true;
     home.law.input->Confiscate({second, shopOwner, evidenceChest});
     Frame();
@@ -201,7 +201,7 @@ TEST_CASE("A guest's guard line spends the combined purse once and sends all sto
         games.host.Items().StackChanged(item.base);
         ++home.holders.objects[evidenceChest.form].items[item];
         home.law.input->Confiscate({{}, {}, evidenceChest});
-        home.law.state = {};
+        home.law.Write({});
     };
     games.Arrest();
     REQUIRE(games.other.menu.screen.open);

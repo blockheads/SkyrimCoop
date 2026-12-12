@@ -56,7 +56,7 @@ void Crime::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* state = MessageAs<NotifyPartyCrime>(aNotice))
     {
         m_state = *state;
-        m_nextRead = 0;
+        m_input->Changed();
     }
     else if (const auto* line = MessageAs<NotifyBountyLine>(aNotice))
         m_lines.push_back(*line);
@@ -77,18 +77,24 @@ void Crime::BetweenFrames(GameLoop, const CopyView& aView, HostCrime* apHost, ui
         m_port->Show(line);
     for (const auto sentence : std::exchange(m_sentences, {}))
         m_port->LoseProgress(sentence.bounty);
-    // Faction scripts can change hostility without an event. Also repair a guest's private overwrite.
-    if (aNow < m_nextRead)
-        return;
-    m_nextRead = aNow + 200;
-    if (apHost)
-        apHost->Observe(m_port->Read(), *m_port);
-    else if (m_state)
+    bool changed = false;
+    if (m_input->dirty.exchange(false))
     {
-        const auto before = m_port->Read();
-        if (before != *m_state)
-            m_port->Apply(before, *m_state);
-        m_port->Maintain(before != *m_state);
+        if (apHost)
+            changed = apHost->Observe(m_port->Read());
+        else if (m_state)
+        {
+            const auto before = m_port->Read();
+            changed = before != *m_state;
+            if (changed)
+                m_port->Apply(before, *m_state);
+        }
+    }
+    // The guest copy needs a fresh detection state before a deed. This does not read the bounty map.
+    if (changed || aNow >= m_nextSight)
+    {
+        m_nextSight = aNow + 200;
+        m_port->Maintain(changed);
     }
 }
 

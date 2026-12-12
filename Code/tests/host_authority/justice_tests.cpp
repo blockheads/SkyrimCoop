@@ -47,12 +47,34 @@ TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a ca
     CHECK(home.law.pockets.front() == std::pair{second, guard});
 }
 
+TEST_CASE_METHOD(CrimeGames, "Crime writers wake one read, including an enemy flag without a bounty", "[crime]")
+{
+    const auto hostReads = home.law.reads;
+    const auto guestReads = guest.law.reads;
+    Frame(45);
+    CHECK(home.law.reads == hostReads);
+    CHECK(guest.law.reads == guestReads);
+    home.law.Write({{{holdFaction, 0, 0, 0, 0, true}}, 1});
+    home.law.input->Changed();
+    Frame();
+    CHECK(home.law.reads == hostReads + 1);
+    CHECK(guest.law.reads == guestReads + 1);
+    CHECK(guest.law.state == home.law.state);
+    home.law.Write({{}, 1}); // 24504's cooldown expired.
+    Frame();
+    CHECK(guest.law.state == PartyCrime{{}, 1});
+    guest.law.Write({{{holdFaction, 0, 30}}, 0});
+    Frame();
+    CHECK(guest.law.state == home.law.state);
+    CHECK(home.law.reads == hostReads + 2);
+}
+
 TEST_CASE_METHOD(CrimeGames, "An empty authoritative crime snapshot clears private crime on a late join", "[crime]")
 {
-    other.law.state = {{{holdFaction, 22, 7, 42, 66, true}}, 2};
+    other.law.Write({{{holdFaction, 22, 7, 42, 66, true}}, 2});
     Join();
     CHECK(other.law.state == PartyCrime{});
-    home.law.state = {{{holdFaction, 10, 0, 8, 4, false}, {0xfe999023, 0, 0, 0, 0, true}}, 2};
+    home.law.Write({{{holdFaction, 10, 0, 8, 4, false}, {0xfe999023, 0, 0, 0, 0, true}}, 2});
     Frame();
     CHECK(guest.law.state == home.law.state);
     CHECK(other.law.state == home.law.state);

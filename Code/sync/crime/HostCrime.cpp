@@ -78,7 +78,7 @@ void HostCrime::Returned(GameLoop, int32_t aCount)
         next.due.count -= aCount;
 }
 
-void HostCrime::Observe(PartyCrime aState, CrimePort& aPort)
+bool HostCrime::Observe(PartyCrime aState)
 {
     const bool changed = m_state != aState;
     if (changed)
@@ -86,7 +86,7 @@ void HostCrime::Observe(PartyCrime aState, CrimePort& aPort)
         m_state = std::move(aState);
         m_out.Publish(MessageFrom<NotifyPartyCrime>(*m_state));
     }
-    aPort.Maintain(changed);
+    return changed;
 }
 
 void HostCrime::Snapshot(GameLoop, PlayerId aPlayer)

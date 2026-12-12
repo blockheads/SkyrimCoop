@@ -56,12 +56,14 @@ void Justice::Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aV
     world->input = m_bound;
     world->host = aView.host == aView.here;
     m_world.store(std::move(world));
+    Listen(true);
 }
 void Justice::Clear(const CrimeCallbacks& aInput)
 {
     if (m_bound.get() != &aInput)
         return;
     Detach();
+    Listen(false);
     m_bound.reset();
 }
 void Justice::Detach()
@@ -147,7 +149,10 @@ void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, 
             if (!world->host)
                 return; // The accepted pickup carries the taking player's permission.
             const ScopedSet scope(s_doer, s_doer ? s_doer : apActor);
-            return apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
+            apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
+            // A warning advances the player's counter without writing any faction's gold.
+            world->input->Changed();
+            return;
         }
     }
     apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);

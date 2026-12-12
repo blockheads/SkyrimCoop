@@ -75,6 +75,25 @@ struct Werewolf : Detour<37428>
     }
 };
 
+struct IsEnemy : Detour<24504>
+{
+    static constexpr bool kRecorded = false;
+    static bool Hook(TESFaction* apFaction)
+    {
+        return s_crime.enemy ? s_crime.enemy(apFaction, &Real) : Real(apFaction);
+    }
+};
+
+struct SetEnemy : Detour<24505>
+{
+    static void Hook(TESFaction* apFaction, bool aEnemy)
+    {
+        Real(apFaction, aEnemy);
+        if (s_crime.changed)
+            s_crime.changed();
+    }
+};
+
 struct CrimeGold : Detour<37379>
 {
     static constexpr bool kRecorded = false;
@@ -313,6 +332,8 @@ Initializer s_install([] {
     Install<Trespass>();
     Install<Werewolf>();
     Install<CrimeGold>();
+    Install<IsEnemy>();
+    Install<SetEnemy>();
     Install<Known>();
     Install<Report>();
     Install<Knowledge>();

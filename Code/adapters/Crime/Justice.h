@@ -1,5 +1,7 @@
 #pragma once
+#include <Events.h>
 #include <Functions/Core.h>
+#include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <adapters/Combat/Fighting.h>
 #include <atomic>
@@ -8,7 +10,8 @@
 struct Skills;
 namespace Coop::Native
 {
-class Justice final : public CrimePort
+struct CrimeGoldEvent;
+class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
 {
   public:
     Justice(Fighting& aCombat, bool (*aCanAct)(), void (*aServe)(Skills**, int32_t))
@@ -18,6 +21,8 @@ class Justice final : public CrimePort
     void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aView) override;
     void Clear(const CrimeCallbacks& aInput) override;
     void Detach();
+    void Changed() const;
+    bool Enemy(TESFaction* apFaction, Engine::SignatureOf<24504>* apReal) const;
     void Maintain(bool aChanged) override;
     PartyCrime Read() const override;
     void Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent) override;
@@ -65,6 +70,8 @@ class Justice final : public CrimePort
     int32_t Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::SignatureOf<37667>* apReal) const;
 
   private:
+    void Listen(bool aEnable);
+    BSTEventResult OnEvent(const CrimeGoldEvent*, const EventDispatcher<CrimeGoldEvent>*) override;
     static Actor* WarnedThief();
     static bool MissingThief();
     struct CrimeWorld

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
@@ -12,6 +13,11 @@ namespace Coop
 {
 struct CrimeInput final : CrimeCallbacks
 {
+    void Changed() override
+    {
+        dirty.store(true);
+    }
+    std::atomic<bool> dirty{true};
     void Alarm(Offence aAlarm) override
     {
         alarms.Post(aAlarm);
@@ -85,7 +91,7 @@ class HostCrime
         uint64_t sequence{};
         uint32_t caught{};
     };
-    void Observe(PartyCrime aState, CrimePort& aPort);
+    [[nodiscard]] bool Observe(PartyCrime aState);
     HostOutput m_out;
     PlayerId m_host;
     CrimePort* m_port;
@@ -118,7 +124,7 @@ class Crime
   private:
     Session& m_session;
     CrimePort* m_port;
-    uint64_t m_sequence{}, m_nextRead{};
+    uint64_t m_sequence{}, m_nextSight{};
     std::shared_ptr<CrimeInput> m_input{std::make_shared<CrimeInput>()};
     std::optional<PartyCrime> m_state;
     std::vector<BountyLine> m_lines;

@@ -46,8 +46,16 @@ struct FakeJustice final : CrimePort
     void Maintain(bool) override
     {
     }
+    mutable int reads{};
+    void Write(PartyCrime aState)
+    {
+        state = std::move(aState);
+        if (input)
+            input->Changed();
+    }
     PartyCrime Read() const override
     {
+        ++reads;
         return state;
     }
     void Apply(const PartyCrime&, const PartyCrime& aState) override
@@ -79,6 +87,7 @@ struct FakeJustice final : CrimePort
         if (state.holds.empty())
             state.holds.push_back({holdFaction});
         state.holds.front().nonViolent += aPrice;
+        input->Changed();
     }
     std::vector<Quantity> failed;
     void FailedDeposit(const HolderTarget&, const Quantity& aDue) override

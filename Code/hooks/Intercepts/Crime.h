@@ -1,6 +1,7 @@
 #pragma once
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
 
@@ -39,6 +40,8 @@ struct CrimeCallbacks
     TESObjectREFR* (*warned)(TESObjectREFR*, bool);
     const NiPoint3* (*turn)(const NiPoint3*);
     bool (*sentence)(int32_t);
+    bool (*enemy)(TESFaction*, Engine::SignatureOf<24504>*);
+    void (*changed)();
 };
 void SetCrimeCallbacks(CrimeCallbacks aCalls);
 void ServeTime(Skills** apSkills, int32_t aBounty);
