@@ -1,0 +1,301 @@
+#include <algorithm>
+#include <fake/ConversationGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr ActorLife shopkeeper{SubjectId{0x1012345679}, LifeId{43}};
+const NpcSpeech answer{guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\answer.fuz"};
+} // namespace
+
+TEST_CASE_METHOD(ConversationGames, "An old list, highlight, pick and close cannot overwrite another conversation",
+                 "[dialogue][dialogue-race][req:features/dialogue:R5]")
+{
+    host.Actors().Report(Dressed(shopkeeper));
+    Frame();
+    std::vector<std::string> delayed;
+    const auto copyTraffic = [&] {
+        Frame(1);
+        for (auto& packet : host.Outgoing())
+        {
+            delayed.push_back(packet.bytes);
+            guest.game.Bind(ana).Receive(std::move(packet.bytes));
+        }
+        Frame();
+    };
+    guest.Ask();
+    copyTraffic();
+    guest.Press(DialogueAction::Highlight, 1);
+    copyTraffic();
+    const auto rows = home.menu.reading.lines;
+    guest.Press(DialogueAction::Pick);
+    copyTraffic();
+    guest.Press(DialogueAction::Leave);
+    copyTraffic();
+    REQUIRE(delayed.size() >= 4);
+    home.menu.reading.lines = rows;
+    guest.Ask(shopkeeper);
+    Frame();
+    const auto current = guest.Current();
+    REQUIRE(current.speaker == shopkeeper);
+    const auto fills = guest.menu.refills;
+    for (const auto& packet : delayed)
+    {
+        guest.game.Bind(ana).Receive(packet);
+        Frame();
+        REQUIRE(guest.Current() == current);
+        CHECK(guest.menu.display.speaker == shopkeeper);
+        CHECK(guest.menu.screen.open);
+        CHECK(guest.menu.drawn == current.rows);
+        CHECK(guest.menu.screen.highlight == 0);
+        CHECK(guest.menu.refills == fills);
+    }
+}
+
+TEST_CASE_METHOD(ConversationGames, "Successive wheel steps stay ahead of their echoes",
+                 "[dialogue][dialogue-race][req:features/dialogue:R4]")
+{
+    home.menu.reading.lines.push_back({ben, {31, 32, 33, "Third"}});
+    home.menu.reading.lines.push_back({ben, {41, 42, 43, "Fourth"}});
+    guest.Ask();
+    home.Ask();
+    Frame(9);
+    // One guest frame for each key. Deliver only one key to the host per round trip.
+    std::vector<std::vector<Packet>> moves;
+    for (const auto row : {1u, 2u, 3u})
+    {
+        guest.menu.screen.highlight = row;
+        guest.game.Update();
+        guest.game.BetweenFrames();
+        REQUIRE(guest.menu.screen.highlight == row);
+        moves.push_back(guest.game.Outgoing());
+        REQUIRE_FALSE(moves.back().empty());
+    }
+    for (auto& step : moves)
+    {
+        for (auto& packet : step)
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        Frame();
+        CHECK(guest.menu.screen.highlight == 3);
+    }
+    CHECK(home.menu.screen.highlight == 3);
+    CHECK(guest.Current().highlight == 3);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A resting cursor cannot vote when the party scrolls or a third menu opens",
+                 "[dialogue][dialogue-race][req:features/dialogue:R4]")
+{
+    JoinThird();
+    home.menu.reading.lines.push_back({ben, {31, 32, 33, "Third"}});
+    guest.Ask();
+    home.Ask();
+    Frame(9);
+    home.menu.Hover(11.f, 2);
+    Frame();
+    witness.Ask();
+    Frame(9);
+    CHECK(home.menu.screen.highlight == 2);
+    CHECK(guest.menu.screen.highlight == 0);
+    CHECK(witness.menu.screen.highlight == 0);
+    guest.menu.screen.highlight = 1;
+    Frame();
+    home.menu.Hover(11.f, 2);
+    Frame();
+    CHECK(home.menu.screen.highlight == 1);
+    CHECK(witness.menu.screen.highlight == 1);
+    home.menu.Hover(15.f, 2);
+    Frame();
+    CHECK(home.menu.screen.highlight == 2);
+    CHECK(guest.menu.screen.highlight == 1);
+    witness.Press(DialogueAction::Leave);
+    Frame();
+    witness.Ask();
+    Frame();
+    CHECK(witness.menu.screen.highlight == 1);
+    guest.menu.screen.highlight = 0;
+    witness.menu.screen.highlight = 2;
+    Frame(9);
+    CHECK(home.Current().highlightChange == 3);
+    CHECK(home.menu.screen.highlight == guest.menu.screen.highlight);
+    CHECK(home.menu.screen.highlight == witness.menu.screen.highlight);
+    CHECK(home.menu.screen.highlight == home.Current().highlight);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A guest coming back to the answer sees its subtitle and hears the voice once",
+                 "[dialogue][voice][dialogue-race][req:features/dialogue:R1][req:features/dialogue:R6]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame();
+    home.Press(DialogueAction::Pick);
+    Frame();
+    host.Spoken(answer);
+    host.Spoken({guard, SpeechPart::Subtitle, "My answer."});
+    Frame();
+    const NpcSpeech text{guard, SpeechPart::Subtitle, "My answer.", true};
+    REQUIRE(guest.menu.heard == std::vector<NpcSpeech>{answer, text});
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    REQUIRE_FALSE(guest.menu.screen.open);
+    SECTION("The NPC is still speaking")
+    {
+        guest.Ask();
+        Frame();
+        CHECK(guest.menu.heard == std::vector<NpcSpeech>{answer, text, text});
+    }
+    SECTION("Another response has begun")
+    {
+        ++home.menu.reading.response;
+        guest.Ask();
+        Frame();
+        CHECK(guest.menu.heard == std::vector<NpcSpeech>{answer, text});
+    }
+    CHECK(guest.menu.answer == "Work?");
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(home.menu.skips == 0);
+    CHECK(home.menu.reading.active);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A guest reasking alone during the last answer never layers voices",
+                 "[dialogue][voice][dialogue-race][req:features/dialogue:R6]")
+{
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    host.Spoken(answer);
+    Frame();
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    REQUIRE_FALSE(home.menu.reading.active);
+    guest.Ask();
+    Frame();
+    CHECK(guest.menu.screen.open);
+    CHECK(guest.menu.heard == std::vector<NpcSpeech>{answer});
+}
+
+TEST_CASE_METHOD(ConversationGames, "Late menus get the pick while the answer runs and the next choices together",
+                 "[dialogue][voice][dialogue-race][req:features/dialogue:R1]")
+{
+    JoinThird();
+    home.Ask();
+    Frame();
+    home.Press(DialogueAction::Pick);
+    guest.Ask();
+    Frame();
+    REQUIRE(guest.menu.answer == home.menu.answer);
+    host.Spoken(answer);
+    Frame();
+    witness.Ask();
+    Frame();
+    for (auto* side : {&guest, &witness})
+    {
+        CHECK(side->menu.answer == "Work?");
+        CHECK(side->menu.drawn.empty());
+        CHECK(side->menu.heard == std::vector<NpcSpeech>{answer});
+    }
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(home.menu.skips == 0);
+    home.menu.reading.lines = {{cy, {21, 22, 23, "More?"}}};
+    Frame();
+    CHECK(home.menu.drawn == witness.menu.drawn);
+    REQUIRE(witness.menu.drawn.size() == 1);
+    CHECK(witness.menu.drawn.front().line.topic == 21);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A fight prevents both starts and a lost speaker ends even a pending answer",
+                 "[dialogue][ai][req:features/dialogue:R5]")
+{
+    home.menu.fighting = true;
+    guest.Ask();
+    home.Ask();
+    Frame();
+    REQUIRE(home.menu.starts.empty());
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK_FALSE(home.menu.screen.open);
+    home.menu.fighting = false;
+    guest.Ask();
+    home.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(guest.menu.answer == "Work?");
+    SECTION("Quest deletion")
+    {
+        host.Actors().RetireNpc(guard);
+    }
+    SECTION("Combat")
+    {
+        home.menu.fighting = true;
+    }
+    SECTION("Death")
+    {
+        auto dead = Dressed(guard);
+        dead.state.dead = true;
+        host.Actors().Report(dead);
+    }
+    Frame();
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(guest.Current() == Conversation{});
+    CHECK(home.menu.looking == PlayerId{});
+}
+
+TEST_CASE("A disconnect closes the mirror even if its speaker just lost its handle",
+          "[dialogue][join][dialogue-race][req:features/dialogue:R5]")
+{
+    TalkGame home{ana, first};
+    auto& host = home.game;
+    FakeConversation menu;
+    FakeInventory bag;
+    FakeCopies copies;
+    {
+        Game away(world, ben, ana, second, {.inventory = bag, .copies = &copies, .dialogue = &menu});
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        host.Actors().Report(Dressed(guard));
+        const auto settle = [&] {
+            for (int i = 0; i < 10; ++i)
+            {
+                for (auto& packet : away.Outgoing())
+                    host.Bind(ben).Receive(std::move(packet.bytes));
+                host.Update();
+                for (auto& packet : host.Outgoing())
+                    away.Bind(ana).Receive(std::move(packet.bytes));
+                away.Update();
+                host.BetweenFrames();
+                away.BetweenFrames();
+            }
+        };
+        settle();
+        REQUIRE(copies.actors.contains(guard.actor));
+        away.Conversations().Vote({DialogueAction::Talk, second, guard});
+        settle();
+        REQUIRE(menu.screen.open);
+        REQUIRE(menu.display.speaker == guard);
+        SECTION("Live copy")
+        {
+        }
+        SECTION("Lost process")
+        {
+            copies.actors.at(guard.actor).process = false;
+        }
+        SECTION("Freed handle")
+        {
+            copies.actors.erase(guard.actor);
+        }
+        host.Leave(ben);
+    }
+    CHECK_FALSE(menu.screen.open);
+    CHECK(menu.display.speaker == ActorLife{});
+    CHECK(copies.actors.empty());
+    host.Update();
+    host.BetweenFrames();
+    CHECK_FALSE(home.menu.reading.active);
+}

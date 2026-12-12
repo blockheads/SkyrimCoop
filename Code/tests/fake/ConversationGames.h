@@ -1,7 +1,7 @@
 #pragma once
-#include <fake/FakeFollowers.h>
 #include <dialogue/DialoguePort.h>
 #include <fake/ActorGames.h>
+#include <fake/FakeFollowers.h>
 #include <functional>
 
 namespace Coop::Tests
@@ -19,6 +19,27 @@ struct FakeConversation final : DialoguePort
     std::vector<NpcSpeech> heard;
     std::vector<DialogueRow> drawn;
     std::string answer;
+    unsigned delay{};
+    CursorPosition heldAt;
+    bool holding{};
+    // The movie takes one click after 750 ms. 52858 starts that interval again.
+    void Elapse(unsigned aMs)
+    {
+        delay = aMs >= delay ? 0 : delay - aMs;
+    }
+    void VoiceEnded()
+    {
+        if (!display.HoldsProgress())
+            delay = 750;
+    }
+    void Hover(float aX, uint32_t aRow)
+    {
+        screen.cursor = std::pair{aX, 12.f};
+        if (heldAt != screen.cursor)
+            holding = false;
+        if (!holding && aRow < drawn.size())
+            screen.highlight = aRow;
+    }
     std::function<void(const LineCause&)> onSay;
     PlayerId looking{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
@@ -43,6 +64,8 @@ struct FakeConversation final : DialoguePort
     }
     bool Start(const LineCause& aCause, bool) override
     {
+        if (fighting)
+            return false;
         starts.push_back(aCause);
         // 37200 can succeed while 35282 has already cleared the manager.
         reading.active = !nothing;
@@ -69,6 +92,7 @@ struct FakeConversation final : DialoguePort
     void End() override
     {
         ++ends;
+        looking = {};
         reading.active = false;
     }
     DialogueScreen Screen() override
@@ -96,9 +120,10 @@ struct FakeConversation final : DialoguePort
     bool List(const Conversation& aCurrent, bool aRefill) override
     {
         drawn = aCurrent.rows;
-        if (aRefill)
+        if (aRefill || !screen.highlight)
         {
             ++refills;
+            delay = 750;
             screen.highlight = 0;
         }
         answer.clear();
@@ -110,8 +135,8 @@ struct FakeConversation final : DialoguePort
     }
     bool Answer(std::string_view aText) override
     {
-        drawn.clear();
         answer = aText;
+        drawn.clear();
         screen.highlight.reset();
         return true;
     }
@@ -122,6 +147,8 @@ struct FakeConversation final : DialoguePort
     void Highlight(uint32_t aRow) override
     {
         screen.highlight = aRow;
+        heldAt = screen.cursor;
+        holding = true;
     }
     void Hear(const NpcSpeech& aSpeech) override
     {
@@ -135,10 +162,13 @@ struct TalkGame
     ActorLife player;
     FakeInventory bag;
     FakeFollowers followers;
+    FakeCopies copies;
     FakeConversation menu;
     Game game;
     TalkGame(PlayerId aPlayer, ActorLife aBody)
-        : id(aPlayer), player(aBody), game(world, id, ana, player, {.inventory = bag, .dialogue = &menu, .followers = &followers})
+        : id(aPlayer), player(aBody),
+          game(world, id, ana, player,
+               {.inventory = bag, .copies = &copies, .dialogue = &menu, .followers = &followers})
     {
     }
     const Conversation& Current()
@@ -148,6 +178,17 @@ struct TalkGame
     void Ask(ActorLife aNpc = guard, bool aForced = false)
     {
         game.Conversations().Vote({aForced ? DialogueAction::Force : DialogueAction::Talk, player, aNpc, {}, 0, 0, 40});
+    }
+    bool Click(uint32_t aRow = 0)
+    {
+        if (!menu.screen.open || menu.screen.otherMenu || menu.delay || aRow >= menu.drawn.size() ||
+            aRow >= menu.display.topics.size())
+            return false;
+        const auto& display = menu.display;
+        game.Conversations().Vote(
+            {DialogueAction::Pick, player, display.speaker, display.turn, aRow, display.topics[aRow]});
+        menu.Answer(menu.drawn[aRow].line.text);
+        return true;
     }
     void Press(DialogueAction aAction, uint32_t aRow = 0)
     {
@@ -169,6 +210,14 @@ struct ConversationGames
         Frame();
         static_cast<void>(host.Tools().DrainChat());
         static_cast<void>(guest.game.Tools().DrainChat());
+    }
+    void JoinThird()
+    {
+        REQUIRE(host.Join(cy, {third}));
+        witness.game.Actors().Report(Dressed(third));
+        Frame();
+        for (auto* side : {&home, &guest, &witness})
+            static_cast<void>(side->game.Tools().DrainChat());
     }
     void Frame(int aCount = 5)
     {
