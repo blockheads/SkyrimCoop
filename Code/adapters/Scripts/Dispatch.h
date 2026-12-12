@@ -24,6 +24,7 @@ class ActorCopies;
 
 // Borrowed for the synchronous call only. Consumers queue the value, never this pointer.
 [[nodiscard]] const ScriptCause* ActiveScript() noexcept;
+[[nodiscard]] bool SoloCounterWriter();
 
 class Dispatch final : public ScriptPort, public RewardPort
 {

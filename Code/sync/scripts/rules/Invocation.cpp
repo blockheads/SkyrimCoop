@@ -19,11 +19,15 @@ bool Named(std::string_view aName, std::string_view aExpected)
     return std::ranges::equal(aName, aExpected, {}, lower, lower);
 }
 
-const ScriptMember* Owner(const ScriptView& aView, uint64_t aHandle)
+bool CharacterHandle(uint64_t aHandle)
 {
     // An alias names its quest. Only forms and active effects name their owner in the low word.
-    return (aHandle >> 32) == 0xffff || (aHandle >> 48) == 2 ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle))
-                                                             : nullptr;
+    return (aHandle >> 32) == 0xffff || (aHandle >> 48) == 2;
+}
+
+const ScriptMember* Owner(const ScriptView& aView, uint64_t aHandle)
+{
+    return CharacterHandle(aHandle) ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle)) : nullptr;
 }
 
 ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPersonal)
@@ -192,6 +196,12 @@ TimerChange RegistrationFor(std::string_view aName)
     if (Named(aName, "UnregisterForUpdateGameTime"))
         return {UpdateEvent::GameTime, Registration::Stop};
     return {};
+}
+
+bool ScriptEvent::PersonalFrame() const
+{
+    return (CharacterHandle(handle) && static_cast<uint32_t>(handle) == kLocalPlayer) ||
+           Named(name, "OnPlayerLoadGame");
 }
 
 bool ScriptEvent::Plugin(uintptr_t aSender, uintptr_t aBegin, uintptr_t aEnd)

@@ -42,6 +42,7 @@ struct Invocation
     ScreenCapture* message{};
 };
 thread_local const Invocation* s_active;
+thread_local const BSScript::StackFrame* s_soloCaller;
 
 uintptr_t Key(const void* apAddress)
 {
@@ -268,6 +269,18 @@ bool Dispatch::Notice(const char* apText)
     return s_active && s_active->message && s_active->message->Notice(apText);
 }
 
+bool SoloCounterWriter()
+{
+    // Only inspected during a write. Follow this call's live frames, including helpers below the event.
+    for (const auto* frame = s_soloCaller; frame; frame = frame->pPrevious)
+    {
+        const auto name = frame->pFunction ? Text(frame->pFunction->GetName()) : std::string_view{};
+        if (ScriptEvent{HandleOf(&frame->self), name}.PersonalFrame())
+            return true;
+    }
+    return false;
+}
+
 void Dispatch::Initialize()
 {
     const auto module = GetModuleHandleW(nullptr);
@@ -435,6 +448,12 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto input = m_input();
     const auto calls = input ? input->ActiveScripts() : nullptr;
     auto* stack = appStack ? *appStack : nullptr;
+    if (!input && stack && stack->pTop)
+    {
+        // Solo has no routing view. Borrow only for the synchronous native, never through a VM wait.
+        const ScopedSet<const BSScript::StackFrame*> caller(s_soloCaller, stack->pTop->pPrevious);
+        return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+    }
     if (!calls || !stack || !stack->pTop || !apFunction || !apVm)
         return apReal(apFunction, appStack, apLogger, apVm, aFlag);
 

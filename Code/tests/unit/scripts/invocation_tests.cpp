@@ -457,6 +457,17 @@ TEST_CASE("The contact argument owns a world trigger even during a nested move",
     CHECK(own->personal);
 }
 
+TEST_CASE("A solo write can learn a player or effect counter without treating a quest alias as its owner",
+          "[scripts][globals][req:party/each-players-own:R9]")
+{
+    CHECK(ScriptEvent{0xffff00000014, "OnUpdate"}.PersonalFrame());
+    CHECK(ScriptEvent{0x2001100000014, "OnEffectStart"}.PersonalFrame());
+    CHECK(ScriptEvent{0x1001100000032, "onplayerloadgame"}.PersonalFrame());
+    CHECK_FALSE(ScriptEvent{0x1001100000014, "OnUpdate"}.PersonalFrame());
+    CHECK_FALSE(ScriptEvent{lever, "OnActivate"}.PersonalFrame());
+    CHECK_FALSE(ScriptEvent{0x2001100000042, "OnEffectStart"}.PersonalFrame());
+}
+
 TEST_CASE("CTDA 74 reads the judged guest's own counters and leaves shared story flags to Skyrim",
           "[scripts][conditions][globals][req:party/who-the-player-is:R2]")
 {

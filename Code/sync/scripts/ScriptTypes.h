@@ -84,6 +84,7 @@ struct ScriptEvent
     uint64_t handle{};
     std::string_view name;
     bool fromPlugin{};
+    [[nodiscard]] bool PersonalFrame() const;
     [[nodiscard]] static bool Plugin(uintptr_t aSender, uintptr_t aBegin, uintptr_t aEnd);
 };
 
