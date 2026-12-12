@@ -92,10 +92,11 @@ struct SpellFlight
     float power{};
     float scale{};
     bool alwaysHit{}, noDamageOutsideCombat{}, autoAim{}, cone{}, flag1{}, flag2{};
+    bool remote{}; // shooter is the blamed actor, origin belongs to the casting object
     template <class T> void Fields(T& a) noexcept
     {
         a(shooter, object, projectile, cell, world, weapon, ammo, spell, origin, angles, hand, area, power, scale,
-          alwaysHit, noDamageOutsideCombat, autoAim, cone, flag1, flag2);
+          alwaysHit, noDamageOutsideCombat, autoAim, cone, flag1, flag2, remote);
     }
     bool operator==(const SpellFlight&) const = default;
 };

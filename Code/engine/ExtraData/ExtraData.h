@@ -21,6 +21,7 @@ enum class ExtraDataType : uint32_t
     Teleport = 0x2B,
     LeveledCreature = 0x2D,
     LeveledItem = 0x2E,
+    MagicCaster = 0x31, // TESObjectREFR::GetMagicCaster, 19710
     CannotWear = 0x3D,
     Poison = 0x3E,
     Hotkey = 0x49, // a favorited stack and its number key (ExtraHotkey)

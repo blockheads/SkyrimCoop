@@ -6,7 +6,7 @@ namespace Coop
 {
 [[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
-[[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, uint32_t aSpell);
+[[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote);
 [[nodiscard]] bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);
 [[nodiscard]] bool AcceptCast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster,
                               const ActorFacts& aTarget);

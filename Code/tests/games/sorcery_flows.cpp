@@ -330,10 +330,11 @@ TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the
     CHECK_FALSE(guest.magic.known.contains(raised.actor));
 }
 TEST_CASE_METHOD(FightGames,
-                 "Storm Call bolts and an object's successive jets travel separately from the guest's weather shout",
+                 "A guest's RemoteCast uses its blamed actor while unowned trap jets come only from the host",
                  "[magic][req:features/magic:R3][req:general/once:R1]")
 {
-    SpellFlight bolt{.projectile = 0xe4cb5,
+    SpellFlight bolt{.shooter = second,
+                     .projectile = 0xe4cb5,
                      .world = 0x3c,
                      .spell = 0xe4cb7,
                      .origin = {1, 2, 3},
@@ -342,20 +343,28 @@ TEST_CASE_METHOD(FightGames,
                      .area = 5,
                      .power = .8f,
                      .scale = 2,
-                     .autoAim = true};
+                     .autoAim = true,
+                     .remote = true};
+    auto modded = bolt;
+    modded.projectile = 0xfe056778;
+    modded.spell = 0xfe056799;
     auto puff = bolt;
+    puff.shooter = {};
+    puff.remote = false;
     puff.object = 0x444;
     puff.spell = 0x12fcd;
     puff.projectile = 0x12345;
     const SpellLanding skies{second, second, 0x1234, 0x2345, 0,     1,     1,
                              {},     2,      false,  false,  LandingKind::ClearSkies};
     guest.magic.input->Post(bolt);
+    guest.magic.input->Post(modded);
+    guest.magic.input->Post(puff);
     home.magic.input->Post(puff);
     home.magic.input->Post(puff);
     guest.magic.input->Post(skies);
     Frames(9);
     CHECK(home.magic.applied == std::vector{skies});
-    CHECK(home.magic.launches == std::vector{bolt});
+    CHECK(home.magic.launches == std::vector{bolt, modded});
     CHECK(guest.magic.launches == std::vector{puff, puff});
     CHECK(guest.magic.applied.empty());
     JoinThird();

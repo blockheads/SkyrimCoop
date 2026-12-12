@@ -39,11 +39,6 @@ bool ValidTraining(const PlayerTraining& aTraining)
                return std::isfinite(s.base) && std::isfinite(s.permanent) && std::isfinite(s.current);
            });
 }
-bool Storm(uint32_t aSpell)
-{
-    // Storm Call's activator launches on the game running its script.
-    return aSpell == 0xe4cb7 || aSpell == 0xe98a2 || aSpell == 0xe98a3;
-}
 } // namespace
 
 SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
@@ -80,13 +75,13 @@ CastingStep ShowCast(const CastFacts& aCast)
     return aCast.ward || aCast.invisible ? CastingStep::Once : CastingStep::None;
 }
 
-ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, uint32_t aSpell)
+ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote)
 {
     if (aSide == SpellSide::Hidden)
         return ShotStep::Suppress;
     if (aSide == SpellSide::World)
-        return !aGuest || Storm(aSpell) ? ShotStep::Send : ShotStep::Native;
-    if (aConcentration)
+        return aGuest ? ShotStep::Native : ShotStep::Send;
+    if (aConcentration && !aRemote)
         return ShotStep::Native;
     return aSide == SpellSide::OtherPlayer || aSide == SpellSide::NpcCopy ? ShotStep::Suppress : ShotStep::Send;
 }
@@ -107,10 +102,12 @@ bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
 {
     if (aShot.shooter == ActorLife{})
     {
-        if (aFrom != aHost && (!Storm(aShot.spell) || aShot.projectile != 0xe4cb5 || aShot.weapon || aShot.ammo))
+        if (aFrom != aHost || aShot.remote)
             return false;
     }
     else if (!Owns(aFrom, aShot.shooter, aSource) || !aSource.alive || aShot.object)
+        return false;
+    if (aShot.remote && (!Form(aShot.spell) || aShot.weapon || aShot.ammo))
         return false;
     return Form(aShot.projectile) && (Form(aShot.cell) || Form(aShot.world)) && aShot.hand <= 4 &&
            aShot.spell < 0xff000000 && aShot.weapon < 0xff000000 && aShot.ammo < 0xff000000 &&

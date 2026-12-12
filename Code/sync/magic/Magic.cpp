@@ -16,9 +16,9 @@ CastingStep MagicCallbacks::Casting(const CastFacts& aCast)
 {
     return ShowCast(aCast);
 }
-ShotStep MagicCallbacks::Shot(SpellSide aSide, bool aChannel, bool aGuest, uint32_t aSpell)
+ShotStep MagicCallbacks::Shot(SpellSide aSide, bool aChannel, bool aGuest, bool aRemote)
 {
-    return JudgeShot(aSide, aChannel, aGuest, aSpell);
+    return JudgeShot(aSide, aChannel, aGuest, aRemote);
 }
 bool MagicCallbacks::Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget)
 {

@@ -37,12 +37,13 @@ TEST_CASE("An actor's concentration runs on copies while each trap jet travels b
     CHECK(ShowCast({.ward = true}) == CastingStep::Once);
     CHECK(ShowCast({.invisible = true}) == CastingStep::Once);
     CHECK(ShowCast({}) == CastingStep::None);
-    CHECK(JudgeShot(NpcCopy, true, true, 0x12fcd) == ShotStep::Native);
-    CHECK(JudgeShot(OtherPlayer, false, false, 1) == ShotStep::Suppress);
-    CHECK(JudgeShot(Player, false, true, 1) == ShotStep::Send);
-    CHECK(JudgeShot(World, true, false, 0x12fcd) == ShotStep::Send);
-    CHECK(JudgeShot(World, false, true, 0xe98a3) == ShotStep::Send);
-    CHECK(JudgeShot(World, false, true, 0x123) == ShotStep::Native);
+    CHECK(JudgeShot(NpcCopy, true, true, false) == ShotStep::Native);
+    CHECK(JudgeShot(OtherPlayer, false, false, false) == ShotStep::Suppress);
+    CHECK(JudgeShot(Player, false, true, false) == ShotStep::Send);
+    CHECK(JudgeShot(World, true, false, false) == ShotStep::Send);
+    CHECK(JudgeShot(World, false, true, false) == ShotStep::Native);
+    CHECK(JudgeShot(Player, true, true, true) == ShotStep::Send);
+    CHECK(JudgeShot(OtherPlayer, true, false, true) == ShotStep::Suppress);
 }
 TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot", "[EffectRules]")
 {

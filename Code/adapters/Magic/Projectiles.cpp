@@ -1,3 +1,4 @@
+#include <ExtraData/ExtraMagicCaster.h>
 #include <Forms/MagicItem.h>
 #include <Forms/TESAmmo.h>
 #include <Forms/TESObjectWEAP.h>
@@ -17,6 +18,16 @@ thread_local Projectile::LaunchData* s_replay{};
 uint32_t Id(const TESForm* apForm)
 {
     return apForm && apForm->formID < 0xff000000 ? apForm->formID : 0;
+}
+uint32_t Blame(const Projectile::LaunchData& d)
+{
+    if (!d.pShooter || !d.pSpell || d.pFromWeapon || d.pFromAmmo)
+        return 0;
+    // GetMagicCaster would allocate an extra if absent. Read only the active one.
+    const auto& list = d.pShooter->extraData;
+    const BSReadLockGuard guard(list.lock);
+    const auto* extra = static_cast<const ExtraMagicCaster*>(list.GetByTypeUnlocked(ExtraDataType::MagicCaster));
+    return extra && extra->source == d.pShooter && extra->caster.pCurrentSpell == d.pSpell ? extra->blame : 0;
 }
 TESObjectCELL* Cell(const SpellFlight& aShot)
 {
@@ -68,8 +79,14 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
     const auto view = Read();
     if (!view || !m_canAct())
         return apReal(apResult, d);
-    const auto* actor = ::Cast<Actor>(d.pShooter);
-    const auto step = MagicCallbacks::Shot(Side(*view, actor), Channel(d.pSpell), view->guest, Id(d.pSpell));
+    const auto* shooter = ::Cast<Actor>(d.pShooter);
+    const auto blame = shooter ? 0 : Blame(d);
+    std::optional<Reference> cause;
+    if (blame)
+        cause.emplace(blame);
+    const auto* actor = cause ? cause->Get() : shooter;
+    const bool remote = !shooter && actor;
+    const auto step = MagicCallbacks::Shot(Side(*view, actor), Channel(d.pSpell), view->guest, remote);
     if (step == ShotStep::Suppress && aCanSuppress && apResult)
     {
         apResult->handle.iBits = 0;
@@ -83,6 +100,7 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
         shot.shooter = body->life;
     else
         shot.object = Id(d.pShooter);
+    shot.remote = remote;
     shot.projectile = Id(d.pProjectileBase);
     shot.cell = Id(d.pParentCell);
     shot.world = Id(d.pParentCell->worldspace);
@@ -135,7 +153,7 @@ SpellResult Spells::Launch(const SpellFlight& s)
     if (s.spell)
         d.pSpell = ::Cast<MagicItem>(TESForm::GetById(s.spell));
     if ((s.weapon && !d.pFromWeapon) || (s.ammo && !d.pFromAmmo) || (s.spell && !d.pSpell) ||
-        (shooter.Get() && Channel(d.pSpell)))
+        (shooter.Get() && !s.remote && Channel(d.pSpell)))
         return SpellResult::Refused;
     d.Origin.x = s.origin[0];
     d.Origin.y = s.origin[1];
