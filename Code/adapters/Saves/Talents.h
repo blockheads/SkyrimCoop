@@ -18,6 +18,8 @@ namespace Coop::Native
 // Silence the soul gain sink (38505) around this write.
 [[nodiscard]] bool ApplySkills(PlayerCharacter& aPlayer, const CharacterSheet& aSheet);
 
+void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks,
+                        std::vector<uint32_t>& aSpells);
 // Observe perks, added spells and unlocked words after both sets of shouts are on the base.
 [[nodiscard]] bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet);
 [[nodiscard]] bool ApplyWords(PlayerCharacter& aPlayer, std::span<const uint32_t> aLock,

@@ -1,5 +1,6 @@
 #include <join/CreationRun.h>
 #include <join/rules/Arrival.h>
+#include <utility>
 
 namespace Coop
 {
@@ -58,10 +59,10 @@ CreationFacts CreationRun::Observe(uint64_t aNow)
         facts.named = m_port.Named();
     if (m_step == Settle && facts.inRoom)
     {
-        const auto revision = m_port.ProgressRevision();
-        if (revision != m_revision)
+        auto startup = m_port.Startup();
+        if (startup != m_startup)
         {
-            m_revision = revision;
+            m_startup = std::move(startup);
             m_lastChange = aNow;
         }
         facts.settlingMs = aNow >= m_since ? aNow - m_since : 0;
@@ -88,7 +89,7 @@ bool CreationRun::Perform(CreationStep aStep)
     case AddRaceSpells:
         return m_port.AddRaceSpells();
     case Settle:
-        m_revision = m_port.ProgressRevision();
+        m_startup = m_port.Startup();
         m_lastChange = m_since;
         return true;
     case Complete:

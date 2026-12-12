@@ -101,14 +101,14 @@ TEST_CASE_METHOD(Creator, "A guest from a running game leaves it once and waits 
     CHECK(Frame() == State::Creating);
     REQUIRE(game.spells);
     CHECK(Frame() == State::Creating);
-    CHECK(game.revisionReads == 0);
+    CHECK(game.startupReads == 0);
 
-    game.revision = 31;
+    game.startup.revision = 31;
     *game.spells = true;
     CHECK(Frame() == State::Creating);
-    CHECK(game.revisionReads == 1);
+    CHECK(game.startupReads == 1);
     CHECK(Frame(4999) == State::Creating);
-    ++game.revision;
+    ++game.startup.revision;
     CHECK(Frame() == State::Creating);
     CHECK(Frame(4999) == State::Creating);
     CHECK(Frame() == State::Completed);
@@ -362,24 +362,64 @@ TEST_CASE_METHOD(Creator, "Cancellation drains the dispatched spell call and ign
     CHECK(Frame(5000) == State::Completed);
 }
 
-TEST_CASE_METHOD(Creator, "A stream of startup changes cannot keep a named guest waiting indefinitely",
+TEST_CASE_METHOD(Creator, "Script grants restart the quiet window without a progress event",
+                 "[join][creation][req:features/session:R2]")
+{
+    game.startup.perks[10] = 1;
+    game.startup.spells = {20};
+    BeginSettling();
+    CHECK(Frame(4999) == State::Creating);
+    SECTION("A script grants a perk")
+    {
+        game.startup.perks[11] = 1;
+    }
+    SECTION("Only the rank of an existing perk changes")
+    {
+        game.startup.perks[10] = 2;
+    }
+    SECTION("A script grants an ability")
+    {
+        game.startup.spells.push_back(21);
+    }
+    SECTION("One ability replaces another")
+    {
+        game.startup.spells = {21};
+    }
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame(4999) == State::Creating);
+    CHECK(Frame() == State::Completed);
+}
+
+TEST_CASE_METHOD(Creator, "Silent grants cannot extend the fifteen-second limit",
                  "[join][creation][req:features/session:R2]")
 {
     BeginSettling();
-    for (int frame = 0; frame < 3; ++frame)
+    for (uint32_t spell = 1; spell <= 3; ++spell)
     {
-        ++game.revision;
+        game.startup.spells.push_back(spell);
         CHECK(Frame(4999) == State::Creating);
     }
-    ++game.revision;
+    game.startup.perks[4] = 1;
     CHECK(Frame(2) == State::Creating);
-    ++game.revision;
+    game.startup.perks[4] = 2;
     CHECK(Frame() == State::Completed);
-    CHECK(game.revisionReads == 6);
-    ++game.revision;
+    CHECK(game.startupReads == 6);
+    game.startup.perks[4] = 3;
     CHECK(Frame() == State::Completed);
-    CHECK(game.revisionReads == 6);
+    CHECK(game.startupReads == 6);
     CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "Losing the start room stops grant reads and fails at the engine deadline",
+                 "[join][creation][req:features/session:R2][req:features/session:R6]")
+{
+    BeginSettling();
+    game.inRoom = false;
+    CHECK(Frame(15000) == State::Creating);
+    CHECK(game.startupReads == 1);
+    CHECK(Frame(165000) == State::Failed);
+    CHECK(game.startupReads == 1);
+    CHECK(game.calls.back() == Call::End);
 }
 
 TEST_CASE_METHOD(Creator, "Quiet progress cannot substitute for a missing race spell callback",
@@ -388,7 +428,7 @@ TEST_CASE_METHOD(Creator, "Quiet progress cannot substitute for a missing race s
     RequestSpells();
     CHECK(Frame(15000) == State::Creating);
     CHECK(Frame(165000) == State::Failed);
-    CHECK(game.revisionReads == 0);
+    CHECK(game.startupReads == 0);
     CHECK(game.calls.back() == Call::End);
 }
 
@@ -397,12 +437,12 @@ TEST_CASE_METHOD(Creator, "A late race spell return starts its own wait and a re
 {
     RequestSpells();
     CHECK(Frame(179998) == State::Creating);
-    CHECK(game.revisionReads == 0);
+    CHECK(game.startupReads == 0);
     *game.spells = true;
     CHECK(Frame() == State::Creating);
     CHECK(Frame(4999) == State::Creating);
     CHECK(Frame() == State::Completed);
-    ++game.revision;
+    ++game.startup.revision;
     BeginSettling();
     CHECK(Frame(4999) == State::Creating);
     CHECK(Frame() == State::Completed);
@@ -413,9 +453,9 @@ TEST_CASE_METHOD(Creator, "Even at the quiet window limit creation respects load
 {
     BeginSettling();
     game.menus.loading = true;
-    ++game.revision;
+    ++game.startup.revision;
     CHECK(Frame(180000) == State::Creating);
-    CHECK(game.revisionReads == 1);
+    CHECK(game.startupReads == 1);
     CHECK(game.calls.back() == Call::Spells);
     SECTION("A delayed safe frame completes the guest despite a further change")
     {
@@ -428,7 +468,7 @@ TEST_CASE_METHOD(Creator, "Even at the quiet window limit creation respects load
         CHECK(Frame() == State::Creating);
         game.menus = {};
         CHECK(Frame() == State::Failed);
-        CHECK(game.revisionReads == 1);
+        CHECK(game.startupReads == 1);
     }
     CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
 }

@@ -1,5 +1,4 @@
 #pragma once
-#include <cstdint>
 #include <join/CreationTypes.h>
 
 namespace Coop
@@ -20,8 +19,8 @@ struct CreationPort
     [[nodiscard]] virtual bool Named() const = 0;
     [[nodiscard]] virtual bool AddRaceSpells() = 0;
     [[nodiscard]] virtual bool SpellsGiven() const = 0;
-    // Sample after the race spell return. A change can mean a startup script modified the player.
-    [[nodiscard]] virtual uint64_t ProgressRevision() const = 0;
+    // Only while settling, after InRoom confirmed the player on this frame.
+    [[nodiscard]] virtual StartupProgress Startup() const = 0;
     virtual void End() = 0;
 };
 } // namespace Coop

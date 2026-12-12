@@ -26,12 +26,12 @@ struct FakeCreation final : CreationPort
     bool inRoom{};
     bool dressed{};
     bool named{};
-    uint64_t revision{};
+    StartupProgress startup;
     std::shared_ptr<bool> spells;
     std::function<void()> onEnter;
     std::optional<Call> refuse;
     std::vector<Call> calls;
-    mutable unsigned roomReads{}, dressReads{}, revisionReads{};
+    mutable unsigned roomReads{}, dressReads{}, startupReads{};
 
     CreationMenus Menus() const override
     {
@@ -91,10 +91,10 @@ struct FakeCreation final : CreationPort
     {
         return spells && *spells;
     }
-    uint64_t ProgressRevision() const override
+    StartupProgress Startup() const override
     {
-        ++revisionReads;
-        return revision;
+        ++startupReads;
+        return startup;
     }
     void End() override
     {

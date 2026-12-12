@@ -125,22 +125,30 @@ void ApplyTints(PlayerCharacter& aPlayer, const CharacterSheet& aSheet)
 }
 } // namespace
 
+void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks,
+                        std::vector<uint32_t>& aSpells)
+{
+    aPerks.clear();
+    for (const auto* entry : aPlayer.perkRanks)
+        if (entry && entry->rank && PluginForm(entry->perk))
+        {
+            auto& rank = aPerks[entry->perk->formID];
+            rank = std::max(rank, entry->rank);
+        }
+
+    aSpells.clear();
+    aSpells.reserve(aPlayer.addedSpells.size);
+    for (uint32_t i = 0; i < aPlayer.addedSpells.size; ++i)
+        if (const auto* spell = aPlayer.addedSpells.Get(i); PluginForm(spell))
+            aSpells.push_back(spell->formID);
+}
+
 bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet)
 {
     const auto* base = PlayerBase(aPlayer);
     if (!base)
         return false;
-    aSheet.perks.clear();
-    aSheet.spells.clear();
-    for (const auto* entry : aPlayer.perkRanks)
-        if (entry && entry->rank && PluginForm(entry->perk))
-        {
-            auto& rank = aSheet.perks[entry->perk->formID];
-            rank = std::max(rank, entry->rank);
-        }
-    for (uint32_t i = 0; i < aPlayer.addedSpells.size; ++i)
-        if (const auto* spell = aPlayer.addedSpells.Get(i); PluginForm(spell))
-            aSheet.spells.push_back(spell->formID);
+    ReadPerksAndSpells(aPlayer, aSheet.perks, aSheet.spells);
     aSheet.words = WordsWithFlag(*base, TESForm::UNLOCKED);
     return true;
 }

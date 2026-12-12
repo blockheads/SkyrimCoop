@@ -14,6 +14,7 @@
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/Progress.h>
+#include <adapters/Saves/Talents.h>
 #include <intrin.h>
 
 namespace Coop::Native
@@ -254,6 +255,9 @@ bool Creation::AddRaceSpells()
     if (m_spells || !Named() || !InRoom() || RaceMenu() || Naming())
         return false;
 
+    // A first join reaches creation before PlaySession has a game to watch.
+    static_cast<void>(WatchProgress());
+
     // Use the installed quest script, including mod patches, without starting MQ101.
     auto* quest = TESForm::GetById(kIntroQuest);
     const auto* game = GameVM::Get();
@@ -288,10 +292,12 @@ bool Creation::SpellsGiven() const
     return m_spells && m_spells->load();
 }
 
-uint64_t Creation::ProgressRevision() const
+StartupProgress Creation::Startup() const
 {
-    // The shared progress observer must be running during creation, before the guest enters play.
-    return Native::ProgressRevision();
+    StartupProgress progress{.revision = Native::ProgressRevision()};
+    if (auto* player = PlayerCharacter::Get())
+        ReadPerksAndSpells(*player, progress.perks, progress.spells);
+    return progress;
 }
 
 void Creation::End()

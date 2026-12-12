@@ -39,7 +39,7 @@ class CreationRun final
     CreationPort& m_port;
     CreationStep m_step{CreationStep::Failed};
     uint64_t m_since{};
-    uint64_t m_revision{};
+    StartupProgress m_startup;
     uint64_t m_lastChange{};
     bool m_cancelled{};
     bool m_displaced{};
