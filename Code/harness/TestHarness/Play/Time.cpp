@@ -25,14 +25,22 @@ void ReadTime(nlohmann::json& aGame)
     const auto* clock = TimeData::Get();
     if (clock && clock->GameHour && clock->GameYear && clock->GameMonth && clock->GameDay && clock->GameDaysPassed &&
         clock->TimeScale)
-        aGame["time"] = {{"hour", clock->GameHour->f}, {"day", clock->GameDay->f}, {"month", clock->GameMonth->f},
-                         {"year", clock->GameYear->f}, {"days_passed", clock->GameDaysPassed->f},
-                         {"raw_days", clock->rawDaysPassed}, {"scale", clock->TimeScale->f}};
+        aGame["time"] = {{"hour", clock->GameHour->f},
+                         {"day", clock->GameDay->f},
+                         {"month", clock->GameMonth->f},
+                         {"year", clock->GameYear->f},
+                         {"days_passed", clock->GameDaysPassed->f},
+                         {"raw_days", clock->rawDaysPassed},
+                         {"scale", clock->TimeScale->f}};
 
     auto* ui = UI::Get();
     if (!ui || ui->closingAllMenus)
         return;
-    aGame["pauses"] = ui->numPausesGame;
+    if (const auto menus = ui->TryMenus())
+    {
+        aGame["pauses"] = ui->numPausesGame;
+        aGame["pausing_menus"] = ui->PausingMenus();
+    }
     if (const auto* player = PlayerCharacter::Get())
         aGame["sleep_seconds"] = player->sleepSeconds;
     if (!ui->GetMenuOpen("Sleep/Wait Menu"))

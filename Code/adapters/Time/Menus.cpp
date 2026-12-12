@@ -46,11 +46,11 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
     if (!name || aUi.closingAllMenus)
         return;
     const auto wait = m_wait.load();
-    const uint32_t flags = m_calls.flags(name, aMenu.uiMenuFlags, m_enabled, wait != Wait::Idle && wait != Wait::Requested);
+    const uint32_t flags =
+        m_calls.flags(name, aMenu.uiMenuFlags, m_enabled, wait != Wait::Idle && wait != Wait::Requested);
     if (flags == aMenu.uiMenuFlags)
         return;
     const auto instance = reinterpret_cast<uintptr_t>(&aMenu);
-    const std::lock_guard lock(m_menuLock);
     if (!m_enabled)
         return;
     auto& changed = m_changed[name];
@@ -60,45 +60,84 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
     aMenu.uiMenuFlags = flags;
 }
 
+void Time::ManualPause(UI& aUi)
+{
+    if (m_addedPause == m_withoutMenu)
+        return;
+    if (m_withoutMenu)
+        ++aUi.numPausesGame;
+    else if (aUi.numPausesGame > aUi.PausingMenus())
+        --aUi.numPausesGame; // Loading may already have reset our extra pause.
+    m_addedPause = m_withoutMenu;
+}
+
+void Time::RestoreMenus(UI& aUi)
+{
+    // A closed persistent menu keeps its instance, but no longer contributes to the stack count.
+    for (const auto& entry : aUi.menuMap)
+    {
+        const auto* name = entry.key.AsAscii();
+        auto* menu = entry.value.spMenu;
+        if (!name || !menu)
+            continue;
+        const auto found = m_changed.find(name);
+        if (found == m_changed.end() || found->second.instance != reinterpret_cast<uintptr_t>(menu))
+            continue;
+        if ((found->second.flags & IMenu::kPausesGame) && !menu->PausesGame() && aUi.menuStack.data)
+            for (const auto* open : aUi.menuStack)
+                if (open == menu)
+                    ++aUi.numPausesGame;
+        menu->uiMenuFlags |= found->second.flags;
+    }
+    m_changed.clear();
+}
+
+void Time::FinishMenus()
+{
+    if (m_restorePending && !m_enabled)
+        Menus(false);
+}
+
 void Time::Menus(bool aPlaying)
 {
     auto* ui = UI::Get();
-    if (!aPlaying)
-    {
-        // 82082 also runs on the UI job and loading thread. Take the saved bits before any UI lookup.
-        decltype(m_changed) saved;
-        {
-            const std::lock_guard lock(m_menuLock);
-            saved.swap(m_changed);
-        }
-        if (!ui)
-            return;
-        for (const auto& [name, changed] : saved)
-        {
-            auto* menu = ui->FindMenuByName(name.c_str());
-            if (!menu || changed.instance != reinterpret_cast<uintptr_t>(menu))
-                continue;
-            if ((changed.flags & IMenu::kPausesGame) && !menu->PausesGame() && ui->GetMenuOpen(name.c_str()))
-                ++ui->numPausesGame;
-            menu->uiMenuFlags |= changed.flags;
-        }
-        return;
-    }
+    m_restorePending = !aPlaying;
     if (!ui)
         return;
-    if (m_wait == Wait::Closing && !ui->GetMenuOpen(kRest))
-        m_wait = Wait::Idle;
-    // Covers already open menus on session entry, and menus which set a freeze bit again after kShow.
-    if (!m_calls.menus() || ui->closingAllMenus || !ui->menuStack.data)
-        return;
-    for (auto* menu : ui->menuStack)
     {
-        if (!menu || !(menu->uiMenuFlags & kPause))
-            continue;
-        const bool paused = menu->PausesGame();
-        Opening(*ui, *menu);
-        if (paused && !menu->PausesGame() && ui->numPausesGame)
-            --ui->numPausesGame;
+        // 82082 and 82083 own the same recursive lock. Never wait for the UI job while running a frame.
+        const auto menus = ui->TryMenus();
+        if (!menus || ui->closingAllMenus)
+            return;
+        ManualPause(*ui);
+        if (!aPlaying)
+        {
+            RestoreMenus(*ui);
+            m_restorePending = false;
+            return;
+        }
+        if (m_wait == Wait::Closing && !ui->GetMenuOpen(kRest))
+            m_wait = Wait::Idle;
+        if (!m_calls.menus() || !ui->menuStack.data)
+            return;
+        // An unconfirmed personal slider becomes a native pause once the party agrees.
+        const auto* rest = m_wait == Wait::Opening ? ui->FindMenuByName(kRest) : nullptr;
+        for (auto* menu : ui->menuStack)
+        {
+            if (!menu)
+                continue;
+            if (menu == rest && !menu->PausesGame())
+            {
+                menu->uiMenuFlags |= IMenu::kPausesGame;
+                ++ui->numPausesGame;
+            }
+            if (!(menu->uiMenuFlags & kPause))
+                continue;
+            const bool paused = menu->PausesGame();
+            Opening(*ui, *menu);
+            if (paused && !menu->PausesGame() && ui->numPausesGame)
+                --ui->numPausesGame;
+        }
     }
     if (ui->GetMenuOpen("Lockpicking Menu"))
     {
@@ -141,8 +180,8 @@ std::optional<MenuTarget> Time::Target(ItemWindow aWindow)
     auto* ui = UI::Get();
     if (!m_calls.menus() || !ui || !ui->GetMenuOpen(Name(aWindow)))
         return {};
-    const auto handle = aWindow == ItemWindow::Container ? ContainerMenu::GetTargetRefHandle()
-                                                         : BarterMenu::GetTargetRefHandle();
+    const auto handle =
+        aWindow == ItemWindow::Container ? ContainerMenu::GetTargetRefHandle() : BarterMenu::GetTargetRefHandle();
     MenuTarget result{handle, true};
     ENGINE_FUNCTION(lookup, 17201);
     auto key = handle;

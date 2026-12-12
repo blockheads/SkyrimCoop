@@ -64,3 +64,17 @@ for the region selection and override lifetime.
 These are static findings. Live checks remain for Survival and modded sleep effects,
 bed-specific bonuses, a follower with its menu obstructed, third-party menu movies,
 map rendering and input, and rest during a load or a rapid departure.
+
+### Who owns the menu stack
+
+Read in 1.7.104 on December 12. ProcessMessages (82082) takes the recursive lock at UI + 0x158
+at RVA 0x1169e82, before accessing the stack or the pause count. A close subtracts at 0x116a0d1,
+an open adds at 0x116a559 and the unlock is at 0x116a907 or 0x116a90e. This also brackets the
+insert callback at 82082 + 0x682. AdvanceMovies (82083) uses the same lock at 0x116aa44 and
+releases it at 0x116ac4f or 0x116ac57. Both calls run on Job_UI. Message processing can also run
+on a loading thread. The frame callback does not assume either is finished.
+
+The frame tries this lock once before reading the stack or changing its pause count. A busy UI
+defers the edit to a later frame, including a pending restore after leaving. The manual rest owns
+one pause while it has no movie. The harness reports the native pause total and the number of
+pausing menus under one lock. Compare these when no console command or manual rest owns a pause.

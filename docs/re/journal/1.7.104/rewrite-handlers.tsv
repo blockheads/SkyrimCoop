@@ -93,3 +93,5 @@ time	op	id	rva	item
 2026-12-12T15:11:17Z	comment	54049	0x9e59c0	{"addr":"0x1409e59c0","comment":"Propagate the corrupt-save flag to the load caller."}
 2026-12-12T15:11:17Z	comment	53929	0x9d85a6	{"addr":"0x1409d85a6","comment":"May skip this render. Waiting one frame cannot guarantee DeleteFunctor completion."}
 2026-12-12T15:11:17Z	comment	54069	0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
+2026-12-12T16:12:30Z	read	82082	0x1169d20	{"name":"UI::ProcessMessages takes the UI+0x158 recursive lock before stack and pause edits"}
+2026-12-12T16:12:30Z	read	82083	0x116aa10	{"name":"UI::AdvanceMovies takes the UI+0x158 recursive lock"}

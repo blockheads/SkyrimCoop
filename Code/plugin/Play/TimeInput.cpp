@@ -74,6 +74,11 @@ void DetachTime()
     s_time.Detach();
 }
 
+void FinishMenus()
+{
+    s_time.FinishMenus();
+}
+
 void ConnectTime()
 {
     Hooks::SetTimeCallbacks({

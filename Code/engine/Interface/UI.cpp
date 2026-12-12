@@ -19,6 +19,16 @@ EventDispatcher<MenuOpenCloseEvent>* UI::MenuOpenCloseSource() noexcept
     return reinterpret_cast<EventDispatcher<MenuOpenCloseEvent>*>(pad_0 + 0x8);
 }
 
+uint32_t UI::PausingMenus() const noexcept
+{
+    uint32_t count{};
+    if (menuStack.data)
+        for (const auto* menu : menuStack)
+            if (menu && menu->PausesGame())
+                ++count;
+    return count;
+}
+
 bool UI::GetMenuOpen(const BSFixedString& acName) const
 {
     if (acName.data == nullptr)

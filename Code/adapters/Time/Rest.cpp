@@ -54,16 +54,8 @@ void Time::OpenRest(bool aSleep)
 {
     m_wait = Wait::Opening;
     m_withoutMenu = false;
-    if (auto* menu = Menu())
-    {
-        // An unconfirmed slider was personal. The shared countdown owns a native pause.
-        if (!menu->PausesGame())
-        {
-            menu->uiMenuFlags |= IMenu::kPausesGame;
-            ++UI::Get()->numPausesGame;
-        }
-        return;
-    }
+    if (Menu())
+        return Menus(true);
     if (auto* queue = UIMessageQueue::Get())
         if (auto* data = UIMessageQueue::CreateData())
         {
@@ -110,15 +102,10 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
         }
     }
     // No movie, or OK saw a queued hide. Start the same native rest without a movie.
-    // Own one pause independently of any menu that may appear or close while we count down.
-    if (auto* ui = UI::Get(); ui && !m_addedPause)
-    {
-        ++ui->numPausesGame;
-        m_addedPause = true;
-    }
+    m_withoutMenu = true;
+    Menus(true);
     ENGINE_FUNCTION(startSleep, 40414);
     ENGINE_FUNCTION(startWait, 40415);
-    m_withoutMenu = true;
     m_wait = aDrive ? Wait::Manual : Wait::Following;
     if (aChoice.sleep)
         startSleep(player, static_cast<int32_t>(aChoice.hours));
@@ -144,23 +131,6 @@ uint32_t Time::StepRest()
     ENGINE_FUNCTION(step, 40485);
     step(player);
     return player->sleepSeconds;
-}
-
-void Time::ReleasePause()
-{
-    if (!std::exchange(m_addedPause, false))
-        return;
-    auto* ui = UI::Get();
-    if (!ui || !ui->numPausesGame)
-        return;
-    // A load may already have reset the count. Never take another menu's native pause.
-    uint32_t menus{};
-    if (ui->menuStack.data)
-        for (const auto* menu : ui->menuStack)
-            if (menu && menu->PausesGame())
-                ++menus;
-    if (ui->numPausesGame > menus)
-        --ui->numPausesGame;
 }
 
 void Time::Follow(uint32_t aRemaining)
@@ -213,6 +183,6 @@ void Time::EndRest()
     if (auto* queue = UIMessageQueue::Get(); queue && (menu || previous == Wait::Opening || m_withoutMenu))
         queue->AddMessage(kRest, UIMessage::kHide, nullptr);
     m_withoutMenu = false;
-    ReleasePause();
+    Menus(m_enabled);
 }
 } // namespace Coop::Native

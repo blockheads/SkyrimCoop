@@ -20,6 +20,7 @@ void ConnectTravel();
 void ConnectItems();
 void ConnectTime();
 void DetachTime();
+void FinishMenus();
 [[nodiscard]] InventoryPort& ItemPort();
 [[nodiscard]] TimePort& Calendar();
 } // namespace Runtime

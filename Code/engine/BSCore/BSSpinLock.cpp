@@ -31,6 +31,22 @@ void BSSpinLock::Lock(uint32_t aPauseAttempts) noexcept
     _mm_sfence();
 }
 
+bool BSSpinLock::try_lock() noexcept
+{
+    const auto thread = static_cast<uint32_t>(GetCurrentThreadId());
+    _mm_lfence();
+    if (owningThread == thread)
+    {
+        _InterlockedIncrement(Count());
+        return true;
+    }
+    if (_InterlockedCompareExchange(Count(), 1, 0) != 0)
+        return false;
+    owningThread = thread;
+    _mm_sfence();
+    return true;
+}
+
 void BSSpinLock::Unlock() noexcept
 {
     _mm_lfence();

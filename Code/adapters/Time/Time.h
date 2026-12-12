@@ -1,7 +1,7 @@
 #pragma once
 #include <NetImmerse/NiPointer.h>
 #include <atomic>
-#include <mutex>
+#include <map>
 #include <string>
 #include <string_view>
 #include <time/TimePort.h>
@@ -60,6 +60,7 @@ class Time final : public TimePort
         return m_enabled;
     }
     void Detach();
+    void FinishMenus();
     [[nodiscard]] bool Skip(const TimeData& aTime, float aSeconds) const;
     [[nodiscard]] float Requested(float aRate);
     void Weather(const TESWeather* apWeather, bool aOverride);
@@ -74,7 +75,8 @@ class Time final : public TimePort
 
   private:
     void Menus(bool aPlaying);
-    void ReleasePause();
+    void ManualPause(UI& aUi);
+    void RestoreMenus(UI& aUi);
     enum class Wait
     {
         Idle,
@@ -103,7 +105,7 @@ class Time final : public TimePort
         uintptr_t instance{};
         uint32_t flags{};
     };
-    std::mutex m_menuLock;
+    bool m_restorePending{};
     std::map<std::string, ChangedMenu, std::less<>> m_changed;
 };
 } // namespace Coop::Native

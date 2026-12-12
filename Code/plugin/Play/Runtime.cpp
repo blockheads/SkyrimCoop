@@ -358,6 +358,7 @@ bool FinishCopyJobs()
 
 bool FinishNativeJobs()
 {
+    FinishMenus();
     const bool seatsReleased = s_riding.FinishRetirements();
     const bool retired = FinishCopyJobs();
     const bool idle = s_animation.ReapAndCheckIdle();

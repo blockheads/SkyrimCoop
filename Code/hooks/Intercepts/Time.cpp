@@ -4,6 +4,7 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Time.h>
+#include <RuntimeVersion.h>
 
 namespace Hooks
 {
@@ -72,12 +73,7 @@ struct SkyUpdate : Detour<26231>
     }
 };
 
-// Preserve the existing runtime choice of SleepWaitMenu::OK.
-#if COOP_SKYRIM_1_6_1170
-struct Confirm : Detour<52488>
-#else
-struct Confirm : Detour<524025>
-#endif
+struct Confirm : Detour<SkyrimRuntime::SleepWaitOk>
 {
     static void Hook(const FxDelegateArgs& aArgs)
     {

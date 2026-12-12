@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BSCore/BSSpinLock.h>
 #include <BSCore/BSTHashMap.h>
+#include <mutex>
 #include <Misc/BSFixedString.h>
 #include <Primitives.h>
 
@@ -100,7 +102,10 @@ public:
     // if the menu is opened, and frees it otherwise.
     creation::BSTHashMap<BSFixedString, UIMenuEntry> menuMap;
 
-    uint64_t spinlock;
+    // ProcessMessages (82082) and AdvanceMovies (82083) both hold this while accessing the stack.
+    BSSpinLock menuLock;
+    [[nodiscard]] auto TryMenus() { return std::unique_lock(menuLock, std::try_to_lock); }
+    [[nodiscard]] uint32_t PausingMenus() const noexcept; // requires menuLock
     // These offsets are a bit unreliable.
     //
     //
@@ -124,4 +129,5 @@ public:
 
 // intellisense is too dumb but the compiler knows.
 static_assert(sizeof(UI) == 0x1C8);
+static_assert(offsetof(UI, menuLock) == 0x158);
 static_assert(offsetof(UI, numPausesGame) == 0x160);
