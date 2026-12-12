@@ -2,6 +2,7 @@
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeWorld.h>
+#include <fake/TravelGames.h>
 #include <game/GameInput.h>
 #include <scripts/DirectTypes.h>
 #include <scripts/rules/Invocation.h>
@@ -297,4 +298,27 @@ TEST_CASE_METHOD(Watchers, "An unanswered camera releases both the Papyrus stack
     }
     CHECK(Ask() == true);
     CHECK(home.returns.size() == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A loading guest cannot hold sight open across a door or answer with the old camera",
+                 "[questions][sight][travel][req:party/who-the-player-is:R3]")
+{
+    const auto vm = host.ScriptInput();
+    const auto ask = [&] { return vm->sight.Read(*vm->View(), {wall.target, second}, false); };
+    away.scripts.visible = true;
+    REQUIRE_FALSE(ask().has_value());
+    Frames(5);
+    REQUIRE(ask() == true);
+    away.native.loading = true;
+    home.native.queue = QueuedMove{road, 0, true};
+    Frames(12);
+    REQUIRE(away.native.queue);
+    CHECK(ask() == false); // Host knows the departure even if the other game is still sending reports.
+    CHECK_FALSE(vm->sight.Waiting());
+    away.native.loading = false;
+    Frames(16);
+    Together(road);
+    REQUIRE_FALSE(ask().has_value());
+    Frames(5);
+    CHECK(ask() == true);
 }

@@ -23,7 +23,8 @@ void Game::Live::RunScripts(uint64_t aNow)
         for (const auto id : items.JoinOrder())
         {
             const auto& player = items.Player(id);
-            profiles.push_back({id, player.body, items.Contents(id), player.alive});
+            const bool travelling = id != session.Local() && travel.Enabled() && host->travel.InTransit(id);
+            profiles.push_back({id, player.body, items.Contents(id), player.alive, travelling});
         }
         version = items.RosterVersion();
         const auto previous = scripts.Input()->View()->balances;
