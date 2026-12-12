@@ -155,15 +155,13 @@ void PlaySession::Leave(GuestDeparture aCause)
 void PlaySession::LeaveParty(const PlayFrame& aFrame)
 {
     const bool playing = m_network.InParty() && !m_network.Held() && !aFrame.changingWorld;
-    const bool needsFile = m_stage == Stage::Guest && m_exit.cause == GuestDeparture::Quit &&
-                           (m_network.InParty() || m_progress.Active());
-    const auto result = playing ? Capture(aFrame, ProgressBoundary::Exit) : ProgressResult::Unavailable;
-    // Refuse this request without blocking play if the disk stays unwritable.
-    if (needsFile && result != ProgressResult::Ready)
+    if (!m_exit.hostWaitingSince)
     {
-        m_exit.cause = GuestDeparture::None;
-        m_port.Notify(ProgressNotice(result));
-        return Service(aFrame.now);
+        const auto result = playing ? Capture(aFrame, ProgressBoundary::Exit) : ProgressResult::Unavailable;
+        const bool guestExit = m_stage == Stage::Guest && m_exit.cause == GuestDeparture::Quit &&
+                               (m_network.InParty() || m_progress.Active());
+        if (guestExit && result != ProgressResult::Ready)
+            m_port.Notify(ProgressNotice(result));
     }
     if (!playing)
         return Disconnect();

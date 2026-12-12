@@ -19,7 +19,7 @@ struct CreationPort
     [[nodiscard]] virtual bool Named() const = 0;
     [[nodiscard]] virtual bool AddRaceSpells() = 0;
     [[nodiscard]] virtual bool SpellsGiven() const = 0;
-    // Only while settling, after InRoom confirmed the player on this frame.
+    // Copies perk and spell lists only while settling in the creation room (5-15 seconds).
     [[nodiscard]] virtual StartupProgress Startup() const = 0;
     virtual void End() = 0;
 };

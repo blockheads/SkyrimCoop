@@ -3,17 +3,6 @@
 
 namespace Coop
 {
-ProgressBoundary ProgressAt(ProgressBoundary aRequested, bool aHosting, uint64_t aNow,
-                            std::optional<uint64_t> aChecked) noexcept
-{
-    // Health and effect timers change without events. Ordinary event reads must not postpone this comparison.
-    constexpr uint64_t checkpointMs = 5000;
-    if (!aHosting && aRequested == ProgressBoundary::Playing && aChecked && aNow >= *aChecked &&
-        aNow - *aChecked >= checkpointMs)
-        return ProgressBoundary::Checkpoint;
-    return aRequested;
-}
-
 bool CanReadProgress(ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aUnavailable) noexcept
 {
     constexpr uint64_t retryMs = 250;
@@ -24,9 +13,9 @@ bool CanReadProgress(ProgressBoundary aBoundary, uint64_t aNow, std::optional<ui
 std::string_view ProgressNotice(ProgressResult aResult) noexcept
 {
     if (aResult == ProgressResult::WriteFailed)
-        return "Could not save your character. Check your local character folder and try leaving again.";
+        return "Couldn't write your character file. Your local copy may be out of date.";
     if (aResult == ProgressResult::Unavailable)
-        return "Your character isn't ready to save. Close any menus and try leaving again.";
+        return "Couldn't read your character before leaving. Your local copy may be out of date.";
     return {};
 }
 

@@ -25,7 +25,6 @@ class Progress
     std::optional<CharacterSheet> m_reported;
     uint64_t m_handled{};
     ProgressFile m_file{};
-    std::optional<uint64_t> m_checked;
     std::optional<uint64_t> m_unavailable;
 };
 } // namespace Coop

@@ -19,8 +19,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (!m_last || !m_last->sheet || aGame.World() != m_world)
         return Unavailable;
     const auto revision = aPort.ProgressRevision();
-    const auto boundary = ProgressAt(aBoundary, aHosting, aNow, m_checked);
-    switch (NextProgress(m_handled, revision, aHosting, m_file, boundary))
+    switch (NextProgress(m_handled, revision, aHosting, m_file, aBoundary))
     {
     case ProgressWork::Idle:
         return Ready;
@@ -33,7 +32,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     case ProgressWork::ReadGuest:
         break;
     }
-    if (!CanReadProgress(boundary, aNow, m_unavailable))
+    if (!CanReadProgress(aBoundary, aNow, m_unavailable))
         return Unavailable;
 
     const auto actors = aGame.Actors().Status();
@@ -41,9 +40,9 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         return Unavailable;
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
-    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, boundary) : std::nullopt;
+    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary) : std::nullopt;
     // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
-    if (!plan || (!aHosting && boundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
+    if (!plan || (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
     {
         m_unavailable = aNow;
         return Unavailable;
@@ -51,15 +50,13 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
 
     m_unavailable.reset();
     m_handled = revision;
-    if (!m_checked || boundary != ProgressBoundary::Playing)
-        m_checked = aNow;
     if (plan->report)
     {
         aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);
         m_reported.reset();
     }
     // A successful earlier write cannot prove the file still exists when the guest leaves.
-    if (plan->store || (!aHosting && boundary == ProgressBoundary::Exit && !aPort.Stored(*m_last)))
+    if (plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(*m_last)))
     {
         if (!plan->report && !m_reported)
             m_reported = std::move(m_last->sheet);
