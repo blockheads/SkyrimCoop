@@ -73,7 +73,7 @@ class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
     void Listen(bool aEnable);
     BSTEventResult OnEvent(const CrimeGoldEvent*, const EventDispatcher<CrimeGoldEvent>*) override;
     static Actor* WarnedThief();
-    static bool MissingThief();
+    static WarningTarget Recipient(TESObjectREFR* apPassed, bool aStart);
     struct CrimeWorld
     {
         std::shared_ptr<CrimeCallbacks> input;

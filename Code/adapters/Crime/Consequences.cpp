@@ -151,10 +151,11 @@ uintptr_t Justice::Seize(ExtraContainerChanges::Data* apItems, TESObjectREFR* ap
                          TESForm* apOwner, bool aAll, bool aShow, Engine::SignatureOf<16120>* apReal) const
 {
     const auto world = m_world.load();
-    if (MissingThief() && apFrom == PlayerCharacter::Get())
+    const auto recipient = Recipient(apFrom, false);
+    if (recipient == WarningTarget::Departed)
         return 0;
-    auto* thief = WarnedThief();
-    if (world && apFrom == PlayerCharacter::Get() && (thief || s_confiscating))
+    auto* thief = recipient == WarningTarget::Thief ? WarnedThief() : nullptr;
+    if (world && (thief || (s_confiscating && apFrom == PlayerCharacter::Get())))
     {
         if (!world->host || !m_canAct())
             return 0;

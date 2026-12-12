@@ -120,3 +120,13 @@ TEST_CASE("A caught pocket names a live NPC and a lock roll belongs to just one 
     CHECK_FALSE(CheckLock(pick, {pick.lock + 1, 17, false}));
     CHECK_FALSE(CheckLock(pick, {pick.lock, 18, false}));
 }
+
+TEST_CASE("Only the player's slot in a warning follows the guest thief",
+          "[CrimeRules][req:features/crime:E1][req:features/crime:E5]")
+{
+    CHECK(Warned(true, true, false) == WarningTarget::Thief);
+    CHECK(Warned(false, true, false) == WarningTarget::Original);
+    CHECK(Warned(true, false, false) == WarningTarget::Original);
+    CHECK(Warned(true, false, true) == WarningTarget::Departed);
+    CHECK(Warned(false, false, true) == WarningTarget::Original);
+}

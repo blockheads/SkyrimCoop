@@ -36,6 +36,11 @@ Accusation CrimeCallbacks::Violence(bool aHost, bool aPlayerAttacker, bool aPlay
     return DecideViolence(aHost, aPlayerAttacker, aPlayerVictim);
 }
 
+WarningTarget CrimeCallbacks::Warning(bool aPlayerSlot, bool aThief, bool aDeparted)
+{
+    return Warned(aPlayerSlot, aThief, aDeparted);
+}
+
 bool CrimeCallbacks::Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return HasGrudge(aEnemy, aVictim, aAngry, aKnown);

@@ -42,6 +42,15 @@ Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim)
     return aPlayerVictim ? Accusation::Ignore : Accusation::Party;
 }
 
+WarningTarget Warned(bool aPlayerSlot, bool aThief, bool aDeparted)
+{
+    if (!aPlayerSlot)
+        return WarningTarget::Original;
+    if (aDeparted)
+        return WarningTarget::Departed;
+    return aThief ? WarningTarget::Thief : WarningTarget::Original;
+}
+
 bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return aEnemy || aVictim || aAngry || aKnown;

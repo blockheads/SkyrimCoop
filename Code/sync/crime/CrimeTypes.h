@@ -57,6 +57,13 @@ enum class Accusation : uint8_t
     Party
 };
 
+enum class WarningTarget : uint8_t
+{
+    Original,
+    Thief,
+    Departed
+};
+
 enum class WitnessDecision : uint8_t
 {
     Native,

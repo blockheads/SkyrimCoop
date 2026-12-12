@@ -445,8 +445,9 @@ void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<
 
 TESObjectREFR* Justice::Warned(TESObjectREFR* apPassed, bool aStart)
 {
-    auto* copy = aStart ? s_doer : s_warned;
-    return copy && apPassed == PlayerCharacter::Get() ? copy : apPassed;
+    if (Recipient(apPassed, aStart) == WarningTarget::Thief)
+        return aStart ? s_doer : s_warned;
+    return apPassed;
 }
 const NiPoint3* Justice::Turn(const NiPoint3* apPoint)
 {
@@ -473,9 +474,10 @@ int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::
     return player && player->currentProcess ? apReal(apActor, player, aIgnore) : normal;
 }
 
-bool Justice::MissingThief()
+WarningTarget Justice::Recipient(TESObjectREFR* apPassed, bool aStart)
 {
-    return s_missingThief;
+    const auto* thief = aStart ? s_doer : s_warned;
+    return CrimeCallbacks::Warning(apPassed == PlayerCharacter::Get(), thief != nullptr, !aStart && s_missingThief);
 }
 
 Actor* Justice::WarnedThief()

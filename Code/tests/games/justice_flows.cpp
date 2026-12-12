@@ -685,7 +685,7 @@ TEST_CASE_METHOD(CrimeGames, "A returning thief gets the current holds and only 
     Join();
     host.Leave(ben);
     guests.erase(guests.begin());
-    home.law.Write({{{0x28170, 55, 11, 14, 12, true}, {holdFaction, 0, 0, 0, 0, true}}, 2});
+    home.law.Write({{{0x28170, 55, 11, 14, 12, true}, {holdFaction, 0, 50, 50, 0}}, 2});
     Frame();
 
     CrimeGame back{PlayerId{54}, {SubjectId{0x400000002}, LifeId{2}}};
@@ -724,6 +724,18 @@ TEST_CASE_METHOD(CrimeGames, "Only the host keeps sight of both guest copies bet
     CHECK(home.law.sightings.at(third.actor) >= 3);
     CHECK(guest.law.sightings.empty());
     CHECK(other.law.sightings.empty());
+
+    home.law.Write({{{holdFaction, 0, 0, 0, 0, true}}});
+    Frame();
+    CHECK(guest.law.state == home.law.state);
+    CHECK(other.law.state == home.law.state);
+    guest.law.Write({});
+    Frame();
+    CHECK(guest.law.state == home.law.state);
+    home.law.Write({});
+    Frame();
+    CHECK(guest.law.state == PartyCrime{});
+    CHECK(other.law.state == PartyCrime{});
 
     const auto steal = [&](int32_t level, size_t attempt) {
         home.law.detection[second.actor] = level;
