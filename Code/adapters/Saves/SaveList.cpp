@@ -8,7 +8,13 @@ namespace Coop::Native
 {
 namespace
 {
-std::atomic<bool> s_hidden{};
+std::atomic<HideSaveRows> s_hidden{};
+
+bool RowsHidden() noexcept
+{
+    const auto hidden = s_hidden.load(std::memory_order_acquire);
+    return hidden && hidden();
+}
 
 void ClearRows(const UISaveLoadManager& aManager) noexcept
 {
@@ -16,19 +22,19 @@ void ClearRows(const UISaveLoadManager& aManager) noexcept
     ENGINE_FUNCTION(removeElements, 82280);
     constexpr uint32_t kArray = 7;
     const auto& list = aManager.entryList;
-    if (list.objectInterface && (list.type & GFxValue::kTypeMask) == kArray)
+    if (list.objectInterface && (list.type & GFxValue::kTypeMask) == kArray && list.value.object)
         removeElements(list.objectInterface, list.value.object, 0, -1);
 }
 } // namespace
 
-void SetSaveRowsHidden(bool aHidden) noexcept
+void SetSaveRowSource(HideSaveRows aHidden) noexcept
 {
-    s_hidden.store(aHidden, std::memory_order_relaxed);
+    s_hidden.store(aHidden, std::memory_order_release);
 }
 
 bool ShowEmptySaveList(UISaveLoadManager* apManager, GFxMovie** apMovie) noexcept
 {
-    if (!s_hidden.load(std::memory_order_relaxed) || !apManager || !apMovie || !*apMovie)
+    if (!RowsHidden() || !apManager || !apMovie || !*apMovie)
         return false;
 
     // Finish an empty batch here. The save thread's list also serves Continue.
@@ -42,7 +48,7 @@ bool ShowEmptySaveList(UISaveLoadManager* apManager, GFxMovie** apMovie) noexcep
 void CharacterRowsBuilt(CharacterRows* apRows) noexcept
 {
     // 52890 has already pushed "Show all saves", even with no characters.
-    if (s_hidden.load(std::memory_order_relaxed) && apRows && apRows->manager)
+    if (RowsHidden() && apRows && apRows->manager)
         ClearRows(*apRows->manager);
 }
 } // namespace Coop::Native

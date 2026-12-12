@@ -1,0 +1,12 @@
+time	op	id	rva	item
+2026-12-12T12:22:05Z	read	82280	0xcf6f40	{"name": "GFxValue::ObjectInterface::RemoveElements"}
+2026-12-12T12:22:05Z	read	52893	0x98fb90	{"name": "UISaveLoadManager::sub_52893"}
+2026-12-12T12:22:05Z	read	52894	0x98fcc0	{"name": "UISaveLoadManager::sub_52894"}
+2026-12-12T12:22:05Z	read	52890	0x98f600	{"name": "UISaveLoadManager::sub_52890"}
+2026-12-12T12:22:05Z	read	52917	0x990f50	{"name": "sub_140990F50"}
+2026-12-12T12:22:05Z	read	52928	0x991670	{"name": "sub_140991670"}
+2026-12-12T12:22:15Z	read	52924	0x9914d0	{"name": "sub_1409914D0"}
+2026-12-12T12:22:15Z	read	52892	0x98f910	{"name": "UISaveLoadManager::sub_52892"}
+2026-12-12T12:22:15Z	read	52882	0x98f170	{"name": "sub_14098F170"}
+2026-12-12T12:22:46Z	read	52117	0x9590f0	{"name": "sub_1409590F0"}
+2026-12-12T12:22:46Z	read	52898	0x990270	{"name": "sub_140990270"}
