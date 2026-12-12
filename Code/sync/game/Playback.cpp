@@ -100,7 +100,9 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return magic.Launch(aSender, *shot, Facts(shot->shooter.actor));
     if (const auto* effect = MessageAs<RequestSpellLanding>(aRequest))
         return magic.Land(aSender, *effect, Facts(effect->caster.actor), Facts(effect->target.actor),
-                          mounts.RideFor(effect->caster), mounts.RideFor(effect->target));
+                          mounts.RideFor(effect->caster), mounts.RideFor(effect->target), aNow);
+    if (const auto* use = MessageAs<RequestHealUse>(aRequest))
+        return magic.Heal(aSender, *use, Facts(use->caster.actor), Facts(use->target.actor), aNow);
     if (const auto* state = MessageAs<RequestAuraState>(aRequest))
         return magic.Effects(aSender, *state, Facts(state->body.actor), Facts(state->commander.actor));
     if (const auto* flash = MessageAs<RequestEffectBurst>(aRequest))

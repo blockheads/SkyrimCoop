@@ -289,6 +289,7 @@ void ConnectMagic()
          .has = [](auto... args) { return s_magic.Has(args...); },
          .fire = [](BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& aData, bool aGuard,
                     Engine::SignatureOf<44108>* apReal) { return s_magic.Fire(apResult, aData, aGuard, apReal); },
+         .skill = [](auto... args) { s_magic.Skill(args...); },
          .value = [](auto... args) { s_combat.Value(args...); }});
 }
 
