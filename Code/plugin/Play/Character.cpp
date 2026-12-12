@@ -12,7 +12,7 @@ namespace Coop::Runtime
 {
 namespace
 {
-constexpr Native::PersonalChecks kChecks{PersonalQuestIds,   Personal::Timer,  Personal::StoreField, Personal::LoadField,
+constexpr Native::PersonalChecks kChecks{PersonalQuestIds,    Personal::Timer,    Personal::StoreField, Personal::LoadFields,
                                          Personal::Running, Personal::CanCarry, Personal::FinishCast, Personal::Resume};
 } // namespace
 
