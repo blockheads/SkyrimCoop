@@ -193,7 +193,6 @@ FILE_TAGS = {
     "Code/hooks/Bridges/JoinBridge": {"join"},
     "Code/hooks/Bridges/JoinKnowledge": {"inventory", "join", "save"},
     "Code/hooks/Bridges/LooseItems": {"inventory", "objects", "physics"},
-    "Code/hooks/Bridges/PapyrusService": {"reload", "scripts"},
     "Code/hooks/Bridges/ReferenceBodies": {"objects", "physics"},
     "Code/hooks/Bridges/SteamBridge": {"steam"},
     "Code/hooks/Bridges/WaitBridge": {"wait"},

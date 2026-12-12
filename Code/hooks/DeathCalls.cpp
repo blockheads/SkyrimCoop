@@ -37,12 +37,6 @@ void DeathCalls::Kill(Actor& aActor) noexcept
 
     // TODO: these args are kind of bogus of course
     aActor.KillImpl(pKiller, 100.f, true, true);
-
-    // Papyrus kill will not go through if it is queued by a kill move
-    /*
-    PAPYRUS_FUNCTION(void, Actor, Kill, void*);
-    s_pKill(&aActor, NULL);
-    */
 }
 
 void DeathCalls::KillByClip(Actor& aActor) noexcept

@@ -16,7 +16,6 @@
 #include <Magic/MagicCaster.h>
 #include <Sky/Sky.h>
 
-#include <Bridges/PapyrusService.h>
 #include <core/World.h>
 #include <actorstate/AiStateChangeEvent.h>
 

@@ -1,7 +1,6 @@
 #include <Forms/TESQuest.h>
 #include <TESObjectREFR.h>
 
-#include <Bridges/PapyrusService.h>
 
 #include <Events/EventDispatcher.h>
 #include <Forms/BGSBaseAlias.h>

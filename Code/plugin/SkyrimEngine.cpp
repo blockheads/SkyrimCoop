@@ -21,7 +21,6 @@
 #include <core/Profile.h>
 #include <LoadGameEvents.h>
 #include <MenuEvents.h>
-#include <Bridges/PapyrusService.h>
 #include <Ui/UiService.h>
 
 namespace
@@ -52,7 +51,6 @@ public:
 
     void AddServicesAfterCharacters(World& /*aWorld*/) override
     {
-        PapyrusNatives::TakeHandOff();
     }
 
     void RemoveServicesAfterCharacters(World& /*aWorld*/) noexcept override

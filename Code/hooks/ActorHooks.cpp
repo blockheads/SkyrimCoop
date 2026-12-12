@@ -35,7 +35,6 @@
 #include <TES.h>
 #include <GuestNpcs.h>
 #include <core/World.h>
-#include <Bridges/PapyrusService.h>
 
 #include <Forms/ActorValueInfo.h>
 #include <Forms/TESRace.h>
