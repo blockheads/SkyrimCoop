@@ -94,10 +94,13 @@ class Profiling:
         if not response.get("ok"):
             raise ctx.failure(f"[{game.name or 'host'}] no perf readout ({response.get('error', 'no answer')}); "
                               f"is the deployed build current? (`duo --keep-running` deploys it)")
-        status = game.read_status() or {}
+        # The rewrite returns the cumulative counters with perf. Older builds put them in status.
+        frames = response.get("frames") or status.get("frames") or {}
+        if "frames" not in frames or "stalls" not in frames:
+            raise ctx.failure(f"[{game.name or 'host'}] missing frame counters")
         pid = ctx.game_process(game.name)
-        return {"time": time.monotonic(), "perf": response["perf"], "frames": (status.get("frames") or {}).get("frames", 0),
-                "stalls": (status.get("frames") or {}).get("stalls", 0), "cpu": ctx.process_cpu_seconds(pid),
+        return {"time": time.monotonic(), "perf": response["perf"], "frames": frames["frames"],
+                "stalls": frames["stalls"], "cpu": ctx.process_cpu_seconds(pid),
                 "memory": ctx.process_memory(pid), "line": status.get("line") or {}, "counters": status.get("counters") or {},
                 "network": status.get("network") or {}}
 
@@ -120,9 +123,13 @@ class Profiling:
             budget = parse_budget(args.budget) if args.budget else None
         except ValueError as error:
             raise ctx.failure(str(error))
+        counter_games = []
         for game in games:
-            if not game.read_status():
+            status = game.read_status()
+            if not status:
                 raise ctx.failure(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
+            if "counters" in status:
+                counter_games.append(game)
         run_dir = PROFILES / time.strftime("%Y%m%d-%H%M%S")
         run_dir.mkdir(parents=True, exist_ok=True)
         ctx.profile_run = run_dir  # this call's folder, for the MCP's profile tool
@@ -147,8 +154,8 @@ class Profiling:
                 response = game.rpc({"cmd": "sample", "seconds": args.seconds, "interval_ms": 1}) or {}
                 if not response.get("ok"):
                     raise ctx.failure(f"[{game.name or 'host'}] sampling refused: {response.get('error', 'no answer')}")
-                samples[game.name] = response["run"]
-        for game in games if not vanilla else []:  # the window's own counts and maxima (sync/core/Counters.h)
+                samples[game.name] = response
+        for game in counter_games:  # the window's own counts and maxima (sync/core/Counters.h)
             game.rpc({"cmd": "counters", "reset": True})
         before = {game.name: ctx.perf_sample(game) for game in games}
         log(f"Profiling {', '.join(game.name or 'host' for game in games)} for {args.seconds:.0f}s")
@@ -180,12 +187,24 @@ class Profiling:
             else:
                 log(f"[{name or 'host'}] no Tracy capture ({error.decode(errors='replace').strip()[-200:]})")
         stacks = {}
-        for name, run in samples.items():
+        for name, sample in samples.items():
             game = ctx.game(name)
-            result = ctx.wait_for(f"[{name or 'host'}] stack samples written",
-                                  lambda: (lambda r: r if r.get("finished", 0) >= run else None)(game.rpc({"cmd": "sample_result"}) or {}),
-                                  60, _game=game)
-            stacks[name] = ctx.stack_report(windows_path(result["file"]), run_dir / f"{name or 'host'}-stacks")
+
+            def collected():
+                result = game.rpc({"cmd": "sample_result"})
+                if not result or result.get("running"):
+                    return None
+                if not result.get("ok"):
+                    raise ctx.failure(f"[{name or 'host'}] sampling failed: {result.get('error')}")
+                if result["finished"] != sample["run"] or result["file"] != sample["file"]:
+                    raise ctx.failure(f"[{name or 'host'}] sampling run changed during capture")
+                return result
+
+            result = ctx.wait_for(f"[{name or 'host'}] stack samples written", collected, 60, _game=game)
+            path = windows_path(result["file"], game.prefix / "pfx/drive_c")
+            if not path or not path.is_file():
+                raise ctx.failure(f"[{name or 'host'}] missing stack samples at {result['file']}")
+            stacks[name] = ctx.stack_report(path, run_dir / f"{name or 'host'}-stacks")
 
         summary = ctx.profile_summary(games, before, after, zones, stacks, args)
         verdicts = check_budget(budget, games, before, after) if budget else []
@@ -383,14 +402,26 @@ class Profiling:
             perf = last["perf"]
             frame, update = perf.get("frame_ms", {}), perf.get("update_ms", {})
             memory = last["memory"]
-            lines += ["", f"## {name}", "",
-                      f"- **{(last['frames'] - first['frames']) / seconds:.1f} fps**, frame ms p50 {frame.get('p50', 0):.1f} / "
-                      f"p95 {frame.get('p95', 0):.1f} / p99 {frame.get('p99', 0):.1f} / max {frame.get('max', 0):.1f}, "
-                      f"stalls +{last['stalls'] - first['stalls']}",
-                      f"- our update ms p50 {update.get('p50', 0):.2f} / p95 {update.get('p95', 0):.2f} / max {update.get('max', 0):.1f}",
-                      f"- **CPU {(last['cpu'] - first['cpu']) / seconds * 100:.0f}%** of a core, memory {memory['rss_bytes'] >> 20} MB "
-                      f"resident ({(perf.get('memory_mb') or {}).get('private', '?')} MB private)",
-                      f"- messages {perf.get('messages', {}).get('bytes', 0) / seconds / 1024:.1f} KB/s"]
+            lines += ["", f"## {name}", "", f"- **{(last['frames'] - first['frames']) / seconds:.1f} fps**"]
+            if frame:
+                lines[-1] += (f", frame ms p50 {frame['p50']:.1f} / p95 {frame['p95']:.1f} / "
+                              f"p99 {frame['p99']:.1f} / max {frame['max']:.1f}")
+            lines[-1] += f", stalls +{last['stalls'] - first['stalls']}"
+            if update:
+                lines.append(f"- our update ms p50 {update['p50']:.2f} / p95 {update['p95']:.2f} / max {update['max']:.1f}")
+            lines.append(f"- **CPU {(last['cpu'] - first['cpu']) / seconds * 100:.0f}%** of a core, "
+                         f"memory {memory['rss_bytes'] >> 20} MB resident")
+            if "private" in perf.get("memory_mb", {}):
+                lines[-1] += f" ({perf['memory_mb']['private']} MB private)"
+            if "messages" in perf:
+                lines.append(f"- messages {perf['messages']['bytes'] / seconds / 1024:.1f} KB/s")
+            old, new = first["perf"].get("sent_bytes", {}), perf.get("sent_bytes", {})
+            if new and all(new.get(key, 0) >= total for key, total in old.items()):  # skip a reset
+                sent = collections.Counter(new) - collections.Counter(old)
+                lines.append(f"- payload sent {sum(sent.values()) / seconds / 1024:.1f} KB/s")
+                if sent:
+                    lines += ["", "| payload sent | KB/s |", "|---|---|"]
+                    lines += [f"| {key} | {size / seconds / 1024:.2f} |" for key, size in sent.most_common(10)]
             top = (perf.get("messages") or {}).get("top") or []
             if top:
                 lines += ["", "| message | way | /s | KB/s |", "|---|---|---|---|"]
@@ -399,7 +430,7 @@ class Profiling:
             old, new = first["perf"].get("calls", {}), perf.get("calls", {})
             rates = sorted(((new[hook] - old.get(hook, 0)) / seconds, hook) for hook in new)[::-1]
             if rates:
-                lines += ["", f"Hooks and bridge calls: {sum(rate for rate, _ in rates):,.0f}/s in all", "",
+                lines += ["", f"Observed hook and bridge calls: {sum(rate for rate, _ in rates):,.0f}/s in all", "",
                           "| call | /s |", "|---|---|"]
                 lines += [f"| {hook} | {rate:,.0f} |" for rate, hook in rates[:12] if rate > 0]
             if counters := last.get("counters"):
@@ -491,9 +522,12 @@ def check_budget(budget, games, before, after):
         first, last = before[game.name], after[game.name]
         minutes = max(1e-6, (last["time"] - first["time"]) / 60)
         frame = last["perf"].get("frame_ms") or {}
-        measured = {key: frame.get(key, 0.0) for key in ("p50", "p95", "p99", "max")}
+        measured = dict(frame)
         measured["stalls_per_min"] = (last["stalls"] - first["stalls"]) / minutes
         for key, limit in budget.items():
+            if key not in measured:
+                verdicts.append((f"{game.name or 'host'} {key} unavailable", False))
+                continue
             within = measured[key] <= limit
             verdicts.append((f"{game.name or 'host'} {key} {measured[key]:.1f} (budget {limit:g}): "
                              f"{'within' if within else 'OVER'}", within))
