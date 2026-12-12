@@ -3,6 +3,7 @@
 #include <dialogue/DialogueTypes.h>
 #include <map>
 #include <memory>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -36,6 +37,12 @@ struct ScriptBalances
     std::map<PlayerId, std::map<ItemId, int64_t>> bags;
 };
 
+struct ScriptRange
+{
+    PlayerId player{};
+    float squared{};
+};
+
 struct ScriptView
 {
     WorldId world{};
@@ -43,6 +50,7 @@ struct ScriptView
     std::vector<ScriptMember> party;
     std::shared_ptr<const ScriptBalances> balances;
     std::map<uint32_t, ActorLife> targets;
+    [[nodiscard]] const ScriptMember* Directed(const ScriptCause& aCause, std::span<const ScriptRange> aRanges) const;
 };
 
 enum class UpdateEvent : uint8_t
@@ -96,6 +104,7 @@ struct NativeKind
     NativeTask task{};
     TimerChange timer;
     bool utility{}, gold{};
+    uint8_t target{};
 };
 
 struct NativeCall
@@ -104,6 +113,7 @@ struct NativeCall
     uint32_t self{}, form{};
     bool transfer{};
     WatchedItem watch;
+    uint32_t target{};
 };
 
 struct NativePlan
@@ -111,7 +121,7 @@ struct NativePlan
     NativeTask task{};
     ScriptCause cause;
     std::optional<int32_t> answer;
-    bool debit{}, remote{}, suppress{}, open{};
+    bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
 };
 
 struct ScriptInvocation
@@ -127,5 +137,6 @@ struct DelayedScript
     ScriptCause cause;
     bool debit{};
     WatchedItem watch;
+    bool targetPlayer{};
 };
 } // namespace Coop

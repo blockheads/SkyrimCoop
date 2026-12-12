@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <party/rules/Payment.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
@@ -118,6 +119,33 @@ const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause
     return aCause.personal ? nullptr : fallback;
 }
 
+const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<const ScriptRange> aRanges) const
+{
+    if (world != aCause.world)
+        return nullptr;
+    const ScriptMember* best{};
+    std::optional<float> nearest;
+    for (const auto& member : party)
+    {
+        if (!member.alive)
+            continue;
+        if (member.player == aCause.line.player && (!aCause.personal || member.body == aCause.line.character))
+            return &member;
+        if (aCause.personal)
+            continue;
+        if (!best || (!nearest && member.player == host))
+            best = &member;
+        const auto it = std::ranges::find(aRanges, member.player, &ScriptRange::player);
+        if (it != aRanges.end() && std::isfinite(it->squared) && it->squared >= 0 &&
+            (!nearest || it->squared < *nearest))
+        {
+            best = &member;
+            nearest = it->squared;
+        }
+    }
+    return best;
+}
+
 UpdateEvent UpdateFor(std::string_view aName)
 {
     if (Named(aName, "OnUpdate"))
@@ -206,6 +234,8 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
     : task(Task(aType, aName)), timer(RegistrationFor(aName)), utility(Named(aType, "Utility")),
       gold(task == NativeTask::Count && !Named(aName, "GetItemCount"))
 {
+    if (task == NativeTask::Cast)
+        target = Named(aName, "RemoteCast") ? 2 : 1;
 }
 
 NativePlan ScriptInvocation::Plan(NativeCall aCall) const
@@ -221,6 +251,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         plan.cause.personal = false;
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
+    plan.targetPlayer = plan.task == NativeTask::Cast &&
+                        (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
         (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) || (aCause.personal && !actor);

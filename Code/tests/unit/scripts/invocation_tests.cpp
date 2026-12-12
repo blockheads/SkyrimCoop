@@ -138,6 +138,35 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     CHECK_FALSE(vm.Run(99, 7));
 }
 
+TEST_CASE("A directed spell keeps its doer or chooses the nearest comparable living player at the cast",
+          "[scripts][req:party/which-player:R1][req:party/which-player:R3][req:party/who-the-player-is:R3]")
+{
+    auto view = Party();
+    const std::array ranges{ScriptRange{host, 900.f}, ScriptRange{guest, 100.f}};
+    const ScriptCause worldAct{world};
+    const ScriptCause pulled{world, {{}, npc, host, first}};
+    CHECK(view.Directed(pulled, ranges)->player == host);
+    CHECK(view.Directed(worldAct, ranges)->player == guest);
+    CHECK(view.Directed(worldAct, {})->player == host);
+    view.party.front().alive = false;
+    CHECK(view.Directed(worldAct, {})->player == guest);
+    CHECK(view.Directed(pulled, ranges)->player == guest);
+    CHECK_FALSE(view.Directed({world, pulled.line, -1, true}, ranges));
+    view.party.back().alive = false;
+    CHECK_FALSE(view.Directed(worldAct, ranges));
+    view.party.back().alive = true;
+    view.party.erase(view.party.begin());
+    CHECK(view.Directed(pulled, ranges)->player == guest);
+    NativeCall cast{{"Spell", "Cast"}};
+    CHECK(cast.kind.target == 1);
+    cast.target = 0x14;
+    CHECK(PlanNative(view, pulled, cast).targetPlayer);
+    cast.kind = {"Spell", "RemoteCast"};
+    CHECK(cast.kind.target == 2);
+    cast.target = 0x45;
+    CHECK_FALSE(PlanNative(view, pulled, cast).targetPlayer);
+}
+
 TEST_CASE("A plugin can message an alias, but an engine alias is not proof that the quest is personal",
           "[scripts][req:party/each-players-own:R9]")
 {

@@ -43,6 +43,7 @@ class Dispatch final : public ScriptPort
 
   private:
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> Active() const;
+    [[nodiscard]] uint32_t CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const;
     [[nodiscard]] std::optional<ScriptCause> Parent(const ScriptCallbacks& aCalls) const;
     [[nodiscard]] static int32_t Bribe(Actor& aNpc, Actor& aActor);
     ActorCopies& m_actors;

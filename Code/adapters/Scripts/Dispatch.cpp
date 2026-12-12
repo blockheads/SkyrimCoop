@@ -30,6 +30,7 @@ struct Invocation
     NativeTask task{};
     bool debit{};
     WatchedItem watch;
+    bool targetPlayer{};
 };
 thread_local const Invocation* s_active;
 
@@ -305,6 +306,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto invocation = calls->Native(Key(stack), caller);
     const auto& view = invocation.view;
     NativeCall call{kind, self};
+    if (kind.target)
+        call.target = Form(frame.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || (kind.task == NativeTask::Count && !kind.gold);
     if (items || kind.task == NativeTask::Training)
         call.form = Form(frame.Argument(0));
@@ -374,7 +377,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             return Empty(*stack);
     }
 
-    const Invocation native{calls.get(), plan.cause, stack->stackId, plan.task, plan.debit, call.watch};
+    const Invocation native{calls.get(), plan.cause, stack->stackId, plan.task, plan.debit, call.watch, plan.targetPlayer};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (plan.task == NativeTask::Story &&
@@ -403,7 +406,8 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
     if (!calls || s_active->calls != calls.get() || job->stackId != s_active->stack)
         return apReal(apVm, appJob);
     const auto key = Key(job);
-    calls->Queue(key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch});
+    calls->Queue(key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch,
+                                    s_active->targetPlayer});
     const bool queued = apReal(apVm, appJob);
     if (!queued)
         calls->Queue(key, {});
@@ -420,10 +424,23 @@ BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScr
     const auto delayed = calls->Run(Key(apJob), apJob->stackId);
     if (!delayed)
         return apReal(apJob, apResult);
-    if (!input->CanAct() || !calls->Character(*calls->View(), delayed->cause))
+    if (!input->CanAct())
         return new (apResult) BSScript::Variable();
-    const Invocation casting{calls.get(), delayed->cause};
+    const auto view = calls->View();
+    Invocation casting{calls.get(), delayed->cause};
     const ScopedSet<const Invocation*> scope(s_active, &casting);
+    if (!delayed->targetPlayer)
+    {
+        if (casting.cause.personal && !calls->Character(*view, casting.cause))
+            return new (apResult) BSScript::Variable();
+        return apReal(apJob, apResult);
+    }
+    auto& job = *reinterpret_cast<ScriptCastFunctor*>(apJob);
+    const auto handle = CastTarget(*view, casting.cause, job.source);
+    if (!handle)
+        return new (apResult) BSScript::Variable();
+    // 55744 has already dequeued this task. Only its explicitly player-directed target can change.
+    const ScopedSet target(job.target, handle);
     return apReal(apJob, apResult);
 }
 

@@ -13,6 +13,17 @@ struct DelayFunctor
 static_assert(offsetof(DelayFunctor, stackId) == 0xc && sizeof(DelayFunctor) == 0x10);
 } // namespace GuestScripts
 
+// Spell.Cast and RemoteCast queue this job. 55744 reads source and target as reference handles.
+struct ScriptCastFunctor
+{
+    GuestScripts::DelayFunctor job;
+    void* spell;
+    uint32_t source, target, blame, pad24;
+    void* vm;
+};
+static_assert(offsetof(ScriptCastFunctor, source) == 0x18 && offsetof(ScriptCastFunctor, target) == 0x1c);
+static_assert(offsetof(ScriptCastFunctor, blame) == 0x20 && offsetof(ScriptCastFunctor, vm) == 0x28);
+
 // Filled by 56218, consumed by 56098. CommonLibSSE-NG RemoveItemFunctor.
 struct RemoveItemFunctor
 {

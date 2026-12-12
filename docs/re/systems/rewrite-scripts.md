@@ -36,9 +36,14 @@
 * PayFine 40659 reads the amount again at 0x14075a77d. Its call to PayGoldToContainer 37511
   at 0x14075a78b returns to 0x14075a790. The latter reads inventory at 0x14068a94c. The caller
   ignores its result, then handles confiscation separately at 0x14075a808.
-* At CTDA item 29924 retain comparison order. For bribery 37498 reads gold at 0x140688328.
-  37499 uses a power at 0x140688596, perk entry 46 and integer truncation at 0x1406885a8.
-  37500 uses the Speech advantage at 0x140688657 and perk entry 43 at 0x140688698.
+* At CTDA item 29924 retain comparison order. The subject of 653–655 is the NPC. These three
+  routines load g_thePlayer inside the calculation, even with the correct NPC subject and target.
+  37498 loads inventory at 0x1406882fb, calls GetGoldAmount at 0x140688323, then independently
+  loads player level, Speech and perk owner at 0x140688349, 0x1406883a3 and 0x140688411.
+  37499 loads those at 0x1406884b6, 0x140688510 and 0x14068857e. It calls powf at 0x14068856c,
+  applies perk entry 46 at 0x14068859c and truncates at 0x1406885a1. 37500 loads player
+  Speech, level and perk owner at 0x1406885f2, 0x140688650 and 0x140688675. It applies entry
+  43 at 0x140688698. Use the picker for these inputs and the party balance for affordability.
 * Barter 50955 takes the actor. OpenInventory 54728 can force ContainerMenu 51140 mode 3.
   ShowTrainingMenu 55582 passes its fourth argument to 52942. The receiving game needs its
   own live representative for the actor.
@@ -52,7 +57,10 @@
   the host's bounty and the published party purse for both. Keep confiscation separate.
 * 53987 finds a stage fragment at 0x1409de537 and calls VM +320 at 0x1409de6d9. The native scope
   covers that synchronous path. Spell.Cast 55747 writes its stack id at 0x140a32f31 and calls
-  QueueDelayFunctor at 0x140a32f80. 105220 compares object handles at 0x1414d60b9–0x1414d60df.
+  QueueDelayFunctor at 0x140a32f80. 55744 resolves the source and target handles at +0x18
+  and +0x1c (0x140a32a05 and 0x140a32a1b). The blame handle at +0x20 is separate, read at
+  0x140a32a35. Resolve a player target again at execution, preserving the source, blame
+  and explicit NPC targets. 105220 compares object handles at 0x1414d60b9–0x1414d60df.
 * 54076 takes its own filter lock at 0x1409e86c3, starts with a true result and checks its
   form and reference at 0x1409e8709 only for an existing list. Release the player's extra data
   and alias array locks first. The empty probe distinguishes unfiltered aliases as described in

@@ -243,6 +243,29 @@ TEST_CASE_METHOD(ScriptGames, "A foreign order is refused and a departing picker
     CHECK(thirdBag.bag[goldStack] == 4);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A causeless statue picks one living target when its cast runs",
+                 "[scripts][req:party/who-the-player-is:R3][req:party/which-player:R1]")
+{
+    vm->Query(3, {}, lever, {});
+    vm->Start(3, 7);
+    NativeCall cast{{"Spell", "Cast"}};
+    cast.target = 0x14;
+    const auto action = vm->Native(7, lever).Plan(cast);
+    REQUIRE(action.targetPlayer);
+    vm->Queue(5, DelayedScript{7, action.cause, false, {}, action.targetPlayer});
+    vm->End(7);
+    Frames();
+    const auto job = vm->Run(5, 7);
+    REQUIRE(job);
+    REQUIRE(job->targetPlayer);
+    const std::array fromStatue{ScriptRange{ana, 1000.f}, ScriptRange{ben, 20.f}, ScriptRange{cy, 1.f}};
+    const auto view = vm->View();
+    const auto* chosen = view->Directed(job->cause, fromStatue);
+    REQUIRE(chosen);
+    CHECK(chosen->body == second);
+    CHECK_FALSE(vm->Run(5, 7));
+}
+
 TEST_CASE_METHOD(ScriptGames, "A timer and a party cost follow the returning doer, an old personal debit cannot",
                  "[scripts][req:party/who-the-player-is:R2][req:party/party-payment:R4]")
 {
