@@ -164,7 +164,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.inventory.Complete(loop, HostItems());
         live.motion.SendSamples(loop);
         live.copies.Update(loop);
-        live.kills.Update(loop);
+        live.kills.Update(loop, aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
         for (const auto& input : live.session.Drain())

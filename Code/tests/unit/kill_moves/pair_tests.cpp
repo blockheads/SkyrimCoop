@@ -298,3 +298,20 @@ TEST_CASE("A submitted native death waits for readback even under a scripted hol
     CHECK(DecideDeathPlayback(world, lead, true, seen) == DeathStep::Wait);
     CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Done);
 }
+
+TEST_CASE("Swing admission ends at interruption or the grant deadline without waiting for a hit", "[kill-move]")
+{
+    SwingWindow window{attack, false, 100};
+    const SwingState drawn{1, false, false, true};
+    CHECK(KeepSwing(window, drawn, 1099));
+    CHECK_FALSE(KeepSwing(window, drawn, 1100));
+    CHECK_FALSE(KeepSwing(window, {}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{0, false, false, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{2, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{1, false, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{3}, 120));
+    CHECK(KeepSwing(window, SwingState{}, 120));
+    window.started = true;
+    CHECK(KeepSwing(window, SwingState{2}, 125));
+    CHECK_FALSE(KeepSwing(window, SwingState{}, 130));
+}

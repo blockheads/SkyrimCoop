@@ -87,7 +87,7 @@ bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, cons
 void KillMoves::Request(const Attack& aAttack)
 {
     auto& window = m_swings[aAttack.attacker.actor];
-    window = {aAttack};
+    window = {aAttack, false, m_now};
     if (!m_pPort->WindUp(aAttack))
     {
         window.closed = true;
@@ -113,7 +113,7 @@ void KillMoves::Process(const OrdinaryHit& aHit)
         current->closed = true;
 }
 
-void KillMoves::Publish(const PairAction* apStarting)
+std::shared_ptr<const PairView> KillMoves::Snapshot(const PairAction* apStarting) const
 {
     auto view = std::make_shared<PairView>();
     view->world = m_session.World();
@@ -136,7 +136,12 @@ void KillMoves::Publish(const PairAction* apStarting)
         }
         view->claims.push_back(claim);
     }
-    m_input->view.Publish(std::move(view));
+    return view;
+}
+
+void KillMoves::Publish(const PairAction* apStarting)
+{
+    m_input->view.Publish(Snapshot(apStarting));
 }
 
 void KillMoves::Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout)
@@ -191,27 +196,41 @@ void KillMoves::Process(const KillDelivery& aDelivery)
 
 void KillMoves::Release(Run& aRun)
 {
+    aRun.releasing = true;
+    auto closing = Snapshot();
     {
         // Close admission under the same lock as Queued. A worker that won the race
         // after Drain still owns its delivery or cancellation before we can retire.
         std::lock_guard guard(m_input->lock);
         for (const auto& report : m_input->pending)
             if (const auto* job = std::get_if<QueuedKill>(&report); job && job->pair == aRun.pair.id)
+            {
+                aRun.releasing = false;
                 return;
-        aRun.releasing = true;
-        Publish();
+            }
+        m_input->view.Publish(std::move(closing));
     }
     // The victim stays protected until the host releases both roles.
     Step(aRun.pair, PairPhase::Retired);
 }
 
-void KillMoves::Update(GameLoop)
+void KillMoves::Update(GameLoop, uint64_t aNow)
 {
     // PerformGrantedPair posted its start first, even for callbacks nested inside the call.
     if (!m_input->Read())
         return;
+    m_now = aNow;
     for (const auto& callback : m_input->Drain())
         std::visit([this](const auto& aEvent) { Process(aEvent); }, callback);
+    for (auto& [id, window] : m_swings)
+    {
+        if (window.closed)
+            continue;
+        const auto state = m_pPort->ReadSwing(window.attack);
+        window.closed = !KeepSwing(window, state, aNow);
+        if (state && state->phase)
+            window.started = true;
+    }
     // Do not seal the finishing pair until a full native boundary after exit. The same
     // update can still enqueue a kill after PairEnd.
     for (auto& [id, run] : m_runs)

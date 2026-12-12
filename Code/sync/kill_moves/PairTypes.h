@@ -60,6 +60,16 @@ struct SwingWindow
 {
     Attack attack;
     bool closed{};
+    uint64_t requested{};
+    bool started{};
+};
+
+struct SwingState
+{
+    uint8_t phase{};
+    bool recoil{};
+    bool dead{};
+    bool player{};
 };
 
 struct PairActors

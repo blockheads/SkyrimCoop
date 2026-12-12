@@ -10,6 +10,10 @@ struct ActorState : IMovementState
     uint32_t flags1;
     uint32_t flags2;
 
+    // 39004 starts attacks and sets recoil, 42810/42828/42814 advance or end them. See actor-state.md.
+    [[nodiscard]] uint8_t GetAttackState() const noexcept { return flags1 >> 28; }
+    [[nodiscard]] bool IsRecoiling() const noexcept { return (flags2 & 0xC00) != 0; }
+
     [[nodiscard]] bool IsWeaponDrawn() const noexcept { return (flags2 >> 5 & 7) >= 3; }
 
     // 0 sheathed, 1 wants to draw, 2 drawing, 3 drawn, 4 wants to sheathe, 5 sheathing.

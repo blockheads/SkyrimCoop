@@ -316,3 +316,46 @@ TEST_CASE_METHOD(PairGames, "A copied selection or an unknown target cannot requ
     CHECK(guest.native.calls.empty());
     CHECK_FALSE(home.Input()->Protected(guard));
 }
+
+TEST_CASE_METHOD(PairGames, "A swing interrupted before HitFrame settles even with an outstanding grant",
+                 "[kill-move][save][req:features/kill-moves:R2]")
+{
+    const auto attack = Swing();
+    REQUIRE(guest.native.Pick(*guest.Input(), attack));
+    Frame();
+    REQUIRE_FALSE(guest.game.Kills().Settled());
+    SECTION("AttackStop")
+    {
+        guest.native.swingStates[second.actor] = {0, false, false, true};
+    }
+    SECTION("Recoil")
+    {
+        guest.native.swingStates[second.actor] = {2, true, false, true};
+    }
+    SECTION("Missing reply and a frozen attack")
+    {
+        now += 1000;
+    }
+    // Leave the request in transit. No HitFrame or retirement callback can help here.
+    guest.game.UpdateAt(now);
+    guest.game.BetweenFrames();
+    CHECK(guest.game.Kills().Settled());
+    Frame(7);
+    CHECK(guest.native.calls.empty());
+    CHECK_FALSE(home.Input()->Protected(guard));
+    CHECK(host.SavingRecords());
+}
+
+TEST_CASE_METHOD(PairGames, "An NPC that breaks off a granted swing cannot hold a host save open",
+                 "[kill-move][save][req:features/kill-moves:R2]")
+{
+    REQUIRE(home.native.Pick(*home.Input(), Swing(guard, third)));
+    Frame();
+    REQUIRE_FALSE(home.game.Kills().Settled());
+    home.native.swingStates[guard.actor] = {};
+    Frame(6);
+    CHECK(home.native.calls.empty());
+    CHECK(home.game.Kills().Settled());
+    CHECK_FALSE(home.Input()->Protected(third));
+    CHECK(host.SavingRecords());
+}

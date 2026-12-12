@@ -25,7 +25,7 @@ class KillMoves
     [[nodiscard]] bool Settled() const;
 
     [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
-    void Update(GameLoop);
+    void Update(GameLoop, uint64_t aNow);
     void Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const PlaybackClock& aClock);
@@ -69,6 +69,7 @@ class KillMoves
         [[nodiscard]] std::vector<PairReport> Drain();
         [[nodiscard]] bool Empty() const;
     };
+    [[nodiscard]] std::shared_ptr<const PairView> Snapshot(const PairAction* apStarting = nullptr) const;
     void Publish(const PairAction* apStarting = nullptr);
     void Request(const Attack& aAttack);
     void Process(const SelectedSwing& aPick);
@@ -88,6 +89,7 @@ class KillMoves
     ActorLife m_local;
     KillMovePort* m_pPort;
     std::shared_ptr<Inbox> m_input{std::make_shared<Inbox>()};
+    uint64_t m_now{};
     std::map<SubjectId, SwingWindow> m_swings;
     std::map<ActionId, Run> m_runs;
     std::vector<ActorLife> m_paired;

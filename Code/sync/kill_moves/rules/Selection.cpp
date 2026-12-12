@@ -60,6 +60,20 @@ bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const
            (!apAttacker->player || aAttack.attacker == aLocal);
 }
 
+bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow)
+{
+    // A lost answer cannot hold a save indefinitely even if the animation freezes before HitFrame.
+    constexpr uint64_t kGrantWaitMs = 1000;
+    if (aSwing.closed || !aState || aState->dead || aState->recoil || aNow < aSwing.requested ||
+        aNow - aSwing.requested >= kGrantWaitMs)
+        return false;
+    // 39004 starts draw, bash or bow. 42810 enters swing, 42814 returns to idle.
+    // Only player controls guarantee an immediate retry. An AI pick can still be waiting at idle.
+    const auto phase = aState->phase;
+    return phase == 1 || phase == 2 || phase == 6 || phase == 8 ||
+           (phase == 0 && !aState->player && !aSwing.started);
+}
+
 bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
               const ActorFacts& aVictim)
 {

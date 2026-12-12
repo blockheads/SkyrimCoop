@@ -19,6 +19,7 @@ namespace Coop::Native
 void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
                     const CopyView& aActors)
 {
+    DrainDiscarded();
     const auto view = aInput ? aInput->Read() : nullptr;
     if (!view || view->world != aActors.world)
         return;
@@ -28,6 +29,8 @@ void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::
             return;
         m_input = aInput;
     }
+    // Resolve every handle, read graphs and build the replacement outside both locks.
+    // Only merge concurrent swing/scene edits and exchange the completed map under m_lock.
     std::map<SubjectId, Entry> next;
     const auto bind = [&](const PairBinding& binding) {
         const auto& key = binding.key;
@@ -98,24 +101,18 @@ void Pairs::Forget(const void* apManager)
 
 void Pairs::Clear(const PairCallbacks& aInput)
 {
-    std::vector<Job> cancelled;
+    // A linked task keeps its detached inbox until dispatch or discard. Its identity
+    // must still be consumed if the replacement world reuses the victim's handle.
+    std::map<SubjectId, Entry> retired;
     {
         std::lock_guard guard(m_lock);
         if (m_input.get() != &aInput)
             return;
-        m_actors.clear();
+        retired.swap(m_actors);
         m_input.reset();
         m_detached = false;
-        for (auto& [address, job] : m_jobs)
-        {
-            if (!job.cancelled)
-                cancelled.push_back(job);
-            // Consume this exact node on dispatch even if its handle names a new life after load.
-            job.cancelled = true;
-        }
     }
-    for (const auto& job : cancelled)
-        Cancel(job);
+    DrainDiscarded();
 }
 
 InstanceId Pairs::ReserveInstance()

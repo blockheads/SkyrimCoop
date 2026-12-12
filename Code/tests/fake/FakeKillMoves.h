@@ -23,6 +23,7 @@ struct FakeKillMoves final : KillMovePort
     std::map<SubjectId, PairEligibility> eligibility;
     uint64_t instance{};
     uint64_t tick{};
+    std::map<SubjectId, SwingState> swingStates;
     std::shared_ptr<PairCallbacks> input;
     bool refuseAward{};
     bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
@@ -40,6 +41,7 @@ struct FakeKillMoves final : KillMovePort
     {
         return InstanceId{++instance};
     }
+    [[nodiscard]] std::optional<SwingState> ReadSwing(const Attack& aAttack) const override;
     [[nodiscard]] bool WindUp(const Attack& aAttack) override;
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;

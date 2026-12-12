@@ -121,6 +121,19 @@ bool Pairs::WindUp(const Attack& aAttack)
     return true;
 }
 
+std::optional<SwingState> Pairs::ReadSwing(const Attack& aAttack) const
+{
+    const auto row = Read(aAttack.attacker);
+    if (!row || row->swing.id != aAttack.swing || row->swing.hit || !row->swing.admitted)
+        return {};
+    const Reference ref(row->binding.handle, row->identity, row->binding.key.form);
+    const auto* actor = ref.Get();
+    if (!actor)
+        return {};
+    const auto& state = actor->actorState;
+    return SwingState{state.GetAttackState(), state.IsRecoiling(), actor->IsDead(), row->binding.player};
+}
+
 void Pairs::Hit(Actor* apActor)
 {
     const auto row = Identify(apActor);

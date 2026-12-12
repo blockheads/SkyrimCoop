@@ -56,6 +56,18 @@ bool FakeKillMoves::Pick(PairCallbacks& aInput, const Attack& aAttack, PairSourc
     return true;
 }
 
+std::optional<SwingState> FakeKillMoves::ReadSwing(const Attack& aAttack) const
+{
+    const auto it = actors.find(aAttack.attacker.actor);
+    if (it == actors.end() || it->second.key.body != aAttack.attacker || it->second.swing != aAttack.swing ||
+        it->second.hit)
+        return {};
+    const auto state = swingStates.find(aAttack.attacker.actor);
+    if (state != swingStates.end())
+        return state->second;
+    return SwingState{1, false, it->second.dead, it->second.player};
+}
+
 bool FakeKillMoves::WindUp(const Attack& aAttack)
 {
     const auto it = m_selected.find(aAttack.attacker.actor);

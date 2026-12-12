@@ -12,6 +12,7 @@ namespace Coop
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
 [[nodiscard]] bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
                                 const SwingWindow* apPrevious);
+[[nodiscard]] bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
                             const ActorFacts& aVictim);
 [[nodiscard]] StepResult DecidePairStep(PlayerId aSender, const Pair& aPair, const PairStep& aStep,

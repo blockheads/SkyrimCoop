@@ -11,6 +11,12 @@ These are static observations. The new detours still need live validation.
   targeted player attack in 42350 clear the names and target and retry through 41557. No second swing is needed.
   42828 precedes the ordinary hit in 38603 and carries no clip identity. A delayed hit on the same actor can
   conservatively close a newer window. An equivalent retry for AI attackers remains unverified.
+- [The 1.7.104 actor state reads](actor-state.md) identify the start states written by 39004, the swing in
+  42810, recoil and the exit through 42814. While a request is open, read the same swing on the serial thread.
+  Refusal, HitFrame, interruption, death or a lost registration closes it. An AI pick can be idle before its
+  first swing. Once it starts, idle closes it too. The local grant deadline is one second of writer time, a
+  conservative fallback for a frozen graph or unanswered request. A late grant releases the roles without
+  playing a second attack. This deadline never cancels a started pair, an accepted job or a confirmed death.
 - A granted 38953 enters 32803 directly, sends the event through 43567 and runs 39004. Inside 32803 the target
   half can re-enter 38949 through 41557. A successful 39004 for a kill action calls 38613 with no killer for the
   lead and with the lead as the victim's killer. Both receive the kill flag.
@@ -39,12 +45,23 @@ node. Remember the node **before** pop. Both 36890 and 36891 pass that same outp
 handler after the lock is released. A discard through 36669 has no dispatch. The adapter transfers one
 local task ID from input to node to output without touching Skyrim's payload.
 
+The task lock protects only node transfers. Allocate before pushing. Neither the actor map nor the inbox
+uses that lock. A discard moves the node into a separate list for the frame thread to report on the next
+publication. Detaching withdraws the old inbox. Any linked job still follows its own node to dispatch or
+discard so a replacement world cannot execute it.
+
 36991 case 10 resolves the handle, clears the queued bit via 37319, reads the victim's current killer and
 calls the virtual kill entry. The player's 40733 records the supplied killer before it calls 37896. Apply
 nullable credit at the first entry, and retain the original attacker on the queued observation. 37896 can
 count a deferred kill and return with the actor alive. 40036 can later enqueue a different kill for the local
 player when a counted hold ends. Only the authorized copy hold is reduced to one before release. A real
 actor's scripted hold stays intact. Report a transition only across the matching call on the same life.
+
+A death event alone loses two distinctions. First, a task accepted before PairEnd may run afterwards.
+Dropping it at exit can leave a living victim on the other games. Second, a counted hold or discarded task
+may be followed by a different kill on that life. Crediting the later event gives the wrong player the kill
+and control of the fall. Keep the specific task through completion for [R1, R3 and E6–7](../../requirements/features/kill-moves.md)
+and the [queue identity requirement](../../design/rewrite.md#5-the-same-pattern-for-a-kill-move).
 
 | Caller and callee | Return RVA | Offset in caller |
 | --- | --- | --- |

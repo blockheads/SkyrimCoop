@@ -3,6 +3,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Havok.h>
 #include <Functions/Pairs.h>
+#include <atomic>
 #include <kill_moves/KillMovePort.h>
 #include <kill_moves/PairCallbacks.h>
 #include <map>
@@ -42,6 +43,7 @@ class Pairs final : public KillMovePort
     [[nodiscard]] bool ClipDeathAllowed(const ActorKey& aKey) const;
 
     [[nodiscard]] InstanceId ReserveInstance() override;
+    [[nodiscard]] std::optional<SwingState> ReadSwing(const Attack& aAttack) const override;
     [[nodiscard]] bool WindUp(const Attack& aAttack) override;
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;
@@ -117,7 +119,6 @@ class Pairs final : public KillMovePort
         const Actor* identity{};
         std::shared_ptr<PairCallbacks> input;
         KillPermission permission;
-        bool cancelled{};
         bool delivered{};
     };
 
@@ -135,6 +136,7 @@ class Pairs final : public KillMovePort
     [[nodiscard]] static Location Position(const Actor& aActor);
     static void Place(Actor& aActor, const Location& aPlace);
     void Cancel(const Job& aJob) const;
+    void DrainDiscarded();
 
     static thread_local Job* s_pending;
     static thread_local Job* s_dispatch;
@@ -145,11 +147,16 @@ class Pairs final : public KillMovePort
     std::shared_ptr<PairCallbacks> m_input;
     bool m_detached{};
     std::map<SubjectId, Entry> m_actors;
-    std::map<const void*, Job> m_jobs;
-    uint32_t m_dispatching{};
     uint64_t m_tick{};
     uint64_t m_nextSwing{};
     uint64_t m_nextInstance{};
-    uint64_t m_nextTask{};
+
+    // Link and Unlink run under Skyrim's queue spin lock. Only transfer existing map nodes
+    // under this mutex. Never nest locks, allocate, publish actors or call an inbox here.
+    std::mutex m_taskLock;
+    std::map<const void*, Job> m_jobs;
+    std::multimap<const void*, Job> m_discarded;
+    std::atomic<uint32_t> m_pendingJobs{};
+    std::atomic<uint64_t> m_nextTask{};
 };
 } // namespace Coop::Native

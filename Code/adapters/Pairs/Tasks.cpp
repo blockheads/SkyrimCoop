@@ -71,36 +71,35 @@ void Pairs::Push(TaskQueueInterface* apQueue, const BSPackedTask* apTask, Engine
     if (!job || apTask->type != BSPackedTask::kKill || job->handle != apTask->handle || job->queued.task != TaskId{})
         return apReal(apQueue, apTask);
 
-    // 36911 reached Push. Even if the pool refuses it, 36993 must dispatch this buffer inline.
-    {
-        std::lock_guard guard(m_lock);
-        ++m_dispatching;
-        job->queued.task = TaskId{++m_nextTask};
-    }
+    // 36911 accepted this kill. Allocate before acquiring the lock used by Skyrim's queue.
+    ++m_pendingJobs;
+    job->queued.task = TaskId{++m_nextTask};
     job->permission = job->input->Queued(job->queued);
+    std::map<const void*, Job> pending;
+    pending.emplace(apTask, *job);
     {
-        std::lock_guard guard(m_lock);
-        --m_dispatching;
-        job->cancelled = m_detached || job->input != m_input;
-        m_jobs.emplace(apTask, *job);
+        std::lock_guard guard(m_taskLock);
+        m_jobs.merge(pending);
     }
     apReal(apQueue, apTask);
-    // Either Link or inline Dispatch consumed the input. Never infer completion from a later death.
+    // Link transfers to a queue node. Inline dispatch consumes the input directly.
+    std::map<const void*, Job>::node_type unused;
     {
-        std::lock_guard guard(m_lock);
+        std::lock_guard guard(m_taskLock);
         const auto it = m_jobs.find(apTask);
         if (it == m_jobs.end() || it->second.queued.task != job->queued.task)
             return;
-        job->cancelled = it->second.cancelled;
-        m_jobs.erase(it);
+        unused = m_jobs.extract(it);
     }
-    Cancel(*job);
+    Cancel(unused.mapped());
+    --m_pendingJobs;
 }
 
 void Pairs::Link(const BSPackedTask* apInput, const void* apNode)
 {
-    // 36772 is still under the queue's spin lock. No changes to the engine's task payload.
-    std::lock_guard guard(m_lock);
+    if (!HasPending())
+        return;
+    std::lock_guard guard(m_taskLock);
     if (auto job = m_jobs.extract(apInput))
     {
         job.key() = apNode;
@@ -110,61 +109,68 @@ void Pairs::Link(const BSPackedTask* apInput, const void* apNode)
 
 void Pairs::Unlink(const void* apNode, const BSPackedTask* apOutput, bool aDispatch)
 {
-    std::optional<Job> dropped;
+    if (!HasPending())
+        return;
+    std::lock_guard guard(m_taskLock);
+    auto job = m_jobs.extract(apNode);
+    if (!job)
+        return;
+    if (aDispatch && apOutput->handle == job.mapped().handle)
     {
-        std::lock_guard guard(m_lock);
-        auto job = m_jobs.extract(apNode);
-        if (!job)
-            return;
-        if (aDispatch && apOutput->handle == job.mapped().handle)
-        {
-            // 36890 and 36891 invoke the handler on this same output buffer after unlocking.
-            job.key() = apOutput;
-            m_jobs.insert(std::move(job));
-            return;
-        }
-        dropped = job.mapped();
+        // 36890 and 36891 invoke the handler on this same output buffer after unlocking.
+        job.key() = apOutput;
+        m_jobs.insert(std::move(job));
+        return;
     }
-    Cancel(*dropped);
+    // 36669 can discard several tasks and immediately reuse the node addresses.
+    m_discarded.insert(std::move(job));
+    --m_pendingJobs;
+}
+
+void Pairs::DrainDiscarded()
+{
+    std::multimap<const void*, Job> dropped;
+    {
+        std::lock_guard guard(m_taskLock);
+        dropped.swap(m_discarded);
+    }
+    for (const auto& [address, job] : dropped)
+        Cancel(job);
 }
 
 void Pairs::Cancel(const Job& aJob) const
 {
-    if (aJob.permission.allowed && !aJob.cancelled)
+    if (aJob.permission.allowed)
         aJob.input->Cancelled({aJob.queued.instance.actors.victim.world, aJob.queued.task});
 }
 
 bool Pairs::HasPending() const
 {
-    std::lock_guard guard(m_lock);
-    return m_dispatching || !m_jobs.empty();
+    return m_pendingJobs.load() != 0;
 }
 
 void Pairs::Dispatch(const BSPackedTask* apTask, Engine::SignatureOf<36991>* apReal)
 {
-    std::optional<Job> job;
+    std::map<const void*, Job>::node_type found;
+    if (HasPending())
     {
-        std::lock_guard guard(m_lock);
-        if (auto found = m_jobs.extract(apTask))
-        {
-            job = found.mapped();
-            ++m_dispatching;
-        }
+        std::lock_guard guard(m_taskLock);
+        found = m_jobs.extract(apTask);
     }
+    auto* job = found ? &found.mapped() : nullptr;
     // A nested ordinary dispatch must not inherit the outer dispatch's authorization.
-    const ScopedSet scope(s_dispatch, job ? &*job : nullptr);
+    const ScopedSet scope(s_dispatch, job);
     if (!job)
         return apReal(apTask);
     const auto& key = job->queued.instance.actors.victim;
     const auto current = Read(key.body);
-    if (!job->cancelled && apTask->handle == job->handle && current && current->input == job->input &&
-        current->binding.key.world == key.world &&
-        current->binding.handle == job->handle && current->identity == job->identity)
+    if (apTask->handle == job->handle && current && current->input == job->input && job->input->Read() &&
+        current->binding.key.world == key.world && current->binding.handle == job->handle &&
+        current->identity == job->identity)
         apReal(apTask);
     if (!job->delivered)
         Cancel(*job);
-    std::lock_guard guard(m_lock);
-    --m_dispatching;
+    --m_pendingJobs;
 }
 
 void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate, KillCaller aCaller,
