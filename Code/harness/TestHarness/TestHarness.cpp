@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <CallSites.h>
 #include <Camera/PlayerCamera.h>
 #include <Diagnostics/LogRing.h>
 #include <copy/CopyTypes.h>
@@ -235,6 +236,7 @@ Json Status()
             {"menus", OpenMenus()},
             {"frames", {{"frames", s_frames}}},
             {"game", std::move(game)},
+            {"unverified_callers", Engine::UnverifiedCallers()},
             {"copy_waits", {{"count", waits.count}, {"oldest_ms", waits.oldestMs}, {"timeouts", waits.timeouts}}},
             {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},

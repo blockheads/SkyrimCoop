@@ -1126,7 +1126,7 @@ class PlacedPickup(unittest.TestCase):
 
     @staticmethod
     def status(player_id=0, request=""):
-        return dict(ok=True, pid=40 + player_id, player_id=player_id, copy_waits={"timeouts": 0},
+        return dict(ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"timeouts": 0},
                     player=dict(has_3d=True, position=[0, 10, 20], health=90),
                     session=dict(state="ready" if player_id else "idle", request=request, world_ready=True,
                                  port=4141 if player_id else 0),
@@ -1141,8 +1141,8 @@ class PlacedPickup(unittest.TestCase):
     def test_copy_display_checks_the_last_frame_on_both_games(self):
         host, guest = self.ctx.games
         for game in self.ctx.games:
-            game.rpc = Mock(return_value={"ok": True, "copy_waits": {"timeouts": 0}})
-        guest.rpc.return_value = {"ok": True, "copy_waits": {"timeouts": 1}}
+            game.rpc = Mock(return_value={"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0}})
+        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 1}}
         with self.assertRaisesRegex(TestFailure, "revealed 1"):
             self.ctx.check_copy_waits()
         host.rpc.assert_called_once_with({"cmd": "status"})
@@ -1150,8 +1150,12 @@ class PlacedPickup(unittest.TestCase):
         guest.rpc.return_value = {"ok": True}
         with self.assertRaisesRegex(TestFailure, "missing final copy counters"):
             self.ctx.check_copy_waits()
-        guest.rpc.return_value = {"ok": True, "copy_waits": {"timeouts": 0, "count": 1}}
+        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0, "count": 1}}
         self.ctx.check_copy_waits()
+        for invalid in (None, False, "0", -1, 1):
+            guest.rpc.return_value["unverified_callers"] = invalid
+            with self.assertRaisesRegex(TestFailure, "unverified_callers"):
+                self.ctx.check_copy_waits()
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

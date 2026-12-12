@@ -210,7 +210,11 @@ class Runner:
         problems = []
         for game in ctx.games:
             name = game.name or "host"
-            report = (game.read_status() or {}).get("copy_waits", {})
+            status = game.read_status() or {}
+            unverified = status.get("unverified_callers")
+            if type(unverified) is not int or unverified != 0:
+                problems.append(f"{name} unverified_callers={unverified!r}")
+            report = status.get("copy_waits", {})
             count = report.get("timeouts")
             if type(count) is not int or count < 0:
                 problems.append(f"{name} missing final copy counters")
@@ -219,7 +223,7 @@ class Runner:
             else:
                 log(f"{name} copy_waits: {report}")
         if problems:
-            raise ctx.failure("copy display: " + " | ".join(problems))
+            raise ctx.failure("native checks: " + " | ".join(problems))
 
     def comparison_checks(ctx, known_world, known_locks, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
