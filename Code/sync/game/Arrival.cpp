@@ -142,6 +142,8 @@ void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
     Replace(World(), selected.body);
+    if (!selected.alive)
+        m_live->deaths.RestoreDeath(loop, selected.body);
     m_load.Install(selected, m_now);
     for (const auto& actor : aRecords.actors)
         Notice(MessageFrom<NotifyActorRecord>(actor));

@@ -245,6 +245,8 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->dialogue.OnNotice(loop, aNotice);
     m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->tools.OnNotice(loop, aNotice);
+    if (m_live->session.ChatOnly())
+        return;
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -311,7 +313,7 @@ void Game::TransferItems()
 
 void Game::BetweenFrames()
 {
-    if (m_running)
+    if (m_running || m_live->session.ChatOnly())
         return;
     m_running = true;
     if (m_cleanup != CopyCleanup::Leave && !ClearCopies())
