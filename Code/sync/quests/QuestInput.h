@@ -6,12 +6,6 @@
 
 namespace Coop
 {
-struct StoryChoice
-{
-    bool process{};
-    std::optional<ScriptCause> cause;
-};
-
 struct JournalChanges
 {
     std::set<uint32_t> quests, moved;
@@ -39,18 +33,11 @@ class QuestInput
     void Done(uint32_t aId);
 
   private:
-    struct Ticket
-    {
-        PlayerId player{};
-        ActorLife body{};
-        uint32_t handle{};
-        bool visited{};
-    };
     mutable std::mutex m_lock;
     std::set<uint32_t> m_personal;
     JournalChanges m_changes;
     uint32_t m_localHandle{};
     PartyLocations m_locations;
-    std::map<uint32_t, Ticket> m_raised;
+    std::map<uint32_t, StoryTicket> m_raised;
 };
 } // namespace Coop

@@ -100,9 +100,30 @@ std::optional<StoryBuffer> PackStory(std::span<const StoryField> aFields, std::s
     return std::bit_cast<StoryBuffer>(bytes);
 }
 
+StoryChoice DecideVisit(const ScriptView& aView, StoryVisit aVisit, uint32_t aLocalHandle,
+                         const StoryTicket* apTicket)
+{
+    if (aView.local != aView.host)
+        return {};
+    const auto member = std::ranges::find_if(aView.party, [&](const ScriptMember& entry) {
+        if (apTicket)
+            return entry.player == apTicket->player && entry.body == apTicket->body && entry.handle == apTicket->handle;
+        return aVisit.character && aVisit.character == (entry.player == aView.local ? aLocalHandle : entry.handle);
+    });
+    if (member == aView.party.end())
+        return {!apTicket}; // Never roll a departed guest's event for the host.
+    if (member->player == aView.local)
+        return {true};
+    if (!member->copy || !member->alive)
+        return {};
+    if (!apTicket && aVisit.source == StorySource::Arrival)
+        return {}; // The owner's arrival comes separately from movement of the host's copy.
+    return {true, ScriptCause{aView.world, {{}, {}, member->player, member->body}}};
+}
+
 bool PartyLocations::Enter(PlayerId aPlayer, uint32_t aLocation)
 {
-    const bool first = aLocation && std::ranges::none_of(occupied, [=](const auto& entry) {
+    const bool first = !aLocation || std::ranges::none_of(occupied, [=](const auto& entry) {
         return entry.second == aLocation;
     });
     if (aLocation)

@@ -60,35 +60,26 @@ StoryChoice QuestInput::Begin(StoryVisit aVisit, const ScriptView& aView)
         return {};
     const std::lock_guard lock(m_lock);
     auto* ticket = Find(m_raised, aVisit.id);
-    const auto member = std::ranges::find_if(aView.party, [&](const ScriptMember& entry) {
-        if (ticket)
-            return entry.player == ticket->player && entry.body == ticket->body && entry.handle == ticket->handle;
-        return aVisit.character && aVisit.character == (entry.player == aView.local ? m_localHandle : entry.handle);
+    const auto choice = DecideVisit(aView, aVisit, m_localHandle, ticket);
+    if (!choice.process || aVisit.source != StorySource::Arrival || (ticket && ticket->visited))
+        return choice;
+    // A non-player's location change is ordinary world work.
+    if (!ticket && (!m_localHandle || aVisit.character != m_localHandle))
+        return choice;
+    std::erase_if(m_locations.occupied, [&](const auto& at) {
+        return std::ranges::find(aView.party, at.first, &ScriptMember::player) == aView.party.end();
     });
-    if (member == aView.party.end())
-        return {!ticket}; // Never roll a departed guest's event for the host.
-    if (ticket && member->player != aView.local && (!member->copy || !member->alive))
+    if (!m_locations.Enter(ticket ? ticket->player : aView.local, aVisit.location))
         return {};
-    if (aVisit.source == StorySource::Arrival)
+    if (!ticket)
     {
-        if (!ticket && member->player != aView.local)
-            return {}; // Its owner's CLOC is authoritative, not movement of a copy.
-        std::erase_if(m_locations.occupied, [&](const auto& at) {
-            return std::ranges::find(aView.party, at.first, &ScriptMember::player) == aView.party.end();
-        });
-        if ((!ticket || !ticket->visited) && !m_locations.Enter(member->player, aVisit.location))
-            return {};
-        // A timed-out native visit resumes the same arrival.
-        if (!ticket)
-        {
-            m_raised[aVisit.id] = {member->player, member->body, member->handle, true};
-            return {true};
-        }
-        ticket->visited = true;
+        const auto local = std::ranges::find(aView.party, aView.local, &ScriptMember::player);
+        if (local != aView.party.end())
+            m_raised[aVisit.id] = {local->player, local->body, local->handle, true};
     }
-    if (member->player == aView.local)
-        return {true};
-    return {true, ScriptCause{aView.world, {{}, {}, member->player, member->body}}};
+    else
+        ticket->visited = true;
+    return choice;
 }
 
 void QuestInput::Done(uint32_t aId)

@@ -51,6 +51,8 @@ TEST_CASE("Catch-up cannot request a notice or apply arbitrary flags", "[world][
 {
     JournalPage page{false, {{9, 1, 10, {0, 10}}}, {{9, 10, 6}, {9, 10, 6}}};
     CHECK(ValidJournal(page));
+    page.records.front().flags |= kQuestShown;
+    CHECK(ValidJournal(page));
     page.snapshot = true;
     CHECK_FALSE(ValidJournal(page));
     page.notices.clear();
@@ -123,6 +125,27 @@ TEST_CASE("Native story events align pointers after each narrow field", "[story]
     CHECK_FALSE(PackStory(std::array{StoryField::Handle}, std::array<uint64_t, 1>{0x100000000}));
 }
 
+TEST_CASE("A resumed story event is bound to the same life and native handle", "[story]")
+{
+    const PlayerId here{2}, guest{3};
+    constexpr ActorLife actor{SubjectId{8}, LifeId{7}};
+    ScriptView view{WorldId{1}, here, here, {{here}, {guest, actor, ActorKey{WorldId{1}, actor, 4}, 45}}};
+    const StoryVisit visit{12, StorySource::Arrival, 45, 1};
+    const StoryTicket raised{guest, actor, 45};
+    CHECK_FALSE(DecideVisit(view, visit, 11, nullptr).process);
+    const auto verdict = DecideVisit(view, visit, 11, &raised);
+    REQUIRE(verdict.process);
+    REQUIRE(verdict.cause);
+    CHECK(verdict.cause->line.character == actor);
+    view.party.back().handle = 99;
+    CHECK_FALSE(DecideVisit(view, visit, 11, &raised).process);
+    view.party.back().handle = 45;
+    view.party.back().body.life = LifeId{8};
+    CHECK_FALSE(DecideVisit(view, visit, 11, &raised).process);
+    view.local = guest;
+    CHECK_FALSE(DecideVisit(view, visit, 11, nullptr).process);
+}
+
 TEST_CASE("Arrivals count once until the last player leaves", "[story][arrivals]")
 {
     PartyLocations places;
@@ -133,4 +156,6 @@ TEST_CASE("Arrivals count once until the last player leaves", "[story][arrivals]
     places.occupied.erase(PlayerId{1});
     CHECK(places.Enter(PlayerId{2}, 2));
     CHECK(places.Enter(PlayerId{3}, 1));
+    CHECK(places.Enter(PlayerId{3}, 0));
+    CHECK(places.Enter(PlayerId{1}, 1));
 }

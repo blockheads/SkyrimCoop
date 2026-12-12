@@ -189,6 +189,7 @@ static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newStat
 
 static_assert(sizeof(TESQuest) == 0x268);
 static_assert(offsetof(TESQuest, fullName) == 0x28);
+static_assert(offsetof(TESQuest, currentInstanceID) == 0x50);
 static_assert(offsetof(TESQuest, aliases) == 0x58);
 static_assert(offsetof(TESQuest, flags) == 0xDC);
 static_assert(offsetof(TESQuest, startEvent) == 0xE0);

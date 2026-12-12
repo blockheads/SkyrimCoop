@@ -120,11 +120,11 @@ TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the
 {
     Frame();
     auto& row = home.records[lute];
-    row = {lute, 1, 15, {15}, {{15, 1}}, {{5, RoleKind::Location, {0x18a56}}}};
+    row = {lute, kQuestRunning | kQuestShown, 15, {15}, {{15, 1}}, {{5, RoleKind::Location, {0x18a56}}}};
     host.JournalInput()->Changed(lute);
     Frame();
     REQUIRE(away.records[lute] == row);
-    row.flags = 2;
+    row.flags = kQuestComplete | kQuestShown;
     row.roles.clear();
     host.JournalInput()->Changed(lute);
     Frame();

@@ -17,7 +17,9 @@ namespace Coop::Native
 {
 namespace
 {
-static_assert(kStoryFlags == (TESQuest::Enabled | TESQuest::StageWait | TESQuest::Failed | TESQuest::Completed));
+static_assert(kStoryFlags == (TESQuest::Enabled | TESQuest::StageWait | TESQuest::Failed | TESQuest::Completed |
+                              TESQuest::DisplayedInHUD));
+thread_local bool s_replaying{};
 thread_local const JournalNotice* s_entry{};
 
 TESQuest* Quest(uint32_t aForm)
@@ -126,6 +128,7 @@ std::optional<uint16_t> Journal::Flags(uint32_t aQuest)
 
 void Journal::Open(uint32_t aQuest, JournalStart aStart)
 {
+    const ScopedSet presenting(s_replaying, true);
     if (auto* quest = Quest(aQuest))
     {
         WriteFlags(*quest, kQuestStarted, aStart.flags);
@@ -136,12 +139,14 @@ void Journal::Open(uint32_t aQuest, JournalStart aStart)
 
 bool Journal::Fill(uint32_t aQuest, const RoleTarget& aRole)
 {
+    const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest);
     const auto& role = aRole.role;
     if (!quest || quest->IsStopped())
         return false;
     auto* alias = quest->GetAlias(role.slot);
-    if (!alias || (quest->GetRefAlias(role.slot) != nullptr) == (role.kind == RoleKind::Location))
+    const bool reference = quest->GetRefAlias(role.slot) != nullptr;
+    if (!alias || reference != (role.kind != RoleKind::Location))
         return false;
     if (role.kind == RoleKind::Location)
     {
@@ -175,6 +180,7 @@ bool Journal::Fill(uint32_t aQuest, const RoleTarget& aRole)
 
 void Journal::ClearRoles(uint32_t aQuest)
 {
+    const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest);
     if (!quest)
         return;
@@ -205,6 +211,7 @@ std::vector<JournalNotice> Journal::History()
 
 void Journal::Append(const JournalNotice& aEntry)
 {
+    const ScopedSet presenting(s_replaying, true);
     auto* player = PlayerCharacter::Get();
     auto* item = Item(aEntry);
     if (!player || !item || !item->journal)
@@ -218,6 +225,7 @@ void Journal::Append(const JournalNotice& aEntry)
 
 void Journal::Notice(const JournalNotice& aEntry)
 {
+    const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aEntry.quest);
     if (!quest || !PlayerCharacter::Get())
         return;
@@ -244,7 +252,7 @@ void Journal::Notice(const JournalNotice& aEntry)
 
 bool Journal::Replaying()
 {
-    return s_entry != nullptr;
+    return s_replaying;
 }
 
 bool Journal::FinishItem(const TESQuestStageEvent& aEvent)
@@ -265,6 +273,7 @@ bool Journal::FinishItem(const TESQuestStageEvent& aEvent)
 
 void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot)
 {
+    const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest.form);
     if (!quest)
         return;

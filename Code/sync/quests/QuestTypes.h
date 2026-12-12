@@ -8,8 +8,9 @@
 namespace Coop
 {
 inline constexpr uint16_t kQuestRunning = 1, kQuestComplete = 2, kQuestFailed = 0x40, kQuestStarting = 0x80;
+inline constexpr uint16_t kQuestShown = 0x20; // The start notice was shown, distinct from tracking.
 inline constexpr uint16_t kQuestStarted = kQuestRunning | kQuestStarting;
-inline constexpr uint16_t kStoryFlags = kQuestStarted | kQuestComplete | kQuestFailed;
+inline constexpr uint16_t kStoryFlags = kQuestStarted | kQuestComplete | kQuestFailed | kQuestShown;
 
 struct JournalStart
 {
