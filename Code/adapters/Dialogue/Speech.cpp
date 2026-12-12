@@ -4,6 +4,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Diagnostics/Outcomes.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <array>
 #include <dialogue/DialogueTypes.h>
@@ -108,7 +109,11 @@ bool Conversations::Capture(Actor* apActor, SpeechPart aPart, const char* apText
 bool Conversations::Voice(Actor* apActor, const char* apFile)
 {
     bool force{};
-    return Capture(apActor, SpeechPart::Voice, apFile, force) || (apActor && !apActor->currentProcess && m_input());
+    if (Capture(apActor, SpeechPart::Voice, apFile, force) || (apActor && !apActor->currentProcess && m_input()))
+        return true;
+    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed); observer && apActor && apFile && *apFile)
+        observer->voice(apActor->formID, apFile, s_playing);
+    return false;
 }
 
 bool Conversations::Subtitle(TESObjectREFR* apActor, const char* apText, bool& aForce)

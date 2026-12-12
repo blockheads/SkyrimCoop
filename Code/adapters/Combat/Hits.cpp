@@ -11,6 +11,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Combat/Fighting.h>
+#include <adapters/Diagnostics/Outcomes.h>
 #include <cmath>
 
 namespace Coop::Native
@@ -18,6 +19,13 @@ namespace Coop::Native
 namespace
 {
 thread_local Actor* s_valueTarget{};
+
+void Relay(CombatCallbacks& aInput, const Strike& aHit)
+{
+    aInput.Landed(aHit);
+    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed); observer && aHit.damage > 0)
+        observer->strike(aHit.damage);
+}
 
 // ProcessHit can queue itself. Only the invocation producing contact, damage
 // or stagger sends a strike. A nested hit gets its own frame.
@@ -143,7 +151,7 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     const auto result = apReal(apTarget, apHit);
     if (frame.route == HitRoute::Relay && (frame.hit.damage > 0 || frame.hit.stagger > 0 || frame.hit.contact) &&
         m_canAct())
-        view->input->Landed(frame.hit);
+        Relay(*view->input, frame.hit);
     return result;
 }
 
@@ -196,7 +204,7 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
     if (s_impact && s_impact->Matches(apVictim, apHitter))
         s_impact->hit.damage += damage;
     else
-        view->input->Landed({from->life, to->life, damage});
+        Relay(*view->input, {from->life, to->life, damage});
     return apVictim->GetActorValue(ActorValueInfo::kHealth) <= damage;
 }
 

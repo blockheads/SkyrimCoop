@@ -4,7 +4,7 @@ from pathlib import Path
 
 CODE = Path(__file__).resolve().parent.parent / "Code"
 LAYERS = ("hooks", "engine", "plugin", "sync", "harness")
-# The harness's stack_walk_check runs the system's walk on request, to measure it.
+# Only the unbuilt legacy diagnostic had a system-walk comparison. The current command uses the guarded walker.
 ALLOWED = {"harness/TestHarness/CommandsMemory.cpp"}
 SYSTEM_WALKS = ("RtlCaptureStackBackTrace", "CaptureStackBackTrace", "RtlWalkFrameChain", "StackWalk64")
 
@@ -22,7 +22,8 @@ class StackWalk(unittest.TestCase):
 
     def test_the_tools_capture_through_it(self):
         for name in ("plugin/HeapHistory.cpp", "harness/TestHarness/ActivateWatch.cpp",
-                     "harness/TestHarness/AnimationTrace.cpp", "plugin/skse_entry.cpp"):
+                     "harness/TestHarness/AnimationTrace.cpp", "harness/TestHarness/Play/DiagnosticProbe.cpp",
+                     "plugin/skse_entry.cpp"):
             self.assertIn("CrashHandler::CaptureStack(", (CODE / name).read_text(errors="replace"), name)
         # The engine's lock watch reaches it through the plugin's callback (Hooks/Diagnostics.h, set in Plugin.cpp).
         self.assertIn("HookDiagnostics::Get().CaptureStack;", (CODE / "hooks/BSCore/LockOrder.cpp").read_text(errors="replace"))

@@ -8,6 +8,7 @@
 #include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Diagnostics/Outcomes.h>
 #include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
 #include <cmath>
@@ -126,8 +127,13 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
     shot.flag1 = d.bUnkBool1;
     shot.flag2 = d.bUnkBool2;
     auto* result = apReal(apResult, d);
-    if (Power(result, shot.power, false) && m_canAct())
-        view->input->Post(shot);
+    if (Power(result, shot.power, false))
+    {
+        if (const auto* observer = g_outcomes.load(std::memory_order_relaxed))
+            observer->projectile(shot.projectile, false);
+        if (m_canAct())
+            view->input->Post(shot);
+    }
     return result;
 }
 SpellResult Spells::Launch(const SpellFlight& s)
@@ -182,6 +188,10 @@ SpellResult Spells::Launch(const SpellFlight& s)
     BSPointerHandle<Projectile> result{};
     const ScopedSet scope(s_replay, &d);
     ENGINE_FUNCTION(launch, 44108);
-    return Power(launch(&result, d), d.fPower, true) ? SpellResult::Applied : SpellResult::Refused;
+    if (!Power(launch(&result, d), d.fPower, true))
+        return SpellResult::Refused;
+    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed))
+        observer->projectile(s.projectile, true);
+    return SpellResult::Applied;
 }
 } // namespace Coop::Native
