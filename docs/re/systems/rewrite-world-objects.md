@@ -50,6 +50,33 @@ no edits. 20223 can read it from the far door and the owner's unlock can also op
 They cause neither a press nor a host history entry. Recheck an owned shop after reloading its
 cell and a two-sided lock with only the outside visible.
 
+## Console and NPC moves
+
+The [console trace](console.md) identifies the console by compiler name 1 at 441582.
+The runtime keeps that script only for the duration of the call. At 23329 Skyrim has already
+resolved the target, and 21963 gives the table name. The harness supplies its selection first.
+These are the limits of the world console path for [tools R6](../../requirements/features/tools.md).
+
+* `player.placeatme` accepts a numeric plugin item or NPC base and an optional count of 1–8.
+  The host uses the issuing actor's current position. It creates a loose stack or calls 13723
+  for each NPC. The normal item and population paths publish them. This skips the placement
+  offsets of 22511. An unloaded actor or an unsupported base can give no result.
+* `enable` and `disable` on a placed physical reference use its stable form number. Only these
+  operations and the numeric placement above have a world console request. No text goes over the wire.
+* Other lines run in the issuing game. On a guest, `kill`, `moveto`, `additem` on a selected
+  reference and `unlock` have no console relay. A local edit of a copy can diverge until the next
+  host correction. Use the host for those world edits. `player.additem`, PC stats and word
+  commands act on the local player. A guest's `setstage` passes through the normal quest guard,
+  which withholds shared stages and lets a private quest run locally.
+
+Papyrus [MoveTo](summons.md) normally queues a functor through 56199 and 53955. A guest's own
+script on a registered NPC copy instead posts the life, placed marker, offsets and rotation
+choice. The host requires a free live NPC and the same sender life. It resolves the actual
+handles between frames, checks the destination cell and calls 56626 with the null target
+handle, as in `TESObjectREFR::MoveTo`. Movement publishes the resulting position. The guest
+stack completes when the request is posted. A later refusal, a missing marker or an unloaded
+destination can leave the actor in place. This does not replace player travel.
+
 ## Live checks still needed
 
 * Pull a lever as a guest while the host player is dead. Have a script name the player and activate two
@@ -66,3 +93,7 @@ cell and a two-sided lock with only the outside visible.
   frame of each world. It excludes later queued work. Run the world comparison after a join
   that actually pruned placed edits. A fake save cannot verify Skyrim's serializer. Holder and
   physics histories are independent of this filter.
+* Count refresh traffic on a city entry. Each attached passage and interior asks once per
+  guest on attachment. Compare request and state counts with the same group standing still.
+* Run `guest_console_spawns_and_world_sync` with the compiled console and the harness target
+  override. Verify a guest script moving a stable NPC to a loaded marker on both games.
