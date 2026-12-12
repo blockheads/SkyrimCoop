@@ -51,7 +51,7 @@ std::string Snapshot(Game& aGame)
     return data.dump(1, ' ', false, Json::error_handler_t::replace);
 }
 
-std::string Write(Diagnostics::ReportFiles aFiles)
+std::string Write(const Diagnostics::ReportFiles& aFiles)
 {
     if (aFiles.job.part)
     {
