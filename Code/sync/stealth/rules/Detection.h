@@ -12,5 +12,5 @@ namespace Coop
 [[nodiscard]] DetectionPass InstallPass(bool aHidden, DetectionPass aValue);
 [[nodiscard]] bool AcceptNoise(bool aPlayerCopy);
 [[nodiscard]] StrikeCheck CheckStrike(bool aOwnBlow, bool aNpc, bool aGuest);
-[[nodiscard]] int32_t StrikeDetection(const EyeReading& aEye, ActorLife aVictim);
+[[nodiscard]] int32_t StrikeDetection(const EyeReading* apEye, ActorLife aVictim);
 } // namespace Coop

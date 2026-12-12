@@ -79,7 +79,7 @@ std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
             reading.witnesses.push_back({row ? row->life : ActorLife{}, state->Level, state->Seen,
                                          row && row->Player(), (actor->flags2 & Actor::kDoNotShowOnStealthMeter) != 0,
                                          (actor->flags1 & Actor::kPlayerTeammate) != 0,
-                                         actor->GetCommandingActor() == target});
+                                         actor->GetCommandingActor() == target, actor->formID});
     }
     POINTER_SKYRIMSE(CombatManager*, manager, 405246);
     ENGINE_FUNCTION(lowest, 46877);

@@ -25,9 +25,9 @@ StrikeCheck StealthCallbacks::Strike(bool aOwnBlow, bool aNpc, bool aGuest)
     return CheckStrike(aOwnBlow, aNpc, aGuest);
 }
 
-int32_t StealthCallbacks::StrikeLevel(const EyeReading& aEye, ActorLife aVictim)
+int32_t StealthCallbacks::StrikeLevel(const EyeReading* apEye, ActorLife aVictim)
 {
-    return StrikeDetection(aEye, aVictim);
+    return StrikeDetection(apEye, aVictim);
 }
 
 void Stealth::OnNotice(GameLoop, const NotifyMessage& aNotice, ActorLife aLocal)

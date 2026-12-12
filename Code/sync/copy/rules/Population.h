@@ -1,5 +1,6 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <core/rules/NpcSubject.h>
 #include <span>
 
 namespace Coop
@@ -7,7 +8,6 @@ namespace Coop
 // Placed subjects use the original form. Player subjects start at 1 << 32 (see PlayerSubject).
 // The high bit distinguishes host-created actors, whose guest references have unrelated form numbers.
 [[nodiscard]] SubjectId PlayerSubject(PlayerId aPlayer);
-[[nodiscard]] SubjectId NpcSubject(uint32_t aForm);
 [[nodiscard]] CopyKind KindOf(const ActorRecord& aRecord);
 [[nodiscard]] ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered);
 

@@ -25,7 +25,7 @@ TEST_CASE("Meter exclusions leave the individual striker's detection intact", "[
         const auto eye = ReadEye({}, {{witness}});
         CHECK(eye.Level == EyeReading::kUnseen);
         CHECK(eye.Seeing == 0);
-        CHECK(StrikeDetection(eye, npc) > 0);
+        CHECK(StrikeDetection(&eye, npc) > 0);
     }
     CHECK(ReadEye({}, {{{npc, 50, true, true}}}) == EyeReading{});
 }
@@ -49,4 +49,20 @@ TEST_CASE("Only the local player's NPC blow bypasses combat membership for its o
     CHECK(CheckStrike(true, false, true) == StrikeCheck::Vanilla);
     CHECK(CheckStrike(true, true, false) == StrikeCheck::AskVictim);
     CHECK(CheckStrike(true, true, true) == StrikeCheck::HostReading);
+}
+
+TEST_CASE("A witness awaiting registration blocks only its own sneak bonus", "[stealth][DetectionRules]")
+{
+    const ActorLife guard{SubjectId{0x123}, LifeId{2}};
+    const ActorLife wolf{SubjectId{0x80000000ff000123ULL}, LifeId{3}};
+    const auto seen = ReadEye({}, {{{.level = 8, .form = 0x123}, {.level = 8, .form = 0xff000123}}});
+    CHECK(StrikeDetection(&seen, guard) > 0);
+    CHECK(StrikeDetection(&seen, wolf) > 0);
+    CHECK(StrikeDetection(&seen, {SubjectId{42}, LifeId{1}}) <= 0);
+    CHECK(StrikeDetection(&seen, {}) > 0);
+    CHECK(StrikeDetection(nullptr, guard) > 0);
+    const auto bound = ReadEye({}, {{{guard, 8}, {wolf, -30}}});
+    CHECK(EyeChanged(seen, bound));
+    CHECK(StrikeDetection(&bound, wolf) <= 0);
+    CHECK(StrikeDetection(&bound, {guard.actor, LifeId{4}}) <= 0);
 }

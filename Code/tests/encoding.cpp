@@ -825,6 +825,7 @@ TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][
         NotifyStealthEye eye;
         eye.body = {Coop::SubjectId{5}, Coop::LifeId{1}};
         eye.detected = {{Coop::SubjectId{133}, Coop::LifeId{16}}};
+        eye.pending = {Coop::SubjectId{0x80000000ff000123ULL}};
         eye.Level = cLevel;
         eye.Seeing = cSeeing;
         eye.Stealth = cStealth;

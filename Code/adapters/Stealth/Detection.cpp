@@ -112,10 +112,10 @@ bool Senses::DetectionLevel(Actor* apVictim, Actor* apStriker, int32_t& aLevel) 
 {
     const auto view = Active();
     const auto* victim = view ? view->actors->Find(apVictim) : nullptr;
-    if (!victim || StealthCallbacks::Strike(apStriker == PlayerCharacter::Get(), !victim->Player(), view->guest) !=
-                       StrikeCheck::HostReading)
+    if (!view || StealthCallbacks::Strike(apStriker == PlayerCharacter::Get(), !victim || !victim->Player(), view->guest) !=
+                     StrikeCheck::HostReading)
         return false;
-    aLevel = view->eye ? StealthCallbacks::StrikeLevel(*view->eye, victim->life) : 1;
+    aLevel = StealthCallbacks::StrikeLevel(view->eye ? &*view->eye : nullptr, victim ? victim->life : ActorLife{});
     return true;
 }
 } // namespace Coop::Native

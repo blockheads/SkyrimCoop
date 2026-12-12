@@ -7,13 +7,6 @@ SubjectId PlayerSubject(PlayerId aPlayer)
     return aPlayer == PlayerId{} ? SubjectId{} : SubjectId{(1ULL << 32) | static_cast<uint32_t>(aPlayer)};
 }
 
-SubjectId NpcSubject(uint32_t aForm)
-{
-    if (!aForm || aForm == 0x14)
-        return {};
-    return aForm < 0xff000000 ? SubjectId{aForm} : SubjectId{(1ULL << 63) | aForm};
-}
-
 CopyKind KindOf(const ActorRecord& aRecord)
 {
     if (aRecord.player)

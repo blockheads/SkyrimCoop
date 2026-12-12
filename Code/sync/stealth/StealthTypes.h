@@ -22,6 +22,7 @@ struct Witness
     bool offMeter{};
     bool teammate{};
     bool ownSummon{};
+    uint32_t form{};
 };
 
 struct Detection

@@ -76,7 +76,7 @@ TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different str
     REQUIRE(guest.stealth.eye);
     REQUIRE(other.stealth.eye);
     const auto seen = [&](const Fighter& aPlayer) {
-        return StealthCallbacks::StrikeLevel(*aPlayer.stealth.eye, guard) > 0;
+        return StealthCallbacks::StrikeLevel(&*aPlayer.stealth.eye, guard) > 0;
     };
     CHECK_FALSE(seen(guest));
     CHECK(seen(other));
@@ -84,7 +84,7 @@ TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different str
     Frames();
     CHECK(seen(guest));
     CHECK(guest.stealth.eye->Level == 50);
-    CHECK(StealthCallbacks::StrikeLevel(*guest.stealth.eye, {guard.actor, LifeId{99}}) <= 0);
+    CHECK(StealthCallbacks::StrikeLevel(&*guest.stealth.eye, {guard.actor, LifeId{99}}) <= 0);
     host.SetPlayer(ben, {{second.actor, LifeId{2}}});
     home.stealth.witnesses.clear();
     Frames();

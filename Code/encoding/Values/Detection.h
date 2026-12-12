@@ -27,9 +27,10 @@ struct EyeReading
     float Stealth{100.f};
     ActorLife body;
     std::vector<ActorLife> detected;
+    std::vector<SubjectId> pending; // Positive witnesses without a shared life yet.
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, Wire::As<uint32_t>(Level), Seeing, Stealth, Wire::List(detected, 4096));
+        a(body, Wire::As<uint32_t>(Level), Seeing, Stealth, Wire::List(detected, 4096), Wire::List(pending, 4096));
     }
     bool operator==(const EyeReading&) const = default;
 };

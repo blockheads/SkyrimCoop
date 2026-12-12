@@ -9,6 +9,6 @@ struct StealthCallbacks
     static DetectionPass Pass(bool aHidden, DetectionPass aValue);
     static bool AcceptNoise(bool aPlayerCopy);
     static StrikeCheck Strike(bool aOwnBlow, bool aNpc, bool aGuest);
-    static int32_t StrikeLevel(const EyeReading& aEye, ActorLife aVictim);
+    static int32_t StrikeLevel(const EyeReading* apEye, ActorLife aVictim);
 };
 } // namespace Coop
