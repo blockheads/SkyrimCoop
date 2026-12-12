@@ -71,27 +71,4 @@ struct SightAnswer
     [[nodiscard]] std::optional<bool> Result() const;
 };
 
-struct ConditionKey
-{
-    uintptr_t head{}, package{}, context{};
-    uint32_t subject{}, target{}, quest{}, event{};
-    ActorLife character{};
-    bool operator==(const ConditionKey&) const = default;
-};
-
-struct ConditionStep
-{
-    uintptr_t item{};
-    bool passed{}, flag{};
-};
-
-// Only actual calls from the native list walk are recorded. Skyrim still chooses the next item.
-struct ConditionPass
-{
-    std::vector<ConditionStep> prefix;
-    std::size_t next{};
-    bool waiting{};
-    [[nodiscard]] std::optional<bool> Replay(uintptr_t aItem, bool& aFlag);
-    bool Record(uintptr_t aItem, bool aPassed, bool aFlag);
-};
 } // namespace Coop

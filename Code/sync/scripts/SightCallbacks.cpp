@@ -113,7 +113,6 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         camera.sent = aNow;
         work.requests.push_back({camera.player, camera.check});
     }
-    std::erase_if(m_paused, [&](const Paused& p) { return aNow > p.used && aNow - p.used > 10000; });
     return work;
 }
 
@@ -127,22 +126,5 @@ std::vector<SightResult> SightCallbacks::Close()
     m_stacks.clear();
     m_waiting = false;
     return results;
-}
-
-ConditionPass SightCallbacks::Begin(const ConditionKey& aKey)
-{
-    std::lock_guard lock(m_lock);
-    const auto it = std::ranges::find(m_paused, aKey, &Paused::key);
-    if (it == m_paused.end())
-        return {};
-    ConditionPass pass{std::move(it->pass.prefix)};
-    m_paused.erase(it);
-    return pass;
-}
-
-void SightCallbacks::Defer(const ConditionKey& aKey, ConditionPass aPass)
-{
-    std::lock_guard lock(m_lock);
-    m_paused.push_back({aKey, std::move(aPass), m_now});
 }
 } // namespace Coop

@@ -69,31 +69,20 @@ TEST_CASE("A story event names its own character, an ordinary watcher can ask ev
     CHECK_FALSE(SpatialQuestion::Party(ScriptCause{world, {{}, {}, host, first}}));
 }
 
-TEST_CASE("A delayed negative sight check blocks its OR group and reuses only the visited prefix",
-          "[conditions][questions][sight]")
+TEST_CASE("A waiting negative sight test leaves the new walk to measure distance again", "[conditions][questions][sight]")
 {
-    SightCallbacks sight;
-    ConditionKey scene{13, 42};
-    bool flag{};
-    ConditionPass pass = sight.Begin(scene);
-    CHECK_FALSE(pass.Replay(1, flag));
-    CHECK(pass.Record(1, true, true)); // random roll
-    CHECK_FALSE(pass.Record(3, false, false)); // skipped item 2 never ran
-    pass.waiting = true;
-    CHECK_FALSE(pass.Record(4, true, false)); // a negation would have passed
-    CHECK(pass.Replay(5, flag) == false); // do not execute the alternative
-    sight.Defer(scene, std::move(pass));
-    auto other = scene;
-    other.character = second;
-    CHECK(sight.Begin(other).prefix.empty());
-    auto resume = sight.Begin(scene);
-    CHECK(resume.Replay(1, flag) == true);
-    CHECK(flag);
-    CHECK(resume.Replay(3, flag) == false);
-    CHECK_FALSE(flag);
-    CHECK_FALSE(resume.Replay(4, flag));
-    CHECK(resume.Record(4, true, false));
-    CHECK(sight.Begin(scene).prefix.empty());
+    SightAnswer answer;
+    answer.Include(false);
+    answer.Include({});
+    REQUIRE_FALSE(answer.Result().has_value());
+    CHECK(DirectTest::Passes(180.f, 4, 200.f));
+    // The next native walk can reject the earlier distance before reaching the now-negative camera.
+    CHECK_FALSE(DirectTest::Passes(450.f, 4, 200.f));
+    SightAnswer fresh;
+    fresh.Include(false);
+    fresh.Include(false);
+    REQUIRE(fresh.Result() == false);
+    CHECK(DirectTest::Passes(*fresh.Result() ? 1.f : 0.f, 0, 0.f));
 }
 
 TEST_CASE("One camera cannot answer for someone else, a retired target or an earlier life",

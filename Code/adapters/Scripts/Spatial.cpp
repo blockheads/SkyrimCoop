@@ -1,11 +1,8 @@
 #include <Components/TESCondition.h>
-#include <Forms/TESQuest.h>
-#include <Misc/BGSStoryEvent.h>
 #include <ScopedSet.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
-#include <utility>
 
 namespace Coop::Native
 {
@@ -21,7 +18,7 @@ thread_local PhaseCheck* s_start;
 struct Walk
 {
     const ConditionCheckParams* params{};
-    ConditionPass pass;
+    bool waiting{};
 };
 
 struct Reading
@@ -33,31 +30,8 @@ struct Reading
     bool location{}, waiting{};
 };
 
-thread_local const ConditionCheckParams* s_worldParams;
 thread_local Walk* s_walk;
 thread_local Reading* s_reading;
-
-ConditionKey Identity(const TESCondition& aList, const ConditionCheckParams& aParams)
-{
-    const auto* line = ActiveLine();
-    const auto* script = ActiveScript();
-    return {reinterpret_cast<uintptr_t>(aList.pHead),
-            reinterpret_cast<uintptr_t>(aParams.packageDataList),
-            reinterpret_cast<uintptr_t>(aParams.unk20),
-            aParams.actionRef ? aParams.actionRef->GetHandle().handle.iBits : 0,
-            aParams.targetRef ? aParams.targetRef->GetHandle().handle.iBits : 0,
-            aParams.quest ? aParams.quest->formID : 0,
-            aParams.questStartEvent ? aParams.questStartEvent->id : 0,
-            line ? line->line.character : script ? script->line.character : ActorLife{}};
-}
-
-bool AsksSight(const TESCondition& aList)
-{
-    for (auto* item = aList.pHead; item; item = item->next)
-        if (item->function == 27)
-            return true;
-    return false;
-}
 } // namespace
 
 bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal)
@@ -70,41 +44,31 @@ bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex,
 
 bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal)
 {
-    // 29888 also visits 29924, including for crafting, perks and the stats menu.
-    const ScopedSet<const ConditionCheckParams*> world(s_worldParams, &aParams);
-    if (!apList || !AsksSight(*apList))
+    if (!apList || !Active())
         return apReal(apList, aParams);
-    const auto calls = Active();
-    if (!calls)
-        return apReal(apList, aParams);
-    const auto view = calls->View();
-    if (view->local != view->host)
-        return apReal(apList, aParams);
-
-    const auto key = Identity(*apList, aParams);
-    Walk walk{&aParams, calls->sight.Begin(key)};
+    // 29888 also visits 29924 for crafting, perks and the stats menu. Mark just this native walk.
+    Walk walk{&aParams};
     const ScopedSet scope(s_walk, &walk);
     const bool passed = apReal(apList, aParams);
-    if (!walk.pass.waiting)
+    if (!walk.waiting)
         return passed;
     if (s_start && s_start->list == apList)
         s_start->waiting = true;
-    calls->sight.Defer(key, std::move(walk.pass));
     return false;
 }
 
 bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                          Engine::SignatureOf<29924>* apReal)
 {
-    if (s_worldParams != &aParams && !aParams.questStartEvent && !ActiveLine() && !ActiveScript())
+    if (s_walk && s_walk->params == &aParams)
+    {
+        // A negation or later OR alternative must not turn an unanswered read into a passing list.
+        if (s_walk->waiting)
+            return false;
+    }
+    else if (!aParams.questStartEvent && !ActiveLine() && !ActiveScript())
         return apReal(apItem, aParams);
-    if (!s_walk || s_walk->params != &aParams || !apItem)
-        return Evaluate(apItem, aParams, apReal);
-    const auto item = reinterpret_cast<uintptr_t>(apItem);
-    if (const auto result = s_walk->pass.Replay(item, aParams.unk28))
-        return *result;
-    const bool passed = Evaluate(apItem, aParams, apReal);
-    return s_walk->pass.Record(item, passed, aParams.unk28);
+    return Evaluate(apItem, aParams, apReal);
 }
 
 bool Dispatch::Spatial(const TESConditionItem& aItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal,
@@ -116,7 +80,7 @@ bool Dispatch::Spatial(const TESConditionItem& aItem, ConditionCheckParams& aPar
     if (!read.waiting)
         return result;
     if (s_walk && s_walk->params == &aParams)
-        s_walk->pass.waiting = true;
+        s_walk->waiting = true;
     return false;
 }
 

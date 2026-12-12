@@ -60,14 +60,17 @@ only values. VM access, camera reads and transport all occur outside it.
 adapter temporarily matches the no-edge state on this one slot, stops this poll using the camera-work
 flag and restores never-polled on return. A known first loss can still fire.
 
-For a waiting list the adapter records only the prefix the engine actually visited, including its
-per-item flag. Later alternatives cannot run. The same list and context can resume on the next evaluation
-without repeating a roll. 24126 calls phase start 24304 at `1403A7A6C`. A false return with no pending
+29889 tests Active before marking a walk and does no list pre-scan. A waiting item holds that walk
+false, including any later OR alternatives. The next natural walk rechecks distance, location and the
+other conditions from scratch. I scanned the five masters below for CTDA 27 and GetRandomPercent
+(77, see [dev commands](dev-commands.md)) anywhere in the same winning PACK, QUST or SCEN record.
+No record contained both. A mod combining them could reroll on a later walk.
+
+24126 calls phase start 24304 at `1403A7A6C`. A false return with no pending
 fragment would skip the phase at `1403A7B23`. A deferred start returns true to keep the phase selected.
 24305 already holds an unfinished phase when its end list fails at `1403ADECA`. A caller that never
 revisits a list, such as a one-shot quest rejection, cannot in general be resumed by this mechanism.
-A standalone item has no list continuation. A new context or an idle gap past the retention window starts
-a fresh walk. This code does not start quests, send stages or replace a package scheduler.
+A standalone item has no list continuation. This code does not start quests, send stages or replace a package scheduler.
 
 ## Record and live checks
 

@@ -187,28 +187,4 @@ std::optional<bool> SightAnswer::Result() const
         return {};
     return seen;
 }
-
-std::optional<bool> ConditionPass::Replay(uintptr_t aItem, bool& aFlag)
-{
-    if (waiting)
-        return false;
-    if (next == prefix.size())
-        return {};
-    if (prefix[next].item != aItem)
-    {
-        prefix.resize(next);
-        return {};
-    }
-    aFlag = prefix[next].flag;
-    return prefix[next++].passed;
-}
-
-bool ConditionPass::Record(uintptr_t aItem, bool aPassed, bool aFlag)
-{
-    if (waiting)
-        return false;
-    prefix.push_back({aItem, aPassed, aFlag});
-    ++next;
-    return aPassed;
-}
 } // namespace Coop

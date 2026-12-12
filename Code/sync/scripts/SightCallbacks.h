@@ -34,8 +34,6 @@ class SightCallbacks
     void Report(PlayerId aSender, const ActorFacts& aPlayer, const SightReport& aReply);
     [[nodiscard]] SightWork Refresh(const ScriptView& aView, uint64_t aNow);
     [[nodiscard]] std::vector<SightResult> Close();
-    [[nodiscard]] ConditionPass Begin(const ConditionKey& aKey);
-    void Defer(const ConditionKey& aKey, ConditionPass aPass);
 
   private:
     struct Camera
@@ -52,18 +50,11 @@ class SightCallbacks
         uint32_t id{};
         SightQuestion question;
     };
-    struct Paused
-    {
-        ConditionKey key;
-        ConditionPass pass;
-        uint64_t used{};
-    };
     [[nodiscard]] std::optional<bool> Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
     mutable std::mutex m_lock;
     std::atomic<bool> m_waiting;
     std::vector<Camera> m_cameras;
     std::vector<Stack> m_stacks;
-    std::vector<Paused> m_paused;
     uint64_t m_now{}, m_next{};
     bool m_closed{};
 };
