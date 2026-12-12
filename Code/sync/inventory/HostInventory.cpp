@@ -163,27 +163,31 @@ bool HostInventory::PendingPickup(SubjectId aObject) const
     return false;
 }
 
-void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
+std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal)
 {
+    const auto refuse = [&](Unavailable aReply) -> std::optional<Taken> {
+        m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(aReply));
+        return {};
+    };
     const auto* known = Find(m_objects, aTap.object);
     const auto* player = FindPlayer(aSender);
     if (const auto reason = RefuseTap(player, known, aTap))
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, *reason}));
+        return refuse({aTap.object, *reason});
 
     if (PendingPickup(aTap.object))
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Held}));
+        return refuse({aTap.object, Reason::Held});
 
     // 40533 can reach us before registration. Only the host resolves the reference and its count.
     auto item = Inspect(aTap.object, known, aLocal);
     if (!item)
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Gone}));
+        return refuse({aTap.object, Reason::Gone});
     const auto result = DecideTake(player, &*item, aTap, CountStack(aSender, item->item));
     if (const auto* reason = std::get_if<Reason>(&result))
     {
         Unavailable reply{aTap.object, *reason};
         if (*reason == Reason::DifferentStack)
             reply.roll = RollCorrection{aTap.actor, aTap.seen.item.base, {item->item, item->count}};
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(reply));
+        return refuse(reply);
     }
     auto taken = std::get<Taken>(result);
     taken.winner = aSender;
@@ -192,14 +196,14 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     {
         const auto* host = FindPlayer(m_host);
         if (!host)
-            return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Ineligible}));
+            return refuse({aTap.object, Reason::Ineligible});
         const auto list = PlacedAlias(aTap.object, item->item);
         if (m_pending.contains(list.stack))
-            return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Held}));
+            return refuse({aTap.object, Reason::Held});
         m_objects[aTap.object] = *item;
         const AliasMove move{m_out.NewAction(), aSender, aTap.actor, list, host->body, taken.stack};
         m_pending.emplace(list.stack, Transfer{{move, AliasOperation::Move}});
-        return;
+        return {};
     }
     if (grant == Grant::MissingKey)
         m_keys.push_back(item->item.base);
@@ -213,6 +217,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     m_images.erase(aTap.object);
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
+    return taken;
 }
 
 void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow)
@@ -263,8 +268,6 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         return OnReport(aSender, *report);
     if (const auto* alias = MessageAs<RequestAlias>(aMessage))
         return OnAlias(aSender, *alias);
-    if (const auto* tap = MessageAs<RequestTake>(aMessage))
-        return OnTake(aSender, *tap, aLocal);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
         return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
     if (const auto* release = MessageAs<RequestRelease>(aMessage))

@@ -71,6 +71,7 @@ class HostInventory
     void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
+    [[nodiscard]] std::optional<Taken> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                    bool aDragging = false, uint64_t aNow = 0);
     void ExpireHands(uint64_t aNow);
@@ -129,7 +130,6 @@ class HostInventory
     void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged);
     void BetweenFrames(Inventory& aLocal);
     void WriteSnapshot(PlayerId aRecipient);
-    void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
     void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow);
     void OnRelease(PlayerId aSender, const Release& aRelease);

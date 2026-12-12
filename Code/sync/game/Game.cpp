@@ -1,6 +1,5 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/HolderMessages.h>
-#include <Messages/InventoryMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <core/Lookup.h>
@@ -316,10 +315,6 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->rewards.OnNotice(loop, aNotice);
     m_live->quests.OnNotice(loop, aNotice);
     m_live->scenes.OnNotice(loop, aNotice);
-    if (m_live->host && m_ports.crime)
-        if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
-            if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
-                m_live->host->crime.TakenBy(loop, *taken, player->body);
     if (!m_live->host)
         m_live->crime.OnNotice(loop, aNotice);
     m_live->maps.OnNotice(loop, aNotice);

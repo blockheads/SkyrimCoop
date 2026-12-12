@@ -6,6 +6,7 @@
 #include <crime/CrimePort.h>
 #include <crime/rules/Alarms.h>
 #include <deque>
+#include <variant>
 
 struct NotifyMessage;
 
@@ -81,7 +82,7 @@ class HostCrime
     void Leave(GameLoop, PlayerId aPlayer);
     [[nodiscard]] bool Settled() const
     {
-        return m_evidence.empty() && m_thefts.empty() && m_alarms.empty();
+        return m_evidence.empty() && m_alarms.empty();
     }
 
   private:
@@ -97,8 +98,12 @@ class HostCrime
     CrimePort* m_port;
     std::optional<PartyCrime> m_state;
     std::map<PlayerId, History> m_last;
-    std::vector<std::pair<PlayerId, Offence>> m_alarms;
-    std::vector<Theft> m_thefts;
+    struct Proposal
+    {
+        PlayerId sender;
+        Offence alarm;
+    };
+    std::vector<std::variant<Theft, Proposal>> m_alarms;
     std::deque<Return> m_evidence;
 };
 

@@ -13,14 +13,14 @@ void HostCrime::Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const
     if (!ValidAlarm(aSender, aAlarm, aPlayer, aVictim, last.sequence))
         return;
     last.sequence = aAlarm.sequence;
-    m_alarms.emplace_back(aSender, aAlarm);
+    m_alarms.emplace_back(Proposal{aSender, aAlarm});
 }
 
 void HostCrime::TakenBy(GameLoop, const Taken& aTaken, ActorLife aPlayer)
 {
     // The host's actual 40533 raises its own alarm. Judge the guest's grant before the host deletes the ref.
-    if (aTaken.theft && aTaken.winner != m_host && !aTaken.stack.item.HasBinding())
-        m_thefts.push_back({aPlayer, aTaken.object, aTaken.stack});
+    if (m_port && aTaken.theft && aTaken.winner != m_host && !aTaken.stack.item.HasBinding())
+        m_alarms.emplace_back(Theft{aPlayer, aTaken.object, aTaken.stack});
 }
 
 void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
@@ -49,10 +49,14 @@ void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, 
 
 void HostCrime::Alarm(GameLoop)
 {
-    for (const auto& theft : std::exchange(m_thefts, {}))
-        m_port->Steal(theft);
-    for (const auto& [sender, alarm] : std::exchange(m_alarms, {}))
+    for (const auto& deed : std::exchange(m_alarms, {}))
     {
+        if (const auto* theft = std::get_if<Theft>(&deed))
+        {
+            m_port->Steal(*theft);
+            continue;
+        }
+        const auto& [sender, alarm] = std::get<Proposal>(deed);
         if (!alarm.lock)
             m_port->Pickpocket(alarm.player, alarm.victim);
         else if (m_last.contains(sender) && CheckLock(alarm, m_last.at(sender).caught) &&
@@ -98,7 +102,11 @@ void HostCrime::Snapshot(GameLoop, PlayerId aPlayer)
 void HostCrime::Leave(GameLoop, PlayerId aPlayer)
 {
     m_last.erase(aPlayer);
-    std::erase_if(m_alarms, [=](const auto& aRow) { return aRow.first == aPlayer; });
+    // An accepted pickup is already in the departing character's bag.
+    std::erase_if(m_alarms, [=](const auto& aRow) {
+        const auto* proposal = std::get_if<Proposal>(&aRow);
+        return proposal && proposal->sender == aPlayer;
+    });
     std::erase_if(m_evidence, [=](const auto& aRow) { return aRow.player == aPlayer; });
 }
 } // namespace Coop

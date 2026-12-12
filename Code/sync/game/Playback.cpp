@@ -6,6 +6,7 @@
 #include <Messages/FightMessages.h>
 #include <Messages/FollowerMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/InventoryMessages.h>
 #include <Messages/JusticeMessages.h>
 #include <Messages/MapMessages.h>
 #include <Messages/ObjectMessages.h>
@@ -82,6 +83,12 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         auto actor = Facts(touch->target.actor);
         actor.owner = GraphRole(touch->target).owner;
         return objects.Contact(loop, aSender, actor, *touch);
+    }
+    if (const auto* tap = MessageAs<RequestTake>(aRequest))
+    {
+        if (const auto grant = inventory.OnTake(loop, aSender, *tap, aLocal))
+            crime.TakenBy(loop, *grant, tap->actor);
+        return;
     }
     if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
     {
