@@ -43,7 +43,7 @@ CrimeEngine::DetectionState* Detection(Actor* apActor, uint32_t aSelected, uint3
 // of the returned state. The call site already has shadow space and aligned RSP.
 struct SelectedPlayer final : CodeGenerator
 {
-    SelectedPlayer(uint8_t* apResume, uint32_t* apHandle, Actor** apPlayer)
+    SelectedPlayer(const uint8_t* apResume, const uint32_t* apHandle, Actor* const* apPlayer)
     {
         mov(rcx, rsi);
         mov(edx, ebx);
@@ -61,17 +61,17 @@ void RedirectDetection(uint8_t* apProcess)
 {
     POINTER_SKYRIMSE(uint32_t, handle, 403520);
     POINTER_SKYRIMSE(Actor*, player, 403521);
-    auto* call = DirectCall::Match(apProcess, SkyrimRuntime::HeadDetection, reinterpret_cast<uintptr_t>(fresh.Get()));
+    const auto* call = DirectCall::Match(apProcess, SkyrimRuntime::HeadDetection, reinterpret_cast<uintptr_t>(fresh.Get()));
     auto* gate = apProcess ? apProcess + SkyrimRuntime::HeadPlayer : nullptr;
-    const auto reads = [](uint8_t* apEnd, const void* apGlobal) {
+    const auto reads = [](const uint8_t* apEnd, const void* apGlobal) {
         int32_t relative{};
         std::memcpy(&relative, apEnd - 4, sizeof(relative));
         return reinterpret_cast<intptr_t>(apEnd) + relative == reinterpret_cast<intptr_t>(apGlobal);
     };
-    if (!gate || call != gate + 24 || std::memcmp(gate, "\x3b\x1d", 2) || !reads(gate + 6, handle.Get()) ||
-        std::memcmp(gate + 6, "\x75\x66\x41\xb8\x03\x00\x00\x00\x48\x8b\x15", 11) ||
-        !reads(gate + 21, player.Get()) || std::memcmp(call - 3, "\x48\x8b\xce", 3) ||
-        std::memcmp(call + 5, "\x48\x85\xc0", 3))
+    if (!gate || call != gate + 24 || std::memcmp(gate, "\x3b\x1d", 2) != 0 || !reads(gate + 6, handle.Get()) ||
+        std::memcmp(gate + 6, "\x75\x66\x41\xb8\x03\x00\x00\x00\x48\x8b\x15", 11) != 0 ||
+        !reads(gate + 21, player.Get()) || std::memcmp(call - 3, "\x48\x8b\xce", 3) != 0 ||
+        std::memcmp(call + 5, "\x48\x85\xc0", 3) != 0)
     {
         spdlog::warn("Player detection in 38009 changed. Keeping Skyrim's check.");
         return;
