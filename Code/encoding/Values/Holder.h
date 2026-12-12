@@ -38,7 +38,7 @@ struct HolderRequest
     ActorLife actor;
     HolderId holder;
     uint64_t press{};
-    std::optional<HolderMove> move; // absent on open
+    std::optional<HolderMove> move; // absent on open, empty holder on close
     template <class T> void Fields(T& a) noexcept
     {
         a(actor, holder, press, move);

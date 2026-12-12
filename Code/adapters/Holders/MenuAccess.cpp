@@ -53,7 +53,7 @@ std::optional<HolderInput> OpenHolderMenu(uint32_t aHandle)
 {
     s_watched = aHandle;
     if (!aHandle)
-        return {};
+        return HolderInput{};
     const auto form = TESObjectREFR::FormIdByHandle(aHandle);
     if (!form)
         return {};

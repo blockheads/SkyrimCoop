@@ -6,6 +6,8 @@
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
 #include <death/HostDeaths.h>
+#include <holders/Holders.h>
+#include <holders/HostHolders.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <join/Visits.h>
@@ -31,6 +33,7 @@ struct GamePorts
     SavePort* saves{};
     MountPort* mounts{};
     KillMovePort* kills{};
+    HolderPort* holders{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -142,6 +145,10 @@ class Game
     {
         return m_live->tools;
     }
+    [[nodiscard]] Coop::Holders& Holders()
+    {
+        return m_live->holders;
+    }
     [[nodiscard]] Inventory& Items()
     {
         return m_live->inventory;
@@ -165,10 +172,10 @@ class Game
     static constexpr GameLoop loop{};
     struct Host
     {
-        Host(Session& aSession, KillMoves& aKills)
+        Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession)
+              tools(aSession), holders(aSession, apHolders)
         {
         }
         Session& session;
@@ -182,6 +189,7 @@ class Game
         HostPairs pairs;
         HostDeaths deaths;
         HostTools tools;
+        HostHolders holders;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -218,10 +226,12 @@ class Game
         Animation animation;
         Mounts mounts;
         KillMoves kills;
+        Coop::Holders holders;
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
     [[nodiscard]] bool ClearCopies();
+    void TransferItems();
     [[nodiscard]] bool Paused() const
     {
         return m_load.Paused();
@@ -241,6 +251,7 @@ class Game
     Posted<FilePickup> m_files;
     uint64_t m_now{};
     bool m_running{};
+    std::optional<std::set<PlayerId>> m_leaveAfterTransfer;
     CopyCleanup m_cleanup{CopyCleanup::Leave};
 };
 } // namespace Coop

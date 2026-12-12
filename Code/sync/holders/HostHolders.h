@@ -22,7 +22,7 @@ struct HolderResult
 class HostHolders
 {
   public:
-    explicit HostHolders(Session& aSession) : m_out(aSession)
+    HostHolders(Session& aSession, HolderPort* apPort) : m_out(aSession), m_pPort(apPort)
     {
     }
     void Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest);
@@ -30,9 +30,9 @@ class HostHolders
     {
         return m_pending.empty() ? nullptr : &m_pending.front();
     }
-    [[nodiscard]] HolderResult Apply(GameLoop, HolderPort& aPort, const Taker& aPlayer, const Bag& aBag,
-                                     const ActorRole* apRole, std::span<const ActorSource> aSources);
-    void Refresh(GameLoop, HolderPort& aPort, const std::set<uint32_t>& aChanged);
+    [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
+                                     std::span<const ActorSource> aSources);
+    void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
     void WriteSnapshot(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);
@@ -48,6 +48,7 @@ class HostHolders
     };
     void Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReader);
     HostOutput m_out;
+    HolderPort* m_pPort;
     std::deque<HolderOrder> m_pending;
     std::map<PlayerId, uint64_t> m_last;
     std::map<PlayerId, OpenHolder> m_open;

@@ -59,6 +59,10 @@ class HostInventory
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal);
+    void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount)
+    {
+        Change(aPlayer, aAmount);
+    }
     void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
     {
         Change(aPlayer, aCredit);

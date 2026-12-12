@@ -2,6 +2,7 @@
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
+#include <utility>
 
 namespace Coop
 {
@@ -16,10 +17,10 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
     : session(aWorld, aLocal, aHost), tools(session, aHost), inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
-      kills(session, aActor, aPorts.kills)
+      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders)
 {
     if (aLocal == aHost)
-        host.emplace(session, kills).tools.RestoreDifficulty(loop, aDifficulty);
+        host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
 bool Game::Live::Settled() const
@@ -65,6 +66,7 @@ void Game::Host::Present(PlayerId aPlayer)
     mounts.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
+    holders.WriteSnapshot(loop, aPlayer);
 }
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
@@ -121,6 +123,12 @@ void Game::Leave(PlayerId aPlayer)
 {
     if (!m_live->host || aPlayer == m_live->session.Local())
         return;
+    // A native removal can call back before its result has reached the character's bag.
+    if (m_leaveAfterTransfer)
+    {
+        m_leaveAfterTransfer->insert(aPlayer);
+        return;
+    }
     auto& visits = m_live->host->visits;
     if (visits.Playing(aPlayer))
     {
@@ -134,6 +142,7 @@ void Game::Leave(PlayerId aPlayer)
     m_live->session.Leave(aPlayer);
     m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
+    m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
         m_live->host->Retire(*body);
@@ -212,6 +221,7 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *piece);
     m_live->tools.OnNotice(loop, aNotice);
     m_live->inventory.OnNotice(loop, aNotice);
+    m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
     m_live->motion.OnNotice(loop, aNotice, m_now);
     m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -236,6 +246,31 @@ bool Game::ClearCopies()
     return true;
 }
 
+void Game::TransferItems()
+{
+    auto& live = *m_live;
+    const auto sources = live.copies.Sources(loop);
+    if (live.host)
+    {
+        auto& host = *live.host;
+        while (const auto* order = host.holders.Next(loop))
+        {
+            const auto player = order->sender;
+            m_leaveAfterTransfer.emplace();
+            const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
+                                                   host.actors.Role(order->request.holder.object), sources);
+            if (result.amount)
+                host.inventory.Transferred(loop, player, *result.amount);
+            const auto leaving = std::exchange(m_leaveAfterTransfer, std::nullopt);
+            for (const auto id : *leaving)
+                Leave(id);
+            if (result.waiting)
+                break;
+        }
+    }
+    live.holders.BetweenFrames(loop, live.copies.View(loop), sources, live.host ? &live.host->holders : nullptr);
+}
+
 void Game::BetweenFrames()
 {
     if (m_running)
@@ -257,6 +292,8 @@ void Game::BetweenFrames()
         }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
+        if (m_ports.holders)
+            TransferItems();
         m_live->CaptureMotion(m_now);
         m_live->kills.BetweenFrames(loop, m_live->clock);
         const auto paired = m_live->kills.Paired(loop);

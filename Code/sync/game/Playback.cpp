@@ -1,6 +1,7 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/CopyMessages.h>
+#include <Messages/HolderMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
 #include <game/Game.h>
@@ -20,6 +21,7 @@ void Game::Host::Retire(ActorLife aBody)
     Drive(mounts.Gone(aBody));
     motion.Retire(aBody);
     graphs.Retire(aBody);
+    holders.Retire(loop, aBody);
 }
 
 void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal)
@@ -28,6 +30,12 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet);
+    if (const auto* holder = MessageAs<RequestHolder>(aRequest))
+    {
+        if (visits.Playing(aSender))
+            holders.Request(loop, aSender, *holder);
+        return;
+    }
     if (tools.OnRequest(loop, aSender, aRequest) || OnPair(aSender, aRequest))
         return;
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))

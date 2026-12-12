@@ -8,6 +8,8 @@ namespace Coop
 {
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
+    if (!m_pPort)
+        return;
     auto& last = m_last[aSender];
     if (aRequest.press <= last)
         return;
@@ -31,8 +33,8 @@ void HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aRea
         row.readers.insert(aReader);
 }
 
-HolderResult HostHolders::Apply(GameLoop, HolderPort& aPort, const Taker& aPlayer, const Bag& aBag,
-                                const ActorRole* apRole, std::span<const ActorSource> aSources)
+HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
+                                std::span<const ActorSource> aSources)
 {
     const auto& [sender, request] = m_pending.front();
     const auto reject = [&](Reason aReason) {
@@ -41,13 +43,20 @@ HolderResult HostHolders::Apply(GameLoop, HolderPort& aPort, const Taker& aPlaye
         return HolderResult{};
     };
     if (!request.move)
+    {
         m_open.erase(sender);
+        if (request.holder == HolderId{})
+        {
+            m_pending.pop_front();
+            return {};
+        }
+    }
     if (!CanUseHolder(aPlayer, request))
         return reject(Reason::Ineligible);
     auto target = RequestedTarget(request, Find(m_open, sender), apRole, aSources);
     if (!target)
         return reject(Reason::Gone);
-    auto seen = aPort.Read(*target);
+    auto seen = m_pPort->Read(*target);
     if (!seen)
         return {true};
     if (!seen->handle)
@@ -73,7 +82,7 @@ HolderResult HostHolders::Apply(GameLoop, HolderPort& aPort, const Taker& aPlaye
     int32_t moved = 0;
     for (int chunk = 0; edit.delta && chunk < 256; ++chunk)
     {
-        auto after = aPort.Change(*target, edit);
+        auto after = m_pPort->Change(*target, edit);
         if (!after)
         {
             if (!moved)
@@ -99,16 +108,24 @@ HolderResult HostHolders::Apply(GameLoop, HolderPort& aPort, const Taker& aPlaye
     return {false, Amount{plan->carried, moved}};
 }
 
-void HostHolders::Refresh(GameLoop, HolderPort& aPort, const std::set<uint32_t>& aChanged)
+void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
-    for (auto& [id, row] : m_known)
+    for (auto it = m_known.begin(); it != m_known.end();)
     {
+        const auto current = it++;
+        auto& row = current->second;
         if (row.refresh || aChanged.contains(row.target.form))
         {
-            auto seen = aPort.Read(row.target);
+            auto seen = m_pPort->Read(row.target);
             row.refresh = !seen;
-            if (seen && seen->handle)
-                Remember(row.target, std::move(*seen), {});
+            if (!seen)
+                continue;
+            if (!seen->handle)
+            {
+                m_known.erase(current);
+                continue;
+            }
+            Remember(row.target, std::move(*seen), {});
         }
         // Take All can touch dozens of rows in one frame. Publish just the final contents.
         if (std::exchange(row.changed, false))
@@ -122,8 +139,12 @@ void HostHolders::Refresh(GameLoop, HolderPort& aPort, const std::set<uint32_t>&
 
 void HostHolders::WriteSnapshot(GameLoop, PlayerId aPlayer)
 {
-    for (const auto& [id, row] : m_known)
-        m_out.SendTo(aPlayer, MessageFrom<NotifyHolderContents>(row.contents));
+    // A transfer can outlive a script edit, an unload or even this holder. Verify before sending.
+    for (auto& [id, row] : m_known)
+    {
+        row.refresh = true;
+        row.readers.insert(aPlayer);
+    }
 }
 
 void HostHolders::Leave(GameLoop, PlayerId aPlayer)

@@ -9,11 +9,23 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     if (rides.load() != current)
         rides.store(current);
     for (const auto object : appeared.Drain())
+    {
         aGame.Items().Appeared(aGame.World(), object);
+        if (object <= SubjectId{UINT32_MAX})
+            aGame.Holders().Changed(static_cast<uint32_t>(object));
+    }
+    for (const auto form : holderChanges.Drain())
+        aGame.Holders().Changed(form);
+    if (readersFinished.exchange(false))
+        aGame.Items().ReadersFinished();
     for (const auto item : changed.Drain())
         aGame.Items().StackChanged(item);
     if (aReady)
+    {
+        for (auto& input : holders.Drain())
+            aGame.Holders().Use(std::move(input));
         for (const auto object : pickups.Drain())
             aGame.Items().PickUp(object);
+    }
 }
 } // namespace Coop

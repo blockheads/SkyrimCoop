@@ -93,7 +93,7 @@ bool Game::NativeChangesPending() const
 
 std::optional<WorldSave> Game::SavePoint()
 {
-    if (Paused() || !m_live->host)
+    if (Paused() || !m_live->host || m_leaveAfterTransfer)
         return {};
     const auto& host = *m_live->host;
     if (!host.visits.Playing(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) || NativeChangesPending())
@@ -135,7 +135,7 @@ PartyArchive::Record PartyArchive::Publish(Game& aHost)
 
 std::shared_ptr<const std::string> Game::SavingRecords()
 {
-    if (!m_live->host || Paused())
+    if (!m_live->host || Paused() || m_leaveAfterTransfer)
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;

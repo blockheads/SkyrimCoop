@@ -20,17 +20,21 @@ void Holders::Changed(uint32_t aForm)
         m_changed.insert(aForm);
 }
 
-void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice)
+void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
-    if (MessageAs<NotifyPlayerLife>(aNotice))
+    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && *body != aView.local)
     {
         m_inputs.clear();
         m_open.reset();
     }
+    if (aView.here == aView.host || !m_pPort)
+        return;
     if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
         m_replicas.erase({gone->actor, gone->life});
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
+        if (aView.retired.contains({contents->holder.object, contents->holder.life}))
+            return;
         auto& row = m_replicas[contents->holder];
         // The same revision answers a reopen after a local reset or an unrelated roll.
         if (contents->revision >= row.contents.revision)
@@ -46,20 +50,26 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
     while (!m_inputs.empty())
     {
         const auto& input = m_inputs.front();
-        const auto target = MenuTarget(input.menu, aView, aSources);
-        if (!input.move)
-            m_open.reset();
-        if (target && (!input.move || SameMenu(*target, m_open)))
+        auto target = MenuTarget(input.menu, aView, aSources);
+        if (input.move)
         {
-            // Validate the local menu handle as well, particularly for a reused guest FF form.
-            const auto current = m_pPort->Read(*target);
-            if (!current)
-                return;
-            if (current->handle == target->handle)
-            {
-                m_open = target;
+            if (target && SameMenu(*target, m_open))
                 m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
+        }
+        else
+        {
+            // Recheck the local menu on open. Take All can then send every row under that same registration.
+            if (target)
+            {
+                const auto current = m_pPort->Read(*target);
+                if (!current)
+                    return;
+                if (current->handle != target->handle)
+                    target.reset();
             }
+            if (m_open || target)
+                m_session.Send(MessageFrom<RequestHolder>({aView.local, target ? target->id : HolderId{}, ++m_press}));
+            m_open = target;
         }
         m_inputs.pop_front();
     }
@@ -104,7 +114,7 @@ void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<con
         return;
     Send(aView, aSources);
     if (apHost)
-        apHost->Refresh(aLoop, *m_pPort, m_changed);
+        apHost->Refresh(aLoop, m_changed);
     else
         Present(aView);
     m_changed.clear();

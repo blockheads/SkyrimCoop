@@ -18,7 +18,7 @@ class Holders
     }
     void Use(HolderInput aInput);
     void Changed(uint32_t aForm);
-    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     void BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                        HostHolders* apHost);
 

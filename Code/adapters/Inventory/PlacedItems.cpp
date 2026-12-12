@@ -3,11 +3,13 @@
 #include <Functions/Actor.h>
 #include <Havok/bhkCollision.h>
 #include <Interface/CrosshairPickData.h>
+#include <Interface/ItemMenuWatch.h>
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <RuntimeVersion.h>
 #include <TES.h>
+#include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
@@ -321,7 +323,8 @@ void PlacedItems::RemoveFromWorld(SubjectId aObject)
 
 std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)
 {
-    if (!InWorld() || ReadingItems())
+    // Whole-bag reads are save/admission boundaries. Only a watched menu can refresh individual rows.
+    if (!InWorld() || (aBase == ItemId{} ? ReadingItems() : !CanEditPlayerBag()))
         return {};
     return ReadBag(aBase);
 }
@@ -337,7 +340,7 @@ std::optional<int32_t> PlacedItems::CountStack(const StackKey& aItem)
 
 bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved)
 {
-    if (CountStack(aStack.item) != aObserved || Held() == aObject)
+    if (ReadingItems() || CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* player = PlayerCharacter::Get();
     auto* object = Resolve(aObject);
@@ -350,7 +353,10 @@ bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObs
 
 void PlacedItems::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
-    if (aDelta && CountStack(aItem) == aObserved)
+    if (!aDelta || !CanEditPlayerBag())
+        return;
+    const ItemMenuWatch::Change listed(PlayerCharacter::Get());
+    if (CountStack(aItem) == aObserved)
         ChangeStack(aItem, aDelta);
 }
 } // namespace Coop::Native
