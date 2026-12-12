@@ -1,3 +1,4 @@
+#include <Forms/TESRace.h>
 #include <Opcodes.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
@@ -5,15 +6,23 @@
 #include <Play/PlaySession.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
+#include <PlayerCharacter.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/Session.h>
 #include <Wire/Archive.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Install.h>
+#include <adapters/Saves/Profile.h>
+#include <adapters/Saves/Talents.h>
 #include <algorithm>
 #include <core/Profile.h>
 #include <game/NetworkGame.h>
-#include <join/rules/Picker.h>
+#include <join/rules/JoinPanel.h>
+#include <nlohmann/json.hpp>
+#include <optional>
 #include <spdlog/spdlog.h>
+#include <string_view>
 
 namespace Coop::LocalPlay
 {
@@ -26,6 +35,7 @@ constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
 std::optional<Runtime::CharacterMenu> s_menu;
 Runtime::PartyHud s_hud;
+TestHarness::SessionPicker s_picker;
 std::string s_problem;
 
 void CountPacket(bool aRequest, std::string_view aBytes)
@@ -39,9 +49,9 @@ void CountPacket(bool aRequest, std::string_view aBytes)
             aBytes.size();
 }
 
-std::unique_ptr<NetworkGame> Open(bool aHost)
+std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
 {
-    if (s_session || Runtime::OnlineBusy() || !Runtime::Ready() || Native::ReadingItems())
+    if (s_session || Runtime::OnlineBusy() || !CanStart(aCreate))
         return {};
     s_problem.clear();
     s_bytes.clear();
@@ -53,23 +63,86 @@ std::unique_ptr<NetworkGame> Open(bool aHost)
     return session;
 }
 
-bool SelectCurrent()
+// Admission packets bypass ObserveSent. Sample on the same frame as the pick, before any host load.
+void ObserveNative(std::string_view aPhase)
 {
-    if (!s_menu || !s_session->Offer())
-        return true;
-    const auto panel = DescribeJoin(s_menu->Facts(RoomState::Connected));
-    const auto row = std::ranges::find_if(panel.choices, [](const JoinRow& aRow) {
-        return aRow.character && aRow.character->source == CharacterSourceRow::Current;
-    });
-    if (row == panel.choices.end())
+    using Json = nlohmann::json;
+    Json result{{"phase", aPhase}, {"ok", false}};
+    CharacterSheet learned;
+    auto* player = PlayerCharacter::Get();
+    if (Native::PlayerAlive().has_value() && !Native::ReadingItems() && !Native::Creation::RaceMenu() && player &&
+        player->baseForm && player->race && Native::ReadLearned(*player, learned))
     {
-        s_problem = panel.message.empty() ? "The imported character was unavailable." : panel.message;
-        return false;
+        std::ranges::sort(learned.spells);
+        std::vector<uint64_t> worn;
+        int64_t gold{};
+        for (const auto& [item, count] : Native::ReadBag())
+        {
+            if (item.base == kGold)
+                gold += count;
+            if (item.worn || item.wornLeft)
+                worn.push_back(static_cast<uint64_t>(item.base));
+        }
+        const auto* name = player->baseForm->GetName();
+        result["ok"] = true;
+        result["name"] = name ? name : "";
+        result["level"] = player->GetLevel();
+        result["race"] = player->race->formID;
+        result["perks"] = learned.perks;
+        result["spells"] = learned.spells;
+        result["gold"] = gold;
+        result["worn"] = worn.size();
+        result["worn_ids"] = worn;
     }
-    s_menu->Respond(DecideJoinAction(panel, panel.revision, static_cast<size_t>(row - panel.choices.begin())));
-    return !s_session->Offer();
+    spdlog::info("creation_native {}", result.dump(-1, ' ', false, Json::error_handler_t::replace));
+}
+
+JoinPanel ObserveMenu()
+{
+    if (!s_menu)
+        return {};
+    const bool creating = s_menu->Creating();
+    s_menu->Observe();
+    auto facts = s_menu->Facts(RoomState::Connected);
+    if (creating && facts.choiceSent)
+        ObserveNative("captured");
+    auto panel = DescribeJoin(facts);
+    if (panel.state == JoinState::ChoosingCharacter)
+    {
+        const auto input = s_picker.Next(panel);
+        if (input.action == JoinAction::Ignore)
+        {
+            s_problem = panel.message.empty() ? "The requested character was unavailable." : panel.message;
+            Disconnect();
+            return {};
+        }
+        if (input.action == JoinAction::Create)
+            ObserveNative("before");
+        s_menu->Respond(input);
+        facts = s_menu->Facts(RoomState::Connected);
+        panel = DescribeJoin(facts);
+    }
+    if (facts.reason != JoinReason::None && s_problem.empty())
+    {
+        s_problem = facts.message.empty() ? JoinReasonName(facts.reason) : facts.message;
+        if (!facts.leaving)
+            Disconnect();
+    }
+    return panel;
 }
 } // namespace
+
+bool CanStart(bool aCreate)
+{
+    if (Runtime::Saves().ChangingWorld() || Native::Creation::Loading() || Native::ReadingItems())
+        return false;
+    return Native::Creation::MainMenu() ? aCreate : Runtime::Ready();
+}
+
+bool Creating()
+{
+    return s_menu && s_menu->Creating();
+}
 
 bool Active()
 {
@@ -93,13 +166,14 @@ uint16_t Host()
     return port;
 }
 
-bool Connect(uint16_t aPort)
+bool Connect(uint16_t aPort, bool aCreate)
 {
-    auto session = Open(false);
+    auto session = Open(false, aCreate);
     if (!session || !session->Connect(aPort))
         return false;
     auto& play = s_play.emplace(*session);
     s_session = std::move(session);
+    s_picker = TestHarness::SessionPicker(aCreate);
     s_menu.emplace(*s_session, play, Runtime::Creator()).Start(kGuestAccount);
     play.Joining(kGuestAccount);
     return true;
@@ -107,11 +181,18 @@ bool Connect(uint16_t aPort)
 
 void Disconnect()
 {
-    if (s_play)
+    if (s_menu)
+        s_menu->Stop();
+    else if (s_play)
         s_play->Leave();
 }
 
 void Update()
+{
+    // The VM callback can run on a worker. The main loop owns the local session.
+}
+
+void BetweenFrames()
 {
     if (!s_play)
         return;
@@ -130,17 +211,13 @@ void BetweenFrames()
 {
     if (!s_play)
         return;
-    s_play->BetweenFrames(s_menu && s_menu->Creating());
-    if (s_menu)
-        s_menu->Observe();
-    if (!SelectCurrent())
-        Disconnect();
-    const auto panel = s_menu ? DescribeJoin(s_menu->Facts(RoomState::Connected)) : JoinPanel{};
+    s_play->BetweenFrames(Creating());
+    const auto panel = ObserveMenu();
     std::vector<Ui::Intent> inputs;
     for (const auto& command : s_hud.Draw(s_session->InParty() ? s_session->Playing() : nullptr, panel, inputs))
         if (command.action == ChatAction::Leave)
             Disconnect();
-    if (!s_play->Idle())
+    if (!s_play->Idle() || Creating())
         return;
     if (s_problem.empty())
         s_problem = s_play->Problem();

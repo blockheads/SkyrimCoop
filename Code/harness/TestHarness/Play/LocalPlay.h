@@ -17,9 +17,11 @@ namespace LocalPlay
 void Update();
 void BetweenFrames();
 
-// Local accounts use the same picker, save transfer and install as a Steam visit.
+// Only creation can start from the main menu. Ordinary joins import the current character.
+[[nodiscard]] bool CanStart(bool aCreate);
 [[nodiscard]] uint16_t Host();
-[[nodiscard]] bool Connect(uint16_t aPort);
+[[nodiscard]] bool Connect(uint16_t aPort, bool aCreate = false);
+[[nodiscard]] bool Creating();
 [[nodiscard]] std::string Problem();
 [[nodiscard]] bool Installed();
 void Disconnect();

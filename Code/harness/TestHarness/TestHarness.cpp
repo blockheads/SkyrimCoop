@@ -63,27 +63,30 @@ struct Session
     std::string state{"idle"};
     std::string error;
     uint16_t port{};
+    bool create{};
     Clock::time_point deadline;
 
     void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
     {
+        constexpr auto kTimeout = std::chrono::seconds(190);
         std::ifstream file(aDirectory / "session.txt");
         std::string line;
         if (std::getline(file, line) && !line.empty() && line != request)
         {
-            if (const auto join = JoinPort(line))
+            if (const auto parsed = ParseSession(line))
             {
                 request = line;
                 state = "waiting_for_world";
-                port = *join;
+                port = parsed->port;
+                create = parsed->create;
                 error.clear();
-                deadline = aNow + std::chrono::seconds(190);
+                deadline = aNow + kTimeout;
             }
         }
-        if (state == "waiting_for_world" && Coop::Runtime::Ready() && !Coop::Native::ReadingItems())
+        if (state == "waiting_for_world" && Play::CanStart(create))
         {
             if (port)
-                state = Play::Connect(port) ? "joining" : "failed";
+                state = Play::Connect(port, create) ? "joining" : "failed";
             else
             {
                 port = Play::Host();
@@ -91,6 +94,17 @@ struct Session
             }
             if (state == "failed")
                 error = "could not open the local session";
+        }
+        // Skyrim owns the race menu. Start a fresh transfer deadline when the picker sends the choice.
+        if ((state == "joining" || state == "creating") && Play::Creating() && Play::Connecting())
+        {
+            state = "creating";
+            return;
+        }
+        if (state == "creating")
+        {
+            state = "joining";
+            deadline = aNow + kTimeout;
         }
         if (state == "joining" && !Play::Connecting())
         {
