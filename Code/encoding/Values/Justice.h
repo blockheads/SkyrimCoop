@@ -5,16 +5,17 @@
 
 namespace Coop
 {
-// The only two alarms known solely to a guest. Transfers have their own authenticated receipts.
+// Native callbacks on the guest. Only the host supplies a pickup's actual stack and owner.
 struct Offence
 {
     ActorLife player;
     uint64_t sequence{};
     ActorLife victim;           // caught pickpocket
     uint32_t lock{}, opening{}; // broken pick or unlock
+    SubjectId pickup{};         // 37422 inside the granted 40533
     template <class T> void Fields(T& a) noexcept
     {
-        a(player, sequence, victim, lock, opening);
+        a(player, sequence, victim, lock, opening, pickup);
     }
     bool operator==(const Offence&) const = default;
 };

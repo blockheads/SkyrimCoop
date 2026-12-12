@@ -7,6 +7,7 @@
 #include <inventory/ObjectTypes.h>
 #include <memory>
 #include <set>
+#include <span>
 
 struct NotifyMessage;
 namespace Coop
@@ -56,7 +57,7 @@ class Inventory
         m_published.store(nullptr);
     }
     void Complete(GameLoop, HostInventory* apHost);
-    void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow);
+    void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow, std::span<const SubjectId> aRetained);
 
   private:
     friend class HostInventory;
@@ -77,7 +78,7 @@ class Inventory
     void OnTaken(const Taken& aTaken);
     FollowUp Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen);
     void ReadBack(ItemId aBase);
-    void PresentObjects();
+    void PresentObjects(std::span<const SubjectId> aRetained);
     FollowUp Present(SubjectId aObject, ObjectStep& aStep);
     void Refused(const Unavailable& aRefusal);
     void WakeObjects(bool aReadersFinished);

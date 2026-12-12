@@ -20,7 +20,7 @@ void HostCrime::TakenBy(GameLoop, const Taken& aTaken, ActorLife aPlayer)
 {
     // The host's actual 40533 raises its own alarm. Judge the guest's grant before the host deletes the ref.
     if (aTaken.winner != m_host && !aTaken.stack.item.HasBinding())
-        m_thefts.push_back({aPlayer, aTaken.object, aTaken.stack});
+        m_thefts.emplace(aTaken.object, Receipt{aTaken.winner, {aPlayer, aTaken.object, aTaken.stack}});
 }
 
 void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
@@ -47,11 +47,21 @@ void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, 
             m_evidence.push_back({aPlayer, aOrder.destination, {key, count}});
 }
 
-void HostCrime::Alarm(GameLoop)
+std::vector<SubjectId> HostCrime::Alarm(GameLoop, uint64_t aNow)
 {
     for (const auto& [sender, alarm] : std::exchange(m_alarms, {}))
     {
-        if (!alarm.lock)
+        if (alarm.pickup != SubjectId{})
+        {
+            auto it = m_thefts.find(alarm.pickup);
+            if (it != m_thefts.end() && it->second.winner == sender && it->second.theft.player == alarm.player)
+            {
+                auto receipt = m_thefts.extract(it);
+                if (!receipt.mapped().until || aNow < receipt.mapped().until)
+                    m_port->Steal(receipt.mapped().theft);
+            }
+        }
+        else if (!alarm.lock)
             m_port->Pickpocket(alarm.player, alarm.victim);
         else if (m_last.contains(sender) && CheckLock(alarm, m_last.at(sender).caught) &&
                  m_port->TryLock(alarm.player, alarm.lock))
@@ -63,8 +73,23 @@ void HostCrime::Alarm(GameLoop)
             }
         }
     }
-    for (const auto& theft : std::exchange(m_thefts, {}))
-        m_port->Steal(theft);
+    // Wait only on an owned reference, never on an ordinary pickup. An absent alarm (permission,
+    // native refusal or lost player) must still let the host retire the reference and save.
+    std::vector<SubjectId> held;
+    for (auto it = m_thefts.begin(); it != m_thefts.end();)
+    {
+        auto& [object, receipt] = *it;
+        if (!receipt.until && m_port->Owned(object))
+            receipt.until = aNow + 1500;
+        if (aNow >= receipt.until)
+            it = m_thefts.erase(it);
+        else
+        {
+            held.push_back(object);
+            ++it;
+        }
+    }
+    return held;
 }
 
 void HostCrime::Returned(GameLoop, int32_t aCount)
@@ -96,6 +121,7 @@ void HostCrime::Snapshot(GameLoop, PlayerId aPlayer)
 void HostCrime::Leave(GameLoop, PlayerId aPlayer)
 {
     m_last.erase(aPlayer);
+    std::erase_if(m_thefts, [=](const auto& aRow) { return aRow.second.winner == aPlayer; });
     std::erase_if(m_alarms, [=](const auto& aRow) { return aRow.first == aPlayer; });
     std::erase_if(m_evidence, [=](const auto& aRow) { return aRow.player == aPlayer; });
 }

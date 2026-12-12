@@ -8,6 +8,8 @@ bool ValidAlarm(PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlay
     if (!aPlayer.player || !aPlayer.alive || aPlayer.owner != aSender || aPlayer.body != aAlarm.player ||
         aAlarm.sequence <= aLast)
         return false;
+    if (aAlarm.pickup != SubjectId{})
+        return !aAlarm.lock && !aAlarm.opening && aAlarm.victim == ActorLife{};
     if (aAlarm.lock)
         return aAlarm.opening && aAlarm.lock < 0xff000000 && aAlarm.victim == ActorLife{};
     return !aAlarm.opening && aAlarm.victim.actor != SubjectId{} && !aVictim.player && aVictim.alive &&

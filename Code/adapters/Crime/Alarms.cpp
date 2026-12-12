@@ -82,6 +82,13 @@ bool Justice::Copy(const Actor* apActor) const
     return row && row->side == CombatSide::OtherPlayer;
 }
 
+bool Justice::Owned(SubjectId aObject) const
+{
+    auto* object = ResolvePlacedItem(aObject);
+    return object && PlayerCharacter::Get() && !object->IsDeleted() && object->GetOwner() &&
+           !object->IsAnOwner(PlayerCharacter::Get(), true, false);
+}
+
 void Justice::Steal(const Theft& aDeed)
 {
     const auto actors = m_combat.Actors();
@@ -141,8 +148,15 @@ void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, 
         if (apActor == PlayerCharacter::Get())
         {
             // A container menu's accumulated value is speculative. Only credited lists raise that alarm.
-            if (!world->host || !m_canAct() || (!apItem && aTotal > 0 && !s_doer))
+            if (!m_canAct() || (!apItem && aTotal > 0 && !s_doer))
                 return;
+            if (!world->host)
+            {
+                const auto object = GrantedObject();
+                if (object != SubjectId{} && apItem && aCount > 0)
+                    world->input->Alarm({.player = Body(apActor, true), .pickup = object});
+                return;
+            }
             const ScopedSet scope(s_doer, s_doer ? s_doer : apActor);
             return apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
         }

@@ -51,7 +51,7 @@ class HostCrime
     void Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
                  const Amount& aMoved);
     void Update(GameLoop, CrimeInput& aInput);
-    void Alarm(GameLoop);
+    [[nodiscard]] std::vector<SubjectId> Alarm(GameLoop, uint64_t aNow);
     void Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, ActorLife aBody, const Bag& aBag);
     struct Return
     {
@@ -85,7 +85,13 @@ class HostCrime
     std::optional<PartyCrime> m_state;
     std::map<PlayerId, History> m_last;
     std::vector<std::pair<PlayerId, Offence>> m_alarms;
-    std::vector<Theft> m_thefts;
+    struct Receipt
+    {
+        PlayerId winner{};
+        Theft theft;
+        uint64_t until{};
+    };
+    std::map<SubjectId, Receipt> m_thefts;
     std::deque<Return> m_evidence;
 };
 

@@ -24,6 +24,20 @@ TEST_CASE_METHOD(CrimeGames, "The keeper saw the guest at pickup even if that pl
     CHECK(other.law.state == home.law.state);
 }
 
+TEST_CASE_METHOD(CrimeGames, "A guest pickup refused by Skyrim never raises theft and the receipt expires",
+                 "[crime][loose][req:features/crime:R1]")
+{
+    guest.items.refusePickup = true;
+    Take();
+    CHECK(home.law.thefts.empty());
+    REQUIRE(guest.items.pickupAttempts == 1);
+    Frame(35);
+    CHECK_FALSE(home.items.objects.at(cup));
+    guest.law.input->Alarm({.player = second, .pickup = cup});
+    Frame();
+    CHECK(home.law.thefts.empty());
+}
+
 TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden guest or revive a dropped crime",
                  "[crime][witness][req:features/crime:R1]")
 {

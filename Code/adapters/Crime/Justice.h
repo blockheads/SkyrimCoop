@@ -24,6 +24,7 @@ class Justice final : public CrimePort
     void Show(BountyLine aLine) override;
     void Caught(uint32_t aOpening) override;
     void LoseProgress(int32_t aBounty) override;
+    bool Owned(SubjectId aObject) const override;
     void Steal(const Theft& aDeed) override;
     void Pickpocket(ActorLife aPlayer, ActorLife aVictim) override;
     bool TryLock(ActorLife aPlayer, uint32_t aLock) override;

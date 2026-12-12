@@ -7,6 +7,7 @@ struct TESForm;
 struct PlayerCharacter;
 namespace Coop::Native
 {
+[[nodiscard]] SubjectId GrantedObject();
 [[nodiscard]] bool ItemBase(const TESForm* apBase);
 [[nodiscard]] std::optional<SubjectId> Target();
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);

@@ -78,6 +78,10 @@ struct FakeJustice final : CrimePort
             state.holds.push_back({holdFaction});
         state.holds.front().nonViolent += aPrice;
     }
+    bool Owned(SubjectId) const override
+    {
+        return true;
+    }
     void Steal(const Theft& aDeed) override
     {
         thefts.push_back(aDeed);
@@ -195,9 +199,14 @@ struct CrimeGames
             side->items.stacks[cup] = {item, 1};
         }
         Frame();
+        guest.items.reenter = [&] {
+            if (!guest.items.pickups.empty())
+                guest.law.input->Alarm({.player = second, .pickup = cup});
+        };
         Tap(guest.game);
         Tap(guest.game);
         Frame();
+        guest.items.reenter = {};
     }
     void Arrest()
     {

@@ -7,6 +7,7 @@
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -17,6 +18,16 @@
 
 namespace Coop::Native
 {
+namespace
+{
+thread_local SubjectId s_granted{};
+} // namespace
+
+SubjectId GrantedObject()
+{
+    return s_granted;
+}
+
 bool ItemBase(const TESForm* apBase)
 {
     if (!apBase || (apBase->IsTemporary() && apBase->formType != FormType::Alchemy))
@@ -333,6 +344,7 @@ bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObs
     // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.
     if (!player || !object || !Present(*object) || Stack(*object->baseForm, object->GetExtraDataList()) != aStack)
         return false;
+    const ScopedSet granted(s_granted, aObject);
     m_original(*player, *object, aStack.count);
     return true;
 }

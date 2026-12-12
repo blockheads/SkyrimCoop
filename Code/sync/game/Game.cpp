@@ -403,13 +403,13 @@ void Game::BetweenFrames()
         m_live->time.BetweenFrames(loop, m_now);
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
-        // A guest pickup's host reference is still available here, before RemoveFromWorld.
+        std::vector<SubjectId> retained;
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
         {
-            m_live->host->crime.Alarm(loop);
+            retained = m_live->host->crime.Alarm(loop, m_now);
             ReturnEvidence();
         }
-        m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
+        m_live->inventory.BetweenFrames(loop, HostItems(), m_now, retained);
         TravelBetweenFrames();
         RecoverPlayers();
         if (!m_live->deaths.Returning())
