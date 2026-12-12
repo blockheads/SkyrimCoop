@@ -655,7 +655,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37509 | `0x68a650` | `Actor::DoTrap1` | IDA meh | call | `hit` | [Interactions.cpp:114](../../Code/adapters/World/Interactions.cpp#L114) |  |
 | 76117 | `0xfd9540` | `BSPortalGraphEntry::sub_76117` | IDA meh | call | `clearRooms` | [FrameGuards.cpp:81](../../Code/adapters/World/FrameGuards.cpp#L81) |  |
 | 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | call | `clearVisibility` | [FrameGuards.cpp:80](../../Code/adapters/World/FrameGuards.cpp#L80) |  |
-| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | meh | call | `replaceGraph` | [FrameGuards.cpp:82](../../Code/adapters/World/FrameGuards.cpp#L82) |  |
+| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | IDA meh | call | `replaceGraph` | [FrameGuards.cpp:82](../../Code/adapters/World/FrameGuards.cpp#L82) |  |
 | 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | call | `collision` | [Edits.cpp:199](../../Code/adapters/World/Edits.cpp#L199) |  |
 | 190289 | `0x1828c28` | `?` | CL | data | `camera` | [DrawEffects.cpp:32](../../Code/adapters/World/DrawEffects.cpp#L32) |  |
 | 238263 | `0x1a6ba60` | `?` | CL | data | `portalEntryTable` | [FrameGuards.cpp:64](../../Code/adapters/World/FrameGuards.cpp#L64) |  |
@@ -1802,7 +1802,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 75940 | `0xfd0c20` | `INISettingCollection::WriteSetting` | meh | signature | `bool(INISettingCollection*, Setting*)` | [Difficulty.h:8](../../Code/engine/Functions/Difficulty.h#L8) |  |
 | 76117 | `0xfd9540` | `BSPortalGraphEntry::sub_76117` | IDA meh | signature | `void(BSPortalGraphEntry*)` | [Core.h:204](../../Code/engine/Functions/Core.h#L204) |  |
 | 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | signature | `void(BSPortalGraphEntry*)` | [Core.h:205](../../Code/engine/Functions/Core.h#L205) |  |
-| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | meh | signature | `void(BSPortalGraphEntry*, void*)` | [Core.h:206](../../Code/engine/Functions/Core.h#L206) |  |
+| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | IDA meh | signature | `void(BSPortalGraphEntry*, void*)` | [Core.h:206](../../Code/engine/Functions/Core.h#L206) |  |
 | 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | signature | `NiAVObject*(BSFaceGenNiNode*, const char**, char)` | [Graphics.h:39](../../Code/engine/Functions/Graphics.h#L39) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | signature | `void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)` | [Graphics.h:40](../../Code/engine/Functions/Graphics.h#L40) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | signature | `Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)` | [Graphics.h:41](../../Code/engine/Functions/Graphics.h#L41) |  |
