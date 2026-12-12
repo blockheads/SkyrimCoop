@@ -51,6 +51,8 @@ TEST_CASE("Input, polling and direct gameplay entry are distinct routes", "[harn
     CheckUse({{"cmd", "swing_cast"}}, "observation", false);
     CheckUse({{"cmd", "aim_swing"}}, "fixture", true);
     CheckUse({{"cmd", "activate"}}, "engine", true);
+    CheckUse({{"cmd", "strip"}}, "engine", true);
+    CheckUse({{"cmd", "unequip_all"}}, "engine", true);
     CheckUse({{"cmd", "dialogue_pick"}}, "engine", true);
     CheckUse({{"cmd", "join_world"}}, "control", true);
     CheckUse({{"cmd", "console"}, {"line", "getpos x"}}, "console", true);
@@ -61,8 +63,10 @@ TEST_CASE("Input, polling and direct gameplay entry are distinct routes", "[harn
 
 TEST_CASE("Mixed commands use their native write selector", "[harness]")
 {
-    for (const auto& [command, key] : {std::pair{"difficulty", "value"}, {"trainings", "set"}, {"script_var", "value"},
-                                      {"info_said", "said"}, {"clip_loads", "hold"}})
+    constexpr std::pair<const char*, const char*> writes[]{
+        {"difficulty", "value"}, {"trainings", "set"}, {"script_var", "value"}, {"info_said", "said"},
+        {"clip_loads", "hold"}};
+    for (const auto& [command, key] : writes)
     {
         CheckUse({{"cmd", command}}, "observation", false);
         CheckUse({{"cmd", command}, {key, false}}, "fixture", true);

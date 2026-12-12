@@ -24,7 +24,8 @@ namespace TestHarness
         return {{"route", "input"}, {"staging", false}};
     if (command == "console")
         return {{"route", "console"}, {"staging", true}}; // Arbitrary lines, including batches.
-    if (oneOf(command, {"join_world", "disconnect", "leave_session", "leave_on_copy", "reload", "close_window"}))
+    if (oneOf(command, {"join_world", "disconnect", "leave_session", "leave_on_copy", "reload", "close_window",
+                        "bug_report"}))
         return {{"route", "control"}, {"staging", true}};
 
     const auto read = [] { return nlohmann::json{{"route", "observation"}, {"staging", false}}; };
@@ -62,11 +63,11 @@ namespace TestHarness
 
     // Direct entry into an engine action skips its initiating input, even if downstream gameplay runs normally.
     if (oneOf(command, {"activate", "dialogue_pick", "force_greet", "interrupt", "main_menu", "scan_saves",
-                        "drop", "unequip_all", "bug_report", "path_request"}))
+                        "drop", "strip", "unequip_all", "path_request"}))
         return engine();
 
     // ItemFixture::Store bypasses ContainerMenu both for a posted holder move and for direct RemoveItem.
-    if (oneOf(command, {"store", "give_item", "temper", "strip", "favorite", "clear_map_marker",
+    if (oneOf(command, {"store", "give_item", "temper", "favorite", "clear_map_marker",
                         "face", "place", "aim_swing", "first_person", "third_person", "lower_hands", "move_actor",
                         "put_package", "copy_do_nothing", "store_package_in_extra",
                         "world_freeze", "step", "freeze", "wake", "body_velocity",
