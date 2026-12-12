@@ -21,7 +21,7 @@ struct ObjectGames
     uint64_t now{};
     bool three{};
 
-    ObjectGames()
+    explicit ObjectGames(bool aStart = true)
     {
         for (auto* port : {&home, &away, &late})
         {
@@ -33,7 +33,8 @@ struct ObjectGames
         }
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
-        Frame();
+        if (aStart)
+            Frame();
     }
 
     void Join()
@@ -377,6 +378,48 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
         CHECK(late.damages == 0);
         CHECK_FALSE(away.At(web).state.flags.destroyed);
     }
+}
+
+TEST_CASE("Static edits already in the transferred save do not become fresh party changes", "[objects][world][arrival]")
+{
+    ObjectGames party(false);
+    for (auto* port : {&party.home, &party.away, &party.late})
+    {
+        port->attached = {door, plant};
+        port->At(door).recorded = ObjectOwner | ObjectMove | ObjectScale;
+        port->At(door).state.scale = 135;
+        port->At(plant).recorded = ObjectHarvest;
+        port->At(plant).state.harvested = true;
+    }
+    party.Frame();
+    party.host.Objects().Appeared(door);
+    party.Frame();
+    party.Join();
+    CHECK(party.home.inspections == 0);
+    CHECK(party.away.inspections == 0);
+    CHECK(party.late.inspections == 0);
+
+    // The first actual edit after the file is still published.
+    party.home.At(door).state.scale = 150;
+    party.host.Objects().Inputs()->Changed(door, ObjectScale);
+    party.Frame();
+    CHECK(party.away.At(door).state.scale == 150);
+    CHECK(party.late.At(door).state.scale == 150);
+}
+
+TEST_CASE("A saved open door and a scripted pose are still restored on arrival", "[objects][world][arrival]")
+{
+    ObjectGames party(false);
+    party.home.attached = {door, lever};
+    party.home.At(door).recorded = ObjectOpen | ObjectScale;
+    party.home.At(door).state.open = true;
+    party.home.At(lever).recorded = ObjectGraph;
+    party.home.poses[lever] = "Pulled";
+    party.Frame();
+    party.Join();
+    CHECK(party.late.At(door).state.open);
+    CHECK(party.late.poses.at(lever) == "Pulled");
+    CHECK(party.late.activations.empty());
 }
 
 TEST_CASE_METHOD(ObjectGames, "A guest's local change record is corrected even when the host is back at default",

@@ -131,11 +131,8 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
     if (m_initial)
-    {
-        m_initial = false;
         for (const auto form : m_port->Attached())
             m_appeared.insert(form);
-    }
     // OpenOrClose can remove the open-state flag when the player's menu closes.
     for (const auto form : m_lids)
         if (const auto chest = Here(Shared(form)); chest && chest->kind == ObjectKind::Chest && !chest->state.open)
@@ -143,6 +140,7 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
     m_lids.clear();
     for (const auto form : m_appeared)
         Wake(form, aLocal);
+    m_initial = false;
     m_appeared.clear();
     const auto batch = std::exchange(m_work, {});
     for (const auto id : batch)

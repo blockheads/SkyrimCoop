@@ -108,8 +108,8 @@ void HostObjects::Flush(WorldPort& aPort)
 {
     for (auto form : m_appeared)
     {
-        // TESObjectLoadedEvent includes every piece of scenery. Leave untouched references without a handle.
-        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) && !aPort.HasChanges(form))
+        // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
+        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) && !aPort.HasChanges(form, true))
             continue;
         // The host can start from a save which already contains this reference.
         if (form >= 0xff000000 && !m_records.contains(form))
@@ -138,8 +138,8 @@ void HostObjects::Flush(WorldPort& aPort)
             record->poseLid = false;
             aPort.Apply(object->address, record->latest, {ObjectOpen, true});
         }
-        if (object->recorded)
-            Capture(aPort, {form, object->recorded});
+        if (const auto pose = object->recorded & (ObjectGraph | ObjectOpen))
+            Capture(aPort, {form, pose});
     }
     m_appeared.clear();
 

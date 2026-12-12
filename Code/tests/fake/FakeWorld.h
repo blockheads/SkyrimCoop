@@ -17,6 +17,7 @@ struct FakeWorld final : WorldPort
     std::vector<uint32_t> attached;
     uint32_t next{0xff00f000};
     int opens{}, snaps{}, picks{}, edits{}, damages{}, posesApplied{}, clipAttempts{};
+    mutable int inspections{};
     bool refuse{}, busy{};
 
     ObjectFacts& Put(uint32_t aForm, ObjectKind aKind)
@@ -49,13 +50,17 @@ struct FakeWorld final : WorldPort
     {
         return attached;
     }
-    bool HasChanges(uint32_t aForm) const override
+    bool HasChanges(uint32_t aForm, bool aPoseOnly) const override
     {
         const auto found = objects.find(aForm);
-        return found != objects.end() && found->second.recorded;
+        if (found == objects.end())
+            return false;
+        const auto fields = found->second.recorded;
+        return aPoseOnly ? (fields & (ObjectGraph | ObjectOpen)) != 0 : fields != 0;
     }
     std::optional<ObjectFacts> Inspect(uint32_t aForm) const override
     {
+        ++inspections;
         if (objects.contains(aForm))
             return objects.at(aForm);
         return {};

@@ -31,10 +31,12 @@ uint32_t Mask(const TESForm& aForm)
     return aForm.formType == FormType::Cell ? 10u : mask;
 }
 
-bool RecordedChange(const TESForm& aForm)
+bool RecordedChange(const TESForm& aForm, bool aPoseOnly)
 {
+    constexpr uint32_t pose = TESObjectREFR::CHANGE_REFR_ANIMATION | TESObjectREFR::CHANGE_OBJECT_OPEN_STATE;
+    const auto mask = aPoseOnly ? Mask(aForm) & pose : Mask(aForm);
     auto* game = BGSSaveLoadGame::Get();
-    return game && game->HasChange(aForm, Mask(aForm));
+    return game && mask && game->HasChange(aForm, mask);
 }
 
 uint32_t Saved(const TESForm& aForm)
@@ -119,27 +121,18 @@ std::vector<uint32_t> WorldRefs::Attached() const
     {
         if (!cell || !cell->IsFullyLoaded())
             continue;
-        result.push_back(cell->formID);
         for (auto* ref : cell->GetReferences())
-        {
-            if (!Physical(ref))
-                continue;
-            if (ref->IsTemporary() || RecordedChange(*ref))
+            if (Physical(ref) && (ref->IsTemporary() || RecordedChange(*ref, true)))
                 result.push_back(ref->formID);
-            if (ref->baseForm->formType == FormType::Door)
-                if (const auto* exit = Destination(*ref); exit && exit->teleportData)
-                    if (auto other = TESObjectREFR::FormIdByHandle(exit->teleportData->linkedDoor))
-                        result.push_back(other);
-        }
     }
     return result;
 }
 
-bool WorldRefs::HasChanges(uint32_t aForm) const
+bool WorldRefs::HasChanges(uint32_t aForm, bool aPoseOnly) const
 {
     const auto* form = TESForm::GetById(aForm);
     return form && (form->formType == FormType::Cell || form->formType == FormType::Reference) &&
-           RecordedChange(*form);
+           RecordedChange(*form, aPoseOnly);
 }
 
 ObjectAddress WorldRefs::PickTarget()

@@ -12,7 +12,7 @@ void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
     if (!ValidObject(id))
         return;
     auto* record = Find(m_records, id);
-    if (!record && !m_port->HasChanges(aForm))
+    if (!record && !m_port->HasChanges(aForm, m_initial))
         return;
     if (record)
     {

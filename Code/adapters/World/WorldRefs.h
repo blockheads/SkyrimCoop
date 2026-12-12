@@ -38,7 +38,7 @@ class WorldRefs final : public WorldPort
     {
     }
     std::vector<uint32_t> Attached() const override;
-    bool HasChanges(uint32_t aForm) const override;
+    bool HasChanges(uint32_t aForm, bool aPoseOnly) const override;
     std::optional<ObjectFacts> Inspect(uint32_t aForm) const override;
     std::string Pose(ObjectAddress aObject) const override;
     std::optional<ObjectAddress> Create(const ObjectReport& aObject) override;
