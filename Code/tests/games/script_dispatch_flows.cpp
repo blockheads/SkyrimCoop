@@ -172,7 +172,7 @@ TEST_CASE_METHOD(ScriptGames, "A host save cannot capture the old balance after 
                  "[scripts][save][req:party/party-payment:R4]")
 {
     REQUIRE(host.SavingRecords());
-    vm->Removed({world}, kGold, 3, true);
+    vm->Removed({world}, kGold, 3);
     CHECK(vm->PaymentPending());
     CHECK_FALSE(host.SavingRecords());
     CHECK_FALSE(host.SavePoint());
