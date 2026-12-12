@@ -3,8 +3,13 @@
 SkyrimCoop supports **1.7.104** (SKSE **2.3.1**, Address Library **v13**) and **1.6.1170** (SKSE **2.2.6**). The default
 xmake `skyrim_version=latest` builds for 1.7.104; `--skyrim_version=1.6.1170` builds a separate DLL. Removed on
 2026-11-26 (PR #146), restored 2026-11-29. Every difference is one constant in `Code/engine/RuntimeVersion.h`, except
-the Sleep/Wait OK callback's ID, an `#if` in `WaitBridge.cpp` where `build_re_data.py` reads it.
+the Sleep/Wait OK callback's ID, an `#if` in `hooks/Intercepts/Time.cpp` where `build_re_data.py` reads it.
 Each binary advertises and checks its exact runtime; the launcher, resident loader and vanilla harness match the DLL.
+
+The [live menu patches](rewrite-time.md#live-menus) are verified for Steam 1.7.104 only.
+`LiveMenusVerified` leaves Skyrim's normal menu pauses intact on other builds. On 1.7.104 the stack search
+and local map freeze calls are checked against image RVAs `0x116BA60` and `0xCE3AB0`. Recheck those two
+targets in the executable when updating the runtime. The Address Library ID checks do not cover them.
 
 ```bash
 # Primary build
