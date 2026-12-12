@@ -51,6 +51,8 @@ NativeTask Task(NativeCall aCall)
     {
         if (Named(aCall.name, "ShowBarterMenu"))
             return NativeTask::Barter;
+        if (Named(aCall.name, "ShowGiftMenu"))
+            return NativeTask::Gift;
         if (Named(aCall.name, "OpenInventory"))
             return NativeTask::Inventory;
         if (Named(aCall.name, "GetBribeAmount"))
@@ -188,6 +190,9 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     plan.suppress = aView.local != aView.host && !aCause.personal && !Named(aCall.type, "Utility");
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
+    // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
+    if (plan.remote && plan.task == NativeTask::Gift)
+        plan.answer = 0;
     const auto* actor = Addressed(aView, aCause);
     if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
         return plan;

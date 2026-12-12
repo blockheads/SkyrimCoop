@@ -125,6 +125,7 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK_FALSE(query({"ObjectReference", "GetItemCount", 99, 15}).answer);
     CHECK(query({"Actor", "HasPerk", copy, 78}).answer == 1);
     CHECK(query({"Actor", "GetLevel", 0x14}).answer == 15);
+    CHECK(query({"Actor", "ShowGiftMenu", 99}).answer == 0);
     CHECK(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "speechCraft"}).skill == 42.f);
     CHECK_FALSE(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "Health"}).skill);
     CHECK(query({"Faction", "CanPayCrimeGold", 999}).task == NativeTask::FineCheck);
@@ -136,6 +137,7 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(query({"ObjectReference", "GetItemCount", copy, 15}).answer == 5);
     CHECK_FALSE(query({"Quest", "SetCurrentStageID"}).cause.personal);
     cause = ScriptCause{world};
+    CHECK_FALSE(query({"Actor", "ShowGiftMenu", 99}).answer);
     CHECK(query({"Actor", "GetGoldAmount", 0x14}).answer == 11);
 }
 

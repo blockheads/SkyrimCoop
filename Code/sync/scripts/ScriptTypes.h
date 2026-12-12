@@ -70,7 +70,7 @@ struct ScriptEvent
 
 enum class NativeTask : uint8_t
 {
-    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Bribe, Perk, Level, Cast, FineCheck, Speech
+    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Gift, Bribe, Perk, Level, Cast, FineCheck, Speech
 };
 
 struct NativeCall
