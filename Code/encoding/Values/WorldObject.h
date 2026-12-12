@@ -157,6 +157,7 @@ struct BeastPointChange
     {
         a(player, form, delta);
     }
+    bool operator==(const BeastPointChange&) const = default;
 };
 
 struct HarvestGrant

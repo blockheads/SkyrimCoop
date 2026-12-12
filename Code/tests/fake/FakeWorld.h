@@ -209,7 +209,7 @@ struct FakeWorld final : WorldPort
             }
             else
             {
-                float before;
+                float before{};
                 do
                 {
                     before = state.health;

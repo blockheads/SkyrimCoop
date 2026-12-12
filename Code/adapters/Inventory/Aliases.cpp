@@ -12,7 +12,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
-#include <inventory/rules/Drops.h>
+#include <Values/Holdings.h>
 
 namespace Coop::Native
 {
@@ -145,10 +145,10 @@ bool MoveList(const AliasStack& aList)
 uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
 {
     auto* player = PlayerCharacter::Get();
-    if (!player || !player->currentProcess || !aStack.item.HasBinding() || !Droppable(aStack))
+    if (!player || !player->currentProcess || !aStack.item.HasBinding() || !aStack.ValidDrop())
         return 0;
     const auto* cell = player->GetParentCellEx();
-    if (!cell || !SameDropSpace(aSite, cell->formID, cell->worldspace ? cell->worldspace->formID : 0))
+    if (!cell || !aSite.MatchesSpace(cell->formID, cell->worldspace ? cell->worldspace->formID : 0))
         return 0;
     auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(aStack.item.base)));
     const auto match = Locate(player, {aStack.item.alias, {}, aStack.item.base});

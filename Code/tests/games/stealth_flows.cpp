@@ -123,7 +123,7 @@ TEST_CASE_METHOD(FightGames, "A guard can lose sight of one guest and discover t
         CHECK(hidden.eye->Seeing == 0);
         CHECK(StealthCallbacks::StrikeLevel(&*seen.eye, guard) > 0);
         CHECK(StealthCallbacks::StrikeLevel(&*hidden.eye, guard) < 0);
-        for (bool combat : {false, true})
+        for (const bool combat : {false, true})
         {
             CHECK(seen.Eye(combat) == 100);
             CHECK(hidden.Eye(combat) == 0);

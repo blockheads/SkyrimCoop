@@ -686,7 +686,6 @@ TEST_CASE_METHOD(PairGames, "A pending clip kill leaves the fallen player copy f
     CHECK(home.playback.falls.empty());
     CHECK_FALSE(home.native.At(second).clipDeath);
 }
-}
 
 TEST_CASE_METHOD(PairGames, "A closed guest input cannot turn a native selection into a pair",
                  "[kill-move][travel][session-exit][req:features/kill-moves:R2]")

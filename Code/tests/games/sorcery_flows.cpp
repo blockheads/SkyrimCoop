@@ -781,7 +781,7 @@ TEST_CASE_METHOD(FightGames, "A trap's scripted Rattles checks both entries on t
     const bool survival = GENERATE(false, true);
     constexpr uint32_t plain = 0x10a255, alternate = 0xfe001981;
     const auto chosen = survival ? alternate : plain;
-    auto accepts = [chosen](const SpellLanding& aEffect) { return aEffect.effect == chosen; };
+    const auto accepts = [chosen](const SpellLanding& aEffect) { return aEffect.effect == chosen; };
     home.magic.conditions = guest.magic.conditions = accepts;
     REQUIRE(MagicCallbacks::Landing({.from = SpellSide::World, .to = SpellSide::OtherPlayer, .direct = true}) ==
             SpellLandingStep::AskOwner);
@@ -845,7 +845,7 @@ TEST_CASE_METHOD(FightGames, "A familiar recast replaces one commanded actor wit
         host.Actors().Report(Dressed(*servant));
         home.magic.Set({*servant, second});
     };
-    for (auto expected : {familiar, replacement})
+    for (const auto expected : {familiar, replacement})
     {
         guest.magic.input->Post(spell);
         Frames(16);

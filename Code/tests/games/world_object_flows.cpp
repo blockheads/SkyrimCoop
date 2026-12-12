@@ -819,7 +819,7 @@ TEST_CASE_METHOD(ObjectGames, "Only the host runs a guest's scripted lever and b
     host.Objects().Inputs()->Changed(inside, ObjectLocked);
     Frame();
     CHECK_FALSE(late.At(inside).state.lock.locked);
-    for (auto* port : {&away, &late})
+    for (const auto* port : {&away, &late})
     {
         CHECK(port->activations.empty());
         CHECK(port->clips == std::vector<std::string>{"FullPull"});
@@ -838,7 +838,7 @@ TEST_CASE_METHOD(ObjectGames, "Blocked lever furniture receives both activations
     REQUIRE(home.Press(host, lever) == PressStep::Order);
     Frame();
     CHECK(home.activations == std::vector<ActorLife>{second, first});
-    for (auto* port : {&home, &away, &late})
+    for (const auto* port : {&home, &away, &late})
         CHECK(port->clips.empty());
 }
 
@@ -849,10 +849,14 @@ TEST_CASE_METHOD(ObjectGames, "A script moving a reference every frame neither f
     {
         std::shared_ptr<spdlog::logger> previous{spdlog::default_logger()};
         std::ostringstream lines;
+        Log(const Log&) = delete;
+        Log(Log&&) = delete;
+        Log& operator=(const Log&) = delete;
+        Log& operator=(Log&&) = delete;
         Log()
         {
-            auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(lines);
-            auto logger = std::make_shared<spdlog::logger>("object moves", sink);
+            const auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(lines);
+            const auto logger = std::make_shared<spdlog::logger>("object moves", sink);
             logger->set_level(spdlog::level::info);
             spdlog::set_default_logger(logger);
         }
@@ -860,10 +864,11 @@ TEST_CASE_METHOD(ObjectGames, "A script moving a reference every frame neither f
         {
             spdlog::set_default_logger(previous);
         }
-    } log;
+    };
+    const Log log;
     for (int i = 1; i <= 60; ++i)
     {
-        home.At(lever).state.pose.position[0] = 100.f + i;
+        home.At(lever).state.pose.position[0] = 100.f + static_cast<float>(i);
         host.Objects().Inputs()->Changed(lever, ObjectMove);
         Frame(1);
     }

@@ -11,7 +11,7 @@ void Inventory::Dropped(NativeDrop aRef)
     if (!port || m_dropped.contains(aRef))
         return;
     const auto ground = port->InspectDrop(aRef);
-    if (!ground || !ground->site.WellFormed() || !Droppable(ground->stack))
+    if (!ground || !ground->site.WellFormed() || !ground->stack.ValidDrop())
     {
         port->ReleaseDrop(aRef, nullptr);
         return;

@@ -48,16 +48,16 @@ TEST_CASE("Only a single unprotected binding can follow its real drop in the sam
     StackKey journal{ItemId{0x39654}};
     journal.alias = SubjectId{0x123400000005};
     CHECK(MatchesDrop({journal, -1}, {journal, 1}));
-    CHECK_FALSE(Droppable({journal, 2}));
+    CHECK_FALSE((Quantity{journal, 2}.ValidDrop()));
     auto different = journal;
     different.alias = SubjectId{0x123400000006};
     CHECK_FALSE(MatchesDrop({journal, -1}, {different, 1}));
     journal.quest = true;
-    CHECK_FALSE(Droppable({journal, 1}));
-    CHECK(SameDropSpace({123}, 123, 0));
-    CHECK_FALSE(SameDropSpace({123}, 124, 0));
-    CHECK_FALSE(SameDropSpace({123}, 123, 9));
-    CHECK(SameDropSpace({0, 9}, 124, 9));
-    CHECK_FALSE(SameDropSpace({0, 9}, 124, 8));
-    CHECK_FALSE(SameDropSpace({123, 9}, 123, 9));
+    CHECK_FALSE((Quantity{journal, 1}.ValidDrop()));
+    CHECK((DropSite{123}.MatchesSpace(123, 0)));
+    CHECK_FALSE((DropSite{123}.MatchesSpace(124, 0)));
+    CHECK_FALSE((DropSite{123}.MatchesSpace(123, 9)));
+    CHECK((DropSite{0, 9}.MatchesSpace(124, 9)));
+    CHECK_FALSE((DropSite{0, 9}.MatchesSpace(124, 8)));
+    CHECK_FALSE((DropSite{123, 9}.MatchesSpace(123, 9)));
 }

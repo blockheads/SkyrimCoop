@@ -14,7 +14,7 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
-#include <inventory/rules/Drops.h>
+#include <Values/Holdings.h>
 #include <mutex>
 
 namespace Coop::Native
@@ -217,7 +217,7 @@ std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
 DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal)
 {
     const Quantity stack{aItem.item, aItem.count};
-    if (!aItem.drop || !aItem.drop->site.WellFormed() || !Droppable(stack))
+    if (!aItem.drop || !aItem.drop->site.WellFormed() || !stack.ValidDrop())
         return {};
     const auto image = aItem.drop->image;
     if (!image && !aOriginal)

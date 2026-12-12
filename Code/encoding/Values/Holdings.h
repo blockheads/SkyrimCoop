@@ -80,6 +80,10 @@ struct DropSite
     {
         a(cell, world, position, rotation);
     }
+    [[nodiscard]] bool MatchesSpace(uint32_t aCell, uint32_t aWorld) const
+    {
+        return WellFormed() && (world ? world == aWorld : !aWorld && cell == aCell);
+    }
     bool operator==(const DropSite&) const = default;
 };
 
@@ -121,6 +125,14 @@ struct Quantity
     template <class T> void Fields(T& a) noexcept
     {
         a(item, count);
+    }
+    [[nodiscard]] bool ValidDrop() const
+    {
+        if (!item.WellFormed() || item.quest || item.cannotWear || item.worn || item.wornLeft ||
+            count <= 0 || count > INT16_MAX)
+            return false;
+        // A bound drop must resolve to one existing list on a persistent base.
+        return !item.HasBinding() || (count == 1 && item.base < ItemId{0xff000000} && item.base != kGold);
     }
     bool operator==(const Quantity&) const = default;
 };

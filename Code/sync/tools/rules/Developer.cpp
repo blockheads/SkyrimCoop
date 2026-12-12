@@ -200,7 +200,7 @@ Parsed Parse(std::string_view aLine) noexcept
         break;
     }
     }
-    return {std::move(command), {}};
+    return {command, {}};
 }
 
 std::string Help() noexcept
