@@ -67,6 +67,10 @@ TEST_CASE("A changed sheet or replacement life needs a report and only the guest
     {
         read.sheet->base.back() = 'd';
     }
+    SECTION("First observed personal script counter, still at zero")
+    {
+        read.sheet->personal.counters.emplace(0xfe0aa801, 0.f);
+    }
     SECTION("Race menu tint")
     {
         read.sheet->tints.emplace_back().Alpha = 1;

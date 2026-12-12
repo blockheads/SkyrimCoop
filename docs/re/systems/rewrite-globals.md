@@ -10,20 +10,49 @@ Steam 1.7.104, 2026-12-12. Static reads are in
   checks 'G' at 1403864E1, takes a signed reference index (1403864EB, 140386512), calls 21909 at
   140386518, and stores xmm0 at [rax+34h] at 140386607. Resolve the operand before running the
   instruction. Queue the ID after it returns. Reading the final value covers a refused or redundant write.
-* HostObjects seeds from the plugin table once, coalesces dirty IDs by exact float bits and sends current
-  values on arrival. A guest corrects local writes from that table. NotifyGlobals retains all 24 low bits
-  including the light plugin index. Neither path captures the calendar (35h through 3Ah), constants,
-  temporary forms or known character counters. A raw store outside the observed writers after seeding
-  has no dirty signal. External plugins writing directly to memory remain outside this coverage.
-* In the installed master data, PlayerVampireQuest points to PlayerIsVampire and VampireFeedReady.
+* Every guest loads a host save. HostObjects retains only shared IDs written since this world opened,
+  including a change back to a former value. It coalesces writes by exact float bits. A guest starts
+  its repair table from the loaded game, preserving any newer notice that arrived first. NotifyGlobals
+  retains all 24 low bits including the light plugin index. Neither path sends calendar globals (35h
+  through 3Ah), constants, temporary forms or identified personal counters. Direct memory writes
+  outside the two observed writers have no dirty signal.
+
+### Character counters
+
+* In the installed masters, PlayerVampireQuest points to PlayerIsVampire and VampireFeedReady.
   PlayerWerewolfQuest references the shift-back timer and DLC1WerewolfTotalPerksEarned. PerksQuest
-  references PerkMasterTrader and ImperialLuck. Use exact GLOB editor IDs and the two default-object
-  perk pools. Carry those in PersonalState across replacement of the player's world. Restoration
-  requires the complete local ID set and finite values before writing anything. StatsMenu close already
-  signals progress, so its direct perk edits need no shared-world interception.
-* A personal VM write also excludes its ID for this world. There is no general ownership bit for an
-  unfamiliar mod's GLOB. Its earlier value can enter the initial table, and discovering it at runtime
-  does not add it to the portable character. Per-character quest instances remain separate work.
+  references PerkMasterTrader and ImperialLuck. The 28 exact editor IDs and two default-object perk
+  pools cover a first capture from an old save before any personal script runs. StatsMenu close
+  already signals progress for its direct perk edits.
+* Learn the ID on a personal VM write, even one assigning the previous value. In solo the 104651
+  scope borrows the native's calling frames. Only on a write, check for the local player, an active
+  effect on that player or OnPlayerLoadGame. An alias handle alone names a quest. During a visit
+  use the existing personal invocation, including registered timers. An input hold is never solo.
+  A newly learned ID or changed counter wakes progress capture. Only IDs cross the leaf lock.
+* Clear before revert. A verified local co-save seeds IDs from this account's saved character.
+  Read live values when capturing. For a guest install, require the defaults and validate all extra
+  IDs as mutable plugin GLOBs and all values as finite before writing. Replace the ID set with
+  that character's set. PersonalState carries up to 65,535 rows through a report, save or rejoin.
+  Like other sheet fields, the guest reports its own learned IDs. The host cannot prove their script
+  provenance. A guest report never writes a host GLOB.
+* No generic ownership bit exists. A mod's first encounter can still precede any personal write or
+  verified record. Solo alias timers without a player frame, plugin senders without that frame and
+  raw memory stores do not establish ownership. An ordinary solo save without a co-save cannot
+  carry learned IDs across a reload. Per-character quest instances remain separate work.
+
+### Judged global conditions
+
+The 29924 adapter uses the host's last accepted sheet for this world, guest and actor life. An
+explicit line, script or story player wins. An otherwise unaddressed package can identify its
+registered guest subject. GetGlobalValue (CTDA 74) with a direct GLOB operand uses that character's
+value. A personal comparison global becomes a constant in a local copy of the condition. Shared
+operands, indirect alias or package arguments and unaddressed reads remain native. No TESGlobal is
+swapped. This does not redirect arbitrary Papyrus GetValue calls or replay a condition after a report.
+
+Offline inspection of the five installed base masters found direct global reads in INFO (2,305),
+PACK (428), QUST (231) and SCEN (47). DLC1VampireTutorialScene1 (020191E8) checks
+DLC1VampireLevitateStateGlobal (02015FC8) against zero and one. DLC1PlayingVampireLine (0200587A)
+is a story choice and stays shared. These records establish usage, not a live guest evaluation.
 
 ## Contacts
 
