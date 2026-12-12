@@ -67,6 +67,38 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     CHECK(away.death.enabled == 0xff);
 }
 
+namespace
+{
+constexpr uint32_t unrelentingForce = 0x13f3a, disintegrate = 0x0401ff2b;
+
+// The shout's push has no script. Only DLC2VoiceDisintegrateFFAimed listens for OnDying for one second.
+struct AshEffect
+{
+    uint64_t until{};
+    uint32_t stage{};
+    bool pile{};
+
+    void Apply(const SpellLanding& aHit, uint64_t aNow)
+    {
+        if (aHit.effect == disintegrate)
+            until = aNow + 1000;
+    }
+    void Dying(DeathControls& aControls, bool aPlayer, uint64_t aNow)
+    {
+        if (aNow >= until)
+            return;
+        if (!aControls.BlockStage(aPlayer, aPlayer, CriticalStage::kDisintegrateStart))
+            stage = CriticalStage::kDisintegrateStart;
+        pile = CriticalStage::TakesAshPile(aPlayer);
+    }
+    void End(DeathControls& aControls, bool aPlayer)
+    {
+        if (!aControls.BlockStage(aPlayer, aPlayer, CriticalStage::kDisintegrateEnd))
+            stage = CriticalStage::kDisintegrateEnd;
+    }
+};
+} // namespace
+
 TEST_CASE_METHOD(DeathGames, "A disintegrated guest keeps a body and comes back visible even after a delayed script",
                  "[death][friendly-fire][magic][req:party/between-players:R2]")
 {
@@ -74,22 +106,42 @@ TEST_CASE_METHOD(DeathGames, "A disintegrated guest keeps a body and comes back 
     const bool late = GENERATE(false, true);
     const auto controls = guest.Life().Controls();
     const auto original = home.copies.actors.at(second.actor).key;
-    away.death.Die(first);
-    REQUIRE(controls->BlockStage(true, true, kDisintegrateStart));
-    CHECK_FALSE(TakesAshPile(true));
+    away.death.Camera(true, controls->Ash());
+    REQUIRE(away.death.thirdHidden);
+    AshEffect ash;
+    away.magic.onApply = [&](const SpellLanding& hit) {
+        ash.Apply(hit, now);
+        if (hit.magnitude >= away.copies.player->state.health.current)
+        {
+            away.death.Die(hit.caster);
+            ash.Dying(*controls, true, now);
+        }
+    };
+    const SpellLanding shout{first, second, unrelentingForce, disintegrate, 1, 180};
+    home.magic.input->Post(shout);
+    Frames(8);
+    REQUIRE(away.magic.applied == std::vector{shout});
+    CHECK(ash.stage == kNone);
+    CHECK_FALSE(ash.pile);
     CHECK_FALSE(host.Life().Controls()->BlockStage(false, false, kDisintegrateEnd));
     CHECK(TakesAshPile(false));
     REQUIRE(host.Life().Controls()->BlockStage(true, false, kDisintegrateEnd));
     const auto end = [&] {
         // DLC2AttachAshPileOnDeath25 sets opacity immediately before the final stage.
         away.copies.player->state.alpha = 0;
-        REQUIRE(controls->BlockStage(true, true, kDisintegrateEnd));
+        ash.End(*controls, true);
+        CHECK(ash.stage == kNone);
     };
     if (!late)
         end();
     Frames(10);
     REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    CHECK(away.death.watching);
+    CHECK(away.death.reloadHeld);
     CHECK(away.death.hidden == !late);
+    away.death.Camera(false, controls->Ash());
+    CHECK(away.death.thirdHidden == !late);
+    away.death.Camera(true, controls->Ash());
     CHECK_FALSE(home.death.hidden);
     CHECK(home.copies.actors.at(second.actor).key == original);
     now += 11000;
@@ -99,6 +151,11 @@ TEST_CASE_METHOD(DeathGames, "A disintegrated guest keeps a body and comes back 
         end();
     Frames(10);
     CHECK_FALSE(away.death.hidden);
+    CHECK_FALSE(controls->Ash());
+    CHECK(away.death.thirdHidden);
+    CHECK_FALSE(away.death.firstHidden);
+    away.death.Camera(false, controls->Ash());
+    CHECK_FALSE(away.death.thirdHidden);
     CHECK(away.copies.player->state.alpha == 1.f);
     CHECK_FALSE(away.copies.player->state.dead);
     for (const auto* viewer : {&home, &witness})
@@ -109,6 +166,38 @@ TEST_CASE_METHOD(DeathGames, "A disintegrated guest keeps a body and comes back 
         CHECK_FALSE(returned.state.dead);
         CHECK(returned.state.alpha == 1.f);
     }
+}
+
+TEST_CASE_METHOD(DeathGames, "An NPC only turns to ash while the disintegrating part of the shout is active",
+                 "[death][magic][req:party/between-players:R2]")
+{
+    using namespace CriticalStage;
+    constexpr uint32_t push = 0x7f82f;
+    const bool script = GENERATE(false, true);
+    const bool expired = GENERATE(false, true);
+    auto npc = Dressed(guard);
+    host.Actors().Report(npc);
+    Frames(12);
+    AshEffect ash;
+    home.magic.onApply = [&](const SpellLanding& hit) { ash.Apply(hit, now); };
+    const SpellLanding shout{second, guard, unrelentingForce, script ? disintegrate : push, 0, 10};
+    away.magic.input->Post(shout);
+    Frames(10);
+    REQUIRE(home.magic.applied == std::vector{shout});
+    if (expired)
+        now += 1100;
+    auto controls = host.Life().Controls();
+    ash.Dying(*controls, false, now);
+    if (ash.stage == kDisintegrateStart)
+        ash.End(*controls, false);
+    npc.state.dead = true;
+    npc.state.health.current = 0;
+    host.Actors().Report(npc);
+    Frames(12);
+    CHECK(away.copies.actors.at(guard.actor).state.dead);
+    CHECK(ash.pile == (script && !expired));
+    CHECK(ash.stage == (script && !expired ? kDisintegrateEnd : kNone));
+    CHECK_FALSE(controls->Ash());
 }
 
 TEST_CASE_METHOD(DeathGames, "Leaving while dead ends only that caster's remaining commands",

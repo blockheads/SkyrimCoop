@@ -2,6 +2,7 @@
 #include <fake/ActorGames.h>
 #include <fake/FakeCombat.h>
 #include <fake/FakeDeath.h>
+#include <fake/FakeMagic.h>
 #include <fake/TravelGames.h>
 
 namespace Coop::Tests
@@ -13,14 +14,16 @@ struct DeathGame
     FakePlayback movement{copies};
     FakeTravel travel{movement};
     FakeCombat combat;
+    FakeMagic magic;
     FakeDeath death{copies, travel};
     Game game;
 
     DeathGame(PlayerId aPlayer, ActorLife aBody)
         : game(world, aPlayer, ana, aBody,
                {.inventory = items, .copies = &copies, .movement = &movement,
-                .combat = aPlayer == ana ? &combat : nullptr, .travel = &travel, .death = &death})
+                .combat = aPlayer == ana ? &combat : nullptr, .travel = &travel, .death = &death, .magic = &magic})
     {
+        magic.player = aBody;
         travel.Stand(inn);
         copies.player = Dressed(aBody);
     }

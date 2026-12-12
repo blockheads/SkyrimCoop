@@ -1,5 +1,6 @@
 #pragma once
 #include <death/DeathPort.h>
+#include <death/rules/CriticalStage.h>
 #include <fake/FakeTravel.h>
 #include <functional>
 
@@ -24,9 +25,18 @@ struct FakeDeath final : DeathPort
 
     std::map<SubjectId, std::vector<uint32_t>> summons;
 
+    bool firstPerson{}, thirdHidden{}, firstHidden{true};
+    void Camera(bool aFirst, bool aAsh)
+    {
+        // 40476 chooses the roots, then the show callback can hide the dead body again.
+        firstPerson = aFirst;
+        firstHidden = !aFirst;
+        thirdHidden = aFirst || CriticalStage::KeepsBodyHidden(aAsh, observation.stage == LifeStage::Dead);
+    }
     void HideBody(bool aHidden) override
     {
         hidden = aHidden;
+        Camera(firstPerson, aHidden);
         if (!aHidden && copies.player && copies.player->state.alpha == 0.f)
             copies.player->state.alpha = 1.f;
     }
