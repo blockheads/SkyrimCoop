@@ -8,6 +8,11 @@
 
 namespace Coop
 {
+bool CombatCallbacks::RideTogether(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, uint32_t aSecondMount)
+{
+    return FellowRiders(aFirst, aSecond, aFirstMount, aSecondMount);
+}
+
 HitRoute CombatCallbacks::Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether)
 {
     return JudgeHit(aAttacker, aVictim, aTogether);

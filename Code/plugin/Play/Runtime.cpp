@@ -239,11 +239,6 @@ bool SuppressLocalAction(const Actor* apActor)
     return s_actors.Mode(apActor) != ActorMode::Local;
 }
 
-bool SuppressDamage(const Actor* apActor)
-{
-    return SuppressLocalAction(apActor) || s_pairs.Protected(apActor);
-}
-
 uint16_t ReadLevel(const Actor* apActor)
 {
     const Profile::ActorCalls::Measure timer(Profile::ActorCalls::level);
@@ -342,7 +337,7 @@ void ConnectHooks()
     Hooks::SetActorCallbacks(
         {.level = &ReadLevel,
          .combat = &SuppressLocalAction,
-         .damage = &SuppressDamage,
+theirs
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
          .update = &UpdateCopy,

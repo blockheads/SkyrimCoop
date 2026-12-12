@@ -30,6 +30,19 @@ TEST_CASE("A swing belongs to its player, hazards and NPC hits to the struck pla
     CHECK(JudgeHit(Npc, Npc, false) == HitRoute::Native);
 }
 
+TEST_CASE("Only fellow player riders are passed through by weapons and projectiles", "[HitRules]")
+{
+    using enum CombatSide;
+    CHECK(FellowRiders(OtherPlayer, Here, 71, 71));
+    CHECK(FellowRiders(Here, OtherPlayer, 71, 71));
+    CHECK(FellowRiders(OtherPlayer, OtherPlayer, 71, 71));
+    CHECK_FALSE(FellowRiders(OtherPlayer, Here, 71, 72));
+    CHECK_FALSE(FellowRiders(OtherPlayer, Here, 0, 0));
+    CHECK_FALSE(FellowRiders(OtherPlayer, Here, 71, 0));
+    CHECK_FALSE(FellowRiders(NpcCopy, Here, 71, 71));
+    CHECK_FALSE(FellowRiders(Here, Npc, 71, 71));
+}
+
 TEST_CASE("Only a live player's fresh cross-owner strike is delivered", "[HitRules]")
 {
     ActorFacts attacker{first, guest, true, true}, victim{wolf, host, false, true};

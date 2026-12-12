@@ -1,6 +1,7 @@
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
+#include <Intercepts/Combat.h>
 #include <Intercepts/Pairs.h>
 #include <intrin.h>
 
@@ -131,7 +132,7 @@ struct Hit : Detour<38586>
     {
         if (s_callbacks.protect && s_callbacks.protect(apRef))
             return 0;
-        return Real(apRef, apHit);
+        return ProcessHit(apRef, apHit, &Real);
     }
 };
 

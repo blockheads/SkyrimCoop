@@ -79,16 +79,6 @@ struct CheckForNewPackage : Detour<39114>
     }
 };
 
-struct DoDamage : Detour<37335>
-{
-    static bool Hook(Actor* apActor, float aDamage, Actor* apHitter, bool aNoDifficulty)
-    {
-        if (s_callbacks.damage && s_callbacks.damage(apActor))
-            return false;
-        return Real(apActor, aDamage, apHitter, aNoDifficulty);
-    }
-};
-
 struct Regenerate : Detour<38459>
 {
     static void Hook(Actor* apActor, int32_t aValue, float aDelta)
@@ -182,7 +172,6 @@ Initializer s_actors([] {
     Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();
-    Install<DoDamage>();
     Install<Regenerate>();
     Install<ValueChanged>();
     LockOrder::IgnoreFrames(EntryOf<Regenerate>());

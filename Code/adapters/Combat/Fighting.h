@@ -1,0 +1,84 @@
+#pragma once
+#include <Functions/Actor.h>
+#include <Functions/References.h>
+#include <WorkerView.h>
+#include <combat/CombatPort.h>
+
+struct CombatGroup;
+struct CombatTargetSelectorStandard;
+namespace Coop::Native
+{
+class ActorCopies;
+class Reference;
+class Fighting final : public CombatPort
+{
+  public:
+    Fighting(ActorCopies& aCopies, bool (*aCanAct)()) : m_copies(aCopies), m_canAct(aCanAct)
+    {
+    }
+    void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& aActors,
+                 std::span<const ActorSource> aSources, const Opponents& aEnemies, uint64_t aNow) override;
+    void Clear(const CombatCallbacks& aInput) override;
+    void DetachJobs();
+    [[nodiscard]] std::optional<Fight> Observe(ActorLife aActor) const override;
+    void Present(PlayerId aOwner, const Fight& aFight) override;
+    [[nodiscard]] int32_t Tolerance(const Strike& aHit) const override;
+    [[nodiscard]] bool Apply(const Strike& aHit, bool aRetaliate) override;
+    void ShowHealth(ActorLife aActor) override;
+
+    uint64_t Process(TESObjectREFR* apTarget, HitData* apHit, Engine::SignatureOf<38586>* apReal) const;
+    bool Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw, Engine::SignatureOf<37335>* apReal) const;
+    void Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft, Engine::SignatureOf<38627>* apReal) const;
+    bool Stagger(Actor* apVictim, float aMagnitude, Actor* apHitter) const;
+    void Health(Actor* apVictim, Actor* apHitter, float aDelta) const;
+    bool IgnoreAttack(Actor* apVictim, Actor* apHitter) const;
+    static bool IgnoreSkill();
+    static void* Swing(void* apActor, Engine::SignatureOf<38628>* apReal);
+    bool Together(Actor* apActor, const TESObjectREFR* apTarget) const;
+    bool Sweep(void* apCollector) const;
+    void Impact(Projectile* apShot, void* apCollector) const;
+    bool Copy(Actor* apActor) const;
+    bool Held(CombatGroup* apGroup) const;
+    bool Update(Actor* apActor) const;
+    void Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult) const;
+    bool Hostile(Actor* apActor, Actor* apOther) const;
+    bool Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
+                Engine::SignatureOf<37534>* apReal) const;
+
+  private:
+    struct Body
+    {
+        ActorLife life;
+        CombatSide side{};
+        const Actor* identity{};
+        uint32_t form{};
+        uint32_t mount{};
+        uint32_t handle{};
+        [[nodiscard]] bool Player() const;
+    };
+    struct View
+    {
+        std::shared_ptr<CombatCallbacks> input;
+        uint64_t now{};
+        Opponents opponents;
+        std::map<SubjectId, Body> actors;
+        std::map<const Actor*, SubjectId> identities;
+        [[nodiscard]] const Body* Find(const Actor* apActor) const;
+        [[nodiscard]] Reference Resolve(ActorLife aBody) const;
+        [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim) const;
+    };
+    [[nodiscard]] bool Filter(Actor* apActor, void* apCollector) const;
+    void Release(const View& aView);
+    struct Holder
+    {
+        ActorLife life;
+        uint32_t handle{};
+        uint64_t group{};
+    };
+    ActorCopies& m_copies;
+    bool (*m_canAct)();
+    WorkerView<View> m_jobs;
+    std::shared_ptr<CombatCallbacks> m_input;
+    std::map<SubjectId, Holder> m_held;
+};
+} // namespace Coop::Native

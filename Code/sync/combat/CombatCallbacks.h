@@ -9,6 +9,8 @@ struct CombatCallbacks
     virtual ~CombatCallbacks() = default;
     virtual void Landed(Strike aStrike) = 0;
     virtual void LostHealth(ActorLife aNpc, ActorLife aPlayer, float aDamage) = 0;
+    [[nodiscard]] static bool RideTogether(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount,
+                                           uint32_t aSecondMount);
     [[nodiscard]] static HitRoute Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether);
     [[nodiscard]] static ActorLife Select(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers,
                                           uint64_t aNow);

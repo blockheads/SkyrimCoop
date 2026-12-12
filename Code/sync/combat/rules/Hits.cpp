@@ -3,6 +3,12 @@
 
 namespace Coop
 {
+bool FellowRiders(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount, uint32_t aSecondMount)
+{
+    const auto player = [](CombatSide aSide) { return aSide == CombatSide::Here || aSide == CombatSide::OtherPlayer; };
+    return aFirstMount && aFirstMount == aSecondMount && player(aFirst) && player(aSecond);
+}
+
 HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether)
 {
     if (aTogether || aAttacker == CombatSide::OtherPlayer)
