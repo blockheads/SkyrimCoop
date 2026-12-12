@@ -16,6 +16,11 @@ bool ValidTarget(VisualTarget aTarget)
 }
 } // namespace
 
+bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal)
+{
+    return aHost && !aPersonal && (aScript || aInterpreting);
+}
+
 bool ValidVisual(const WorldVisual& aVisual)
 {
     return aVisual.form && aVisual.form < 0xff000000 && std::isfinite(aVisual.seconds) &&

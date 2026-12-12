@@ -5,6 +5,15 @@
 
 using namespace Coop;
 
+TEST_CASE("Only the host's world scripts and interpreter relay standalone visuals", "[world][visual]")
+{
+    CHECK(RelayVisual(true, false, true, false));
+    CHECK(RelayVisual(true, true, false, false));
+    CHECK_FALSE(RelayVisual(true, true, true, true));
+    CHECK_FALSE(RelayVisual(false, true, false, false));
+    CHECK_FALSE(RelayVisual(true, false, false, false));
+}
+
 TEST_CASE("A scripted visual names a life or a placed or shared reference", "[world][visual]")
 {
     constexpr ActorLife player{SubjectId{2}, LifeId{5}}, guard{SubjectId{7}, LifeId{12}};

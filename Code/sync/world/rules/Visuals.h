@@ -5,6 +5,7 @@
 
 namespace Coop
 {
+[[nodiscard]] bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal);
 [[nodiscard]] bool ValidVisual(const WorldVisual& aVisual);
 [[nodiscard]] VisualTarget NameVisual(VisualAnchor aAnchor, uint32_t aHandle, ActorLife aLocal,
                                       std::span<const ActorSource> aSources, ObjectId aObject);
