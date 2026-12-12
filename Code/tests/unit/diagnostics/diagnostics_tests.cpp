@@ -1,4 +1,4 @@
-// Bug reports' pieces with no engine (docs/design/bug-reports.md): the log ring, the message trail, names, zips, exports.
+// Bug reports' pieces with no engine (Code/plugin/Diagnostics/README.md): the log ring, the message trail, names, zips, exports.
 #include <catch2/catch.hpp>
 
 #include <Diagnostics/CrashReports.h>
@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <future>
 #include <map>
 #include <random>
 
@@ -67,7 +68,6 @@ TEST_CASE("Report ids and folders are file names", "[diagnostics]")
     CHECK(SafeName("") == "player");
     CHECK(PartFolder("reports", "2026-10-29-2214-a3f", true, "Lydia") == std::filesystem::path("reports/2026-10-29-2214-a3f/host-Lydia"));
     CHECK(PartFolder("reports", "../x", false, "") == std::filesystem::path("reports/___x/guest-player"));
-    CHECK(StoredSaveName("Save 3 - Lydia", 0x1d9f) == "Save_3_-_Lydia-1d9f");
 }
 
 namespace
@@ -108,15 +108,16 @@ std::map<std::string, std::string> ReadZip(const std::filesystem::path& acZip)
         const uint32_t cCompressed = u32(at + 20), cSize = u32(at + 24), cNameLength = u16(at + 28), cOffset = u32(at + 42);
         const std::string cName = cZip.substr(at + 46, cNameLength);
         const size_t cData = cOffset + 30 + u16(cOffset + 26) + u16(cOffset + 28);
-        std::string data(cSize, '\0');
+        std::string data(std::max(cSize, 1u), '\0');
         z_stream stream{};
         inflateInit2(&stream, -15);
         stream.next_in = reinterpret_cast<Bytef*>(cZip.data() + cData);
         stream.avail_in = cCompressed;
         stream.next_out = reinterpret_cast<Bytef*>(data.data());
-        stream.avail_out = cSize;
+        stream.avail_out = static_cast<uInt>(data.size());
         CHECK(inflate(&stream, Z_FINISH) == Z_STREAM_END);
         inflateEnd(&stream);
+        data.resize(cSize);
         entries[cName] = data;
         at += 46 + cNameLength + u16(at + 30) + u16(at + 32);
     }
@@ -169,7 +170,10 @@ TEST_CASE("An export takes the reports, logs, crash logs and dumps changed since
                                             "reports/2026-10-29-2214-a3f/guest-Ulfric/log.txt"});
     CHECK(ExportFiles(cSources, std::nullopt).size() == 6);
 
-    REQUIRE(WriteExport(folder.Path / "out" / "SkyrimCoop.zip", files, "build: abc\n"));
+    const auto result = WriteExport(folder.Path / "out" / "SkyrimCoop.zip", files, "build: abc\n");
+    REQUIRE_FALSE(result.empty());
+    CHECK(result.notice.empty());
+    CHECK(WriteExport(result.zip, files, "overwrite").empty());
     const auto cEntries = ReadZip(folder.Path / "out" / "SkyrimCoop.zip");
     CHECK(cEntries.size() == 5);
     CHECK(cEntries.at("info.txt") == "build: abc\n");
@@ -310,26 +314,27 @@ struct Reports
     TempFolder temp;
     const fs::path root = temp.Path / "reports";
     const fs::path originals = temp.Path / "originals";
-    const fs::file_time_type old = fs::file_time_type::clock::now() - std::chrono::days(2);
 
-    void Save() const
+    void Save(std::string_view aGame = "ordinary", uint64_t aAction = 1) const
     {
         Coop::WorldSave world;
         world.story = Coop::StoryId{1};
-        world.key = {Coop::WorldId{23}, Coop::ActionId{1}};
+        world.key = {Coop::WorldId{23}, Coop::ActionId{aAction}};
         const std::string header("SKSE\x01\0\0\0\x10\0\x03\x02\x80\x06\x07\x01\0\0\0\0", 20);
         const auto coSave = Coop::ProjectCoSave(header, Coop::WriteRecords(world));
         REQUIRE(coSave);
-        WriteFile(originals / "slot.ess", "ordinary");
+        WriteFile(originals / "slot.ess", std::string(aGame));
         WriteFile(originals / "slot.skse", *coSave);
     }
 
-    fs::path Part(uint64_t aNumber, bool aHost = false) const
+    fs::path Part(uint64_t aNumber, bool aHost = true) const
     {
         const Coop::ReportNotice problem{Coop::ActionId{aNumber}, "Ada", "door", 500};
         const Coop::ReportJob job{Coop::WorldId{23}, aHost ? "Ada" : "Ria", aHost, problem};
         const auto part = WritePart({job, root, originals, "dev", "{}", 42});
-        REQUIRE(fs::exists(part / Retention::kMarker));
+        REQUIRE_FALSE(part.empty());
+        for (const auto* name : {"note.txt", "snapshot.json", "messages.txt", "log.txt"})
+            REQUIRE(fs::is_regular_file(part / name));
         return part;
     }
 
@@ -339,135 +344,188 @@ struct Reports
         std::ifstream link(aPart / "save.txt");
         REQUIRE(std::getline(link, path));
         REQUIRE(fs::exists(root / path));
+        REQUIRE(fs::exists(fs::path(root / path).replace_extension(".skse")));
         return root / path;
-    }
-
-    void Fill(size_t aCount = Retention::kReports) const
-    {
-        for (size_t i = 0; i < aCount; ++i)
-            Part(i + 100);
     }
 };
 } // namespace
 
-TEST_CASE_METHOD(Reports, "Eviction counts a host and guest together and only frees the last copy", "[diagnostics]")
+TEST_CASE_METHOD(Reports, "Sixteen distinct saves leave room for more reports, crash logs and identical saves",
+                 "[diagnostics][bug_report]")
 {
     Save();
-    const auto first = Part(1, true);
-    const auto guest = Part(1);
-    const auto second = Part(2, true);
-    const auto game = Copy(first);
-    const auto coSave = fs::path(game).replace_extension(".skse");
-    REQUIRE(Copy(second) == game);
-    REQUIRE(fs::exists(coSave));
-    for (const auto& part : {first, guest, second})
-        fs::last_write_time(part / Retention::kMarker, old); // Equal times break by report id.
-    WriteFile(root / "saves/old.ess", "unmarked");
-    Fill(Retention::kReports - 2);
-    REQUIRE(fs::exists(first / "note.txt"));
-    REQUIRE(fs::exists(guest / "note.txt"));
-    Part(3);
-    CHECK_FALSE(fs::exists(first.parent_path()));
-    CHECK(fs::exists(second / "note.txt"));
-    CHECK(fs::exists(game));
-    CHECK(fs::exists(coSave));
-    Part(4);
-    CHECK_FALSE(fs::exists(second.parent_path()));
-    CHECK_FALSE(fs::exists(game.parent_path()));
-    CHECK(fs::exists(root / "saves/old.ess"));
-    CHECK(fs::file_size(originals / "slot.ess") == 8);
-    CHECK(fs::file_size(originals / "slot.skse") > 20);
-}
-
-TEST_CASE_METHOD(Reports, "The current report survives clock reversal and a late part refreshes the pair",
-                 "[diagnostics]")
-{
-    const auto host = Part(1, true);
-    const auto other = Part(2);
-    fs::last_write_time(host / Retention::kMarker, old);
-    fs::last_write_time(other / Retention::kMarker, old + std::chrono::hours(1));
-    Fill(Retention::kReports - 2);
-    const auto guest = Part(1);
-    Part(3);
-    CHECK_FALSE(fs::exists(other));
-    CHECK(fs::exists(host));
-    CHECK(fs::exists(guest));
-    for (const auto& entry : fs::directory_iterator(root))
-        for (const auto& part : fs::directory_iterator(entry.path()))
-            if (part.is_directory())
-                fs::last_write_time(part.path() / Retention::kMarker, old + std::chrono::days(10));
-    const auto current = Part(4);
-    CHECK(fs::exists(current / "note.txt"));
-}
-
-TEST_CASE_METHOD(Reports, "Unowned, incomplete or edited reports protect both parts and shared saves", "[diagnostics]")
-{
+    const auto first = Part(1);
+    const auto copy = Copy(first);
+    const auto timestamp = fs::last_write_time(originals / "slot.ess");
+    const auto guest = Part(1, false);
+    CHECK(guest.parent_path() == first.parent_path());
+    CHECK_FALSE(fs::exists(guest / "save.txt"));
+    WriteFile(guest / "my notes.txt", "keep");
+    for (uint64_t i = 2; i <= 16; ++i)
+    {
+        // Even with the same name and timestamp, either half can change.
+        Save(i == 2 ? "changed" : "ordinary", i == 2 ? 1 : i);
+        fs::last_write_time(originals / "slot.ess", timestamp);
+        REQUIRE(Copy(Part(i)) != copy);
+    }
+    Save("seventeenth");
+    const auto full = Part(17);
+    CHECK_FALSE(fs::exists(full / "save.txt"));
+    CHECK(Retention::Notice(full / "note.txt") == Retention::kFull);
     Save();
-    const auto first = Part(1, true);
-    const auto guest = Part(1);
-    const auto game = Copy(first);
-    const auto second = Part(2, true);
-    fs::last_write_time(second / Retention::kMarker, old);
-    const auto changed = Part(3);
-    const auto incomplete = Part(4);
-    const auto unowned = Part(5);
-    WriteFile(guest / "my notes.txt", "do not touch");
-    WriteFile(changed / "snapshot.json", "edited");
-    fs::remove(incomplete / Retention::kMarker);
-    fs::remove(unowned.parent_path() / Retention::kGroup);
-    Fill();
-    CHECK_FALSE(fs::exists(second));
+    REQUIRE(Copy(Part(18)) == copy);
+    CHECK(std::distance(fs::directory_iterator(root / "saves"), fs::directory_iterator{}) == 16);
     CHECK(fs::exists(first / "note.txt"));
     CHECK(fs::exists(guest / "my notes.txt"));
-    CHECK(fs::exists(game));
-    CHECK(fs::file_size(changed / "snapshot.json") == 6);
-    CHECK(fs::exists(incomplete / "note.txt"));
-    CHECK(fs::exists(unowned / "note.txt"));
+    CHECK(fs::file_size(originals / "slot.ess") == 8);
+
+    const ExportSources sources{root, temp.Path / "logs"};
+    const CrashReports::Marks last{temp.Path / "run", 100};
+    WriteFile(sources.PluginLogs / "tp_client.log", "last run");
+    CrashReports::MarkRunning(last);
+    const auto crash = CrashReports::CollectLastRun({last.Folder, 200}, sources, "");
+    REQUIRE(crash);
+    REQUIRE(fs::exists(*crash / "tp_client.log"));
+    const auto files = ExportFiles(sources, {});
+    const auto result = WriteExport(temp.Path / "out.zip", files, "dev");
+    REQUIRE_FALSE(result.empty());
+    CHECK(result.notice == Retention::kFull);
+    const auto entries = ReadZip(result.zip);
+    CHECK(entries.at("info.txt").find(Retention::kFull) != std::string::npos);
+    CHECK(entries.contains("reports/" + full.lexically_relative(root).generic_string() + "/note.txt"));
+    CHECK(fs::exists(*crash / "note.txt"));
+    CHECK(fs::exists(copy));
 }
 
-TEST_CASE_METHOD(Reports, "An edited save pair is never reclaimed or reused", "[diagnostics]")
+TEST_CASE_METHOD(Reports, "Two games sharing the last slot can both publish a report", "[diagnostics][bug_report]")
 {
     Save();
-    const auto first = Part(1, true);
+    const auto store = root / "saves";
+    for (unsigned i = 1; i <= 15; ++i)
+        WriteFile(store / std::to_string(i) / "save.ess", "old");
+
+    const auto other = temp.Path / "other";
+    WriteFile(other / "slot.ess", "different");
+    fs::copy_file(originals / "slot.skse", other / "slot.skse");
+    const Coop::ReportNotice problem{Coop::ActionId{1}, "Ada", "door", 500};
+    const Coop::ReportJob job{Coop::WorldId{23}, "Ben", true, problem};
+    auto second = std::async(std::launch::async, [&] { return WritePart({job, root, other, "dev", "{}", 42}); });
+    const auto first = Part(1);
+    const auto next = second.get();
+    REQUIRE_FALSE(next.empty());
+    CHECK(fs::exists(next / "note.txt"));
+    CHECK(fs::exists(first / "save.txt") != fs::exists(next / "save.txt"));
+    CHECK(std::distance(fs::directory_iterator(store), fs::directory_iterator{}) == 16);
+}
+
+TEST_CASE_METHOD(Reports, "An incremental export includes a reused pair once, even after an earlier export",
+                 "[diagnostics][bug_report]")
+{
+    Save();
+    const auto first = Part(1);
     const auto game = Copy(first);
-    const auto replacement = game.parent_path() / "new";
-    WriteFile(replacement, "replaced");
-    fs::last_write_time(replacement, fs::last_write_time(game));
-    fs::remove(game);
-    fs::rename(replacement, game);
-    fs::last_write_time(first / Retention::kMarker, old);
-    CHECK_FALSE(fs::exists(Part(2, true) / "save.txt"));
-    Fill();
-    CHECK_FALSE(fs::exists(first));
-    CHECK(fs::exists(game));
-    CHECK(fs::exists(game.parent_path() / "save.skse"));
+    const auto since = fs::file_time_type::clock::now() - std::chrono::hours(1);
+    for (const auto& entry : fs::directory_iterator(game.parent_path()))
+        fs::last_write_time(entry, since - std::chrono::hours(1));
+    for (const auto id : {2u, 3u})
+    {
+        const auto reused = Part(id);
+        CHECK(Copy(reused) == game);
+        // The earlier export started after save.txt but before note.txt published this part.
+        fs::last_write_time(reused / "save.txt", since - std::chrono::seconds(1));
+    }
+    for (const auto& entry : fs::directory_iterator(first))
+        fs::last_write_time(entry, since - std::chrono::hours(1));
+    const auto files = ExportFiles({root}, since);
+    const auto result = WriteExport(temp.Path / "out.zip", files, "dev");
+    REQUIRE_FALSE(result.empty());
+    CHECK(result.notice.empty());
+    CHECK(std::ranges::count(files, game, &ExportFile::first) == 1);
+    CHECK(std::ranges::count(files, fs::path(game).replace_extension(".skse"), &ExportFile::first) == 1);
+}
+
+TEST_CASE_METHOD(Reports, "Old pairs and interrupted reservations consume space without cleanup",
+                 "[diagnostics][bug_report]")
+{
+    Save();
+    const auto store = root / "saves";
+    WriteFile(store / "old.ess", "old flat save");
+    WriteFile(store / "old.skse", "matching co-save");
+    WriteFile(store / "previous/save.ess", "previous version");
+    for (unsigned i = 1; i <= 14; ++i)
+        fs::create_directory(store / std::to_string(i));
+    const auto part = Part(1);
+    CHECK_FALSE(fs::exists(part / "save.txt"));
+    CHECK(Retention::Notice(part / "note.txt") == Retention::kFull);
+    CHECK(fs::exists(store / "old.ess"));
+    CHECK(fs::exists(store / "previous/save.ess"));
+    CHECK(fs::is_empty(store / "1"));
+}
+
+TEST_CASE_METHOD(Reports, "A scan over budget skips the save and keeps the small report", "[diagnostics][bug_report]")
+{
+    Save();
+    const auto store = root / "saves";
+    for (unsigned i = 0; i < 65; ++i)
+        WriteFile(store / (std::to_string(i) + ".txt"), "keep");
+    const auto part = Part(1);
+    CHECK_FALSE(fs::exists(part / "save.txt"));
+    CHECK(Retention::Notice(part / "note.txt") == Retention::kUnsafe);
+    CHECK(std::distance(fs::directory_iterator(store), fs::directory_iterator{}) == 65);
+}
+
+TEST_CASE_METHOD(Reports, "A replaced attachment cannot be reused by name, size or timestamp",
+                 "[diagnostics][bug_report]")
+{
+    Save();
+    const auto game = Copy(Part(1));
+    const auto originalTime = fs::last_write_time(game);
+    WriteFile(game, "replaced");
+    fs::last_write_time(game, originalTime);
+    const auto part = Part(2);
+    CHECK_FALSE(fs::exists(part / "save.txt"));
+    CHECK(Retention::Notice(part / "note.txt") == Retention::kUnsafe);
+    CHECK(fs::file_size(game) == 8);
 }
 
 #ifndef _WIN32
-TEST_CASE_METHOD(Reports, "Report writes, pruning and export refuse redirected paths", "[diagnostics]")
+TEST_CASE_METHOD(Reports, "An unsafe save store still allows small reports and refuses redirected exports",
+                 "[diagnostics][bug_report]")
 {
     Save();
     fs::create_directory(root);
-    fs::create_directory_symlink(originals, root / "saves");
-    const auto host = Part(1, true);
+    SECTION("The save folder redirects elsewhere")
+    {
+        fs::create_directory_symlink(originals, root / "saves");
+    }
+    SECTION("A child redirects elsewhere")
+    {
+        fs::create_directory(root / "saves");
+        fs::create_directory_symlink(originals, root / "saves/1");
+    }
+    const auto host = Part(1);
     CHECK_FALSE(fs::exists(host / "save.txt"));
-    const auto guest = Part(1);
+    CHECK(Retention::Notice(host / "note.txt") == Retention::kUnsafe);
+    const auto guest = Part(1, false);
     const auto moved = temp.Path / "outside";
     fs::rename(guest, moved);
     fs::create_directory_symlink(moved, guest);
-    const auto other = Part(2);
-    fs::remove(other / "log.txt");
-    fs::create_symlink(originals / "slot.ess", other / "log.txt");
-    Fill();
-    CHECK(fs::exists(host / "note.txt"));
-    CHECK(fs::exists(moved / "note.txt"));
-    CHECK(fs::is_symlink(other / "log.txt"));
+    fs::create_symlink(originals / "slot.ess", host / "link.txt");
+    fs::create_hard_link(originals / "slot.ess", host / "hard.txt");
+    CHECK_FALSE(Retention::WriteNew(host / "link.txt", "replace"));
+    CHECK_FALSE(Retention::WriteNew(host / "hard.txt", "replace"));
+    CHECK(WriteExport(host / "link.txt", {}, "overwrite").empty());
     CHECK(fs::file_size(originals / "slot.ess") == 8);
-    for (const auto& [path, name] : ExportFiles({root}, {}))
+    const auto files = ExportFiles({root}, {});
+    const auto result = WriteExport(temp.Path / "out.zip", files, "dev");
+    REQUIRE_FALSE(result.empty());
+    CHECK(result.notice == Retention::kUnsafe);
+    for (const auto& [path, name] : files)
     {
         CHECK_FALSE(name.starts_with("reports/saves/"));
         CHECK(path.parent_path() != guest);
-        CHECK(path != other / "log.txt");
+        CHECK(path != host / "link.txt");
+        CHECK(path != host / "hard.txt");
     }
     const auto link = temp.Path / "redirect";
     fs::create_directory_symlink(root, link);
@@ -475,32 +533,3 @@ TEST_CASE_METHOD(Reports, "Report writes, pruning and export refuse redirected p
     CHECK_FALSE(fs::exists(root / "nested"));
 }
 #endif
-
-TEST_CASE_METHOD(Reports, "Crash reports join the same cap on the next worker pass", "[diagnostics]")
-{
-    const ExportSources sources{root, temp.Path / "logs"};
-    const CrashReports::Marks last{temp.Path / "run", 100};
-    WriteFile(sources.PluginLogs / "tp_client.log", "last run");
-    CrashReports::MarkRunning(last);
-    const auto crash = CrashReports::CollectLastRun({last.Folder, 200}, sources, "");
-    REQUIRE(crash);
-    fs::last_write_time(*crash / Retention::kMarker, old);
-    Fill();
-    CHECK_FALSE(fs::exists(*crash));
-    CHECK(fs::exists(sources.PluginLogs / "tp_client.log"));
-}
-
-TEST_CASE_METHOD(Reports, "An incomplete directory scan cannot release reports or their save pair", "[diagnostics]")
-{
-    Save();
-    const auto first = Part(1, true);
-    const auto game = Copy(first);
-    fs::last_write_time(first / Retention::kMarker, old);
-    const auto crowded = Part(2);
-    for (size_t i = 0; i < 32; ++i)
-        WriteFile(crowded.parent_path() / std::to_string(i), "mine");
-    Fill();
-    CHECK(fs::exists(first / "note.txt"));
-    CHECK(fs::exists(game));
-    CHECK(fs::exists(crowded.parent_path() / "31"));
-}

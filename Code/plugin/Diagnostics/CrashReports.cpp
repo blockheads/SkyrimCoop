@@ -34,9 +34,10 @@ std::optional<std::filesystem::path> NewestAfter(const std::filesystem::path& ac
     std::error_code error;
     if (!Retention::Directory(acFolder))
         return newest;
-    for (const auto& cEntry : std::filesystem::directory_iterator(acFolder, error))
+    for (std::filesystem::directory_iterator it(acFolder, error), end; !error && it != end; it.increment(error))
     {
-        const std::string cName = cEntry.path().filename().string();
+        const auto& cEntry = *it;
+        const std::string cName = Retention::EntryName(cEntry.path().filename());
         if (!cName.starts_with(aStart) || !cName.ends_with(aEnd) || !Retention::File(cEntry.path()))
             continue;
         const auto cTime = TimeOf(cEntry.path());
@@ -77,15 +78,14 @@ std::optional<std::filesystem::path> CollectLastRun(const Marks& acMarks, const 
     if (!cLastRun || !LastRunEndedBadly(acMarks, acSources))
         return std::nullopt;
     const auto cStarted = *cLastRun;
-    const auto folder = acSources.Reports / (NewReportId() + "-crash");
+    auto folder = acSources.Reports / (NewReportId() + "-crash");
     std::error_code error;
     if (!Retention::Directory(acSources.Reports, true) || !std::filesystem::create_directory(folder, error))
         return {};
-    Retention::Paths files;
     const auto copy = [&](const std::filesystem::path& aSource) {
-        const auto target = folder / aSource.filename();
-        if (Retention::File(aSource) && std::filesystem::copy_file(aSource, target, error))
-            files.push_back(target);
+        std::error_code ignored;
+        if (Retention::File(aSource))
+            std::filesystem::copy_file(aSource, folder / aSource.filename(), ignored);
     };
     const auto cCrashLog = CrashLogAfter(acSources.CrashLogs, cStarted);
     const auto cDump = DumpAfter(acSources.Dumps, cStarted);
@@ -94,9 +94,11 @@ std::optional<std::filesystem::path> CollectLastRun(const Marks& acMarks, const 
     // This game's plugin logs, the rotated ones too (tp_client<instance>.log, .1.log, ...).
     const std::string cLog = std::format("tp_client{}", aInstance);
     if (Retention::Directory(acSources.PluginLogs))
-        for (const auto& entry : std::filesystem::directory_iterator(acSources.PluginLogs, error))
+        for (std::filesystem::directory_iterator it(acSources.PluginLogs, error), end; !error && it != end;
+             it.increment(error))
         {
-            const auto name = entry.path().filename().string();
+            const auto& entry = *it;
+            const auto name = Retention::EntryName(entry.path().filename());
             if (name.starts_with(cLog + ".") && name.ends_with(".log"))
                 copy(entry.path());
         }
@@ -104,11 +106,10 @@ std::optional<std::filesystem::path> CollectLastRun(const Marks& acMarks, const 
     const auto note = std::format(
         "kind: {}\ncrash_log: {}\ndump: {}\n",
         cCrashLog || cDump ? "crash" : "ended (no crash log or dump: a freeze ended by the player, or the game was closed)",
-        cCrashLog ? cCrashLog->filename().string() : "none", cDump ? cDump->filename().string() : "none");
-    files.push_back(folder / "note.txt");
-    if (!Retention::WriteNew(files.back(), note))
+        cCrashLog ? Retention::EntryName(cCrashLog->filename()) : "none",
+        cDump ? Retention::EntryName(cDump->filename()) : "none");
+    if (!Retention::WriteNew(folder / "note.txt", note))
         return {};
-    (void)Retention::Seal(folder, std::move(files));
     return folder;
 }
 
