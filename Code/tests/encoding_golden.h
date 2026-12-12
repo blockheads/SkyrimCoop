@@ -94,6 +94,7 @@
      "3c60c0d00733533020197c70d0373353501b9870e0373353702dbc70eebe70efd870f8da80f029fc80fafe80fc18810d1a810e6d1210a1323"
      "2a53234e932302"},
     {"NotifyChatLine", "7101027331"}, {"NotifyChatMessageBroadcast", "1001027331027332"},
+    {"NotifyCheckSight", "9201010101019120"},
     {"NotifyConversation", "78019120a340b360010101c58001d5a001e7c00115081010580d16d80d17680e1c1800733133040204fec307220"
                            "5094245090600733138050204060073323001"},
     {"NotifyCrimeConfiscation", "349120a340b360c58001d5a001e7c001f7e001898102"},
@@ -287,7 +288,8 @@
      "ffffffffffff01b59cf9ffffffffffff010000e241020000ea4181bcf8ffffffffffff01f19bf8ffffffffffff0100000142cfdbf7fffffff"
      "fffff01037a77efffffffffffff035a37efffffffffffff0300"},
     {"RequestObjectUse", "7201019120010101a3408b000000a840"}, {"RequestOffence", "7a010191200101a340b360"},
-    {"RequestPlayerFall", "6e01010101"}, {"RequestScriptAction", "79010101010101019120a340b360"},
+    {"RequestPlayerFall", "6e01010101"}, {"RequestReportSight", "7e0101010101912002"},
+    {"RequestScriptAction", "79010101010101019120a340b360"},
     {"RequestSpellFlight", "7501019120a340b360c58001d5a001e7c001f7e001000004410000144100002441000034410000444100005441e"
                            "f01819efcffffffffffff010000824100008a412a"},
     {"RequestSpellLanding",
