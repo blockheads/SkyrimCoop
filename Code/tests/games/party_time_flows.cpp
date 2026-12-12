@@ -231,6 +231,16 @@ TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelli
 TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated request order",
                  "[time][wait][req:features/time:R1]")
 {
+    SECTION("The driver loses its menu after readiness")
+    {
+        home.hideQueued = true;
+        guest.Time().Choose({1});
+        Settle();
+        CHECK_FALSE(away.open);
+        CHECK(away.elapsed == 0);
+        CHECK(home.advances == 0);
+        return;
+    }
     SECTION("The host cannot start while the guest fights")
     {
         away.local.combat = true;

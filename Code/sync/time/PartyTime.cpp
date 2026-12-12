@@ -83,7 +83,11 @@ void PartyTime::Apply(const RestState& aNotice, uint64_t aNow)
         m_port->SetClock(aNotice.calendar);
     }
     if (!m_started && (aNotice.phase == RestPhase::Running || FollowRest(aNotice, m_remaining)))
+    {
         m_started = m_port->BeginRest({aNotice.hours, aNotice.sleep}, !m_guest);
+        if (!m_guest && !m_started)
+            Cancel();
+    }
     if (m_guest && m_started && FollowRest(aNotice, m_remaining))
     {
         m_port->Follow(aNotice.remaining);

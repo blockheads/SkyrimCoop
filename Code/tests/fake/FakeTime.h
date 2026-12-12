@@ -10,7 +10,7 @@ struct FakeTime final : TimePort
     std::map<uint32_t, uint32_t> regions;
     float limit{1};
     uint32_t held{}, remaining{}, elapsed{};
-    bool open{}, ready{true}, driver{}, sleeping{}, guest{};
+    bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{};
     int starts{}, stops{}, interrupted{}, advances{}, releases{};
     std::map<ItemWindow, MenuTarget> targets;
 
@@ -87,6 +87,8 @@ struct FakeTime final : TimePort
         REQUIRE(open);
         REQUIRE(sleeping == aChoice.sleep);
         REQUIRE(guest != aDrive);
+        if (aDrive && hideQueued)
+            return false;
         ++starts;
         driver = aDrive;
         remaining = aChoice.hours * 3600;

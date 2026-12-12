@@ -85,37 +85,41 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
     if (!player)
         return false;
     auto* menu = Menu();
-    if (!menu || !RestReady())
+    if (menu && RestReady())
     {
-        // A late follower still gets its native start and stop. It cannot drive the world.
-        if (aDrive)
-            return false;
-        ENGINE_FUNCTION(startSleep, 40414);
-        ENGINE_FUNCTION(startWait, 40415);
-        m_withoutMenu = true;
-        m_wait = Wait::Following;
-        if (aChoice.sleep)
-            startSleep(player, static_cast<int32_t>(aChoice.hours));
-        else
-            startWait(player, static_cast<int32_t>(aChoice.hours));
-        return true;
+        menu->sleeping = aChoice.sleep;
+        const auto hours = Slider(*menu, aChoice.hours);
+        GFxValue flag{};
+        flag.type = GFxValue::kBoolean;
+        flag.value.boolean = aChoice.sleep;
+        menu->uiMovie->Invoke("_root.SleepWaitMenu_mc.SetSleeping", nullptr, &flag, 1);
+        flag.value.boolean = true;
+        menu->uiMovie->SetVariable("_root.SleepWaitMenu_mc.disableControls", flag, 0);
+        FxDelegateArgs args{};
+        args.menu = menu;
+        args.movie = menu->uiMovie;
+        args.args = &hours;
+        args.numArgs = 1;
+        m_calls.start(args);
+        // OK declines if kHide is already queued. Zero is a completion only after a real start.
+        if (menu->active)
+        {
+            m_wait = aDrive ? Wait::Driving : Wait::Following;
+            return true;
+        }
     }
-    menu->sleeping = aChoice.sleep;
-    const auto hours = Slider(*menu, aChoice.hours);
-    GFxValue flag{};
-    flag.type = GFxValue::kBoolean;
-    flag.value.boolean = aChoice.sleep;
-    menu->uiMovie->Invoke("_root.SleepWaitMenu_mc.SetSleeping", nullptr, &flag, 1);
-    flag.value.boolean = true;
-    menu->uiMovie->SetVariable("_root.SleepWaitMenu_mc.disableControls", flag, 0);
-    FxDelegateArgs args{};
-    args.menu = menu;
-    args.movie = menu->uiMovie;
-    args.args = &hours;
-    args.numArgs = 1;
-    m_wait = aDrive ? Wait::Driving : Wait::Following;
-    m_calls.start(args);
-    return menu->active;
+    if (aDrive)
+        return false;
+    // A late follower still gets its native start and stop. It cannot drive the world.
+    ENGINE_FUNCTION(startSleep, 40414);
+    ENGINE_FUNCTION(startWait, 40415);
+    m_withoutMenu = true;
+    m_wait = Wait::Following;
+    if (aChoice.sleep)
+        startSleep(player, static_cast<int32_t>(aChoice.hours));
+    else
+        startWait(player, static_cast<int32_t>(aChoice.hours));
+    return true;
 }
 
 std::optional<uint32_t> Time::Remaining()
@@ -164,7 +168,7 @@ void Time::EndRest()
     if (previous == Wait::Driving || previous == Wait::Following)
     {
         auto* player = PlayerCharacter::Get();
-        if (player && player->sleepSeconds && (m_withoutMenu || (menu && menu->active)))
+        if (player && player->sleepSeconds)
         {
             // Same latch as native kHide. Clear active so the queued hide cannot stop it again.
             ENGINE_FUNCTION(interrupt, 40416);
