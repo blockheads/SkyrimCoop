@@ -1,5 +1,8 @@
+#include <array>
 #include <catch2/catch.hpp>
 #include <limits>
+#include <party/OwnershipTypes.h>
+#include <party/PaymentTypes.h>
 #include <tools/rules/Chat.h>
 #include <tools/rules/Difficulty.h>
 #include <tools/rules/Roster.h>
@@ -34,6 +37,36 @@ TEST_CASE("Chat preserves literal text and complete UTF-8 characters on one line
     CHECK_FALSE(DecideSpeech(guest, true, "\n/leave"));
     CHECK_FALSE(DecideSpeech(guest, true, "\r \t"));
     CHECK_FALSE(DescribeSpeech({guest, "hello"}, nullptr));
+}
+
+TEST_CASE("A party find names the finder and a story gift speaks for the party",
+          "[party-items][chat][req:features/tools:R2]")
+{
+    const PartyProfile finder{second, "Lydia"};
+    StackKey sword{ItemId{0x12eb7}};
+    CHECK(DescribePartyItem(sword, "Iron Sword", &finder) == "Lydia found Iron Sword for the party");
+    CHECK(DescribePartyItem(sword, "Iron Sword", nullptr) == "The party received Iron Sword");
+    sword.quest = true;
+    sword.name = "[Q] Winter's\nEdge";
+    CHECK(DescribePartyItem(sword, "Iron Sword", &finder) == "Lydia found Winter'sEdge for the party");
+    sword.name = "  ";
+    CHECK(DescribePartyItem(sword, "Iron Sword", &finder) == "Lydia found Iron Sword for the party");
+    CHECK(DescribePartyItem(StackKey{ItemId{33}}, {}, nullptr) == "The party received item 33");
+    const auto longLine = DescribePartyItem(sword, std::string(kChatMaxLength, 'a'), &finder);
+    CHECK(longLine.size() <= kChatMaxLength);
+    CHECK(longLine.starts_with("Lydia found "));
+}
+
+TEST_CASE("Only a new story item is announced as received, including a key given by the story",
+          "[party-items][chat][req:features/tools:R2][req:party/the-partys:R4]")
+{
+    const ItemId key{0x93b08};
+    const std::array missing{Holding{host, 0}, Holding{guest, 1}};
+    const std::array held{Holding{host, 0}, Holding{guest, 0}};
+    CHECK(AnnounceGift(GrantCause::Story, key, missing));
+    CHECK_FALSE(AnnounceGift(GrantCause::Personal, key, missing));
+    CHECK_FALSE(AnnounceGift(GrantCause::Story, key, held));
+    CHECK_FALSE(AnnounceGift(GrantCause::Story, kGold, missing));
 }
 
 TEST_CASE("Only local commands reach Steam and refusals stay local", "[chat][steam][req:features/tools:R2]")
