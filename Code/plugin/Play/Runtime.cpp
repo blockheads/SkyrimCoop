@@ -264,7 +264,11 @@ void ConnectDialogue()
         .topic = [](TESTopic* apTopic) { s_live->dialogue.Topic(apTopic); },
         .list = [] { return s_live->dialogue.HoldList(); },
         .ready = [] { return s_live->dialogue.HoldReady(); },
-        .close = [](auto... args) { return s_live->dialogue.Closed(args...); },
+        .close =
+            [](MenuTopicManager* apManager, const MenuOpenCloseEvent* apEvent) {
+                Native::GiftWindowChanged(apEvent);
+                return s_live->dialogue.Closed(apManager, apEvent);
+            },
         .pick = [](const FxDelegateArgs* apArgs) { return s_live->dialogue.Pick(apArgs); },
         .skip = [] { return s_live->dialogue.SkipPressed(); },
         .voice = [](auto... args) { return s_live->dialogue.Voice(args...); },

@@ -61,5 +61,5 @@ struct HolderSelection
 };
 [[nodiscard]] HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo,
                                                const TESBoundObject* apBase, ExtraDataList* apList, int32_t aCount,
-                                               ITEM_REMOVE_REASON aReason);
+                                               ITEM_REMOVE_REASON aReason, bool aPlaying);
 } // namespace Coop::Native

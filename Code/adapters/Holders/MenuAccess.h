@@ -2,6 +2,7 @@
 #include <holders/HolderTypes.h>
 #include <optional>
 
+struct MenuOpenCloseEvent;
 struct TESForm;
 struct TESObjectREFR;
 
@@ -13,6 +14,7 @@ class ActorCopies;
 // Both UI passes borrow item lists. Their callbacks can also run on the main thread.
 void MenuReader(bool aBegin);
 void ForgetHolderMenu();
+void GiftWindowChanged(const MenuOpenCloseEvent* apEvent);
 [[nodiscard]] bool MatchesGiftFilter(uint32_t aFilter, TESForm* apItem);
 [[nodiscard]] bool ReadingMenu();
 [[nodiscard]] bool CanEditPlayerBag();

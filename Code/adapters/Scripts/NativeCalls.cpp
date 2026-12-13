@@ -256,13 +256,21 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         const ScopedSet<const BSScript::StackFrame*> caller(s_soloCaller, stack->pTop->pPrevious);
         return original();
     }
-    if (!calls || !stack || !stack->pTop || !apFunction || !apVm)
+    if (!input || !stack || !stack->pTop || !apFunction || !apVm)
         return original();
 
     const auto nativeKind = Classify(*apFunction, m_image, m_imageEnd);
     if (!nativeKind)
         return original();
     const auto& [kind, callback] = *nativeKind;
+    if (!calls)
+    {
+        // A native picker opened during admission could outlive it and pay its own unchecked total.
+        if (kind.task != NativeTask::Gift)
+            return original();
+        stack->returnValue.Set(int32_t{});
+        return Result::kCompleted;
+    }
     PapyrusCall native{*this, input, calls, original, *stack, kind, callback};
     const auto result = native.Run();
     if (native.plan.nextSeller && (result == Result::kCompleted || result == Result::kInProgress))

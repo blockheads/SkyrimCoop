@@ -2,6 +2,7 @@
 #include <Forms/TESBoundObject.h>
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
+#include <Interface/MenuOpenCloseEvent.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
@@ -24,6 +25,8 @@ namespace
 std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
+// A posted Hide can outlive the input that opened the picker. Retain only the provider's handle.
+std::atomic<uint32_t> s_giftProvider;
 std::atomic<uint64_t> s_lootMismatches;
 
 BGSListForm* GiftFilter(uint32_t aForm)
@@ -82,6 +85,12 @@ bool MatchesGiftFilter(uint32_t aFilter, TESForm* apItem)
     return false;
 }
 
+void GiftWindowChanged(const MenuOpenCloseEvent* apEvent)
+{
+    if (apEvent && !apEvent->opening && apEvent->menuName.Is("GiftMenu"))
+        s_giftProvider = 0;
+}
+
 bool Containers::GiftOpen()
 {
     const auto* ui = UI::Get();
@@ -101,6 +110,7 @@ bool Containers::OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer
     // 51576 dereferences the smart pointer. Both pickers use the host's settled value, not a native callback.
     ENGINE_FUNCTION(open, 51576);
     void* callback = nullptr;
+    s_giftProvider = other->GetHandle().handle.iBits;
     open(aOffer.giving ? player : other, aOffer.giving ? other : player, &callback, filter, aOffer.showStolen,
          aOffer.useFavorPoints);
     return true;
@@ -192,8 +202,11 @@ int32_t PaidGold(const TrainingBill& aBill, uint32_t aCost)
 }
 
 HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase,
-                                 ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason)
+                                 ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason, bool aPlaying)
 {
+    const auto provider = s_giftProvider.load();
+    if (!aPlaying && !provider)
+        return {};
     const auto* player = PlayerCharacter::Get();
     const auto* ui = UI::Get();
     if (!player || !apFrom || !apTo || !apBase || (apFrom == player) == (apTo == player) ||
@@ -205,11 +218,13 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     const auto* holder = store ? apTo : apFrom;
     const bool gift = aReason == ITEM_REMOVE_REASON::kStoreInContainer && holder->formType == FormType::Character &&
                       ui->GetMenuOpen("GiftMenu");
-    if (!gift && !ui->GetMenuOpen("ContainerMenu"))
+    if (!gift && (!aPlaying || !ui->GetMenuOpen("ContainerMenu")))
         return {};
     const auto handle = gift ? holder->GetHandle().handle.iBits : ContainerMenu::GetTargetRefHandle();
-    if (!handle || holder->GetHandle().handle.iBits != handle)
+    if (!handle || holder->GetHandle().handle.iBits != handle || (gift && handle != provider))
         return {};
+    if (!aPlaying)
+        return {.intercepted = true}; // A late selection belongs to the closing party window.
 
     const HolderMenu menu{holder->formID, handle, holder->formType == FormType::Character};
     auto stack = aCount > 0 ? Stack(*apBase, apList) : std::nullopt;

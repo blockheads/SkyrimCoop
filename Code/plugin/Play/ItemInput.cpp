@@ -147,10 +147,8 @@ bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBound
           int32_t aCount, ITEM_REMOVE_REASON aReason)
 {
     const auto input = ActionInput();
-    if (!input)
-        return false;
-    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason);
-    if (selection.input && input->CanControl())
+    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason, input != nullptr);
+    if (input && selection.input && input->CanControl())
         input->holders.Post(std::move(*selection.input));
     return selection.intercepted;
 }
