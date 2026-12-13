@@ -1,7 +1,7 @@
 #pragma once
 #include <NoCopyMove.h>
 #include <join/SaveTypes.h>
-#include <memory>
+#include <adapters/Saves/PrivateFiles.h>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,8 +34,8 @@ class Scratch final
     static void ClearFade();
 
   private:
-    struct Slot;
     [[nodiscard]] BGSSaveLoadManager* ReadyToSave() const;
-    std::unique_ptr<Slot> m_slot;
+    PrivateFiles m_files;
+    bool m_submitting{}; // Skyrim can call back while it still borrows the name.
 };
 } // namespace Coop::Native

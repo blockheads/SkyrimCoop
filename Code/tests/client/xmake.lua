@@ -7,6 +7,7 @@ target("UnitTests")
     add_files("../../sync/animation/PoseExchange.cpp", "../../plugin/Diagnostics/CrashReports.cpp", "../../plugin/Diagnostics/Export.cpp")
     add_files("../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/ReportPaths.cpp", "../../plugin/Diagnostics/Perf.cpp")
     add_files("../../plugin/Diagnostics/MessageTrail.cpp")
+    if is_plat("windows") then add_files("../../adapters/Saves/PrivateFiles.cpp") end
     add_deps("SkyrimCoopRules", "SkyrimSaveTransfer", "Network")
     add_packages("enet6")
     add_includedirs("..")
