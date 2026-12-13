@@ -159,14 +159,12 @@ def host_stacks(ctx):
 
 
 def host_gift_stack(ctx):
-    # The latent native stays on top of its caller. Alvor has more than one possible INFO.
     stacks = host_stacks(ctx)
-    calls = [s for s in stacks if s["frames"] and s["frames"][0].lower() == "actor.showgiftmenu"]
-    if (len(calls) != 1 or not calls[0]["id"]
-            or not any(frame.lower().startswith("tif_") for frame in calls[0]["frames"][1:])):
+    calls = [s for s in stacks if any(f.lower() == "actor.showgiftmenu" for f in s["frames"])]
+    if len(calls) != 1 or not calls[0]["id"]:
         related = [s for s in stacks if any(f.lower().startswith("tif_") or "giftmenu" in f.lower()
                                            for f in s["frames"])]
-        raise ctx.failure("Expected one host TIF calling Actor.ShowGiftMenu while the guest chooses. "
+        raise ctx.failure("Expected one host stack calling Actor.ShowGiftMenu while the guest chooses. "
                           f"Found {len(calls)} gift calls in {len(stacks)} stacks. Host frames {related or stacks[:3]}")
     print(f"Host waiting for the guest's gift selection {calls[0]}")
     return calls[0]["id"]

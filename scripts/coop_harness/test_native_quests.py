@@ -49,12 +49,17 @@ class NativeQuests(unittest.TestCase):
         self.assertEqual(self.ctx.tap_key.call_args_list, [
             call("guest", native_quests.ACTIVATE_KEY), call("guest", native_quests.TAB_KEY)])
 
+    def test_gift_stack_identity_is_independent_of_the_dialogue_script_name(self):
+        gift = dict(id=17, frames=["Actor.ShowGiftMenu", "CustomQuest.GiveSupplies"])
+        other = dict(id=23, frames=["TIF__0002C44F.Fragment_1"])
+        self.ctx.player_command.return_value = dict(stacks=[other, gift], truncated=False)
+        self.assertEqual(native_quests.host_gift_stack(self.ctx), 17)
+
     def test_gift_requires_one_identifiable_host_call_before_the_guest_confirms(self):
         gift = dict(id=17, state=3, frames=["Actor.ShowGiftMenu", "TIF__0002C44F.Fragment_1"])
         for rows, truncated, detail in (
                 ([], False, "0 stacks"),
-                ([dict(gift, frames=["Actor.ShowGiftMenu"]), dict(id=23, frames=gift["frames"][1:])],
-                 False, "TIF__0002C44F"),
+                ([dict(gift, id=0)], False, "TIF__0002C44F"),
                 ([gift, dict(gift, id=23)], False, "2 stacks"),
                 ([gift], True, "truncated=True")):
             self.ctx.player_command.side_effect = [dict(name="Sweet Roll"), dict(stacks=rows, truncated=truncated)]

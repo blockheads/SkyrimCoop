@@ -23,8 +23,8 @@ Each game version has its own SkyrimCoop zip and SKSE:
 
 ## The host
 
-Load a dedicated co-op save or start a new game. Press Enter to open chat. Either command starts a private
-Steam lobby if you aren't already hosting.
+Load a dedicated co-op save or start a new game. Press Enter to open chat. Use either command below
+to start a private Steam lobby. Until you do, the Steam overlay has no SkyrimCoop lobby to invite friends to.
 
 - `/steam` opens the invite overlay so you can pick friends.
 - `/invite <Steam name>` sends an invite directly. Use your friend's full Steam name.
