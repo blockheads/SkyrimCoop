@@ -20,7 +20,7 @@ namespace Coop::Native
 namespace
 {
 constexpr uint32_t kSkyrimAppId = 489830;
-constexpr int kLobbyTypeFriendsOnly = 1; // ELobbyType
+constexpr int kLobbyTypePrivate = 0; // ELobbyType, invitation required even for Steam friends.
 constexpr int kFriendFlagImmediate = 0x04; // EFriendFlags
 
 // Callback payloads (isteammatchmaking.h, isteamfriends.h; Windows packs them to 8).
@@ -554,12 +554,12 @@ SteamPort::Events Steam::Poll() noexcept
     return events;
 }
 
-bool Steam::CreateLobby(int aMaxMembers) noexcept
+bool Steam::CreatePrivateLobby(int aMaxMembers) noexcept
 {
     auto& impl = *m_pImpl;
     if (aMaxMembers <= 0 || impl.request.call || impl.lobby || !IsReady())
         return false;
-    impl.request = {impl.api.CreateLobby(impl.matchmaking, kLobbyTypeFriendsOnly, aMaxMembers), 0};
+    impl.request = {impl.api.CreateLobby(impl.matchmaking, kLobbyTypePrivate, aMaxMembers), 0};
     return impl.request.call != 0;
 }
 

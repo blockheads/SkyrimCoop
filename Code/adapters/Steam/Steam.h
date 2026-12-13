@@ -22,7 +22,7 @@ class Steam final : public SteamPort
     [[nodiscard]] LaunchArguments GetLaunchArguments() noexcept override;
     [[nodiscard]] Events Poll() noexcept override;
 
-    [[nodiscard]] bool CreateLobby(int aMaxMembers) noexcept override;
+    [[nodiscard]] bool CreatePrivateLobby(int aMaxMembers) noexcept override;
     [[nodiscard]] bool JoinLobby(SteamId aLobby) noexcept override;
     [[nodiscard]] LobbyResult PollLobbyRequest() noexcept override;
     [[nodiscard]] SteamId GetLobbyOwner(SteamId aLobby) noexcept override;

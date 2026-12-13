@@ -78,8 +78,8 @@ TEST_CASE_METHOD(SteamLine, "Steam queues an accepted invite and tracks the lobb
     FakeSteam third(hub, thirdId);
     FakeSteam duplicate(hub, guestId);
     CHECK_FALSE(duplicate.IsReady());
-    REQUIRE(host.CreateLobby(2));
-    CHECK_FALSE(host.CreateLobby(2));
+    REQUIRE(host.CreatePrivateLobby(2));
+    CHECK_FALSE(host.CreatePrivateLobby(2));
     CHECK_FALSE(host.PollLobbyRequest().Done);
     const auto lobby = host.PollLobbyRequest().Lobby;
     REQUIRE(lobby != 0);
@@ -100,6 +100,7 @@ TEST_CASE_METHOD(SteamLine, "Steam queues an accepted invite and tracks the lobb
     CHECK_FALSE(guest.SetLobbyData(lobby, "protocol", "9"));
     CHECK(guest.GetLobbyData(lobby, "protocol") == "8");
 
+    REQUIRE(host.InviteToLobby(lobby, thirdId));
     REQUIRE(third.JoinLobby(lobby));
     CHECK_FALSE(third.PollLobbyRequest().Done);
     const auto refused = third.PollLobbyRequest();

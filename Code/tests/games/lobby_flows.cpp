@@ -63,6 +63,8 @@ struct Rooms
 
     void Dial()
     {
+        if (ben.invites.empty())
+            REQUIRE(host.Invite(guestId));
         REQUIRE(guest.Join(lobby, source));
         CHECK_FALSE(guest.Update(now++).opened);
         CHECK_FALSE(guest.Update(now++).opened);
@@ -156,6 +158,7 @@ TEST_CASE_METHOD(Rooms, "A friend needs an invitation to enter a private game",
     (void)guest.Update(now++);
     CHECK_FALSE(guest.Update(now++).opened);
     REQUIRE(guest.Failed());
+    CHECK(guest.GetStatus().reason.find("another invite") != std::string::npos);
     CHECK_FALSE(ana.IsLobbyMember(lobby, guestId));
     CHECK(ana.Poll().Incoming.empty());
 
@@ -237,6 +240,7 @@ TEST_CASE_METHOD(Rooms, "A different lobby protocol fails before dialing and fre
     Host();
     const bool missing = GENERATE(true, false);
     REQUIRE(ana.SetLobbyData(lobby, "skyrimcoop_protocol", missing ? "" : "1"));
+    REQUIRE(host.Invite(guestId));
     REQUIRE(guest.Join(lobby, source));
     (void)guest.Update(now++);
     CHECK_FALSE(guest.Update(now++).opened);
@@ -314,6 +318,7 @@ TEST_CASE_METHOD(Rooms, "Disconnecting one Steam port preserves the other guest'
     FakeSteam other(hub, otherId);
     const auto link = Net::MakeLink();
     SteamRoom room(other);
+    REQUIRE(host.Invite(otherId));
     REQUIRE(room.Join(lobby, link->ListenLocal(1)));
     (void)room.Update(now++);
     (void)room.Update(now++);
@@ -354,6 +359,7 @@ TEST_CASE_METHOD(Rooms, "Steam can authenticate a guest before its lobby members
     Net::LoopbackPort local;
     REQUIRE(local.Open());
     Host(local.Port());
+    REQUIRE(host.Invite(guestId));
     REQUIRE(ben.JoinLobby(lobby));
     REQUIRE_FALSE(ben.PollLobbyRequest().Done);
     REQUIRE(ben.PollLobbyRequest().Lobby == lobby);
@@ -388,6 +394,7 @@ TEST_CASE_METHOD(Rooms, "Steam can authenticate a guest before its lobby members
     SECTION("A different lobby member cannot take over this pending handle")
     {
         FakeSteam other(hub, otherId);
+        REQUIRE(host.Invite(otherId));
         REQUIRE(other.JoinLobby(lobby));
         REQUIRE_FALSE(other.PollLobbyRequest().Done);
         REQUIRE(other.PollLobbyRequest().Lobby == lobby);
@@ -498,6 +505,7 @@ TEST_CASE_METHOD(Rooms, "Steam lobby and connection deadlines reject late result
                  "[steam][lobby][req:features/session:R6]")
 {
     Host();
+    REQUIRE(host.Invite(guestId));
     REQUIRE(guest.Join(lobby, source));
     (void)guest.Update(0);
     CHECK_FALSE(guest.Update(30000).opened);

@@ -229,6 +229,7 @@ TEST_CASE("Losing Steam keeps the last guest timers for solo saves and returns t
     guest.files.identity = {123, true};
     remote.BackUp();
     const auto original = guest.files.saved;
+    REQUIRE(host.visit.Room().Invite(kGuest));
     REQUIRE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
     away.Joining(kGuest);
     until([&] { return guest.net.Offer().has_value(); });
@@ -323,6 +324,7 @@ TEST_CASE_METHOD(SteamVisit, "A late Steam acceptance cannot reopen a guest afte
                  "[steam][visit][join][req:features/session:R1][req:features/session:R4]")
 {
     Host();
+    REQUIRE(host.visit.Room().Invite(kGuest));
     REQUIRE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
     Until([&] { return guest.visit.Room().GetStatus().state == SteamRoom::State::Connecting; });
     const auto old = guest.net.Callbacks();

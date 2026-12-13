@@ -69,7 +69,7 @@ SteamPort::Events FakeSteam::Poll() noexcept
     return std::exchange(m_pending, {});
 }
 
-bool FakeSteam::CreateLobby(int aMaxMembers) noexcept
+bool FakeSteam::CreatePrivateLobby(int aMaxMembers) noexcept
 {
     if (!IsReady() || aMaxMembers <= 0 || m_request || m_lobby)
         return false;
@@ -101,6 +101,8 @@ SteamPort::LobbyResult FakeSteam::PollLobbyRequest() noexcept
         const auto it = m_hub.lobbies.find(request.lobby);
         if (it == m_hub.lobbies.end())
             return {.Done = true, .Reason = LobbyError::Missing};
+        if (std::ranges::none_of(invites, [&](const auto& aInvite) { return aInvite.first == request.lobby; }))
+            return {.Done = true, .Reason = LobbyError::Denied};
         auto& lobby = it->second;
         if (lobby.members.size() >= lobby.capacity)
             return {.Done = true, .Reason = LobbyError::Full};

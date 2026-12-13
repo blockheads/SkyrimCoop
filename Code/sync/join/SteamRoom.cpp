@@ -56,7 +56,7 @@ bool SteamRoom::Host(uint16_t aLocalPort)
 {
     if (!Begin(aLocalPort))
         return false;
-    if (!m_steam.CreateLobby(kMaxPartyPlayers))
+    if (!m_steam.CreatePrivateLobby(kMaxPartyPlayers))
     {
         Fail("Steam could not start creating a lobby.");
         return false;

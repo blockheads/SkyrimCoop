@@ -83,7 +83,7 @@ struct SteamPort : SteamDirectory
     [[nodiscard]] virtual Events Poll() noexcept = 0;
 
     // One outstanding create or join. LeaveLobby(0) abandons a pending request.
-    [[nodiscard]] virtual bool CreateLobby(int aMaxMembers) noexcept = 0;
+    [[nodiscard]] virtual bool CreatePrivateLobby(int aMaxMembers) noexcept = 0;
     [[nodiscard]] virtual bool JoinLobby(SteamId aLobby) noexcept = 0;
     [[nodiscard]] virtual LobbyResult PollLobbyRequest() noexcept = 0;
     [[nodiscard]] virtual SteamId GetLobbyOwner(SteamId aLobby) noexcept = 0;
