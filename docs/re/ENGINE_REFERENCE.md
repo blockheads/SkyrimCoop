@@ -692,27 +692,27 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 38959 | `0x6e0420` | `?` | - | call | `clear` | [PlayerScreen.cpp:244](../../Code/adapters/Scenes/PlayerScreen.cpp#L244) | **undocumented** |
-| 52933 | `0x991a30` | `SendHUDMessage::ShowHUDMessage` | CL meh | call | `notice` | [PlayerScreen.cpp:355](../../Code/adapters/Scenes/PlayerScreen.cpp#L355) |  |
-| 54732 | `0xa01930` | `papyrus::Actor::PlayIdle` | meh | call | `play` | [PlayerScreen.cpp:259](../../Code/adapters/Scenes/PlayerScreen.cpp#L259) |  |
-| 55256 | `0xa19ff0` | `papyrus::Message::ShowAsHelpMessage` | meh | call | `help` | [PlayerScreen.cpp:363](../../Code/adapters/Scenes/PlayerScreen.cpp#L363) |  |
-| 55272 | `0xa1b010` | `papyrus::Message::ResetHelpMessage` | meh | call | `reset` | [PlayerScreen.cpp:369](../../Code/adapters/Scenes/PlayerScreen.cpp#L369) |  |
-| 55273 | `0xa1b020` | `papyrus::MusicType::Add` | meh | call | `add` | [PlayerScreen.cpp:306](../../Code/adapters/Scenes/PlayerScreen.cpp#L306) |  |
-| 55274 | `0xa1b040` | `papyrus::MusicType::Remove` | meh | call | `remove` | [PlayerScreen.cpp:307](../../Code/adapters/Scenes/PlayerScreen.cpp#L307) |  |
+| 38959 | `0x6e0420` | `?` | - | call | `clear` | [PlayerScreen.cpp:262](../../Code/adapters/Scenes/PlayerScreen.cpp#L262) | **undocumented** |
+| 52933 | `0x991a30` | `SendHUDMessage::ShowHUDMessage` | CL meh | call | `notice` | [PlayerScreen.cpp:373](../../Code/adapters/Scenes/PlayerScreen.cpp#L373) |  |
+| 54732 | `0xa01930` | `papyrus::Actor::PlayIdle` | meh | call | `play` | [PlayerScreen.cpp:277](../../Code/adapters/Scenes/PlayerScreen.cpp#L277) |  |
+| 55256 | `0xa19ff0` | `papyrus::Message::ShowAsHelpMessage` | meh | call | `help` | [PlayerScreen.cpp:381](../../Code/adapters/Scenes/PlayerScreen.cpp#L381) |  |
+| 55272 | `0xa1b010` | `papyrus::Message::ResetHelpMessage` | meh | call | `reset` | [PlayerScreen.cpp:387](../../Code/adapters/Scenes/PlayerScreen.cpp#L387) |  |
+| 55273 | `0xa1b020` | `papyrus::MusicType::Add` | meh | call | `add` | [PlayerScreen.cpp:324](../../Code/adapters/Scenes/PlayerScreen.cpp#L324) |  |
+| 55274 | `0xa1b040` | `papyrus::MusicType::Remove` | meh | call | `remove` | [PlayerScreen.cpp:325](../../Code/adapters/Scenes/PlayerScreen.cpp#L325) |  |
 | 55454 | `0xa23ee0` | `papyrus::Game::DisablePlayerControls` | meh | call | `disable` | [PlayerScreen.cpp:34](../../Code/adapters/Scenes/PlayerScreen.cpp#L34) |  |
 | 55455 | `0xa23fc0` | `papyrus::Game::EnablePlayerControls` | meh | call | `enable` | [PlayerScreen.cpp:33](../../Code/adapters/Scenes/PlayerScreen.cpp#L33) |  |
-| 55456 | `0xa24070` | `papyrus::Game::FadeOutGame` | meh | call | `fade` | [PlayerScreen.cpp:298](../../Code/adapters/Scenes/PlayerScreen.cpp#L298) |  |
-| 55488 | `0xa252e0` | `papyrus::Game::PlayBink` | meh | call | `film` | [PlayerScreen.cpp:350](../../Code/adapters/Scenes/PlayerScreen.cpp#L350) |  |
-| 55494 | `0xa25500` | `papyrus::Game::shakeCamera` | meh | call | `shake` | [PlayerScreen.cpp:333](../../Code/adapters/Scenes/PlayerScreen.cpp#L333) |  |
-| 55495 | `0xa25590` | `papyrus::Game::shakeController` | meh | call | `rumble` | [PlayerScreen.cpp:340](../../Code/adapters/Scenes/PlayerScreen.cpp#L340) |  |
-| 55498 | `0xa25650` | `papyrus::Game::SetHudCartMode` | meh | call | `cart` | [PlayerScreen.cpp:293](../../Code/adapters/Scenes/PlayerScreen.cpp#L293) |  |
-| 55568 | `0xa2ad60` | `papyrus::Game::IsActivateControlsEnabled` | meh | call | `activate` | [PlayerScreen.cpp:160](../../Code/adapters/Scenes/PlayerScreen.cpp#L160) |  |
-| 55569 | `0xa2ad70` | `papyrus::Game::IsJournalControlsEnabled` | meh | call | `journal` | [PlayerScreen.cpp:161](../../Code/adapters/Scenes/PlayerScreen.cpp#L161) |  |
-| 55584 | `0xa2aec0` | `papyrus::Game::TriggerScreenBlood` | meh | call | `blood` | [PlayerScreen.cpp:345](../../Code/adapters/Scenes/PlayerScreen.cpp#L345) |  |
-| 55936 | `0xa3a510` | `papyrus::ImageSpaceModifier::Apply` | IDA meh | call | `apply` | [PlayerScreen.cpp:96](../../Code/adapters/Scenes/PlayerScreen.cpp#L96) |  |
-| 55937 | `0xa3a530` | `papyrus::ImageSpaceModifier::ApplyCrossFade` | meh | call | `blend` | [PlayerScreen.cpp:314](../../Code/adapters/Scenes/PlayerScreen.cpp#L314) |  |
-| 55939 | `0xa3a580` | `papyrus::ImageSpaceModifier::Remove` | meh | call | `remove` | [PlayerScreen.cpp:313](../../Code/adapters/Scenes/PlayerScreen.cpp#L313) |  |
-| 55949 | `0xa3abe0` | `papyrus::ImageSpaceModifier::RemoveCrossFade` | meh | call | `stop` | [PlayerScreen.cpp:315](../../Code/adapters/Scenes/PlayerScreen.cpp#L315) |  |
+| 55456 | `0xa24070` | `papyrus::Game::FadeOutGame` | meh | call | `fade` | [PlayerScreen.cpp:316](../../Code/adapters/Scenes/PlayerScreen.cpp#L316) |  |
+| 55488 | `0xa252e0` | `papyrus::Game::PlayBink` | meh | call | `film` | [PlayerScreen.cpp:368](../../Code/adapters/Scenes/PlayerScreen.cpp#L368) |  |
+| 55494 | `0xa25500` | `papyrus::Game::shakeCamera` | meh | call | `shake` | [PlayerScreen.cpp:351](../../Code/adapters/Scenes/PlayerScreen.cpp#L351) |  |
+| 55495 | `0xa25590` | `papyrus::Game::shakeController` | meh | call | `rumble` | [PlayerScreen.cpp:358](../../Code/adapters/Scenes/PlayerScreen.cpp#L358) |  |
+| 55498 | `0xa25650` | `papyrus::Game::SetHudCartMode` | meh | call | `cart` | [PlayerScreen.cpp:311](../../Code/adapters/Scenes/PlayerScreen.cpp#L311) |  |
+| 55568 | `0xa2ad60` | `papyrus::Game::IsActivateControlsEnabled` | meh | call | `activate` | [PlayerScreen.cpp:167](../../Code/adapters/Scenes/PlayerScreen.cpp#L167) |  |
+| 55569 | `0xa2ad70` | `papyrus::Game::IsJournalControlsEnabled` | meh | call | `journal` | [PlayerScreen.cpp:168](../../Code/adapters/Scenes/PlayerScreen.cpp#L168) |  |
+| 55584 | `0xa2aec0` | `papyrus::Game::TriggerScreenBlood` | meh | call | `blood` | [PlayerScreen.cpp:363](../../Code/adapters/Scenes/PlayerScreen.cpp#L363) |  |
+| 55936 | `0xa3a510` | `papyrus::ImageSpaceModifier::Apply` | IDA meh | call | `apply` | [PlayerScreen.cpp:103](../../Code/adapters/Scenes/PlayerScreen.cpp#L103) |  |
+| 55937 | `0xa3a530` | `papyrus::ImageSpaceModifier::ApplyCrossFade` | meh | call | `blend` | [PlayerScreen.cpp:332](../../Code/adapters/Scenes/PlayerScreen.cpp#L332) |  |
+| 55939 | `0xa3a580` | `papyrus::ImageSpaceModifier::Remove` | meh | call | `remove` | [PlayerScreen.cpp:331](../../Code/adapters/Scenes/PlayerScreen.cpp#L331) |  |
+| 55949 | `0xa3abe0` | `papyrus::ImageSpaceModifier::RemoveCrossFade` | meh | call | `stop` | [PlayerScreen.cpp:333](../../Code/adapters/Scenes/PlayerScreen.cpp#L333) |  |
 | 68545 | `0xcefaa0` | `ControlMap::ToggleControls` | CL | call | `toggle` | [PlayerScreen.cpp:35](../../Code/adapters/Scenes/PlayerScreen.cpp#L35) |  |
 | 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [PlayerScreen.cpp:59](../../Code/adapters/Scenes/PlayerScreen.cpp#L59) |  |
 | 442726 | `0x962940` | `?` | - | call | `show` | [Questions.cpp:57](../../Code/adapters/Scenes/Questions.cpp#L57) | **undocumented** |
@@ -2225,6 +2225,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 388442 | `0x20ccac8` | `BSTimer::value` | CL PL meh | data | `current` | [Time.cpp:21](../../Code/harness/TestHarness/Play/Time.cpp#L21) |  |
 | 400442 | `0x21a05a8` | `?` | - | data | `obstacles` | [BodyNavmesh.cpp:141](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L141) | **undocumented** |
 | 400442 | `0x21a05a8` | `?` | - | data | `s_obstacles` | [PathProbe.cpp:297](../../Code/harness/TestHarness/Play/PathProbe.cpp#L297) | **undocumented** |
+| 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [ScreenStatus.cpp:13](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L13) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [BodyNavmesh.cpp:178](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L178) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [PathProbe.cpp:465](../../Code/harness/TestHarness/Play/PathProbe.cpp#L465) |  |
 | 401950 | `0x31ec8d8` | `?` | - | data | `builder` | [PathProbe.cpp:466](../../Code/harness/TestHarness/Play/PathProbe.cpp#L466) | **undocumented** |

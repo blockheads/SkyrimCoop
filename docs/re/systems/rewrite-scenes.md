@@ -121,6 +121,16 @@ ordinary Apply, the last matching instance gives the current playback position.
   an image that was loaded before the session had any holders. Local playback
   forgets finished images before comparing holds or cleaning up on exit.
   The two cross-fade flag bits belong to the separate Blend path.
+* 18573 removes every instance of the matching form. On a match, the branch at
+  0x1402a3eef returns to the same list slot to inspect the successor. Only a
+  mismatch advances the iterator. This corrects the earlier "first instance"
+  interpretation. Wait for the last holder before removing. Two holds of the
+  same form share the age of the newest instance.
+* Each [visitor](../../../Code/sync/join/Visits.h) remembers the ordinary images
+  present at capture. Exclude forms with flag 1, which 35656 skips. At admission
+  compare the captured forms with the host's current list and any new calls still
+  waiting to play. Send a final Remove for each captured form that ended during
+  transfer. A guest's unrelated load effects are outside this comparison.
 
 The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
 and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).
@@ -130,11 +140,14 @@ running the originals. List access stays off the VM job. Neither the 18570 appen
 the 36587 pass provides a general list lock. This assumes other plugins respect the
 engine's frame boundary.
 
-The [smoke case](../../../Code/tests/games/scene_flows.cpp) checks arrival during and
+The [smoke cases](../../../Code/tests/games/scene_flows.cpp) check arrival during and
 after playback, a simultaneous held fade and a new absorb by another script. The
 [rule cases](../../../Code/tests/unit/scenes/screen_tests.cpp) include the last key.
-Check a mid-effect arrival in Skyrim. The packet describes the host's age at sampling
-and does not compensate for time in flight.
+The [native check](../../../scripts/coop_harness/scenarios/native_images.py) uses
+the installed Skyrim.esm DNAM records. FadeToBlackImod (000F756D) runs for three
+seconds. FadeToBlackHoldImod (000F756E) stays until Remove. TG05SequenceImod
+(000613A4) runs for 165 seconds. The packet describes the host's age at sampling
+and does not compensate for time in flight. A saved instance keeps its saved strength.
 
 ### A story stages the local player
 
