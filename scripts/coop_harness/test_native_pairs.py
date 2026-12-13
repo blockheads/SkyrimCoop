@@ -16,11 +16,13 @@ def actor(form, life, registration, spot):
 
 def observations():
     before = {}
+    x, y, z = pairs.WOLF_SPOT
+    lead = (x - pairs.MELEE_GAP, y, z)
     for n, who in enumerate(pairs.PLAYERS, 1):
         before[who] = dict(world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
                            blocked=False, camera=0, target=n,
                            watch=dict(accepted=1, delivered=1, cancelled=2, awards=1),
-                           attacker=actor(0xFF000017 if who == "host" else 0x14, 1, n, pairs.LEAD_SPOT),
+                           attacker=actor(0xFF000017 if who == "host" else 0x14, 1, n, lead),
                            victim=actor(0xFF000070 + n, 3, n + 8, pairs.WOLF_SPOT))
     before["guest"].update(attack_target=before["guest"]["victim"]["form"], should_attack_kill=True)
     after = deepcopy(before)
@@ -60,6 +62,18 @@ class NativePairs(unittest.TestCase):
         self.assertTrue(pairs.started(after))
         self.assertTrue(pairs.finished(after))
         self.assertIsNone(pairs.problem(before, after))
+
+    def test_both_games_need_the_same_reachable_pair_after_the_wolf_settles(self):
+        before, _ = observations()
+        for row in before.values():
+            row["victim"]["position"] = (760.65, 2085.64, 6976)
+            row["attacker"]["position"] = (760.65 - pairs.MELEE_GAP, 2085.64, 6976.35)
+        self.assertTrue(pairs.eligible(before))
+        guest = before["guest"]
+        guest["attacker"]["position"] = (594.86, 2046.27, 6976.35)
+        self.assertFalse(pairs.eligible(before))
+        guest["victim"]["position"] = (594.86 + pairs.MELEE_GAP, 2046.27, 6976)
+        self.assertFalse(pairs.eligible(before))
 
     def test_only_swing_at_the_ready_copy(self):
         for who, part, change in (

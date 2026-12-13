@@ -14,7 +14,6 @@ from ..utilities import log
 
 HALL = 0x32AE7
 WOLF_SPOT = (700, 2048, 6978)  # Clear floor, facing west along the hall.
-LEAD_SPOT = (700 - MELEE_GAP, 2048, 6978)
 PLAYERS = pickup.PLAYERS
 
 
@@ -60,7 +59,7 @@ def spawn(ctx):
     def copied(host, guest):
         owner = population.one(host, "form", form)
         copy = population.representative(host, guest, owner)
-        return population.follows(owner, copy) and math.dist(owner["position"], WOLF_SPOT) < 8
+        return population.follows(owner, copy)
 
     rows = population.observe(ctx, "guest sees the host wolf on the hall floor", copied)
     owner = population.one(rows["host"]["actors"], "form", form)
@@ -78,10 +77,13 @@ def staged(rows):
         if (row["blocked"] or not wolf["process"] or not 0 < wolf["health"] < 5
                 or lead["weapon"] != IRON_SWORD or lead["equipping"] or lead["attacking"]):
             return False
-        for actor, spot in ((lead, LEAD_SPOT), (wolf, WOLF_SPOT)):
-            if (actor["dead"] or not clear(actor) or actor["cell"] != HALL
-                    or math.dist(actor["position"], spot) > 8):
-                return False
+        if any(actor["dead"] or not clear(actor) or actor["cell"] != HALL for actor in (lead, wolf)):
+            return False
+        if abs(math.dist(lead["position"], wolf["position"]) - MELEE_GAP) > 8:
+            return False
+    for part in ("attacker", "victim"):
+        if math.dist(rows["host"][part]["position"], rows["guest"][part]["position"]) > 8:
+            return False
     local = rows["guest"]["attacker"]
     return (rows["host"]["victim"]["restrained"] and local["ground"]
             and local["weapon_state"] == WEAPON_DRAWN)
@@ -96,9 +98,10 @@ def eligible(rows):
 def prepare(ctx, attacker):
     # Stand the observer clear of the swing. Use the real player controller for the weapon draw.
     place(ctx, "host", "player", (400, 1980, 6978), 77)
-    place(ctx, "guest", "player", LEAD_SPOT, 90)
-    ctx.console_on("guest", f"player.setangle x {math.degrees(math.atan2(30, MELEE_GAP)):.3f}")
     owner, copy = spawn(ctx)
+    # Restraint does not undo the movement already in progress when Skyrim spawns the wolf.
+    ctx.wait_for("guest has control after arrival", lambda: ctx.takes_input("guest"), 10)
+    ctx.place_before("guest", copy["form"], MELEE_GAP, bearing=270)
     subjects = dict(attacker=attacker, victim=owner["subject"])
     ctx.console_on("guest", f"player.additem {IRON_SWORD:08X} 1")
     ctx.console_on("guest", f"player.equipitem {IRON_SWORD:08X}")
