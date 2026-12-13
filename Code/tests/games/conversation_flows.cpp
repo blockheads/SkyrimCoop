@@ -333,7 +333,7 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
     ConversationGames games{true};
     auto& home = games.home;
     auto& guest = games.guest;
-    auto& inventory = *games.host.HostItems();
+    const auto& inventory = *games.host.HostItems();
     constexpr uint32_t merchant = 0x13486;
     home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
     home.holders.objects[merchant] = {22, {}, {{plainMug, 2}, {goldStack, 100}}};
