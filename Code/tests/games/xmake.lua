@@ -1,7 +1,7 @@
 target("GameTests")
     set_kind("binary")
     set_group("Tests")
-    add_files("../main.cpp", "*.cpp", "../fake/*.cpp")
+    add_files("../main.cpp", "**.cpp", "../fake/**.cpp")
     add_files("../../plugin/Play/LocalCharacters.cpp", "../../plugin/Diagnostics/ReportFiles.cpp", "../../plugin/Diagnostics/MessageTrail.cpp")
     add_files("../../plugin/Diagnostics/ReportPaths.cpp", "../../engine/Interface/PartyMarkerLabel.cpp")
     add_includedirs("../../plugin")

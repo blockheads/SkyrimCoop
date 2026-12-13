@@ -1,6 +1,5 @@
 """Compare GameTests source declarations with the pre-rewrite suite.
 
-Retire this migration report with the final legacy flow source.
 Run python3 scripts/rewrite_coverage.py from the repo root. Use --cases to
 find a legacy title, --active for possible replacements, --holes for gaps,
 --requirements for evidence locations and inherited bullets. Maintain reviewed
@@ -10,32 +9,21 @@ Skipped titles are still declared outside the active list or hidden. Missing
 titles have neither a declaration nor a reviewed disposition.
 """
 import argparse
-import ast
 import io
 import posixpath
 import re
 import shutil
 import subprocess
 import tarfile
-from dataclasses import dataclass
 from pathlib import Path
+
+from check_game_requirements import declarations, game_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMES = Path("Code/tests/games")
 BASE = "dc4d621a2"
 MAP = Path(__file__).with_suffix(".tsv")
 STATES = ("same-name", "replaced", "changed", "retired", "engine-only", "skipped", "missing")
-
-
-@dataclass(frozen=True)
-class Case:
-    name: str
-    where: str
-    tags: frozenset[str]
-
-    @property
-    def hidden(self):
-        return any(t.startswith(".") or t in {"hide", "!hide"} for t in self.tags)
 
 
 def baseline(gate=False):
@@ -68,8 +56,10 @@ def selected(lua, files):
             name = match[1]
             if name.startswith("../"):
                 continue
-            if name == "*.cpp":
+            if name == "**.cpp":
                 result.update(files)
+            elif name == "*.cpp":
+                result.update(file for file in files if "/" not in file)
             elif name in files:
                 result.add(name)
             else:
@@ -77,28 +67,6 @@ def selected(lua, files):
     if not result:
         raise ValueError("Empty GameTests source list")
     return result
-
-
-STRING = r'"(?:[^"\\\n]|\\.)*"'
-DECL = re.compile(r"^[ \t]*(SCENARIO|TEST_CASE)(_METHOD)?\s*\(", re.M)
-ARGS = re.compile(rf"\s*((?:{STRING}\s*)+)(?:,\s*((?:{STRING}\s*)+))?\)")
-
-
-def declarations(file, text):
-    # Keep string literals and line numbers when removing comments.
-    text = re.sub(rf"({STRING})|//[^\n]*|/\*.*?\*/",
-                  lambda m: m[1] or " " + "\n" * m[0].count("\n"), text, flags=re.S)
-    if DECL.search(text) and re.search(r"^\s*#\s*if", text, re.M):
-        raise ValueError(f"{file} conditional compilation needs review")
-    for start in DECL.finditer(text):
-        line = text.count("\n", 0, start.start()) + 1
-        where = f"{file}:{line}"
-        pos = text.find(",", start.end()) + 1 if start[2] else start.end()
-        args = ARGS.match(text, pos)
-        if not args:
-            raise ValueError(f"{where} unsupported Catch declaration")
-        name, tags = ("".join(map(ast.literal_eval, re.findall(STRING, arg or ""))) for arg in args.groups())
-        yield Case(name, where, frozenset(re.findall(r"\[([^]]+)\]", tags)))
 
 
 def index(cases):
@@ -214,7 +182,7 @@ def main():
     original = baseline(args.gate)
     old = index(c for f, text in original.items() for c in declarations(f, text))
     folder = ROOT / GAMES
-    files = {p.name: p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.cpp"))}
+    files = game_sources(folder)
     built = selected((folder / "xmake.lua").read_text(encoding="utf-8"), files)
     active, parked, displaced = inventory(old, files, built)
     docs = ROOT / "docs/requirements"

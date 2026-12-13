@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_game_requirements import check_rule_links  # noqa: E402
+from check_game_requirements import check_rule_links, check_titles  # noqa: E402
 import rewrite_coverage as coverage  # noqa: E402
 
 
@@ -16,6 +16,23 @@ class Coverage(unittest.TestCase):
             check_rule_links(known, ["req:features/a:E1"])
         with self.assertRaisesRegex(SystemExit, "Unknown"):
             check_rule_links(known, ["req:features/a:R9"])
+
+    def test_visible_cases_must_reach_the_current_binary(self):
+        files = {
+            "old.cpp": 'TEST_CASE("A")\nTEST_CASE("Slow", "[.slow]")',
+            "mounts/seat.cpp": 'SCENARIO_METHOD(Riders, "A second rider")',
+        }
+        check_titles(files, {"A", "Scenario: A second rider"})
+        with self.assertRaisesRegex(SystemExit, "mounts/seat.cpp:1"):
+            check_titles(files, {"A"})
+        with self.assertRaisesRegex(SystemExit, "Deleted"):
+            check_titles(files, {"A", "Scenario: A second rider", "Deleted"})
+
+    def test_only_a_recursive_glob_includes_nested_cases(self):
+        cases = {"first.cpp", "actors/second.cpp"}
+        flat = 'target("GameTests") add_files("*.cpp") target_end()'
+        self.assertEqual(coverage.selected(flat, cases), {"first.cpp"})
+        self.assertEqual(coverage.selected(flat.replace("*.cpp", "**.cpp"), cases), cases)
 
     def test_moved_overwritten_hidden_and_parked_cases(self):
         old = coverage.index(coverage.declarations("gone.cpp", 'SCENARIO("Moved")\nTEST_CASE("Removed")'))

@@ -1,7 +1,7 @@
 target("HostAuthorityTests")
     set_kind("binary")
     set_group("Tests")
-    add_files("../main.cpp", "*.cpp", "../fake/FakeCopies.cpp")
+    add_files("../main.cpp", "**.cpp", "../fake/FakeCopies.cpp")
     add_files("../fake/FakeInventory.cpp", "../fake/FakeKillMoves.cpp", "../fake/FakeMounts.cpp")
     add_files("../fake/FakePlayback.cpp", "../fake/FakeSave.cpp")
     add_includedirs("..")

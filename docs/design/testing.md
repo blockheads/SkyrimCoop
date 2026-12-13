@@ -57,7 +57,10 @@ build/sanitize/linux/x86_64/debug/GameTests '[physics]'
 Keep cases under `Code/tests/`. [UnitTests](../../Code/tests/client/xmake.lua) includes `unit/**.cpp`,
 [HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) includes its local cases and selected fakes,
 and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
-[GameTests](../../Code/tests/games/xmake.lua) includes `games/*.cpp` and `fake/*.cpp`.
+[GameTests](../../Code/tests/games/xmake.lua) includes `games/**.cpp` and `fake/**.cpp`.
+[The binary check](../../scripts/check_game_requirements.py) matches visible game cases under
+`Code/tests/games/` against the names Catch2 lists. A missing case fails even if another test
+still covers the same requirement. Rebuild if a removed case remains in the binary.
 The [migration ledger](../../scripts/rewrite_coverage.tsv) and
 [`rewrite_coverage.py`](../../scripts/rewrite_coverage.py) compare source declarations with
 `dc4d621a2`. Preserve unported cases. A matching title alone cannot establish equivalent assertions
