@@ -72,10 +72,11 @@ TEST_CASE("Only the dialogue picker can receive personal speech practice",
     auto view = std::make_shared<ScriptView>(ScriptView{world, host, host, {{host, local}}});
     const RewardSource persuade{.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"};
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
-    ScriptInvocation line{view, {world, {.player = guest, .character = remote}}};
-    for (const auto& cause : {line.cause, CurrentDeed(*view, line.cause)})
+    const ScriptCause picked{world, {.player = guest, .character = remote}};
+    for (const auto& cause : {picked, CurrentDeed(*view, picked)})
     {
-        line.cause = cause;
+        const ScriptInvocation line{view, cause};
+        CHECK(line.cause.departed);
         const auto practice = line.PlanAward(persuade, speech);
         CHECK_FALSE(practice.runNative);
         CHECK_FALSE(practice.grant);

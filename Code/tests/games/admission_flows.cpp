@@ -989,6 +989,10 @@ TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and con
     REQUIRE(guest.Choose({nextWorld, guest.Offer()->records.front()}));
     Until([&] { return guest.InParty(); });
     CHECK(reader.loads == 3);
+    const auto returned = guest.Playing()->Actors().Status()->here;
+    CHECK(returned != friendId);
+    CHECK(game.HasSeat(returned));
+    CHECK_FALSE(game.HasSeat(friendId));
     CHECK(guest.Playing()->Transfer().againstHeld);
     CHECK_FALSE(guest.Playing()->Transfer().fromStore);
     check();

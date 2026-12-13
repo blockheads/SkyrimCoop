@@ -282,12 +282,14 @@ struct NativePlan
 
 struct ScriptInvocation
 {
+    ScriptInvocation(std::shared_ptr<const ScriptView> aView, ScriptCause aCause, PlayerId aSeller = {},
+                     bool aBodyQuest = false);
     std::shared_ptr<const ScriptView> view;
     ScriptCause cause;
     PlayerId seller{};
     bool bodyQuest{};
     [[nodiscard]] std::optional<BodyDrop> CheckActor(uint32_t aActor);
-    [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
+    [[nodiscard]] NativePlan Plan(const NativeCall& aCall) const;
     [[nodiscard]] std::optional<ScriptPlace> Place(uint32_t aSelf, ScriptPlacement aWhat) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,

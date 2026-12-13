@@ -22,6 +22,11 @@ constexpr PlayerId host{1}, guest{2};
 constexpr ActorLife first{SubjectId{10}, LifeId{1}}, second{SubjectId{20}, LifeId{2}}, npc{SubjectId{30}, LifeId{1}};
 constexpr uint32_t copy = 0xff001234;
 constexpr uint64_t lever = 0xffff00000042;
+NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall, PlayerId aSeller = {})
+{
+    return ScriptInvocation{std::make_shared<const ScriptView>(aView), aCause, aSeller}.Plan(aCall);
+}
+
 ScriptView Party()
 {
     ScriptView view{world, host, host};
@@ -439,6 +444,32 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
     request.operation = ScriptOp::Personal;
     CHECK_FALSE(DecideScriptOrder(host, host, request, back, {}).charge);
     CHECK_FALSE(DecideScriptOrder(host, host, request, {}, {}).charge);
+}
+
+TEST_CASE("A departed picker leaves the party charge but no personal operations",
+          "[scripts][req:party/party-payment:R5][req:party/who-the-player-is:R2]")
+{
+    auto view = Party();
+    view.party.pop_back();
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    const ScriptInvocation line{std::make_shared<const ScriptView>(view), picked};
+    REQUIRE(line.cause.departed);
+    CHECK(line.Plan({{"Game", "IncrementStat"}}).suppress);
+    CHECK(line.Plan({{"Actor", "ShowBarterMenu"}, 0x13486}).suppress);
+    CHECK(line.Plan({{"ObjectReference", "AddItem"}, 0x14, 26}).suppress);
+    NativeCall remove{{"ObjectReference", "RemoveItem"}, 0x14, 26};
+    CHECK(line.Plan(remove).suppress);
+    remove.watch = {500, 0};
+    CHECK_FALSE(line.Plan(remove).suppress);
+    CHECK(line.Plan(remove).debit);
+    remove.destination = 0x13486;
+    CHECK(line.Plan(remove).suppress);
+    remove = {{"ObjectReference", "RemoveItem"}, 0x14, static_cast<uint32_t>(kGold)};
+    CHECK_FALSE(line.Plan(remove).suppress);
+    CHECK(line.Plan(remove).debit);
+    remove.self = 0x13486;
+    CHECK_FALSE(line.Plan(remove).debit);
+    CHECK_FALSE(line.Plan(remove).suppress);
 }
 
 TEST_CASE("Only a matched filter on the calling quest groups a player's goods", "[scripts][req:party/party-payment:R5]")

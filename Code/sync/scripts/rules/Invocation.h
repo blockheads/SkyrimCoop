@@ -22,8 +22,6 @@ namespace Coop
                                          NativePlan aPlan, PlayerId aSeller);
 [[nodiscard]] std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const DelayedScript& aJob,
                                                         ScriptItemRun aRun);
-[[nodiscard]] NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall,
-                                     PlayerId aSeller = {});
 [[nodiscard]] std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem,
                                                     WatchedItem aWatch = {});
 } // namespace Coop

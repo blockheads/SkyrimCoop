@@ -20,7 +20,8 @@ TEST_CASE("A story stage keeps the doer and shares its screen across subsequent 
 {
     const SceneSource pull{{world, {.player = guest, .character = actor}}, 7};
     CHECK(ScreenAudience(pull.cause, host) == guest);
-    const auto stage = PlanNative(view, pull.cause, {{"Quest", "SetStage"}});
+    const ScriptInvocation line{std::make_shared<const ScriptView>(view), pull.cause};
+    const auto stage = line.Plan({{"Quest", "SetStage"}});
     CHECK(stage.cause.line.player == guest);
     CHECK(ScreenAudience(stage.cause, host) == PlayerId{});
     const auto setup = DeliverScript(view, {123, "OnInit"}, {}, {});

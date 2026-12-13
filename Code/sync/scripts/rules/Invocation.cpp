@@ -138,6 +138,7 @@ ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
 {
     if (aCause.personal || aCause.world != aView.world || aCause.line.player == PlayerId{})
         return aCause;
+    // A respawn changes the body. Session retires the player number on leave, even across a host reload.
     for (const auto& member : aView.party)
         if (member.player == aCause.line.player)
         {
@@ -345,6 +346,12 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         target = Named(aName, "RemoteCast") ? 2 : 1;
 }
 
+ScriptInvocation::ScriptInvocation(std::shared_ptr<const ScriptView> aView, ScriptCause aCause, PlayerId aSeller,
+                                   bool aBodyQuest)
+    : view(std::move(aView)), cause(CurrentDeed(*view, aCause)), seller(aSeller), bodyQuest(aBodyQuest)
+{
+}
+
 AwardPlan ScriptInvocation::PlanAward(RewardSource aSource, StoryReward aReward) const
 {
     if (view->local != view->host || cause.world != view->world || cause.personal || aSource.body ||
@@ -359,11 +366,10 @@ AwardPlan ScriptInvocation::PlanAward(RewardSource aSource, StoryReward aReward)
     if (aReward.kind == Award::AdvanceSkill && Named(aReward.name, "Speechcraft") &&
         Named(aSource.script, "FavorDialogueScript") && Named(aSource.function, "Persuade"))
     {
-        const auto deed = CurrentDeed(*view, cause);
-        if (deed.departed)
+        if (cause.departed)
             return {.runNative = false};
-        const auto* picker = Addressed(*view, deed);
-        if (!picker || picker->player == view->local || picker->player != deed.line.player ||
+        const auto* picker = Addressed(*view, cause);
+        if (!picker || picker->player == view->local || picker->player != cause.line.player ||
             (aSource.self != kLocalPlayer && picker != target))
             return {};
         return {.runNative = false, .grant = ScriptGrant{std::move(aReward), picker->player, picker->body}};
@@ -394,16 +400,11 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }
 
-NativePlan ScriptInvocation::Plan(NativeCall aCall) const
+NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
 {
-    return PlanNative(*view, cause, aCall, seller);
-}
-
-NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall, PlayerId aSeller)
-{
-    aCause = CurrentDeed(aView, aCause);
-    NativePlan plan{aCall.kind.task, aCause};
-    if (plan.task == NativeTask::Story && aCause.personal && aCall.bodyQuest)
+    const auto& party = *view;
+    NativePlan plan{aCall.kind.task, cause};
+    if (plan.task == NativeTask::Story && cause.personal && aCall.bodyQuest)
         plan.task = NativeTask::Other;
     if (plan.task == NativeTask::Story)
     {
@@ -411,13 +412,13 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         plan.cause.story = true;
         plan.cause.setup = false;
     }
-    const auto* actor = Addressed(aView, aCause);
-    plan.remote = !actor || actor->player != aView.local;
+    const auto* actor = Addressed(party, cause);
+    plan.remote = !actor || actor->player != party.local;
     // 54759 keys both directions by NPC base. A copy has a temporary base.
-    if (aCall.kind.relationship && aCall.self && aCall.form && aView.local == aView.host)
+    if (aCall.kind.relationship && aCall.self && aCall.form && party.local == party.host)
     {
-        const bool first = ScriptPlayer(aView, aCall.self) != nullptr;
-        const bool second = ScriptPlayer(aView, aCall.form) != nullptr;
+        const bool first = ScriptPlayer(party, aCall.self) != nullptr;
+        const bool second = ScriptPlayer(party, aCall.form) != nullptr;
         if (first != second)
         {
             plan.rankPlayer = first ? aCall.self : aCall.form;
@@ -428,62 +429,59 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     plan.targetPlayer =
         plan.task == NativeTask::Cast &&
         (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
-    if (aCall.kind.weather && aView.local != aView.host)
+    if (aCall.kind.weather && party.local != party.host)
     {
         // The host owns the sky. A guest may forward only a native reached by its own live effect.
         plan.suppress = true;
-        if (aCause.personal && actor && actor->alive && actor->player == aView.local)
+        if (cause.personal && actor && actor->alive && actor->player == party.local)
             plan.weather =
                 WeatherSpell{actor->body, aCall.self, *aCall.kind.weather, aCall.overrideWeather, aCall.accelerate};
         return plan;
     }
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
-        (aView.local != aView.host && !plan.cause.personal && !aCall.kind.utility) || (aCause.personal && !actor);
-    if (aCall.kind.stat != StatKind::None)
-    {
-        // No deed keeps Skyrim's local behaviour. Losing an identified owner never credits the fallback.
-        plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
-        plan.suppress = plan.suppress || aCause.departed || aCause.world != aView.world ||
-                        (plan.remote && !RemoteOwner(aView, aCause.line.player, aCause.line.character));
-        return plan;
-    }
+        (party.local != party.host && !plan.cause.personal && !aCall.kind.utility) || (cause.personal && !actor);
     const bool menu =
         plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training;
-    if (aCause.departed && (menu || plan.task == NativeTask::Gift))
+    const bool transfer = plan.task == NativeTask::Add || plan.task == NativeTask::Dress ||
+                          (plan.task == NativeTask::Remove && aCall.destination);
+    const bool quantity = (plan.task == NativeTask::Count || plan.task == NativeTask::Remove) && actor &&
+                          (aCall.self == kLocalPlayer || ScriptPlayer(party, aCall.self) == actor);
+    const ItemId item = aCall.kind.gold ? kGold : ItemId{aCall.form};
+    const bool price = quantity && !cause.personal && PartyCost(item, aCall.watch);
+    // A departed picker can still have incurred a party cost.
+    const bool needsPicker = menu || plan.task == NativeTask::Gift || transfer || aCall.kind.stat != StatKind::None ||
+                             (quantity && plan.task == NativeTask::Remove && !price);
+    if (cause.departed && needsPicker)
+    {
         plan.suppress = true;
+        return plan;
+    }
+    if (aCall.kind.stat != StatKind::None)
+    {
+        plan.remote = cause.line.player != PlayerId{} && cause.line.player != party.local;
+        plan.suppress = plan.suppress || cause.world != party.world ||
+                        (plan.remote && !RemoteOwner(party, cause.line.player, cause.line.character));
+        return plan;
+    }
     // The remote picker opens the container directly. The host must first apply OpenInventory's gate.
     if (plan.remote && plan.task == NativeTask::Inventory && !aCall.teammate && !aCall.forceInventory)
         plan.suppress = true;
     plan.open = menu && plan.remote && !plan.suppress;
-    if (plan.task == NativeTask::Remove && aView.local == aView.host && !plan.suppress && !aCause.personal &&
-        !aCause.departed && aCall.form && ItemId{aCall.form} != kGold)
+    if (plan.task == NativeTask::Remove && party.local == party.host && !plan.suppress && !cause.personal &&
+        !cause.departed && aCall.form && ItemId{aCall.form} != kGold)
     {
-        const auto* owner = aCall.self == kLocalPlayer ? actor : ScriptPlayer(aView, aCall.self);
+        const auto* owner = aCall.self == kLocalPlayer ? actor : ScriptPlayer(party, aCall.self);
         if (owner)
             plan.nextSeller = PartyCost(ItemId{aCall.form}, aCall.watch) ? PlayerId{} : owner->player;
     }
-    if (plan.task == NativeTask::Add || plan.task == NativeTask::Dress ||
-        (plan.task == NativeTask::Remove && aCall.destination))
-    {
-        if (aCause.departed)
-            plan.suppress = true;
-        if (!plan.suppress)
-            return PlanScriptItems(aView, aCall, actor, plan, aSeller);
+    if (transfer && !plan.suppress)
+        return PlanScriptItems(party, aCall, actor, plan, seller);
+    if (transfer || !quantity || (!price && actor->player == party.local))
         return plan;
-    }
-    if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
-        return plan;
-    const bool remote = actor->player != aView.local;
-    if (aCall.kind.gold)
-        aCall.form = static_cast<uint32_t>(kGold);
-    const ItemId item{aCall.form};
-    const bool price = !aCause.personal && (item == kGold || (aCall.watch.quest && PartyCost(item, aCall.watch)));
-    if (plan.task == NativeTask::Count && (price || remote))
-        plan.answer = ScriptQuantity(aView, aCause, item, aCall.watch);
-    if (plan.task == NativeTask::Remove && aCause.departed && !price)
-        plan.suppress = true;
-    else if (plan.task == NativeTask::Remove && aCall.form && (price || remote))
+    if (plan.task == NativeTask::Count)
+        plan.answer = ScriptQuantity(party, cause, item, aCall.watch);
+    else if (aCall.form)
         plan.debit = true;
     return plan;
 }
