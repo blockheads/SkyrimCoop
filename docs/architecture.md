@@ -191,7 +191,12 @@ AI and model loading. [The native registry](../Code/adapters/Actors/Population.c
 before either completion callback releases its job, then checks the current owner between frames.
 
 Movement and [animation](../Code/adapters/Animation/ActorAnimation.cpp) consume the same list of
-sources. Actor jobs look up a sorted immutable snapshot. Graph jobs look up the graph address,
+sources. Each actor job reads the copy and its remote driver from [one immutable snapshot](../Code/adapters/Actors/Movement.cpp).
+[`DecideActorStep`](../Code/sync/copy/rules/Population.cpp) gives a local rider control even while the
+previous driver's pose is still visible. A horse following a remote rider skips both AI jobs.
+For an ordinary copy, the update maintains the actor's body and the package check keeps it idle.
+
+Graph jobs look up the graph address,
 then verify the actor, form and manager lifetime. A point carries props and a full set of variables.
 Subsequent events and steps can carry exact word edits relative to the previous owner input.
 The [live carry](design/testing.md#native-player-animation) measures actual foot movement.
