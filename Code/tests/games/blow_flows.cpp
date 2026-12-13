@@ -1,7 +1,9 @@
+#include <Messages/BodyMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/PairMessages.h>
 #include <algorithm>
 #include <fake/PairGames.h>
+#include <optional>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -242,7 +244,7 @@ TEST_CASE_METHOD(PairGames, "After a victim's life changes, an old task cannot k
 }
 
 TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, drag or disconnect",
-                 "[combat][kill-move][physics][req:features/kill-moves:R3]")
+                 "[combat][kill-move][physics][req:features/kill-moves:R3][req:features/physics:R1]")
 {
     const auto active = Begin(guest, Swing());
     const auto task = guest.Queue(active);
@@ -265,6 +267,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     CHECK(home.playback.positions.at(guard.actor) == firstPlace);
     CHECK(observer.playback.positions.at(guard.actor) == firstPlace);
     float expected = 312;
+    std::optional<BodySample> oldFall;
     SECTION("The final rest is reliable even if the last sample is lost")
     {
         auto rest = sample;
@@ -275,17 +278,40 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     }
     SECTION("A drag wins before rest")
     {
-        observer.game.Movement().Drag({guard, third, sample.action});
-        Frame(5);
+        // The kill task can run before the ragdoll exists. Once it does, only the bone stream can grant a drag.
+        for (auto* side : {&home, &guest, &observer})
+            side->bones.Add(fallen, sample.place.x, BodyPhase::Dead).sample.root = sample.place;
+        Frame(4);
+        REQUIRE(host.Physics().Current(fallen));
+        const auto falling = *host.Physics().Current(fallen);
+        REQUIRE(falling.writer == ben);
+        REQUIRE_FALSE(falling.resting);
+        oldFall = falling.latest;
+
+        auto& hand = observer.bones.At(fallen);
+        hand.held = true;
+        Frame(4);
         const auto* drag = observer.game.Movement().Current(guard.actor);
         REQUIRE(drag);
         REQUIRE(drag->writer == cy);
+        REQUIRE(drag->driver == third);
         REQUIRE(drag->latest.action != sample.action);
-        auto rest = drag->latest;
-        rest.tick += 90;
-        rest.place.x = 511;
+        REQUIRE(drag->latest.action != falling.latest.action);
+        const auto* bones = host.Physics().Current(fallen);
+        REQUIRE(bones);
+        REQUIRE(bones->dragger == third);
+        CHECK(bones->latest.action == drag->latest.action);
+        CHECK(bones->latest.parts == falling.latest.parts);
+
         expected = 511;
-        observer.game.Movement().Change({MotionChange::Rest, rest});
+        observer.bones.Move(fallen, expected);
+        hand.sample.parts.back().position.z = 17;
+        Frame(5);
+        REQUIRE(host.Physics().Current(fallen));
+        CHECK(host.Physics().Current(fallen)->latest.parts == hand.sample.parts);
+        CHECK_FALSE(host.Physics().Current(fallen)->resting);
+        hand.held = false;
+        Frame(40); // The released bones must be quiet for one second before the reliable rest.
     }
     SECTION("The starter leaves during the fall")
     {
@@ -295,6 +321,16 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     sample.tick += 200;
     sample.place.x = 890;
     guest.game.Movement().Change({MotionChange::Rest, sample});
+    if (oldFall)
+    {
+        oldFall->tick = now;
+        oldFall->root = sample.place;
+        oldFall->parts.front().position.x = sample.place.x;
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, second, *oldFall}));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    }
     Frame(4);
     for (auto* game : {&host, &observer.game})
     {
@@ -305,8 +341,24 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
         CHECK(rest->latest.action != sample.action);
         CHECK(rest->latest.place.x == expected);
     }
-    CHECK(home.playback.positions.at(guard.actor).x == expected);
-    CHECK(observer.playback.positions.at(guard.actor).x == expected);
+    for (auto* viewer : {&home, &observer})
+    {
+        if (!oldFall)
+        {
+            CHECK(viewer->playback.positions.at(guard.actor).x == expected);
+            continue;
+        }
+        const auto* rest = viewer->game.Physics().Current(fallen);
+        REQUIRE(rest);
+        CHECK(rest->resting);
+        CHECK(rest->writer == ana);
+        CHECK(rest->dragger == ActorLife{});
+        CHECK(rest->latest.root.x == expected);
+        REQUIRE(rest->latest.parts.size() == 2);
+        CHECK(rest->latest.parts.front().position.x == expected);
+        CHECK(rest->latest.parts.back().position.z == 17);
+        CHECK(viewer->bones.At(fallen).sample.parts == rest->latest.parts);
+    }
 }
 
 TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order without sharing credit or controls",

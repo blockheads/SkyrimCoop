@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <fake/BodyGames.h>
 #include <fake/SaveGames.h>
 #include <join/rules/CoSaveFiles.h>
 #include <scripts/DirectTypes.h>
@@ -329,20 +330,30 @@ TEST_CASE_METHOD(SaveGames, "A save assigning the same actor to two current play
     CHECK(host.HostItems());
 }
 
-TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without reviving the old writer or its victim",
-                 "[load][movement][kill-move][req:features/kill-moves:R3]")
+TEST_CASE_METHOD(BodyGames, "A saved body keeps its last position without reviving the old writer or its victim",
+                 "[load][movement][kill-move][req:features/kill-moves:R3][req:features/physics:R1]")
 {
+    const auto save = [&] {
+        REQUIRE(host.Save());
+        Frame(5);
+        REQUIRE(host.Saving() == SaveResult::Writing);
+        host.Files({home.files.key, home.files.saved});
+        Frame(2);
+        REQUIRE(host.Saving() == SaveResult::Saved);
+        return home.files.saved;
+    };
     host.Actors().Report(Dressed(guard));
     host.Movement().Change({MotionChange::Start, {guard, {}, 900, {hall, 58}}});
     Frame(5);
-    auto fallen = Dressed(guard);
-    fallen.state.dead = true;
-    fallen.state.health.current = 0;
-    host.Actors().Report(fallen);
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    host.Actors().Report(dead);
     Frame(4);
-    const auto before = SaveNow();
+    const auto before = save();
     REQUIRE(host.Load(rewindWorld, before));
-    Frame(8);
+    Frame(48);
+    REQUIRE(away.game.Entry().phase == EntryPhase::Ready);
     REQUIRE(host.World() == rewindWorld);
     const auto* rest = host.Movement().Current(guard.actor);
     REQUIRE(rest);
@@ -354,18 +365,40 @@ TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without revivi
 
     // An early alive report from the same life cannot undo the loaded death.
     host.Actors().Report(Dressed(guard));
-    host.Movement().Drag({guard, first, claim});
+    home.native.Add(fallen, 58, BodyPhase::Dead).held = true;
     Frame(5);
     const auto* dragged = host.Movement().Current(guard.actor);
     REQUIRE(dragged);
     CHECK(dragged->driver == first);
     CHECK(dragged->latest.action != claim);
-    const auto saved = ReadRecords(SaveNow());
+    const auto held = home.Track(fallen);
+    REQUIRE(held.dragger == first);
+    CHECK(held.latest.action == dragged->latest.action);
+    CHECK_FALSE(held.resting);
+    home.native.Move(fallen, 110);
+    home.native.At(fallen).sample.parts.back().position.z = 19;
+    Frame(5);
+    const auto during = save();
+    const auto saved = ReadRecords(during);
     REQUIRE(saved);
     const auto row =
         std::ranges::find_if(saved->actors, [](const ActorRecord& aRow) { return aRow.actor.body == guard; });
     REQUIRE(row != saved->actors.end());
     CHECK(row->actor.state.dead);
+    REQUIRE(saved->bodies.size() == 1);
+    CHECK(saved->bodies.front().parts == home.native.At(fallen).sample.parts);
+
+    // The saved pose survives, but loading removes the old mouse springs.
+    home.native.At(fallen).held = false;
+    REQUIRE(host.Load(nextWorld, during));
+    Frame(48);
+    REQUIRE(host.World() == nextWorld);
+    const auto restored = home.Track(fallen);
+    CHECK(restored.writer == ana);
+    CHECK(restored.resting);
+    CHECK(restored.dragger == ActorLife{});
+    CHECK(restored.latest.root.x == 110);
+    CHECK(restored.latest.parts == saved->bodies.front().parts);
 }
 
 TEST_CASE("Restoring a position from an earlier session accepts movement immediately",

@@ -1,3 +1,4 @@
+#include <Messages/BodyMessages.h>
 #include <Messages/PairMessages.h>
 #include <fake/PairGames.h>
 
@@ -67,13 +68,31 @@ TEST_CASE_METHOD(PairGames, "Only the confirmed starter of this pair can end thi
     Frame(5);
     REQUIRE(Dead(guard));
     REQUIRE(host.Movement().Current(guard.actor));
+    CHECK(host.Movement().Current(guard.actor)->writer == ben);
+    CHECK(host.Movement().Current(guard.actor)->latest.place == completed.place);
+
+    guest.bones.Add(fallen, completed.place.x, BodyPhase::Dead).sample.root = completed.place;
+    Frame(4);
+    REQUIRE(host.Physics().Current(fallen));
+    // Only the injected packets can change the track during the rejection checks.
+    guest.bones.unloaded.insert(fallen);
+    const auto bones = *host.Physics().Current(fallen);
+    REQUIRE(host.Movement().Current(guard.actor));
     const auto fall = *host.Movement().Current(guard.actor);
+    REQUIRE(bones.writer == ben);
+    REQUIRE(bones.latest.action == fall.latest.action);
+    REQUIRE_FALSE(bones.resting);
     CHECK(fall.writer == ben);
     CHECK(fall.latest.place == completed.place);
     Send(host, ben, MessageFrom<RequestBlow>(forged));
-    Send(host, cy, MessageFrom<RequestBodyDrag>({guard, second, fall.latest.action}));
-    Send(host, ben, MessageFrom<RequestBodyDrag>({guard, second, active.pair}));
+    BodyEdit drag{BodyChange::Drag, second, bones.latest};
+    Send(host, cy, MessageFrom<RequestBodyEdit>(drag));
+    drag.sample.action = active.pair;
+    Send(host, ben, MessageFrom<RequestBodyEdit>(drag));
     Frame(4);
+    REQUIRE(host.Physics().Current(fallen));
+    CHECK(*host.Physics().Current(fallen) == bones);
+    REQUIRE(host.Movement().Current(guard.actor));
     CHECK(*host.Movement().Current(guard.actor) == fall);
     CHECK(guest.native.awards.size() == 1);
     CHECK(observer.native.awards.empty());

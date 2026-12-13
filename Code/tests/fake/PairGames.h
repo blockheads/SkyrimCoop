@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/BodyGames.h>
 #include <fake/FakeCombat.h>
 #include <fake/FakeKillMoves.h>
 #include <fake/RideGames.h>
@@ -21,6 +22,7 @@ struct PairGame
     FakeMounts mounts{playback};
     FakeKillMoves native{playback.positions};
     FakeCombat combat;
+    FakeBodies bones;
     Game game;
     [[nodiscard]] bool Press(ActorLife aHorse)
     {
@@ -36,7 +38,8 @@ struct PairGame
                                               .saves = &files,
                                               .mounts = &mounts,
                                               .kills = &native,
-                                              .combat = &combat})
+                                              .combat = &combat,
+                                              .physics = &bones})
     {
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }
