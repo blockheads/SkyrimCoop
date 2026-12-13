@@ -1,6 +1,7 @@
 #include <Messages/SceneMessages.h>
 #include <algorithm>
 #include <fake/ConversationGames.h>
+#include <fake/FakeSave.h>
 #include <fake/FakeScenes.h>
 #include <fake/FixtureGame.h>
 #include <fake/TransportGames.h>
@@ -897,6 +898,61 @@ TEST_CASE_METHOD(SceneGames, "A join in the frame of Apply inherits the image be
     CHECK(late.played == std::vector{dark});
     CHECK(away.played == late.played);
     CHECK(home.played == late.played);
+}
+
+TEST_CASE("The host ends a fade after saving the world but before the visiting player enters",
+          "[screen][join][save-sync][req:general/arriving-later:R3][req:general/arriving-later:R5]")
+{
+    FakeInventory a, b;
+    FakeCopies hosts, guests;
+    FakeSave writer{a, hosts}, reader{b, guests};
+    FakeScenes home, away;
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .saves = &writer, .scenes = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .saves = &reader, .scenes = &away}};
+    REQUIRE(host.Join(ana, {first}));
+    uint64_t now = 1000;
+    const auto frames = [&](int count) {
+        while (count-- > 0)
+        {
+            now += 50;
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+            hosts.Render();
+            guests.Render();
+        }
+    };
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
+    const bool startedSolo = GENERATE(true, false);
+    if (startedSolo)
+        home.images[dark.form] = {};
+    else
+        REQUIRE(host.ScreenInput()->Post(quest, dark));
+    frames(4);
+    writer.onSave = [&] { away.images = home.images; };
+    REQUIRE(host.Enter(ben, {CharacterId{802}, second}));
+    frames(4);
+    REQUIRE(writer.saves == 1);
+    REQUIRE(away.images.contains(dark.form));
+
+    auto stop = dark;
+    stop.release = true;
+    REQUIRE(host.ScreenInput()->Post(quest, stop));
+    frames(4);
+    REQUIRE(home.images.empty());
+    constexpr uint32_t personal = 0x4e77d;
+    away.images[personal] = {}; // The guest's own load script.
+    host.Files({writer.key, writer.saved});
+    frames(32);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK_FALSE(away.images.contains(dark.form));
+    CHECK(away.images.contains(personal));
+    CHECK(away.imageStarts == 0);
 }
 
 TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",
