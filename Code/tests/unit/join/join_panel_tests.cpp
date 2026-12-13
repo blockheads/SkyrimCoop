@@ -190,8 +190,13 @@ TEST_CASE("An empty offer allows creation and a refusal waits for the native men
     CHECK(hidden.reason == JoinReason::Full);
     CHECK(hidden.message == facts.message);
     CHECK(DecideJoinAction(hidden, 2, std::nullopt).action == JoinAction::Ignore);
-    for (const auto command : {JoinCommand::Join, JoinCommand::Leave, JoinCommand::Invite})
-        CHECK(DecideJoinCommand(facts, command).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Ignore);
+    for (const auto command : {JoinCommand::Join, JoinCommand::Invite})
+    {
+        const auto reply = DecideJoinCommand(facts, command);
+        CHECK(reply.action == JoinAction::Notify);
+        CHECK(reply.notice.contains("character creation"));
+    }
 
     facts.creating = false;
     const auto refused = DescribeJoin(facts);
