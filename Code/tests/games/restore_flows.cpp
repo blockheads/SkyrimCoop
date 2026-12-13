@@ -236,7 +236,7 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
 }
 
 TEST_CASE_METHOD(TransportGames, "Refusing a load resumes the old world but a failed revert stops shared edits",
-                 "[transport][load][req:features/session:R3]")
+                 "[transport][load][req:features/session:R3][req:features/session:E8]")
 {
     here.objects[cup] = true;
     here.stacks[cup] = {plainMug, 1};
@@ -261,15 +261,19 @@ TEST_CASE_METHOD(TransportGames, "Refusing a load resumes the old world but a fa
     CAPTURE(outcome);
     if (outcome == LoadResult::Refused)
     {
+        const bool journal = GENERATE(false, true);
+        local.native.journalFade = journal;
         frame.ordinary = LoadResult::Refused;
         frame.changingWorld = false;
         Step();
         REQUIRE(local.native.input == old);
         CHECK(old->CanAct());
         CHECK(local.native.notices == std::vector<std::string>{std::string(LoadRefusalNotice())});
-        CHECK(local.files.fades == 0); // Only the private transfer owns a fade.
+        CHECK_FALSE(local.native.journalFade);
+        CHECK(local.files.fades == (journal ? 1 : 0));
         Tap(*guest.Playing());
         Until([&] { return there.bag[plainMug] == 1; });
+        CHECK(local.files.fades == (journal ? 1 : 0));
         CHECK(host.Playing()->World() == world);
         return;
     }

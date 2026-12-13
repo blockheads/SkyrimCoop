@@ -24,6 +24,7 @@ struct FakePlay final : PlayPort, ProgressPort
     WorldId nextWorld{world};
     bool readable{true};
     bool pauseLoad{};
+    bool journalFade{}; // The Journal can still be covering an intact world when a load is refused.
     std::function<void()> afterLoad;
     PartyArchive& archive = files.observations.Archive();
     SavePublication access;
