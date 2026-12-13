@@ -21,8 +21,7 @@ bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
 bool Game::Seats::OpenHost(const Character& aCharacter, const WorldSave* apRecords) const
 {
     if (!m_live.host || m_live.session.World() == WorldId{} || aCharacter.body != m_live.copies.View(loop).local ||
-        !aCharacter.account || aCharacter.id == CharacterId{} || !aCharacter.sheet ||
-        !CanApplyTalents(*aCharacter.sheet))
+        !aCharacter.account || !aCharacter.sheet || !CanApplyTalents(*aCharacter.sheet))
         return false;
 
     std::map<CharacterId, Character> offline;

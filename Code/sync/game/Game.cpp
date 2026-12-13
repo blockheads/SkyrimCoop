@@ -127,8 +127,8 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
 bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const
 {
     auto& host = m_live.host;
-    if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
-        host->crime.Returning(aId))
+    if (!host || aId == CharacterId{} || host->visits.Present(aId) || !CanSeed(aTaker, aBag) ||
+        !host->actors.CanJoin(aTaker.body) || host->crime.Returning(aId))
         return false;
     auto& authority = *host;
     m_live.UpdateCrime(authority);

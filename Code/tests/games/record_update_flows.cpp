@@ -83,6 +83,9 @@ TEST_CASE("Host sheet reports go through the same inbox and cannot open or claim
     collision.story = StoryId{42};
     collision.characters = {local};
     collision.characters.front().account = 202;
+    auto anonymous = local;
+    anonymous.id = {};
+    CHECK_FALSE(host.OpenHost(anonymous, nullptr));
     CHECK_FALSE(host.OpenHost(local, &collision));
     CHECK_FALSE(host.PlayingCharacter(ana));
     REQUIRE(host.OpenHost(local, nullptr));
