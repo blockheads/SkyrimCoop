@@ -365,15 +365,19 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         replicas.gift = false;
         expected = 3;
     }
-    SECTION("An autosave, blocked manual save or routine publication leaves the picker alone")
+    SECTION("Background checks, a blocked manual save and routine publication leave the picker alone")
     {
         SavePublication access;
         const auto view = access.Begin(SaveMode::Host, static_cast<uint64_t>(world));
         REQUIRE_FALSE(host.SavingRecords());
-        CHECK(CheckHostSave(access, view, &input, SaveRequest::Autosave).reason == SaveFailure::NotReady);
-        REQUIRE_FALSE(host.SavingRecords());
-        Frames();
-        CHECK(replicas.gift);
+        for (const auto request : {SaveRequest::Autosave, SaveRequest::Private, SaveRequest::QueueQuicksave})
+        {
+            CAPTURE(request);
+            CHECK(CheckHostSave(access, view, &input, request).reason == SaveFailure::NotReady);
+            REQUIRE_FALSE(host.SavingRecords());
+            Frames();
+            REQUIRE(replicas.gift);
+        }
         vm->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
         CHECK(CheckHostSave(access, view, &input, SaveRequest::Save).reason == SaveFailure::NotReady);
         REQUIRE_FALSE(host.SavingRecords());
