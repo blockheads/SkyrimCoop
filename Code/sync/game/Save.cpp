@@ -8,6 +8,7 @@
 #include <join/rules/Restore.h>
 #include <join/rules/SaveRequests.h>
 #include <party/rules/Rewards.h>
+#include <tools/rules/Chat.h>
 #include <utility>
 
 namespace Coop
@@ -103,6 +104,11 @@ void Game::Distribute(PreparedWorld aSave)
 
 bool Game::Grant(Gift aGift)
 {
+    return Grant(std::move(aGift), GrantCause::Story);
+}
+
+bool Game::Grant(Gift aGift, GrantCause aCause)
+{
     if (!m_live->host || Paused())
         return false;
     auto& host = *m_live->host;
@@ -156,6 +162,8 @@ bool Game::Grant(Gift aGift)
             host.inventory.Reward(loop, player, {stack, amount}, dress);
         ++cursor;
     }
+    if (AnnounceGift(aCause, stack.base, *credits))
+        host.PartyItem(stack);
     return true;
 }
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <charconv>
 #include <memory>
 #include <time/TimeTypes.h>
@@ -236,6 +237,26 @@ std::optional<PartySpeech> DecideSpeech(PlayerId aSender, bool aMember, std::str
 ChatLine SystemLine(std::string_view aText)
 {
     return {{}, {}, ChatText(aText), true};
+}
+
+bool AnnounceGift(GrantCause aCause, ItemId aItem, std::span<const Holding> aCredits)
+{
+    // A found key was already announced at the take, before topping up the other bags.
+    return aCause == GrantCause::Story && aItem != ItemId{} && aItem != kGold &&
+           std::ranges::any_of(aCredits, [](const Holding& aCredit) { return aCredit.count > 0; });
+}
+
+std::string DescribePartyItem(const StackKey& aItem, std::string_view aFormName, const PartyProfile* apFinder)
+{
+    std::string_view custom = aItem.name;
+    if (aItem.HasBinding() && custom.starts_with(kPartyMark))
+        custom.remove_prefix(kPartyMark.size());
+    auto name = ChatText(custom);
+    if (Trim(name).empty())
+        name = ChatText(aFormName);
+    if (Trim(name).empty())
+        name = "item " + std::to_string(static_cast<uint64_t>(aItem.base));
+    return ChatText(apFinder ? apFinder->name + " found " + name + " for the party" : "The party received " + name);
 }
 
 std::optional<ChatLine> DescribeSpeech(const PartySpeech& aSpeech, const PartyProfile* apSpeaker)

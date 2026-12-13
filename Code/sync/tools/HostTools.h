@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorPresentation.h>
 #include <Values/CharacterSheet.h>
+#include <Values/StackKey.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <set>
@@ -17,6 +18,7 @@ class HostTools
     }
     void Refuse(GameLoop, PlayerId aPlayer, std::string_view aReason);
     void Spent(GameLoop, PlayerId aPlayer, int64_t aGold);
+    void PartyItem(GameLoop, const StackKey& aItem, std::string_view aFormName, PlayerId aFinder);
     void Command(GameLoop, PlayerId aPlayer, std::string_view aCommand);
     [[nodiscard]] const PartyProfiles& Members() const
     {

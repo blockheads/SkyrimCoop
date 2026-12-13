@@ -13,6 +13,7 @@ namespace Coop
 [[nodiscard]] std::optional<AliasEdit> MatchAliasEdit(const Bag& aBag, const AliasEdit& aEdit);
 [[nodiscard]] std::optional<AliasEdit> LastAlias(const Bag& aBag, ItemId aItem);
 [[nodiscard]] bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChange);
+[[nodiscard]] bool FoundHolderBinding(const Amount& aAmount, bool aFromHolder, bool aCredited);
 [[nodiscard]] bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost,
                            const LooseItem* apCurrent);
 [[nodiscard]] bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged,

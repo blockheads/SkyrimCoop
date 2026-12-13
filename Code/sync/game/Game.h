@@ -32,6 +32,7 @@
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
 #include <optional>
+#include <party/OwnershipTypes.h>
 #include <party/Rewards.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
@@ -316,7 +317,9 @@ class Game
     struct Host
     {
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
-            : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
+            : session(aSession), itemNames(aPorts.holders),
+              inventory(aSession, [this](PlayerId finder, const StackKey& item) { PartyItem(item, finder); }),
+              actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
               time(aSession, {[this](PlayerId id) {
@@ -333,6 +336,8 @@ class Game
         {
         }
         Session& session;
+        HolderPort* itemNames;
+        void PartyItem(const StackKey& aItem, PlayerId aFinder = {});
         HostInventory inventory;
         HostActors actors;
         HostMotion motion;
@@ -457,6 +462,7 @@ class Game
 
   private:
     void Notice(const NotifyMessage& aNotice);
+    [[nodiscard]] bool Grant(Gift aGift, GrantCause aCause);
     void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();

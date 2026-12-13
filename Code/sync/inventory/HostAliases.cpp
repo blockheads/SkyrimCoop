@@ -103,5 +103,6 @@ void HostInventory::Finish(SubjectId aStack)
         item.drop->image = {};
     // Only the native bag change accounts for a binding. The receipt tells other games what to move.
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
+    m_found(move.finder, move.stack.item);
 }
 } // namespace Coop

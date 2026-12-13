@@ -2,11 +2,13 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
+#include <functional>
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
 #include <party/rules/Payment.h>
 #include <set>
 #include <span>
+#include <utility>
 
 namespace Coop
 {
@@ -15,7 +17,10 @@ struct SavedInventory;
 class HostInventory
 {
   public:
-    explicit HostInventory(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    // Report the commit before the next request can change the finder's name or the audience.
+    using Found = std::function<void(PlayerId, const StackKey&)>;
+    HostInventory(Session& aSession, Found aFound)
+        : m_out(aSession), m_host(aSession.Local()), m_found(std::move(aFound))
     {
     }
     void InterruptOffers(GameLoop);
@@ -159,6 +164,7 @@ class HostInventory
     void Finish(SubjectId aStack);
     HostOutput m_out;
     PlayerId m_host;
+    Found m_found;
     std::vector<ItemId> m_keys;
     std::deque<Tuition> m_payments;
     struct GoldChanges

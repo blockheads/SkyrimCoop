@@ -205,8 +205,6 @@ std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Tak
         m_pending.emplace(list.stack, Transfer{{move, AliasOperation::Move}});
         return {};
     }
-    if (grant == Grant::MissingKey)
-        m_keys.push_back(item->item.base);
     if (taken.released)
         m_hands.at(taken.released->writer).holding = {};
     item->present = false;
@@ -217,6 +215,11 @@ std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Tak
     m_images.erase(aTap.object);
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
+    if (grant == Grant::MissingKey)
+    {
+        m_keys.push_back(taken.stack.item.base);
+        m_found(aSender, taken.stack.item);
+    }
     return taken;
 }
 

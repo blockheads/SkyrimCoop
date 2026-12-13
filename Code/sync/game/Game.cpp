@@ -5,8 +5,10 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
 #include <scripts/rules/Orders.h>
+#include <string>
 #include <utility>
 
 namespace Coop
@@ -294,7 +296,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             CollectGrants(host);
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
             for (const auto key : host.inventory.TakeKeys(loop))
-                static_cast<void>(Grant({key, 1, true}));
+                static_cast<void>(Grant({key, 1, true}, GrantCause::Personal));
             for (const auto& bill : host.inventory.TakeSpending(loop))
                 host.tools.Spent(loop, bill.player, bill.count);
             host.DeliverRewards();
@@ -391,6 +393,11 @@ void Game::Trained(const Lesson& aLesson)
         live.inventory.StackChanged(kGold);
 }
 
+void Game::Host::PartyItem(const StackKey& aItem, PlayerId aFinder)
+{
+    tools.PartyItem(loop, aItem, itemNames ? itemNames->ItemName(aItem.base) : std::string{}, aFinder);
+}
+
 void Game::TransferItems()
 {
     auto& live = *m_live;
@@ -441,8 +448,13 @@ void Game::TransferItems()
                     host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
                                        result.owner, *amount);
                 const auto base = amount->item.base;
-                if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
-                    static_cast<void>(Grant({base, 1, true}));
+                const bool key = FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited);
+                const bool binding = FoundHolderBinding(*amount, result.source.has_value(), credited);
+                // An exchange between two players stays inside the party.
+                if (result.other == PlayerId{} && (key || binding))
+                    host.PartyItem(amount->item, player);
+                if (key)
+                    static_cast<void>(Grant({base, 1, true}, GrantCause::Personal));
             }
             if (result.selection)
                 live.scripts.RecordGift(loop, player, *result.selection);

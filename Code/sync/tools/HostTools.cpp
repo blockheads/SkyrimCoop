@@ -24,6 +24,14 @@ void HostTools::Spent(GameLoop, PlayerId aPlayer, int64_t aGold)
     }
 }
 
+void HostTools::PartyItem(GameLoop, const StackKey& aItem, std::string_view aFormName, PlayerId aFinder)
+{
+    const auto* finder = Find(m_members, aFinder);
+    if (aFinder != PlayerId{} && !finder)
+        return;
+    m_out.Broadcast(MessageFrom<NotifyChatLine>({{}, DescribePartyItem(aItem, aFormName, finder)}));
+}
+
 void HostTools::Command(GameLoop, PlayerId aPlayer, std::string_view aCommand)
 {
     if (const auto* member = Find(m_members, aPlayer))
