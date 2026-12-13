@@ -11,11 +11,8 @@ local function add_test_harness_define()
     end
 end
 
-local function build_client(name)
-target(name)
-    -- Objects, not a static archive: every .obj is linked into the DLL. From an archive the linker
-    -- dropped the ~38 files only referenced through self-registering Hooks::Initializer hooks
-    -- (ActorMagicCaster, SkyrimVM64, UI, ...), so their hooks never installed.
+target("SkyrimCoopObjects")
+    -- Link every object. A static library can drop an intercept that only registers at startup.
     set_kind("object")
     set_group("Client")
     add_rules("coop.strict")
@@ -27,13 +24,7 @@ target(name)
 
     -- Every file in adapters and every installed hook is linked into the real SKSE DLL.
     add_headerfiles("**.h", "../hooks/**.h", "../adapters/**.h")
-    add_files("main.cpp", "skse_globals.cpp", "Plugin.cpp", "PluginPaths.cpp", "NvidiaUtil.cpp")
-    add_files("CrashHandler.cpp", "Breadcrumbs.cpp", "HeapHistory.cpp", "Diagnostics/Profile.cpp")
-    add_files("Diagnostics/Folders.cpp", "Diagnostics/CrashReports.cpp", "Diagnostics/Export.cpp")
-    add_files("Diagnostics/LogRing.cpp", "Diagnostics/Zip.cpp", "Diagnostics/ReportPaths.cpp")
-    add_files("Diagnostics/EngineReads.cpp", "Diagnostics/Snapshot.cpp")
-    add_files("Diagnostics/Perf.cpp", "Diagnostics/MessageTrail.cpp", "Diagnostics/ReportFiles.cpp")
-    add_files("../hooks/**.cpp", "../adapters/**.cpp", "Play/*.cpp")
+    add_files("**.cpp|skse_entry.cpp", "../hooks/**.cpp", "../adapters/**.cpp")
     -- Lifecycle bindings select their ordinary, non-reloading versions in the player build.
     add_headerfiles("../harness/HotReload/Handoff.h", "../harness/HotReload/Log.h")
     add_test_harness_define()
@@ -42,7 +33,6 @@ target(name)
         add_headerfiles("../harness/**.h")
     end
     add_deps("UiModels")
-    add_files("Ui/*.cpp")
     add_deps("SkyrimEncoding", "SkyrimCoopEngine", "SkyrimCoopSync")
 
     -- Core dependencies (always needed)
@@ -74,10 +64,7 @@ target(name)
     -- RmlUi (the in-game UI, Code/plugin/Ui)
     add_packages("rmlui")
     add_syslinks("bcrypt", "d3dcompiler", "windowscodecs", "ole32", "version", "dbghelp", "kernel32", "dxguid", "dinput8", "d3d11", "shell32")
-end
-
-
-build_client("SkyrimCoopObjects")
+target_end()
 
 -- SKSE plugin DLL: links every client object and exports the SKSE entry points
 -- (SKSEPlugin_Version, SKSEPlugin_Load, DllMain).

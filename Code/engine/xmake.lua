@@ -12,8 +12,7 @@ target("SkyrimCoopEngine")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
     add_headerfiles("**.h")
-    -- Legacy test sources are excluded while coverage moves under Code/tests.
-    add_files("**.cpp|**_tests.cpp")
+    add_files("**.cpp")
     add_deps("CommonLib", "BaseLib")
     add_packages("spdlog", "glm", "entt")
     add_sysincludedirs("../external/mem", {public = false})
