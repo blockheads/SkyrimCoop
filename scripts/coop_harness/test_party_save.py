@@ -35,6 +35,25 @@ class PartySave(unittest.TestCase):
         path.with_suffix(".skse").write_bytes(b"SKSE")
         return path
 
+    def test_door_requires_both_players_loaded_in_the_same_exterior_before_and_after_reload(self):
+        outside = dict(ok=True, cell_attached=True, cell=127, worldspace=60, still_loading=False, has_3d=True)
+        games = {who: Mock() for who in ("host", "guest")}
+        self.ctx.game.side_effect = games.__getitem__
+        games["host"].rpc.return_value = outside
+        guest = games["guest"].rpc
+        for wrong in (None, dict(ok=False), outside | dict(worldspace=0), outside | dict(cell=0),
+                      outside | dict(cell=128), outside | dict(still_loading=True), outside | dict(cell_attached=False)):
+            guest.return_value = wrong
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(AssertionError, "outside"):
+                party_save.outside_inn(self.ctx)
+        guest.return_value = outside
+        destination = party_save.outside_inn(self.ctx)
+        self.assertEqual(destination, (60, 127))
+        for game in games.values():
+            game.rpc.return_value = outside | dict(cell=128)
+        with self.assertRaisesRegex(AssertionError, "outside"):
+            party_save.outside_inn(self.ctx, destination)
+
     def test_both_folders_must_be_separate_and_empty_before_joining(self):
         with patch.object(party_save.native_save, "save_path") as path, patch.object(party_save.arrival, "run") as join:
             path.return_value = self.host / "probe.ess"

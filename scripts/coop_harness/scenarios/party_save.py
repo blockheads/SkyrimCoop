@@ -63,6 +63,27 @@ def ready(ctx):
                  45, explain=lambda: {who: sorted(ctx.menus(who)) for who in native_save.PLAYERS})
 
 
+def outside_inn(ctx, expected=None):
+    """An autosave filename alone can appear before the guest has followed the host."""
+    last = {}
+
+    def arrived():
+        places = set()
+        for who in native_save.PLAYERS:
+            row = last[who] = ctx.game(who).rpc({"cmd": "actor_place", "actor": 0x14}) or {}
+            if (not row.get("ok") or not row.get("cell_attached") or not row.get("has_3d")
+                    or row.get("still_loading") or not row.get("worldspace") or not row.get("cell")):
+                return None
+            places.add((row["worldspace"], row["cell"]))
+        if len(places) == 1 and (expected is None or expected in places):
+            return places.pop()
+
+    place = ctx.wait_for("both players arrive outside the inn", arrived, 45,
+                         explain=lambda: f"expected {expected}, observed {last}")
+    log(f"Both players outside the inn in worldspace {place[0]:X}, cell {place[1]:X}")
+    return place
+
+
 def guest_refusals(ctx, guest):
     ready(ctx)
     for total, action in enumerate(("Journal", "F5"), 1):
@@ -212,7 +233,9 @@ def run(ctx):
         auto = ctx.wait_for("the inn door writes an autosave", lambda: next(host.glob("Autosave*.ess"), None), 45,
                             explain=lambda: counts(ctx))
         owned = own(ctx, rolling, host, auto, "Autosave", owned)
+        destination = outside_inn(ctx)
         restore("Journal load of door autosave", records, owned)
+        outside_inn(ctx, destination)
 
         guest_refusals(ctx, guest)
         if native_save.wait_world(ctx) != world:
