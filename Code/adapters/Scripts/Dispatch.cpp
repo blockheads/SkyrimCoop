@@ -1093,8 +1093,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (result == BSScript::CallResult::kCompleted)
     {
+        // A VM worker can return here after a harness swap retired this client's logger.
         if (achievement)
-            spdlog::info("Guest VM completed Game.AddAchievement({})", achievement);
+            if (const auto logger = spdlog::default_logger())
+                logger->info("Guest VM completed Game.AddAchievement({})", achievement);
         if (kind.stat == StatKind::Increment && !guestStat)
             SignalProgress();
         if (graphTarget && input->ActiveScripts() == calls)
