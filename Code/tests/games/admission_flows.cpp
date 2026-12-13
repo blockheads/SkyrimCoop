@@ -217,7 +217,10 @@ TEST_CASE_METHOD(AdmissionGames, "A second invite cannot replace the live offer 
     const auto refusal = panel();
     REQUIRE(refusal.state == JoinState::Refused);
     REQUIRE(guest.Offer());
-    CHECK(DecideJoinCommand(menu.Facts(RoomState::Connected), JoinCommand::Join).action == JoinAction::Ignore);
+    const auto again = DecideJoinCommand(menu.Facts(RoomState::Connected), JoinCommand::Join);
+    CHECK(again.action == JoinAction::Notify);
+    CHECK(again.notice.contains("join"));
+    CHECK(panel().revision == refusal.revision);
     Step();
     menu.Observe();
     CHECK_FALSE(host.HasGuests());
