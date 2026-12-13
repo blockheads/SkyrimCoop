@@ -249,17 +249,20 @@ TEST_CASE("Sight survives a delayed renewal until the camera reports loss or sto
     frame = sight.Refresh(view, 3020);
     REQUIRE(frame.requests.size() == 1);
     const auto renewal = frame.requests.front().check;
-    REQUIRE(renewal.ticket != check.ticket);
+    REQUIRE(renewal == check); // Demand extends a single ordered watch.
     CHECK(sight.Read(view, wall, false) == true);
     CHECK(sight.Refresh(view, 4020).requests.empty());
     CHECK(sight.Read(view, wall, false) == true);
     sight.Report(guest, viewer, {check, true, false});
-    CHECK(sight.Read(view, wall, false) == true);
-    sight.Report(guest, viewer, {renewal, true, false});
     CHECK(sight.Read(view, wall, false) == false);
     sight.Report(guest, viewer, {renewal, true, true});
     CHECK(sight.Read(view, wall, false) == true);
     CHECK(sight.Refresh(view, 7020).requests.empty());
+    CHECK_FALSE(sight.Read(view, wall, false).has_value());
+    const auto fresh = sight.Refresh(view, 7025);
+    REQUIRE(fresh.requests.size() == 1);
+    CHECK(fresh.requests.front().check.ticket != check.ticket);
+    sight.Report(guest, viewer, {check, true, true});
     CHECK_FALSE(sight.Read(view, wall, false).has_value());
 }
 
