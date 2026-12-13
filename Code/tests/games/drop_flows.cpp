@@ -214,20 +214,52 @@ TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset with
     PartyArchive archive;
     const auto before = archive.Publish(host);
     REQUIRE(before);
+    const auto balances = host.ScriptInput()->View()->balances;
+    REQUIRE(balances);
     awayBag.positions[id] = {id, {}, 0, 35, 80, 140, {0, 0, 1, 0}};
     REQUIRE(awayBag.TryGrab(id));
     Frame(10);
     REQUIRE(host.HostItems()->Object(id));
     REQUIRE(host.HostItems()->Object(id)->grip);
+    const auto moving = archive.Publish(host);
+    REQUIRE(moving);
+    const SaveAccess pinned{SaveMode::Host, static_cast<uint64_t>(host.World()), moving, archive.TakeSamples()};
+
+    // Only the hand moves between publications. A delayed save still sees its own sample.
+    awayBag.positions.at(id).x = 72;
+    Frame(6);
+    REQUIRE(host.HostItems()->Object(id)->pose.x == 72);
     const auto saved = OrdinarySave(*this, archive);
-    CHECK(archive.Current() != before);
+    CHECK(moving == before);
+    CHECK(archive.Current() == moving);
+    CHECK(host.ScriptInput()->View()->balances == balances);
+    const auto bytes = WriteParty(pinned);
+    REQUIRE(bytes);
+    const auto earlier = ReadRecords(*bytes);
+    REQUIRE(earlier);
+    REQUIRE(earlier->inventory.objects.size() == 1);
+    CHECK(earlier->inventory.objects.front().pose == Pose{id, {}, 1, 35, 80, 140, {0, 0, 1, 0}});
     REQUIRE(archive.Publish(host, true));
     const auto solo = archive.Open();
     REQUIRE(solo);
     REQUIRE(solo->inventory.objects.size() == 1);
     const auto& floor = solo->inventory.objects.front();
     CHECK_FALSE(floor.grip);
-    CHECK(floor.pose == Pose{id, {}, 1, 35, 80, 140, {0, 0, 1, 0}});
+    CHECK(floor.pose == Pose{id, {}, 1, 72, 80, 140, {0, 0, 1, 0}});
+
+    // Release commits the last position to the cached floor, even without another hand sample.
+    awayBag.held.reset();
+    Frame(6);
+    REQUIRE_FALSE(host.HostItems()->Object(id)->grip);
+    const auto released = archive.Publish(host);
+    REQUIRE(released);
+    CHECK(released != moving);
+    const auto atRest = archive.Open();
+    REQUIRE(atRest);
+    CHECK(atRest->inventory == solo->inventory);
+    Frame(2);
+    CHECK(archive.Publish(host) == released);
+    CHECK(host.ScriptInput()->View()->balances == balances);
 
     awayBag.twins.clear();
     awayBag.loose.clear();
