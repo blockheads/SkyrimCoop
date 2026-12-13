@@ -44,6 +44,12 @@ same provider failed without sending a close event. A co-op picker has an empty 
 the provider handle until 35272 reports the close. Consume a late press on that picker after the
 session ends because the hold has already been cancelled. The close is asynchronous.
 
+On a normal Hide (message 3), [the 1.7.104 menu handler](../journal/1.7.104/rewrite-commerce.tsv)
+at RVA 92ED20 calls the callback with the accumulated value at menu +70h (92F20A), reads
+the slot again (92F20D), clears it (92F21D), then drops the reference (92F231).
+A later co-op picker can open after this solo close. This read does not establish when
+the separate menu-close notification reaches a listener or what happens if Show fails.
+
 While the host selects, leave both borrowed actor lists alone. Only an ordinary guest chest may
 pass adjacent, uncredited selections from that gift. The host still checks the guest's bag and
 the chest's contents. A payment, script, binding, different actor, partial credit or menu close
@@ -74,7 +80,12 @@ On 1.7.104, `TIF__00040F7E` calls `ShowGiftMenu(true, PotionList, false, true)` 
 advances `dunMossMotherQST` to stage 20 only on a positive return. Returning zero for
 every guest prevented the quest from progressing. The [new reads](../journal/1.7.104/rewrite-handlers.tsv)
 and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use filter
-000B15F9 and potion 0003EADD. Additional checks for this path follow.
+000B15F9 and potion 0003EADD. The location-change story node
+`MossMotherNodeCavernNode` (000C6CF2 in Skyrim.esm) names that quest, with conditions for
+Moss Mother Cavern (0001927E) or Falkreath. The scenario visits the original reference
+000411B9 in the cavern exterior before moving it to the test room. Require the running
+quest and role 3 on both sides of the trip. A spawned copy of base 000411BA cannot
+satisfy the role by itself.
 
 - The menu enumerators 51583 and 51584 exclude quest objects and visit the ordinary
   form array at +20h, length +30h. The visitor 51834 stops on form equality or a

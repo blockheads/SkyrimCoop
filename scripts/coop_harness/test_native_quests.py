@@ -27,31 +27,34 @@ class NativeQuests(unittest.TestCase):
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
     def test_valdr_must_be_the_host_quest_speaker_before_admission(self):
-        host = dict(flags=1, native_roles=[[3, False, native_quests.VALDR]], stage=10, done=[10])
+        host = dict(flags=1, native_roles=[[3, False, native_quests.VALDR]], stage=10, done=[10],
+                    player_location=0x1927E)
         with (patch.object(native_quests.population, "fresh"),
               patch.object(native_quests, "guest_speaker") as join,
               patch.object(native_quests, "read") as quests):
             for change in (dict(flags=0), dict(native_roles=[]), dict(native_roles=[[4, False, native_quests.VALDR]]),
-                           dict(stage=0), dict(done=[]), dict(done=[10, 20])):
+                           dict(player_location=0), dict(stage=0), dict(done=[]), dict(done=[10, 20])):
                 with self.subTest(change=change), self.assertRaisesRegex(Failure, "host"):
                     quests.return_value = dict(host=host | change, guest=host)
                     native_quests.prepare_valdr(self.ctx, "guest")
                 join.assert_not_called()
 
     def test_valdr_staging_waits_for_the_quest_role_and_the_new_stage(self):
-        first = dict(flags=1, native_roles=[], stage=0, done=[])
+        first = dict(flags=1, native_roles=[], stage=0, done=[], player_location=0x1927E)
         ready = first | dict(native_roles=[[3, False, native_quests.VALDR]])
         staged = ready | dict(stage=10, done=[10])
-        rows = [dict(host=row, guest=first) for row in (first, ready, ready, staged)]
-        rows.append(dict(host=staged, guest=staged))
+        home = staged | dict(player_location=0)
+        rows = [dict(host=row, guest=first) for row in (first, ready, staged, home | dict(stage=0), home)]
+        rows.append(dict(host=home, guest=home))
         with (patch.object(native_quests.population, "fresh"),
               patch.object(native_quests, "guest_speaker", return_value=99),
               patch.object(native_quests, "read", side_effect=rows),
               patch.object(native_quests, "potions", side_effect=[(1, 2), (1, 3)]),
               patch.object(native_quests, "guest_record", return_value=3)):
             self.assertEqual(native_quests.prepare_valdr(self.ctx, "guest"), (99, (1, 3)))
-        self.assertEqual(self.ctx.console_on.call_args_list[:2],
-                         [call("host", "startquest 376EE"), call("host", "setstage 376EE 10")])
+        self.assertEqual(self.ctx.console_on.call_args_list[:3],
+                         [call("host", "player.moveto 411B9"), call("host", "coc QASmoke"),
+                          call("host", "setstage 376EE 10")])
 
     def test_alvors_line_requires_the_right_active_alias_and_the_original_offer(self):
         good = dict(flags=1, done=[40], native_roles=[[3, False, native_quests.ALVOR]])

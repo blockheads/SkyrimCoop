@@ -126,6 +126,7 @@ def arrivals(ctx):
 
 
 MOSS_MOTHER, VALDR, HEALING = 0x376EE, 0x411B9, 0x3EADD
+MOSS_MOTHER_LOCATION = 0x1927E
 RIVERWOOD, ALVOR = 0x2BF9C, 0x13482
 
 
@@ -217,8 +218,13 @@ def valdr_can_speak(quest):
 
 def prepare_valdr(ctx, who):
     population.fresh(ctx, HOME_CELL)
-    ctx.console_on("host", f"startquest {MOSS_MOTHER:X}")
-    wait_for(ctx, "host fills the Valdr role", MOSS_MOTHER, lambda h, g: valdr_can_speak(h))
+    # The story node starts on a location change. Let Skyrim fill its aliases before moving Valdr.
+    ctx.console_on("host", f"player.moveto {VALDR:X}")
+    wait_for(ctx, "host meets the original Valdr at Moss Mother Cavern", MOSS_MOTHER,
+             lambda h, g: h["player_location"] == MOSS_MOTHER_LOCATION and valdr_can_speak(h), timeout=45)
+    ctx.console_on("host", f"coc {HOME_CELL}")
+    wait_for(ctx, "host keeps Valdr's quest back in the test room", MOSS_MOTHER,
+             lambda h, g: h["player_location"] == 0 and valdr_can_speak(h) and ctx.takes_input("host"), timeout=45)
     ctx.console_on("host", f"setstage {MOSS_MOTHER:X} 10")
     wait_for(ctx, "host starts the potion offer before admission", MOSS_MOTHER,
              lambda h, g: valdr_can_speak(h) and at_stage(h, 10) and 20 not in h["done"])
