@@ -84,6 +84,7 @@ namespace
 using Native::Riding;
 
 struct Adapters;
+// ConnectHooks constructs this group before publishing any callbacks. It outlives every installed hook.
 PluginOwner<Adapters> s_live;
 
 std::shared_ptr<GameInput> Input();
@@ -101,7 +102,7 @@ std::shared_ptr<ScriptGate> ScriptInput()
 
 std::optional<CharacterSheet> PlayerSheet()
 {
-    if (!s_live || Native::Creation::RaceMenu() || Native::ReadingItems())
+    if (Native::Creation::RaceMenu() || Native::ReadingItems())
         return {};
     return ReadCharacter(Saves().Player()).sheet;
 }
@@ -113,7 +114,7 @@ uint32_t WithoutDeath(uint32_t aEnabled)
     return controls ? controls->WithoutDeath(aEnabled) : aEnabled;
 }
 
-// Dependencies precede their users. Callbacks into the group see no session until construction finishes.
+// Dependencies precede their users. Constructors store callbacks without invoking them.
 struct Adapters
 {
     std::atomic<std::shared_ptr<GameInput>> input;
@@ -126,10 +127,7 @@ struct Adapters
     Native::PlayerDeath death{
         actors, &Hooks::ToggleDeathControls,
         [](const ActorKey& aVictim) { return CanAct() && s_live->pairs.Die(aVictim, std::nullopt); },
-        [](uint32_t aHorse) {
-            if (s_live)
-                s_live->riding.DismountSummon(aHorse);
-        }};
+        [](uint32_t aHorse) { s_live->riding.DismountSummon(aHorse); }};
     Native::PlayerTravel travel{actors};
     Native::Companions followers{actors};
     Native::Containers holders{actors};
@@ -141,9 +139,9 @@ struct Adapters
     Native::Fighting combat{
         actors, &CanAct,
         [](const ActorKey& aVictim, std::optional<ActorLife> aKiller) {
-            return s_live && s_live->pairs.Die(aVictim, aKiller);
+            return s_live->pairs.Die(aVictim, aKiller);
         },
-        [](TESObjectREFR* apActor) { return s_live && s_live->pairs.Protected(apActor); }};
+        [](TESObjectREFR* apActor) { return s_live->pairs.Protected(apActor); }};
     Native::Spells magic{combat, actors, &CanAct};
     Native::Justice crime{combat, &CanAct, &Hooks::ServeTime};
     Native::Senses senses{combat, &CanAct};
@@ -152,12 +150,12 @@ struct Adapters
 
 std::shared_ptr<GameInput> Input()
 {
-    return s_live ? s_live->input.load() : nullptr;
+    return s_live->input.load();
 }
 
 bool Paired(const ActorKey& aKey)
 {
-    return s_live && s_live->pairs.OwnsGraph(aKey);
+    return s_live->pairs.OwnsGraph(aKey);
 }
 
 void WorldChanged()
