@@ -155,6 +155,8 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
     const auto controls = DecideJoinControls(acPanel, cMenus.blockingMenu);
     view.guardGuest = controls.guardGuest;
     view.join.cancelWait = controls.cancelWait;
+    if (view.join.cancelWait)
+        view.join.message += " Press Esc to cancel.";
     // A guest waiting for the wipe load can still be in the main menu.
     view.onlyHudOpen = cMenus.onlyHudOpen || view.content.death.waiting;
     const Ui::HudVisibility cHud{cMenus.menuSystemVisible, cMenus.hudOpen,     cMenus.movieReady,
