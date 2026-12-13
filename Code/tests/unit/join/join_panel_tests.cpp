@@ -124,7 +124,7 @@ TEST_CASE("Only a connected guest with an authenticated offer can open the picke
         CHECK(connecting.visible);
         CHECK(connecting.state == JoinState::Connecting);
         CHECK(connecting.choices.empty());
-        CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Ignore);
+        CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
         CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Cancel);
     }
     facts.hasOffer = true;
@@ -136,14 +136,15 @@ TEST_CASE("Only a connected guest with an authenticated offer can open the picke
     CHECK(checking.message == "Checking your install...");
     CHECK(checking.choices.empty());
     CHECK(DecideJoinAction(checking, 0, 0).action == JoinAction::Ignore);
-    CHECK(DecideJoinCommand(facts, JoinCommand::Invite).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(facts, JoinCommand::Join).notice.contains("join"));
+    CHECK(DecideJoinCommand(facts, JoinCommand::Invite).action == JoinAction::Notify);
 
     facts.hasOffer = true;
     ++facts.revision;
     const auto offer = DescribeJoin(facts);
     REQUIRE(offer.choices.size() == 2);
     CHECK(DecideJoinAction(offer, 1, 0).character == rows.front());
-    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
     CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Cancel);
 
     facts.hasOffer = false;
@@ -151,6 +152,7 @@ TEST_CASE("Only a connected guest with an authenticated offer can open the picke
     const auto waiting = DescribeJoin(facts);
     CHECK(waiting.state == JoinState::ReceivingWorld);
     CHECK(waiting.message.contains("character"));
+    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
     CHECK(waiting.choices.empty());
     CHECK(DecideJoinAction(waiting, 1, 0).action == JoinAction::Ignore);
 
@@ -484,11 +486,11 @@ TEST_CASE("Simultaneous applicants see only their own offers, entry and failures
     CHECK(DescribeJoin(first).state == JoinState::ReceivingWorld);
     first.entry = EntryPhase::Ready;
     CHECK(DecideJoinCommand(first, JoinCommand::Join).action == JoinAction::Notify);
-    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Ignore);
-    CHECK(DecideJoinCommand(second, JoinCommand::Invite).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Notify);
+    CHECK(DecideJoinCommand(second, JoinCommand::Invite).action == JoinAction::Notify);
     // Loading a solo save can hide the rows without closing the first connection.
     second.hasOffer = false;
-    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Notify);
     second.room = RoomState::Idle;
     CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Join);
 }
@@ -566,6 +568,7 @@ TEST_CASE("Losing the host during creation retires the offer and keeps the notic
 {
     JoinFacts facts{.room = RoomState::Connected, .hasOffer = true, .creating = true, .revision = 4};
     REQUIRE(DescribeJoin(facts).state == JoinState::CreatingCharacter);
+    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
     facts.reason = JoinReason::LostConnection;
     ++facts.revision;
     const auto lost = DescribeJoin(facts);
@@ -573,7 +576,7 @@ TEST_CASE("Losing the host during creation retires the offer and keeps the notic
     CHECK_FALSE(lost.visible);
     CHECK(lost.choices.empty());
     CHECK(DecideJoinAction(lost, 4, 0).action == JoinAction::Ignore);
-    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
     facts.room = RoomState::Idle;
     facts.hasOffer = false;
     facts.creating = false;
