@@ -97,6 +97,26 @@ the control map's, as in game menus:
   `_SubList2` (sliders). The race menu's movie sees no cursor moves of its own, so its category arrows take a click
   only with its pointer on them: [race-menu.md](race-menu.md).
 
+## Input while joining on Steam 1.7.104
+
+The [two reads](../journal/1.7.104/rewrite-input.tsv) confirm the typed intercepts in
+[Ui.cpp](../../../Code/hooks/Intercepts/Ui.cpp). CommonLibSSE-NG declares the input manager as a
+`BSTEventSource<InputEvent*>`. Its `SendEvent` takes a pointer to a const event and calls sink slot 1.
+
+* 68617 receives the manager in RCX and the frame delta in XMM1. It walks six device slots
+  starting at +0x60. It reads the head at queue +0x558 for mapping and again at 0x140cf965c,
+  copies the pointer into a local slot and passes its address to 68655 at 0x140cf966b.
+  Queue cleanup follows at 0x140cf9677. The earlier queue layout above is specific to that build.
+* 68655 saves the source in RDI and the address of the head in R12. At 0x140cfa7d5 it calls
+  `ProcessEvent(sink, chain, source)` synchronously. A stop result ends the walk. The poller
+  ignores the return register.
+
+The [join rule](../../../Code/sync/join/rules/JoinPanel.cpp) protects an admitted guest's old
+world while the host prepares the replacement. A single poll can contain both a new press and
+the release of an earlier key. In this state the hook forwards the button releases together
+and restores every borrowed link before the poller clears the queue. Check held controls across
+a pick and cancellation in game. This read cannot establish how a third-party sink retains events.
+
 ## Taking input (the chat line)
 
 We hook `BSTEventSource<InputEvent*>::SendEvent` (68655; verified in IDA 2026-10-13: `(source, InputEvent* const*
