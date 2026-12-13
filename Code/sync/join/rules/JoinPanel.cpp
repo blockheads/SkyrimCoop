@@ -314,16 +314,17 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     const auto state = ResolveJoinStage(aFacts).state;
     const bool hosting = state == JoinState::Hosting;
     const bool guest = state == JoinState::Joined;
-    const bool outside = state == JoinState::Idle || state == JoinState::Refused || state == JoinState::Ended;
     if (state == JoinState::Leaving)
         return {};
-    if (aCommand != JoinCommand::Leave && (aFacts.creating || (!outside && !hosting && !guest)))
+    // A backup refusal can cover a live picker. Only the room tells us when a new attempt can start.
+    const bool available = aFacts.room == RoomState::Idle || aFacts.room == RoomState::Failed;
+    if (aCommand != JoinCommand::Leave && (aFacts.creating || (!available && !hosting && !guest)))
         return {};
 
     switch (aCommand)
     {
     case JoinCommand::Leave:
-        if (outside)
+        if (state == JoinState::Idle || state == JoinState::Refused || state == JoinState::Ended)
             return {};
         return {hosting || guest ? Leave : Cancel};
     case JoinCommand::Invite:
