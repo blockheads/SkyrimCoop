@@ -1877,7 +1877,7 @@ TEST_CASE("A guest's training debits the student's purse once and reaches the tr
 }
 
 TEST_CASE("A gift menu gives the named list and takes a gift without opening a container",
-          "[gifts][req:features/items:R2]")
+          "[gifts][gift-menu][req:features/items:R2][req:features/dialogue:R5]")
 {
     auto item = sword;
     item.name = "Keepsake";
@@ -1886,11 +1886,22 @@ TEST_CASE("A gift menu gives the named list and takes a gift without opening a c
     p.one.game.Holders().Use({});
     p.two.game.Holders().Use({});
     p.Settle();
+    const auto vm = p.host.game.ScriptInput();
+    const ScriptCause give{world, {{}, {}, ben, second}};
+    REQUIRE(vm->WaitForGift({77, 401, 12}, give, shopkeeper.form, {.giving = true}) == ScriptPost::Queued);
+    p.Settle();
+    REQUIRE(p.one.menus.gift);
     p.one.Move(HolderActions::Give, 1, item, {shopkeeper.form, 93, true});
+    p.one.menus.gift = false;
     p.Settle();
     CHECK(p.host.game.HostItems()->CountStack(ben, item) == 0);
     CHECK(p.host.menus.objects.at(shopkeeper.form).items.at(item) == 1);
+    const ScriptCause receive{world, {{}, {}, cy, thirdBody}};
+    REQUIRE(vm->WaitForGift({78, 402, 12}, receive, shopkeeper.form, {}) == ScriptPost::Queued);
+    p.Settle();
+    REQUIRE(p.two.menus.gift);
     p.two.Move(HolderActions::Receive, 1, item, {shopkeeper.form, 94, true});
+    p.two.menus.gift = false;
     p.Settle();
     CHECK(p.two.items.bag.at(item) == 1);
     CHECK_FALSE(p.host.menus.objects.at(shopkeeper.form).items.contains(item));

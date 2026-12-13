@@ -625,6 +625,15 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         replicas.gift = false;
         checkResult(0);
     }
+    SECTION("A late input after the ticket is retired cannot take the item")
+    {
+        Frames();
+        REQUIRE(replicas.gift);
+        replicas.gift = false;
+        checkResult(0);
+        guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 1}}});
+        checkResult(0);
+    }
     SECTION("A slow read of the NPC inventory can outlast the native movie timeout")
     {
         holders.reading = true;
