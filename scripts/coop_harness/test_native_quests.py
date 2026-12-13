@@ -16,6 +16,16 @@ class NativeQuests(unittest.TestCase):
         self.ctx = Mock(failure=Failure, wait_for=wait)
         self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
 
+    def test_pick_line_waits_for_the_next_list_even_when_the_last_one_takes_input(self):
+        def visible(info):
+            return dict(menu=True, speaker=31, speaker_talking=False, options=[dict(topic=20, info=info)],
+                        swf=dict(state=1, allow_progress=1, cursor=20, cursor_index=0))
+        followers = native_quests.native_followers
+        with patch.object(followers, "dialog", side_effect=[visible(11), visible(12), visible(12)]) as read:
+            followers.pick_line(self.ctx, "guest", 31, 20, 12)
+        self.assertEqual(read.call_count, 3)
+        self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
+
     def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
         before = (4, 2)
         host = dict(done=[10, 20], fragments=1)

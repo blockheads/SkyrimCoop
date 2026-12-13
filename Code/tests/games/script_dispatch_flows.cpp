@@ -426,6 +426,15 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         now += 2100;
         REQUIRE(replicas.offers.size() == 1);
     }
+    SECTION("Departure after Show and before the first visible frame leaves no movie queued")
+    {
+        replicas.delayGift = true;
+        Frames(10);
+        REQUIRE(replicas.postedGift);
+        REQUIRE(guest.ReleaseWorld());
+        CHECK_FALSE(replicas.postedGift);
+        return;
+    }
     SECTION("Only one of two requested supplies exists")
     {
         holders.reading = true;
@@ -449,6 +458,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
     }
     Frames(10);
     CHECK_FALSE(replicas.gift);
+    CHECK_FALSE(replicas.postedGift);
     REQUIRE(home.numberReturns.size() == 1);
     CHECK(home.numberReturns.front().first == stack);
     CHECK(home.numberReturns.front().second == 71 * expected);

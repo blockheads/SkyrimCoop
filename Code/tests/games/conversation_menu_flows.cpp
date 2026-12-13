@@ -308,7 +308,8 @@ TEST_CASE("Gift tickets can start over after a host load without answering an ea
     auto& guest = games.away;
     const auto open = [&](WorldId current) {
         const ScriptCause deed{current, {{}, {}, ben, second}};
-        REQUIRE(games.host.ScriptInput()->WaitForGift({77, 401, 12}, deed, merchant, {}) == ScriptPost::Queued);
+        REQUIRE(games.host.ScriptInput()->WaitForGift({77, 401, 12}, deed, merchant, {.giving = true}) ==
+                ScriptPost::Queued);
         games.Frame(6);
         REQUIRE(guest.holders.gift);
     };
