@@ -120,9 +120,10 @@ the loaded game. The v23 party record still reads and validates its legacy stock
 write that list empty. A forced conversation closes the readers and discards uncommitted menu
 orders. Stock returns and script transfers remain in order.
 
-Ask the seller to unequip an item before selling its worn list. A fresh bag report makes the
-ordinary stack eligible again. A sale does not invoke the native unequip helper while the
-menu borrows that row. See [items E10 and E11](../../requirements/features/items.md).
+A sale can use spare copies from a row headed by a worn item. Require the worn list to still
+exist and the spare copies to match every other field. When the selection includes the worn
+copy, ask the seller to unequip it first. A fresh bag report makes the ordinary stack eligible
+again. A sale does not invoke the native unequip helper while the menu borrows that row. See [items E10 and E11](../../requirements/features/items.md).
 
 * 37383 (67ED10) caches the faction at actor+168h using time at +170h. Recalculation checks hours,
   conditions and vendor area. 13770 (1C22F0) reads that field directly at 1C23FD. It merges actor stock

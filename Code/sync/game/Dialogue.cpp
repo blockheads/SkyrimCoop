@@ -37,7 +37,13 @@ void Game::Live::Talk(DialoguePort* apPort)
         {
             const auto speaker = host->Facts(request.vote.speaker.actor);
             if (writer.Act(loop, *apPort, party, request, speaker) == VoteResult::Force)
+            {
+                // The host presents this turn directly. Retire both its pending writes and its
+                // own unsent menu input before the local native gift can reach the next frame.
                 host->holders.InterruptMenus(loop);
+                holders.InterruptMenus(loop, view.local);
+                scripts.Input()->InterruptGifts();
+            }
         }
     }
     if (dialogue.Present(loop, view.local, host ? &host->dialogue.Current() : nullptr))

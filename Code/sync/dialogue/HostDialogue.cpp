@@ -176,7 +176,7 @@ VoteResult HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aP
         Restore(sender);
         break;
     case VoteResult::Force:
-        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
+        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}), m_host);
         [[fallthrough]];
     case VoteResult::Start:
         Begin(aPort, aParty, aRequest);

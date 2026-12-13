@@ -98,17 +98,22 @@ bool ValidShop(const ShopStock& aStock)
 std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPrice, const HolderMove& aSelection,
                                       const Bag& aBag)
 {
-    const auto& [item, count] = aSelection.stack;
+    auto [item, count] = aSelection.stack;
     if (!ValidShop(aStock) || aPrice.revision != aStock.revision || count <= 0 || aPrice.unit < 0 ||
         !item.WellFormed() || item.base == kGold || item.quest)
         return Reason::StaleOffer;
-    // Selling must not remove a list Skyrim is still wearing. Wait for the owner's unequip report.
-    if (item.RequiresActorState() && !MovableBinding(aSelection.stack))
+    // A row can start with a worn list even when it includes spares. Change only the
+    // equipment flags and require the whole selection in otherwise identical free lists.
+    if (item.worn || item.wornLeft)
     {
-        if (aSelection.action == HolderActions::Store && (item.worn || item.wornLeft) && Count(aBag, item) >= count)
+        if (aSelection.action != HolderActions::Store || item.HasBinding() || item.cannotWear || Count(aBag, item) <= 0)
+            return Reason::StaleOffer;
+        item.worn = item.wornLeft = false;
+        if (Count(aBag, item) < count)
             return Reason::Equipped;
-        return Reason::StaleOffer;
     }
+    if (item.RequiresActorState() && !MovableBinding(aSelection.stack))
+        return Reason::StaleOffer;
 
     const auto till = CountItem(aStock.carried, kGold) + CountItem(aStock.stored, kGold);
     if (till != aPrice.till)
