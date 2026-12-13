@@ -2,6 +2,7 @@
 import argparse
 import html
 import time
+from contextlib import contextmanager
 from ..common import (
     ACTIVATE_KEY,
     FLAMES,
@@ -194,6 +195,44 @@ def _steam_copy(ctx, instance, game, other):
     where = ctx.actor_snapshot(instance, copy["form"]).get("placement", {})
     if where.get("has_3d") is True and where.get("disabled") is False and len(where.get("position", [])) == 3:
         return copy["form"]
+
+
+def _party_visit(ctx, previous=None):
+    """A load replaces the world and preserves the current guest seat, including after earlier rejoins."""
+    def installed():
+        host, guest = (game.rpc({"cmd": "status"}) or {} for game in (ctx.host, ctx.guest))
+        for status in (host, guest):
+            session = status.get("session", {})
+            if session.get("state") in ("failed", "disconnected"):
+                raise ctx.failure(f"Lost the party during the host load: {session}")
+        if not playing_as(host, guest=False) or not playing_as(guest, guest=True):
+            return None
+        world = host["session"].get("world")
+        if (type(world) is not int or world <= 0 or type(guest["session"].get("world")) is not int
+                or guest["session"]["world"] != world
+                or guest["session"].get("transfer") is not True or (previous and previous[0] == world)):
+            return None
+        if previous and previous[1] != guest["player_id"]:
+            raise ctx.failure(f"Host load changed seat {previous[1]} to {guest['player_id']}")
+        return world, guest["player_id"]
+
+    return ctx.wait_for("both players installed in the host's world", installed, 195)
+
+
+def _save_sync(ctx, visit):
+    """Read the installed guest's transfer and its world together, without a heartbeat fallback."""
+    guest = ctx.player_command("client", {"cmd": "status"})
+    session, game = guest.get("session", {}), guest.get("game", {})
+    if (not playing_as(guest, guest=True) or session.get("transfer") is not True
+            or type(session.get("world")) is not int or (session["world"], guest["player_id"]) != visit
+            or game.get("join", {}).get("state") != "joined"):
+        raise ctx.failure(f"Expected installed guest in world and seat {visit}, got {session} seat {guest.get('player_id')}")
+    data = game.get("save_sync", {})
+    if (not isinstance(data, dict)
+            or any(type(data.get(key)) is not int or data[key] < 0 for key in ("ahead", "ahead_bytes", "world_bytes"))
+            or any(type(data.get(key)) is not bool for key in ("reused", "prefix", "retried"))):
+        raise ctx.failure(f"Guest has no usable save transfer observation: {data}")
+    return data
 
 
 class JoinActions:
@@ -424,21 +463,34 @@ class JoinActions:
         return path
 
 
+    @contextmanager
+    def guest_receives_save(ctx):
+        """Begin before the host writes. The guest may finish verifying before the file wait returns."""
+        visit = _party_visit(ctx)
+        before = _save_sync(ctx, visit)
+        yield visit
+
+        def verified():
+            now = _save_sync(ctx, visit)
+            return now["ahead"] > before["ahead"] and now["ahead_bytes"] > before["ahead_bytes"]
+
+        ctx.wait_for("the guest verifies the host's save during play", verified, 60,
+                     explain=lambda: f"before {before}, guest {_save_sync(ctx, visit)}")
+
+
     def host_loads_party(ctx, quick, menu=False):
         """The host's chosen save rolls back the whole party, keeping each character and saved place. Chosen by name or
         in the Load menu, a newer save exists: the chosen one loads, not the latest."""
-        _game = ctx.game()
-        names = {instance: ctx.player_record(instance)["name"] for instance in ("", "client")}
-        guest_level = ctx.player_record("client")["level"]
+        saved = {instance: ctx.player_record(instance) for instance in ("", "client")}
+        if not all(row.get("key") for row in saved.values()) or saved[""]["key"] == saved["client"]["key"]:
+            raise ctx.failure("Expected two distinct character keys before saving the party")
+        guest_level = saved["client"]["level"]
         ctx.console_on("", "set gamehour to 12")
-        # Each at rest first: a player still landing from an arrival is saved where it is not.
-        positions = {instance: ctx.player_rests(instance) for instance in ("", "client")}
-        # Save sync: each save the host makes goes ahead to the guest's store (My Games/.../SkyrimCoop/worlds).
-        worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
-        held = set(worlds.glob("*.world"))
-        # The host's player readies a left spell and a shout other than the guest's: the guest's load of the save applies
-        # its own record over the host's player, everything equipped off first (JoinBridge's ApplyItems).
-        magic = ctx.player_record("client")["magic"]
+        ctx.wait_for("both games reach noon before saving",
+                     lambda: all(abs(ctx.calendar(who).get("hour", 24) - 12) < 0.1 for who in saved), 10)
+        positions = {instance: ctx.player_rests(instance) for instance in saved}
+        # Distinct equipment exposes a guest left wearing the host's magic after the load.
+        magic = saved["client"]["magic"]
         spell = next(s for s in (FLAMES, HEALING) if magic["left"] != f"0:{s:X}")
         shout = next(s for s in (UNRELENTING_FORCE, STORM_CALL) if magic["shout"] != f"0:{s:X}")
         ctx.console_on("", f"player.equipspell {spell:X} left")
@@ -447,19 +499,13 @@ class JoinActions:
         host = ctx.player_record("")["magic"]
         if (host["left"], host["shout"]) != (f"0:{spell:X}", f"0:{shout:X}"):
             raise ctx.failure(f"[host] did not ready {spell:X} and {shout:X} for the save: {host}")
-        if quick or menu:
-            chosen = ctx.make_host_quicksave()
-        else:
-            name = f"HostLoadSelected_{int(time.time())}"
-            checkpoint = ctx.save_game("", name)
-            ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(checkpoint), 15)
-        ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
+        with ctx.guest_receives_save() as previous:
+            if quick or menu:
+                chosen = ctx.make_host_quicksave()
+            else:
+                chosen = ctx.save_game("", f"HostLoadSelected_{int(time.time())}")
+                ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(chosen), 15)
         ctx.moves_past_save(guest_level)
-        def timing():
-            """The guest's last join timings; None when its status is unreadable."""
-            status = ctx.join_status("client")
-            return status.get("timings") if status else None
-        before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
         if menu:
             # A newer row above it, saved as a player saves: a console save's bare name is another playthrough's and
             # a second quicksave replaces the first (save-game.md, "The Load menu's rows").
@@ -468,29 +514,27 @@ class JoinActions:
             # A later save catches loading the latest (PreviousSave()) instead of the chosen one.
             newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
             ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
-        _, mark = ctx.log_trail("", 1 << 62)
         if quick:
             ctx.press_key("", QUICKLOAD_KEY)
         elif menu:
             ctx.load_latest_from_menu("", row=1)
         else:
-            ctx.console_on("", f"load {name}")
-        # The last load's timings stay until the next: a load that never started is not judged by them.
-        ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
-        loaded = [line["text"] for line in ctx.log_trail("", mark)[0] if "HostService: the party loads " in line["text"]]
-        wanted = chosen.stem if quick or menu else name
-        if not loaded or not loaded[-1].endswith(wanted):
-            raise ctx.failure(f"[host] the party loads another save than the chosen {wanted}: {loaded}")
-        ctx.wait_for("the guest loads the save from its store and rejoins",
-                     lambda: (t := timing()) is not None and t != before and t.get("from_store") and t.get("outcome") == "joined", 120)
-        if (done := timing() or {}).get("payload_bytes"):
-            raise ctx.failure(f"the guest held the save, and the load sent it again: {done}")
+            ctx.run_console(f"load {chosen.stem}", timeout=195, _game=ctx.host)
+
+        restored = _party_visit(ctx, previous)
+        transfer = _save_sync(ctx, restored)
+        if not transfer["reused"] or transfer["retried"] or transfer["prefix"] or transfer["world_bytes"]:
+            raise ctx.failure(f"Guest did not reuse the verified save {chosen.name} in {restored}: {transfer}")
         ctx.party_restored(guest_level)
-        if (now := ctx.player_record("client")["magic"]) != magic:
-            raise ctx.failure(f"[client] the load left it the host's magic: {now}, its own {magic}")
-        for instance in ("", "client"):
-            if ctx.player_record(instance)["name"] != names[instance]:
-                raise ctx.failure(f"[{instance or 'host'}] the load restored another player's character")
+        for instance, expected in saved.items():
+            now = ctx.player_record(instance)
+            for field in ("key", "name", "level"):
+                if now[field] != expected[field]:
+                    raise ctx.failure(f"[{instance or 'host'}] {chosen.name} restored {field} {now[field]!r}, "
+                                      f"expected {expected[field]!r}")
+            equipped = magic if instance else host
+            if now["magic"] != equipped:
+                raise ctx.failure(f"[{instance or 'host'}] restored magic {now['magic']}, expected {equipped}")
             if distance(at := ctx.my_position(instance), positions[instance]) > 100:
                 raise ctx.failure(f"[{instance or 'host'}] did not return to its saved place: at "
                                   f"{[round(v) for v in at]}, saved at {[round(v) for v in positions[instance]]}")
@@ -511,7 +555,12 @@ class JoinActions:
         """The party plays on beyond a save made at noon: later hour, the guest a level up."""
         ctx.console_on("client", f"player.setlevel {guest_level + 1}")
         ctx.console_on("", "set gamehour to 17")
-        ctx.wait_for("the party moves beyond the chosen save", lambda: ctx.game_state("client").get("time", {}).get("hour", 0) > 16, 10)
+
+        def advanced():
+            guest = ctx.game_state("client")
+            return (guest.get("level") == guest_level + 1 and guest.get("time", {}).get("hour", 0) > 16
+                    and ctx.calendar("").get("hour", 0) > 16)
+        ctx.wait_for("both clocks and the guest's level advance past the chosen save", advanced, 10)
 
 
     def party_restored(ctx, guest_level):

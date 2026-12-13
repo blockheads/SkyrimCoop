@@ -8,6 +8,7 @@ from contextlib import ExitStack, contextmanager
 from uuid import uuid4
 
 from . import native_save, solo_save
+from ..actions.join import _party_visit
 from ..common import (
     ARMSMAN,
     BODY_CATEGORY,
@@ -29,7 +30,7 @@ from ..common import (
     UP_KEY,
 )
 from ..errors import TestFailure
-from ..game import between_visits, main_menu_ready, player_loaded, playing_as
+from ..game import between_visits, main_menu_ready, player_loaded
 from ..utilities import log
 from ..comparisons import (
     distance,
@@ -494,27 +495,6 @@ def scenario_guest_reuses_world_cache(ctx):
 def _save_name(number, character, modded):
     stamp = time.strftime("%Y%m%d%H%M%S")
     return f"Save{number}_{character}_{int(modded)}_507269736F6E6572_QASmoke_000001_{stamp}_1_1"
-
-
-def _party_visit(ctx, previous=None):
-    """A load replaces the world and preserves the current guest seat, including after earlier rejoins."""
-    def installed():
-        host, guest = (game.rpc({"cmd": "status"}) or {} for game in (ctx.host, ctx.guest))
-        for status in (host, guest):
-            session = status.get("session", {})
-            if session.get("state") in ("failed", "disconnected"):
-                raise ctx.failure(f"Lost the party during the host load: {session}")
-        if not playing_as(host, guest=False) or not playing_as(guest, guest=True):
-            return None
-        world = host["session"].get("world")
-        if (type(world) is not int or world <= 0 or guest["session"].get("world") != world
-                or guest["session"].get("transfer") is not True or (previous and previous[0] == world)):
-            return None
-        if previous and previous[1] != guest["player_id"]:
-            raise ctx.failure(f"Host load changed seat {previous[1]} to {guest['player_id']}")
-        return world, guest["player_id"]
-
-    return ctx.wait_for("both players installed in the host's world", installed, 195)
 
 
 def _guest_join(ctx):
