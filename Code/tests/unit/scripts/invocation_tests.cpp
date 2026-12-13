@@ -273,6 +273,17 @@ TEST_CASE("A guest delivers personal effects and startup without running the wor
     CHECK_FALSE(vm.Event({lever, "OnUpdateGameTime"}, {}));
 }
 
+TEST_CASE("A guest inventory request observes the same teammate requirement as the host",
+          "[scripts][req:features/followers:E6]")
+{
+    const auto view = Party();
+    const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
+    const NativeCall open{{"Actor", "OpenInventory"}, 99};
+    const auto denied = PlanNative(view, cause, open);
+    CHECK_FALSE(denied.open);
+    CHECK(denied.suppress);
+}
+
 TEST_CASE("Only the story asks the whole party for gold, the addressee keeps personal goods and skills",
           "[scripts][req:party/party-payment:R3][req:party/party-payment:R4]")
 {

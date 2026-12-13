@@ -272,6 +272,22 @@ TEST_CASE_METHOD(ScriptGames, "A change of purse invalidates the old pick even w
     CHECK(thirdBag.bag[goldStack] == 5);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A guest cannot use a trade line to search an ordinary innkeeper",
+                 "[scripts][req:features/followers:E6][req:features/dialogue:R5]")
+{
+    const auto cause = Pick();
+    vm->Query(10, cause, 42, {});
+    Frames();
+    vm->Start(10, 30);
+    const auto plan = vm->Native(30, 42).Plan({{"Actor", "OpenInventory"}, innkeeper});
+    if (plan.open)
+        vm->Open(plan.cause, plan.task, innkeeper);
+    Frames();
+    CHECK(away.menus.empty());
+    CHECK(home.menus.empty());
+    CHECK(plan.suppress);
+}
+
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
                  "[scripts][req:features/dialogue:R5][req:party/each-players-own:R4][req:party/each-players-own:R8]")
 {
