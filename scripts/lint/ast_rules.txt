@@ -1,5 +1,9 @@
 set output diag
 set bind-root false
+let featureMethod cxxMethodDecl(isExpansionInMainFile(), isDefinition(), unless(isImplicit()), isExpansionInFileMatching("Code/sync/[^/]+/[^/]+[.]cpp$"), unless(isExpansionInFileMatching("Code/sync/(core|game)/")), ofClass(cxxRecordDecl(isExpansionInFileMatching("Code/sync/[^/]+/[^/]+[.]h$"))))
+let hostFile isExpansionInFileMatching("/Host[A-Z][^/]*[.]cpp$")
+let hostClass ofClass(cxxRecordDecl(matchesName("::Host[A-Z]")))
+match cxxMethodDecl(featureMethod, anyOf(allOf(hostClass, unless(hostFile)), allOf(hostFile, unless(hostClass)))).bind("host_implementation")
 let refCounted cxxRecordDecl(isSameOrDerivedFrom(hasAnyName("::NiRefObject", "::hkReferencedObject", "::BSHandleRefObject", "::TESObjectREFR")))
 let rawRefCounted hasType(pointerType(pointee(hasDeclaration(refCounted))))
 let longLived cxxRecordDecl(matchesName("(Service|Bridge|Engine|Watch|Tracker|Cache)$"), unless(isLambda()))

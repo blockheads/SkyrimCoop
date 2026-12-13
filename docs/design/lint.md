@@ -65,6 +65,10 @@ The scheduler budgets 1.2 GB per job, up to eight jobs, with two when memory inf
 
 `scripts/lint/ast_rules.txt` holds clang-query rules for what tidy has no check for:
 
+- **`host_implementation`** checks method definitions in the top level of each sync feature. A class
+  declared in a feature header with a name like `HostFollowers` belongs in `Host*.cpp`. Other classes
+  such as `Followers` use separate files. Shared rules, file-local helpers, core and game wiring are
+  outside this check.
 - **`held_engine_pointer`:** a raw pointer to a reference-counted engine object (`NiRefObject`,
   `hkReferencedObject`, `TESObjectREFR`: references, actors, nodes) in a static, or in a field of a long-lived
   class (`*Service`, `*Bridge`, `*Engine`, `*Watch`, `*Tracker`, `*Cache`). The engine can free it between frames.

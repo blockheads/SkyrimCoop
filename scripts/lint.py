@@ -33,6 +33,7 @@ WARNING = re.compile(r"^(?P<path>[^\s:(]+)[:(](?P<line>\d+)[:,](?P<col>\d+)\)?:?
 # clang-cl's commands print path(line,col), clang's path:line:col.
 BINDING = re.compile(r'^(?P<path>[^\s(:]+)(?:\((?P<line>\d+),\d+\)|:(?P<line2>\d+):\d+): note: "(?P<rule>\w+)" binds here')
 RULE_TEXT = {
+    "host_implementation": "put Host class methods in Host*.cpp and every-game methods in their own file",
     "held_engine_pointer": "a reference-counted engine object held by raw pointer past the call (hold a handle, "
                            "an NiPointer or a form id)",
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",

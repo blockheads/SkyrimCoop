@@ -1,4 +1,5 @@
 """lint.py reads the tools' findings in our files only, and gives the tools a command they can run."""
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,33 @@ class Findings(unittest.TestCase):
             found = lint.query("Code/engine/A.cpp")
         self.assertEqual(len(found), 1)
         self.assertIn("Code/engine/A.cpp:7: a thread-local set and put back by hand", found[0])
+
+
+class FeatureFiles(unittest.TestCase):
+    @unittest.skipUnless((lint.LLVM / "clang-query").is_file(), "needs the project LLVM toolchain")
+    def test_clang_separates_host_and_every_game_definitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "Code/sync"
+            files = []
+            for folder in ("loot", "game", "core", "loot/rules"):
+                feature = root / folder
+                feature.mkdir(parents=True, exist_ok=True)
+                (feature / "Loot.h").write_text(
+                    "class HostLoot { struct Stock { void Read(); }; void Take(); }; class Loot { void Show(); };")
+                for name in ("HostPickup.cpp", "Pickup.cpp"):
+                    source = feature / name
+                    code = ('#include "Loot.h"\nvoid HostLoot::Take() {}\nvoid Loot::Show() {}\n'
+                            'namespace { struct Helper { void Run() {} }; }\n')
+                    if name.startswith("Host"):
+                        code += "void HostLoot::Stock::Read() {}\n"
+                    source.write_text(code)
+                    files.append(source)
+            result = subprocess.run([lint.LLVM / "clang-query", "-f", lint.RULES, *files, "--"],
+                                    capture_output=True, text=True, check=True)
+            matches = [m for line in result.stdout.splitlines()
+                       if (m := lint.BINDING.match(line)) and m["rule"] == "host_implementation"]
+            self.assertCountEqual([(Path(m["path"]).relative_to(root).as_posix(), m["line"] or m["line2"])
+                                   for m in matches], [("loot/HostPickup.cpp", "3"), ("loot/Pickup.cpp", "2")])
 
 
 class TestFiles(unittest.TestCase):

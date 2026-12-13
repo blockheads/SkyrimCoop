@@ -339,6 +339,11 @@ Rules can include values and pure helpers from their feature, core and party. Ex
 Each sync port needs an include under `tests/fake/`. The compiler checks overrides and the tests
 exercise the implementation.
 
+The filename tells you who runs a feature's code. For example, the host decides a pickup in
+[`HostPickup.cpp`](../Code/sync/inventory/HostPickup.cpp) and every game applies it in
+[`Pickup.cpp`](../Code/sync/inventory/Pickup.cpp). [Clang checks](design/lint.md#ast-rules) that methods of
+`Host` classes stay in `Host*.cpp` and the other feature classes stay in separate files.
+
 Hooks can import engine, hook support, common and base headers. The plugin connects the callbacks.
 Adapters can use engine types, other adapters, the narrow interfaces, values and a few common helpers.
 `plugin/Play/` cannot include the harness. Production never includes tests. The
