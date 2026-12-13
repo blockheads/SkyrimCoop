@@ -15,7 +15,7 @@ from .actions.join import JoinActions
 from .common import ENTER_KEY, SAVE_REFUSAL
 from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
-from .scenarios import interface, menus, native_save, session, solo_save
+from .scenarios import interface, menus, native_save, session, solo_save, v1
 from .scenarios.recorded import names_in_every_case
 from .runtime import Runtime
 from .session import Session
@@ -317,6 +317,12 @@ class NativeSave(unittest.TestCase):
             self.ctx.player_command.return_value = {"path": "D:/Saves"}
             with self.assertRaisesRegex(AssertionError, "expected Skyrim"):
                 native_save.save_path(self.ctx, "host", "sample")
+            with patch.object(v1, "WINDOWS", False):
+                for scenario in (v1.ingredient_host_control, v1.enchantment_host_control):
+                    self.ctx.player_command.reset_mock()
+                    with self.assertRaisesRegex(AssertionError, "expected Skyrim"):
+                        scenario(self.ctx)
+                    self.ctx.player_command.assert_called_once_with("host", {"cmd": "save_folder"})
 
     def test_either_existing_half_in_either_folder_blocks_the_save(self):
         with tempfile.TemporaryDirectory() as root, ExitStack() as files:

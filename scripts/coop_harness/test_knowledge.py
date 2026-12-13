@@ -1,5 +1,6 @@
 """The v1 controls must read the chosen form again after a real menu action and each load step."""
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .common import BLUE_MOUNTAIN_FLOWER, FIRE_DAMAGE_ENCHANTMENT, ITEM_LISTS, WHEAT
@@ -15,6 +16,9 @@ class KnowledgeControls(unittest.TestCase):
         self.ctx.game_state.return_value = {"online": True}
         self.ctx.stop_game.return_value = True
         self.ctx.wait_for.side_effect = self.observe
+        slot = patch.object(v1.solo_save, "console_slot", return_value=Path("Control.ess"))
+        slot.start()
+        self.addCleanup(slot.stop)
         checkpoint = patch.object(v1.solo_save, "console_save", return_value="Control")
         self.checkpoint = checkpoint.start()
         self.addCleanup(checkpoint.stop)
@@ -82,7 +86,7 @@ class KnowledgeControls(unittest.TestCase):
     def test_a_failed_shutdown_cannot_launch_another_host(self):
         self.ctx.stop_game.return_value = False
         with self.assertRaisesRegex(AssertionError, "stop the host"):
-            v1.reload_host_save(self.ctx, WHEAT)
+            v1.reload_host_save(self.ctx, WHEAT, "Control")
         self.ctx.launch.assert_not_called()
 
     def test_disenchanting_cannot_lose_a_learned_base_on_menu_close(self):

@@ -196,16 +196,17 @@ def learn_ingredient(ctx):
     return form, learned
 
 
-def require_isolated_saves(ctx):
+def knowledge_slot(ctx):
     if WINDOWS:
         raise ctx.failure("The host knowledge controls need isolated Proton saves. Windows shares Documents.")
+    return solo_save.console_slot(ctx, "host").stem
 
 
 def ingredient_host_control(ctx):
     """The same native ingredient knowledge survives the host's own save/load."""
-    require_isolated_saves(ctx)
+    name = knowledge_slot(ctx)
     form, learned = learn_ingredient(ctx)
-    for when, row in reload_host_save(ctx, form):
+    for when, row in reload_host_save(ctx, form, name):
         if row["effects"] & learned != learned:
             raise ctx.failure(f"Host ingredient {form:X} lost effects {when}, {learned:#x} -> {row['effects']:#x}")
 
@@ -252,17 +253,18 @@ def learn_enchantment(ctx):
 
 def enchantment_host_control(ctx):
     """The host learns by disenchanting and retains that knowledge across its own save/load."""
-    require_isolated_saves(ctx)
+    name = knowledge_slot(ctx)
     form, base = learn_enchantment(ctx)
-    for when, row in reload_host_save(ctx, form):
+    for when, row in reload_host_save(ctx, form, name):
         if row["form"] != base or row["known"] is not True:
             raise ctx.failure(f"Expected the host to know Fire Damage {base:X} {when}, got {row}")
 
 
-def reload_host_save(ctx, form):
+def reload_host_save(ctx, form, name):
     """Observe the fresh process before hosting as well as after the guest returns."""
     with ExitStack() as files:
-        name = solo_save.console_save(ctx, files, "host")
+        # Check isolation and the unused name again immediately before the write.
+        solo_save.console_save(ctx, files, "host", name)
         if ctx.game_state("client").get("online"):
             ctx.disconnect_client()
         if not ctx.stop_game(_game=ctx.host):

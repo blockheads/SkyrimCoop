@@ -31,9 +31,14 @@ def verify_only_save(ctx, expected, before, rows):
             raise ctx.failure(f"Save changed under the overwrite prompt: {path}")
 
 
-def console_save(ctx, files, instance, name=None):
+def console_slot(ctx, instance, name=None):
     path = native_save.save_path(ctx, instance, name or "Session" + uuid4().hex[:16])
     native_save.unused(ctx, path)
+    return path
+
+
+def console_save(ctx, files, instance, name=None):
+    path = console_slot(ctx, instance, name)
     ctx.console_on(instance, f"save {path.stem}")
     own(ctx, files, path)
     return path.stem
