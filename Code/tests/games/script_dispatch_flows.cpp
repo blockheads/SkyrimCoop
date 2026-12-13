@@ -311,6 +311,22 @@ TEST_CASE_METHOD(ScriptGames, "A guest cannot use a trade line to search an ordi
     CHECK(plan.suppress);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A guest effect cannot open a second native gift menu on the speaker",
+                 "[scripts][gift-menu][req:party/each-players-own:R9][req:features/dialogue:R5]")
+{
+    const auto calls = guest.ScriptInput();
+    constexpr uint64_t effect = 0x2001200000014;
+    const auto cause = calls->Event({effect, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    REQUIRE(cause->personal);
+    calls->Query(12, cause, effect, {});
+    calls->Start(12, 13);
+    const auto frame = calls->Native(13, effect);
+    const auto provider = awayActors.actors.at(speaker.actor).key.form;
+    CHECK(frame.Plan({{"Actor", "ShowGiftMenu"}, provider}).suppress);
+    CHECK_FALSE(frame.Plan({{"Actor", "GetLevel"}, 0x14}).suppress);
+}
+
 TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the result of the host's gift line",
                  "[scripts][gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8]")
 {
