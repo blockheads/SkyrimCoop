@@ -91,6 +91,11 @@ each command's object output under `build/.objs`. Old objects from a moved sourc
 do not define the set. The check includes every member of the plugin libraries, even an archive member
 the linker never selected.
 
+The check also walks the plugin's source folders. Every `.cpp` in those folders must have
+a current dev object, including the harness when enabled. Sources under
+`Code/sync/<feature>/rules/` must compile in `SkyrimCoopRules`. A stale object or the same
+file compiled into a test binary cannot satisfy either check.
+
 - `TARGETS` covers the plugin, its objects, engine, sync, rules, save transfer, encoding, network,
   base, common and UI models. The harness participates through `SkyrimCoopObjects` when enabled.
   The loader, vanilla harness, tests and external sources are outside this link.

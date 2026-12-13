@@ -398,8 +398,11 @@ harness enter through [LocalPlay](../Code/harness/TestHarness/Play/LocalPlay.cpp
 ## How the plugin starts a game
 
 The [Windows plugin](../Code/plugin/xmake.lua) links all hook and adapter sources. Keep one intercept
-per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) compiles
-`*/rules/*.cpp` separately from feature operations. Keep gameplay choices in those shared handlers.
+per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) picks up new
+sources by folder. Put decisions in `sync/<feature>/rules/` to compile them in `SkyrimCoopRules`.
+The save codec has its own library. The other sync sources compile together. The
+[Windows build check](design/lint.md#dead-code) catches a forgotten source and a rule compiled
+outside its library. Put `*_tests.cpp` and `*_flows.cpp` under `Code/tests/`.
 
 [Online play](../Code/plugin/Play/Online.cpp) drives Steam admission.
 [SteamRoom](../Code/sync/join/SteamRoom.cpp) creates a [private lobby](re/systems/character-start.md#who-can-join-a-running-game).
