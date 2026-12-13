@@ -92,7 +92,7 @@ std::optional<Sections> Inspect(std::string_view aFile)
             // SKSE itself repeats record types, including empty REGE records. Only our WRLD is singular.
             if (id != kCoSavePluginId || record->tag != kWorldRecordType)
                 continue;
-            if (sections.world || record->countOrVersion != kWorldRecordVersion || record->data.empty())
+            if (sections.world || !KnownWorldVersion(record->countOrVersion) || record->data.empty())
                 return {};
             sections.world = record->data;
         }

@@ -83,7 +83,7 @@ SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aTold
     case SaveFailure::MissingRecord:
         return {false, "SkyrimCoop couldn't confirm the party record. Try saving again."};
     case SaveFailure::Interrupted:
-        return {false, "That save is incomplete. Save again before leaving, and load only the new save."};
+        return {false, "The party changed during the save. Save again before leaving to keep your latest progress."};
     case SaveFailure::None:
     case SaveFailure::Count:
         return {};

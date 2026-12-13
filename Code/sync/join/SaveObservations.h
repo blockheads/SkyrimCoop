@@ -161,6 +161,15 @@ class SaveObservations
         {
             load.last = CheckHostLoad(load.proof, aFrame.ready, expired, aFrame.mainMenu);
             update.ordinary = load.last;
+            if (load.last == LoadResult::Loaded)
+            {
+                const auto record = m_archive.Solo();
+                if (record.version == kInterruptedWorldVersion)
+                {
+                    update.recoveredParty = true;
+                    m_archive.Replace(record.bytes); // Future saves describe their own capture.
+                }
+            }
         }
         if (load.last != LoadResult::Pending && load.last != LoadResult::Reverting)
             m_load.reset();

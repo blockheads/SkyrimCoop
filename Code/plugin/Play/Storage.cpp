@@ -331,12 +331,13 @@ LoadResult Storage::Pump(Game* apGame)
                                        .ready = settled && game && Ready(),
                                        .mainMenu = settled && Native::Creation::MainMenu(),
                                        .attached = apGame != nullptr});
-        if (update.ordinary == LoadResult::Failed && InvalidRecords())
+        if (update.recoveredParty)
         {
-            if (Archive().Solo().version == kInterruptedWorldVersion)
-                Utils::ShowHudMessage("This save was interrupted. Load a different save before playing.");
-            spdlog::warn("Party records are unreadable. This save cannot host a party.");
+            Utils::ShowHudMessage("Party progress may be a moment behind this save. Check your last reward.");
+            spdlog::warn("Loaded the last complete party record from an interrupted save.");
         }
+        if (update.ordinary == LoadResult::Failed && InvalidRecords())
+            spdlog::warn("Party records are unreadable. This save cannot host a party.");
         if (apGame && update.transfer)
             apGame->Loaded(*update.transfer);
     }

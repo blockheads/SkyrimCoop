@@ -66,9 +66,10 @@ class SaveWrite
         SaveWrite call(std::move(aRecords), std::move(aCheck));
         const ScopedSet current(s_current, &call);
         const bool saved = aSave();
-        if (call.m_interrupted)
+        const auto result = DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written);
+        if (result == SaveFailure::None && call.m_records.version == kInterruptedWorldVersion)
             return SaveFailure::Interrupted;
-        return DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written);
+        return result;
     }
 
     [[nodiscard]] static bool Active() noexcept
@@ -94,7 +95,6 @@ class SaveWrite
     inline static thread_local SaveWrite* s_current{};
     WorldRecord m_records;
     Check m_check;
-    bool m_interrupted{};
     std::optional<bool> m_written;
 };
 
@@ -104,10 +104,9 @@ inline WorldRecord PinnedRecords()
     if (!call)
         return {};
     // Freezing Papyrus can run more callbacks after the initial save request.
-    if (call->m_check && !call->m_interrupted)
-        call->m_interrupted = !call->m_check();
-    // Skyrim may already have written the ESS. Mark this pair unusable even if the outer call returns false.
-    return call->m_interrupted ? WorldRecord::Interrupted() : call->m_records;
+    if (call->m_check && call->m_records.version == kWorldRecordVersion && !call->m_check())
+        call->m_records.version = kInterruptedWorldVersion;
+    return call->m_records;
 }
 
 inline void RecordWritten(bool aWritten)

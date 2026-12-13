@@ -12,8 +12,14 @@ namespace Coop
 inline constexpr uint32_t kCoSavePluginId = 0x534b4350;  // SKCP
 inline constexpr uint32_t kWorldRecordType = 0x57524c44; // WRLD
 inline constexpr uint32_t kWorldRecordVersion = 1;
-inline constexpr uint32_t kInterruptedWorldVersion = 0; // An incomplete save must never look like a new solo world.
+// Same payload as WRLD v1. The VM changed after this complete party snapshot was pinned.
+inline constexpr uint32_t kInterruptedWorldVersion = kWorldRecordVersion | 0x80000000u;
 inline constexpr uint32_t kMaxCoSaveRecordSize = SaveTransfer::kMaxSave; // Bound SKSE reads by the session limit.
+
+[[nodiscard]] constexpr bool KnownWorldVersion(uint32_t aVersion)
+{
+    return aVersion == kWorldRecordVersion || aVersion == kInterruptedWorldVersion;
+}
 
 enum class LoadStatus : uint8_t
 {
@@ -30,14 +36,9 @@ struct WorldRecord
     uint32_t version{kWorldRecordVersion};
     bool damaged{};
 
-    [[nodiscard]] static WorldRecord Interrupted()
-    {
-        return {std::make_shared<const std::string>("Interrupted SkyrimCoop save"), kInterruptedWorldVersion};
-    }
-
     [[nodiscard]] LoadStatus Status() const
     {
-        if (damaged || version != kWorldRecordVersion)
+        if (damaged || !KnownWorldVersion(version) || (!bytes && version == kInterruptedWorldVersion))
             return LoadStatus::Invalid;
         return bytes ? LoadStatus::Present : LoadStatus::Missing;
     }
