@@ -22,8 +22,6 @@ SavedInventory HostInventory::Snapshot(GameLoop, InventoryImage aImage) const
     }
     if (aImage == InventoryImage::Ordinary)
         return result;
-    for (const auto& [key, listing] : m_stock)
-        result.stock.push_back({key.merchant, key.item, listing.revision, listing.count, m_tills.at(key.merchant)});
     return result;
 }
 

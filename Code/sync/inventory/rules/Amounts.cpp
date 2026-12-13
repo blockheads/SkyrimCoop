@@ -14,6 +14,16 @@ std::optional<Adjustment> DecideReport(const Taker* apPlayer, const Report& aRep
     return Adjustment{accepted, accepted - delta};
 }
 
+std::optional<Tuition> TrainerPayment(PlayerId aPlayer, PlayerId aHost, const Report& aReport, int32_t aAccepted)
+{
+    // 52667 already put a host student's gold in the real trainer. A guest paid its copy.
+    if (aPlayer == aHost || !aReport.trainer || aReport.trainer->life == LifeId{} ||
+        aReport.trainer->actor == SubjectId{} || aReport.drop || aReport.amount.item.base != kGold ||
+        aReport.amount.item.RequiresActorState() || aAccepted >= 0 || aAccepted == INT32_MIN)
+        return {};
+    return Tuition{*aReport.trainer, -aAccepted, aReport.amount.item};
+}
+
 std::optional<int64_t> ApplyAmount(int64_t aTotal, int32_t aDelta)
 {
     if ((aDelta > 0 && aTotal > INT64_MAX - aDelta) || (aDelta < 0 && aTotal < INT64_MIN - aDelta))

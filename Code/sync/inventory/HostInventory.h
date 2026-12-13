@@ -27,7 +27,6 @@ class HostInventory
     explicit HostInventory(Session& aSession) : m_out(aSession), m_host(aSession.Local())
     {
     }
-    void InterruptOffers(GameLoop);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
     void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);
@@ -133,7 +132,6 @@ class HostInventory
     [[nodiscard]] const Bag* FindBag(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
-    friend struct InventoryOrders;
     friend class Inventory;
     [[nodiscard]] std::vector<Taken> Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
                                               std::span<const SubjectId> aAppeared);
@@ -152,21 +150,9 @@ class HostInventory
     [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
-    void OnTrade(PlayerId aSender, const Trade& aTrade);
     void OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport);
     void OnReport(PlayerId aSender, const Report& aReport);
     std::vector<PlayerId> m_order;
-    struct Listing
-    {
-        int32_t count{};
-        uint64_t revision{};
-        std::map<PlayerId, Prices> quotes;
-        [[nodiscard]] Stock Offer(OfferKey aKey, Prices aPrices) const;
-    };
-    [[nodiscard]] std::optional<Stock> OfferFor(PlayerId aPlayer, OfferKey aKey) const;
-    void SendOffers(OfferKey aKey, const Listing& aListing);
-    std::map<OfferKey, Listing> m_stock;
-    std::map<SubjectId, int32_t> m_tills;
     std::map<PlayerId, uint64_t> m_reports;
     struct Transfer
     {

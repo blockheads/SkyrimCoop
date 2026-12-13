@@ -1,7 +1,6 @@
 #include <array>
 #include <catch2/catch.hpp>
 #include <inventory/rules/Amounts.h>
-#include <inventory/rules/Commerce.h>
 #include <party/rules/Payment.h>
 using namespace Coop;
 

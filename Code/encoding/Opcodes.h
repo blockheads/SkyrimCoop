@@ -18,7 +18,6 @@
     X(RequestGrab)                     \
     X(RequestRelease)                  \
     X(RequestPose)                     \
-    X(RequestTrade)                    \
     X(RequestAmount)                   \
     X(RequestActorReport)              \
     X(RequestRetireActor)              \
@@ -95,7 +94,6 @@
     X(NotifyAmount)                    \
     X(NotifyPose)                      \
     X(NotifyAliasMoved)                \
-    X(NotifyStock)                     \
     X(NotifyActorRecord)               \
     X(NotifyRetireActor)               \
     X(NotifyPlayerLife)                \

@@ -6,18 +6,6 @@
 
 namespace Coop
 {
-class HostInventory;
-class Inventory;
-
-// Exercise the stock packet contracts, including the host's own loopback.
-// Native menus submit HolderInput instead. See holder_transfer_flows for that route.
-struct InventoryOrders
-{
-    static void Restock(HostInventory& aHost, OfferKey aKey, int32_t aCount, int32_t aTill);
-    static void Quote(HostInventory& aHost, PlayerId aPlayer, OfferKey aKey, Prices aPrices);
-    static void TradeAt(const Inventory& aItems, const Stock& aOffer, Side aSide);
-};
-
 struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
 {
     DropPort* Drops() override

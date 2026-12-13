@@ -17,11 +17,6 @@ enum class Reason : uint8_t
     Overflow,
     DifferentStack
 };
-enum class Side : uint8_t
-{
-    Buy,
-    Sell
-};
 
 struct Grip
 {
@@ -294,35 +289,5 @@ struct AliasMoved
         a(action, stack, finder);
     }
     bool operator==(const AliasMoved&) const = default;
-};
-
-struct Stock
-{
-    SubjectId merchant{};
-    ItemId item{};
-    uint64_t revision{};
-    int32_t count{};
-    int32_t buy{};
-    int32_t sell{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(merchant, item, revision, count, buy, sell);
-    }
-    bool operator==(const Stock&) const = default;
-};
-
-struct Trade
-{
-    ActorLife actor{};
-    SubjectId merchant{};
-    ItemId item{};
-    uint64_t revision{};
-    int32_t price{};
-    Side side{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(actor, merchant, item, revision, price, side);
-    }
-    bool operator==(const Trade&) const = default;
 };
 } // namespace Coop

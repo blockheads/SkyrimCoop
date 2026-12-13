@@ -8,7 +8,7 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     save.story = StoryId{4};
     const SubjectId cup{8}, merchant{9};
     const ItemId mug{12};
-    save.inventory.stock.push_back({merchant, mug, 10, 2, 20});
+    save.inventory.legacyStock.push_back({merchant, mug, 10, 2, 20});
     save.inventory.objects.push_back({cup, StackKey{mug}, true, {}, {cup}});
     save.inventory.legacyAliases.push_back({SubjectId{33}, merchant, mug});
     REQUIRE(ValidSave(save));
@@ -19,7 +19,7 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     }
     SECTION("a merchant has two balances in the same save")
     {
-        save.inventory.stock.push_back({merchant, ItemId{13}, 11, 3, 21});
+        save.inventory.legacyStock.push_back({merchant, ItemId{13}, 11, 3, 21});
     }
     SECTION("a legacy save repeats the same quest stack")
     {
@@ -27,11 +27,11 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     }
     SECTION("a merchant lists an item twice")
     {
-        save.inventory.stock.push_back({merchant, mug, 11, 3, 20});
+        save.inventory.legacyStock.push_back({merchant, mug, 11, 3, 20});
     }
     SECTION("a merchant has negative stock")
     {
-        save.inventory.stock.front().count = -2;
+        save.inventory.legacyStock.front().count = -2;
     }
     CHECK_FALSE(ValidSave(save));
 }

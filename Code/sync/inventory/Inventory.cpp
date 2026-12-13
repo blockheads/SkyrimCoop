@@ -53,9 +53,7 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
             work->placement = Placement::Free;
         return;
     }
-    if (const auto* offer = MessageAs<NotifyStock>(aNotice))
-        m_view.offers[{offer->merchant, offer->item}] = *offer;
-    else if (const auto* dress = MessageAs<NotifyDress>(aNotice))
+    if (const auto* dress = MessageAs<NotifyDress>(aNotice))
     {
         if (dress->item != ItemId{} && dress->item < ItemId{0xff000000})
             m_clothes.push_back(dress->item);

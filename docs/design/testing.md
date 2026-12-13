@@ -139,15 +139,15 @@ The check pins the reviewed observer headers and slots to their files and reject
   at a scenario's request. Shutdown and world loss release it. Check actual installation before
   claiming an observation is available.
 
-**Separate test access.** [Inventory](../../Code/sync/inventory/Inventory.h) and
-[HostInventory](../../Code/sync/inventory/HostInventory.h) each declare `friend struct InventoryOrders`.
-These two unconditional declarations grant private access in production headers. They are outside
-the conditional count because neither compiles a harness branch. Only the
-[fake fixture](../../Code/tests/fake/FakeInventory.cpp) defines `Restock`, `Quote` and `TradeAt`.
-They stage stock and prices or submit packets, including host loopback. The
-[holder flows](../../Code/tests/games/holder_transfer_flows.cpp) use the same `HolderInput` as a menu.
+**Shop tests.** [ShopGames](../../Code/tests/fake/ShopGames.h) puts a merchant in the host's NPC
+population. Each customer supplies their own menu handle and price. Both the
+[commerce cases](../../Code/tests/games/commerce_flows.cpp) and
+[holder cases](../../Code/tests/games/holder_transfer_flows.cpp) submit `HolderInput` and check
+the resulting lists. The [rewind case](../../Code/tests/games/restore_flows.cpp) restores the
+merchant's native inventory separately from the party record, as Skyrim does.
 
-A third access point is the protected `Game::Active()`. It lends the current world's seats to
+**Separate test access.** The protected `Game::Active()` is available to derived classes.
+It lends the current world's seats to
 host startup and to [FixtureGame](../../Code/tests/fake/FixtureGame.h). Only the fixture can
 seat test players directly with a default character ID. This skips authentication and save transfer.
 Use the [transport flows](../../Code/tests/games/transport_flows.cpp) to exercise those steps.

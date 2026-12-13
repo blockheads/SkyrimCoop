@@ -1,71 +1,11 @@
 #include <Messages/InventoryMessages.h>
-#include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
-#include <inventory/rules/Commerce.h>
 #include <party/rules/Payment.h>
 
 namespace Coop
 {
-void HostInventory::InterruptOffers(GameLoop)
-{
-    for (auto& [key, listing] : m_stock)
-    {
-        listing.quotes.clear();
-        ++listing.revision;
-    }
-}
-
-Stock HostInventory::Listing::Offer(OfferKey aKey, Prices aPrices) const
-{
-    return {aKey.merchant, aKey.item, revision, count, aPrices.buy, aPrices.sell};
-}
-
-std::optional<Stock> HostInventory::OfferFor(PlayerId aPlayer, OfferKey aKey) const
-{
-    const auto* listing = Find(m_stock, aKey);
-    const auto* prices = listing ? Find(listing->quotes, aPlayer) : nullptr;
-    if (!prices)
-        return {};
-    return listing->Offer(aKey, *prices);
-}
-
-void HostInventory::SendOffers(OfferKey aKey, const Listing& aListing)
-{
-    for (const auto& [player, prices] : aListing.quotes)
-        m_out.SendTo(player, MessageFrom<NotifyStock>(aListing.Offer(aKey, prices)));
-}
-
-void HostInventory::OnTrade(PlayerId aSender, const Trade& aTrade)
-{
-    const OfferKey key{aTrade.merchant, aTrade.item};
-    const auto stock = OfferFor(aSender, key);
-    const auto* till = Find(m_tills, aTrade.merchant);
-    const StackKey goods{aTrade.item}, gold{kGold};
-    const auto funds = aTrade.side == Side::Buy ? CountItem(aSender, kGold, ItemScope::Spendable)
-                                                : CountStack(aSender, gold);
-    const auto result = DecideTrade(FindPlayer(aSender), stock ? &*stock : nullptr, aTrade, CountStack(aSender, goods),
-                                    funds, till ? *till : 0);
-    if (const auto* reason = std::get_if<Reason>(&result))
-    {
-        if (stock)
-            m_out.SendTo(aSender, MessageFrom<NotifyStock>(*stock));
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTrade.merchant, *reason}));
-    }
-    const auto edit = std::get<Exchange>(result);
-    auto& listing = m_stock.at(key);
-    listing.count -= edit.goods;
-    ++listing.revision;
-    m_tills.at(aTrade.merchant) -= edit.gold;
-    Change(aSender, {goods, edit.goods});
-    if (edit.gold < 0)
-        Debit(aSender, kGold, -edit.gold);
-    else if (edit.gold)
-        Change(aSender, {gold, edit.gold});
-    SendOffers(key, listing);
-}
-
 void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
 {
     auto& last = m_reports[aSender];

@@ -150,10 +150,10 @@ bool ValidInventory(const SavedInventory& aInventory)
         if (!stacks.insert(list.stack).second)
             return false;
 
-    // The stock is per item. All of a merchant's listings draw on the same till.
+    // Older v23 records repeated the merchant's till on each stock entry.
     std::set<std::pair<SubjectId, ItemId>> listings;
     std::map<SubjectId, int32_t> tills;
-    for (const auto& offer : aInventory.stock)
+    for (const auto& offer : aInventory.legacyStock)
     {
         if (offer.count < 0 || offer.till < 0 || !listings.emplace(offer.merchant, offer.item).second)
             return false;

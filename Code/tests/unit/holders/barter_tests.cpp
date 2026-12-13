@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 #include <holders/rules/Barter.h>
 #include <holders/rules/Transfer.h>
-#include <inventory/rules/Commerce.h>
+#include <inventory/rules/Amounts.h>
 
 namespace
 {

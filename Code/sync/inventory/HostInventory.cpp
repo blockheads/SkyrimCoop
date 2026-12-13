@@ -91,8 +91,6 @@ void HostInventory::Leave(GameLoop, PlayerId aPlayer)
     m_reports.erase(aPlayer);
     m_gold.erase(aPlayer);
     m_hands.erase(aPlayer);
-    for (auto& [key, listing] : m_stock)
-        listing.quotes.erase(aPlayer);
     if (FindPlayer(aPlayer))
         m_roster.Edit().erase(aPlayer);
 }
@@ -269,8 +267,6 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
 {
     if (const auto* edit = MessageAs<RequestAliasEdit>(aMessage))
         return OnAliasEdit(aSender, *edit);
-    if (const auto* trade = MessageAs<RequestTrade>(aMessage))
-        return OnTrade(aSender, *trade);
     if (const auto* report = MessageAs<RequestAmount>(aMessage))
         return OnReport(aSender, *report);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
@@ -290,9 +286,6 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
 
 void HostInventory::WriteSnapshot(PlayerId aRecipient)
 {
-    for (const auto& [key, listing] : m_stock)
-        if (const auto offer = OfferFor(aRecipient, key))
-            m_out.SendTo(aRecipient, MessageFrom<NotifyStock>(*offer));
     for (const auto& [id, item] : m_objects)
         m_out.SendTo(aRecipient, MessageFrom<NotifyLooseItem>(item));
 }

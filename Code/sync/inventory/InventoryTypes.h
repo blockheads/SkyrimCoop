@@ -130,17 +130,6 @@ enum class PickupStep : uint8_t
     Collect,
     Reject
 };
-struct OfferKey
-{
-    SubjectId merchant;
-    ItemId item;
-    auto operator<=>(const OfferKey&) const = default;
-};
-struct Prices
-{
-    int32_t buy{};
-    int32_t sell{};
-};
 // A relative host change starts from the last known native count. An absolute snapshot replaces it.
 struct PendingAdjustment
 {
@@ -154,7 +143,6 @@ struct InventoryView
     PlayerId player{};
     std::map<SubjectId, LooseItem> objects;
     std::map<StackKey, int64_t> amounts;
-    std::map<OfferKey, Stock> offers;
     std::optional<AliasMoved> lastMove;
     std::optional<Unavailable> refusal;
     [[nodiscard]] int64_t CountStack(const StackKey& aItem) const

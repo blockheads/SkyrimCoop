@@ -35,11 +35,6 @@ class Inventory
     void ReadersFinished();
 
     void LetGo(const Pose& aRest);
-    void CloseOffers(GameLoop)
-    {
-        m_view.offers.clear();
-        m_dirty = true;
-    }
     void Applied(const Amount& aAmount);
     void Trained(ActorLife aTrainer, int32_t aPaid);
     [[nodiscard]] std::shared_ptr<const InventoryView> Status() const
@@ -60,7 +55,6 @@ class Inventory
     void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow);
 
   private:
-    friend struct InventoryOrders;
     friend class HostInventory;
     [[nodiscard]] std::optional<LooseItem> InspectLoose(SubjectId aObject)
     {

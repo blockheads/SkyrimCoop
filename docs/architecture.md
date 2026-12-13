@@ -79,9 +79,15 @@ and the result that reaches the guest.
 
 ### When two transactions overlap
 
-[Commerce](../Code/sync/inventory/rules/Commerce.cpp) checks the player's offer against current stock,
-price and funds. A purchase either transfers both goods and gold or fails. For an amount already spent
-locally [Amounts](../Code/sync/inventory/rules/Amounts.cpp) computes the correction the host returns. [Party payment](../Code/sync/party/rules/Payment.cpp)
+[Barter](../Code/sync/holders/rules/Barter.cpp) checks the selected stacks, list revision, till and
+customer's funds. The customer's Skyrim supplies the unit price after Speech modifiers.
+[HostBarter](../Code/sync/holders/HostBarter.cpp) reads the merchant and vendor chest again,
+applies the list changes and credits the customer only after both sides have moved. An interrupted
+write queues the matching returns. A forced conversation retires open menus and pending presses
+while preserving earned Speech, completed transfers and outstanding returns.
+
+For an amount already spent locally [Amounts](../Code/sync/inventory/rules/Amounts.cpp) computes
+the correction the host returns and any payment due to a trainer. [Party payment](../Code/sync/party/rules/Payment.cpp)
 chooses whose holdings count and splits the charge. [HostCommerce](../Code/sync/inventory/HostCommerce.cpp)
 applies the returned amounts to the players' bags.
 

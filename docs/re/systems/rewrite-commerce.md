@@ -114,6 +114,12 @@ This is a check to run in Skyrim. A passing stage check alone cannot establish i
 
 ## Whose stock and how much
 
+Protocol 60 retires the old stock and trade packets. Both games use the holder menu request,
+including the unit price and visible till. A reload reads the merchant and vendor chest from
+the loaded game. The v23 party record still reads and validates its legacy stock list. New saves
+write that list empty. A forced conversation closes the readers and discards uncommitted menu
+orders. Stock returns and script transfers remain in order.
+
 * 37383 (67ED10) caches the faction at actor+168h using time at +170h. Recalculation checks hours,
   conditions and vendor area. 13770 (1C22F0) reads that field directly at 1C23FD. It merges actor stock
   and the faction's merchant container (+D0h) into TESDataHandler+DB8h. 13773 (1C2BE0) also considers

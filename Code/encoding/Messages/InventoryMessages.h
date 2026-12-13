@@ -15,10 +15,8 @@ using Coop::Pose;
 using Coop::Quantity;
 using Coop::Release;
 using Coop::Report;
-using Coop::Stock;
 using Coop::Take;
 using Coop::Taken;
-using Coop::Trade;
 using Coop::Unavailable;
 // clang-format off
 } // namespace Payloads
@@ -29,7 +27,6 @@ struct RequestTake final : MessageOf<Payloads::Take, kRequestTake> {};
 struct RequestGrab final : MessageOf<Payloads::Grab, kRequestGrab> {};
 struct RequestRelease final : MessageOf<Payloads::Release, kRequestRelease> {};
 struct RequestPose final : MessageOf<Payloads::Pose, kRequestPose> {};
-struct RequestTrade final : MessageOf<Payloads::Trade, kRequestTrade> {};
 struct RequestAmount final : MessageOf<Payloads::Report, kRequestAmount> {};
 struct NotifyLooseItem final : MessageOf<Payloads::LooseItem, kNotifyLooseItem> {};
 struct NotifyTaken final : MessageOf<Payloads::Taken, kNotifyTaken> {};
@@ -38,5 +35,4 @@ struct NotifyQuantity final : MessageOf<Payloads::Quantity, kNotifyQuantity> {};
 struct NotifyAmount final : MessageOf<Payloads::Amount, kNotifyAmount> {};
 struct NotifyPose final : MessageOf<Payloads::Pose, kNotifyPose> {};
 struct NotifyAliasMoved final : MessageOf<Payloads::AliasMoved, kNotifyAliasMoved> {};
-struct NotifyStock final : MessageOf<Payloads::Stock, kNotifyStock> {};
 // clang-format on
