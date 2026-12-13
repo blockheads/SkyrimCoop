@@ -826,6 +826,44 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
     CHECK(late.played == std::vector{dark, absorb});
 }
 
+TEST_CASE_METHOD(SceneGames, "A held fade restored by Skyrim has one instance and the story can still remove it",
+                 "[screen][join][save-sync][req:general/once:R2][req:party/the-partys:R10]")
+{
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const bool loadedWorld = GENERATE(true, false);
+    if (loadedWorld)
+    {
+        // Both games loaded a save written with the fade already on screen.
+        home.images[dark.form] = {};
+        away.images[dark.form] = {};
+    }
+    else
+    {
+        REQUIRE(vm->Post(quest, dark));
+        Frames();
+    }
+
+    FakeInventory bag;
+    FakeScenes late;
+    late.images[dark.form] = {}; // 35657 restored the instance from the transferred world.
+    Game arrival{world, cy, ana, third, {.inventory = bag, .scenes = &late}};
+    otherGuest = &arrival;
+    REQUIRE(host.Join(cy, {third}));
+    Frames();
+    arrival.BetweenFrames();
+    CHECK(late.imageStarts == 0);
+    CHECK(late.images.contains(dark.form));
+
+    auto stop = dark;
+    stop.release = true;
+    REQUIRE(vm->Post(quest, stop));
+    Frames();
+    arrival.BetweenFrames();
+    CHECK(home.images.empty());
+    CHECK(away.images.empty());
+    CHECK(late.images.empty());
+}
+
 TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",
                  "[screen][questions][req:party/the-partys:R10]")
 {

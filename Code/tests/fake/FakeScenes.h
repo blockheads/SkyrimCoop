@@ -10,6 +10,7 @@ struct FakeScenes final : ScenePort
     ScreenView view{.enabled = UINT32_MAX};
     std::vector<ScreenEffect> played;
     std::map<uint32_t, ImageTime> images; // A timed effect can end without a script calling Remove.
+    unsigned imageStarts{};
     std::vector<SceneTarget> targets;
     std::vector<ScreenQuestion> shown;
     std::vector<ActionId> closed;
@@ -65,7 +66,10 @@ struct FakeScenes final : ScenePort
             if (aEffect.release)
                 images.erase(aEffect.form);
             else
+            {
+                ++imageStarts;
                 images[aEffect.form] = {.elapsed = aEffect.elapsed};
+            }
             break;
         case ScreenOp::Controls:
             if (aEffect.release)
