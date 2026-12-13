@@ -169,10 +169,12 @@ TEST_CASE("Only the host may forward a forced greeting, and a talker must be a k
     CHECK_FALSE(TurnForSpeaker(false, true, false));
     CHECK_FALSE(TurnForSpeaker(true, true, true));
     CHECK_FALSE(TurnForSpeaker(false, false, true));
-    CHECK(CloseForDialogue("BarterMenu", false));
-    CHECK(CloseForDialogue("Custom shop", true));
-    CHECK_FALSE(CloseForDialogue("HUD Menu", true));
-    CHECK_FALSE(CloseForDialogue("Loading Menu", true));
+    CHECK(CloseForDialogue("BarterMenu", false) == WindowClose::ForceHide);
+    CHECK(CloseForDialogue("Custom shop", true) == WindowClose::ForceHide);
+    CHECK(CloseForDialogue("HUD Menu", true) == WindowClose::Keep);
+    CHECK(CloseForDialogue("Loading Menu", true) == WindowClose::Keep);
+    CHECK(CloseForDialogue("GiftMenu", true) == WindowClose::Hide);
+    CHECK(CloseForDialogue("GiftMenu", false) == WindowClose::Hide);
 }
 
 TEST_CASE("Only a hidden active conversation releases the native look limit", "[dialogue][req:features/dialogue:R1]")

@@ -1,6 +1,7 @@
 #pragma once
 #include <dialogue/DialoguePort.h>
 #include <dialogue/DialogueTypes.h>
+#include <dialogue/rules/Intercept.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeHolders.h>
@@ -54,6 +55,7 @@ struct FakeConversation final : DialoguePort
     HeadObservation* head{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
+    bool giftWaiting{};
 
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
     {
@@ -120,6 +122,9 @@ struct FakeConversation final : DialoguePort
     void CloseWindows() override
     {
         ++closes;
+        // 92ED20 clears the latent callback only on a normal Hide, even if the movie disappears.
+        if (!stuck && giftWaiting && CloseForDialogue("GiftMenu", true) == WindowClose::Hide)
+            giftWaiting = false;
         screen.otherMenu = stuck;
     }
     bool Open(const Conversation&) override

@@ -97,19 +97,19 @@ void Conversations::Window(const MenuOpenCloseEvent& aEvent)
     const auto* name = aEvent.menuName.AsAscii();
     if (!name)
         return;
+    auto close = WindowClose::Keep;
     if (aEvent.opening)
     {
         auto* ui = UI::Get();
         const auto* menu = ui ? ui->FindMenuByName(aEvent.menuName) : nullptr;
         constexpr uint32_t interactive = IMenu::kPausesGame | IMenu::kUsesMenuContext | IMenu::kModal |
                                          IMenu::kApplicationMenu | IMenu::kInventoryItemMenu | IMenu::kUsesCursor;
-        if (!m_decide.close(name, menu && (menu->uiMenuFlags & interactive)))
-            return;
+        close = m_decide.close(name, menu && (menu->uiMenuFlags & interactive));
     }
     std::lock_guard lock(m_windowLock);
-    std::erase(m_windows, name);
-    if (aEvent.opening)
-        m_windows.emplace_back(name);
+    std::erase_if(m_windows, [name](const OtherMenu& aWindow) { return aWindow.name == name; });
+    if (close != WindowClose::Keep)
+        m_windows.push_back({name, close});
 }
 
 bool Conversations::Windows(bool aClose) const
@@ -117,23 +117,24 @@ bool Conversations::Windows(bool aClose) const
     auto* ui = UI::Get();
     if (!ui || ui->closingAllMenus)
         return true;
-    std::vector<std::string> names;
+    std::vector<OtherMenu> windows;
     {
         std::lock_guard lock(m_windowLock);
-        names = m_windows;
+        windows = m_windows;
     }
     // Never walk a changing menu stack or hold our lock across a UI call.
     bool open = false;
     auto* queue = aClose ? UIMessageQueue::Get() : nullptr;
-    for (auto it = names.rbegin(); it != names.rend(); ++it)
+    for (auto it = windows.rbegin(); it != windows.rend(); ++it)
     {
-        const BSFixedString name(it->c_str());
+        const BSFixedString name(it->name.c_str());
         if (!ui->GetMenuOpen(name))
             continue;
         open = true;
         if (!queue)
             break;
-        queue->AddMessage(name, UIMessage::kForceHide, nullptr);
+        const auto message = it->close == WindowClose::Hide ? UIMessage::kHide : UIMessage::kForceHide;
+        queue->AddMessage(name, message, nullptr);
     }
     return open;
 }

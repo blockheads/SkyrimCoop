@@ -6,5 +6,5 @@ namespace Coop
 [[nodiscard]] TalkPress DecideTalk(bool aCanAct, bool aHost, bool aForced, bool aPlayer, bool aKnown);
 [[nodiscard]] bool TurnForSpeaker(bool aTurns, bool aTalkingToPlayer, bool aMatchingTarget);
 [[nodiscard]] bool FreeLookForWitness(bool aCanAct, ActionId aConversation, ActionId aDisplayed);
-[[nodiscard]] bool CloseForDialogue(std::string_view aName, bool aInteractive);
+[[nodiscard]] WindowClose CloseForDialogue(std::string_view aName, bool aInteractive);
 } // namespace Coop

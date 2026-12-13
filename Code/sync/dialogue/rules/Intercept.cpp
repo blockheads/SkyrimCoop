@@ -19,12 +19,14 @@ bool FreeLookForWitness(bool aCanAct, ActionId aConversation, ActionId aDisplaye
     return aCanAct && aConversation != ActionId{} && aConversation != aDisplayed;
 }
 
-bool CloseForDialogue(std::string_view aName, bool aInteractive)
+WindowClose CloseForDialogue(std::string_view aName, bool aInteractive)
 {
     if (aName.empty() || aName == "Dialogue Menu" || aName == "HUD Menu" || aName == "Cursor Menu" ||
         aName == "Fader Menu" || aName == "Loading Menu" || aName == "Main Menu" || aName == "Overlay Menu")
-        return false;
-    return aInteractive || aName == "BarterMenu" || aName == "ContainerMenu" || aName == "Training Menu" ||
-           aName == "GiftMenu" || aName == "Journal Menu" || aName == "FavoritesMenu" || aName == "TweenMenu";
+        return WindowClose::Keep;
+    if (aInteractive || aName == "BarterMenu" || aName == "ContainerMenu" || aName == "Training Menu" ||
+        aName == "GiftMenu" || aName == "Journal Menu" || aName == "FavoritesMenu" || aName == "TweenMenu")
+        return WindowClose::ForceHide;
+    return WindowClose::Keep;
 }
 } // namespace Coop

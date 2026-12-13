@@ -111,9 +111,14 @@ class Conversations final : public DialoguePort
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;
     std::vector<LineForPlayer> m_lines;
-    // 35272 observes UI events even before the first conversation starts. Only names cross threads.
+    // 35272 observes UI events even before the first conversation starts. Never retain a native menu.
+    struct OtherMenu
+    {
+        std::string name;
+        WindowClose close;
+    };
     mutable std::mutex m_windowLock;
-    std::vector<std::string> m_windows;
+    std::vector<OtherMenu> m_windows;
     CursorPosition m_cursor;
     bool m_rollover{};
 };

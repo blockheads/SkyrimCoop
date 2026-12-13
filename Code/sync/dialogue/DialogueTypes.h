@@ -20,11 +20,18 @@ enum class TalkPress : uint8_t
     Force
 };
 
+enum class WindowClose : uint8_t
+{
+    Keep,
+    Hide,
+    ForceHide
+};
+
 struct DialogueDecisions
 {
     TalkPress (*talk)(bool, bool, bool, bool, bool);
     bool (*turn)(bool, bool, bool);
-    bool (*close)(std::string_view, bool);
+    WindowClose (*close)(std::string_view, bool);
     bool (*freeLook)(bool, ActionId, ActionId);
 };
 

@@ -251,6 +251,19 @@ TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases a
     CHECK(home.Current() == Conversation{});
 }
 
+TEST_CASE_METHOD(ConversationGames, "An arrest releases the host script waiting for a native gift",
+                 "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
+{
+    home.menu.screen.otherMenu = true;
+    home.menu.giftWaiting = true;
+    home.Ask(guard, true);
+    Frame(8);
+    REQUIRE(home.menu.closes == 1);
+    CHECK_FALSE(home.menu.giftWaiting);
+    CHECK(home.menu.screen.open);
+    CHECK(home.Current().forced);
+}
+
 TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
           "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
 {
