@@ -21,6 +21,11 @@ class SectionCoverage(unittest.TestCase):
         lines = hits[Path("Code/tests/f.cpp")]
         self.assertEqual(set(sections(source, lines)) - lines, {4})
 
+    def test_multiline_case_on_either_compiler(self):
+        source = ['TEST_CASE("a",', '          "[save]")', '{', '    SECTION("b") {}', '}']
+        for opening in (1, 2):
+            self.assertEqual(list(sections(source, {opening})), [4])
+
     def test_nested_sections_and_windows_paths(self):
         rows = visited([[r"Visited C:\coop\Code\tests\f.cpp:3", "noise", "Visited C:/coop/Code/tests/f.cpp:1"]])
         lines = rows[Path("C:/coop/Code/tests/f.cpp")]

@@ -19,12 +19,16 @@ def visited(logs):
 
 
 def sections(source, hits):
-    # Ignore cases not built for this platform. A section inherited from a different
-    # run or another case with the same name cannot make up for a missed line.
+    # The compiler can attribute a multi-line TEST_CASE to its opening or closing line.
+    # Require a hit on the case itself so platform-specific cases can stay unbuilt.
+    start = None
     active = False
     for number, line in enumerate(source, 1):
         if CASE.match(line):
-            active = number in hits
+            start = number
+        elif start and line.startswith("{"):
+            active = any(n in hits for n in range(start, number))
+            start = None
         elif line.startswith("}"):
             active = False
         elif active and SECTION.match(line):
