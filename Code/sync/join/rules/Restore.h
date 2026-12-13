@@ -10,8 +10,9 @@ namespace Coop
 // Only project onto a copy of the accepted record. Ignore obsolete seats.
 [[nodiscard]] bool AdvanceActorTimers(Character& aCharacter, float aPlayedSeconds);
 [[nodiscard]] bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples);
-// Use the recorded host when available. A solo file has only Skyrim's loaded bag.
-[[nodiscard]] std::optional<Bag> WorldBindings(const Bag& aHost, const WorldSave* apSaved = nullptr);
+// Solo play can retain an older party record. A transfer before the first sample invalidates both estimates.
+[[nodiscard]] std::optional<Bag> WorldBindings(const Bag& aHost, const WorldSave* apSaved = nullptr,
+                                               bool aPlayerTransfer = false);
 // An invalid host fails the load. A missing row in the result rejects just that guest.
 [[nodiscard]] std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Character& aLocal,
                                                         const CharacterRoster& aGuests, StoryId aFallback,

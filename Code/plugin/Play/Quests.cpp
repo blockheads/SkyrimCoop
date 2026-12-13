@@ -18,8 +18,10 @@ std::shared_ptr<QuestInput> HostInput()
     return input && input->host ? input : nullptr;
 }
 
-void Changed(uint32_t aQuest)
+void Changed(uint32_t aQuest, bool aReset = false)
 {
+    if (aReset)
+        LoadingQuestReset(aQuest);
     if (const auto input = HostInput())
         input->Changed(aQuest);
 }

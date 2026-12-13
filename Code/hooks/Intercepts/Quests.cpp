@@ -21,10 +21,10 @@ namespace
 QuestCallbacks s_calls{};
 bool s_watching{};
 
-void Changed(const TESQuest* apQuest)
+void Changed(const TESQuest* apQuest, bool aReset = false)
 {
     if (apQuest && s_calls.changed)
-        s_calls.changed(apQuest->formID);
+        s_calls.changed(apQuest->formID, aReset);
 }
 
 struct StartStop final : BSTEventSink<TESQuestStartStopEvent>
@@ -33,7 +33,7 @@ struct StartStop final : BSTEventSink<TESQuestStartStopEvent>
                            const EventDispatcher<TESQuestStartStopEvent>*) override
     {
         if (apEvent && s_calls.changed)
-            s_calls.changed(apEvent->formId);
+            s_calls.changed(apEvent->formId, false);
         return BSTEventResult::kOk;
     }
 } s_status;
@@ -90,7 +90,7 @@ struct Reset : Detour<25014>
         if (!Refused(apQuest))
         {
             Real(apQuest);
-            Changed(apQuest);
+            Changed(apQuest, true);
         }
     }
 };

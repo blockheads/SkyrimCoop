@@ -90,7 +90,7 @@ class Storage final : public SavePort
     };
     struct Loading
     {
-        Native::Ordinary files;
+        std::optional<Native::Ordinary> files;
         PrivateImage read;
         std::vector<uint32_t> screenImages;
         bool attempted{};

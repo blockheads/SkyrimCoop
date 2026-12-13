@@ -75,6 +75,10 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     LeaveWorld(*next, guests);
     m_cleanup = CopyCleanup::RetireSurvivors;
     Adopt(std::move(next));
+    // A reset can leave an empty row even before the new host's first journal scan.
+    auto loaded = m_ports.saves->LoadedWorld();
+    for (const auto quest : loaded.resetQuests)
+        JournalInput()->Changed(quest);
     if (guests.empty() || !m_live->host)
         return true;
 
@@ -103,10 +107,9 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     }
     if (!batch.guests.empty())
     {
-        auto loaded = m_ports.saves->LoadedWorld();
         if (loaded.world)
         {
-            if (auto bindings = WorldBindings(aLocal.bag, apLoaded))
+            if (auto bindings = WorldBindings(aLocal.bag, apLoaded, loaded.playerTransfer))
             {
                 batch.loaded = std::move(loaded.world);
                 batch.loadedBindings = std::move(*bindings);

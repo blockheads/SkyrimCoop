@@ -172,6 +172,14 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
         input->holderChanges.Post(aTo);
 }
 
+void Transferred(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
+{
+    // Re-equipping the saved outfit also calls Changed, but never moves a list between containers.
+    if (aFrom == kPlayer || aTo == kPlayer)
+        LoadingPlayerTransfer();
+    Moved(aFrom, aTo, aBase);
+}
+
 void Changed(const TESObjectREFR* apActor, uint32_t aBase)
 {
     if (apActor->formType == FormType::Character && apActor->formID != kPlayer)
@@ -195,7 +203,7 @@ void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput>
             input->reviewBag = true;
     });
     Native::SetAliasSelector(&SelectAlias);
-    ContainerEvents::Configure(&Moved, &Changed);
+    ContainerEvents::Configure(&Transferred, &Changed);
     Hooks::SetHolderCallbacks({
         .active = &Active,
         .reader = &Reader,

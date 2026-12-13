@@ -136,8 +136,10 @@ bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples)
     return applied;
 }
 
-std::optional<Bag> WorldBindings(const Bag& aHost, const WorldSave* apSaved)
+std::optional<Bag> WorldBindings(const Bag& aHost, const WorldSave* apSaved, bool aPlayerTransfer)
 {
+    if (aPlayerTransfer)
+        return {};
     if (!apSaved || apSaved->player == CharacterId{})
         return ArrivalBag({}, aHost, false);
     const auto* saved = SavedCharacter(*apSaved, apSaved->player);

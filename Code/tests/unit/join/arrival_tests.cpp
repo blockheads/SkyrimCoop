@@ -301,6 +301,9 @@ TEST_CASE("A reusable save must supply the host's bound stacks before any post-l
     CHECK(WorldBindings(current, &saved) == Bag{});
     saved.characters.back().bag = current;
     CHECK(WorldBindings({}, &saved) == questItems);
+    // A solo container change can restore the archived amount before the first read.
+    CHECK_FALSE(WorldBindings(current, &saved, true));
+    CHECK_FALSE(WorldBindings({}, nullptr, true));
 }
 
 TEST_CASE("Following a loaded host preserves the connected body and reads only the right account", "[join][load]")

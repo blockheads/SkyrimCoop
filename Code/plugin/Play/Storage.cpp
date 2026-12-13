@@ -1,5 +1,6 @@
 #include <Intercepts/Loading.h>
 #include <LoadGameEvents.h>
+#include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
@@ -28,6 +29,14 @@ auto s_storage = MakePluginOwner<Storage>();
 Posted<LoadEvent> s_events;
 std::atomic_bool s_started{};
 
+// A callback from a retiring world must never write into the next load's observations.
+struct LoadChanges
+{
+    Posted<uint32_t> resets;
+    std::atomic_bool playerTransfer{};
+};
+std::atomic<std::shared_ptr<LoadChanges>> s_changes;
+
 uint64_t Now()
 {
     using namespace std::chrono;
@@ -47,6 +56,18 @@ void Records(WorldRecord aRecord)
     s_events.Post({.kind = LoadEvent::Records, .record = std::move(aRecord)});
 }
 } // namespace
+
+void LoadingQuestReset(uint32_t aQuest)
+{
+    if (const auto changes = s_changes.load())
+        changes->resets.Post(aQuest);
+}
+
+void LoadingPlayerTransfer()
+{
+    if (const auto changes = s_changes.load())
+        changes->playerTransfer = true;
+}
 
 Storage& Saves()
 {
@@ -85,13 +106,16 @@ void Storage::StartingLoad(std::string_view aFile)
 {
     m_resumed = false;
     m_loading.reset();
+    s_changes.store(nullptr);
     ForgetWrites();
     if (Access()->mode != SaveMode::Host || Transferring())
         return;
+    m_loading.emplace();
+    s_changes.store(std::make_shared<LoadChanges>());
     auto files = Native::Ordinary::Locate(OrdinaryStem(aFile, true));
     if (!files || !CompletePair(files->stamp))
         return;
-    m_loading = Loading{std::move(*files)};
+    m_loading->files = std::move(files);
     Collect(nullptr, 0);
     ReadLoading();
 }
@@ -99,17 +123,17 @@ void Storage::StartingLoad(std::string_view aFile)
 void Storage::FinishedLoad(bool aSuccess)
 {
     // 442580 has restored the image list on the main thread. A hold can end before Ready().
-    if (aSuccess && m_loading)
+    if (aSuccess && m_loading && m_loading->files)
         m_loading->screenImages = CapturedImages(Native::ReadScreenImages());
     s_events.Post({LoadEvent::Finished, {}, aSuccess});
 }
 
 void Storage::ReadLoading()
 {
-    if (!m_loading || m_worker.valid() || m_loading->attempted)
+    if (!m_loading || !m_loading->files || m_worker.valid() || m_loading->attempted)
         return;
     m_loading->attempted = true;
-    Start({m_loading->files}, {}, {});
+    Start({*m_loading->files}, {}, {});
 }
 
 Storage::Result Storage::Read(ImageJob aJob, const PartyArchive::Record& aRecords, SharedImage aBase)
@@ -208,9 +232,16 @@ LoadedWorldImage Storage::LoadedWorld()
         return {};
     Collect(nullptr, 0);
     auto loaded = std::exchange(m_loading, {});
-    if (!loaded || !loaded->files.Unchanged())
-        return {};
-    return {loaded->read.Match(Archive().Current().get()), std::move(loaded->screenImages)};
+    const auto changes = s_changes.exchange(nullptr);
+    LoadedWorldImage image;
+    if (loaded->files && loaded->files->Unchanged())
+    {
+        image.world = loaded->read.Match(Archive().Current().get());
+        image.screenImages = std::move(loaded->screenImages);
+    }
+    image.resetQuests = changes->resets.Drain();
+    image.playerTransfer = changes->playerTransfer;
+    return image;
 }
 
 bool Storage::Idle() const
@@ -344,8 +375,11 @@ LoadResult Storage::Pump(Game* apGame)
         static_cast<void>(m_files.Clear());
     const auto view = Access();
     m_resumed = update.ordinary == LoadResult::Loaded && view->mode == SaveMode::Host;
-    if (!m_resumed && !ChangingWorld())
+    if (m_loading && !m_resumed && !ChangingWorld())
+    {
         m_loading.reset();
+        s_changes.store(nullptr);
+    }
     uint64_t host{};
     if (apGame && view->mode == SaveMode::Host && update.ordinary == LoadResult::Playing && !ChangingWorld() &&
         !Transferring() && apGame->World() == WorldId{view->world})

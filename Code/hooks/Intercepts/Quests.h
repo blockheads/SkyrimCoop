@@ -7,7 +7,7 @@ namespace Hooks
 {
 struct QuestCallbacks
 {
-    void (*changed)(uint32_t);
+    void (*changed)(uint32_t, bool aReset);
     void (*moved)(uint32_t);
     void (*objective)(const ObjectiveEvent&);
     bool (*stage)(const TESQuestStageEvent&);
