@@ -175,6 +175,9 @@ TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current pr
     Frame();
     CHECK(Panel().state == JoinState::Loading);
     CHECK_FALSE(menu.Facts(RoomState::Connected).choiceSent);
+    const auto leave = DecideJoinCommand(menu.Facts(RoomState::Connected), JoinCommand::Leave);
+    CHECK(leave.action == JoinAction::Notify);
+    CHECK_FALSE(leave.notice.empty());
     CHECK(port.departures.empty());
     port.status.entry = EntryPhase::Ready;
     Frame();
