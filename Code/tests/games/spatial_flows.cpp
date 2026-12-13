@@ -203,6 +203,29 @@ TEST_CASE_METHOD(Watchers, "Continuous sight changes survive a round trip longer
     }
 }
 
+TEST_CASE_METHOD(Watchers, "A script asking whether the guest sees the host uses the guest camera",
+                 "[questions][sight][req:party/who-the-player-is:R3][req:features/world:E7]")
+{
+    const auto view = vm->View();
+    const uint32_t viewer = homeActors.actors.at(second.actor).key.form;
+    const ScriptCause deed{world, {{}, {}, ben, second}};
+    const auto query = ScriptQuestion::Ask(*view, deed, NativeTask::Sight, viewer, 0x14);
+    REQUIRE(query.test == SpatialTest::Sight);
+    REQUIRE(query.subject);
+    REQUIRE(query.only == second);
+    const SightQuestion sight{SightQuestion::Target(*view, 0x14), query.only};
+    REQUIRE(sight.target.body == first);
+    REQUIRE_FALSE(vm->sight.Read(*view, sight, true).has_value());
+    away.visible = false;
+    Frames(5);
+    CHECK(vm->sight.Read(*view, sight, true) == false);
+    away.visible = true;
+    Frames(8);
+    CHECK(vm->sight.Read(*view, sight, false) == true);
+    REQUIRE_FALSE(away.checks.empty());
+    CHECK(away.checks.back() == sight.target);
+}
+
 TEST_CASE_METHOD(Watchers, "A camera request can follow the new player life in the same batch",
                  "[questions][conditions][sight][req:party/who-the-player-is:R3]")
 {
