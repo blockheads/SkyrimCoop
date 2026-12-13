@@ -30,21 +30,21 @@ struct ActorGames
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
     }
-    void Step()
+    void Step(uint64_t aNow = 0)
     {
         for (auto& packet : guest.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
-        host.UpdateAt(0);
+        host.UpdateAt(aNow);
         for (auto& packet : host.Outgoing())
             guest.Bind(ana).Receive(std::move(packet.bytes));
-        guest.UpdateAt(0);
+        guest.UpdateAt(aNow);
         host.BetweenFrames();
         guest.BetweenFrames();
     }
-    void Settle()
+    void Settle(uint64_t aNow = 0)
     {
         for (int i = 0; i < 10; ++i)
-            Step();
+            Step(aNow);
     }
 };
 } // namespace Coop::Tests
