@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from . import arrival, carry, native_save, pickup, population
 from ..common import (
     BLOW_TOLERANCE, CREATED_ID, HOME_CELL, IRON_SWORD, KILL_MOVE_APART, KILL_MOVE_BLOW_WINDOW,
-    KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG, KILL_MOVE_RANDOM,
+    KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG,
     MELEE_GAP, WEAPON_DRAWN, WEAPON_SHEATHED, WOLF,
 )
 from ..utilities import log
@@ -242,8 +242,7 @@ def run(ctx):
         raise ctx.failure(f"expected both players installed in one QASmoke session {games}")
 
     with ExitStack() as cleanup:
-        cleanup.callback(ctx.console_on, "guest", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
-        ctx.console_on("guest", "set KillMoveRandom to 100")
+        # Skyrim ignores KillMoveRandom. /killmove would override the fatal-hit and last-hostile checks.
         subjects, ready = prepare(ctx, games["guest"]["local"])
         before = {}
         for who in PLAYERS:
