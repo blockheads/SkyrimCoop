@@ -141,7 +141,7 @@ TEST_CASE("A guest hires a follower from both purses and a host load restores th
           "[dialogue][followers][join][req:party/party-payment:R4][req:features/followers:R3]")
 {
     FakeConversation talk, mirror;
-    SaveGames games(nullptr, nullptr, &talk, &mirror);
+    SaveGames games{{.dialogue = &talk}, {.dialogue = &mirror}};
     games.brought.bag[goldStack] = 9;
     games.Arrive();
     REQUIRE(games.homeBag.CountStack(goldStack) == 12);

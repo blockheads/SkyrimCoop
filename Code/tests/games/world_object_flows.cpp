@@ -1374,7 +1374,7 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
           "[objects][arrival][req:general/arriving-later:R1][req:general/arriving-later:R3]")
 {
     FakeWorld home, away;
-    SaveGames games(nullptr, nullptr, nullptr, nullptr, &home, &away);
+    SaveGames games{{.objects = &home}, {.objects = &away}};
     constexpr uint32_t start = 0x60000;
     for (uint32_t form = start; form < start + 256; ++form)
     {

@@ -11,6 +11,17 @@ constexpr ItemId keepsake{555}, boots{777}, token{333};
 constexpr CharacterId hostId{801}, guestId{802};
 constexpr WorldId rewindWorld{240}, nextWorld{241};
 
+struct SaveFeatures
+{
+    TimePort* time{};
+    DialoguePort* dialogue{};
+    WorldPort* objects{};
+    CrimePort* crime{};
+    QuestPort* quests{};
+    MapPort* maps{};
+    ScenePort* scenes{};
+};
+
 struct SaveGames
 {
     FakeInventory homeBag, awayBag;
@@ -25,19 +36,43 @@ struct SaveGames
     Game guest;
     Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
-    explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr,
-              DialoguePort* apHostTalk = nullptr, DialoguePort* apGuestTalk = nullptr,
-              WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr,
-              CrimePort* apHomeCrime = nullptr, CrimePort* apAwayCrime = nullptr,
-              TimePort* apHomeTime = nullptr)
-        : host{world, ana, ana, first,
-               {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
-                .holders = &homeHolders, .time = apHomeTime, .dialogue = apHostTalk, .objects = apHomeWorld,
-                 .crime = apHomeCrime, .followers = &followers, .maps = apHomeMap}},
-          guest{world, ben, ana, second,
-                {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
-                 .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld,
-                 .crime = apAwayCrime, .maps = apAwayMap, .library = held}}
+    explicit SaveGames(SaveFeatures aHome = {}, SaveFeatures aAway = {})
+        : host{world,
+               ana,
+               ana,
+               first,
+               {.inventory = homeBag,
+                .copies = &homeActors,
+                .movement = &home,
+                .animation = &home,
+                .saves = &writer,
+                .holders = &homeHolders,
+                .time = aHome.time,
+                .dialogue = aHome.dialogue,
+                .objects = aHome.objects,
+                .crime = aHome.crime,
+                .followers = &followers,
+                .quests = aHome.quests,
+                .maps = aHome.maps,
+                .scenes = aHome.scenes}},
+          guest{world,
+                ben,
+                ana,
+                second,
+                {.inventory = awayBag,
+                 .copies = &awayActors,
+                 .movement = &away,
+                 .animation = &away,
+                 .saves = &reader,
+                 .holders = &awayHolders,
+                 .time = aAway.time,
+                 .dialogue = aAway.dialogue,
+                 .objects = aAway.objects,
+                 .crime = aAway.crime,
+                 .quests = aAway.quests,
+                 .maps = aAway.maps,
+                 .scenes = aAway.scenes,
+                 .library = held}}
     {
         writer.playerPlace = &home.player;
         reader.playerPlace = &away.player;

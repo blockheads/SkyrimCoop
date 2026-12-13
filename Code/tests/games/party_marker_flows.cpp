@@ -389,7 +389,7 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     FakeMap home, away;
     home.pin = west;
     home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};
-    SaveGames games(&home, &away);
+    SaveGames games{{.maps = &home}, {.maps = &away}};
     games.home.player = Location{hall, 15};
     const auto before = games.SaveNow();
     games.Arrive();

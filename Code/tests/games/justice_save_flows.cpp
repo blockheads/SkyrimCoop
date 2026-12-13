@@ -10,7 +10,7 @@ namespace
 struct SentenceGames
 {
     FakeJustice home, away;
-    SaveGames games{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &home, &away};
+    SaveGames games{{.crime = &home}, {.crime = &away}};
     static constexpr uint64_t account = 202;
 
     SentenceGames()

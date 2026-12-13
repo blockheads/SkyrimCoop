@@ -164,7 +164,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
           "[records][own-state][save][req:features/session:R2][req:party/each-players-own:R6]")
 {
     FakeTime clock;
-    SaveGames games(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &clock);
+    SaveGames games{{.time = &clock}};
     games.brought.account = 202;
     auto& sheet = games.brought.sheet.emplace(PlayerSheet("Ben"));
     auto& personal = sheet.personal;

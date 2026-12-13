@@ -347,7 +347,7 @@ TEST_CASE("A host load restarts conversation ordering on the same authenticated 
           "[dialogue][dialogue-race][load][join][req:features/session:R3][req:features/dialogue:R1]")
 {
     FakeConversation talk, mirror;
-    SaveGames games(nullptr, nullptr, &talk, &mirror);
+    SaveGames games{{.dialogue = &talk}, {.dialogue = &mirror}};
     const auto save = games.SaveNow();
     games.Arrive();
     auto& guest = games.guest;

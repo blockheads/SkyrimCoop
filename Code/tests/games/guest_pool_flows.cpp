@@ -30,7 +30,7 @@ TEST_CASE("A host reload restores the guest's pools at the save, even between fu
 {
     FakeTime clock;
     clock.local.processSeconds = 1000;
-    SaveGames games(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &clock);
+    SaveGames games{{.time = &clock}};
     games.brought.account = 202;
     games.brought.sheet = Trained();
     games.Arrive();
