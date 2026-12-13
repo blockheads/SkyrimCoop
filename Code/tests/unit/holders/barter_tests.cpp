@@ -9,7 +9,8 @@ using namespace Coop;
 const StackKey gold{kGold};
 const StackKey knife{ItemId{88}};
 
-TEST_CASE("A shop exchanges whole selections against one personal purse and the actual till", "[barter]")
+TEST_CASE("A shop exchanges whole selections against one personal purse and the actual till",
+          "[barter][req:party/each-players-own:R4]")
 {
     StackKey named = knife;
     named.name = "North";
@@ -40,7 +41,8 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderActions::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
 }
 
-TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack", "[barter]")
+TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
+          "[barter][req:party/each-players-own:R4]")
 {
     const ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{gold, 2}}};
     const BarterPrice price{shop.revision, 7, 5};
@@ -86,7 +88,8 @@ TEST_CASE("The merchant never splits a quest list or pays a second time for a mi
     CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {book, 1}}, {{book, 1}})));
 }
 
-TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch protected gold", "[barter]")
+TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch protected gold",
+          "[barter][req:party/each-players-own:R4]")
 {
     auto marked = gold;
     marked.name = "Coins";

@@ -33,11 +33,13 @@ struct Party
 {
     FakeInventory home, away;
     FakeHolders homeHolders{home}, awayHolders{away};
-    FixtureGame host{world, ana, ana, first, {.inventory = home, .holders = &homeHolders}};
-    Game guest{world, ben, ana, second, {.inventory = away, .holders = &awayHolders}};
+    FixtureGame host;
+    Game guest;
     HostInventory& authority = *host.HostItems();
 
-    explicit Party(const Bag& aHome = {}, const Bag& aAway = {})
+    explicit Party(const Bag& aHome = {}, const Bag& aAway = {}, CopyPort* apHome = nullptr, CopyPort* apAway = nullptr)
+        : host{world, ana, ana, first, {.inventory = home, .copies = apHome, .holders = &homeHolders}},
+          guest{world, ben, ana, second, {.inventory = away, .copies = apAway, .holders = &awayHolders}}
     {
         REQUIRE(host.Join(ana, {first}, aHome));
         REQUIRE(host.Join(ben, {second}, aAway));
@@ -45,15 +47,6 @@ struct Party
         home.objects[cup] = away.objects[cup] = true;
         home.stacks[cup] = away.stacks[cup] = {plainMug, 1};
         Settle();
-    }
-    Stock OpenShop(ItemId aItem, int32_t aCount, int32_t aTill, Prices aPrices)
-    {
-        const OfferKey key{plate, aItem};
-        InventoryOrders::Restock(authority, key, aCount, aTill);
-        InventoryOrders::Quote(authority, ana, key, aPrices);
-        InventoryOrders::Quote(authority, ben, key, aPrices);
-        Settle();
-        return guest.Items().Status()->offers.at(key);
     }
     void Receive()
     {

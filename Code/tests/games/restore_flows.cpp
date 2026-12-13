@@ -78,7 +78,6 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     host.Movement().Change({MotionChange::Start, {guard, {}, 901, {hall, 44}}});
     home.captured = Loop();
     home.Emit(source, Loop());
-    InventoryOrders::Restock(*host.HostItems(), {plate, boots}, 4, 36);
     Tap(guest);
     Frame(12);
     const auto earlier = SaveNow();
@@ -89,7 +88,6 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     const auto track = guest.Movement().Current(second.actor);
     REQUIRE(track);
     guest.Movement().Change({MotionChange::Teleport, {second, track->latest.action, 950, {hall, 93}}});
-    InventoryOrders::Restock(*host.HostItems(), {plate, boots}, 100, 77);
     Frame(5);
     CHECK(awayBag.bag[StackKey{token}] == 26);
     CHECK(awayBag.bag[StackKey{boots}] == 11);
@@ -99,23 +97,18 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     REQUIRE_FALSE(guest.ResumeHost(rewindWorld, *local, nullptr));
     const auto records = ReadRecords(earlier);
     REQUIRE(records);
-    REQUIRE(records->inventory.stock.size() == 1);
-    const auto& stock = records->inventory.stock.front();
-    REQUIRE(stock.count == 4);
-    REQUIRE(stock.till == 36);
     awayActors.player = Dressed(second);
     for (const auto stamp : {rewindWorld, nextWorld})
     {
         Resume(stamp, earlier);
-        // Skyrim has loaded the NPC and merchant. The new world observes their current state
-        // without reusing an action, a graph cursor or a quote from the previous session.
+        // Skyrim has loaded the NPC. The new world observes its current state
+        // without reusing an action or a graph cursor from the previous session.
         host.Actors().Report(Dressed(guard));
         host.Movement().Change({MotionChange::Start, {guard, {}, now, {hall, 44}}});
         auto pose = Loop(1, now - 100);
         pose.next = {{guard, 1}};
         home.captured = pose;
         home.Emit(home.local.at(guard.actor), pose);
-        InventoryOrders::Restock(*host.HostItems(), {stock.merchant, stock.item}, stock.count, stock.till);
         Frame(24);
         REQUIRE(guest.Entry().phase == EntryPhase::Ready);
         CHECK(guest.World() == stamp);
@@ -136,12 +129,46 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         CHECK(away.restores.back() == pose);
         CHECK(awayActors.actors.at(guard.actor).key.world == stamp);
         CHECK(away.events.empty());
-        InventoryOrders::Quote(*host.HostItems(), ben, {plate, boots}, {7, 4});
         REQUIRE(host.Grant({token, 1}));
         Frame(3);
         CHECK(awayBag.bag[StackKey{token}] == 7);
-        CHECK(guest.Items().Status()->offers.at({plate, boots}).count == 4);
     }
+}
+
+TEST_CASE_METHOD(SaveGames, "A merchant reopens from the loaded native inventory after a rewind",
+                 "[records][load][barter][req:features/session:R3]")
+{
+    Arrive();
+    constexpr HolderMenu counter{0x13486, 72, true};
+    homeActors.population = std::vector<NpcObservation>{{counter.form, 22, Dressed({})}};
+    auto& vendor = homeHolders.objects[counter.form];
+    vendor = {22, {}, {{StackKey{boots}, 4}, {goldStack, 36}}};
+    awayHolders.objects[counter.form].handle = counter.handle;
+    Frame(8);
+    const auto earlier = SaveNow();
+    const auto nativeStock = vendor.items;
+    const auto open = [&] {
+        guest.Holders().Use({counter, {}, false, BarterPrice{}});
+        Frame(8);
+        REQUIRE(awayHolders.objects.at(counter.form).items == vendor.items);
+    };
+    open();
+    guest.Holders().Use(
+        {counter, HolderMove{HolderActions::Take, {StackKey{boots}, 1}}, false, BarterPrice{{}, 7, 36}});
+    Frame(8);
+    REQUIRE(vendor.items == Bag{{StackKey{boots}, 3}, {goldStack, 43}});
+    REQUIRE(awayBag.bag.at(StackKey{boots}) == 3);
+
+    // The native save owns merchant lists. The party record owns the customer's bag.
+    awayActors.player = Dressed(second);
+    Resume(rewindWorld, earlier);
+    vendor.items = nativeStock;
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(awayBag.bag.at(StackKey{boots}) == 2);
+    CHECK(awayBag.bag.at(goldStack) == 41);
+    open();
+    CHECK(awayHolders.objects.at(counter.form).items == nativeStock);
 }
 
 TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled one or a new one",

@@ -1,6 +1,6 @@
 #include <Messages/InventoryMessages.h>
 #include <fake/FixtureGame.h>
-#include <fake/Party.h>
+#include <fake/ShopGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -15,29 +15,33 @@ TEST_CASE("Reject guest-first admission and invalid holdings without consuming m
     CHECK(game.Join(ben, {second}));
 }
 
-TEST_CASE("The first seven-gold purchase wins and stale or forged offers refresh privately",
+TEST_CASE("The first seven-gold purchase wins and a stale list or wrong till refreshes privately",
           "[Items][req:general/own-game-first:R4]")
 {
-    Party p({}, {{goldStack, 10}});
-    const auto a = p.OpenShop(mug, 2, 0, {7, 3});
-    const auto b = p.OpenShop(ItemId{9}, 1, 0, {7, 3});
-    InventoryOrders::TradeAt(p.guest.Items(), a, Side::Buy);
-    InventoryOrders::TradeAt(p.guest.Items(), b, Side::Buy);
+    ShopGames shop({}, {{goldStack, 10}});
+    auto& p = shop.party;
+    const StackKey secondItem{ItemId{9}};
+    shop.Open({{plainMug, 2}, {secondItem, 1}});
+    shop.Press(p.guest, HolderActions::Take, 7, 0);
+    shop.Press(p.guest, HolderActions::Take, 7, 0, secondItem);
     p.Settle();
     CHECK(p.authority.CountStack(ben, goldStack) == 3);
     CHECK(p.authority.CountStack(ben, plainMug) == 1);
-    CHECK(p.authority.CountStack(ben, StackKey{b.item}) == 0);
-    REQUIRE(p.guest.Items().Status()->refusal);
-    CHECK(p.guest.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::Insufficient);
-    auto cheap = b;
-    cheap.buy = 1;
-    InventoryOrders::TradeAt(p.guest.Items(), cheap, Side::Buy);
-    InventoryOrders::TradeAt(p.guest.Items(), a, Side::Buy);
+    CHECK(p.authority.CountStack(ben, secondItem) == 0);
+    REQUIRE(p.awayHolders.notices == std::vector<std::string>{"The merchant's stock changed. Choose again."});
+
+    // The customer's Speech determines the price. A cheap selection still needs the current till.
+    shop.Press(p.guest, HolderActions::Take, 1, 0, secondItem);
     p.Settle();
+    REQUIRE(p.awayHolders.notices.size() == 2);
+    CHECK(p.awayHolders.notices.back() == "The merchant's stock changed. Choose again.");
+    shop.Press(p.guest, HolderActions::Take, 7, 7, secondItem);
+    p.Settle();
+    CHECK(p.awayHolders.notices.back() == "You no longer have enough gold or items.");
+    CHECK(p.homeHolders.notices.empty());
     CHECK(p.authority.CountStack(ben, goldStack) == 3);
-    CHECK(p.guest.Items().Status()->offers.at({plate, mug}).count == 1);
-    CHECK(p.guest.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::StaleOffer);
-    CHECK_FALSE(p.host.Items().Status()->refusal);
+    CHECK(shop.Shown() == Bag{{plainMug, 1}, {secondItem, 1}, {goldStack, 7}});
+    CHECK(shop.Shown() == shop.Stock());
 }
 
 TEST_CASE("Story prices include dead players and use the actual script request", "[req:party/party-payment:R3]")
@@ -53,10 +57,11 @@ TEST_CASE("Story prices include dead players and use the actual script request",
 TEST_CASE("A sale pays only the seller and cannot be repeated from the old list",
           "[Items][req:party/each-players-own:R4]")
 {
-    Party p({{goldStack, 3}}, {{plainMug, 2}});
-    const auto offer = p.OpenShop(mug, 0, 10, {20, 10});
-    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Sell);
-    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Sell);
+    ShopGames shop({{goldStack, 3}}, {{plainMug, 2}});
+    auto& p = shop.party;
+    shop.Open({{goldStack, 10}});
+    shop.Press(p.guest, HolderActions::Store, 10, 10);
+    shop.Press(p.guest, HolderActions::Store, 10, 10);
     p.Settle();
     CHECK(p.authority.CountStack(ben, goldStack) == 10);
     CHECK(p.authority.CountStack(ana, goldStack) == 3);

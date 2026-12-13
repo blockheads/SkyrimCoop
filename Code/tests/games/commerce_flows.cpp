@@ -1,40 +1,46 @@
 #include <array>
-#include <fake/Party.h>
+#include <fake/ShopGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE("The seller alone receives the price and every open list follows stock",
           "[item-menu][req:party/each-players-own:R4]")
 {
-    Party p({{goldStack, 5}}, {{plainMug, 1}});
-    p.OpenShop(mug, 0, 10, {6, 3});
-    InventoryOrders::TradeAt(p.guest.Items(), p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
+    ShopGames shop({{goldStack, 5}}, {{plainMug, 1}});
+    auto& p = shop.party;
+    shop.Open({{goldStack, 10}});
+    shop.Press(p.guest, HolderActions::Store, 3, 10);
     CHECK(p.away.bag[plainMug] == 1);
     p.Settle();
     CHECK(p.away.bag[goldStack] == 3);
     CHECK(p.away.bag[plainMug] == 0);
     CHECK(p.home.bag[goldStack] == 5);
     CHECK(p.home.bag[plainMug] == 0);
-    CHECK(p.host.Items().Status()->offers.at({plate, mug}).count == 1);
-    CHECK(p.host.Items().Status()->offers == p.guest.Items().Status()->offers);
+    CHECK(shop.Stock() == Bag{{goldStack, 7}, {plainMug, 1}});
+    CHECK(shop.Shown() == shop.Stock());
 }
 
 TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][req:general/own-game-first:R4]")
 {
-    Party p({{goldStack, 10}}, {{goldStack, 10}});
-    const auto offer = p.OpenShop(mug, 1, 10, {7, 3});
-    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
+    ShopGames shop({{goldStack, 10}}, {{goldStack, 10}});
+    auto& p = shop.party;
+    shop.Open({{plainMug, 1}, {goldStack, 10}});
+    shop.Press(p.guest, HolderActions::Take, 7, 10);
+    p.guest.BetweenFrames();
     const bool guestFirst = GENERATE(true, false);
     if (guestFirst)
         p.Receive();
-    InventoryOrders::TradeAt(p.host.Items(), offer, Side::Buy);
+    shop.Press(p.host, HolderActions::Take, 7, 10);
+    p.host.BetweenFrames();
     p.Settle();
     CHECK(p.away.bag[goldStack] == (guestFirst ? 3 : 10));
     CHECK(p.home.bag[goldStack] == (guestFirst ? 10 : 3));
     CHECK(p.away.bag[plainMug] == (guestFirst ? 1 : 0));
     CHECK(p.home.bag[plainMug] == (guestFirst ? 0 : 1));
-    CHECK(p.host.Items().Status()->offers == p.guest.Items().Status()->offers);
-    CHECK(p.guest.Items().Status()->offers.at({plate, mug}).count == 0);
+    CHECK(shop.Stock() == Bag{{goldStack, 17}});
+    CHECK(shop.Shown() == shop.Stock());
+    CHECK(p.homeHolders.speech.size() == (guestFirst ? 0 : 1));
+    CHECK(p.awayHolders.speech.size() == (guestFirst ? 1 : 0));
 }
 
 TEST_CASE("A world charge and a counted objective draw from the party. Personal spending stays local",
@@ -107,43 +113,33 @@ TEST_CASE("An applied change survives a new life while its report is in flight",
 TEST_CASE("Speech changes one player's offer while both see the same stock",
           "[item-menu][req:party/each-players-own:R4]")
 {
-    Party p({{goldStack, 12}}, {{goldStack, 12}});
-    const OfferKey key{plate, mug};
-    const auto original = p.OpenShop(mug, 2, 50, {10, 5});
-    InventoryOrders::Quote(p.authority, ben, key, {7, 6});
-    p.Settle();
-    const auto discount = p.guest.Items().Status()->offers.at(key);
-    CHECK(p.host.Items().Status()->offers.at(key) == original);
-    CHECK(discount.buy == 7);
-    InventoryOrders::TradeAt(p.host.Items(), discount, Side::Buy);
-    p.Settle();
-    CHECK(p.home.bag[goldStack] == 12);
-    CHECK(p.home.bag[plainMug] == 0);
-    InventoryOrders::TradeAt(p.host.Items(), original, Side::Buy);
+    ShopGames shop({{goldStack, 12}}, {{goldStack, 12}});
+    auto& p = shop.party;
+    shop.Open({{plainMug, 2}, {goldStack, 50}});
+    shop.Press(p.host, HolderActions::Take, 10, 50);
     p.Settle();
     CHECK(p.home.bag[plainMug] == 1);
     CHECK(p.home.bag[goldStack] == 2);
-    const auto current = p.guest.Items().Status()->offers.at(key);
-    CHECK(current.count == 1);
-    CHECK(current.buy == 7);
-    InventoryOrders::TradeAt(p.guest.Items(), current, Side::Buy);
+    REQUIRE(shop.Shown() == Bag{{plainMug, 1}, {goldStack, 60}});
+    shop.Press(p.guest, HolderActions::Take, 7, 60);
     p.Settle();
     CHECK(p.away.bag[goldStack] == 5);
     CHECK(p.away.bag[plainMug] == 1);
-    CHECK(p.host.Items().Status()->offers.at(key).count == 0);
-    CHECK(p.host.Items().Status()->offers.at(key).sell == 5);
-    CHECK(p.guest.Items().Status()->offers.at(key).sell == 6);
+    CHECK(shop.Stock() == Bag{{goldStack, 67}});
+    CHECK(shop.Shown() == shop.Stock());
 }
 
 TEST_CASE("Restocking refreshes the merchant's purse and retires open offers", "[item-menu][req:features/items:R1]")
 {
-    Party p({}, {{plainMug, 1}});
-    const auto old = p.OpenShop(mug, 0, 0, {9, 6});
-    InventoryOrders::Restock(p.authority, {plate, mug}, 0, 100);
-    InventoryOrders::TradeAt(p.guest.Items(), old, Side::Sell);
+    ShopGames shop({}, {{plainMug, 1}});
+    auto& p = shop.party;
+    shop.Open({});
+    p.homeHolders.objects.at(ShopGames::counter.form).items[goldStack] = 100;
+    shop.Press(p.guest, HolderActions::Store, 6, 0);
     p.Settle();
     CHECK(p.away.bag[plainMug] == 1);
-    InventoryOrders::TradeAt(p.guest.Items(), p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
+    REQUIRE(shop.Shown() == Bag{{goldStack, 100}});
+    shop.Press(p.guest, HolderActions::Store, 6, 100);
     p.Settle();
     CHECK(p.away.bag[plainMug] == 0);
     CHECK(p.away.bag[goldStack] == 6);
@@ -230,10 +226,11 @@ TEST_CASE("A merchant accepts the same spendable gold the menu counted", "[item-
 {
     auto owned = goldStack;
     owned.owner = ItemId{45};
-    Party p({}, {{goldStack, 3}, {owned, 4}});
-    const auto offer = p.OpenShop(mug, 1, 40, {6, 2});
+    ShopGames shop({}, {{goldStack, 3}, {owned, 4}});
+    auto& p = shop.party;
+    shop.Open({{plainMug, 1}, {goldStack, 40}});
     REQUIRE(p.authority.QuantityFor(ben, kGold, {Operation::Menu}) == 7);
-    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
+    shop.Press(p.guest, HolderActions::Take, 6, 40);
     p.Settle();
     CHECK(p.authority.CountItem(ben, kGold) == 1);
     CHECK(p.away.bag.at(owned) == 1);
@@ -304,8 +301,9 @@ TEST_CASE("A menu close accounts only the owner's use when an incoming debit is 
 TEST_CASE("A purchase equipped or consumed by its add callback cannot be granted twice",
           "[barter][items-part][req:general/once:R1]")
 {
-    Party p({}, {{goldStack, 10}});
-    const auto offer = p.OpenShop(mug, 1, 4, {6, 3});
+    ShopGames shop({}, {{goldStack, 10}});
+    auto& p = shop.party;
+    shop.Open({{plainMug, 1}, {goldStack, 4}});
     const bool equip = GENERATE(true, false);
     auto worn = plainMug;
     worn.wornLeft = true;
@@ -319,7 +317,7 @@ TEST_CASE("A purchase equipped or consumed by its add callback cannot be granted
             p.away.bag[worn] = 1;
         p.away.reader = true;
     };
-    InventoryOrders::TradeAt(p.guest.Items(), offer, Side::Buy);
+    shop.Press(p.guest, HolderActions::Take, 6, 4);
     p.Settle();
     REQUIRE(adds == 1);
     p.away.reader = false;

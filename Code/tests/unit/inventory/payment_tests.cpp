@@ -49,19 +49,9 @@ TEST_CASE("Only the active quest's own player alias pools its filtered Nirnroot"
     CHECK(QuantitySource(context, root) == Source::Specific);
 }
 
-TEST_CASE("Sale and purchase are indivisible. An already applied debit returns just its shortfall",
-          "[req:party/each-players-own:R4]")
+TEST_CASE("An already applied debit returns just its shortfall", "[req:party/each-players-own:R4]")
 {
     const Taker actor{{SubjectId{90}, LifeId{3}}};
-    const Stock offer{SubjectId{1}, ItemId{2}, 3, 1, 7, 4};
-    Trade trade{actor.body, offer.merchant, offer.item, offer.revision, offer.buy, Side::Buy};
-    CHECK(std::get<Reason>(DecideTrade(&actor, &offer, trade, 0, 6, 0)) == Reason::Insufficient);
-    trade.price = 0;
-    CHECK(std::get<Reason>(DecideTrade(&actor, &offer, trade, 0, 10, 0)) == Reason::StaleOffer);
-    trade.side = Side::Sell;
-    trade.price = offer.sell;
-    CHECK(std::get<Reason>(DecideTrade(&actor, &offer, trade, 1, 0, 3)) == Reason::Insufficient);
-    CHECK(std::get<Exchange>(DecideTrade(&actor, &offer, trade, 1, 0, 4)).gold == 4);
     const Report debit{actor.body, 5, {StackKey{kGold}, -8}};
     const auto edit = DecideReport(&actor, debit, 4, 3);
     REQUIRE(edit);

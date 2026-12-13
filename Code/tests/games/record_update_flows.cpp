@@ -5,6 +5,7 @@
 #include <fake/FakeTime.h>
 #include <fake/FixtureGame.h>
 #include <fake/SaveGames.h>
+#include <fake/ShopGames.h>
 #include <fake/TransportGames.h>
 #include <fstream>
 #include <join/Images.h>
@@ -505,10 +506,11 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
 TEST_CASE("An ordinary save sees guest pickups, bag reports and purchases without a roster change",
           "[records][join][load][req:features/session:R3]")
 {
-    Party party({}, {{goldStack, 10}});
+    ShopGames shop({}, {{goldStack, 10}});
+    auto& party = shop.party;
     const auto before = party.host.SavingRecords();
     REQUIRE(before);
-    const auto offer = party.OpenShop(mug, 1, 10, {7, 3});
+    shop.Open({{plainMug, 1}, {goldStack, 10}});
     CHECK(party.host.SavingRecords() == before);
     SECTION("Pickup")
     {
@@ -521,7 +523,7 @@ TEST_CASE("An ordinary save sees guest pickups, bag reports and purchases withou
     }
     SECTION("Purchase")
     {
-        InventoryOrders::TradeAt(party.guest.Items(), offer, Side::Buy);
+        shop.Press(party.guest, HolderActions::Take, 7, 10);
     }
     party.Settle();
     const auto after = party.host.SavingRecords();
