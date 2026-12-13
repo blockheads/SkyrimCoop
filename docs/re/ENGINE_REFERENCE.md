@@ -728,7 +728,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 24075 | `0x3a4c00` | `?` | IDA | call | `setRank` | [Rewards.cpp:191](../../Code/adapters/Scripts/Rewards.cpp#L191) |  |
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Dispatch.cpp:440](../../Code/adapters/Scripts/Dispatch.cpp#L440) |  |
 | 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Conditions.cpp:230](../../Code/adapters/Scripts/Conditions.cpp#L230) |  |
-| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Dispatch.cpp:1006](../../Code/adapters/Scripts/Dispatch.cpp#L1006) |  |
+| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Dispatch.cpp:1008](../../Code/adapters/Scripts/Dispatch.cpp#L1008) |  |
 | 50955 | `0x901cc0` | `BarterMenu::OpenMenu` | CL meh | call | `barter` | [Dispatch.cpp:441](../../Code/adapters/Scripts/Dispatch.cpp#L441) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | call | `inventory` | [Dispatch.cpp:442](../../Code/adapters/Scripts/Dispatch.cpp#L442) |  |
 | 52942 | `0x992270` | `?` | - | call | `training` | [Dispatch.cpp:443](../../Code/adapters/Scripts/Dispatch.cpp#L443) | **undocumented** |
