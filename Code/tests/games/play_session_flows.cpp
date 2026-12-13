@@ -3,6 +3,7 @@
 #include <fake/ActorGames.h>
 #include <fake/TransportGames.h>
 #include <hotreload/Request.h>
+#include <plugin/Play/SaveGate.h>
 #include <tools/rules/Difficulty.h>
 
 using namespace Coop;
@@ -62,7 +63,10 @@ TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused lat
 
     // R3 permits another playthrough. Skyrim has not reverted anything on refusal.
     CHECK(DecideSaveRequest(SaveRequest::Load, *local.native.access.Read()) == SaveAction::Forward);
+    const auto kept = local.native.archive.Current();
     Prepare(local);
+    CHECK(ManualSave(local) == SaveAction::Refuse); // 35779 has started, no Pump yet.
+    CHECK(local.native.archive.Current() == kept);
     Step();
     REQUIRE(host.Held());
     local.native.archive.Replace({});
@@ -71,6 +75,46 @@ TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused lat
     Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
     CHECK(visitor.files.loads == 2);
     CHECK(host.Playing()->Story() == StoryId{42});
+}
+
+TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publication and while Skyrim freezes it",
+                 "[play][transport][load][save-freeze][req:features/session:R3]")
+{
+    Connect();
+    const auto pinned = local.native.access.Read();
+    REQUIRE(pinned->records);
+    REQUIRE(ManualSave(local) == SaveAction::Write);
+    const auto input = local.native.input;
+    REQUIRE(input);
+    const auto vm = input->scripts.load();
+    REQUIRE(vm);
+    const auto duringFreeze = GENERATE(false, true);
+    const auto work = GENERATE(0, 1, 2);
+    const auto arrive = [&] {
+        if (work == 0)
+            REQUIRE(vm->sight.Wait(15, 71, SightQuestion{{{}, 0x709d4}}));
+        else if (work == 1)
+            vm->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+        else
+            REQUIRE(input->screens.load()->Ask({{host.Playing()->World()}, 42}, {321, 456}, {"Wait?", {{"Yes"}}}));
+    };
+    if (!duringFreeze)
+    {
+        arrive();
+        CHECK(ManualSave(local) == SaveAction::Refuse);
+        return;
+    }
+    const auto saved = Runtime::SaveWrite::Run({pinned->records}, [&] {
+        arrive();
+        const auto record = Runtime::PinnedRecords();
+        CHECK_FALSE(record.bytes);
+        if (record.bytes)
+            Runtime::RecordWritten(true);
+        return true;
+    });
+    CHECK(saved == (work == 2 ? SaveFailure::Question : SaveFailure::Busy));
+    CHECK_FALSE(Runtime::SaveWrite::Active());
+    CHECK(local.native.archive.Current() == pinned->records);
 }
 
 TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the replacement with a new input",
