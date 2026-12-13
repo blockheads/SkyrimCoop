@@ -11,37 +11,16 @@
 #include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
-#include <Messages/ScriptMessages.h>
 #include <Messages/SceneMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <Messages/SorceryMessages.h>
-#include <Messages/TimeMessages.h>
 #include <Messages/StealthMessages.h>
+#include <Messages/TimeMessages.h>
 #include <Messages/TravelMessages.h>
 #include <game/Game.h>
 
 namespace Coop
 {
-ActorFacts Game::Host::Facts(SubjectId aId) const
-{
-    if (const auto* role = actors.Role(aId))
-        return {role->body, role->owner, role->player, role->alive, activities.Use(role->body)};
-    return {};
-}
-
-void Game::Host::Retire(ActorLife aBody)
-{
-    stealth.Retire(aBody);
-    magic.Gone(aBody);
-    combat.Retire(aBody);
-    StopPair(aBody);
-    Drive(mounts.Gone(aBody));
-    physics.Retire(aBody);
-    motion.Retire(aBody);
-    graphs.Retire(aBody);
-    holders.Retire(loop, aBody);
-    objects.Retire(loop, aBody);
-}
-
 std::vector<RestActor> Game::Host::RestActors(bool aNeeded) const
 {
     std::vector<RestActor> party;
@@ -67,15 +46,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
         return RecordPractice(aSender, practice->id, practice->body, practice->skills);
     if (const auto* fields = MessageAs<RequestScriptFields>(aRequest))
-    {
-        const auto* progress = ProgressFor(aSender, fields->id, fields->body);
-        const bool settled = progress && rewards.Accept(aSender, 0, progress->receivedThrough);
-        const auto result = progress ? visits.records.ScriptFields(aSender, fields->quests, settled)
-                                     : Personal::FieldResult::Invalid;
-        if (result == Personal::FieldResult::Invalid || result == Personal::FieldResult::NeedSheet)
-            rewards.RefusedFields(session, aSender, result == Personal::FieldResult::NeedSheet ? fields : nullptr, aNow);
-        return;
-    }
+        return RecordFields(aSender, *fields, aNow);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
     if (const auto* deed = MessageAs<StoryEventRequest>(aRequest))
@@ -125,15 +96,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return objects.Contact(loop, aSender, actor, *touch);
     }
     if (const auto* tap = MessageAs<RequestTake>(aRequest))
-    {
-        const auto result = inventory.OnTake(loop, aSender, *tap, aLocal);
-        if (!result)
-            return;
-        const auto& taken = result->taken;
-        if (result->keyName)
-            tools.PartyItem(loop, taken.stack.item, *result->keyName, taken.winner);
-        return crime.TakenBy(loop, taken, tap->actor);
-    }
+        return OnTake(aSender, *tap, aLocal);
     if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
     {
         if (visits.Playing(aSender))
@@ -146,6 +109,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             holders.Request(loop, aSender, *holder);
         return;
     }
+    // Physics can consume root movement while it owns the body.
     if (tools.OnRequest(loop, aSender, aRequest, aNow) || physics.OnRequest(aSender, aRequest, aNow) ||
         OnPair(aSender, aRequest))
         return;
@@ -170,22 +134,9 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor),
                           mounts.RideFor(hit->attacker), mounts.RideFor(hit->victim));
     if (const auto* fight = MessageAs<RequestFight>(aRequest))
-    {
-        std::vector<ActorFacts> enemies;
-        enemies.reserve(fight->enemies.size());
-        for (const auto enemy : fight->enemies)
-            enemies.push_back(Facts(enemy.actor));
-        return combat.Report(aSender, *fight, Facts(fight->body.actor), enemies);
-    }
+        return ReportFight(aSender, *fight);
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))
-    {
-        if (mounts.Report(aSender, *horse, Facts(horse->horse.actor),
-                          horse->npc ? Facts(horse->npc->actor) : ActorFacts{},
-                          horse->npc && actors.Retired(*horse->npc)))
-            motion.OnEdit(aSender, actors.Role(horse->horse.actor),
-                          {MotionChange::Start, {horse->horse, {}, horse->tick, horse->place}});
-        return;
-    }
+        return ReportHorse(aSender, *horse);
     if (const auto* press = MessageAs<RequestRide>(aRequest))
         return mounts.Press(aSender, *press, Facts(press->horse.actor), Facts(press->rider.actor));
     if (const auto* result = MessageAs<RequestBoardingResult>(aRequest))
@@ -208,31 +159,18 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return graphs.OnEnd(aSender, GraphRole(end->body), *end);
     if (const auto* ask = MessageAs<RequestGraphRefresh>(aRequest))
         return graphs.OnRefresh(aSender, *ask);
-    if (const auto* report = MessageAs<RequestActorReport>(aRequest))
+    // A paired death can finish the request before the actor record changes.
+    const auto* report = MessageAs<RequestActorReport>(aRequest);
+    if (report && report->state.dead)
     {
         const auto actor = Facts(report->body.actor);
-        if (report->state.dead && actor.body == report->body && pairs.Confirm(aSender, actor))
+        if (actor.body == report->body && pairs.Confirm(aSender, actor))
             return;
     }
     if (const auto retired = actors.OnRequest(aSender, aRequest))
         Retire(*retired);
-    if (const auto* report = MessageAs<RequestActorReport>(aRequest))
-    {
-        const auto* role = actors.Role(report->body.actor);
-        if (role && role->player && role->owner == aSender)
-            if (const auto* record = actors.Record(report->body.actor); record && record->actor == *report)
-            {
-                visits.records.UseActorPools(aSender, true);
-                tools.Observe(loop, *record);
-            }
-        if (report->state.dead && role && role->body == report->body && !role->alive)
-        {
-            magic.Stop(role->body);
-            combat.Gone(role->body);
-            StopPair(role->body);
-            Drive(mounts.Gone(role->body));
-        }
-    }
+    if (report)
+        AfterActorReport(aSender, *report);
     inventory.OnRequest(loop, aSender, aRequest, aLocal, physics.Dragging(aSender), aNow);
 }
 } // namespace Coop

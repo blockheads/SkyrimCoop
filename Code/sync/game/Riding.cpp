@@ -14,6 +14,15 @@ ActorRole Game::Host::GraphRole(ActorLife aBody) const
     return role;
 }
 
+void Game::Host::ReportHorse(PlayerId aSender, const HorseReport& aReport)
+{
+    const auto horse = aReport.horse;
+    const auto npc = aReport.npc ? Facts(aReport.npc->actor) : ActorFacts{};
+    if (mounts.Report(aSender, aReport, Facts(horse.actor), npc, aReport.npc && actors.Retired(*aReport.npc)))
+        motion.OnEdit(aSender, actors.Role(horse.actor),
+                      {MotionChange::Start, {horse, {}, aReport.tick, aReport.place}});
+}
+
 void Game::Host::Drive(const std::optional<DriveChange>& aChange)
 {
     if (!aChange)

@@ -4213,6 +4213,7 @@ class SourceTags(unittest.TestCase):
                              {"join", "load", "network", "save", "steam"})
         self.assertEqual(tags_for("Code/sync/join/rules/SaveRequests.cpp"), {"join", "load", "save"})
         self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
+        self.assertIn("core", tags_for("Code/sync/game/Actors.cpp"))
         self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
         self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
         self.assertEqual(tags_for("Code/adapters/.clang-tidy"), set())
@@ -4242,7 +4243,10 @@ class SourceTags(unittest.TestCase):
             ("Code/sync/holders/rules/Barter.cpp", "guest-barter-follows-merchant-stock"),
             ("Code/sync/head_tracking/rules/Looks.cpp", "npc-looks-at-guest-talker"),
             ("Code/sync/party/rules/Rewards.cpp", "quest-perk-turn-in-guest"),
+            ("Code/sync/game/Actors.cpp", "copy-poses-every-frame-guest"),
+            ("Code/sync/game/Arrival.cpp", "quest-perk-turn-in-guest"),
             ("Code/sync/game/Justice.cpp", "guest-guard-arrest-fine"),
+            ("Code/sync/game/Riding.cpp", "guest-rides-host-horse"),
             ("Code/sync/game/Transfers.cpp", "dialogue-picker-trains"),
             ("Code/sync/game/Transfers.cpp", "guest-barter-follows-merchant-stock"),
             ("Code/adapters/Actors/Outfit.cpp", "player-equipment-guest"),
@@ -4257,7 +4261,9 @@ class SourceTags(unittest.TestCase):
         ):
             with self.subTest(path):
                 self.assertTrue((ROOT / path).is_file())
-                self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags_for(path)))))
+                # As in command_affected, core recommends a full run and selects no individual scenario.
+                tags = tags_for(path) - {"core"}
+                self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags))))
 
     def test_affected_runs_only_targeted_flows_once_and_respects_fixture_and_account_limits(self):
         session = Session()

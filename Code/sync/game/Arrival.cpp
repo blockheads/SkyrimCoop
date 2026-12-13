@@ -79,6 +79,16 @@ void Game::Host::RecordPractice(PlayerId aSender, CharacterId aId, ActorLife aBo
         visits.records.Practice(aSender, aSkills);
 }
 
+void Game::Host::RecordFields(PlayerId aSender, const ScriptFieldUpdate& aFields, uint64_t aNow)
+{
+    const auto* progress = ProgressFor(aSender, aFields.id, aFields.body);
+    const bool settled = progress && rewards.Accept(aSender, 0, progress->receivedThrough);
+    const auto result =
+        progress ? visits.records.ScriptFields(aSender, aFields.quests, settled) : Personal::FieldResult::Invalid;
+    if (result == Personal::FieldResult::Invalid || result == Personal::FieldResult::NeedSheet)
+        rewards.RefusedFields(session, aSender, result == Personal::FieldResult::NeedSheet ? &aFields : nullptr, aNow);
+}
+
 void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet)
 {
     if (!CanApplyTalents(aSheet))

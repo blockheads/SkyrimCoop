@@ -367,7 +367,11 @@ class Game
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
+        void ReportFight(PlayerId aSender, const Fight& aFight);
+        void AfterActorReport(PlayerId aSender, const ActorReport& aReport);
+        void Retire(ActorLife aBody);
         [[nodiscard]] ActorRole GraphRole(ActorLife aBody) const;
+        void ReportHorse(PlayerId aSender, const HorseReport& aReport);
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Reported(PlayerId aPlayer) const;
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
@@ -378,6 +382,7 @@ class Game
         [[nodiscard]] const PartyRecords::Progress* ProgressFor(PlayerId aSender, CharacterId aId,
                                                                ActorLife aBody) const;
         void RecordPractice(PlayerId aSender, CharacterId aId, ActorLife aBody, const SkillUpdates& aSkills);
+        void RecordFields(PlayerId aSender, const ScriptFieldUpdate& aFields, uint64_t aNow);
         void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
                              uint64_t aThrough);
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
@@ -392,7 +397,7 @@ class Game
             return aPlayer.alive && combat.Fighting(aPlayer.body);
         }
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
-        void Retire(ActorLife aBody);
+        void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     };
     struct Live
     {

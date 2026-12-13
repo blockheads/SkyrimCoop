@@ -5,6 +5,17 @@
 
 namespace Coop
 {
+void Game::Host::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
+{
+    const auto result = inventory.OnTake(loop, aSender, aTap, aLocal);
+    if (!result)
+        return;
+    const auto& taken = result->taken;
+    if (result->keyName)
+        tools.PartyItem(loop, taken.stack.item, *result->keyName, taken.winner);
+    crime.TakenBy(loop, taken, aTap.actor);
+}
+
 void Game::Trained(const Lesson& aLesson)
 {
     auto& live = *m_live;
