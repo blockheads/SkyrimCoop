@@ -4243,6 +4243,8 @@ class SourceTags(unittest.TestCase):
             ("Code/sync/head_tracking/rules/Looks.cpp", "npc-looks-at-guest-talker"),
             ("Code/sync/party/rules/Rewards.cpp", "quest-perk-turn-in-guest"),
             ("Code/sync/game/Justice.cpp", "guest-guard-arrest-fine"),
+            ("Code/sync/game/Transfers.cpp", "dialogue-picker-trains"),
+            ("Code/sync/game/Transfers.cpp", "guest-barter-follows-merchant-stock"),
             ("Code/adapters/Actors/Outfit.cpp", "player-equipment-guest"),
             ("Code/adapters/Mounts/Bindings.cpp", "guest-rides-host-horse"),
             ("Code/hooks/Intercepts/FormIds.cpp", "host-menu-loads-party"),
