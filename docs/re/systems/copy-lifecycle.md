@@ -146,6 +146,18 @@ on `5ce4e29ec`, each game reported one such base before saving, two after the
 first load and three after the second. The original actors' handles were gone.
 This run does not establish a bound or whether the bases are collected later.
 
+The two host saves in `20261212-201928-duo/transfer-check` each had 98 created
+`REFR` and six `ACHR` change forms. Neither had a created NPC base. In order,
+the private base and actor IDs were `FF000834` and `FF000837`, then `FF000837` and
+`FF000DD5`. Neither form had its own change record in the corresponding save. The
+reuse of the first actor's ID for a base matters when comparing successive worlds.
+
+A search in [decompressed change payloads](../../../scripts/re/save_diff.py) found
+the three bytes for the current actor's created RefID twice each in the `ACHR` records
+for `00013485`, `00013486` and `FF00083B`. The first actor's pattern was absent in the
+second save. The fields have not been decoded. This observation is separate from the
+[VM queue](deletion-queue.md) and does not prove a stale reference survives loading.
+
 ## How an actor loses its process or its form
 
 ```

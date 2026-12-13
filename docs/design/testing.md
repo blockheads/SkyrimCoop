@@ -312,6 +312,35 @@ The logs do not establish coverage through the last tap or shutdown. The later c
 excludes the forwarding frame from attribution. It leaves the underlying lock order unchanged.
 The door fix in `9001a8700` also postdates this run.
 
+#### Carry through a plugin reload
+
+`20261212-202351-duo` and `202548` timed out on the first hold. The keyboard log recorded
+both edges of Activate. In the latter run the guest's Fader Menu covered the whole press.
+Wait for `takes_input` before a physical key. That run also demonstrated the one-frame loader
+refusal while the old visit was still closing.
+
+At `1f1d1594e`, Steam 1.7.104 run `20261212-204041-duo` used the new loader with the
+same client DLL before and after the swap. The host saw the guest's rendered feet move
+28.8 units relative to a root that travelled 57.7 units over 27 frames. The animation
+clock advanced 451 ms. The guest kept the tankard through the host's hold. The host's
+following tap took it once. `keyboard-carry.log` records the inputs and observations.
+
+`reload --seconds 60` then took 5.0 s for the swap and 8.0 s including reconnection.
+One request per game changed both loader generations from 0 to 1. Both process IDs
+were unchanged. The host loaded its candidate 31 ms before beginning teardown. The
+guest took 1.35 s. Both games showed replacement player copies with different handles,
+correct appearance, outfit and hands and advancing graph clocks. See `reload-evidence.log`,
+`copies-before.json`, `copies-after.json` and the two `SkyrimCoopLoader` logs. The run
+directory includes both DLL hashes, revision and client linker map.
+
+The guest log recorded a read-to-write warning 749 ms after the guest swap, before
+the next private load. The acquisition stack was in
+[Skyrim's audio thread](../re/systems/audio.md) at `0xCCF6BC` and `0xCCF737`. The
+two plugin frames resolved to `BeginAcquire` and `LockForWrite::Hook`. The report
+records an attempted acquisition. It cannot tell whether the audio worker returned.
+`bf34c0a3e` installs unlock observers first to avoid missing a release while the
+other hooks are going live. The historical warnings remain in the logs.
+
 #### Native NPC copies
 
 Use `npc-copies` and `npc-fast-leave` from fresh games in `RiverwoodSleepingGiantInn`.

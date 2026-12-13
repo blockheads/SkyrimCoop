@@ -215,6 +215,13 @@ removed (git history keeps them).
 
 ### Copies and actor sync
 
+- **2026-12-12, rewrite.** The old player copies retired, but the count of observed private
+  bases still registered rose from one to three across two reloads on both games. Neither
+  host save had a created NPC base change form. Check retention in a long session and
+  decode the actor references in the three other records before drawing conclusions about
+  persistence. See [the measured IDs and save records](re/systems/copy-lifecycle.md).
+  Queued head readers can still use a base after its actor disappears.
+
 Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/copy-contract.md`.
 
 - **Done 2026-11-28: a copy waiting for its stream's sync point takes its hands with it** (`GraphStreams::AwaitingPoint`):
@@ -305,6 +312,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **An NPC on the guest only** (2026-10-20): after play in Whiterun the guest showed an NPC at a door that the host's game did not; `desync` listed `Ulfberth War-Bear [client 000D15B0, sid -1]: copy in client with no owner in the other game`. Not looked into; the guest's own actors are the copy contract's.
 
 ### Engine threading and crashes
+
+- **2026-12-12, harness reload.** [The swap with copies](design/testing.md#carry-through-a-plugin-reload)
+  kept both games running. One guest audio-thread read-to-write warning followed the swap.
+  Keep collecting the original reports. The loader leaves the old DLL mapped. The hook manager
+  also frees its MinHook trampolines during explicit unload. The successful swap does not prove
+  that every worker already inside a detour is through its last call to the original function.
 
 - **Done 2026-12-04: the guest crashed in the head update during a cog swap** (`party-panel`, `hands-survive-reload-host-player`,
   reading `0x388`). A queued character's worn items and head are set up on the loader thread (13108 -> ... -> 24725,
