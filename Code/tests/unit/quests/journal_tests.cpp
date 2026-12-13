@@ -20,6 +20,7 @@ TEST_CASE("The save covers old entries but some roles and resets have no native 
     QuestRecord quest{77};
     CHECK(CatchUp(quest, 1, 0) == JournalCopy::None);
     CHECK(CatchUp(quest, 1, 3) == JournalCopy::None);
+    CHECK(CatchUp(quest, 2, 0) == JournalCopy::WithLog); // reset between a load and the first scan
     CHECK(CatchUp(quest, 2, 3) == JournalCopy::State); // a reset before the native save
     CHECK(CatchUp(quest, 4, 3) == JournalCopy::WithLog);
     quest = {77, kQuestComplete, 20, {10, 20}};

@@ -835,9 +835,14 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     copy.log = journal.log;
     copy.notices.clear();
     mirror.images = screen.images;
-    journal.records[lute] = {lute, kQuestRunning, 20, {15, 20}};
-    journal.log.push_back({lute, 20, 7});
-    games.host.JournalInput()->Notice(journal.log.back());
+    if (GENERATE(false, true))
+        journal.records[lute] = {lute}; // A reset looks like a quest that never ran.
+    else
+    {
+        journal.records[lute] = {lute, kQuestRunning, 20, {15, 20}};
+        journal.log.push_back({lute, 20, 7});
+        games.host.JournalInput()->Notice(journal.log.back());
+    }
     games.host.JournalInput()->Changed(lute);
     screen.images.erase(fade);
     games.Frame(32);

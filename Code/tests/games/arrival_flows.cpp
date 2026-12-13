@@ -259,19 +259,31 @@ TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record befo
     homeBag.holders[claw.alias] = SubjectId{chest.form};
     homeBag.bound[claw.alias] = claw;
     homeHolders.objects[chest.form].handle = chest.handle;
+    const bool reloading = GENERATE(false, true);
+    if (reloading)
+    {
+        const auto saved = SaveNow();
+        Arrive();
+        held->Keep(ShareWorld(saved));
+        Resume(rewindWorld, saved);
+    }
+    const auto before = writer.saves;
     // The list moved, but a menu still holds the player's bag during the required readback.
     homeHolders.duringWrite = [&] { homeBag.reader = true; };
     host.Holders().Use({chest});
     host.Holders().Use({chest, HolderMove{HolderActions::Take, {claw, 1}}});
     host.BetweenFrames();
-    REQUIRE(host.Enter(ben, brought));
+    if (!reloading)
+        REQUIRE(host.Enter(ben, brought));
     Frame(5);
     CHECK(homeBag.aliasEvents == 1);
     CHECK_FALSE(host.SavingRecords());
-    CHECK(writer.saves == 0);
+    CHECK(writer.saves == before);
     homeBag.reader = false;
     host.Items().ReadersFinished();
     Frame(3);
+    // The old file still has the claw in the chest, even if the guest has that file cached.
+    REQUIRE(writer.saves == before + 1);
     PickUp();
     Frame(15);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
