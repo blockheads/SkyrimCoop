@@ -1,7 +1,7 @@
 """What counts as a native guest kill, without a game or a command socket."""
 import unittest
 from copy import deepcopy
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from .scenarios import native_pairs as pairs
 
@@ -39,6 +39,21 @@ def observations():
 
 
 class NativePairs(unittest.TestCase):
+    def test_staging_failure_leaves_vanilla_kill_move_settings_alone(self):
+        ctx = Mock()
+        before, _ = observations()
+        for seat, game in enumerate(before.values(), 1):
+            game.update(player_id=seat, player=dict(has_3d=True), line=dict(online=True),
+                        session=dict(world=game["world"], world_ready=True, state="ready", transfer=seat == 2))
+        ctx.player_command.side_effect = lambda who, request: before[who]
+        with (patch.object(pairs.population, "fresh"), patch.object(pairs.pickup, "connect"),
+              patch.object(pairs.arrival, "healthy"), patch.object(pairs, "prepare", side_effect=TimeoutError),
+              self.assertRaises(TimeoutError)):
+            pairs.run(ctx)
+        ctx.console_on.assert_not_called()
+        ctx.steam_command.assert_not_called()
+        ctx.say.assert_not_called()
+
     def test_same_lives_and_action_can_have_different_local_ids(self):
         before, after = observations()
         self.assertTrue(pairs.eligible(before))
