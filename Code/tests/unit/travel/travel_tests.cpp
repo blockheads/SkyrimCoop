@@ -85,6 +85,26 @@ TEST_CASE("One living player's ordinary fast travel restriction gives the party 
     CHECK(TravelRefusal("Ada", TravelBlock::Combat).find("Ada") != std::string::npos);
 }
 
+TEST_CASE("A living combatant stops fast travel even at the last reply or a timeout",
+          "[travel][fast-travel][party-combat][req:party/the-partys:R7][req:features/travel:R1]")
+{
+    constexpr PlayerId fighting{2}, waiting{3};
+    for (const auto pending : {PlayerId{}, waiting})
+    {
+        const auto blocked = DecideFastTravel(fighting, pending, 100, 10100);
+        CHECK(blocked.order == TravelOrder::Refuse);
+        CHECK(blocked.blocker == fighting);
+        CHECK(blocked.block == TravelBlock::Combat);
+    }
+    CHECK(DecideFastTravel({}, {}, 100, 100).order == TravelOrder::Start);
+    CHECK(DecideFastTravel({}, waiting, 100, 99).order == TravelOrder::Check);
+    CHECK(DecideFastTravel({}, waiting, 100, 10099).order == TravelOrder::Check);
+    const auto late = DecideFastTravel({}, waiting, 100, 10100);
+    CHECK(late.order == TravelOrder::Refuse);
+    CHECK(late.blocker == waiting);
+    CHECK(late.block == TravelBlock::Busy);
+}
+
 TEST_CASE("The private leash gives two seconds of grace, ten to return and fifteen for a stuck move",
           "[travel][leash][req:features/travel:R2]")
 {

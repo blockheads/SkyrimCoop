@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <limits>
+#include <string_view>
 #include <time/rules/Clock.h>
 #include <time/rules/Menus.h>
 #include <time/rules/Rest.h>
@@ -16,23 +17,24 @@ TEST_CASE("Only the initiator's choice and the party's combat admit a rest", "[t
 {
     ClockParty party{{host, {}}, {guest, {}}, {other, {}}};
     const RestInput start{RestAction::Start, 3, 24, true};
-    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Open);
-    CHECK(DecideRest(party, &nap, host, start) == RestDecision::Refuse);
-    CHECK(DecideRest(party, nullptr, guest, {RestAction::Start, 4, 25}) == RestDecision::Refuse);
+    CHECK(DecideRest(party, nullptr, guest, start).action == RestDecision::Open);
+    CHECK(DecideRest(party, &nap, host, start).action == RestDecision::Refuse);
+    CHECK(DecideRest(party, nullptr, guest, {RestAction::Start, 4, 25}).action == RestDecision::Refuse);
     CHECK_FALSE(ValidHours(1.5));
     for (const auto hours : {0u, 25u, 0xffffffffu})
-        CHECK(DecideRest(party, nullptr, guest, {RestAction::Start, 1, hours}) == RestDecision::Refuse);
-    CHECK(DecideRest(party, &nap, host, {RestAction::Ready, 19}) == RestDecision::Ready);
-    CHECK(DecideRest(party, &nap, guest, {RestAction::Ready, 18}) == RestDecision::Ignore);
+        CHECK(DecideRest(party, nullptr, guest, {RestAction::Start, 1, hours}).action == RestDecision::Refuse);
+    CHECK(DecideRest(party, &nap, host, {RestAction::Ready, 19}).action == RestDecision::Ready);
+    CHECK(DecideRest(party, &nap, guest, {RestAction::Ready, 18}).action == RestDecision::Ignore);
     CHECK_FALSE(ValidHours(std::numeric_limits<double>::quiet_NaN()));
-    party[other].combat = true;
-    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Refuse);
-    CHECK(NextRest(party, nap, 0, false) == RestPhase::Finished);
-    party[other].combat = false;
+    party[other].actor = {{SubjectId{20}, LifeId{1}}, true};
+    party[other].localCombat = party[other].actor.body;
+    CHECK(DecideRest(party, nullptr, guest, start).action == RestDecision::Refuse);
+    CHECK(NextRest(party, nap, 0, false).phase == RestPhase::Finished);
+    party[other].localCombat = {};
     party[host].ready = true;
-    CHECK(NextRest(party, nap, 100, false) == RestPhase::Opening);
+    CHECK(NextRest(party, nap, 100, false).phase == RestPhase::Opening);
     party[host].ready = false;
-    CHECK(NextRest(party, nap, 2000, false) == RestPhase::Running);
+    CHECK(NextRest(party, nap, 2000, false).phase == RestPhase::Running);
     CHECK_FALSE(DriveRest({7200, true}, 999, 1000, false));
     CHECK(DriveRest({7200, true}, 1000, 1000, false));
     CHECK_FALSE(DriveRest({7200, true}, 1000, 1000, true));
@@ -40,17 +42,60 @@ TEST_CASE("Only the initiator's choice and the party's combat admit a rest", "[t
     CHECK_FALSE(DriveRest({0, true}, 1000, 1000, false));
     CHECK(NextStepAt(1000, 6300, 5400) == 1000);
     CHECK(NextStepAt(1000, 3900, 3300) == 2000);
-    CHECK(NextRest(party, nap, 15000, false) == RestPhase::Running);
+    CHECK(NextRest(party, nap, 15000, false).phase == RestPhase::Running);
     auto running = nap;
     running.phase = RestPhase::Running;
-    CHECK(NextRest(party, running, 15000, false) == RestPhase::Finished);
-    CHECK(DecideRest(party, &running, guest, {RestAction::Ready, 19}) == RestDecision::Ignore);
-    CHECK(DecideRest(party, &nap, host, {RestAction::Withdraw, 3}) == RestDecision::Ignore);
-    CHECK(DecideRest(party, &nap, guest, {RestAction::Withdraw, 3}) == RestDecision::Interrupt);
-    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 19}) == RestDecision::Interrupt);
-    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 18}) == RestDecision::Ignore);
+    CHECK(NextRest(party, running, 15000, false).phase == RestPhase::Finished);
+    CHECK(DecideRest(party, &running, guest, {RestAction::Ready, 19}).action == RestDecision::Ignore);
+    CHECK(DecideRest(party, &nap, host, {RestAction::Withdraw, 3}).action == RestDecision::Ignore);
+    CHECK(DecideRest(party, &nap, guest, {RestAction::Withdraw, 3}).action == RestDecision::Interrupt);
+    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 19}).action == RestDecision::Interrupt);
+    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 18}).action == RestDecision::Ignore);
     party[guest].choice = 3;
-    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Ignore);
+    CHECK(DecideRest(party, nullptr, guest, start).action == RestDecision::Ignore);
+}
+
+TEST_CASE("Only living players in the current fight can prevent the party from resting",
+          "[time][wait][party-combat][rest-refusal][req:features/time:R1][req:party/the-partys:R7]"
+          "[req:general/own-game-first:R2][req:features/tools:R2]")
+{
+    ClockParty party{{host, {}}, {guest, {}}, {other, {}}};
+    const RestInput start{RestAction::Start, 3, 2, true};
+    auto& member = party[other];
+    member.actor = {{SubjectId{20}, LifeId{1}}, true, true};
+    const auto answer = DecideRest(party, nullptr, guest, start);
+    CHECK(answer.action == RestDecision::Refuse);
+    CHECK(answer.refusal.find("combat") != std::string_view::npos);
+    const auto opening = NextRest(party, nap, 2000, false);
+    CHECK(opening.phase == RestPhase::Finished);
+    CHECK(opening.refusal == answer.refusal);
+    CHECK(NextRest(party, nap, 2000, true).refusal.empty());
+    auto running = nap;
+    running.phase = RestPhase::Running;
+    CHECK(NextRest(party, running, 1000, false).phase == RestPhase::Running);
+    CHECK(NextRest(party, running, 1000, false).refusal.empty());
+
+    member.localCombat = member.actor.body;
+    member.actor.alive = false;
+    CHECK(DecideRest(party, nullptr, guest, start).action == RestDecision::Open);
+    member.actor = {{SubjectId{20}, LifeId{2}}, true};
+    CHECK(NextRest(party, nap, 2000, false).phase == RestPhase::Running);
+    member.localCombat = member.actor.body;
+    CHECK(DecideRest(party, nullptr, guest, start).refusal == answer.refusal);
+}
+
+TEST_CASE("Rest refusals distinguish a competing choice from invalid hours and ignore repeats",
+          "[time][wait][rest-refusal][req:features/time:R1][req:general/own-game-first:R2][req:features/tools:R2]")
+{
+    ClockParty party{{host, {}}, {guest, {}}};
+    const RestInput start{RestAction::Start, 1, 2};
+    CHECK(DecideRest(party, &nap, host, start).refusal.find("already") != std::string_view::npos);
+    const auto invalid = DecideRest(party, nullptr, host, {RestAction::Start, 1, 25});
+    CHECK(invalid.refusal.find("hours") != std::string_view::npos);
+    party[host].choice = start.id;
+    const auto repeated = DecideRest(party, &nap, host, start);
+    CHECK(repeated.action == RestDecision::Ignore);
+    CHECK(repeated.refusal.empty());
 }
 
 TEST_CASE("A terminal sleep update catches up exactly the seconds already counted", "[time][wait][party-rest]")
