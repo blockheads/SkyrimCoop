@@ -536,7 +536,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 14258 | `0x1d8a50` | `TESForm::GetKeywordForm` | meh | call | `keywords` | [MenuAccess.cpp:75](../../Code/adapters/Holders/MenuAccess.cpp#L75) |  |
+| 14258 | `0x1d8a50` | `TESForm::GetKeywordForm` | meh | call | `keywords` | [MenuAccess.cpp:76](../../Code/adapters/Holders/MenuAccess.cpp#L76) |  |
 | 15994 | `0x228940` | `GetSpeechcraftBarterExperience` | meh | call | `experience` | [Shop.cpp:99](../../Code/adapters/Holders/Shop.cpp#L99) |  |
 | 15995 | `0x2289c0` | `InventoryEntryData::GetValue` | CL SKSE meh | call | `value` | [Containers.cpp:57](../../Code/adapters/Holders/Containers.cpp#L57) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Containers.cpp:283](../../Code/adapters/Holders/Containers.cpp#L283) |  |
@@ -545,8 +545,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Shop.cpp:38](../../Code/adapters/Holders/Shop.cpp#L38) |  |
 | 40488 | `0x7499e0` | `PlayerCharacter::AddSkillExperience` | CL meh | call | `award` | [Shop.cpp:115](../../Code/adapters/Holders/Shop.cpp#L115) |  |
 | 51017 | `0x905290` | `ItemList__GetSelectedItem` | IDA | call | `selected` | [Shop.cpp:89](../../Code/adapters/Holders/Shop.cpp#L89) |  |
-| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:100](../../Code/adapters/Holders/MenuAccess.cpp#L100) |  |
-| 51834 | `0x942320` | `?` | - | call | `keepLooking` | [MenuAccess.cpp:76](../../Code/adapters/Holders/MenuAccess.cpp#L76) | **undocumented** |
+| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:101](../../Code/adapters/Holders/MenuAccess.cpp#L101) |  |
+| 51834 | `0x942320` | `?` | - | call | `keepLooking` | [MenuAccess.cpp:77](../../Code/adapters/Holders/MenuAccess.cpp#L77) | **undocumented** |
 
 ## adapters/Inventory
 
