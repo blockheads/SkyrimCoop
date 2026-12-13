@@ -1064,17 +1064,33 @@ class NpcCopies(unittest.TestCase):
         before = dict(sent={"Actor": 1200}, actor_calls={"level": {"calls": 100, "ns": 1700}})
         after = dict(sent={"Actor": 1700, "Run": 200}, actor_calls={"level": {"calls": 130, "ns": 4700}})
         self.assertEqual(population.interval(before, after, 5, 10),
-                         "payload B/s Actor=100 Run=40 | level=3.0/frame 100ns/call 0.30us/frame")
+                         "payload B/s Actor=100 Run=40 | level=30 (3.0/frame 100ns/call 0.30us/frame)")
 
-    def scenario(self, name, cell, samples):
+    def scenario(self, name, cell, samples, *, profiler=True, loads=1, reads=3):
         ctx = Session()
         self.addCleanup(ctx.close)
         self.assertEqual(ctx.registry[name].fixture, "loaded")
         self.assertNotIn(name, ctx.scenario_names([], "npc"))
         samples = iter(samples)
         actors, now = {}, 0
-        calls = []
+        calls, timing = [], []
+        market = cell == population.MARKET
         ctx.console_on = lambda who, line: calls.append((who, line))
+        ctx.both_go = lambda target: calls.append(("travel", target))
+
+        def counters():
+            return {"session pump us": dict(count=now // 20, sum=now),
+                    "sent RequestObjectUse bytes": dict(count=now // 1000)}
+
+        def performance(game, window_ms, *, reset=False):
+            self.assertFalse(reset)
+            self.assertEqual(window_ms, 5000)
+            perf = dict(frames=250, window_s=4.98, frame_ms=dict(p50=19, p95=23, p99=27),
+                        update_ms=dict(p95=1.5), calls={"UpdateAI": now * 2})
+            return dict(perf=perf, time=now / 1000, cpu=now / 2000, memory={"rss_bytes": 123 << 20},
+                        counters=counters(), stalls=2)
+
+        ctx.perf_sample = performance
 
         def command(who, request):
             if request == {"cmd": "disconnect"}:
@@ -1082,21 +1098,37 @@ class NpcCopies(unittest.TestCase):
                 return {"ok": True}
             if request.get("cmd") == "actor_timings":
                 self.assertIs(type(request["enabled"]), bool)
+                timing.append((who, request["enabled"]))
                 return {"ok": True}
+            if request == {"cmd": "counters", "reset": False}:
+                self.assertFalse(profiler)
+                return dict(counters=counters())
             if request.get("cmd") == "retirement":
                 self.assertIn(("guest", "disconnect"), calls)
                 self.assertIn(0xFF000812, request["forms"])
                 self.assertNotIn(self.guest_only, request["forms"])
                 return dict(remaining=[], frames=400 + now // 20, left_frame=0)
+            periods = (now // 5000 - 2) if ("join",) in calls else 0
             if request == {"cmd": "population"}:
+                entered = ("travel", population.BANNERED_MARE) in calls and who == "host"
                 return dict(actors=actors[who], frames=400 + now // 20, frame_ms=3000 + now,
-                            pending_clips=0, changed_models=int(who == "guest"), sent={}, actor_calls={})
+                            pending_clips=0, changed_models=int(who == "guest"),
+                            sent={"NotifyActorRecord": periods * 500 + (8000 if periods else 0)},
+                            actor_calls={"script_method": dict(calls=now // 10, ns=now * 10)} if profiler else {},
+                            copy_waits=dict(count=1, oldest_ms=9, timeouts=0, draw_corrections=periods),
+                            cell_loads=loads if entered else 0,
+                            sleeping_cell_reads=reads if entered else 0, package_changes=periods * 2, package_only=periods,
+                            sent_motion=dict(samples=periods * 25, bytes=periods * 450))
             self.assertEqual(request, {"cmd": "status"})
             state = "disconnected" if (who, "disconnect") in calls else "ready" if ("join",) in calls else "idle"
             number = 1 if who == "host" else 2
-            return dict(session=dict(state=state, world_ready=True), boot=dict(command=f"coc {cell}"),
+            return dict(session=dict(state=state, world_ready=True, world=int(state == "ready")),
+                        boot=dict(command=f"coc {cell}"),
                         player_id=number if state == "ready" else 0, player=dict(has_3d=True), heartbeat_ms=now,
-                        line=dict(online=state == "ready", sent=400 + 2 * now))
+                        game=dict(body_traffic=[dict(viewer=2, budgeted=dict(bytes=periods * 80),
+                                                     withheld=dict(bytes=periods * 10, samples=periods),
+                                                     sent=dict(bytes=periods * 70))]),
+                        line=dict(online=state == "ready", sent=400 + 2 * now if state == "ready" else 0))
 
         def wait_for(label, check, timeout, **kw):
             nonlocal now
@@ -1112,10 +1144,31 @@ class NpcCopies(unittest.TestCase):
         output = io.StringIO()
         with patch.object(pickup, "connect", lambda ctx: calls.append(("join",))), \
                 patch.object(population, "monotonic", lambda: now / 1000), contextlib.redirect_stdout(output):
-            ctx.registry[name].run(ctx)
-        self.assertEqual(output.getvalue().count("2000 B/s"), 6)
-        self.assertEqual(output.getvalue().count("mean 20.00 ms"), 6)
-        self.assertIn("changed_models=1", output.getvalue())
+            try:
+                ctx.registry[name].run(ctx)
+            finally:
+                self.assertEqual(timing, [("host", True), ("guest", True), ("guest", False), ("host", False)])
+        text = output.getvalue()
+        self.assertEqual(text.count("2000 B/s"), 8 if market else 6)
+        self.assertEqual(text.count("mean 20.00 ms"), 12 if market else 6)
+        self.assertIn("changed_models=1", text)
+        if market:
+            self.assertIn("Solo market", text)
+            self.assertIn("payload B NotifyActorRecord=8500", text)
+            self.assertIn("payload B/s NotifyActorRecord=100", text)
+            self.assertIn("session pump 20.0 us/frame", text)
+            self.assertIn("RequestObjectUse=5", text)
+            self.assertIn("packages=2 package_only=1 motion=5.0 samples/s 90 B/s", text)
+            self.assertIn("body bytes to 2 budgeted=80 withheld=10 sent=70 withheld_samples=1", text)
+            self.assertIn(f"interior loads={loads} sleeping reads={reads}", text)
+            if profiler:
+                self.assertEqual(text.count("p95=23.00 p99=27.00"), 8)  # solo + three joined intervals on each game
+                self.assertIn("CPU=0.50 cores", text)
+                self.assertIn("UpdateAI=2000", text)
+                self.assertIn("script_method=500 (2.0/frame 100ns/call", text)
+            else:
+                self.assertIn("profiler disabled", text)
+                self.assertNotIn("p95=", text)
         return calls
 
     def test_only_the_host_moves_orgnar_after_the_guest_joins(self):
@@ -1128,16 +1181,27 @@ class NpcCopies(unittest.TestCase):
                                  ("host", "player.placeatme 000FA6D9 1"), ("host", "13486.setpos x 96"),
                                  ("guest", "disconnect")])
 
-    def test_market_counts_distinct_placed_npcs_even_when_distant_graphs_are_idle(self):
+    def market_samples(self):
         host, guest = self.rows()
         owners = [dict(host[0], form=i, subject=i) for i in range(100, 120)]
         market = [dict(guest[0], form=i, subject=i, registration=i, graph_tick=0) for i in range(100, 120)]
         pair = (owners + host[1:], market + guest[1:])
-        self.assertEqual(len(population.adopted(*pair)), 20)
+        return [(owners, owners)] * 2 + [pair] * 5
+
+    def test_market_counts_distinct_placed_npcs_even_when_distant_graphs_are_idle(self):
+        samples = self.market_samples()
+        owners, market = samples[-1]
+        self.assertEqual(len(population.adopted(owners, market)), 20)
         for change in (dict(ready=False), dict(base=0), dict(form=101), dict(subject=101), dict(root=None)):
             self.assertLess(len(population.adopted(owners, [dict(market[0], **change), *market[1:]])), 20)
-        calls = self.scenario("npc-copies-exterior", "WhiterunOrigin", [(owners, owners)] + [pair] * 4)
-        self.assertEqual(calls, [("host", "set gamehour to 12"), ("guest", "set gamehour to 12"), ("join",)])
+        calls = self.scenario("npc-copies-exterior", "WhiterunOrigin", samples)
+        self.assertEqual(calls, [("host", "set gamehour to 12"), ("guest", "set gamehour to 12"), ("join",),
+                                 ("travel", "WhiterunBanneredMare"), ("travel", "WhiterunOrigin")])
+
+    def test_market_counts_zero_sleeping_reads_only_after_a_real_load_even_without_a_profiler(self):
+        self.scenario("npc-copies-exterior", "WhiterunOrigin", self.market_samples(), profiler=False, reads=0)
+        with self.assertRaisesRegex(TestFailure, "no interior load"):
+            self.scenario("npc-copies-exterior", "WhiterunOrigin", self.market_samples(), loads=0, reads=0)
 
 
 class PlacedPickup(unittest.TestCase):

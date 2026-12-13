@@ -1,10 +1,12 @@
 """Native NPCs before, during and after a local session."""
 import math
+from contextlib import ExitStack, contextmanager
 from time import monotonic
 
 from . import pickup
-from ..common import CREATED_ID, INN
-from ..game import player_loaded
+from .. import probes
+from ..common import BANNERED_MARE, CREATED_ID, INN
+from ..game import player_loaded, playing_as
 from ..utilities import log
 
 ORGNAR = 0x13486
@@ -155,56 +157,142 @@ def report(rows, originals):
         f"{rows['host']['pending_clips']}/{rows['guest']['pending_clips']}")
 
 
-def interval(first, last, elapsed, frames):
+def interval(first, last, elapsed, frames, *, totals=False):
     """Count only encoded payloads. ENet's wire totals also include headers and retransmits."""
     payloads, callbacks = [], []
     for name, total in last["sent"].items():
-        rate = (total - first["sent"].get(name, 0)) / elapsed
-        if rate:
-            payloads.append(f"{name}={rate:.0f}")
+        size = total - first["sent"].get(name, 0)
+        if size:
+            payloads.append(f"{name}={size if totals else size / elapsed:.0f}")
     for name, total in last["actor_calls"].items():
         calls = total["calls"] - first["actor_calls"][name]["calls"]
         ns = total["ns"] - first["actor_calls"][name]["ns"]
+        callbacks.append(f"{name}={calls}")
         if calls:
-            callbacks.append(f"{name}={calls / frames:.1f}/frame {ns / calls:.0f}ns/call {ns / frames / 1000:.2f}us/frame")
-    return f"payload B/s {' '.join(payloads)} | {' '.join(callbacks)}"
+            callbacks[-1] += f" ({calls / frames:.1f}/frame {ns / calls:.0f}ns/call {ns / frames / 1000:.2f}us/frame)"
+    if not last["actor_calls"]:
+        callbacks.append("actor timings and perf unavailable (profiler disabled)")
+    return f"payload {'B' if totals else 'B/s'} {' '.join(payloads)} | {' '.join(callbacks)}"
 
 
-def measure(ctx, originals, start, check):
-    try:
+@contextmanager
+def timings(ctx):
+    with ExitStack() as cleanup:
         for who in pickup.PLAYERS:
+            cleanup.callback(ctx.player_command, who, {"cmd": "actor_timings", "enabled": False})
             ctx.player_command(who, {"cmd": "actor_timings", "enabled": True})
-        return intervals(ctx, originals, start, check)
-    finally:
-        for who in pickup.PLAYERS:
-            ctx.player_command(who, {"cmd": "actor_timings", "enabled": False})
+        yield
 
 
-def intervals(ctx, originals, start, check):
+def sample(ctx, rows, *, market=False, solo=False):
+    """Only sample at the boundaries. The profiler and other consumers share cumulative counters."""
+    for who, row in rows.items():
+        status = ctx.player_command(who, {"cmd": "status"})
+        if solo:
+            if status["session"]["state"] != "idle" or status["player_id"]:
+                raise ctx.failure(f"[{who}] expected a solo market sample")
+        elif not playing_as(status, guest=who == "guest"):
+            raise ctx.failure(f"[{who}] lost the session during measurement")
+        row.update(player_id=status["player_id"], heartbeat_ms=status["heartbeat_ms"], wire=status["line"]["sent"],
+                   world=status["session"]["world"], viewers=status["game"].get("body_traffic", []))
+        if market:
+            if who == "host" and not {"cell_loads", "sleeping_cell_reads"} <= row.keys():
+                raise ctx.failure("[host] rebuild with the population cell-read counters")
+            # Timings() and the perf command are built with the same profiler option.
+            row["profile"] = (ctx.perf_sample(ctx.game(who), window_ms=5000) if row["actor_calls"]
+                              else probes.read(ctx, who))
+    return rows
+
+
+def frame_cost(ctx, who, before, after):
+    perf = after["perf"]
+    ms = perf["frame_ms"]
+    elapsed = after["time"] - before["time"]
+    calls = {name: total - before["perf"]["calls"].get(name, 0) for name, total in perf["calls"].items()}
+    if elapsed <= 0 or not perf["frames"] or any(n < 0 for n in calls.values()):
+        raise ctx.failure(f"[{who}] invalid performance window")
+    top = sorted(calls, key=calls.get, reverse=True)[:5]
+    log(f"[{who}] last {perf['window_s']:.2f}s frame ms p50={ms['p50']:.2f} p95={ms['p95']:.2f} "
+        f"p99={ms['p99']:.2f} update p95={perf['update_ms']['p95']:.2f} "
+        f"stalls=+{after['stalls'] - before['stalls']} CPU={(after['cpu'] - before['cpu']) / elapsed:.2f} cores "
+        f"RSS={after['memory']['rss_bytes'] >> 20} MiB")
+    log(f"[{who}] recorded calls/s {sum(calls.values()) / elapsed:.0f} "
+        + " ".join(f"{name}={calls[name] / elapsed:.0f}" for name in top if calls[name]))
+
+
+def market_cost(ctx, who, first, last, standing):
+    before, after = first["profile"], last["profile"]
+    old, new = before["counters"], after["counters"]
+    pump = "session pump us"
+    frames = new[pump]["count"] - old[pump]["count"]
+    micros = new[pump]["sum"] - old[pump]["sum"]
+    if frames <= 0 or micros < 0:
+        raise ctx.failure(f"[{who}] session pump counters stopped or reset")
+    log(f"[{who}] session pump {micros / frames:.1f} us/frame")
+    if standing and "perf" in after:
+        frame_cost(ctx, who, before, after)
+    if not last["player_id"]:
+        return
+    messages = []
+    for name in ("RequestObjectUse", "NotifyObjectState"):
+        key = f"sent {name} bytes"
+        count = new.get(key, {}).get("count", 0) - old.get(key, {}).get("count", 0)
+        messages.append(f"{name}={count}")
+    seconds = (last["frame_ms"] - first["frame_ms"]) / 1000
+    motion = last["sent_motion"]
+    waits = last["copy_waits"]
+    # RequestObjectUse includes refreshes as well as any other use in this interval.
+    log(f"[{who}] {' '.join(messages)} packages={last['package_changes'] - first['package_changes']} "
+        f"package_only={last['package_only'] - first['package_only']} "
+        f"motion={(motion['samples'] - first['sent_motion']['samples']) / seconds:.1f} samples/s "
+        f"{(motion['bytes'] - first['sent_motion']['bytes']) / seconds:.0f} B/s "
+        f"held={waits['count']} oldest_ms={waits['oldest_ms']} timeouts={waits['timeouts']} "
+        f"draw_corrections={waits['draw_corrections'] - first['copy_waits']['draw_corrections']}")
+    if who == "host":
+        log(f"[host] interior loads={last['cell_loads'] - first['cell_loads']} "
+            f"sleeping reads={last['sleeping_cell_reads'] - first['sleeping_cell_reads']}")
+        viewers = {r["viewer"]: r for r in first["viewers"]}
+        for row in last["viewers"]:
+            prior = viewers.get(row["viewer"], {})
+            withheld = row["withheld"]["samples"] - prior.get("withheld", {}).get("samples", 0)
+            sizes = (f"{kind}={row[kind]['bytes'] - prior.get(kind, {}).get('bytes', 0)}"
+                     for kind in ("budgeted", "withheld", "sent"))
+            log(f"[host] body bytes to {row['viewer']} {' '.join(sizes)} withheld_samples={withheld}")
+
+
+def costs(ctx, label, start, end, *, standing=True):
+    log(label)
+    for who, first in start.items():
+        last = end[who]
+        if first["player_id"] and (first["player_id"] != last["player_id"] or first["world"] != last["world"]):
+            raise ctx.failure(f"[{who}] session changed during measurement")
+        elapsed = (last["heartbeat_ms"] - first["heartbeat_ms"]) / 1000
+        sent = last["wire"] - first["wire"]
+        frames = last["frames"] - first["frames"]
+        ms = last["frame_ms"] - first["frame_ms"]
+        if elapsed <= 0 or frames <= 0 or ms <= 0 or sent < 0:
+            raise ctx.failure(f"[{who}] invalid interval {elapsed}s {sent} bytes {frames} frames {ms} ms")
+        log(f"[{who}] {frames} frames, mean {ms / frames:.2f} ms, {sent} bytes over {elapsed:.3f}s "
+            f"({sent / elapsed:.0f} B/s)")
+        log(f"[{who}] {interval(first, last, ms / 1000, frames, totals=not standing)}")
+        if "profile" in last:
+            market_cost(ctx, who, first, last, standing)
+
+
+def intervals(ctx, originals, start, check, *, market=False):
     changes = [f"{a['form']:08X}({a['before_base']:08X}->{a['base']:08X})"
                for a in start["guest"]["actors"] if a.get("model_changed")]
     if changes:
         log(f"[guest] changed model roots and base forms {' '.join(changes)}")
-    traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
     for seconds in (5, 10, 15):
         def ready(host, guest, seconds=seconds):
-            return (player_ready(host, traffic["guest"]["player_id"]) and player_ready(guest, traffic["host"]["player_id"])
+            return (player_ready(host, start["guest"]["player_id"]) and player_ready(guest, start["host"]["player_id"])
                     and check(host, guest, seconds))
 
         end = observe(ctx, f"{seconds}s with both player copies and the NPCs ready", ready, after=monotonic() + 5)
         report(end, originals)
-        for who, previous in traffic.items():
-            current = ctx.player_command(who, {"cmd": "status"})
-            elapsed = (current["heartbeat_ms"] - previous["heartbeat_ms"]) / 1000
-            sent = current["line"]["sent"] - previous["line"]["sent"]
-            frames = end[who]["frames"] - start[who]["frames"]
-            ms = end[who]["frame_ms"] - start[who]["frame_ms"]
-            if elapsed <= 0 or frames <= 0 or ms <= 0 or sent < 0:
-                raise ctx.failure(f"[{who}] invalid interval {elapsed}s {sent} bytes {frames} frames {ms} ms")
-            log(f"[{who}] {frames} frames, mean {ms / frames:.2f} ms, {sent} bytes over {elapsed:.3f}s "
-                f"({sent / elapsed:.0f} B/s)")
-            log(f"[{who}] {interval(start[who], end[who], elapsed, frames)}")
-            traffic[who] = current
+        sample(ctx, end, market=market)
+        costs(ctx, f"Joined sample ending at {seconds}s", start, end)
         start = end
     return start
 
@@ -274,7 +362,9 @@ def run(ctx):
     actor = one(moved_rows["guest"]["actors"], "form", ORGNAR)
     log(f"[guest] Orgnar reg={actor['registration']} root x={first['root'][0]:.1f} to {actor['root'][0]:.1f} "
         f"sit={actor['sit']} tick={first['graph_tick']} to {actor['graph_tick']}")
-    last = measure(ctx, originals, moved_rows, lambda h, g, seconds: playing(first, inn(h, g, guest_only), seconds))
+    with timings(ctx):
+        last = intervals(ctx, originals, sample(ctx, moved_rows),
+                         lambda h, g, seconds: playing(first, inn(h, g, guest_only), seconds))
 
     copies = {who: {a["form"] for a in row["actors"] if a["mode"] == "copy" and a["form"] >= CREATED_ID}
               for who, row in last.items()}
@@ -289,19 +379,45 @@ def run(ctx):
 
 
 def exterior(ctx):
-    """Measure a midday Whiterun session with at least twenty adopted NPCs."""
+    """Profile the same midday market solo and together, then load an interior and return."""
     fresh(ctx, MARKET)
     for who in pickup.PLAYERS:
         ctx.console_on(who, "set gamehour to 12")
-    before = observe(ctx, "twenty shared placed NPCs in Whiterun before joining",
-                     lambda h, g: len(residents(h) & residents(g)) >= 20, timeout=20)
-    pickup.connect(ctx)
-    originals = residents(before["guest"]["actors"])
 
-    def crowded(host, guest, seconds=0):
-        return (all(a["mode"] == "copy" or not a["model"] for a in guest)
-                and len(originals & adopted(host, guest)) >= 20)
+    def busy(host, guest):
+        return len(residents(host) & residents(guest)) >= 20
 
-    joined = observe(ctx, "the guest adopts twenty placed NPCs without duplicates", crowded, timeout=20)
-    report(joined, originals)
-    measure(ctx, originals, joined, crowded)
+    with timings(ctx):
+        before = observe(ctx, "twenty shared placed NPCs in Whiterun before joining", busy, timeout=20)
+        sample(ctx, before, market=True, solo=True)
+        solo = observe(ctx, "five seconds in the busy market solo", busy, after=monotonic() + 5)
+        sample(ctx, solo, market=True, solo=True)
+        costs(ctx, "Solo market", before, solo)
+        originals = residents(solo["guest"]["actors"])
+        pickup.connect(ctx)
+
+        def crowded(host, guest, seconds=0):
+            return (all(a["mode"] == "copy" or not a["model"] for a in guest)
+                    and len(originals & adopted(host, guest)) >= 20)
+
+        joined = observe(ctx, "the guest adopts twenty placed NPCs without duplicates", crowded, timeout=20)
+        report(joined, originals)
+        sample(ctx, joined, market=True)
+        costs(ctx, "Join through adoption", solo, joined, standing=False)
+        last = intervals(ctx, originals, joined, crowded, market=True)
+
+        # Only interior attachments reach LoadedCell. Give delayed probes a turn before the final sample.
+        ctx.both_go(BANNERED_MARE)
+        ctx.both_go(MARKET)
+
+        def ready(host, guest):
+            return (crowded(host, guest) and player_ready(host, last["guest"]["player_id"])
+                    and player_ready(guest, last["host"]["player_id"]))
+
+        returned = observe(ctx, "both players and twenty market copies after the Bannered Mare", ready,
+                           after=monotonic() + 5, timeout=20)
+        report(returned, originals)
+        sample(ctx, returned, market=True)
+        costs(ctx, "Bannered Mare and return to the market", last, returned, standing=False)
+        if returned["host"]["cell_loads"] <= last["host"]["cell_loads"]:
+            raise ctx.failure("[host] no interior load observed during the Bannered Mare trip")
