@@ -2,11 +2,11 @@
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261118-121025-frozen-wolf-kill-move.jsonl, 13 calls (scripts/check_scenarios.py)
-# hand-written: the recording kept only its passing detours; one forced kill-move blow in range, the wolf level with the
+# hand-written: the recording kept only its passing detours; one lethal swing in range, the wolf level with the
 # guest, then what the host's refusal leaves (a plain swing, the pair ended), as GameTests pair_hold_flows.cpp does
 import math
 
-from ...common import KILL_MOVE_RANDOM, MELEE_GAP
+from ...common import MELEE_GAP
 from ...objects import AnimTrace
 
 NAME = 'frozen-wolf-kill-move'
@@ -27,7 +27,6 @@ def run(ctx):
         rests = ctx.comes_to_rest(lambda: ctx.place_of("client", copy))
         ctx.wait_for("[client] the wolf's copy rests at its owner's height", lambda: rests() and level(), 5)
         ctx.freeze("", wolf)
-        ctx.console_on("client", "set KillMoveRandom to 100")
         ctx.draw("client")
         ctx.console_on("", f"{wolf:08X}.damageav health {ctx.host_world(wolf)['values']['health'] - 3:.0f}")
         ctx.wait_on("client", "the wolf's copy shows it one hit from death",
@@ -52,5 +51,4 @@ def run(ctx):
         ctx.expect('wolf1', 'actor', within=5.0, game='host', value=True, field='state.dead', seconds=10.0)
         ctx.expect('wolf1', 'actor', within=5.0, game='host', value=False, field='state.deferred_kill', seconds=5.0)
     finally:
-        ctx.console_on("client", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
         ctx.unstage()

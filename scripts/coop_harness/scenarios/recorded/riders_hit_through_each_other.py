@@ -7,7 +7,6 @@ Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # hand-written: the no-reaction trace and the 3-health kill-move phase, from riders-pass-through-each-other (merged here)
 import time
 
-from ...common import KILL_MOVE_RANDOM
 from ...errors import TestFailure
 from ...objects import AnimTrace
 from ...utilities import log
@@ -75,7 +74,6 @@ def run(ctx):
         ctx.wait_for("[host] the wolf took the swings the guest's copy would have taken", lambda: before - wolf_health() >= 18, 3,
                      explain=lambda: f"wolf {before} -> {wolf_health()}")
         # Nearly dead (as kill-move-kills-guest stages it): no kill move picks the guest either.
-        ctx.console_on('', 'set KillMoveRandom to 100')
         ctx.console_on('client', f"player.damageav health {guest_health() - 3:.6f}")
         ctx.wait_for("[client] the guest at 3 health", lambda: guest_health() <= 3.5, 5)
         swings(3, 'riders-kill-move')
@@ -88,7 +86,6 @@ def run(ctx):
                     ctx.get_off(instance=instance)
             except TestFailure as error:  # the run's own failure stays the one reported
                 log(f"cleanup: [{instance or 'host'}] could not get off: {error}")
-        ctx.console_on('', f'set KillMoveRandom to {KILL_MOVE_RANDOM}')
         ctx.console_on('client', 'player.restoreav health 10000')
         ctx.remove('wolf')
         ctx.remove('horse')

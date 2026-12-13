@@ -18,7 +18,6 @@ from ..common import (
     KILL_MOVE_BLOW_WINDOW,
     KILL_MOVE_DEATHS_APART,
     KILL_MOVE_DROP,
-    KILL_MOVE_RANDOM,
     KILL_MOVE_SETTLE_S,
     TRUNK_BONES,
     LYDIA,
@@ -237,7 +236,6 @@ class CombatActions:
         victim = {"": npc, "client": copy}
         killer = {attacker: 0x14, other: ctx.other_player(ctx.actors_on(other))}
         report = {"attacker": said(attacker), "weapon": f"{weapon:X}", "behind": behind, "action": None, "problems": []}
-        ctx.console_on(attacker, "set KillMoveRandom to 100")
         for perk in perks:
             ctx.console_on(attacker, f"player.addperk {perk}")
         try:
@@ -363,7 +361,6 @@ class CombatActions:
             finally:
                 ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": False})
         finally:
-            ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
             if fighting:
                 ctx.god_mode(attacker, False)
             for perk in perks:
@@ -397,7 +394,6 @@ class CombatActions:
             npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
             victim = {"": npc, "client": copy}
         report = {"attacker": "alone" if alone else attacker or "host", "weapon": f"{weapon:X}", "action": None}
-        ctx.console_on(attacker, "set KillMoveRandom to 100")
         try:
             ctx.sheathe(attacker)
             ctx.equip_weapon(attacker, weapon)
@@ -438,7 +434,6 @@ class CombatActions:
                 report[game or "host"] = ragdoll_fall(bodies, game, victim[game], kill_blow(trace, game))
             return report
         finally:
-            ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
             if weapon:
                 ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
             ctx.console_on("", f"{npc:08X}.disable")
@@ -741,7 +736,6 @@ class CombatActions:
         abilities = ctx.effect_spells(victim)
         hands = (ctx.player_snapshot(victim).get("state") or {}).get("hands")
         try:
-            ctx.console_on("", "set KillMoveRandom to 0")
             ctx.place_before(victim, npc if victim == "" else copy, MELEE_GAP)
             if not victim:
                 # The party's NPCs hit the nearest player: the guest stands off while its host is the target.
@@ -886,7 +880,6 @@ class CombatActions:
         finally:
             if hidden_host:
                 ctx.console_on("", "player.setav invisibility 0")
-            ctx.console_on("", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
             ctx.console_on(victim, "player.restoreav health 10000")
             ctx.remove_host_npc(npc)
 
@@ -950,8 +943,8 @@ class CombatActions:
 
 
     def kill_player(ctx, attacker):
-        """The attacker's player kills the other player with a sword blow (kill moves off): a real death on the
-        victim's game, its copy dead on the attacker's. Returns the attacker's copy of the victim."""
+        """Kill the other player with a sword swing. Require the victim and the attacker's copy to die.
+        Return the attacker's copy of the victim."""
         victim = "client" if attacker == "" else ""
         copy = ctx.other_player(ctx.actors_on(attacker))
         if copy is None:
@@ -963,23 +956,19 @@ class CombatActions:
         ctx.put_player(victim, spot)
         ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim stands in the hall",
                      lambda: math.dist((ctx.actor_place(attacker, copy) or {}).get("position", [0, 0, 0])[:2], spot[:2]) < 40, 5)
-        ctx.console_on(attacker, "set KillMoveRandom to 0")
-        try:
-            ctx.give_sword(attacker)
-            health = ctx.player_health(victim) or 100
-            if health > 3:
-                ctx.console_on(victim, f"player.damageav health {health - 3:.6f}")
-            ctx.wait_on(attacker, "the attacker's copy shows the victim nearly dead",
-                        lambda actors: (actors.get(str(copy), {}).get("health") or 100) <= 3.5, 5)
-            ctx.place_before(attacker, copy, MELEE_GAP)
-            ctx.draw(attacker)
-            ctx.attack(attacker)
-            ctx.wait_for(f"[{victim or 'host'}] the blow kills the victim", lambda: ctx.is_dead(ctx.player_snapshot(victim)), 5)
-            ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim dies with it",
-                         lambda: ctx.is_dead(ctx.actor_snapshot(attacker, copy)), 5)
-            ctx.sheathe(attacker)
-        finally:
-            ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
+        ctx.give_sword(attacker)
+        health = ctx.player_health(victim) or 100
+        if health > 3:
+            ctx.console_on(victim, f"player.damageav health {health - 3:.6f}")
+        ctx.wait_on(attacker, "the attacker's copy shows the victim nearly dead",
+                    lambda actors: (actors.get(str(copy), {}).get("health") or 100) <= 3.5, 5)
+        ctx.place_before(attacker, copy, MELEE_GAP)
+        ctx.draw(attacker)
+        ctx.attack(attacker)
+        ctx.wait_for(f"[{victim or 'host'}] the blow kills the victim", lambda: ctx.is_dead(ctx.player_snapshot(victim)), 5)
+        ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim dies with it",
+                     lambda: ctx.is_dead(ctx.actor_snapshot(attacker, copy)), 5)
+        ctx.sheathe(attacker)
         return copy
 
 
@@ -1551,7 +1540,7 @@ class CombatActions:
                 ctx.give_sword("client")
                 ctx.place_before("client", copy, MELEE_GAP, front)
             ctx.draw("client")
-            # A killing blow can start a kill move instead (KillMoveRandom): the kill move then kills it.
+            # A killing blow can start a kill move instead. Wait for the final blow in that case.
             in_kill_move = lambda: ctx.player_command("", {"cmd": "kill_move_check", "attacker": npc, "victim": npc})["in_kill_move"]
             for hit in range(1, 16):
                 before = ctx.host_npc_health(npc)

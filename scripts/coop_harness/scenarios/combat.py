@@ -6,7 +6,6 @@ from ..common import (
     INN,
     IRON_SWORD,
     KILL_MOVE_LAG,
-    KILL_MOVE_RANDOM,
     LYDIA,
     MELEE_GAP,
     PAIR_TOLERANCE,
@@ -201,7 +200,6 @@ def scenario_friendly_fire_kill(ctx):
         ctx.console_on(instance, "player.restoreav health 10000")
     copy = ctx.other_player(ctx.actors_on(attacker))
     try:
-        ctx.console_on(attacker, "set KillMoveRandom to 0")
         ctx.give_sword(attacker)
         ctx.give_sword(victim)
         health = ctx.player_health(victim) or 100
@@ -233,7 +231,6 @@ def scenario_friendly_fire_kill(ctx):
                  and (ctx.player_health(victim) or 0) > 0, 8)
         ctx.camera_sees_followed(victim, "after the respawn")
     finally:
-        ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
         ctx.console_on(victim, "player.restoreav health 10000")
 
 def scenario_kill_move_kills_guest(ctx):
@@ -246,7 +243,6 @@ def scenario_kill_move_kills_guest(ctx):
         ctx.console_on(instance, "player.restoreav health 10000")
     copy = ctx.other_player(ctx.actors_on(attacker))
     try:
-        ctx.console_on(attacker, "set KillMoveRandom to 100")
         ctx.give_sword(attacker)
         health = ctx.player_health(victim) or 100
         if health > 3:
@@ -293,7 +289,6 @@ def scenario_kill_move_kills_guest(ctx):
         if problems:
             raise ctx.failure(" | ".join(problems))
     finally:
-        ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
         ctx.console_on(victim, "player.restoreav health 10000")
 
 def scenario_kill_moves_cross(ctx):
@@ -303,7 +298,6 @@ def scenario_kill_moves_cross(ctx):
     skeleton walk with it, not left where that pair was."""
     copies = {game: ctx.other_player(ctx.actors_on(game)) for game in ("", "client")}
     for game in ("", "client"):
-        ctx.console_on(game, "set KillMoveRandom to 100")
         ctx.give_sword(game)
     try:
         if not ctx.kill_move_exchange(copies):
@@ -322,7 +316,6 @@ def scenario_kill_moves_cross(ctx):
         ctx.wait_for("the loser respawns", lambda: not any(ctx.death_state(game).get("down") for game in ("", "client")), 30)
     finally:
         for game in ("", "client"):
-            ctx.console_on(game, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
             ctx.console_on(game, "player.restoreav health 10000")
 
 
@@ -331,7 +324,6 @@ def scenario_kill_move_runs_full_length(ctx):
     The guest's half coming back to the host used to fire stray KillActor events, and the guest could die 0.4 s in."""
     copy = ctx.other_player(ctx.actors_on(""))
     host_copy = ctx.other_player(ctx.actors_on("client"))
-    ctx.console_on("", "set KillMoveRandom to 100")
     ctx.give_sword("")
     try:
         ctx.draw("")
@@ -362,7 +354,6 @@ def scenario_kill_move_runs_full_length(ctx):
                 raise ctx.failure(f"[host] the guest's copy took {len(early)} KillActor before the blow")
         ctx.wait_for("[client] the guest respawns", lambda: not ctx.death_state("client").get("down"), 30)
     finally:
-        ctx.console_on("", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
         ctx.console_on("client", "player.restoreav health 10000")
 
 
@@ -372,7 +363,6 @@ def scenario_spectator_watches_kill_move(ctx):
     npc, _, copy = ctx.spawn_host_npc(WOLF, restrained=True)
     third_person = CAMERA_STATES.index("third person")
     try:
-        ctx.console_on("", "set KillMoveRandom to 100")
         ctx.give_sword("")
         ctx.draw("")
         ctx.console_on("client", "player.kill")
@@ -390,7 +380,6 @@ def scenario_spectator_watches_kill_move(ctx):
         ctx.sheathe("")
         ctx.wait_for("[client] the guest respawns beside the host", lambda: not ctx.death_state("client").get("down"), 30)
     finally:
-        ctx.console_on("", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
         ctx.console_on("client", "player.restoreav health 10000")
         ctx.remove_host_npc(npc)
 
@@ -409,60 +398,56 @@ def scenario_host_kill_move(ctx):
     trace = AnimTrace(ctx, "host-kill-move", {"": {npc: "wolf", 0x14: "player"},
                                          "client": {copy: "wolf", host_on_client: "player", 0x14: "watcher"}})
     with GodMode(ctx):
-        ctx.console_on("", "set KillMoveRandom to 100")
-        try:
-            ctx.give_sword("")
-            ctx.draw("")
-            ctx.console_on("", f"{npc:08X}.setrestrained 0")
-            ctx.console_on("", f"{npc:08X}.startcombat player")
-            ctx.wait_for("[host] the wolf fights the host's player", lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == 0x14, 8)
-            # One hit from death, the host in front of its head; the client a few steps to the side, watching.
-            ctx.console_on("", f"{npc:08X}.damageav health {ctx.host_world(npc)['values']['health'] - 3:.0f}")
-            front = math.degrees(ctx.host_world(npc)["placement"]["rotation"][2])
-            ctx.place_before("", npc, MELEE_GAP, front)
-            ctx.place_before("client", copy, 300, front + 90)
-            # The wolf fights on: it may have stepped away from the spot the host took.
-            def in_reach():
-                ctx.face("", npc)
-                check = ctx.player_command("", {"cmd": "kill_move_check", "victim": npc})
-                return check["should_attack_kill"] and check["attack_target"] == npc
-            ctx.wait_for("[host] a blow now is a kill move", in_reach, 3)
-            with trace:
-                trace.mark("before the swing")
-                ctx.press("", "right")
-                try:
-                    started = trace.wait_state("", "player", "kill_move", True, 3)
-                finally:
-                    ctx.release("", "right")
-                if not (killer := trace.action_before(started)):
-                    raise ctx.failure("[host] the player is in a kill move with no action that started it")
-                # The client: the host's character's copy takes the paired idle and the engine pairs the wolf's copy
-                # with it (each in a kill move, together).
-                pair = {who: trace.wait_state("client", who, "kill_move", True, 3) for who in ("player", "wolf")}
-                halves = {"player": trace.action_before(pair["player"])}
-                if not halves["player"] or halves["player"]["idle"] != killer["idle"] or abs(pair["player"]["f"] - pair["wolf"]["f"]) > 1:
-                    raise ctx.failure(f"the client's halves are not one pair: {halves['player']}, {pair}")
-                lag = halves["player"]["time"] - killer["time"]
-                trace.mark("the kill move starts", started["time"], halves["player"]["time"])
-                owner_kill = trace.wait("", "wolf", "KillActor", 5)
-                copy_kill = trace.wait("client", "wolf", "KillActor", 5)
-                # Mid-animation, settled: the pair laid out on the client as on the host.
-                host_layout = trace.layout("", "player", "wolf", owner_kill["time"] - 0.3)
-                client_layout = trace.layout("client", "player", "wolf", copy_kill["time"] - 0.3)
-                trace.mark("the blow lands", owner_kill["time"], copy_kill["time"])
-                died = trace.wait_state("", "wolf", "life", 1, 3)
-                copy_died = trace.wait_state("client", "wolf", "life", 1, 3)
-                trace.mark("the wolf dies", died["time"], copy_died["time"])
-                over = trace.wait_state("", "player", "kill_move", False, 5, after=started["time"])
-                copy_over = trace.wait_state("client", "player", "kill_move", False, 5, after=pair["player"]["time"])
-                trace.mark("the kill move is over", over["time"], copy_over["time"])
-                rest = ctx.wait_for("[host] the wolf's body comes to rest",
-                                ctx.comes_to_rest(lambda: ctx.host_world(npc)["placement"]["position"]), 10)
-                ctx.wait_on("client", "the copy's body lies with it",
-                        lambda actors: distance((actors.get(str(copy)) or {}).get("actual") or [1e9] * 3, rest) <= POSITION_TOLERANCE, 3)
-                trace.mark("after")
-        finally:
-            ctx.console_on("", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
+        ctx.give_sword("")
+        ctx.draw("")
+        ctx.console_on("", f"{npc:08X}.setrestrained 0")
+        ctx.console_on("", f"{npc:08X}.startcombat player")
+        ctx.wait_for("[host] the wolf fights the host's player", lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == 0x14, 8)
+        # One hit from death, the host in front of its head; the client a few steps to the side, watching.
+        ctx.console_on("", f"{npc:08X}.damageav health {ctx.host_world(npc)['values']['health'] - 3:.0f}")
+        front = math.degrees(ctx.host_world(npc)["placement"]["rotation"][2])
+        ctx.place_before("", npc, MELEE_GAP, front)
+        ctx.place_before("client", copy, 300, front + 90)
+        # The wolf fights on: it may have stepped away from the spot the host took.
+        def in_reach():
+            ctx.face("", npc)
+            check = ctx.player_command("", {"cmd": "kill_move_check", "victim": npc})
+            return check["should_attack_kill"] and check["attack_target"] == npc
+        ctx.wait_for("[host] a blow now is a kill move", in_reach, 3)
+        with trace:
+            trace.mark("before the swing")
+            ctx.press("", "right")
+            try:
+                started = trace.wait_state("", "player", "kill_move", True, 3)
+            finally:
+                ctx.release("", "right")
+            if not (killer := trace.action_before(started)):
+                raise ctx.failure("[host] the player is in a kill move with no action that started it")
+            # The client: the host's character's copy takes the paired idle and the engine pairs the wolf's copy
+            # with it (each in a kill move, together).
+            pair = {who: trace.wait_state("client", who, "kill_move", True, 3) for who in ("player", "wolf")}
+            halves = {"player": trace.action_before(pair["player"])}
+            if not halves["player"] or halves["player"]["idle"] != killer["idle"] or abs(pair["player"]["f"] - pair["wolf"]["f"]) > 1:
+                raise ctx.failure(f"the client's halves are not one pair: {halves['player']}, {pair}")
+            lag = halves["player"]["time"] - killer["time"]
+            trace.mark("the kill move starts", started["time"], halves["player"]["time"])
+            owner_kill = trace.wait("", "wolf", "KillActor", 5)
+            copy_kill = trace.wait("client", "wolf", "KillActor", 5)
+            # Mid-animation, settled: the pair laid out on the client as on the host.
+            host_layout = trace.layout("", "player", "wolf", owner_kill["time"] - 0.3)
+            client_layout = trace.layout("client", "player", "wolf", copy_kill["time"] - 0.3)
+            trace.mark("the blow lands", owner_kill["time"], copy_kill["time"])
+            died = trace.wait_state("", "wolf", "life", 1, 3)
+            copy_died = trace.wait_state("client", "wolf", "life", 1, 3)
+            trace.mark("the wolf dies", died["time"], copy_died["time"])
+            over = trace.wait_state("", "player", "kill_move", False, 5, after=started["time"])
+            copy_over = trace.wait_state("client", "player", "kill_move", False, 5, after=pair["player"]["time"])
+            trace.mark("the kill move is over", over["time"], copy_over["time"])
+            rest = ctx.wait_for("[host] the wolf's body comes to rest",
+                            ctx.comes_to_rest(lambda: ctx.host_world(npc)["placement"]["position"]), 10)
+            ctx.wait_on("client", "the copy's body lies with it",
+                    lambda actors: distance((actors.get(str(copy)) or {}).get("actual") or [1e9] * 3, rest) <= POSITION_TOLERANCE, 3)
+            trace.mark("after")
     log("\n" + trace.timeline())
     host_blow, client_blow = owner_kill["time"] - killer["time"], copy_kill["time"] - halves["player"]["time"]
     stood = copy_died["time"] - copy_kill["time"]
@@ -498,7 +483,6 @@ def scenario_client_kill_move(ctx):
                                            "client": {copy: "wolf", 0x14: "player"}})
     swords = ctx.item_count("client", 0x14, IRON_SWORD) or 0
     with GodMode(ctx):
-        ctx.console_on("client", "set KillMoveRandom to 100")
         try:
             ctx.give_sword("client")
             ctx.draw("client")
@@ -544,7 +528,6 @@ def scenario_client_kill_move(ctx):
                         lambda actors: distance((actors.get(str(copy)) or {}).get("actual") or [1e9] * 3, rest) <= POSITION_TOLERANCE, 3)
                 trace.mark("after")
         finally:
-            ctx.console_on("client", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
             ctx.take_back("client", IRON_SWORD, swords)
     log("\n" + trace.timeline())
     recorded = ctx.host_world(npc).get("ai", {}).get("killer")

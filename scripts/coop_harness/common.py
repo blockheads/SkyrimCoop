@@ -450,7 +450,6 @@ STORM_CALL = 0x7097D
 UNRELENTING_FORCE_THREE = 0x13F3A
 UNRELENTING_FORCE_WORDS = (0x13E22, 0x13E23, 0x13E24)
 TURN_UN_DISINTEGRATE = 0x8C1A9  # the ash pile scripts' shader (TurnUnDisintegrate01FXS)
-KILL_MOVE_RANDOM = 50
 TRUNK_BONES = (1, 2, 3, 0)  # a humanoid ragdoll's spine, then its pelvis: by the pelvis a corpse pulled sideways pivots (physics.md)
 KILL_MOVE_LAG = 0.6
 KILL_MOVE_BLOW_WINDOW = 5.0  # past every crossed clip's blow (HitFrame) and KillActor
