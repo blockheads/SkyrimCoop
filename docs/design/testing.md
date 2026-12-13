@@ -238,6 +238,19 @@ The first portable guest record in `20261212-074118-duo` exposed the difference.
 CRT rejected `ios::noreplace` with `0xc0000409` in the game flow and the record unit case
 under Proton. Both cases had passed on Linux.
 
+### Player package
+
+Run `scripts/package.sh` from a clean checkout to build the Steam 1.7.104 player DLL and
+an installable zip directly under `build/package/`. It disables both the test harness
+and Tracy. A slash in a Git tag becomes a dash in the filename. The join check still
+uses the full Git build ID. Keep the adjacent `-symbols` directory for crash reports.
+
+`scripts/test_package.py` checks archive discovery, symbol placement, UI contents and
+rejection of development binaries with a small temporary fixture. The offline archive
+check cannot show that the game loads the installed assets. The separate
+[`package_check.py`](../../scripts/package_check.py) runs a local mod sync, starts
+Skyrim and reads the UI path back from its log. It needs the [duo lock](#the-duo-lock).
+
 ### Native slice checks
 
 After the offline gate passes, exercise the new engine path once on Steam 1.7.104. Pick one action for

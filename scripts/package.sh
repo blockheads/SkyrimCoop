@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One MO2-installable archive of the mod in build/package, its symbols beside it (docs/design/launcher.md, Releases).
+# One MO2-installable archive of the mod in build/package, its symbols beside it (docs/design/testing.md, Player package).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$ROOT/build/toolchains"
@@ -8,7 +8,7 @@ export PATH="$T/msvc-bin:$PATH"
 cd "$ROOT"
 VERSION="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from skyrim_runtime import runtime_version; print(runtime_version().removesuffix(".0"))')"
 export XMAKE_CONFIGDIR="$ROOT/build/package-config-$VERSION"
-xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --sdk="$T/winsysroot" -m dev --test_harness=n \
+xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --sdk="$T/winsysroot" -m dev --test_harness=n --profiler=n \
     --skyrim_version="$VERSION" -o "build/package-build/$VERSION" -y >/dev/null
 xmake build -P "$ROOT" -j8 SkyrimCoopPlugin
 python3 - "$ROOT" "$(git describe --tags --always --dirty)" "$(git rev-parse --short HEAD)" "$VERSION" <<'EOF'
@@ -19,9 +19,12 @@ root, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 runtime = sys.argv[4]
 built = root / f"build/package-build/{runtime}/windows/x64/dev"
 dll = built / "SkyrimCoop.dll"
-if b"SkyrimCoopHotReload" in dll.read_bytes():
+binary = dll.read_bytes()
+if b"SkyrimCoopHotReload" in binary:
     sys.exit(f"{dll} has the test harness: the package needs --test_harness=n")
-if str(Path.home()).encode() in dll.read_bytes():
+if b"Tracy Profiler" in binary:
+    sys.exit(f"{dll} has the profiler: the package needs --profiler=n")
+if str(Path.home()).encode() in binary:
     sys.exit(f"{dll} names this machine's home folder: not for a public release")
 ui = root / "Code/plugin/Ui/assets"
 # Paths relative to Data/ (MO2's mod root); the documents live in the plugin's own folder, not loose in Data.
@@ -63,7 +66,9 @@ def write(out, contents):
     print(f"{out} ({out.stat().st_size // 1024} KB, {len(contents)} files)")
 
 
-out = root / f"build/package/SkyrimCoop-{version}-skyrim-{runtime}.zip"
+# A tag such as archive/audio-watch is a build id, never an output directory.
+label = re.sub(r"[^A-Za-z0-9._+-]+", "-", version)
+out = root / f"build/package/SkyrimCoop-{label}-skyrim-{runtime}.zip"
 out.parent.mkdir(parents=True, exist_ok=True)
 write(out, files)
 symbols = out.parent / f"{out.stem}-symbols"
