@@ -90,20 +90,18 @@ ScriptQuestion ScriptQuestion::Ask(const ScriptView& aView, const ScriptCause& a
     const auto* subject = ScriptPlayer(aView, aSelf);
     const bool pair = aTask == NativeTask::Distance || aTask == NativeTask::Sight;
     const auto* other = pair ? ScriptPlayer(aView, aOther) : nullptr;
-    if ((!subject && !other) || (subject && other))
-        return {};
     const bool party = SpatialQuestion::Party(aCause);
     if (aTask == NativeTask::Sight && subject)
     {
-        // Game.GetPlayer may already have been resolved to the doer's copy on this stack.
-        if (party)
+        // A player looking at another player has an explicit viewer, even on a timer.
+        if (party && !other)
             return {SpatialTest::Sight, true};
-        const auto* viewer = aSelf == 0x14 ? Addressed(aView, aCause) : subject;
+        const auto* viewer = !party && aSelf == 0x14 ? Addressed(aView, aCause) : subject;
         return viewer && viewer->player != aView.local ? ScriptQuestion{SpatialTest::Sight, true, viewer->body}
                                                       : ScriptQuestion{};
     }
-    if (!party)
-        return {}; // Direct questions use the native on the addressed actor.
+    if (!party || (!subject && !other) || (subject && other))
+        return {}; // Aggregate only a single player operand.
     if (pair)
         return {aTask == NativeTask::Distance ? SpatialTest::Distance : SpatialTest::Sight, subject != nullptr};
     return {SpatialTest::Place, true};
