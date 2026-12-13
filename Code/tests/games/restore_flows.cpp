@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <fake/BodyGames.h>
+#include <fake/FakeQuests.h>
+#include <fake/FakeScenes.h>
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
 #include <join/rules/CoSaveFiles.h>
@@ -804,6 +806,45 @@ TEST_CASE_METHOD(SaveGames, "A background save sends no world bytes on two reloa
         CHECK(records->characters.front().id == guestId);
         CHECK(awayBag.bag.at(StackKey{token}) == 4);
     }
+}
+
+TEST_CASE("A cached reload catches up a quest and clears a fade that ended before guest projection",
+          "[join][save-cache][quests][screen][req:features/session:R3][req:party/the-partys:R1]"
+          "[req:general/arriving-later:R5]")
+{
+    constexpr uint32_t lute = 0xd93fa, fade = 0xf756e;
+    FakeQuests journal, copy;
+    FakeScenes screen, mirror;
+    journal.records[lute] = {lute, kQuestRunning, 15, {15}};
+    journal.log.push_back({lute, 15, 2});
+    screen.images[fade] = {};
+    SaveGames games{{.quests = &journal, .scenes = &screen}, {.quests = &copy, .scenes = &mirror}};
+    const auto saved = games.SaveNow();
+    games.Arrive();
+    games.held->Keep(ShareWorld(saved));
+    games.Resume(rewindWorld, saved);
+
+    // Both game files contain the old journal and the held fade. The host ticks before
+    // it can project the loaded save for the guest.
+    copy.records = journal.records;
+    copy.log = journal.log;
+    copy.notices.clear();
+    mirror.images = screen.images;
+    journal.records[lute] = {lute, kQuestRunning, 20, {15, 20}};
+    journal.log.push_back({lute, 20, 7});
+    games.host.JournalInput()->Notice(journal.log.back());
+    games.host.JournalInput()->Changed(lute);
+    screen.images.erase(fade);
+    games.Frame(32);
+
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    CHECK(games.guest.Transfer().fromStore);
+    CHECK(games.guest.Transfer().payloadBytes == 0);
+    CHECK(copy.records == journal.records);
+    CHECK(copy.log == journal.log);
+    CHECK(copy.notices.empty());
+    CHECK_FALSE(mirror.images.contains(fade));
+    CHECK(mirror.imageStarts == 0);
 }
 
 TEST_CASE_METHOD(SaveGames, "An unseen world comes as a difference once and then loads from the guest store",
