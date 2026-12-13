@@ -5,6 +5,8 @@
 #include <game/GameInput.h>
 #include <initializer_list>
 #include <join/Images.h>
+#include <join/PartyArchive.h>
+#include <join/rules/SaveRequests.h>
 #include <party/rules/Ownership.h>
 
 using namespace Coop;
@@ -45,6 +47,19 @@ void Drop(Game& aGame, FakeInventory& aBag, const Quantity& aStack, DropSite aSi
     input.drops.Post(original); // 19689 nested in 40454
     input.changed.Post(aStack.item.base);
     input.Deliver(aGame, true);
+}
+
+NativeSave OrdinarySave(SaveGames& aGames, PartyArchive& aArchive)
+{
+    const auto records = aArchive.Publish(aGames.host);
+    REQUIRE(records);
+    const auto bytes = WriteParty({SaveMode::Host, static_cast<uint64_t>(aGames.host.World()), records,
+                                   aArchive.TakeSamples()});
+    REQUIRE(bytes);
+    const auto point = ReadRecords(*bytes);
+    REQUIRE(point);
+    REQUIRE(aGames.writer.Save(point->key, *bytes));
+    return aGames.writer.saved;
 }
 } // namespace
 
@@ -118,6 +133,97 @@ TEST_CASE("A guest's drop waits for a loaded cell and cannot reappear after pick
         CHECK(p.home.bag.at(heirloom) == 1);
         CHECK_FALSE(p.away.objects.at(id));
     }
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest's drop survives an ordinary save before the host visits its cell",
+                 "[drops][drop-save][load][req:features/session:R3][req:general/once:R4][req:features/items:R2]")
+{
+    const Quantity stack{OldFriend(), 1};
+    constexpr DropSite outside{0, 0x3c, {-8224, 4150, 88}, {0.25f, 0, -1}};
+    brought.bag[stack.item] = 1;
+    Arrive();
+    PartyArchive archive;
+    REQUIRE(archive.Publish(host));
+    homeBag.attached = false;
+    Drop(guest, awayBag, stack, outside);
+    Frame(8);
+    REQUIRE(awayBag.twins.size() == 1);
+    const auto id = awayBag.twins.begin()->first;
+    REQUIRE(host.HostItems()->CountStack(ben, stack.item) == 0);
+    REQUIRE(homeBag.loose.empty());
+    const auto saved = OrdinarySave(*this, archive);
+
+    // The guest loads the host's ESS. Its original reference belongs to the previous world.
+    awayBag.twins.clear();
+    awayBag.loose.clear();
+    Resume(rewindWorld, saved);
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(awayBag.CountStack(stack.item) == 0);
+    CHECK(homeBag.loose.empty());
+    REQUIRE(awayBag.twins.contains(id));
+    CHECK(awayBag.loose.at(awayBag.twins.at(id)).site == outside);
+    CHECK(awayBag.stacks.at(id) == stack);
+
+    homeBag.attached = true;
+    Frame(4);
+    REQUIRE(homeBag.created == 1);
+    CHECK(homeBag.loose.at(homeBag.twins.at(id)).site == outside);
+    REQUIRE(host.Items().PickUp(id));
+    Frame(8);
+    CHECK(homeBag.pickups == std::vector{stack});
+    CHECK(awayBag.pickups.empty());
+    CHECK(homeBag.loose.empty());
+    CHECK(awayBag.loose.empty());
+    CHECK(host.HostItems()->CountStack(ana, stack.item) == 1);
+    CHECK(host.HostItems()->CountStack(ben, stack.item) == 0);
+    const auto taken = ReadRecords(OrdinarySave(*this, archive));
+    REQUIRE(taken);
+    CHECK(taken->inventory.objects.empty());
+}
+
+TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on both games",
+                 "[drops][drop-save][load][req:features/session:R3][req:general/once:R1][req:features/items:R2]")
+{
+    const Quantity stack{Flask(), 2};
+    brought.bag[stack.item] = 3;
+    Arrive();
+    Drop(guest, awayBag, stack);
+    Frame(8);
+    REQUIRE(homeBag.twins.size() == 1);
+    const auto [id, ref] = *homeBag.twins.begin();
+    PartyArchive archive;
+    const auto saved = OrdinarySave(*this, archive);
+    const auto records = ReadRecords(saved);
+    REQUIRE(records);
+    REQUIRE(records->inventory.objects.size() == 1);
+    const auto& item = records->inventory.objects.front();
+    CHECK(item.object == id);
+    REQUIRE(item.drop);
+    CHECK(item.drop->image == ref.form);
+
+    // Each load assigns a fresh handle to the same FF form in the host file.
+    const NativeDrop here{ref.form, 3344}, there{ref.form, 5566};
+    homeBag.twins.clear();
+    awayBag.twins.clear();
+    homeBag.loose = {{here, {stack, inn}}};
+    awayBag.loose = {{there, {stack, inn}}};
+    Resume(rewindWorld, saved);
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.created == 1);
+    CHECK(awayBag.created == 0);
+    CHECK(homeBag.twins.at(id) == here);
+    CHECK(awayBag.twins.at(id) == there);
+    CHECK(awayBag.CountStack(stack.item) == 1);
+    REQUIRE(guest.Items().PickUp(id));
+    Frame(8);
+    CHECK(awayBag.pickups == std::vector{stack});
+    CHECK(homeBag.pickups.empty());
+    CHECK(awayBag.CountStack(stack.item) == 3);
+    CHECK(homeBag.CountStack(stack.item) == 0);
+    CHECK(homeBag.loose.empty());
+    CHECK(awayBag.loose.empty());
 }
 
 TEST_CASE("A host unable to make a guest's drop leaves the original available locally",
