@@ -373,7 +373,7 @@ class Game
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         [[nodiscard]] std::optional<PoolDamage> SampleDamage(PlayerId aPlayer, const Taker& aActor,
                                                              const PartyRecords::Progress& aProgress) const;
-        [[nodiscard]] GuestSamples Samples(bool aLivingPositionsOnly) const;
+        [[nodiscard]] GuestSamples Samples(InventoryImage aImage) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         [[nodiscard]] const PartyRecords::Progress* ProgressFor(PlayerId aSender, CharacterId aId,
                                                                ActorLife aBody) const;

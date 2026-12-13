@@ -84,8 +84,8 @@ WorldSave Game::Host::Party(SaveKey aKey) const
 WorldSave Game::Host::Snapshot(SaveKey aKey) const
 {
     auto records = Party(aKey);
-    (void)ApplyGuestSamples(records, Samples(false));
     const auto image = visits.capture && visits.capture->loaded ? InventoryImage::Loaded : InventoryImage::Fresh;
+    (void)ApplyGuestSamples(records, Samples(image));
     records.inventory = inventory.Snapshot(loop, image);
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
@@ -248,19 +248,20 @@ std::optional<WorldSave> Game::SavePoint()
     return point;
 }
 
-GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
+GuestSamples Game::Host::Samples(InventoryImage aImage) const
 {
+    const bool ordinarySave = aImage == InventoryImage::Party;
     GuestSamples samples;
     for (const auto& [player, progress] : visits.records.Read().playing)
     {
         if (player == session.Local())
             continue;
         const auto& actor = inventory.Player(player);
-        const auto place = actor.alive || !aLivingPositionsOnly ? motion.Position(actor.body) : std::nullopt;
+        const auto place = actor.alive || !ordinarySave ? motion.Position(actor.body) : std::nullopt;
         const float played = progress.sheet && HasActorTimers(*progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
         const auto damage = SampleDamage(player, actor, progress);
         // Private captures already copy the live pose in inventory.Snapshot.
-        const auto heldDrop = aLivingPositionsOnly ? inventory.HeldDropPose(loop, player) : std::nullopt;
+        const auto heldDrop = ordinarySave ? inventory.HeldDropPose(loop, player) : std::nullopt;
         if (place || played > 0 || damage || heldDrop)
             samples.push_back({progress.character, progress.account, actor.body, place, played, damage, heldDrop});
     }
@@ -269,7 +270,7 @@ GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
 
 GuestSamples Game::SaveSamples() const
 {
-    return m_live->host && !Paused() ? m_live->host->Samples(true) : GuestSamples{};
+    return m_live->host && !Paused() ? m_live->host->Samples(InventoryImage::Party) : GuestSamples{};
 }
 
 namespace
@@ -318,7 +319,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     const auto version = host.inventory.SaveVersion();
     if (auto cached = records.Cached(version))
         return cached;
-    // Position, pool damage and elapsed time are pinned separately from the reported sheet.
+    // A save pins the guest's position, held object, pool damage and timers separately from these records.
     auto point = host.Party({World(), HostOutput(m_live->session).NewAction()});
     point.inventory = host.inventory.Snapshot(loop, InventoryImage::Party);
     if (!ValidSave(point))
