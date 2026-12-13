@@ -346,6 +346,31 @@ DiagnosticFrame::~DiagnosticFrame()
     --s_updates.active;
 }
 
+Json ConnectionRows(const Coop::NetworkGame* apNetwork)
+{
+    if (!apNetwork && s_lookup)
+        apNetwork = s_lookup();
+    auto rows = Json::array();
+    if (!apNetwork)
+        return rows;
+    for (const auto& connection : apNetwork->Connections())
+    {
+        const auto& quality = connection.quality;
+        Json row{{"player_id", static_cast<uint32_t>(connection.player)},
+                 {"player", connection.name},
+                 {"connection", quality.Connection},
+                 {"rtt_ms", quality.RoundTripMs},
+                 {"rtt_variation_ms", quality.VariationMs},
+                 {"loss_percent", quality.LossPercent},
+                 {"reliable_in_flight_bytes", quality.ReliableInFlight},
+                 {"queued_reliable_commands", quality.QueuedReliable}};
+        if (connection.steamPingMs)
+            row["steam_ping_ms"] = *connection.steamPingMs;
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 Json LockOrderStatus()
 {
     // The serial status path serves both the socket and the 250 ms heartbeat.

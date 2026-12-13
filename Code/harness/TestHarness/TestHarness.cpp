@@ -260,7 +260,8 @@ Json Status()
               {"pending_deletions", Coop::Runtime::PendingDeletions()},
               {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
-            {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},
+            {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes},
+                      {"connections", ConnectionRows()}}},
             {"player_id", view ? static_cast<uint32_t>(view->player) : 0},
             {"reload", ReloadStatus()}};
     if (Coop::Runtime::Ready())

@@ -9,6 +9,7 @@
 #include <RmlUi/Core.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
+#include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/SessionProbe.h>
 #include <Values/Tints.h>
@@ -277,7 +278,8 @@ void ObserveSteam(Coop::SteamDirectory& aSteam, const Coop::SteamRoom& aRoom, co
                 {"id", aSteam.GetUserId()}, {"name", aSteam.GetPersonaName()},
                 {"session", {{"state", RoomName(room.state)}, {"lobby", room.lobby},
                              {"owner", room.owner}, {"error", room.reason}}},
-                {"join", ReadPanel(aPanel)}, {"in_party", aNetwork.InParty()}};
+                {"join", ReadPanel(aPanel)}, {"in_party", aNetwork.InParty()},
+                {"line", {{"connections", ConnectionRows(&aNetwork)}}}};
     // Only disclose the invited account's exact, unambiguous chat name.
     if (const auto user = std::exchange(s_friend, 0))
     {
