@@ -37,6 +37,7 @@ from .scenarios import (
     session,
     story,
     travel,
+    vampire_lord,
     visit_exit,
     world,
 )
@@ -102,6 +103,7 @@ def register_flows(registry):
     registry.add("solo-save", ["solo", "save"], solo_save.run, fixture="loaded")  # hand-written: Journal, quick save and load, auto, Continue
     registry.add("create-guest", ["session", "save"], create_guest.run, fixture="loaded")  # hand-written: new character creation during join needs both games and an appearance check
     registry.add("personal-scripts", ["session", "save", "magic", "scripts"], personal_scripts.run, fixture="loaded")  # hand-written: follow personal timers and cure through a return visit
+    registry.add("guest-vampire-lord", ["magic", "scripts", "animation", "copies"], vampire_lord.run, fixture="loaded")  # hand-written: compare the worn garment and drawn feet through Dawnguard's race switches
     registry.add("visit-exit", ["session", "save"], visit_exit.run, fixture="loaded")  # hand-written: compare /leave and host exit with the original solo inn
     registry.add("return-guest", ["session", "save"], visit_exit.return_guest, fixture="loaded")  # hand-written: select an existing host row on the second visit
     registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")  # hand-written: combine both games’ Journal, keyboard and door save paths
