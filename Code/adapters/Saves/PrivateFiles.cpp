@@ -12,7 +12,7 @@ namespace
 constexpr size_t kMaxFile = SaveTransfer::kMaxSave;
 constexpr auto kCaptureFolder = "SkyrimCoop";
 
-enum class Removal
+enum class Removal : uint8_t
 {
     Absent,
     Removed,

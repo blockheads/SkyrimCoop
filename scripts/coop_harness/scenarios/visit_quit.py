@@ -1,4 +1,5 @@
 """Finish a fresh local visit with one player's Journal > Quit > Desktop."""
+import time
 from contextlib import ExitStack
 
 from . import native_save, population, quit, visit_exit
@@ -39,6 +40,7 @@ def exit_game(ctx, who, pid, pair):
             return ctx.game_exited(who, pid)
 
         reply = quit.quit_to_desktop(ctx, who, main_menu=False, before_confirm=lambda: current_visit(ctx, pair))
+        confirmed = time.monotonic()
         use = (reply or {}).get("harness", {})
         if not reply or reply.get("ok") is not True or use.get("route") != "input" or use.get("staging") is not False:
             raise ctx.failure(f"[{who}] Quit confirmation lacked an input acknowledgement: {reply}")
@@ -47,7 +49,9 @@ def exit_game(ctx, who, pid, pair):
             code = _winapi.GetExitCodeProcess(handle)
             if code:
                 raise ctx.failure(f"[{who}] Skyrim PID {pid} exited with 0x{code:08X}")
-        log(f"[{who}] confirmed Desktop, PID {pid} exited" + (" with code 0" if WINDOWS else " (no Proton exit code)"))
+        log(f"[{who}] confirmed Desktop, PID {pid} exited after {time.monotonic() - confirmed:.2f}s"
+            + (" with code 0" if WINDOWS else " (no Proton exit code)"))
+        return confirmed
 
 
 def host_continues(ctx, before, chat):
@@ -99,13 +103,14 @@ def run(ctx, who, entered):
         raise ctx.failure(f"[{survivor}] missing {who} copy before Quit")
     chat = ctx.system_chat("host") if who == "guest" else None
     before = set().union(*(quit.crash_files(ctx, game) for game in ctx.games))
-    exit_game(ctx, who, pid, pair)
+    confirmed = exit_game(ctx, who, pid, pair)
     if who == "guest":
         host_continues(ctx, pair["host"], chat)
     else:
         guest_returns(ctx, pair["guest"], entered["guest"])
     population.verify_retirement(ctx, {survivor: {copy["form"]: copy["handle"]}})
     ctx.wait_for(f"[{survivor}] takes input again", lambda: ctx.takes_input(survivor), 10)
+    log(f"[{survivor}] departure, copy retirement and input verified {time.monotonic() - confirmed:.2f}s after Quit")
     if ctx.game_process(survivor) != other:
         raise ctx.failure(f"[{survivor}] original Skyrim process did not survive")
     for game in ctx.games:

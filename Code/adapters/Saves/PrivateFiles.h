@@ -8,7 +8,7 @@
 
 namespace Coop::Native
 {
-enum class PrivateUse
+enum class PrivateUse : uint8_t
 {
     Capture,
     Load
