@@ -38,24 +38,26 @@ class NativeQuests(unittest.TestCase):
         host = dict(done=[40, 47], fragments=1)
         guest = dict(done=[40, 47], fragments=0)
         before, after = (2, 5, 1), (2, 6, 0)
-        self.assertTrue(native_quests.supplies_finished(host, guest, before, after))
+        self.assertTrue(native_quests.supplies_finished(host, guest, before, after, 6))
+        self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 5))
         for wrong in (before, (3, 5, 0), (2, 6, 1), (2, 7, 0), (2, 6, None)):
-            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong))
+            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong, 6))
         for changed in (dict(done=[40]), dict(fragments=1)):
-            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after))
-        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after))
+            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after, 6))
+        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after, 6))
 
     def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
         before = (4, 2)
         host = dict(done=[10, 20], fragments=1)
         guest = dict(done=[10, 20], fragments=0)
-        self.assertTrue(native_quests.gift_finished(host, guest, before, (4, 1)))
+        self.assertTrue(native_quests.gift_finished(host, guest, before, (4, 1), 1))
+        self.assertFalse(native_quests.gift_finished(host, guest, before, (4, 1), 2))
         for after in ((3, 2), (3, 1), (4, 2), (4, 0), (4, None)):
             with self.subTest(after=after):
-                self.assertFalse(native_quests.gift_finished(host, guest, before, after))
+                self.assertFalse(native_quests.gift_finished(host, guest, before, after, 1))
         for changed in (dict(done=[10]), dict(fragments=1)):
-            self.assertFalse(native_quests.gift_finished(host, guest | changed, before, (4, 1)))
-        self.assertFalse(native_quests.gift_finished(host | dict(done=[10]), guest, before, (4, 1)))
+            self.assertFalse(native_quests.gift_finished(host, guest | changed, before, (4, 1), 1))
+        self.assertFalse(native_quests.gift_finished(host | dict(done=[10]), guest, before, (4, 1), 1))
 
     def test_quiet_admission_requires_stage_15_in_both_the_current_stage_and_done_list(self):
         before = {"host": dict(stage=15, done=[15], stages=1), "guest": dict(stage=0, done=[])}

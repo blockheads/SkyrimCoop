@@ -162,10 +162,14 @@ def choose_gift(ctx, item):
     ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
 
 
-def gift_finished(host, guest, before, after):
+def guest_record(ctx, item):
+    return ctx.player_command("host", {"cmd": "guest_item_count", "item": item})["count"]
+
+
+def gift_finished(host, guest, before, after, recorded):
     """Valdr can drink the potion. The two players' bags and both stage histories are decisive."""
     return (20 in host["done"] and 20 in guest["done"] and not guest["fragments"]
-            and after == (before[0], before[1] - 1))
+            and recorded == after[1] and after == (before[0], before[1] - 1))
 
 
 def gift(ctx):
@@ -184,11 +188,8 @@ def gift(ctx):
         raise ctx.failure(f"Cannot read initial potion counts {old}")
     ctx.console_on("guest", f"player.additem {HEALING:X} 1")
     before = (old[0], old[1] + 1)
-    def accepted():
-        report = ctx.player_command("host", {"cmd": "guest_item_count", "item": HEALING})
-        return report["count"] == before[1] and counts() == before
-
-    ctx.wait_for("both games record the guest's extra healing potion", accepted, 10)
+    ctx.wait_for("both games record the guest's extra healing potion",
+                 lambda: guest_record(ctx, HEALING) == before[1] and counts() == before, 10)
     read(ctx, MOSS_MOTHER, arm=True)
     try:
         ctx.activate_on("guest", copy)
@@ -199,7 +200,7 @@ def gift(ctx):
             raise ctx.failure("Valdr healed before the guest chose")
         choose_gift(ctx, HEALING)
         wait_for(ctx, "only the host resumes Valdr's script after one transfer", MOSS_MOTHER,
-                 lambda h, g: gift_finished(h, g, before, counts()))
+                 lambda h, g: gift_finished(h, g, before, counts(), guest_record(ctx, HEALING)))
         print(f"Valdr reached stage 20 on both games. Player potion counts {before} -> {counts()}")
     finally:
         read(ctx, MOSS_MOTHER, stop=True)
@@ -210,10 +211,10 @@ def supplies_ready(quest):
                 and [3, False, ALVOR] in quest["native_roles"])
 
 
-def supplies_finished(host, guest, before, after):
+def supplies_finished(host, guest, before, after, recorded):
     """Stage 47 runs before the menu opens. It says nothing about the player's selection."""
     return (47 in host["done"] and 47 in guest["done"] and not guest["fragments"]
-            and after == (before[0], before[1] + 1, before[2] - 1))
+            and recorded == after[1] and after == (before[0], before[1] + 1, before[2] - 1))
 
 
 def supplies(ctx):
@@ -246,7 +247,7 @@ def supplies(ctx):
             raise ctx.failure(f"Alvor's gift list opened without the host stock {before}. Got {counts()}")
         choose_gift(ctx, SWEETROLL)
         wait_for(ctx, "one sweetroll moved from Alvor to the guest", RIVERWOOD,
-                 lambda h, g: supplies_finished(h, g, before, counts()))
+                 lambda h, g: supplies_finished(h, g, before, counts(), guest_record(ctx, SWEETROLL)))
         print(f"Host, guest and Alvor sweetroll counts {before} -> {counts()}")
     finally:
         read(ctx, RIVERWOOD, stop=True)
