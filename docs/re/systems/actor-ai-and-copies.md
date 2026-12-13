@@ -707,6 +707,40 @@ reported no last action while its copies had one), and `OnNotifySubtitle` played
 sound (above). `both_go` in the scenarios waited only for "each game shows the other player", which
 holds before the `coc` takes effect; it now waits for each game to arrive first.
 
+## Transformed player clothing and face materials (Steam 1.7.104, 2026-12-12)
+
+A Vampire Lord's body garment comes from the player's outfit. A race change alone can
+arrive before the garment. The following reads used the stock master order with
+Dawnguard in slot 02. The IDs below are local to the plugin.
+
+- In `Dawnguard.esm`, `DLC1VampireBeastRace` (RACE 00283A) uses
+  `DLC1SkinNakedVampireLord` (ARMO 0023F5) as its WNAM skin. RACE DATA flags at +32
+  are 0x48688940. The FaceGen head bit is clear. The separate
+  `DLC1ClothesVampireLordArmor` (ARMO 011A84) references this race in RNAM and
+  has BOD2 mask 0x40. It is the INAM of OTFT 011A87. QUST 0071D0's VMAD binds
+  the property `DLC1VampireLordArmor` to that same ARMO.
+- In `Skyrim - Misc.bsa`, the shipped `scripts/dlc1playervampirechangescript.pex`
+  calls `UnequipAll` on the player at file offset 0x4C81 in `StartTracking`, reads the
+  armor property at 0x4C90 and calls `EquipItem` on the player at 0x4C97 with
+  prevent-removal false and silent true. `ActuallyShiftBackIfNecessary` removes two
+  at 0x486B before setting the original race at 0x4896. These are script file offsets,
+  independent of the runtime address library.
+
+`Actors/Outfit.cpp` reads both worn markers for all persistent armor forms. It does
+not filter on playability. `ActorCopies::Dress` can add the missing form to the copy
+and equip it. The old ordering could strand this operation behind a tint mismatch
+when the rebuilt head had no face material. `CanPaint` already reports material
+availability and `ActorCopies::Changes` wakes the model when that changes. Skip the
+paint operation until a material exists. Dress from the actual report, including an
+empty outfit or a mod's replacement, and reapply it if the model is rebuilt.
+
+The fast cases in `representation_flows.cpp` and `graph_playback_flows.cpp` exercise
+a delayed equip, the same behavior for a different race and item, and replay of the
+owner's hover state across a rebuild. A script calling EquipItem does not prove when
+a worn marker appears in a particular save. The original levitation observation was
+a comment in `Code/hooks/ItemCalls.cpp`. Visible in-game hover remains a live check.
+An extra local toggle can undo an already applied graph state.
+
 ## A copy's equipment: its owner's only (2026-10-21)
 
 `EquipHook` refuses any equip on a copy outside `ScopedEquipOverride` (ours: an owner's equipment message, the

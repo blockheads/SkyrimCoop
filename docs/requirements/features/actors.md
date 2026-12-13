@@ -151,8 +151,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   established).*
 - **E10. A newly loaded Vampire Lord is not levitating by default and lacks its body piece unless equipped.** When a
   Vampire Lord loads, its default animation state is non-levitating even if the `isLevitating` animation variable is
-  set (requiring a `LevitationToggle` animation event), and Dawnguard's Vampire Lord body piece (`0x2011a84`) is added
-  and equipped for the body model to appear. *Stated in a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
+  set, according to the old `LevitationToggle` comment in `Code/hooks/ItemCalls.cpp`. Dawnguard equips
+  `DLC1ClothesVampireLordArmor` (local 011A84) separately from the race's default skin, then removes it
+  on return. *Read in the [Dawnguard records and transformation script](../../re/systems/actor-ai-and-copies.md#transformed-player-clothing-and-face-materials-steam-17104-2026-12-12).
+  The levitation observation still needs visual confirmation.*
 - **E11. `Actor::AddSpell` casts an added ability onto the actor.** `Actor::AddSpell` (38716), given a permanent spell
   (`MagicItem::IsPermanent`) whose effects the actor does not hold yet, casts it on the actor at once through the
   actor's instant caster, and then records the spell in `Actor::addedSpells` unless the actor already has it. *Read
