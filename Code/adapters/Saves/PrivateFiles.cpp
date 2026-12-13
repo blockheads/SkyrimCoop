@@ -14,22 +14,32 @@ struct File
     std::filesystem::path path;
     bool owned{};
     std::optional<BY_HANDLE_FILE_INFORMATION> identity;
+    bool stamped{}; // The writer has closed and the size and times are final.
 
     // A load can span frames. Read and remove only the file we saw at creation.
     bool Identify(HANDLE aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
     {
         if (!GetFileInformationByHandle(aFile, &aInfo))
             return false;
-        if ((aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-            (identity &&
-             (identity->dwVolumeSerialNumber != aInfo.dwVolumeSerialNumber ||
-              identity->nFileIndexHigh != aInfo.nFileIndexHigh || identity->nFileIndexLow != aInfo.nFileIndexLow)))
+        if ((aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || aInfo.nNumberOfLinks != 1 ||
+            (identity && !Matches(aInfo)))
         {
             owned = false;
             return false;
         }
         identity = aInfo;
         return true;
+    }
+
+    bool Matches(const BY_HANDLE_FILE_INFORMATION& aInfo) const
+    {
+        if (identity->dwVolumeSerialNumber != aInfo.dwVolumeSerialNumber ||
+            identity->nFileIndexHigh != aInfo.nFileIndexHigh || identity->nFileIndexLow != aInfo.nFileIndexLow)
+            return false;
+        return !stamped ||
+               (!identity->nFileSizeHigh && !aInfo.nFileSizeHigh && identity->nFileSizeLow == aInfo.nFileSizeLow &&
+                CompareFileTime(&identity->ftCreationTime, &aInfo.ftCreationTime) == 0 &&
+                CompareFileTime(&identity->ftLastWriteTime, &aInfo.ftLastWriteTime) == 0);
     }
 
     bool Read(std::string& aBytes)
@@ -78,29 +88,20 @@ struct File
             return !owned;
         }
         BY_HANDLE_FILE_INFORMATION info{};
-        const auto expected = identity;
-        const bool identified = Identify(file, info);
-        if (aRecovering && (!identified || !expected || info.nNumberOfLinks != 1 || expected->nFileSizeHigh ||
-                            info.nFileSizeHigh || expected->nFileSizeLow != info.nFileSizeLow ||
-                            CompareFileTime(&expected->ftCreationTime, &info.ftCreationTime) != 0 ||
-                            CompareFileTime(&expected->ftLastWriteTime, &info.ftLastWriteTime) != 0))
-        {
-            CloseHandle(file);
-            return false;
-        }
+        const bool identified = identity && Identify(file, info);
         if (identified)
         {
             FILE_DISPOSITION_INFO remove{TRUE};
             owned = !SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
         }
         CloseHandle(file);
-        return !owned;
+        return !owned && (identified || !aRecovering);
     }
 };
 
-// The two files can outlive the process if Skyrim crashes during a private load. Record their
+// The two files can outlive the process if Skyrim crashes during a private transfer. Record their
 // exact identities after closing both writers. Never recover from a save's name or contents alone.
-struct LoadReceipt
+struct TransferReceipt
 {
     static constexpr DWORD kVersion = 0x53434C01;
     DWORD version{kVersion};
@@ -113,8 +114,12 @@ bool Stamp(File& aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
                                     FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (file == INVALID_HANDLE_VALUE)
         return false;
-    const bool verified = aFile.Identify(file, aInfo);
-    return CloseHandle(file) && verified;
+    const bool verified = aFile.Identify(file, aInfo) && (aInfo.nFileIndexLow || aInfo.nFileIndexHigh);
+    if (!CloseHandle(file) || !verified)
+        return false;
+    aFile.owned = true;
+    aFile.stamped = true;
+    return true;
 }
 
 bool RecoverPair(std::filesystem::path aMarker)
@@ -124,20 +129,22 @@ bool RecoverPair(std::filesystem::path aMarker)
     if (marker == INVALID_HANDLE_VALUE)
         return false; // A live load holds this handle exclusively.
     BY_HANDLE_FILE_INFORMATION info{};
-    LoadReceipt receipt;
+    TransferReceipt receipt;
     DWORD read{};
     bool changed = false;
     if (GetFileInformationByHandle(marker, &info) && info.nNumberOfLinks == 1 &&
         !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && !info.nFileSizeHigh &&
         info.nFileSizeLow == sizeof(receipt) && ReadFile(marker, &receipt, sizeof(receipt), &read, nullptr) &&
-        read == sizeof(receipt) && receipt.version == LoadReceipt::kVersion &&
+        read == sizeof(receipt) && receipt.version == TransferReceipt::kVersion &&
         (receipt.game.nFileIndexHigh || receipt.game.nFileIndexLow) &&
         (receipt.coSave.nFileIndexHigh || receipt.coSave.nFileIndexLow))
     {
-        File game{aMarker.replace_extension(".ess"), true, receipt.game};
-        File coSave{aMarker.replace_extension(".skse"), true, receipt.coSave};
+        // A guest can exit on either side of the rename. The same identity covers both names.
+        File game{aMarker.replace_extension(".ess"), true, receipt.game, true};
+        File coSave{aMarker.replace_extension(".skse"), true, receipt.coSave, true};
+        File staging{aMarker.replace_extension(".ess.tmp"), true, receipt.game, true};
         changed = game.Remove(true);
-        if (changed && coSave.Remove(true))
+        if (changed && staging.Remove(true) && coSave.Remove(true))
         {
             FILE_DISPOSITION_INFO remove{TRUE};
             SetFileInformationByHandle(marker, FileDispositionInfo, &remove, sizeof(remove));
@@ -166,10 +173,10 @@ struct PrivateFiles::Slot
             CloseHandle(receipt);
     }
 
-    bool Remember()
+    bool Remember(File& aWorld)
     {
-        LoadReceipt ids;
-        if (!Stamp(game, ids.game) || !Stamp(coSave, ids.coSave))
+        TransferReceipt ids;
+        if (!Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
             return false;
         auto path = game.path;
         path.replace_extension(".slot");
@@ -250,17 +257,27 @@ bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
 
 bool PrivateFiles::ReadCapture(std::string& aGame, std::string& aCoSave)
 {
-    if (!m_slot)
-        return false;
-    m_slot->game.owned = true;
-    m_slot->coSave.owned = true;
-    m_slot->temporary.owned = true;
-    return m_slot->game.Read(aGame) && m_slot->coSave.Read(aCoSave);
+    // 35773 already renamed the completed save. Do not claim any later .tmp at that stem.
+    return m_slot && m_slot->Remember(m_slot->game) && m_slot->game.Read(aGame) && m_slot->coSave.Read(aCoSave);
 }
 
 bool PrivateFiles::StageLoad(std::string_view aGame, std::string_view aCoSave)
 {
-    return m_slot && m_slot->coSave.Write(aCoSave) && m_slot->game.Write(aGame) && m_slot->Remember();
+    if (!m_slot || !m_slot->coSave.Write(aCoSave) || !m_slot->temporary.Write(aGame) ||
+        !m_slot->Remember(m_slot->temporary))
+        return false;
+
+    // Continue sees .ess immediately. Publish only after the receipt is durable and never replace a later save.
+    auto& destination = m_slot->game;
+    auto& source = m_slot->temporary;
+    if (!MoveFileExW(source.path.c_str(), destination.path.c_str(), MOVEFILE_WRITE_THROUGH))
+        return false;
+    destination.identity = source.identity;
+    destination.stamped = true;
+    destination.owned = true;
+    source.owned = false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    return Stamp(destination, info);
 }
 
 bool PrivateFiles::Clear()

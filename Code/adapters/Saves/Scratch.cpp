@@ -134,12 +134,12 @@ std::optional<NativeSave> Scratch::Take()
     m_submitting = true;
     const auto character = manager->currentCharacterId;
     const auto modded = manager->currentCharacterModded;
-    const bool saved = manager->Save(m_files.Name());
+    NativeSave files;
+    const bool saved = manager->Save(m_files.Name()) && m_files.ReadCapture(files.game, files.coSave);
     if (manager->currentCharacterId != character || manager->currentCharacterModded != modded)
         manager->SetCurrentCharacter(character, modded != 0);
 
-    NativeSave files;
-    const bool ready = saved && m_files.ReadCapture(files.game, files.coSave) && HasHeaders(files.game, files.coSave);
+    const bool ready = saved && HasHeaders(files.game, files.coSave);
     m_submitting = false;
     if (!Clear() || !ready)
         return {};
