@@ -324,9 +324,10 @@ TEST_CASE_METHOD(SaveGames, "A load callback can hand in a quest item acquired w
     Resume(rewindWorld, solo);
     Frame(5);
     REQUIRE(writer.saves == before + 1);
-    PickUp();
+    host.Files({writer.key, writer.saved});
     Frame(20);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Entry().key == writer.key);
     CHECK_FALSE(reader.inherited.contains(claw));
     CHECK(awayBag.holders.at(claw.alias) == SubjectId{0x1a001});
     CHECK_FALSE(awayBag.bag.contains(claw));
