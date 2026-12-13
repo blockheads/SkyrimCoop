@@ -7,6 +7,7 @@ from ..common import (
     FLAMES,
     HEALING,
     STORM_CALL,
+    TAB_KEY,
     UNRELENTING_FORCE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
@@ -49,6 +50,22 @@ from ..objects import Watch
 
 # UiInput handles physical arrows. Skyrim's UP_KEY/DOWN_KEY menu bindings are W/S.
 PICK_UP, PICK_DOWN = 0xC8, 0xD0
+
+
+def _close_journal(ctx, instance):
+    """Back through the confirmation, character or save list and System, one observed page per key."""
+    def page():
+        return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "iCurrentState")
+
+    for _ in range(4):
+        if "Journal Menu" not in ctx.menus(instance):
+            break
+        before = page()
+        ctx.tap_key(instance, TAB_KEY if before == 0 else ESCAPE_KEY)
+        ctx.wait_for("the Journal closes or backs out one page",
+                     lambda: "Journal Menu" not in ctx.menus(instance)
+                     or ((now := page()) is not None and now != before), 5)
+    ctx.wait_for("control returns after closing the Journal", lambda: ctx.takes_input(instance), 10)
 
 
 def _begin_join(ctx, *, choose=False):
@@ -362,11 +379,7 @@ class JoinActions:
             rows = [int(value(f"SaveLoadListHolder.List_mc.entryList.{i}.id")) & 0xFFFFFFFF
                     for i in range(int(value("SaveLoadListHolder.List_mc.entryList.length") or 0))]
         finally:
-            for _ in range(3):
-                if "Journal Menu" not in ctx.menus(instance):
-                    break
-                ctx.tap_key(instance, 0x01)
-                time.sleep(0.5)
+            _close_journal(ctx, instance)
         return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
 
 
@@ -521,7 +534,7 @@ class JoinActions:
     def open_journal_load(ctx, instance):
         """The player opens the Journal's System tab and presses Load; the System page's menu variables."""
         value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
-        ctx.tap_key(instance, 0x01)
+        ctx.tap_key(instance, ESCAPE_KEY)
         ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
         ctx.move_cursor(instance, (910, 100))
         ctx.click(instance)
@@ -600,10 +613,8 @@ class JoinActions:
             ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
             return saved
         finally:
-            # A refused guest save can leave the Journal open.
-            if instance and "Journal Menu" in ctx.menus(instance):
-                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
-                ctx.wait_for("the journal closes after saving", lambda: "Journal Menu" not in ctx.menus(instance), 10)
+            if instance:
+                _close_journal(ctx, instance)
 
 
     def journal_load_list(ctx, instance):
@@ -619,9 +630,7 @@ class JoinActions:
                 names = [{field: value(f"{entry}.{i}.{field}") for field in ("text", "fileNum")}
                          for i in range(int(value(entry + ".length") or 0))]
         finally:
-            if "Journal Menu" in ctx.menus(instance):
-                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
-                ctx.wait_for("the journal closes after the list", lambda: "Journal Menu" not in ctx.menus(instance), 10)
+            _close_journal(ctx, instance)
         return {"rows": names}
 
 
