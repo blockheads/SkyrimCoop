@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
+#include <join/Images.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
-#include <join/OrdinaryImages.h>
 #include <string>
 
 using namespace Coop;
@@ -121,62 +121,71 @@ TEST_CASE("Inline and save-thread writes require the same file and both completi
     CHECK_FALSE(MayDistribute(0, 0, 0, 0));
 }
 
-TEST_CASE("An older host save stays reusable only while its exact image is held", "[join][save]")
+namespace
 {
-    OrdinaryImages known;
-    const PairStamp first{{1, 50, 2, 3, 1290}, {1, 51, 2, 3, 412}};
-    const PairStamp second{{1, 60, 4, 5, 1300}, {1, 61, 4, 5, 420}};
+NativeSave Slot(std::string_view aParty = {})
+{
+    const auto game = "TESV_SAVEGAME\x0e\0\0\0\x0c\0\0\0\0\0\0\0\0\0\0\0\0\0body"s;
+    const auto other = "SKSE\x01\0\0\0\x10\0\x03\x02\x80\x06\x07\x01\x01\0\0\0"
+                       "TEST\x01\0\0\0\x10\0\0\0"
+                       "DATA\x01\0\0\0\x04\0\0\0slot"s;
+    if (aParty.empty())
+        return {game, other};
+    const auto file = ProjectCoSave(other, aParty);
+    REQUIRE(file);
+    return {game, *file};
+}
+} // namespace
+
+TEST_CASE("A host rereads both files before looking up any previously shared world", "[join][save]")
+{
     const auto party = "a\0b"s;
-    const auto changed = "a\0c"s;
-    auto older = SaveTransfer::MakeImage({"older", "other plugins"});
-    const auto latest = SaveTransfer::MakeImage({"latest", "other plugins"});
-    REQUIRE(older);
-    REQUIRE(latest);
-    known.Remember(first, SaveTransfer::Digest(party), older);
-    known.Remember(second, SaveTransfer::Digest(changed), latest);
+    auto files = Slot(party);
+    const auto first = ReadOrdinaryImage(files).Match(&party);
+    REQUIRE(first);
+    SaveLibrary known;
+    known.Keep(first);
+    const auto same = ReadOrdinaryImage(files).Match(&party);
+    REQUIRE(same);
+    CHECK(known.Lookup(same->Id) == first);
 
-    CHECK(known.Known(first));
-    CHECK(known.Match(first, &party) == older);
-    CHECK(known.Match(second, &changed) == latest);
-    CHECK_FALSE(known.Match(first, &changed));
-    CHECK_FALSE(known.Match(first, nullptr));
-    auto replaced = first;
-    ++replaced.game.index;
-    CHECK_FALSE(known.Known(replaced));
-    replaced = first;
-    ++replaced.side.modified;
-    CHECK_FALSE(known.Match(replaced, &party));
+    const auto slot = files.coSave.find("slot");
+    REQUIRE(slot != std::string::npos);
+    files.coSave[slot] = 'b';
+    const auto newPlugin = ReadOrdinaryImage(files).Match(&party);
+    REQUIRE(newPlugin);
+    CHECK_FALSE(known.Lookup(newPlugin->Id));
+    known.Keep(newPlugin);
+    files.game.back() = 'a';
+    const auto newBody = ReadOrdinaryImage(files).Match(&party);
+    REQUIRE(newBody);
+    CHECK_FALSE(known.Lookup(newBody->Id));
 
-    older.reset();
-    CHECK_FALSE(known.Known(first));
-    CHECK_FALSE(known.Match(first, &party));
-    CHECK(known.Match(second, &changed) == latest);
+    known.Forget(first->Id);
+    CHECK_FALSE(known.Lookup(first->Id));
+    CHECK(known.Lookup(newPlugin->Id) == newPlugin);
+    files.game.clear();
+    CHECK_FALSE(ReadOrdinaryImage(files).Match(&party));
+    files = Slot(party);
+    files.coSave.pop_back();
+    CHECK_FALSE(ReadOrdinaryImage(files).Match(nullptr));
 }
 
 TEST_CASE("Two ordinary files sharing one base still require their own party records", "[join][save]")
 {
-    OrdinaryImages known;
-    const PairStamp solo{{1, 100, 1, 2, 350}, {1, 101, 1, 2, 40}};
-    const PairStamp party{{1, 200, 3, 4, 350}, {1, 201, 3, 4, 97}};
-    auto base = SaveTransfer::MakeImage({"shared", "other plugins"});
-    REQUIRE(base);
-    const std::string records = "party";
-    const std::string empty;
-    known.Remember(solo, {}, base);
-    known.Remember(party, SaveTransfer::Digest(records), base);
-    CHECK(known.Match(solo, nullptr) == base);
-    CHECK_FALSE(known.Match(solo, &empty));
-    CHECK_FALSE(known.Match(solo, &records));
-    CHECK(known.Match(party, &records) == base);
-    CHECK_FALSE(known.Match(party, nullptr));
+    const std::string empty, records = "party", changed = "later";
+    const auto solo = ReadOrdinaryImage(Slot());
+    const auto party = ReadOrdinaryImage(Slot(records));
+    const auto later = ReadOrdinaryImage(Slot(changed));
 
-    // A full distribution to another group can install a new allocation for the same image ID.
-    const auto replacement = SaveTransfer::MakeImage({"shared", "other plugins"});
-    REQUIRE(replacement);
-    known.Remember(party, SaveTransfer::Digest(records), replacement);
-    base.reset();
-    CHECK(known.Match(solo, nullptr) == replacement);
-    CHECK(known.Match(party, &records) == replacement);
-    known.Remember({}, {}, replacement);
-    CHECK_FALSE(known.Known({}));
+    REQUIRE(solo.Match(nullptr));
+    REQUIRE(party.Match(&records));
+    REQUIRE(later.Match(&changed));
+    CHECK(solo.world->Id == party.world->Id);
+    CHECK(party.world->Id == later.world->Id);
+    CHECK_FALSE(solo.Match(&empty));
+    CHECK_FALSE(solo.Match(&records));
+    CHECK_FALSE(party.Match(nullptr));
+    CHECK_FALSE(party.Match(&changed));
+    CHECK_FALSE(later.Match(&records));
 }

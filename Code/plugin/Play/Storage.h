@@ -1,11 +1,10 @@
 #pragma once
 #include <Play/Character.h>
 #include <Play/CoSave.h>
-#include <join/OrdinaryImages.h>
 #include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
 #include <future>
-#include <join/SaveLibrary.h>
+#include <join/Images.h>
 #include <join/SaveObservations.h>
 #include <string>
 #include <string_view>
@@ -85,15 +84,13 @@ class Storage final : public SavePort
     struct Result
     {
         ImageJob job;
-        std::string recordHash;
-        PreparedWorld prepared;
+        PrivateImage source;
+        SaveTransfer::Stream stream;
     };
     struct Loading
     {
         Native::Ordinary files;
-        // Only a new read needs an owner until the resumed game takes its image.
-        SharedImage read;
-        std::string recordHash;
+        PrivateImage read;
         bool attempted{};
     };
 
@@ -104,7 +101,6 @@ class Storage final : public SavePort
     void Collect(Game* apGame, uint64_t aHost);
     std::future<Result> m_worker;
     PendingImage m_unpack;
-    OrdinaryImages m_images;
     std::optional<Loading> m_loading;
     bool m_resumed{};
 

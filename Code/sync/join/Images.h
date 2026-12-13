@@ -14,7 +14,12 @@ struct PrivateImage
 {
     SharedImage world;
     std::string records;
+
+    // The file worker can finish before SKSE reports the record it actually loaded.
+    [[nodiscard]] SharedImage Match(const std::string* apRecords) const;
 };
+[[nodiscard]] PrivateImage ReadOrdinaryImage(const NativeSave& aFiles);
+
 struct OpenedImage
 {
     NativeSave files;

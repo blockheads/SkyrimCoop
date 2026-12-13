@@ -96,7 +96,7 @@ void Storage::StartingLoad(std::string_view aFile)
 
 void Storage::ReadLoading()
 {
-    if (!m_loading || m_worker.valid() || m_loading->attempted || m_images.Known(m_loading->files.stamp))
+    if (!m_loading || m_worker.valid() || m_loading->attempted)
         return;
     m_loading->attempted = true;
     Start({m_loading->files}, {}, {});
@@ -105,22 +105,21 @@ void Storage::ReadLoading()
 Storage::Result Storage::Read(ImageJob aJob, const PartyArchive::Record& aRecords, SharedImage aBase)
 {
     const auto pair = aJob.files.Read();
-    if (!pair || !CompleteGame(pair->game))
+    if (!pair)
         return {};
-    const auto section = OrdinaryRecords(pair->coSave);
-    if (!section || (aJob.serial && (!aRecords || !MatchesOrdinary(section, aRecords.get()))))
-        return {};
-    // A load can finish reading before SKSE. Compare its record hash only when the archive is ready.
-    auto hash = section->empty() ? std::string{} : SaveTransfer::Digest(*section);
+    // File stamps guard the duration of this read. Only the bytes can identify
+    // an older world, including changes made by another plugin in the co-save.
     if (!aJob.serial)
-        return {std::move(aJob), std::move(hash), {ShareWorld(*pair), {}}};
+        return {std::move(aJob), ReadOrdinaryImage(*pair)};
 
+    if (!aRecords || !CompleteGame(pair->game) || !MatchesOrdinary(OrdinaryRecords(pair->coSave), aRecords.get()))
+        return {};
     auto prepared = PrepareWorld(*pair, aBase);
     if (!prepared.image || !aJob.files.Unchanged())
         return {};
     if (aBase && prepared.image->Id == aBase->Id)
         prepared = {std::move(aBase), {}};
-    return {std::move(aJob), std::move(hash), std::move(prepared)};
+    return {std::move(aJob), {std::move(prepared.image), {}}, std::move(prepared.stream)};
 }
 
 void Storage::Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase)
@@ -177,23 +176,20 @@ void Storage::Collect(Game* apGame, uint64_t aHost)
         return;
     }
     const auto& job = result.job;
-    if (!result.prepared.image)
+    if (!result.source.world)
     {
         spdlog::debug("Could not verify an ordinary save pair for sharing");
         return;
     }
-    const bool publish = apGame && MayDistribute(job.serial, job.world, LatestSave(), aHost);
-    if (!publish)
+    if (job.serial)
     {
-        if (!m_loading || job.files != m_loading->files)
-            return;
-        m_loading->read = std::move(result.prepared.image);
-        m_loading->recordHash = std::move(result.recordHash);
-        m_loading->attempted = true;
+        if (apGame && MayDistribute(job.serial, job.world, LatestSave(), aHost))
+            apGame->Distribute({std::move(result.source.world), std::move(result.stream)});
         return;
     }
-    m_images.Remember(job.files.stamp, std::move(result.recordHash), result.prepared.image);
-    apGame->Distribute(std::move(result.prepared));
+    // There is one worker. A load waiting for an older read has not started its own yet.
+    if (m_loading && m_loading->attempted && job.files == m_loading->files)
+        m_loading->read = std::move(result.source);
 }
 
 SharedImage Storage::LoadedWorld()
@@ -204,13 +200,7 @@ SharedImage Storage::LoadedWorld()
     auto loaded = std::exchange(m_loading, {});
     if (!loaded || !loaded->files.Unchanged())
         return {};
-    const auto records = Archive().Current();
-    if (!loaded->read)
-        return m_images.Match(loaded->files.stamp, records.get());
-    if (!OrdinaryImages::SameRecords(loaded->recordHash, records.get()))
-        return {};
-    m_images.Remember(loaded->files.stamp, std::move(loaded->recordHash), loaded->read);
-    return std::move(loaded->read);
+    return loaded->read.Match(Archive().Current().get());
 }
 
 bool Storage::Idle() const

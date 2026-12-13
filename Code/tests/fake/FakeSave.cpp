@@ -2,7 +2,6 @@
 #include <fake/FakeSave.h>
 #include <fake/Party.h>
 #include <join/Images.h>
-#include <join/OrdinaryImages.h>
 #include <join/Installation.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
@@ -35,19 +34,9 @@ void FakeSave::OpenHost(Game& aHost, CharacterId aId, const Bag& aBag)
 
 void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)
 {
-    // A fixed slot overwritten without changing the timestamps. Exercise the host's
-    // file stamp shortcut even when only another plugin's bytes changed.
-    const auto stamp = [](const NativeSave& pair) {
-        return PairStamp{{1, 50, 2, 3, static_cast<uint32_t>(pair.game.size())},
-                         {1, 51, 2, 3, static_cast<uint32_t>(pair.coSave.size())}};
-    };
-    OrdinaryImages known;
-    const auto previous = ShareWorld(loaded);
-    if (const auto old = OrdinaryRecords(loaded.coSave); previous && old)
-        known.Remember(stamp(loaded), SaveTransfer::Digest(*old), previous);
     ++ordinaryLoads;
     loaded = aFiles;
-    REQUIRE(CompleteGame(loaded.game));
+    const auto image = ReadOrdinaryImage(loaded);
     constexpr auto file = "Save1.ess";
     REQUIRE(BeginLoad(file, true).ordinary == LoadResult::Reverting);
     const auto update = FinishLoad(file);
@@ -64,8 +53,7 @@ void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)
     const auto bag = inventory.ReadStacks({});
     REQUIRE(bag);
     const Character local{owner->id, first, *bag, owner->story, 0, true, 101, player.sheet};
-    justLoaded = known.Known(stamp(loaded)) ? known.Match(stamp(loaded), observations.Archive().Current().get())
-                                            : ShareWorld(loaded);
+    justLoaded = image.Match(observations.Archive().Current().get());
     REQUIRE(justLoaded);
     REQUIRE(aHost.ResumeHost(aNext, local, &*records));
     justLoaded.reset();

@@ -1,11 +1,27 @@
 #include <join/Images.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Ordinary.h>
 #include <join/rules/Restore.h>
 #include <join/rules/SaveRequests.h>
 
 namespace Coop
 {
+PrivateImage ReadOrdinaryImage(const NativeSave& aFiles)
+{
+    if (!CompleteGame(aFiles.game))
+        return {};
+    const auto records = OrdinaryRecords(aFiles.coSave);
+    if (!records)
+        return {};
+    return {ShareWorld(aFiles), std::string(*records)};
+}
+
+SharedImage PrivateImage::Match(const std::string* apRecords) const
+{
+    return MatchesOrdinary(records, apRecords) ? world : nullptr;
+}
+
 std::string WriteRecords(const WorldSave& aWorld)
 {
     Wire::Buffer bytes;
