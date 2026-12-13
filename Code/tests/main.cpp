@@ -17,6 +17,13 @@ struct GateReporter final : Catch::ConsoleReporter
 {
     using ConsoleReporter::ConsoleReporter;
 
+    // Catch starts the test case itself as a section, then visits its selected path.
+    void sectionStarting(const Catch::SectionInfo& aSection) override
+    {
+        ConsoleReporter::sectionStarting(aSection);
+        stream << "Visited " << aSection.lineInfo.file << ':' << aSection.lineInfo.line << '\n';
+    }
+
     void testRunEnded(const Catch::TestRunStats& aRun) override
     {
         ConsoleReporter::testRunEnded(aRun);
