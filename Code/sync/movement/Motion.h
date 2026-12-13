@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/PairedAction.h>
+#include <Values/ActorMotion.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
@@ -23,7 +23,6 @@ class Motion
     }
     void Change(const MotionEdit& aEdit);
     void Handover(const Handoff& aChange);
-    void Drag(const BodyDrag& aRequest);
     void Report(const MovementReport& aReport, std::optional<int32_t> aLight = {});
     [[nodiscard]] std::optional<Location> Displayed(GameLoop, ActorLife aBody) const;
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;

@@ -23,7 +23,6 @@ class HostMotion
     void Fall(ActorLife aBody, PlayerId aOwner);
     [[nodiscard]] PlayerId FallWriter(ActorLife aBody, PlayerId aOwner) const;
     void FollowBody(const BodyTrack& aTrack, bool aChange);
-    void Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest);
     void WriterLeft(PlayerId aPlayer);
     void StartDriving(const ActorRole* apHorse, const ActorRole* apDriver);
     void StopDriving(ActorLife aDriver, const std::optional<ActorSample>& aLast);

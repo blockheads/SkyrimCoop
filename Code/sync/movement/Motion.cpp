@@ -1,6 +1,5 @@
 #include <Messages/BodyMessages.h>
 #include <Messages/CopyMessages.h>
-#include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
@@ -68,11 +67,6 @@ void Motion::Change(const MotionEdit& aEdit)
 void Motion::Handover(const Handoff& aChange)
 {
     m_session.Send(MessageFrom<RequestHandoff>(aChange));
-}
-
-void Motion::Drag(const BodyDrag& aRequest)
-{
-    m_session.Send(MessageFrom<RequestBodyDrag>(aRequest));
 }
 
 void Motion::Report(const MovementReport& aReport, std::optional<int32_t> aLight)

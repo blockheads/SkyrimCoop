@@ -1,5 +1,4 @@
 #include <Messages/BodyMessages.h>
-#include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
@@ -160,9 +159,7 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
 {
     if (!m_pPort)
         return false;
-    // Once bones own a life an older root-only packet cannot move it or steal the drag.
-    if (MessageAs<RequestBodyDrag>(aRequest))
-        return true;
+    // Once bones own a life, an older root-only packet cannot move it.
     if (const auto* root = MessageAs<RequestMotionEdit>(aRequest))
         return Tracking(root->sample.body);
     if (const auto* point = MessageAs<RequestActorSample>(aRequest))

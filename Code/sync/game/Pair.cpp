@@ -23,8 +23,6 @@ bool Game::Host::OnPair(PlayerId aSender, const RequestMessage& aRequest)
         if (const auto accepted = pairs.Finish(aSender, *blow, Facts(blow->attacker.actor), Facts(blow->victim.actor)))
             EndLife(accepted->blow.victim, &*accepted);
     }
-    else if (const auto* drag = MessageAs<RequestBodyDrag>(aRequest))
-        motion.Drag(aSender, actors.Role(drag->dragger.actor), *drag);
     else
         return false;
     return true;

@@ -104,13 +104,6 @@ void HostMotion::FollowBody(const BodyTrack& aTrack, bool aChange)
         m_out.Broadcast(MessageFrom<NotifyMotionState>(track));
 }
 
-void HostMotion::Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest)
-{
-    if (m_bodies.contains(aRequest.body.actor))
-        if (auto change = DecideDrag(Find(m_tracks, aRequest.body.actor), apDragger, aSender, aRequest))
-            Install(*change);
-}
-
 void HostMotion::WriterLeft(PlayerId aPlayer)
 {
     for (const auto& [id, body] : m_bodies)

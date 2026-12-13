@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/PairedAction.h>
+#include <Values/ActorMotion.h>
 #include <copy/CopyTypes.h>
 #include <movement/MovementTypes.h>
 #include <span>
@@ -17,8 +17,6 @@ namespace Coop
                                                        const Location& aPlace, uint64_t aNow);
 [[nodiscard]] std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionState& aSaved,
                                                        PlayerId aHost);
-[[nodiscard]] std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRole* apDragger,
-                                                    PlayerId aSender, const BodyDrag& aRequest);
 [[nodiscard]] std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
                                                   const MotionEdit& aEdit);
 [[nodiscard]] std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionState* apTrack,

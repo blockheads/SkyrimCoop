@@ -131,16 +131,6 @@ ActorSample InheritPose(const MotionState& aPrevious, PlayerId aWriter)
 }
 } // namespace
 
-std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRole* apDragger, PlayerId aSender,
-                                      const BodyDrag& aRequest)
-{
-    if (!apTrack || !apDragger || !apDragger->player || apDragger->owner != aSender ||
-        !CanMove(apDragger, aRequest.dragger) || apTrack->latest.body != aRequest.body ||
-        apTrack->latest.action != aRequest.seen || apTrack->driver != ActorLife{})
-        return {};
-    return MotionState{InheritPose(*apTrack, aSender), aSender, false, aRequest.dragger};
-}
-
 std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
                                     const MotionEdit& aEdit)
 {
