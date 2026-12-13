@@ -23,7 +23,8 @@ TEST_CASE("The seller alone receives the price and every open list follows stock
 TEST_CASE("The seller can retry an equipped item after unequipping it",
           "[barter][item-menu][req:party/each-players-own:R4]")
 {
-    auto equipped = plainMug;
+    const StackKey gear{ItemId{0x433}};
+    auto equipped = gear;
     equipped.wornLeft = GENERATE(false, true);
     equipped.worn = !equipped.wornLeft;
     ShopGames shop({}, {{equipped, 1}});
@@ -37,14 +38,14 @@ TEST_CASE("The seller can retry an equipped item after unequipping it",
     CHECK(shop.Stock() == Bag{{goldStack, 10}});
     CHECK(p.away.bag == Bag{{equipped, 1}});
 
-    p.away.bag = {{plainMug, 1}};
-    p.guest.Items().StackChanged(mug);
+    p.away.bag = {{gear, 1}};
+    p.guest.Items().StackChanged(gear.base);
     p.Settle();
-    shop.Press(p.guest, HolderActions::Store, 3, 10);
+    shop.Press(p.guest, HolderActions::Store, 3, 10, gear);
     p.Settle();
     CHECK(p.away.bag.at(goldStack) == 3);
     CHECK(p.awayHolders.speech.size() == 1);
-    CHECK(shop.Stock() == Bag{{plainMug, 1}, {goldStack, 7}});
+    CHECK(shop.Stock() == Bag{{gear, 1}, {goldStack, 7}});
 }
 
 TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][req:general/own-game-first:R4]")

@@ -59,7 +59,10 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
         item.worn = i == 0;
         item.quest = i == 1;
         item.cannotWear = i == 2;
-        CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}})));
+        const auto refused = PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}});
+        REQUIRE(std::holds_alternative<Reason>(refused));
+        if (item.worn)
+            CHECK(BarterRefusal(std::get<Reason>(refused)) == "Unequip this item before selling it.");
     }
 }
 TEST_CASE("The merchant never splits a quest list or pays a second time for a mirror",
