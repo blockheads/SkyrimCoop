@@ -3,18 +3,6 @@
 #include <inventory/rules/Alias.h>
 
 using namespace Coop;
-TEST_CASE("Only the first credit of a bound take from a holder is a find",
-          "[party-items][chat][req:features/tools:R2][req:party/the-partys:R4]")
-{
-    StackKey book{ItemId{0x39654}};
-    CHECK_FALSE(FoundHolderBinding({book, 1}, true, false));
-    book.alias = SubjectId{0x3964500000010};
-    CHECK(FoundHolderBinding({book, 1}, true, false));
-    CHECK_FALSE(FoundHolderBinding({book, -1}, true, false));
-    CHECK_FALSE(FoundHolderBinding({book, 1}, false, false));
-    CHECK_FALSE(FoundHolderBinding({book, 1}, true, true));
-}
-
 TEST_CASE("Both holders, list, life and action identify an alias result", "[req:features/items:E4]")
 {
     StackKey item{ItemId{0x39654}};

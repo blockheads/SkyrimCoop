@@ -160,14 +160,18 @@ std::optional<Amount> MovedBinding(const HolderEdit& aEdit, uint32_t aHandle, co
     return {};
 }
 
-bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited)
+HolderCredit CreditHolderTake(const Amount& aAmount, const std::optional<HolderTarget>& aSource, PlayerId aOther,
+                              bool aKey, bool aCredited)
 {
-    // A reader can split one press across frames. Discover the key on the first actual take.
-    if (aCredited || aAmount.delta <= 0 || !aKey)
-        return false;
-    const GrantFacts facts{
-        .item = aAmount.item, .key = aKey, .operation = GrantOperation::Transfer, .source = GrantSource::Holder};
-    return ClassifyGrant(facts) == Grant::MissingKey;
+    // Skyrim can split one press across frames. Only the first actual take is a find.
+    if (aCredited || aAmount.delta <= 0)
+        return {};
+    const auto grant = ClassifyGrant(
+        {.item = aAmount.item, .key = aKey, .operation = GrantOperation::Transfer, .source = GrantSource::Holder});
+    const bool key = grant == Grant::MissingKey;
+    const bool binding = aSource && grant == Grant::Shared;
+    // An exchange between two players stays inside the party.
+    return {.announce = aOther == PlayerId{} && (key || binding), .shareKey = key};
 }
 
 std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,

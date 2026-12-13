@@ -63,7 +63,15 @@ enum class GiftAction : uint8_t
 [[nodiscard]] bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder,
                                std::span<const Quantity> aPlayer);
 [[nodiscard]] std::optional<Amount> MovedBinding(const HolderEdit& aEdit, uint32_t aHandle, const HolderRead& aAfter);
-[[nodiscard]] bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited);
+
+struct HolderCredit
+{
+    bool announce{};
+    bool shareKey{};
+};
+[[nodiscard]] HolderCredit CreditHolderTake(const Amount& aAmount, const std::optional<HolderTarget>& aSource,
+                                            PlayerId aOther, bool aKey, bool aCredited);
+
 struct HolderTransfer
 {
     HolderEdit edit;

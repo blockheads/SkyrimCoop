@@ -375,6 +375,7 @@ FILE_TAGS = {
     "Code/sync/game/Riding": MOUNTS,
     "Code/sync/game/Save": SAVES | {"records"},
     "Code/sync/game/Scripts": REWARDS | {"quest"},
+    "Code/sync/game/Transfers": HOLDERS | REWARDS | {"barter", "crime"},
     "Code/sync/game/Travel": TRAVEL,
     "Code/sync/game/Visit": ADMISSION | SAVES,
     "Code/sync/holders/HostScriptItems": {"inventory", "party-items", "scripts"},

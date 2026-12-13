@@ -12,6 +12,38 @@ constexpr PlayerId guest{2};
 const StackKey ring{ItemId{0x1CF2B}};
 } // namespace
 
+TEST_CASE("Only the first credit of a bound take from a holder is a find",
+          "[party-items][chat][req:features/tools:R2][req:party/the-partys:R4]")
+{
+    const HolderTarget chest{};
+    StackKey book{ItemId{0x39654}};
+    CHECK_FALSE(CreditHolderTake({book, 1}, chest, {}, false, false).announce);
+    book.alias = SubjectId{0x3964500000010};
+    CHECK(CreditHolderTake({book, 1}, chest, {}, false, false).announce);
+    CHECK_FALSE(CreditHolderTake({book, -1}, chest, {}, false, false).announce);
+    CHECK_FALSE(CreditHolderTake({book, 1}, {}, {}, false, false).announce);
+    CHECK_FALSE(CreditHolderTake({book, 1}, chest, {}, false, true).announce);
+    CHECK_FALSE(CreditHolderTake({book, 1}, chest, guest, false, false).announce);
+    CHECK_FALSE(CreditHolderTake({book, 1}, chest, {}, true, false).shareKey);
+}
+
+TEST_CASE("A key reaches missing players once and a trade stays out of party chat",
+          "[party-items][chat][req:features/tools:R2]")
+{
+    const HolderTarget chest{};
+    const StackKey key{ItemId{0xA7B36}};
+    const auto find = CreditHolderTake({key, 2}, chest, {}, true, false);
+    CHECK(find.announce);
+    CHECK(find.shareKey);
+    const auto rest = CreditHolderTake({key, 1}, chest, {}, true, true);
+    CHECK_FALSE(rest.announce);
+    CHECK_FALSE(rest.shareKey);
+    CHECK_FALSE(CreditHolderTake({key, -1}, chest, {}, true, false).shareKey);
+    const auto trade = CreditHolderTake({key, 1}, {}, guest, true, false);
+    CHECK_FALSE(trade.announce);
+    CHECK(trade.shareKey);
+}
+
 TEST_CASE("The native owner rolls world loot and death items, even before an actor has a model",
           "[container-transfer][loot][req:general/same-on-every-game:R5]")
 {

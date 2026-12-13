@@ -126,11 +126,6 @@ bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChang
     return BoundCount(aPlayer, aChange.item) + aChange.delta <= BoundCount(aHost, aChange.item);
 }
 
-bool FoundHolderBinding(const Amount& aAmount, bool aFromHolder, bool aCredited)
-{
-    return aFromHolder && !aCredited && aAmount.delta > 0 && aAmount.item.HasBinding();
-}
-
 bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost, const LooseItem* apCurrent)
 {
     return Eligible(apPlayer, aMove.actor) && apHost && apHost->body == aMove.target && apCurrent &&

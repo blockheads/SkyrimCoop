@@ -476,6 +476,7 @@ class Game
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();
+    void RecordTransfer(Host& aHost, PlayerId aPlayer, bool aCredited, const HolderResult& aResult);
     void ReturnEvidence(Host& aHost);
     void TravelNotice(const NotifyMessage& aNotice);
     void TravelBetweenFrames();

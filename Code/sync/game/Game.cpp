@@ -1,13 +1,9 @@
 #include <Messages/ArrivalMessages.h>
-#include <Messages/HolderMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <core/Lookup.h>
 #include <game/Game.h>
-#include <holders/rules/Transfer.h>
-#include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
-#include <scripts/rules/Orders.h>
 #include <utility>
 
 namespace Coop
@@ -398,95 +394,6 @@ bool Game::ClearCopies()
         m_ports.copies->Clear(m_cleanup);
     m_cleanup = CopyCleanup::Leave;
     return true;
-}
-
-void Game::Trained(const Lesson& aLesson)
-{
-    auto& live = *m_live;
-    if (!m_ports.holders || !live.session.AcceptingInput() || aLesson.paid <= 0)
-        return;
-    const auto target = ResolveMenuHolder(aLesson.trainer, live.copies.View(loop), live.copies.Sources(loop));
-    if (target && target->id.life != LifeId{})
-        live.inventory.Trained({target->id.object, target->id.life}, aLesson.paid);
-    else
-        live.inventory.StackChanged(kGold);
-}
-
-void Game::TransferItems()
-{
-    auto& live = *m_live;
-    const auto sources = live.copies.Sources(loop);
-    const CreatedContainers created{
-        [&live](uint32_t form) { return live.host ? live.host->objects.Id(form) : live.objects.Shared(form); },
-        [&live](ObjectId id) { return live.host ? live.host->objects.CreatedChest(id) : live.objects.ReplicaOf(id); }};
-    if (live.host)
-    {
-        auto& host = *live.host;
-        while (const auto* bill = host.inventory.NextPayment(loop))
-        {
-            if (!host.holders.PayTrainer(loop, *bill, host.actors.Role(bill->trainer.actor), sources))
-                break;
-            host.inventory.Paid(loop);
-        }
-        while (const auto* order = host.holders.Next(loop))
-        {
-            const auto player = order->sender;
-            const bool credited = order->credited;
-            m_leaveAfterTransfer.emplace();
-            const auto* role = host.actors.Role(order->Target());
-            const auto* other = role && role->player && host.inventory.FindPlayer(role->owner)
-                                    ? &host.inventory.Contents(role->owner)
-                                    : nullptr;
-            const auto offer = order->GiftRequest() ? live.scripts.GiftFor(loop, player) : std::nullopt;
-            const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   role, sources, other, m_now, created, offer);
-            if (!result.refusal.empty())
-                host.tools.Refuse(loop, player, result.refusal);
-            else if (const auto& debit = result.debit)
-            {
-                const ScriptPayment payment(debit->item, debit->watch);
-                host.inventory.ScriptCharge(debit->picker, debit->item, debit->count, payment.For(debit->source),
-                                            debit->world);
-            }
-            else if (auto gift = result.gift)
-            {
-                auto form = m_ports.inventory.DescribeItem(gift->item, ItemNames::All);
-                gift->key = form.key;
-                static_cast<void>(Grant(*gift, GrantCause::Story, std::move(form.name)));
-            }
-            else if (!result.purchase.empty())
-                host.inventory.BoughtOrSold(loop, player, result.purchase);
-            if (const auto& amount = result.amount)
-            {
-                host.inventory.Transferred(loop, player, *amount, live.inventory, result.other);
-                if (m_ports.crime && result.source)
-                    host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
-                                       result.owner, *amount);
-                const auto base = amount->item.base;
-                const auto form = credited || amount->delta <= 0
-                                      ? ItemInfo{}
-                                      : m_ports.inventory.DescribeItem(base, ItemNames::All);
-                const bool key = FoundHolderKey(*amount, form.key, credited);
-                const bool binding = FoundHolderBinding(*amount, result.source.has_value(), credited);
-                // An exchange between two players stays inside the party.
-                if (result.other == PlayerId{} && (key || binding))
-                    host.tools.PartyItem(loop, amount->item, form.name, player);
-                if (key)
-                    static_cast<void>(Grant({base, 1, true}, GrantCause::Personal));
-            }
-            if (result.selection)
-                live.scripts.RecordGift(loop, player, *result.selection);
-            if (const auto leaving = std::exchange(m_leaveAfterTransfer, {}))
-                for (const auto id : *leaving)
-                    Leave(id);
-            if (result.waiting)
-                break;
-        }
-    }
-    const auto& view = live.copies.View(loop);
-    const auto changed =
-        live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr, created, m_now);
-    live.inventory.StackChanged(changed);
 }
 
 void Game::BetweenFrames()
