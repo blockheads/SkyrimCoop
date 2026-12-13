@@ -352,21 +352,39 @@ TEST_CASE_METHOD(SaveGames, "A historical seat collision cannot assign two curre
                  "[join][load][req:features/session:R3]")
 {
     Arrive();
+    writer.inheritedSheet.name = "Loaded host";
     auto previous = SaveNow();
     auto records = ReadRecords(previous);
     REQUIRE(records);
     REQUIRE(records->characters.size() == 2);
-    records->characters.back().body = records->characters.front().body;
+    auto& roster = records->characters;
+    const auto owner = std::ranges::find(roster, hostId, &Character::id);
+    const auto visitor = std::ranges::find(roster, guestId, &Character::id);
+    REQUIRE(owner != roster.end());
+    REQUIRE(visitor != roster.end());
+    visitor->body = owner->body;
+    // The co-save authenticates the host. Skyrim supplies the loaded player, even when these copies disagree.
+    REQUIRE(owner->sheet);
+    owner->sheet->name = "Stale host";
+    owner->bag[goldStack] = 900;
+    writer.inheritedSheet.name = "Later host";
+    homeBag.bag[goldStack] = 47;
     previous.coSave = ProjectCoSave(previous.coSave, WriteRecords(*records)).value();
     Resume(nextWorld, previous);
     Frame(32);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    REQUIRE(host.PlayingCharacter(ana));
-    REQUIRE(host.PlayingCharacter(ben));
-    CHECK(host.PlayingCharacter(ana)->id == hostId);
-    CHECK(host.PlayingCharacter(ana)->body == first);
-    CHECK(host.PlayingCharacter(ben)->id == guestId);
-    CHECK(host.PlayingCharacter(ben)->body == second);
+    const auto local = host.PlayingCharacter(ana);
+    const auto remote = host.PlayingCharacter(ben);
+    REQUIRE(local);
+    REQUIRE(remote);
+    CHECK(local->id == hostId);
+    CHECK(local->body == first);
+    REQUIRE(local->sheet);
+    CHECK(local->sheet->name == "Loaded host");
+    CHECK(local->bag.at(goldStack) == 12);
+    CHECK(homeBag.bag.at(goldStack) == 12);
+    CHECK(remote->id == guestId);
+    CHECK(remote->body == second);
     CHECK(guest.Actors().Status()->local == second);
     CHECK(awayBag.bag.at(goldStack) == 41);
 }
