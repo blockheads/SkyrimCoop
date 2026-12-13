@@ -465,7 +465,7 @@ class Game
     [[nodiscard]] bool NativeChangesPending() const;
     [[nodiscard]] bool ReadyToSave(const Host& aHost, const Capture* apCapture = nullptr) const;
     void CaptureSave(Host& aHost);
-    void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
+    void LeaveWorld(Live& aNext, const CharacterRoster& aRoster);
     void Adopt(std::unique_ptr<Live> aFresh);
     void Install(const WorldSave& aRecords);
     void Reload(const Coop::Reload& aReload);

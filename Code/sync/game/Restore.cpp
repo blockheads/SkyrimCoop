@@ -1,5 +1,6 @@
 #include <Messages/ArrivalMessages.h>
 #include <game/Game.h>
+#include <join/rules/JoinFailure.h>
 #include <join/rules/Restore.h>
 
 namespace Coop
@@ -30,7 +31,7 @@ void Game::Reload(const Coop::Reload& aReload)
     m_load.AwaitImage(m_live->session, aReload.body);
 }
 
-void Game::LeaveWorld(WorldId aNext, const CharacterRoster& aRoster)
+void Game::LeaveWorld(Live& aNext, const CharacterRoster& aRoster)
 {
     // Deliver only the transition on the old connection. New packets wait for the new-world acknowledgement.
     static_cast<void>(m_live->session.Outgoing());
@@ -38,10 +39,14 @@ void Game::LeaveWorld(WorldId aNext, const CharacterRoster& aRoster)
     if (m_live->host)
         for (const auto& [player, visitor] : m_live->host->visits.visitors)
             if (!aRoster.contains(player))
+            {
                 previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
+                if (visitor.path == VisitPath::Joining)
+                    aNext.tools.Refuse(HostRefusalNotice(EntryFailure(EntryPhase::Failed, {})));
+            }
     for (const auto& [player, record] : aRoster)
         if (player != m_hostId)
-            previous.SendTo(player, MessageFrom<NotifyReload>({aNext, record.body}));
+            previous.SendTo(player, MessageFrom<NotifyReload>({aNext.session.World(), record.body}));
     m_load.Depart(m_live->session);
 }
 
@@ -67,7 +72,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         if (!next->session.Reserve(player))
             return false;
 
-    LeaveWorld(aNext, guests);
+    LeaveWorld(*next, guests);
     m_cleanup = CopyCleanup::RetireSurvivors;
     Adopt(std::move(next));
     if (guests.empty() || !m_live->host)
@@ -88,7 +93,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         const auto returning = following->extract(player);
         if (returning.empty())
         {
-            visits.Reject(player, EntryPhase::Failed);
+            visits.Leave(player, EntryPhase::Failed);
             continue;
         }
         visitor.selected = std::move(returning.mapped());

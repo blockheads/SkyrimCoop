@@ -113,8 +113,7 @@ struct Visits
     [[nodiscard]] bool Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow);
     [[nodiscard]] Visitor* Reply(PlayerId aPlayer, const EntryStatus& aReply);
     void Ready(PlayerId aPlayer, Visitor& aVisitor);
-    void Reject(PlayerId aPlayer, EntryPhase aReason);
-    void Cancel(PlayerId aPlayer);
+    void Leave(PlayerId aPlayer, std::optional<EntryPhase> aRefusal = {});
     void Abort(EntryPhase aReason);
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);

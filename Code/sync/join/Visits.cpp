@@ -1,8 +1,10 @@
 #include <Messages/ArrivalMessages.h>
+#include <Messages/PartyToolsMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/JoinFailure.h>
 #include <join/rules/Personal.h>
 #include <join/rules/PortableForm.h>
 #include <join/rules/Progress.h>
@@ -82,7 +84,7 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     case ReplyStep::BeginTransfer:
         visitor->path = VisitPath::Following;
         if (visitor->status.phase != EntryPhase::Waiting)
-            Reject(aPlayer, visitor->status.phase);
+            Leave(aPlayer, visitor->status.phase);
         break;
     case ReplyStep::RetryFull:
         // A retry is possible once, only after the whole difference went out for this key and digest.
@@ -99,7 +101,7 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         visitor->since.reset();
         break;
     case ReplyStep::Reject:
-        Reject(aPlayer, aReply.phase);
+        Leave(aPlayer, aReply.phase);
         break;
     case ReplyStep::Admit:
         return visitor;
@@ -175,7 +177,7 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
     return true;
 }
 
-void Visits::Cancel(PlayerId aPlayer)
+void Visits::Leave(PlayerId aPlayer, std::optional<EntryPhase> aRefusal)
 {
     waiting.erase(aPlayer);
     m_held.erase(aPlayer);
@@ -184,6 +186,25 @@ void Visits::Cancel(PlayerId aPlayer)
         m_upload.stream = {};
     if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
         capture.reset();
+
+    const auto pending = visitors.find(aPlayer);
+    if (pending == visitors.end())
+        return;
+    // Keep the connection until the guest acknowledges the world that owns this refusal.
+    if (aRefusal && pending->second.path == VisitPath::AwaitingWorld && *aRefusal != EntryPhase::TimedOut)
+    {
+        pending->second.status.phase = *aRefusal;
+        return;
+    }
+    // A disconnect can beat the guest's final load reply. Only the first removal owns the notice.
+    const auto visitor = visitors.extract(pending);
+    if (aRefusal)
+        m_out.Reject(aPlayer, MessageFrom<NotifyEntry>({visitor.mapped().status.key, *aRefusal}));
+    if (visitor.mapped().path == VisitPath::Joining)
+    {
+        const auto failure = aRefusal ? EntryFailure(*aRefusal, {}) : DescribeFailure(JoinReason::LostConnection);
+        m_out.SendTo(m_session.Local(), MessageFrom<NotifyChatLine>({{}, HostRefusalNotice(failure)}));
+    }
 }
 
 void Visits::Abort(EntryPhase aReason)
@@ -192,23 +213,7 @@ void Visits::Abort(EntryPhase aReason)
     if (!batch)
         return;
     for (const auto& [player, _] : batch->guests)
-        Reject(player, aReason);
-}
-
-void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
-{
-    Cancel(aPlayer);
-    // Keep the connection until the guest acknowledges the world that owns this refusal.
-    if (auto* pending = Find(visitors, aPlayer);
-        pending && pending->path == VisitPath::AwaitingWorld && aReason != EntryPhase::TimedOut)
-    {
-        pending->status.phase = aReason;
-        return;
-    }
-    const auto visitor = visitors.extract(aPlayer);
-    if (visitor.empty())
-        return;
-    m_out.Reject(aPlayer, MessageFrom<NotifyEntry>({visitor.mapped().status.key, aReason}));
+        Leave(player, aReason);
 }
 
 void Visits::Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer)
@@ -264,9 +269,9 @@ void Visits::Transfer(uint64_t aNow)
         m_out.SendTo(player, chunk);
     }
     for (const auto player : expired)
-        Reject(player, EntryPhase::TimedOut);
+        Leave(player, EntryPhase::TimedOut);
     for (const auto player : failed)
-        Reject(player, EntryPhase::Failed);
+        Leave(player, EntryPhase::Failed);
 }
 
 void Visits::Stage(SharedImage aImage)
@@ -280,7 +285,7 @@ void Visits::Stage(SharedImage aImage)
         if (ValidSave(projection))
             visitors.at(player).target = {aImage, WriteRecords(projection)};
         else
-            Reject(player, EntryPhase::Failed);
+            Leave(player, EntryPhase::Failed);
     }
     m_library.Keep(std::move(aImage));
 }

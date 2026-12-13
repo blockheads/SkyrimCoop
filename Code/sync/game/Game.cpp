@@ -200,8 +200,7 @@ void Game::Leave(PlayerId aPlayer)
         roster.playing.erase(aPlayer);
     }
     host.rewards.Leave(aPlayer);
-    visits.Cancel(aPlayer);
-    visits.visitors.erase(aPlayer);
+    visits.Leave(aPlayer);
     m_live->session.Leave(aPlayer);
     host.scenes.Leave(loop, aPlayer);
     host.deaths.Leave(aPlayer);

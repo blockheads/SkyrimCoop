@@ -18,6 +18,13 @@ JoinFailure EntryFailure(EntryPhase aPhase, std::string_view aProblem)
 
 std::string HostRefusalNotice(const JoinFailure& aFailure)
 {
+    // Native load details and instructions to retry belong to the guest.
+    if (aFailure.reason == JoinReason::TimedOut)
+        return "A guest couldn't join. The request timed out.";
+    if (aFailure.reason == JoinReason::TransferFailed)
+        return "A guest couldn't join. The world couldn't be saved, sent or loaded.";
+    if (aFailure.reason == JoinReason::LostConnection)
+        return "A guest couldn't join. The connection closed during entry.";
     // The guest's join panel shows the individual plugin differences. Host chat needs one line.
     const auto& text = aFailure.message;
     return "A guest couldn't join. " + text.substr(0, text.find('\n'));

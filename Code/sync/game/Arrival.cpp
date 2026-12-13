@@ -164,7 +164,7 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         return;
     const auto& selected = visitor->selected;
     if (!actors.CanJoin(selected.body))
-        return visits.Reject(aPlayer, EntryPhase::Failed);
+        return visits.Leave(aPlayer, EntryPhase::Failed);
 
     session.Activate(aPlayer);
     actors.Join(aPlayer, selected.body, selected.alive, true);
