@@ -247,10 +247,11 @@ TEST_CASE("The panel owns the mismatch sentence and each copied difference after
     CHECK(panel.details == std::vector<std::string>{"The guest is missing A.esp.", "Only the guest loads B.esp."});
 }
 
-TEST_CASE("A guest waiting in the original game can cancel until Skyrim starts loading",
+TEST_CASE("A guest in solo play or the main menu can cancel until Skyrim starts loading",
           "[join][picker-input][req:features/session:R2][req:features/session:R4]")
 {
-    JoinFacts facts{.room = RoomState::Connected, .choiceSent = true, .inGame = true, .revision = 7};
+    const bool main = GENERATE(false, true);
+    JoinFacts facts{.room = RoomState::Connected, .choiceSent = true, .inGame = !main, .mainMenu = main, .revision = 7};
     const auto checkCancel = [&] {
         const auto panel = DescribeJoin(facts);
         CHECK(DecideJoinAction(panel, 7, {}).action == JoinAction::Cancel);

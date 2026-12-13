@@ -152,7 +152,7 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
         view.join.choices.push_back({cRow.name, cRow.source});
 
     const auto cMenus = Adapter::ReadMenus(view.join.Buttons());
-    const auto controls = DecideJoinControls(acPanel, cMenus.blockingMenu);
+    const auto controls = DecideJoinControls(acPanel, cMenus.blocksJoin);
     view.guardGuest = controls.guardGuest;
     view.join.cancelWait = controls.cancelWait;
     if (view.join.cancelWait)

@@ -70,6 +70,7 @@ struct JoinFacts
     bool choiceSent{}; // Choose() succeeded and the host may still be admitting another guest.
     bool hasGuests{};  // NetworkGame::HasGuests() now.
     bool inGame{};     // The player's own game is loaded.
+    bool mainMenu{};   // The main menu can stay up while the guest waits for the host.
     bool readingItems{};
     EntryPhase entry{};
     LoadResult loading{};

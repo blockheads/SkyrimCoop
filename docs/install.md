@@ -36,7 +36,8 @@ Only the host saves and loads the shared world.
 Accept the Steam invite from the main menu or while playing your own game. Choose a character saved locally
 or kept for you by the host, or create a new one. If you join from your own game, you can also bring the
 character you're playing. Close any inventory window to make this choice available.
-If the host still needs to save or the world is transferring, press Esc to cancel when the prompt appears.
+While the host prepares the save or the world is transferring, press Esc at the prompt to cancel.
+This works from both the main menu and a loaded game.
 Once Skyrim starts loading, wait for it to finish.
 
 ## Playing

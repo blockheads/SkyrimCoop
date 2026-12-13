@@ -44,7 +44,7 @@ struct Cursor
 
 struct Menus
 {
-    bool menuSystemVisible{}, hudOpen{}, movieReady{}, blockingMenu{}, onlyHudOpen{};
+    bool menuSystemVisible{}, hudOpen{}, movieReady{}, blockingMenu{}, blocksJoin{}, onlyHudOpen{};
     std::optional<bool> rootVisible, hudClipVisible, healthClipVisible;
     std::optional<Cursor> cursor;
 };

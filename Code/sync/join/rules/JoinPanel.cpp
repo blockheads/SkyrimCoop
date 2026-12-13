@@ -281,7 +281,7 @@ JoinPanel DescribeJoin(const JoinFacts& aFacts)
         panel.choices.push_back({"New character", "Make one in the character creator", std::nullopt});
         break;
     case ReceivingWorld:
-        if (aFacts.inGame)
+        if (aFacts.inGame || aFacts.mainMenu)
             panel.back = JoinAction::Cancel;
         if (aFacts.hasGame && aFacts.entry == EntryPhase::Transfer && aFacts.progress >= 0.f && aFacts.progress <= 1.f)
             panel.progress = aFacts.progress;

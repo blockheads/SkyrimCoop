@@ -275,6 +275,7 @@ JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const
             .choiceSent = m_phase == MenuPhase::Sent,
             .hasGuests = aStatus.hasGuests,
             .inGame = aStatus.inGame,
+            .mainMenu = aStatus.mainMenu,
             .readingItems = aStatus.readingItems,
             .entry = aStatus.entry,
             .loading = aStatus.worldLoad,

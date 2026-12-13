@@ -84,6 +84,8 @@ Menus ReadMenus(bool aReadCursor) noexcept
     menus.menuSystemVisible = pUI->menuSystemVisible;
     menus.hudOpen = pUI->GetMenuOpen(s_hud);
     const auto* pHud = menus.hudOpen ? pUI->FindMenuByName(s_hud) : nullptr;
+    static const BSFixedString s_main("Main Menu");
+    const auto* pMain = pUI->GetMenuOpen(s_main) ? pUI->FindMenuByName(s_main) : nullptr;
     menus.onlyHudOpen = pHud != nullptr;
     const auto& cStack = pUI->menuStack;
     for (uint32_t i = 0; i < cStack.length; ++i)
@@ -94,7 +96,11 @@ Menus ReadMenus(bool aReadCursor) noexcept
         menus.onlyHudOpen = false;
         if (pMenu && (pMenu->uiMenuFlags &
                       (IMenu::kPausesGame | IMenu::kUsesMenuContext | IMenu::kModal | IMenu::kApplicationMenu)))
+        {
             menus.blockingMenu = true;
+            if (pMenu != pMain)
+                menus.blocksJoin = true;
+        }
     }
 
     if (aReadCursor)
