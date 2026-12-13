@@ -263,10 +263,28 @@ TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
     home.game.Items().StackChanged(mug);
     games.Frame(12);
     REQUIRE(games.host.HostItems()->CountStack(ana, plainMug) == 1);
-    const bool force = GENERATE(false, true);
-    home.game.Holders().Use({merchant, HolderMove{HolderActions::Give, {plainMug, 1}}});
-    if (force)
-        home.Ask({SubjectId{merchant.form}, LifeId{1}}, true);
+    const auto give = [&] { home.game.Holders().Use({merchant, HolderMove{HolderActions::Give, {plainMug, 1}}}); };
+    const auto arrest = [&] { home.Ask({SubjectId{merchant.form}, LifeId{1}}, true); };
+    bool force = true;
+    SECTION("Without an arrest the native host gift reaches the NPC")
+    {
+        force = false;
+        give();
+    }
+    SECTION("The arrest and the gift reach the host together")
+    {
+        give();
+        arrest();
+    }
+    SECTION("The old window accepts one last press after Skyrim receives Hide")
+    {
+        home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = true;
+        arrest();
+        games.Frame(3);
+        REQUIRE(home.menu.closes == 1);
+        give();
+        home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = false;
+    }
     games.Frame(8);
     CHECK(home.Current().forced == force);
     CHECK(home.bag.CountStack(plainMug) == (force ? 1 : 0));
