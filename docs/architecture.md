@@ -259,7 +259,54 @@ local presentation on the host as well. Only one serial update per game writes g
 callback reads published values. A main-loop task performs work such as a save between frames. A queued operation
 can still fail. See [execution and lifetime](design/rewrite.md#3-hooks-native-operations-and-copies).
 
-## Working through the cutover
+## Find a native implementation
+
+Start with the port for the operation you want to trace. The middle column shows where
+the game can enter that feature. Follow the callback through [plugin wiring](../Code/plugin/Play/)
+to see who receives it. [Runtime::Ports](../Code/plugin/Play/Runtime.cpp) connects the
+gameplay interfaces to the objects on the right. For example, a passenger action enters
+through Mounts and goes through [RideInput](../Code/plugin/Play/RideInput.cpp). The
+[ride rules](../Code/sync/mounts/rules/) decide what happens next. Riding carries out
+the approved engine work.
+
+| Sync interface | Main entry points | Implementation |
+|---|---|---|
+| [PlayPort](../Code/sync/game/PlayPort.h) | [Frames](../Code/hooks/Intercepts/Frames.cpp) | [PlaySession](../Code/plugin/Play/PlaySession.h) |
+| [SteamPort](../Code/sync/join/SteamPort.h) | [Steam callbacks](../Code/plugin/Play/Online.cpp) | [Steam](../Code/adapters/Steam/Steam.h) |
+| [CharacterMenuPort](../Code/sync/join/CharacterMenuPort.h) | [Ui](../Code/hooks/Intercepts/Ui.cpp) | [CharacterMenu](../Code/plugin/Play/CharacterMenu.h) |
+| [CreationPort](../Code/sync/join/CreationPort.h) | [Creation](../Code/hooks/Intercepts/Creation.cpp) | [Creation](../Code/adapters/Saves/Creation.h) |
+| [SavePort](../Code/sync/join/SavePort.h) | [SaveRequests](../Code/hooks/Intercepts/SaveRequests.cpp), [Loading](../Code/hooks/Intercepts/Loading.cpp), [SaveList](../Code/hooks/Intercepts/SaveList.cpp) | [Storage](../Code/plugin/Play/Storage.h) |
+| [CharacterPort](../Code/sync/join/CharacterPort.h), [ProgressPort](../Code/sync/join/ProgressPort.h) | [FormIds](../Code/hooks/Intercepts/FormIds.cpp), [DragonSouls](../Code/hooks/Intercepts/DragonSouls.cpp) | [PlayerState](../Code/plugin/Play/Character.h), [Travelers](../Code/plugin/Play/Travelers.h) |
+| [InventoryPort](../Code/sync/inventory/InventoryPort.h) | [Pickup](../Code/hooks/Intercepts/Pickup.cpp), [Drops](../Code/hooks/Intercepts/Drops.cpp) | [PlacedItems](../Code/adapters/Inventory/PlacedItems.h) |
+| [HolderPort](../Code/sync/holders/HolderPort.h) | [Holders](../Code/hooks/Intercepts/Holders.cpp) | [Containers](../Code/adapters/Holders/Containers.h) |
+| [CopyPort](../Code/sync/copy/CopyPort.h), [MovementPort](../Code/sync/movement/MovementPort.h), [PlacementPort](../Code/sync/core/PlacementPort.h) | [Actors](../Code/hooks/Intercepts/Actors.cpp), [ActorBase](../Code/hooks/Intercepts/ActorBase.cpp) | [ActorCopies](../Code/adapters/Actors/ActorCopies.h) |
+| [AnimationPort](../Code/sync/animation/AnimationPort.h) | [Graphs](../Code/hooks/Intercepts/Graphs.cpp) | [ActorAnimation](../Code/adapters/Animation/ActorAnimation.h) |
+| [TrackingPort](../Code/sync/head_tracking/TrackingPort.h) | [HeadTracking](../Code/hooks/Intercepts/HeadTracking.cpp) | [Heads](../Code/adapters/HeadTracking/Heads.h) |
+| [BodyPort](../Code/sync/physics/BodyPort.h) | [Physics](../Code/hooks/Intercepts/Physics.cpp), [FrameGuards](../Code/hooks/Intercepts/FrameGuards.cpp) | [Simulation](../Code/adapters/Physics/Simulation.h) |
+| [MountPort](../Code/sync/mounts/MountPort.h) | [Mounts](../Code/hooks/Intercepts/Mounts.cpp) | [Riding](../Code/adapters/Mounts/Riding.h) |
+| [KillMovePort](../Code/sync/kill_moves/KillMovePort.h) | [Pairs](../Code/hooks/Intercepts/Pairs.cpp) | [Pairs](../Code/adapters/Pairs/Pairs.h) |
+| [CombatPort](../Code/sync/combat/CombatPort.h) | [Combat](../Code/hooks/Intercepts/Combat.cpp) | [Fighting](../Code/adapters/Combat/Fighting.h) |
+| [DeathPort](../Code/sync/death/DeathPort.h) | [Death](../Code/hooks/Intercepts/Death.cpp) | [PlayerDeath](../Code/adapters/Death/PlayerDeath.h) |
+| [MagicPort](../Code/sync/magic/MagicPort.h) | [Magic](../Code/hooks/Intercepts/Magic.cpp) | [Spells](../Code/adapters/Magic/Spells.h) |
+| [CrimePort](../Code/sync/crime/CrimePort.h) | [Crime](../Code/hooks/Intercepts/Crime.cpp) | [Justice](../Code/adapters/Crime/Justice.h) |
+| [StealthPort](../Code/sync/stealth/StealthPort.h) | [Stealth](../Code/hooks/Intercepts/Stealth.cpp) | [Senses](../Code/adapters/Stealth/Senses.h) |
+| [DialoguePort](../Code/sync/dialogue/DialoguePort.h) | [Dialogue](../Code/hooks/Intercepts/Dialogue.cpp) | [Conversations](../Code/adapters/Dialogue/Conversations.h) |
+| [FollowerPort](../Code/sync/followers/FollowerPort.h) | [Followers](../Code/hooks/Intercepts/Followers.cpp) | [Companions](../Code/adapters/Followers/Companions.h) |
+| [QuestPort](../Code/sync/quests/QuestPort.h) | [Quests](../Code/hooks/Intercepts/Quests.cpp) | [Journal](../Code/adapters/Quests/Journal.h) |
+| [ScenePort](../Code/sync/scenes/ScenePort.h) | [Screen](../Code/hooks/Intercepts/Screen.cpp) | [PlayerScreen](../Code/adapters/Scenes/PlayerScreen.h) |
+| [ScriptPort](../Code/sync/scripts/ScriptPort.h), [RewardPort](../Code/sync/party/RewardPort.h) | [Scripts](../Code/hooks/Intercepts/Scripts.cpp), [Spatial](../Code/hooks/Intercepts/Spatial.cpp) | [Dispatch](../Code/adapters/Scripts/Dispatch.h) |
+| [WorldPort](../Code/sync/world/WorldPort.h) | [Objects](../Code/hooks/Intercepts/Objects.cpp), [Variables](../Code/hooks/Intercepts/Variables.cpp), [WorldVisuals](../Code/hooks/Intercepts/WorldVisuals.cpp) | [WorldRefs](../Code/adapters/World/WorldRefs.h) |
+| [TravelPort](../Code/sync/travel/TravelPort.h) | [Travel](../Code/hooks/Intercepts/Travel.cpp) | [PlayerTravel](../Code/adapters/Travel/PlayerTravel.h) |
+| [MapPort](../Code/sync/maps/MapPort.h) | [Maps](../Code/hooks/Intercepts/Maps.cpp) | [Map](../Code/adapters/Maps/Map.h) |
+| [TimePort](../Code/sync/time/TimePort.h) | [Time](../Code/hooks/Intercepts/Time.cpp), [LiveMenus](../Code/hooks/Intercepts/LiveMenus.cpp) | [Time](../Code/adapters/Time/Time.h) |
+| [DeveloperPort](../Code/sync/tools/DeveloperPort.h) | [Developer](../Code/hooks/Intercepts/Developer.cpp), [Difficulty](../Code/hooks/Intercepts/Difficulty.cpp) | [Developer](../Code/adapters/Tools/Developer.h) |
+
+[PlacedItems](../Code/adapters/Inventory/PlacedItems.h) also implements the grip, drop
+and alias interfaces in the same header as InventoryPort. PlayerTravel also handles
+travelling companions. Steam uses platform callbacks. Hosting and joining from the test
+harness enter through [LocalPlay](../Code/harness/TestHarness/Play/LocalPlay.cpp).
+
+## How the plugin starts a game
 
 The [Windows plugin](../Code/plugin/xmake.lua) links all hook and adapter sources. Keep one intercept
 per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) compiles
