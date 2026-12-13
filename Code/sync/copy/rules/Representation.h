@@ -6,6 +6,20 @@
 
 namespace Coop
 {
+struct CopyVitality
+{
+    bool dead{}, clipDeath{}, dying{}, lying{}, paired{};
+};
+
+enum class CopyLifeAction : uint8_t
+{
+    None,
+    DeferKill,
+    SetDead,
+    FinishDeath
+};
+
+[[nodiscard]] CopyLifeAction MaintainCopyLife(CopyVitality aSeen);
 [[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget);

@@ -7,6 +7,20 @@
 #include <limits>
 using namespace Coop;
 
+TEST_CASE("A copy finishes a native death once after it falls free of the pair", "[copies][kill-move]")
+{
+    CHECK(MaintainCopyLife({}) == CopyLifeAction::DeferKill);
+    CHECK(MaintainCopyLife({.clipDeath = true}) == CopyLifeAction::None);
+    CopyVitality body{.dead = true, .dying = true};
+    CHECK(MaintainCopyLife(body) == CopyLifeAction::None);
+    body.lying = body.paired = true;
+    CHECK(MaintainCopyLife(body) == CopyLifeAction::None);
+    body.paired = false;
+    CHECK(MaintainCopyLife(body) == CopyLifeAction::FinishDeath);
+    body.dying = false;
+    CHECK(MaintainCopyLife(body) == CopyLifeAction::None);
+}
+
 TEST_CASE("The registration, model and graph have separate lifetimes", "[copies][lifetime]")
 {
     constexpr ActorLife life{SubjectId{2}, LifeId{3}};

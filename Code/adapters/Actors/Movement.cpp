@@ -17,6 +17,7 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
+#include <copy/rules/Representation.h>
 #include <core/ProfileTypes.h>
 
 namespace Coop::Native
@@ -412,13 +413,17 @@ void Upkeep(Actor& aActor, bool aClipDeath)
         return;
     voice(&aActor, false);
     aActor.UpdateSoundCallback(false);
-    if (!aActor.IsDead())
+    CopyVitality seen{aActor.IsDead(), aClipDeath};
+    if (seen.dead)
     {
-        if (!aClipDeath)
-            aActor.StartDeferredKill();
+        seen.dying = ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeDying;
+        seen.lying = seen.dying && aActor.LiesInRagdoll();
+        seen.paired = aActor.IsInKillMove();
     }
-    else if (ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeDying && aActor.LiesInRagdoll() &&
-             !aActor.IsInKillMove())
+    const auto action = MaintainCopyLife(seen);
+    if (action == CopyLifeAction::DeferKill)
+        aActor.StartDeferredKill();
+    else if (action == CopyLifeAction::SetDead)
     {
         ENGINE_FUNCTION(life, 37612);
         life(&aActor, ActorState::kLifeDead);

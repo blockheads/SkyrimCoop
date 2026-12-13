@@ -47,6 +47,15 @@ void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aS
 }
 } // namespace
 
+CopyLifeAction MaintainCopyLife(CopyVitality aSeen)
+{
+    if (!aSeen.dead)
+        return aSeen.clipDeath ? CopyLifeAction::None : CopyLifeAction::DeferKill;
+    if (aSeen.dying && aSeen.lying && !aSeen.paired)
+        return CopyLifeAction::SetDead;
+    return CopyLifeAction::None;
+}
+
 FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen)
 {
     if (aSeen.mounted || aSeen.paired)

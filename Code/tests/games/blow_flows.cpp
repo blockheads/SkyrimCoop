@@ -2,6 +2,7 @@
 #include <Messages/FightMessages.h>
 #include <Messages/PairMessages.h>
 #include <algorithm>
+#include <copy/rules/Representation.h>
 #include <fake/PairGames.h>
 #include <optional>
 using namespace Coop;
@@ -39,6 +40,12 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     CHECK(death.blow.victim == guard);
     CHECK(death.blow.pair == active.pair);
     CHECK(guest.native.deaths.empty());
+    // IsDead becomes true at OnDying. Even after the host accepted the blow the copy
+    // still owes its final native event once the pair releases the fallen body.
+    const auto& wolf = guest.native.At(guard);
+    REQUIRE(wolf.dead);
+    const CopyVitality fallen{wolf.dead, wolf.clipDeath, true, done.place.lying, wolf.killFlag};
+    CHECK(MaintainCopyLife(fallen) == CopyLifeAction::FinishDeath);
     REQUIRE(home.native.credits.size() == 1);
     CHECK(home.native.credits.front() == second);
     CHECK(home.native.deaths.size() == 1);
