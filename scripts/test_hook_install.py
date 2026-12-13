@@ -11,7 +11,7 @@ class HookInstall(unittest.TestCase):
         install = hooks.partition("MH_STATUS CreateAndEnable(")[2].partition("\n        }")[0]
         # Only a successful create owns the target. Both startup paths and optional probes use it.
         self.assertEqual(hooks.count("MH_CreateHook("), 1)
-        self.assertEqual(hooks.count("MH_EnableHook("), 1)
+        self.assertEqual(install.count("MH_EnableHook("), 1)
         self.assertLess(install.index("if (created != MH_OK)"), install.index("MH_EnableHook("))
         self.assertLess(install.index("*appOriginal = apTarget;"), install.index("MH_RemoveHook("))
 
@@ -26,9 +26,20 @@ class HookInstall(unittest.TestCase):
         unload = (CODE / "harness/HotReload/PluginUnload.cpp").read_text()
         block = hooks.partition("MH_DisableHook(MH_ALL_HOOKS)")[2].partition("\n    }")[0]
         self.assertTrue(block)
-        self.assertIn("DisableForReload();", unload)
+        self.assertIn("DisableForReload()", unload)
         for release in ("MH_RemoveHook", "MH_Uninitialize", "FreeStubs", ".clear()"):
             self.assertNotIn(release, block)
+
+    def test_failed_disable_preserves_the_client_and_refuses_the_replacement(self):
+        unload = (CODE / "harness/HotReload/PluginUnload.cpp").read_text()
+        block = unload.split("DisableForReload()", 1)[1]
+        self.assertLess(block.index("return false;"), block.index("TestHarness::Shutdown();"))
+        self.assertLess(block.index("return false;"), block.index("g_plugin.reset();"))
+        loader = (CODE / "hotreload/Loader.cpp").read_text()
+        swap = loader.split("void Reload()", 1)[1].split("s_client = std::exchange", 1)[0]
+        self.assertLess(swap.index("if (!s_client.TryUnload(detached))"), swap.rindex("RefuseReload();"))
+        self.assertLess(swap.rindex("RefuseReload();"), swap.index("MH_RemoveHook("))
+        self.assertNotIn("++s_generation", swap)
 
     def test_gameplay_hooks_claim_their_targets_before_optional_probes(self):
         plugin = (CODE / "plugin/Plugin.cpp").read_text()

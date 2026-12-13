@@ -15,11 +15,12 @@ extern "C"
     __declspec(dllexport) void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory);
     __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout();
     __declspec(dllexport) void* SkyrimCoop_MainLoopAddress();
-    // On the game thread. A null reason commits to unloading on this same frame.
+    // On the game thread. A null reason requires a call to TryUnload on this same frame.
     // A refusal keeps the running harness available. Departure, cancellation and releasing
     // a held animation read can already have happened and are never rolled back.
     __declspec(dllexport) const char* SkyrimCoop_PrepareUnload();
-    __declspec(dllexport) void SkyrimCoop_FinishUnload();
+    // If detours are still installed, keep the old client alive and refuse the swap.
+    __declspec(dllexport) bool SkyrimCoop_TryUnload(bool aLoaderDetached);
 
     // The loader's, for the client.
     __declspec(dllexport) void SkyrimCoopLoader_RequestReload();

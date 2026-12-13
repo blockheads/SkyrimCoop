@@ -1,3 +1,4 @@
+#include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <Plugin.h>
@@ -42,15 +43,20 @@ extern "C" const char* SkyrimCoop_PrepareUnload()
     return TestHarness::PrepareUnload();
 }
 
-extern "C" void SkyrimCoop_FinishUnload()
+extern "C" bool SkyrimCoop_TryUnload(bool aLoaderDetached)
 {
+    if (!aLoaderDetached || !Hooks::FunctionHookManager::GetInstance().DisableForReload())
+    {
+        // PrepareUnload closed admission to new callbacks on this frame.
+        Coop::Runtime::InstallOnline();
+        return false;
+    }
+
     spdlog::info("Hot reload: unloading the plugin");
     TestHarness::Shutdown();
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();
 
-    // Stop new entries. Workers already in the old image keep their original call paths.
-    Hooks::FunctionHookManager::GetInstance().DisableForReload();
     Hooks::RestorePatches();
     Hooks::RunUnloadCallbacks();
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
@@ -60,4 +66,5 @@ extern "C" void SkyrimCoop_FinishUnload()
     g_plugin.reset();
     spdlog::info("Hot reload: unloaded");
     spdlog::shutdown();
+    return true;
 }

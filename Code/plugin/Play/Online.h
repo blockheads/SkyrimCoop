@@ -9,6 +9,6 @@ class NewCharacter;
 void InstallOnline();
 void OnlineFrame();
 [[nodiscard]] bool OnlineBusy();
-// A null return commits the current frame to unloading. Otherwise keep the frame driver running.
+// A null return requires a same-frame unload attempt. Otherwise keep the frame driver running.
 [[nodiscard]] const char* PrepareUnload();
 } // namespace Coop::Runtime

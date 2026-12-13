@@ -185,13 +185,19 @@ namespace Hooks
         m_delayedHooks.clear();
     }
 
-    void FunctionHookManager::DisableForReload() noexcept
+    bool FunctionHookManager::DisableForReload() noexcept
     {
         // Each client has its own MinHook. Leave its trampolines and observer stubs
         // mapped with the retired DLL for workers already inside a detour.
         const auto result = MH_DisableHook(MH_ALL_HOOKS);
-        if (result != MH_OK)
-            spdlog::critical("Hot reload: disabling client hooks failed: {}", MH_StatusToString(result));
+        if (result == MH_OK)
+            return true;
+
+        // MinHook can fail partway through the list. Keep the old client alive either way.
+        const auto restored = MH_EnableHook(MH_ALL_HOOKS);
+        spdlog::critical("Hot reload: disabling hooks failed ({}), restoring hooks returned {}",
+                         MH_StatusToString(result), MH_StatusToString(restored));
+        return false;
     }
 
     bool FunctionHookManager::AddProbe(void* apFunction, const char* acpName) noexcept

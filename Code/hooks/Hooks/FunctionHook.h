@@ -61,7 +61,7 @@ namespace Hooks
             return false;
         }
         // Stop new entries. A worker inside a detour can still call through its original slot.
-        void DisableForReload() noexcept;
+        [[nodiscard]] bool DisableForReload() noexcept;
 
         void Add(FunctionHook aFunctionHook, bool aDelayed = false) noexcept;
         // A probe: the engine function runs as before, but every call is reported to the hook

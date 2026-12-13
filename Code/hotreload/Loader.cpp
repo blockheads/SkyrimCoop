@@ -8,7 +8,7 @@
 // The loader hooks the engine's main loop on top of the client's hook, so it runs before any client
 // code each frame. A reload (the client's "reload" command calls SkyrimCoopLoader_RequestReload)
 // happens there: no client frame is on the main thread's stack while the old copy unloads itself
-// (SkyrimCoop_FinishUnload) and the new copy loads.
+// (SkyrimCoop_TryUnload) and the new copy loads.
 //
 // The old copy is never freed. Its static CRT and rpmalloc keep fiber-local storage callbacks that
 // run when any thread exits. Engine threads still inside its hooks may call the old trampolines.
@@ -83,7 +83,7 @@ struct Client
     decltype(&SkyrimCoop_SetPluginDirectory) SetPluginDirectory = nullptr;
     decltype(&SkyrimCoop_ExtensionLayout) ExtensionLayout = nullptr;
     decltype(&SkyrimCoop_PrepareUnload) PrepareUnload = nullptr;
-    decltype(&SkyrimCoop_FinishUnload) FinishUnload = nullptr;
+    decltype(&SkyrimCoop_TryUnload) TryUnload = nullptr;
     decltype(&SkyrimCoop_MainLoopAddress) MainLoopAddress = nullptr;
 };
 
@@ -170,10 +170,10 @@ bool LoadCopy(Client& aClient, uint32_t aGeneration)
     aClient.SetPluginDirectory = PROC_ADDRESS(aClient.Module, SkyrimCoop_SetPluginDirectory);
     aClient.ExtensionLayout = PROC_ADDRESS(aClient.Module, SkyrimCoop_ExtensionLayout);
     aClient.PrepareUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_PrepareUnload);
-    aClient.FinishUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_FinishUnload);
+    aClient.TryUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_TryUnload);
     aClient.MainLoopAddress = PROC_ADDRESS(aClient.Module, SkyrimCoop_MainLoopAddress);
     if (!aClient.Load || !aClient.SetPluginDirectory || !aClient.ExtensionLayout ||
-        !aClient.PrepareUnload || !aClient.FinishUnload || !aClient.MainLoopAddress)
+        !aClient.PrepareUnload || !aClient.TryUnload || !aClient.MainLoopAddress)
     {
         s_lastError = "the client does not export the hot reload interface";
         FreeLibrary(aClient.Module); // Never started: nothing of it runs.
@@ -268,12 +268,18 @@ void Reload()
 
     // Our hook sits on top of the old client's: take ours off so the old client restores the
     // engine's own bytes, then put it back on top of the new client's.
-    MH_DisableHook(s_pMainLoop);
+    const bool detached = MH_DisableHook(s_pMainLoop) == MH_OK;
+    if (!s_client.TryUnload(detached))
+    {
+        s_lastError = "could not disable hooks, restart the game";
+        if (detached && MH_EnableHook(s_pMainLoop) != MH_OK)
+            Log("Failed to restore the loader hook");
+        RemoveVectoredExceptionHandler(cCrashLogger);
+        return RefuseReload();
+    }
+
     MH_RemoveHook(s_pMainLoop);
     s_realMainLoop = nullptr;
-
-    Log("Unloading the old client");
-    s_client.FinishUnload();
     s_client = std::exchange(s_candidate, {});
     ++s_generation;
     s_lastError.clear();
@@ -282,7 +288,11 @@ void Reload()
         s_lastError = "the new client failed to load";
     Log("Started");
     if (!HookOutermost())
-        Log(std::format("Fatal: {}", s_lastError));
+    {
+        // Our outer hook is absent. Finish this frame through the new client's entry point.
+        s_realMainLoop = reinterpret_cast<TMainLoop>(s_pMainLoop);
+        Log(std::format("Reload unavailable: {}", s_lastError));
+    }
     RemoveVectoredExceptionHandler(cCrashLogger);
     Log(std::format("Reloaded: {}", s_lastError.empty() ? std::string("ok") : s_lastError));
 }

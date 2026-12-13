@@ -76,7 +76,9 @@ arguments only for the call. [Hot reload](../../Code/harness/HotReload/PluginUnl
 idle saves, successful departure and finished native jobs before removing hooks.
 The resident loader checks one candidate DLL before starting departure. Keep the current
 game loop and control socket running until `SkyrimCoop_PrepareUnload` returns no reason.
-The loader then calls `SkyrimCoop_FinishUnload` on that frame. If blocked for 20 seconds,
+The loader then calls `SkyrimCoop_TryUnload` on that frame. If either set of hooks fails to
+disable, the old client keeps its state, attempts to restore the hooks and refuses the swap.
+Restart after this error. If preparation stays blocked for 20 seconds,
 it discards the unstarted candidate, reports what it was waiting for and preserves the
 running client's generation. A visit that already ended stays closed. Use matching loader
 and plugin builds. An older running loader needs a fresh launch to pick up this interface.
