@@ -177,6 +177,42 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
     CHECK(host.Playing()->SavedCharacters(707).front().id == guestId);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "A second invite cannot replace the live offer after a refused backup",
+                 "[transport][join][pick][req:features/session:R1][req:features/session:R2]")
+{
+    Open();
+    GuestPicker picker(guest);
+    picker.current.player = carried;
+    picker.allowBackup = false;
+    CharacterMenu menu(picker);
+    menu.Start(carried.account);
+    menu.Observe();
+    const auto panel = [&] { return DescribeJoin(menu.Facts(RoomState::Connected)); };
+    const auto original = panel();
+    REQUIRE(original.choices.size() == 2);
+    menu.Respond(DecideJoinAction(original, original.revision, 0));
+    const auto refusal = panel();
+    REQUIRE(refusal.state == JoinState::Refused);
+    REQUIRE(guest.Offer());
+    CHECK(DecideJoinCommand(menu.Facts(RoomState::Connected), JoinCommand::Join).action == JoinAction::Ignore);
+    Step();
+    menu.Observe();
+    CHECK_FALSE(host.HasGuests());
+    CHECK(picker.selected == 0);
+
+    menu.Respond(DecideJoinAction(refusal, refusal.revision, std::nullopt));
+    const auto retry = panel();
+    REQUIRE(retry.state == JoinState::ChoosingCharacter);
+    REQUIRE(retry.choices.size() == 2);
+    CHECK(retry.choices.front().character == original.choices.front().character);
+    picker.allowBackup = true;
+    menu.Respond(DecideJoinAction(retry, retry.revision, 0));
+    Until([&] { return guest.InParty(); });
+    CHECK(picker.backups == 2);
+    CHECK(picker.selected == 1);
+    CHECK(reader.sheet == carried.sheet);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A refused effect restoration reports the problem and never plays that world",
                  "[transport][join][save-sync][req:features/session:R6]")
 {
@@ -202,6 +238,13 @@ TEST_CASE_METHOD(AdmissionGames, "A refusal after a seat is assigned survives cl
     CHECK(reader.loads == (hostRefuses ? 0 : 1));
     CHECK(host.Reason() == JoinReason::None);
     CHECK(host.Problem().empty());
+    Step();
+    const auto lines = host.Playing()->Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text.starts_with("A guest couldn't join."));
+    Step();
+    CHECK(host.Playing()->Tools().DrainChat().empty());
     guest.Close();
     CHECK(guest.Reason() == JoinReason::TransferFailed);
     CHECK_FALSE(guest.Problem().empty());
@@ -293,6 +336,7 @@ TEST_CASE_METHOD(AdmissionGames, "A silent guest loses its seat even if its last
         Step();
     REQUIRE(host.HasGuests());
     REQUIRE_FALSE(host.Playing()->Preview(carried));
+    CHECK(host.Playing()->Tools().DrainChat().empty());
 
     // Stop pumping the guest. Reclaim its character and connection without a goodbye.
     now += 180001;
@@ -304,6 +348,13 @@ TEST_CASE_METHOD(AdmissionGames, "A silent guest loses its seat even if its last
     CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
     Until([&] { return guest.Closed(); });
     CHECK_FALSE(reader.sheet);
+    Step();
+    const auto lines = host.Playing()->Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text == "A guest couldn't join. The request timed out.");
+    Step();
+    CHECK(host.Playing()->Tools().DrainChat().empty());
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A failed native load ends the wait even after preparation",

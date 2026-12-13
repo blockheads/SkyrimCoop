@@ -406,6 +406,39 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     CHECK(host.net.Playing()->SavedCharacters(kFriend) == std::vector{retained});
 }
 
+TEST_CASE_METHOD(SteamVisit, "Only the host hears a late refusal and the same guest can retry immediately",
+                 "[steam][visit][join][req:features/session:R6]")
+{
+    Host();
+    Choose(other, retained, CharacterSourceRow::Host);
+    Until([&] { return other.net.InParty(); });
+    Frame();
+    auto& party = *host.net.Playing();
+    static_cast<void>(party.Tools().DrainChat());
+    static_cast<void>(other.net.Playing()->Tools().DrainChat());
+
+    host.files.refuse = true;
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.Closed(); });
+    CHECK(guest.net.Reason() == JoinReason::TransferFailed);
+    CHECK(host.visit.Problem().empty());
+    CHECK(party.CanReceivePlayer(brought.id));
+    CHECK(party.SavedCharacters(kGuest).empty());
+    REQUIRE(other.net.InParty());
+    CHECK(other.net.Playing()->Tools().DrainChat().empty());
+    const auto lines = party.Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text == "A guest couldn't join. The world couldn't be saved, sent or loaded.");
+
+    host.files.refuse = false;
+    Choose(guest, brought, CharacterSourceRow::Current);
+    CHECK(party.Tools().DrainChat().empty());
+    Until([&] { return guest.net.InParty(); });
+    CHECK(guest.files.sheet == brought.sheet);
+    CHECK(other.net.InParty());
+}
+
 TEST_CASE_METHOD(SteamVisit, "A direct loopback hello gets no offer even while an invited guest is choosing",
                  "[steam][visit][join][req:features/session:R6]")
 {

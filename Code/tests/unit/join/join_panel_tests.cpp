@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch.hpp>
 #include <join/rules/Compatibility.h>
+#include <join/rules/JoinFailure.h>
 #include <join/rules/JoinPanel.h>
 #include <join/rules/Picker.h>
 #include <limits>
@@ -375,7 +376,26 @@ TEST_CASE("Simultaneous applicants see only their own offers, entry and failures
     CHECK(DescribeJoin(first).state == JoinState::ReceivingWorld);
     first.entry = EntryPhase::Ready;
     CHECK(DecideJoinCommand(first, JoinCommand::Join).action == JoinAction::Notify);
+    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Ignore);
+    CHECK(DecideJoinCommand(second, JoinCommand::Invite).action == JoinAction::Ignore);
+    // Loading a solo save can hide the rows without closing the first connection.
+    second.hasOffer = false;
+    CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Ignore);
+    second.room = RoomState::Idle;
     CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Join);
+}
+
+TEST_CASE("The host hears why entry stopped without the guest's private load details",
+          "[join][panel][req:features/session:R6]")
+{
+    const auto timeout = EntryFailure(EntryPhase::TimedOut, {});
+    CHECK(HostRefusalNotice(timeout) == "A guest couldn't join. The request timed out.");
+    for (const auto phase : {EntryPhase::Refused, EntryPhase::Failed})
+    {
+        const auto failure = EntryFailure(phase, "Private save details");
+        CHECK(failure.message == "Private save details");
+        CHECK(HostRefusalNotice(failure) == "A guest couldn't join. The world couldn't be saved, sent or loaded.");
+    }
 }
 
 TEST_CASE("A drop ends play at once and leaving blocks all commands until teardown finishes",

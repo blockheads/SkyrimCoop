@@ -327,7 +327,7 @@ TEST_CASE_METHOD(SaveGames, "A newer rewind supersedes even a complete image sti
 }
 
 TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits and late files from the old world",
-                 "[join][load][save-sync][req:features/session:R3]")
+                 "[join][load][save-sync][req:features/session:R3][req:features/session:R6]")
 {
     const auto earlier = SaveNow();
     REQUIRE(host.Enter(ben, brought));
@@ -342,6 +342,10 @@ TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits a
     CHECK(reader.loads == 0);
     CHECK(guest.Entry().phase == EntryPhase::Failed);
     REQUIRE(host.World() == rewindWorld);
+    const auto lines = host.Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text.starts_with("A guest couldn't join."));
     CHECK(host.Items().Status()->objects.at(cup).present);
     CHECK(homeBag.bag[plainMug] == 0);
     CHECK(host.SavingRecords());
