@@ -151,7 +151,7 @@ def scenario_loaded_save_hosts_then_joins_friend(ctx):
 
 
 def _guest_chat(ctx, step, before=None, refusal=None, *, expected=1):
-    """Compare open chat pages. Closed chat can expire lines during door loads."""
+    """Compare open chat pages. Closed chat can expire during door loads (ShownChatLines, cShownFor)."""
     ctx.wait_for("[guest] ready to read chat", lambda: ctx.takes_input("client"), 10)
     if ctx.session_ui("client")["open"]:
         raise ctx.failure(f"[guest] chat already open after {step}")

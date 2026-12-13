@@ -203,6 +203,9 @@ class SteamAdmission(unittest.TestCase):
         self.ctx.wait_for.side_effect = observe
         self.ctx.actor_snapshot.return_value = dict(placement=dict(position=[3, 0, 5], has_3d=True, disabled=False))
         self.host, self.guest = steam_games()
+        self.idle = dict(session=dict(state="idle"), join=dict(state="idle", visible=False), in_party=False)
+        self.menu = dict(session=dict(active=False, world_ready=False), menus=["Main Menu"],
+                         line=dict(online=False), player_id=0)
 
     def test_one_account_duo_is_rejected_before_saving_or_ending_local_play(self):
         ctx = self.ctx
@@ -318,14 +321,80 @@ class SteamAdmission(unittest.TestCase):
 
     def test_leave_uses_chat_and_waits_for_the_guest_to_return(self):
         ctx = self.ctx
-        idle = dict(session=dict(state="idle"), join=dict(state="idle", visible=False), in_party=False)
-        ctx.steam_status.side_effect = [self.guest, dict(self.guest, join=dict(state="leaving")), idle, idle]
-        menu = dict(session=dict(active=False, world_ready=False), menus=["Main Menu"], line=dict(online=False), player_id=0)
-        ctx.game.return_value.read_status.side_effect = [dict(menu, menus=["Loading Menu"]), menu]
+        ctx.steam_status.side_effect = [self.guest, dict(self.guest, join=dict(state="leaving", visible=True)),
+                                        self.idle, self.idle]
+        ctx.game.return_value.read_status.side_effect = [dict(self.menu, menus=["Loading Menu"]), self.menu]
         JoinActions.leave_steam(ctx, "client")
         ctx.steam_command.assert_called_once_with("client", "/leave")
+        ctx.tap_key.assert_not_called()
         ctx.player_command.assert_not_called()
         self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
+
+    def test_leave_dismisses_a_refusal_then_backs_out_of_the_returned_picker(self):
+        ctx = self.ctx
+        refused = dict(session=self.guest["session"], in_party=False, join=dict(state="refused", visible=True))
+        picker = dict(refused, join=dict(state="choosing_character", visible=True))
+        ctx.steam_status.side_effect = [refused, refused, refused, picker, picker, self.idle]
+        ctx.ui_element.side_effect = [dict(shown=False), dict(shown=True), dict(shown=True)]
+        ctx.game.return_value.read_status.return_value = self.menu
+        JoinActions.leave_steam(ctx, "client")
+        self.assertEqual(ctx.ui_element.call_args_list, [call("client", "back"), call("client", "back"),
+                                                        call("client", "back-out")])
+        self.assertEqual(ctx.tap_key.call_args_list, [call("client", ESCAPE_KEY)] * 2)
+        ctx.steam_command.assert_not_called()
+
+    def test_leave_waits_through_loading_and_dismisses_a_late_notice(self):
+        ctx = self.ctx
+        loading = dict(session=self.guest["session"], in_party=False, world=self.guest["world"],
+                       join=dict(state="loading", visible=True))
+        ended = dict(self.idle, join=dict(state="ended", visible=True))
+        ctx.steam_status.side_effect = [loading, self.guest, self.guest, ended, ended,
+                                        dict(self.idle, join=dict(state="ended", visible=False))]
+        ctx.game.return_value.read_status.return_value = self.menu
+        ctx.ui_element.return_value = dict(shown=True)
+        JoinActions.leave_steam(ctx, "client")
+        ctx.steam_command.assert_called_once_with("client", "/leave")
+        ctx.ui_element.assert_called_once_with("client", "back")
+        ctx.tap_key.assert_called_once_with("client", ESCAPE_KEY)
+
+    def test_leave_waits_for_a_possible_picker_before_using_enter_for_chat(self):
+        ctx = self.ctx
+        connecting = dict(session=dict(state="connecting"), in_party=False, join=dict(state="connecting", visible=True))
+        checking = dict(session=self.guest["session"], in_party=False, join=dict(state="checking", visible=True))
+        pending = dict(checking, join=dict(state="receiving_world", visible=True))
+        picker = dict(checking, join=dict(state="choosing_character", visible=True))
+        ctx.ui_element.return_value = dict(shown=True)
+        ctx.game.return_value.read_status.return_value = self.menu
+        for progress in ([connecting, checking], [pending]):
+            with self.subTest(stage=progress[0]["join"]["state"]):
+                ctx.reset_mock()
+                ctx.steam_status.side_effect = [*progress, picker, self.idle]
+                JoinActions.leave_steam(ctx, "client")
+                ctx.ui_element.assert_called_once_with("client", "back-out")
+                ctx.tap_key.assert_called_once_with("client", ESCAPE_KEY)
+                ctx.steam_command.assert_not_called()
+
+    def test_admitted_transfer_can_only_be_cancelled_by_chat_with_input(self):
+        ctx = self.ctx
+        waiting = dict(session=self.guest["session"], in_party=False, world=self.guest["world"],
+                       join=dict(state="receiving_world", visible=True))
+        ctx.steam_status.side_effect = [waiting, waiting, waiting, self.idle]
+        ctx.takes_input.side_effect = [False, True]
+        ctx.game.return_value.read_status.return_value = self.menu
+        JoinActions.leave_steam(ctx, "client")
+        self.assertEqual(ctx.takes_input.call_count, 2)
+        ctx.steam_command.assert_called_once_with("client", "/leave")
+        ctx.tap_key.assert_not_called()
+
+    def test_stuck_picker_times_out_without_repeating_escape(self):
+        ctx = self.ctx
+        ctx.steam_status.return_value = dict(session=self.guest["session"], in_party=False,
+                                             join=dict(state="choosing_character", visible=True))
+        ctx.ui_element.return_value = dict(shown=True)
+        with self.assertRaisesRegex(AssertionError, "leaves Steam"):
+            JoinActions.leave_steam(ctx, "client")
+        ctx.tap_key.assert_called_once_with("client", ESCAPE_KEY)
+        ctx.steam_command.assert_not_called()
 
     def test_departure_needs_the_same_host_without_the_guest_or_its_body(self):
         ctx = self.ctx

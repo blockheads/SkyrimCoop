@@ -349,18 +349,37 @@ class JoinActions:
 
 
     def leave_steam(ctx, instance):
-        state = ctx.steam_status(instance)
-        if state["join"]["visible"]:
-            ctx.tap_key(instance, ESCAPE_KEY)
-        elif state["session"]["state"] != "idle" and state["join"]["state"] != "leaving":
-            ctx.steam_command(instance, "/leave")
+        """A notice can return to the picker. Act once on each rendered Back button and once via chat."""
+        buttons = {"refused": "back", "ended": "back", "choosing_character": "back-out"}
+        sent = set()
+        last = None
 
         def ended():
+            nonlocal last
             status = ctx.steam_status(instance)
-            return (status["session"]["state"] == "idle" and status["in_party"] is False
-                    and status["join"]["visible"] is False and status["join"]["state"] in ("idle", "refused", "ended")
-                    and between_visits(ctx.game(instance).read_status() or {}))
-        ctx.wait_for(f"[{instance or 'host'}] leaves Steam and returns to solo play or the main menu", ended, 120)
+            room, panel = status["session"]["state"], status["join"]
+            stage = panel["state"]
+            last = (room, stage, panel["visible"])
+            if (room == "idle" and status["in_party"] is False and panel["visible"] is False
+                    and stage in ("idle", "refused", "ended")):
+                return between_visits(ctx.game(instance).read_status() or {})
+
+            if (stage in buttons and panel["visible"] and stage not in sent
+                    and ctx.ui_element(instance, buttons[stage]).get("shown") is True):
+                ctx.tap_key(instance, ESCAPE_KEY)
+                sent.add(stage)
+                return False
+
+            # Before admission, even "receiving_world" can return to a picker where Enter selects a row.
+            # steam_status includes world once the game exists and no further offer can arrive.
+            if (stage in ("hosting", "joined", "receiving_world") and "world" in status
+                    and room not in ("idle", "failed") and "/leave" not in sent and ctx.takes_input(instance)):
+                ctx.steam_command(instance, "/leave")
+                sent.add("/leave")
+            return False
+
+        ctx.wait_for(f"[{instance or 'host'}] leaves Steam and returns to solo play or the main menu", ended, 120,
+                     explain=lambda: f"last room, join stage and visibility {last}, actions {sorted(sent)}")
 
 
     def save_files(ctx, instance):
