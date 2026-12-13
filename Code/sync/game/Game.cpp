@@ -337,7 +337,7 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *piece);
     if (m_live->dialogue.OnNotice(loop, aNotice))
     {
-        m_live->holders.InterruptMenus(loop);
+        m_live->holders.InterruptMenus(loop, m_live->copies.View(loop).local);
         if (m_live->host)
             m_live->scripts.Input()->InterruptGifts();
     }

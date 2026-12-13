@@ -119,14 +119,15 @@ TEST_CASE("Only a valid forced greeting from the host interrupts everyone's menu
           "[dialogue][force-greet][req:features/dialogue:R8]")
 {
     const DialogueVote greet{DialogueAction::Force, first, npc};
-    CHECK(InterruptsMenus({host, greet}, host, true));
+    CHECK(InterruptsMenus({}, {host, greet}, host, true));
     auto active = Talking();
     active.forced = true;
+    CHECK_FALSE(InterruptsMenus(active, {host, greet}, host, true));
     CHECK(DecideVote(active, {}, {host, greet}, party, host, true, false).result == VoteResult::Ignore);
     CHECK(DecideVote({}, {}, {host, greet}, party, host, true, false).result == VoteResult::Start);
-    CHECK_FALSE(InterruptsMenus({guest, greet}, host, true));
-    CHECK_FALSE(InterruptsMenus({host, greet}, host, false));
-    CHECK_FALSE(InterruptsMenus({host, {DialogueAction::Talk, first, npc}}, host, true));
+    CHECK_FALSE(InterruptsMenus({}, {guest, greet}, host, true));
+    CHECK_FALSE(InterruptsMenus({}, {host, greet}, host, false));
+    CHECK_FALSE(InterruptsMenus({}, {host, {DialogueAction::Talk, first, npc}}, host, true));
 }
 
 TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-greet][req:features/dialogue:R8]")

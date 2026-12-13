@@ -62,11 +62,12 @@ void Holders::RefuseList(Reason aReason)
         m_refusal = aReason;
 }
 
-void Holders::InterruptMenus(GameLoop)
+void Holders::InterruptMenus(GameLoop, ActorLife aViewer)
 {
     m_inputs.clear();
     m_speech.clear(); // Accepted replies have already moved their practice to m_earned.
-    CloseMenu();
+    // A request to open can still be in flight. The ordinary ordered close retires it too.
+    RequestList(aViewer, {}, {}, false);
 }
 
 void Holders::CloseMenu()

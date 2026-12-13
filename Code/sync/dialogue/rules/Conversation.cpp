@@ -4,11 +4,11 @@
 
 namespace Coop
 {
-bool InterruptsMenus(const DialogueRequest& aRequest, PlayerId aHost, bool aValidSpeaker)
+bool InterruptsMenus(const Conversation& aCurrent, const DialogueRequest& aRequest, PlayerId aHost, bool aValidSpeaker)
 {
     const auto& [sender, vote] = aRequest;
     return sender == aHost && vote.action == DialogueAction::Force && aValidSpeaker &&
-           (!vote.greeting || PluginLine(vote.greeting));
+           (!vote.greeting || PluginLine(vote.greeting)) && !(aCurrent.forced && aCurrent.speaker == vote.speaker);
 }
 
 bool Participating(const Conversation& aCurrent, PlayerId aPlayer)
@@ -40,7 +40,7 @@ VoteDecision DecideVote(const Conversation& aCurrent, std::span<const JudgedRow>
     const bool same = aCurrent.speaker == vote.speaker;
     if (vote.action == DialogueAction::Force)
     {
-        if (!InterruptsMenus(aRequest, aHost, aSpeakerAlive) || aParty.empty() || (same && aCurrent.forced))
+        if (!InterruptsMenus(aCurrent, aRequest, aHost, aSpeakerAlive) || aParty.empty())
             return {};
         return {VoteResult::Start};
     }

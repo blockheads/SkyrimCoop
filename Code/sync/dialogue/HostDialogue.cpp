@@ -9,17 +9,10 @@ namespace Coop
 bool HostDialogue::Request(GameLoop, PlayerId aSender, const DialogueVote& aVote, const ActorFacts& aSpeaker)
 {
     const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == aVote.speaker && aSpeaker.owner == m_host;
-    if (aVote.action == DialogueAction::Force)
-    {
-        if (!InterruptsMenus({aSender, aVote}, m_host, valid) ||
-            (m_current.forced && m_current.speaker == aVote.speaker))
-            return false;
-        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
-        m_pending.push_back({aSender, aVote});
-        return true;
-    }
+    // Retire pending menu work in host order. A repeated greeting can become a fresh
+    // start when Observe sees Skyrim has already ended the previous conversation.
     m_pending.push_back({aSender, aVote});
-    return false;
+    return InterruptsMenus(m_current, m_pending.back(), m_host, valid);
 }
 
 void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
@@ -192,6 +185,8 @@ void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, 
         Restore(sender);
         break;
     case VoteResult::Start:
+        if (vote.action == DialogueAction::Force)
+            m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
         Begin(aPort, aParty, aRequest);
         break;
     case VoteResult::Join:
