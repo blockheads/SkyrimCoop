@@ -574,7 +574,8 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 | Scenario | Native evidence still needed |
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
-| `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. Check a host who is already seated before opening a party, including the original interaction and ride pose. |
+| `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
+| `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-tools` | Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
 | Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |

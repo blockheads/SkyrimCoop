@@ -620,14 +620,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Pairs.cpp:205](../../Code/adapters/Pairs/Pairs.cpp#L205) |  |
 | 32809 | `0x5504b0` | `BGSSynchronizedAnimationManager::EndPairsOf` | IDA | call | `end` | [Scenes.cpp:165](../../Code/adapters/Pairs/Scenes.cpp#L165) |  |
 | 32818 | `0x5510d0` | `BSAnimationGraphManager::FindSynchronizedClips` | IDA | call | `find` | [Pairs.cpp:243](../../Code/adapters/Pairs/Pairs.cpp#L243) |  |
-| 37011 | `0x66cfa0` | `?` | - | call | `record` | [Tasks.cpp:316](../../Code/adapters/Pairs/Tasks.cpp#L316) | **undocumented** |
-| 37319 | `0x677c70` | `Actor::SetKillQueued` | IDA meh | call | `setQueued` | [Tasks.cpp:148](../../Code/adapters/Pairs/Tasks.cpp#L148) |  |
-| 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:315](../../Code/adapters/Pairs/Tasks.cpp#L315) |  |
+| 37011 | `0x66cfa0` | `?` | - | call | `record` | [Tasks.cpp:317](../../Code/adapters/Pairs/Tasks.cpp#L317) | **undocumented** |
+| 37319 | `0x677c70` | `Actor::SetKillQueued` | IDA meh | call | `setQueued` | [Tasks.cpp:149](../../Code/adapters/Pairs/Tasks.cpp#L149) |  |
+| 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:316](../../Code/adapters/Pairs/Tasks.cpp#L316) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Scenes.cpp:197](../../Code/adapters/Pairs/Scenes.cpp#L197) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Tasks.cpp:40](../../Code/adapters/Pairs/Tasks.cpp#L40) |  |
 | 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:237](../../Code/adapters/Pairs/Actions.cpp#L237) | **undocumented** |
 | 68175 | `0xce11f0` | `?` | - | call | `release` | [Pairs.cpp:244](../../Code/adapters/Pairs/Pairs.cpp#L244) | **undocumented** |
-| 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:314](../../Code/adapters/Pairs/Tasks.cpp#L314) | **undocumented** |
+| 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:315](../../Code/adapters/Pairs/Tasks.cpp#L315) | **undocumented** |
 | 401100 | `0x31df410` | `g_BGSSynchronizedAnimationManager` | IDA PL | data | `manager` | [Scenes.cpp:166](../../Code/adapters/Pairs/Scenes.cpp#L166) |  |
 
 ## adapters/Physics
@@ -813,7 +813,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 12719 | `0x187820` | `ExtraAliasInstanceArray::sub_12719` | IDA meh | call | `remove` | [LoadedAliases.cpp:42](../../Code/adapters/World/LoadedAliases.cpp#L42) |  |
 | 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [DrawEffects.cpp:182](../../Code/adapters/World/DrawEffects.cpp#L182) |  |
 | 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Edits.cpp:113](../../Code/adapters/World/Edits.cpp#L113) |  |
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Placement.cpp:74](../../Code/adapters/World/Placement.cpp#L74) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Placement.cpp:80](../../Code/adapters/World/Placement.cpp#L80) |  |
 | 14152 | `0x1d3490` | `TESBoundObject::GetDestructibleForm` | CL meh | call | `destructible` | [WorldRefs.cpp:251](../../Code/adapters/World/WorldRefs.cpp#L251) |  |
 | 14181 | `0x1d61a0` | `TESObjectREFR::ClearDestruction` | CL | call | `repair` | [Edits.cpp:125](../../Code/adapters/World/Edits.cpp#L125) |  |
 | 14647 | `0x1e64c0` | `TESObjectREFR::SetHarvestedFlag` | IDA meh | call | `harvested` | [Edits.cpp:55](../../Code/adapters/World/Edits.cpp#L55) |  |
@@ -827,7 +827,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19872 | `0x2f7420` | `TESObjectREFR::ApplyEffectShader` | CL PL | call | `shader` | [DrawEffects.cpp:195](../../Code/adapters/World/DrawEffects.cpp#L195) |  |
 | 22769 | `0x36d190` | `TESObjectREFR::ApplyArtObject` | CL PL | call | `art` | [DrawEffects.cpp:196](../../Code/adapters/World/DrawEffects.cpp#L196) |  |
 | 37509 | `0x68a650` | `Actor::DoTrap1` | IDA meh | call | `hit` | [Interactions.cpp:114](../../Code/adapters/World/Interactions.cpp#L114) |  |
-| 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | call | `move` | [Placement.cpp:52](../../Code/adapters/World/Placement.cpp#L52) |  |
+| 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | call | `move` | [Placement.cpp:58](../../Code/adapters/World/Placement.cpp#L58) |  |
 | 63372 | `0xbc1600` | `BSAnimationGraphManager__NotifyAttachedManagers` | IDA meh | call | `notify` | [DrawEffects.cpp:159](../../Code/adapters/World/DrawEffects.cpp#L159) |  |
 | 76117 | `0xfd9540` | `BSPortalGraphEntry::sub_76117` | meh | call | `clearRooms` | [FrameGuards.cpp:81](../../Code/adapters/World/FrameGuards.cpp#L81) |  |
 | 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | call | `clearVisibility` | [FrameGuards.cpp:80](../../Code/adapters/World/FrameGuards.cpp#L80) |  |
