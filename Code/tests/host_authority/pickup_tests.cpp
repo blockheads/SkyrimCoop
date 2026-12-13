@@ -9,9 +9,9 @@ TEST_CASE("Host input queues behind a guest already received", "[Items][req:gene
     Tap(p.guest);
     p.Receive();
     Tap(p.host);
-    p.host.Update(true);
+    p.host.UpdateAt(0, true);
     CHECK(p.authority.CountStack(ben, plainMug) == 0);
-    p.host.Update();
+    p.host.UpdateAt(0);
     CHECK(p.authority.CountStack(ben, plainMug) == 1);
     CHECK(p.authority.CountStack(ana, plainMug) == 0);
     p.Settle();
@@ -47,9 +47,9 @@ TEST_CASE("A forged life, unbound connection, truncated input and departed sende
     p.host.Leave(ben);
     departed.Receive(bytes);
     CHECK_FALSE(p.host.Join(ben, {second}));
-    p.host.Update();
+    p.host.UpdateAt(0);
     Tap(p.host);
-    p.host.Update();
+    p.host.UpdateAt(0);
     CHECK(p.authority.CountStack(ana, plainMug) == 1);
 }
 
@@ -112,10 +112,10 @@ TEST_CASE("Disconnect between approval and execution cancels a queued alias move
     p.home.holders[plate] = cup;
     InventoryOrders::TakeAlias(p.guest.Items(), cup, plate);
     p.Receive();
-    p.host.Update();
+    p.host.UpdateAt(0);
     p.host.Leave(ben);
     p.host.BetweenFrames();
-    p.host.Update();
+    p.host.UpdateAt(0);
     CHECK(p.home.operations.empty());
     CHECK(p.home.holders.at(plate) == cup);
     InventoryOrders::TakeAlias(p.host.Items(), cup, plate);

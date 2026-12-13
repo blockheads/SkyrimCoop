@@ -195,14 +195,14 @@ TEST_CASE("A late arrival uses the saved tribute chest until opening it",
     host.game.Objects().Inputs()->Created(made.address);
     for (int i = 0; i < 8; ++i)
     {
-        host.game.Update();
+        host.game.UpdateAt(0);
         host.game.BetweenFrames();
     }
     const auto reads = host.menus.reads;
     REQUIRE(host.game.Join(ben, {second}));
     for (int i = 0; i < 6; ++i)
     {
-        host.game.Update();
+        host.game.UpdateAt(0);
         host.game.BetweenFrames();
         for (const auto& packet : host.game.Outgoing())
             CHECK_FALSE(IsContents(packet));
@@ -758,7 +758,7 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     p.one.Open();
     p.Settle();
     p.one.Move(HolderActions::Take, 1);
-    p.one.game.Update();
+    p.one.game.UpdateAt(p.now);
     p.one.game.BetweenFrames();
     const auto packets = p.one.game.Outgoing();
     REQUIRE_FALSE(packets.empty());
@@ -971,7 +971,7 @@ TEST_CASE("An arrival reads the current host roll only when opening the chest",
     host.Contents()[sword] = 3;
     host.Open();
     host.game.BetweenFrames();
-    host.game.Update();
+    host.game.UpdateAt(0);
     host.game.BetweenFrames();
     Player guest(ben, second);
     guest.Contents()[goldStack] = 10;
@@ -984,18 +984,18 @@ TEST_CASE("An arrival reads the current host roll only when opening the chest",
         CHECK_FALSE(IsContents(packet));
         guest.game.Bind(ana).Receive(std::move(packet.bytes));
     }
-    guest.game.Update();
+    guest.game.UpdateAt(0);
     guest.game.BetweenFrames();
     CHECK(guest.Contents() == Bag{{goldStack, 10}});
     guest.Open();
     guest.game.BetweenFrames();
     for (auto& packet : guest.game.Outgoing())
         host.game.Bind(ben).Receive(std::move(packet.bytes));
-    host.game.Update();
+    host.game.UpdateAt(0);
     host.game.BetweenFrames();
     for (auto& packet : host.game.Outgoing())
         guest.game.Bind(ana).Receive(std::move(packet.bytes));
-    guest.game.Update();
+    guest.game.UpdateAt(0);
     guest.game.BetweenFrames();
     CHECK(guest.Contents() == Bag{{sword, 1}});
     CHECK(guest.menus.writes == 2);
@@ -2229,13 +2229,13 @@ TEST_CASE("A returning character gets the intervening door unlock and the chest'
         {
             for (auto& packet : guest.game.Outgoing())
                 host.game.Bind(id).Receive(std::move(packet.bytes));
-            host.game.Update();
+            host.game.UpdateAt(0);
             for (auto& packet : host.game.Outgoing())
             {
                 REQUIRE(packet.destination == id);
                 guest.game.Bind(ana).Receive(std::move(packet.bytes));
             }
-            guest.game.Update();
+            guest.game.UpdateAt(0);
             host.game.BetweenFrames();
             guest.game.BetweenFrames();
         }
@@ -2251,7 +2251,7 @@ TEST_CASE("A returning character gets the intervening door unlock and the chest'
     host.game.Objects().Inputs()->Changed(gate, ObjectLocked);
     host.Contents()[goldStack] = 7;
     host.game.Holders().Changed(chest.form);
-    host.game.Update();
+    host.game.UpdateAt(0);
     host.game.BetweenFrames();
     REQUIRE(away.At(gate).state.lock.locked);
     REQUIRE(firstVisit.Contents() == Bag{{goldStack, 50}});

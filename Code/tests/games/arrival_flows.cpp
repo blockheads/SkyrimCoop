@@ -257,7 +257,7 @@ TEST_CASE_METHOD(SaveGames, "A damaged save stream never reaches native load",
     REQUIRE(host.Enter(ben, brought));
     Frame();
     PickUp();
-    host.Update();
+    host.UpdateAt(now);
     bool damaged = false;
     for (auto& packet : host.Outgoing())
     {

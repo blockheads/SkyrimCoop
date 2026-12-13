@@ -110,13 +110,13 @@ struct Walk
             for (auto& [id, side] : guests)
                 for (auto& packet : side->game.Outgoing())
                     host.Bind(id).Receive(std::move(packet.bytes));
-            host.Update();
+            host.UpdateAt(0);
             for (auto& packet : host.Outgoing())
                 guests.at(packet.destination)->game.Bind(ana).Receive(std::move(packet.bytes));
             host.BetweenFrames();
             for (auto& [id, side] : guests)
             {
-                side->game.Update();
+                side->game.UpdateAt(0);
                 side->game.BetweenFrames();
                 side->copies.Render();
             }

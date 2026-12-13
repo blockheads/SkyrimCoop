@@ -146,7 +146,8 @@ std::vector<Delivery> Session::Drain()
         if (m_local != m_host && notice && notice->GetOpcode() == kNotifyReload && it + 1 != batch.end())
         {
             // The next packet may be another transition, stamped with the replacement world.
-            // Leave it for that session's normal world and sender checks, ahead of later arrivals.
+            // Keep it ahead of later arrivals. If the reload is refused, the current session's
+            // world check discards the replacement world's packets on the next drain.
             std::lock_guard lock(m_inbox->mutex);
             m_inbox->arrivals.insert(m_inbox->arrivals.begin(), std::make_move_iterator(it + 1),
                                      std::make_move_iterator(batch.end()));

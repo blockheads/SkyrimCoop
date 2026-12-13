@@ -203,7 +203,7 @@ TEST_CASE("Closing a world unpublishes gameplay views before the native drain ca
         native.onDrain = [&] {
             CHECK_FALSE(game.Actors().Status());
             CHECK_FALSE(game.Items().Status());
-            game.Update();
+            game.UpdateAt(0);
             game.BetweenFrames();
         };
     }

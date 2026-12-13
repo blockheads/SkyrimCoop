@@ -224,11 +224,6 @@ void Game::Leave(PlayerId aPlayer)
         host.Retire(*body);
 }
 
-void Game::Update(bool aFrozen)
-{
-    UpdateAt(m_now, aFrozen);
-}
-
 void Game::UpdateAt(uint64_t aNow, bool aFrozen)
 {
     if (m_running)

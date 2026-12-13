@@ -92,7 +92,7 @@ TEST_CASE("A forged purse report cannot spend another player's gold or suppress 
     REQUIRE(spend.size() == 1);
     input.Receive(spend.front().bytes);
     input.Receive(spend.front().bytes);
-    p.host.Update();
+    p.host.UpdateAt(0);
     CHECK(p.authority.CountStack(ana, goldStack) == 20);
     CHECK(p.authority.CountStack(ben, goldStack) == 23);
     p.Settle();

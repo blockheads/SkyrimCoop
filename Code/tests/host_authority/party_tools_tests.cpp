@@ -17,9 +17,9 @@ TEST_CASE_METHOD(Party, "The host orders its own chat behind a received guest li
     CHECK(guest.Tools().Submit("first").action == ChatAction::Ignore);
     Receive();
     CHECK(host.Tools().Submit("second").action == ChatAction::Ignore);
-    host.Update(true);
+    host.UpdateAt(0, true);
     CHECK(host.Tools().DrainChat().empty());
-    host.Update();
+    host.UpdateAt(0);
     CHECK(host.Tools().DrainChat().empty()); // Echoes take the ordinary notice path.
     Settle();
     const auto lines = host.Tools().DrainChat();
@@ -99,7 +99,7 @@ TEST_CASE("A guest command cannot borrow the host's character when its own copy 
         host.Bind(ben).Receive(std::move(packet.bytes));
     for (int frame = 0; frame < 4; ++frame)
     {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
     }
     CHECK(native.lines.empty());

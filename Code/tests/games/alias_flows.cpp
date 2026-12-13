@@ -25,14 +25,14 @@ TEST_CASE_METHOD(Chest, "One targeted move survives reentry and a partial read w
 {
     home.uncertain = true;
     home.reenter = [&] {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
         host.Items().Applied({StackKey{claw.item}, 1});
         TakeClaw(host);
     };
     TakeClaw(guest);
     Receive();
-    host.Update();
+    host.UpdateAt(0);
     REQUIRE(home.operations.empty());
     host.BetweenFrames();
     REQUIRE(home.operations.size() == 1);
@@ -72,7 +72,7 @@ TEST_CASE_METHOD(Chest, "A refused list move wakes the next request while a seco
     Receive();
     TakeClaw(host);
     InventoryOrders::TakeAlias(host.Items(), book.source, book.stack);
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     CHECK(home.operations.size() == 2);
     CHECK(home.aliasEvents == 0);

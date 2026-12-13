@@ -70,7 +70,7 @@ TEST_CASE_METHOD(ConversationGames, "Successive wheel steps stay ahead of their 
     for (const auto row : {1u, 2u, 3u})
     {
         guest.menu.screen.highlight = row;
-        guest.game.Update();
+        guest.game.UpdateAt(0);
         guest.game.BetweenFrames();
         REQUIRE(guest.menu.screen.highlight == row);
         moves.push_back(guest.game.Outgoing());
@@ -268,10 +268,10 @@ TEST_CASE("A disconnect closes the mirror even if its speaker just lost its hand
             {
                 for (auto& packet : away.Outgoing())
                     host.Bind(ben).Receive(std::move(packet.bytes));
-                host.Update();
+                host.UpdateAt(0);
                 for (auto& packet : host.Outgoing())
                     away.Bind(ana).Receive(std::move(packet.bytes));
-                away.Update();
+                away.UpdateAt(0);
                 host.BetweenFrames();
                 away.BetweenFrames();
             }
@@ -302,7 +302,7 @@ TEST_CASE("A disconnect closes the mirror even if its speaker just lost its hand
     CHECK_FALSE(menu.screen.open);
     CHECK(menu.display.speaker == ActorLife{});
     CHECK(copies.actors.empty());
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     CHECK_FALSE(home.menu.reading.active);
 }

@@ -20,7 +20,7 @@ TEST_CASE_METHOD(ActorGames, "A guessed action, another game's graph and a depar
     sender.Send(MessageFrom<RequestGraphPoint>({{{guard, 1}, 1, 1}, 52, 1, "Forged"}));
     for (const auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(packet.bytes);
-    host.Update();
+    host.UpdateAt(0);
     CHECK(host.Outgoing().empty());
     host.Movement().Handover({guard, point.action, second});
     Settle();

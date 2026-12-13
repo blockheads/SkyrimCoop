@@ -71,9 +71,9 @@ struct Party
     void Step()
     {
         Receive();
-        host.Update();
+        host.UpdateAt(0);
         Send();
-        guest.Update();
+        guest.UpdateAt(0);
         host.BetweenFrames();
         guest.BetweenFrames();
     }

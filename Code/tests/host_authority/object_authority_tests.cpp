@@ -88,7 +88,7 @@ TEST_CASE("A console placement requires the sender's life through the native fra
     sender.Send(MessageFrom<RequestWorldCommand>({second, WorldOp::Place, npc, 2}));
     for (auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(std::move(packet.bytes));
-    host.Update();
+    host.UpdateAt(0);
     CHECK(engine.spawned.empty());
     SECTION("The guest is still present")
     {
@@ -113,7 +113,7 @@ TEST_CASE("Only the guest reattaching a door receives its current lock and clear
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     REQUIRE(host.Join(cy, {third}));
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     static_cast<void>(host.Outgoing());
 
@@ -131,7 +131,7 @@ TEST_CASE("Only the guest reattaching a door receives its current lock and clear
     std::vector<ObjectReport> replies;
     for (int frame = 0; frame < 3; ++frame)
     {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
         for (const auto& packet : host.Outgoing())
         {
@@ -172,7 +172,7 @@ TEST_CASE("Only current readers get the late reference and a missing press never
     ObjectUse refresh{third, {door}, ObjectVerb::Refresh};
     refresh.observed = ObjectOwner;
     send(cy, refresh);
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     static_cast<void>(host.Outgoing());
 
@@ -186,7 +186,7 @@ TEST_CASE("Only current readers get the late reference and a missing press never
     }
     refresh.observed = ObjectScale;
     send(cy, refresh);
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     static_cast<void>(host.Outgoing());
     engine.Put(door, ObjectKind::Door);
@@ -194,7 +194,7 @@ TEST_CASE("Only current readers get the late reference and a missing press never
     unsigned replies{};
     for (int frame = 0; frame < 12; ++frame)
     {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
         for (const auto& packet : host.Outgoing())
         {

@@ -34,10 +34,10 @@ struct ActorGames
     {
         for (auto& packet : guest.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
-        host.Update();
+        host.UpdateAt(0);
         for (auto& packet : host.Outgoing())
             guest.Bind(ana).Receive(std::move(packet.bytes));
-        guest.Update();
+        guest.UpdateAt(0);
         host.BetweenFrames();
         guest.BetweenFrames();
     }

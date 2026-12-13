@@ -47,11 +47,11 @@ TEST_CASE("Two guests reach for one heirloom. The winner keeps its owner, name, 
             p.host.Bind(game == &visitor ? cy : ben).Receive(packet.bytes);
     for (int i = 0; i < 6; ++i)
     {
-        p.host.Update();
+        p.host.UpdateAt(0);
         for (const auto& packet : p.host.Outgoing())
             (packet.destination == cy ? visitor : p.guest).Bind(ana).Receive(packet.bytes);
-        p.guest.Update();
-        visitor.Update();
+        p.guest.UpdateAt(0);
+        visitor.UpdateAt(0);
         for (auto* game : {&p.host, &p.guest, &visitor})
             game->BetweenFrames();
     }
@@ -163,17 +163,17 @@ TEST_CASE_METHOD(Party, "A second reach, replayed grant and stale presence canno
     away.reenter = [&] {
         guest.Items().PickUp(cup);
         guest.Items().Applied({plainMug, 1});
-        guest.Update();
+        guest.UpdateAt(0);
         guest.BetweenFrames();
     };
     guest.Items().PickUp(cup);
     Receive();
-    host.Update();
+    host.UpdateAt(0);
     const auto approved = host.Outgoing();
     REQUIRE_FALSE(approved.empty());
     for (const auto& packet : approved)
         guest.Bind(ana).Receive(packet.bytes);
-    guest.Update();
+    guest.UpdateAt(0);
     guest.BetweenFrames();
     CHECK(guest.Outgoing().empty());
     REQUIRE(away.pickups.size() == 1);
@@ -464,7 +464,7 @@ TEST_CASE("A pickup and a host debit of the same item share one native baseline 
         p.authority.Charge(ben, mug, 1, {Operation::Personal});
     Tap(p.guest);
     p.Receive();
-    p.host.Update();
+    p.host.UpdateAt(0);
     if (!debitFirst)
         p.authority.Charge(ben, mug, 1, {Operation::Personal});
     REQUIRE(p.authority.CountStack(ben, plainMug) == 2);
@@ -481,7 +481,7 @@ TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once withou
 {
     Tap(guest);
     Receive();
-    host.Update();
+    host.UpdateAt(0);
     REQUIRE(authority.CountStack(ben, plainMug) == 1);
     SECTION("The original runs but refuses the pickup")
     {
@@ -538,7 +538,7 @@ TEST_CASE_METHOD(SaveGames, "An unloaded roll awaiting a new tap does not hold a
     homeBag.stacks[cup] = {StackKey{ItemId{71}}, 1};
     Tap(host);
     homeBag.stacks[cup] = {plainMug, 1};
-    host.Update();
+    host.UpdateAt(now);
     homeBag.objects.erase(cup);
     Frame(3);
     REQUIRE(host.Items().Status()->refusal);

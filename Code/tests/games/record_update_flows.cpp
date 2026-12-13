@@ -64,7 +64,7 @@ TEST_CASE("An already loaded host opens the saved story without replaying reward
 
     // A script spends gold before the first frame. No install should put it back.
     --bag.bag.at(goldStack);
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     CHECK(bag.adjustments == 0);
     CHECK(bag.bag.at(goldStack) == 17);
@@ -89,14 +89,14 @@ TEST_CASE("Host sheet reports go through the same inbox and cannot open or claim
     auto oversized = PlayerSheet("Too long");
     oversized.name.resize(65537, 'x'); // A 16-bit wire length would turn this into a valid one-letter name.
     host.ReportCharacter(hostId, first, std::move(oversized));
-    host.Update();
+    host.UpdateAt(0);
     CHECK(host.PlayingCharacter(ana) == local);
 
     auto changed = *local.sheet;
     changed.level = 12;
     host.ReportCharacter(hostId, first, changed);
     CHECK(host.PlayingCharacter(ana) == local);
-    host.Update();
+    host.UpdateAt(0);
     local.sheet = changed;
     CHECK(host.PlayingCharacter(ana) == local);
     CHECK_FALSE(host.OpenHost(local, nullptr));
@@ -141,7 +141,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's current sheet reaches the next save and t
     for (auto& packet : guest.Outgoing())
         host.Bind(ben).Receive(std::move(packet.bytes));
     host.Leave(ben);
-    host.Update();
+    host.UpdateAt(now);
     CHECK_FALSE(host.PlayingCharacter(ben));
     CHECK(host.SavedCharacters(202) == std::vector<Character>{*expected});
 
@@ -314,7 +314,7 @@ TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, cha
     Wire::Write(out, world);
     malformed.Serialize(out);
     host.Bind(ben).Receive(bytes.ToString(out.Size()));
-    host.Update();
+    host.UpdateAt(now);
     CHECK(host.PlayingCharacter(ben) == before);
 
     guest.ReportCharacter(guestId, second, PlayerSheet("Old life"));
@@ -371,14 +371,14 @@ TEST_CASE("A friend leaving during a shared reload cannot cancel another friend'
                 guest.Bind(ana).Receive(std::move(packet.bytes));
             else if (packet.destination == cy)
                 extra.Bind(ana).Receive(std::move(packet.bytes));
-        extra.Update();
+        extra.UpdateAt(0);
         for (auto& packet : extra.Outgoing())
             host.Bind(cy).Receive(std::move(packet.bytes));
-        guest.Update();
+        guest.UpdateAt(0);
         guest.BetweenFrames();
         for (auto& packet : guest.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
     }
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
@@ -407,14 +407,14 @@ TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the ros
     auto changed = *local.sheet;
     ++changed.level;
     host.ReportCharacter(hostId, first, changed);
-    host.Update();
+    host.UpdateAt(0);
     const auto current = host.SavingRecords();
     REQUIRE(current);
     CHECK(current != atStart);
     CHECK(ReadRecords(*atStart)->characters.front().sheet == local.sheet);
     CHECK(ReadRecords(*current)->characters.front().sheet == changed);
     host.ReportCharacter(hostId, first, changed);
-    host.Update();
+    host.UpdateAt(0);
     CHECK(host.SavingRecords() == current);
     REQUIRE(host.Join(ben, {second}, {{goldStack, 3}}, guestId));
     const auto joined = host.SavingRecords();
@@ -425,7 +425,7 @@ TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the ros
     CHECK_FALSE(host.SavingRecords());
     for (int i = 0; i < 5; ++i)
     {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
     }
     const auto given = host.SavingRecords();
@@ -456,7 +456,7 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
         REQUIRE(host.Grant({kGold, 9}));
         for (int i = 0; i < 5; ++i)
         {
-            host.Update();
+            host.UpdateAt(0);
             host.BetweenFrames();
         }
         host.Leave(ben);

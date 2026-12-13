@@ -302,7 +302,6 @@ class Game
     {
         return m_live->inventory;
     }
-    void Update(bool aFrozen = false);
     void UpdateAt(uint64_t aNow, bool aFrozen = false);
     void BetweenFrames();
     // A disconnect in a native load cannot touch either world's references.

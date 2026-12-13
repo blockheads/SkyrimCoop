@@ -79,12 +79,12 @@ struct SceneGames
         {
             for (auto& packet : guest.Outgoing())
                 host.Bind(ben).Receive(std::move(packet.bytes));
-            host.Update();
+            host.UpdateAt(0);
             for (auto& packet : host.Outgoing())
                 (otherGuest && packet.destination == cy ? *otherGuest : guest).Bind(ana).Receive(std::move(packet.bytes));
             if (otherGuest)
-                otherGuest->Update();
-            guest.Update();
+                otherGuest->UpdateAt(0);
+            guest.UpdateAt(0);
             host.BetweenFrames();
             guest.BetweenFrames();
         }
@@ -749,10 +749,10 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
     Game guest{world, ben, ana, second, {.inventory = b, .scenes = &late}};
     REQUIRE(host.Join(ana, {first}));
     const auto send = [&] {
-        host.Update();
+        host.UpdateAt(0);
         for (auto& packet : host.Outgoing())
             guest.Bind(ana).Receive(std::move(packet.bytes));
-        guest.Update();
+        guest.UpdateAt(0);
         host.BetweenFrames();
         guest.BetweenFrames();
     };
@@ -816,13 +816,13 @@ TEST_CASE_METHOD(SceneGames, "The host's story holds both screens until it ends 
     REQUIRE(guest.ReleaseWorld());
     CHECK(away.view.enabled == UINT32_MAX);
     host.Leave(ben);
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     CHECK_FALSE(home.view.enabled & walk);
     vm->Post({stage.cause, 55}, give);
     for (int i = 0; i < 4; ++i)
     {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
     }
     CHECK(home.view.enabled == UINT32_MAX);

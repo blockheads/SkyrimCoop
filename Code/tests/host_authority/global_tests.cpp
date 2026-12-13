@@ -19,7 +19,7 @@ TEST_CASE("A guest gets the current globals once, then only exact changes", "[Ho
     REQUIRE(host.Join(ben, {second}));
     Session viewer(world, ben, ana), late(world, cy, ana);
     const auto update = [&] {
-        host.Update();
+        host.UpdateAt(0);
         host.BetweenFrames();
         for (auto& packet : host.Outgoing())
             (packet.destination == ben ? viewer : late).Bind(ana).Receive(std::move(packet.bytes));
@@ -78,13 +78,13 @@ TEST_CASE("The first write after an empty table also reaches a guest", "[HostAut
     Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     static_cast<void>(host.Outgoing());
     constexpr uint32_t form = 0xfe22c123;
     engine.globals[form] = {form, 4.f};
     host.Objects().Inputs()->Wrote({form});
-    host.Update();
+    host.UpdateAt(0);
     host.BetweenFrames();
     Session viewer(world, ben, ana);
     for (auto& packet : host.Outgoing())

@@ -108,7 +108,7 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     p.home.held = plate;
     p.away.reenter = [&] {
         CHECK_FALSE(p.guest.Items().PickUp(cup));
-        p.guest.Update();
+        p.guest.UpdateAt(0);
         p.guest.BetweenFrames();
     };
     Tap(p.guest);
@@ -131,7 +131,7 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     Game arrival(world, cy, ana, third, {.inventory = late});
     REQUIRE(p.host.Join(cy, {third}));
     DeliverArrival(p.host, arrival);
-    arrival.Update();
+    arrival.UpdateAt(0);
     arrival.BetweenFrames();
     CHECK_FALSE(late.objects.at(cup));
     CHECK_FALSE(arrival.Items().Status()->objects.at(cup).present);
@@ -151,8 +151,8 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     const auto callback = old->Bind(ben);
     old->HostItems()->Place({cup, plainMug, true});
     Tap(*old);
-    old->Update();
-    old->Update();
+    old->UpdateAt(0);
+    old->UpdateAt(0);
     REQUIRE_FALSE(old->Items().Status()->objects.at(cup).present);
     old.reset();
     Game next(WorldId{2}, ana, ana, first, {.inventory = local});
@@ -164,7 +164,7 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     const auto bytes = sender.Outgoing().front().bytes;
     callback.Receive(bytes);
     next.Bind(ben).Receive(bytes);
-    next.Update();
+    next.UpdateAt(0);
     next.BetweenFrames();
     CHECK(local.removals == 0);
     CHECK(local.writes == 0);
@@ -188,7 +188,7 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     Game late(world, cy, ana, third, {.inventory = local});
     REQUIRE(p.host.Join(cy, {third}, {{plainMug, 7}}));
     DeliverArrival(p.host, late);
-    late.Update();
+    late.UpdateAt(0);
     late.BetweenFrames();
     CHECK(late.Items().Status()->objects.at(cup).pose == sample);
     CHECK(late.Items().Status()->objects.at(cup).grip == firstGrip);
@@ -197,7 +197,7 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     p.host.Leave(cy);
 
     p.guest.Items().Moved(world, {cup, firstGrip.action, 7, 10});
-    p.guest.Update();
+    p.guest.UpdateAt(0);
     const auto lost = p.guest.Outgoing();
     REQUIRE(lost.size() == 1);
     CHECK_FALSE(lost.front().reliable);
@@ -229,9 +229,9 @@ TEST_CASE("A second failed grab cannot cancel cleanup of the refused grip", "[ph
     p.host.SetPlayer(ben, {second, true, true});
     REQUIRE(Hold(p.guest, p.away));
     p.Receive();
-    p.host.Update();
+    p.host.UpdateAt(0);
     p.Send();
-    p.guest.Update();
+    p.guest.UpdateAt(0);
     REQUIRE(p.guest.Items().Status()->refusal);
     REQUIRE(p.away.held == cup);
     p.host.SetPlayer(ben, {second});
@@ -264,9 +264,9 @@ TEST_CASE("Workers only post motion. The serial update sends the newest sample o
             commands.ReadersFinished();
         });
     }
-    p.guest.Update(true);
+    p.guest.UpdateAt(0, true);
     CHECK(p.guest.Outgoing().empty());
-    p.guest.Update();
+    p.guest.UpdateAt(0);
     auto packets = p.guest.Outgoing();
     REQUIRE(packets.size() == 1);
     CHECK_FALSE(packets.front().reliable);
@@ -420,7 +420,7 @@ TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction
         host.SetPlayer(ben, {second, true, true});
         REQUIRE(Hold(guest, away));
         Receive();
-        host.Update();
+        host.UpdateAt(0);
         host.SetPlayer(ben, {second});
         Tap(guest);
     }

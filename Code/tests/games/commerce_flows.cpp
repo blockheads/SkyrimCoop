@@ -64,7 +64,7 @@ TEST_CASE("Crossed debits keep signed debt until the host correction arrives", "
     p.away.bag[goldStack] -= 8;
     p.guest.Items().Applied({goldStack, -8});
     p.Send();
-    p.guest.Update();
+    p.guest.UpdateAt(0);
     p.guest.BetweenFrames();
     CHECK(p.guest.Items().Status()->CountStack(goldStack) == -5);
     CHECK(p.away.bag[goldStack] == 0);

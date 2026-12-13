@@ -465,7 +465,7 @@ TEST_CASE_METHOD(ActorGames, "A guest's ranks reach the host and a later arrival
             later.Bind(ana).Receive(std::move(packet.bytes));
     for (int i = 0; i < 10; ++i)
     {
-        later.Update();
+        later.UpdateAt(0);
         later.BetweenFrames();
     }
     const auto& other = actors.actors.at(second.actor);
@@ -476,7 +476,7 @@ TEST_CASE_METHOD(ActorGames, "A guest's ranks reach the host and a later arrival
     later.Actors().Changed({previous, other.key});
     for (int i = 0; i < 10; ++i)
     {
-        later.Update();
+        later.UpdateAt(0);
         later.BetweenFrames();
     }
     CHECK(actors.factions.at(other.key.form) == away.factions.at(0x14));

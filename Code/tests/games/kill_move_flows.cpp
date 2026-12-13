@@ -293,7 +293,7 @@ TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pe
     host.Files({home.files.key, home.files.saved});
     Frame();
     REQUIRE(home.Pick(Swing(first)));
-    host.Update();
+    host.UpdateAt(0);
     home.files.result = LoadResult::Pending;
     REQUIRE(host.Load(WorldId{991}, home.files.saved));
     REQUIRE(home.Input()->Read());

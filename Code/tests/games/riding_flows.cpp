@@ -168,7 +168,7 @@ TEST_CASE_METHOD(RideGames, "A seat granted after the player took a horse of its
     const bool loses = GENERATE(true, false);
     REQUIRE(benGame.Press(bay));
     Submit(benGame);
-    host.Update();
+    host.UpdateAt(0);
     CHECK(benGame.native.quick == 0);
     if (loses)
     {
@@ -208,7 +208,7 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
     {
         native.nested = [&] {
             benGame.Dismount();
-            benGame.game.Update();
+            benGame.game.UpdateAt(0);
         };
     }
     REQUIRE(benGame.Press(bay));

@@ -55,7 +55,7 @@ TEST_CASE_METHOD(SaveGames, "An arrival cannot acknowledge another image or atta
     wrong = guest.Entry();
     wrong.key.action = ActionId{9999};
     send(wrong);
-    host.Update();
+    host.UpdateAt(now);
     REQUIRE(host.HostItems()->CountStack(ben, goldStack) == 0);
     Frame(2);
     REQUIRE(guest.Entry().phase == EntryPhase::Installed);
@@ -177,10 +177,10 @@ TEST_CASE("A joiner keeps each scene's remaining controls when the same scene di
     const auto settle = [&] {
         for (int frame = 0; frame < 2; ++frame)
         {
-            host.Update();
+            host.UpdateAt(0);
             for (auto& packet : host.Outgoing())
                 guest.Bind(ana).Receive(std::move(packet.bytes));
-            guest.Update();
+            guest.UpdateAt(0);
             host.BetweenFrames();
             guest.BetweenFrames();
         }

@@ -106,7 +106,7 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
     p.guest.Actors().Changed({old, old});
     p.away.reenter = [&] {
         CHECK_FALSE(AllowActivity(p.guest.Actors().Status().get(), shown.key, false, Activity::Damage));
-        p.guest.Update();
+        p.guest.UpdateAt(0);
         p.guest.BetweenFrames();
         p.away.Rebuild(first.actor);
         p.guest.Actors().Changed({old, shown.key});
@@ -204,7 +204,7 @@ TEST_CASE("A later arrival sees the current appearance and hands with no old reb
     DeliverArrival(p.host, newcomer);
     for (int i = 0; i < 10; ++i)
     {
-        newcomer.Update();
+        newcomer.UpdateAt(0);
         newcomer.BetweenFrames();
     }
     REQUIRE(arriving.actors.size() == 1);
@@ -438,7 +438,7 @@ TEST_CASE_METHOD(ActorGames, "A guest joining gets the host's player as it is dr
     DeliverArrival(host, newcomer);
     for (int i = 0; i < 12; ++i)
     {
-        newcomer.Update();
+        newcomer.UpdateAt(0);
         newcomer.BetweenFrames();
     }
     const auto& shown = arriving.actors.at(first.actor);
@@ -577,7 +577,7 @@ TEST_CASE_METHOD(ActorGames, "A copy repairs health after a value write or model
     away.changes.push_back({before, copy.key});
     for (int i = 0; i < 12; ++i)
     {
-        guest.Update();
+        guest.UpdateAt(0);
         guest.BetweenFrames();
     }
     CHECK(copy.state.health == owner.state.health);
@@ -780,12 +780,12 @@ TEST_CASE_METHOD(ActorGames, "A refused package repair asks the host once and re
     guest.Actors().Changed({key, key});
     Step();
     REQUIRE(copy.state.package == 0);
-    guest.Update(); // Observe the refused write. No new actor sample from the host.
+    guest.UpdateAt(0); // Observe the refused write. No new actor sample from the host.
     auto request = guest.Outgoing();
     REQUIRE(request.size() == 1);
     REQUIRE(request.front().reliable);
     host.Bind(ben).Receive(std::move(request.front().bytes));
-    host.Update();
+    host.UpdateAt(0);
     auto reply = host.Outgoing();
     REQUIRE(reply.size() == 1);
     REQUIRE(reply.front().reliable);

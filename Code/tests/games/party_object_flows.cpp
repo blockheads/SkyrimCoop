@@ -77,7 +77,7 @@ TEST_CASE_METHOD(Party, "A guest wins a bound pickup and the host gets the real 
     REQUIRE(guest.Items().PickUp(plate));
     Receive();
     REQUIRE(host.Items().PickUp(plate));
-    host.Update();
+    host.UpdateAt(0);
     CHECK(home.pickups.empty());
     CHECK(authority.CountStack(ben, item) == 0);
     Settle();
@@ -211,7 +211,7 @@ TEST_CASE_METHOD(Party, "A personal name is no authority and a stale removal can
     PlaceItem(away, personal);
     guest.Items().PickUp(plate);
     Receive();
-    host.Update();
+    host.UpdateAt(0);
     PlaceItem(home, Bound(journal, 16));
     Settle();
     CHECK(away.bag.at(personal) == 1);

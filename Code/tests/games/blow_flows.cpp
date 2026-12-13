@@ -108,7 +108,7 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
         REQUIRE(queued.allowed);
         guest.Execute(queued);
         guest.Input()->Ended(active);
-        guest.game.Update();
+        guest.game.UpdateAt(0);
         guest.game.BetweenFrames();
     };
     REQUIRE(guest.Pick(Swing()));

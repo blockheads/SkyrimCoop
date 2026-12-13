@@ -374,11 +374,11 @@ TEST_CASE("The party can pass Old Friend through a real drop in either direction
             p.Receive();
             for (auto& packet : visitor.Outgoing())
                 p.host.Bind(cy).Receive(std::move(packet.bytes));
-            p.host.Update();
+            p.host.UpdateAt(0);
             for (auto& packet : p.host.Outgoing())
                 (packet.destination == cy ? visitor : p.guest).Bind(ana).Receive(std::move(packet.bytes));
-            p.guest.Update();
-            visitor.Update();
+            p.guest.UpdateAt(0);
+            visitor.UpdateAt(0);
             for (auto* game : {&p.host, &p.guest, &visitor})
                 game->BetweenFrames();
         }
