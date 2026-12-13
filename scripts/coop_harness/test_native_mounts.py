@@ -85,7 +85,8 @@ def walk(rigid=False):
     for i in range(6):
         x = 35 * i
         span = 50 if rigid else 50 + 25 * (i % 2)
-        feet = {"left": [x, 0, 0], "right": [x + span * math.cos(i), span * math.sin(i), 0]}
+        feet = {"HorseLFrontHoof": [x, 0, 0],
+                "HorseFrontRLegFrontHoof": [x + span * math.cos(i), span * math.sin(i), 0]}
         samples.append(dict(handle=100, life=6, graph=8, played=550 + i * 40, root=[x, 0, 0], feet=feet))
     return samples
 
@@ -94,6 +95,10 @@ class RenderedGait(unittest.TestCase):
     def test_rigid_rotation_and_translation_do_not_count(self):
         self.assertTrue(mounts.strides(walk()))
         self.assertFalse(mounts.strides(walk(rigid=True)))
+
+    def test_advancing_graph_with_no_visible_hoof_pair_does_not_count(self):
+        for feet in ({}, {"HorseLFrontHoof": [1, 0, 0]}):
+            self.assertFalse(mounts.strides([dict(s, feet=feet) for s in walk()]))
 
     def test_graph_progress_and_continuity_are_required(self):
         self.assertFalse(mounts.strides([dict(s, played=550) for s in walk()]))

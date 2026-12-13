@@ -3,6 +3,7 @@
 #include <Functions/Forms.h>
 #include <Interface/CrosshairPickData.h>
 #include <Memory.h>
+#include <Misc/BSFixedString.h>
 #include <Misc/BSString.h>
 #include <MovementControl.h>
 #include <NetImmerse/NiNode.h>
@@ -12,8 +13,6 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/MountStatus.h>
 #include <adapters/Mounts/NativeRide.h>
-#include <algorithm>
-#include <cctype>
 #include <copy/rules/Population.h>
 #include <cstddef>
 #include <game/Game.h>
@@ -22,7 +21,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace TestHarness
 {
@@ -72,25 +70,13 @@ bool RidePrompt(Actor& aHorse)
 // Read paired distances in Python. A slide, a camera turn and rigid motion preserve every distance.
 Json Feet(NiNode& aRoot)
 {
+    // The vanilla horse names its right front hoof differently from its left.
+    static const BSFixedString hooves[] = {"HorseLFrontHoof", "HorseFrontRLegFrontHoof", "HorseLRearHoof",
+                                           "HorseRRearHoof"};
     Json feet = Json::object();
-    std::vector<NiNode*> nodes{&aRoot};
-    for (size_t i = 0; i < nodes.size(); ++i)
-    {
-        auto* node = nodes[i];
-        if (node->name)
-        {
-            std::string name(node->name);
-            std::ranges::transform(name, name.begin(),
-                                   [](unsigned char aLetter) { return static_cast<char>(std::tolower(aLetter)); });
-            if (name.contains("hoof") || name.contains("foot") || name.contains("toe") || name.contains("fetlock"))
-                feet[name] = Point(node->world.translate);
-        }
-        const auto& children = node->children;
-        for (uint16_t j = 0; j < children.length; ++j)
-            if (auto* child = children.data[j])
-                if (auto* next = Cast<NiNode>(child))
-                    nodes.push_back(next);
-    }
+    for (const auto& name : hooves)
+        if (const auto* hoof = aRoot.GetByName(name))
+            feet[name.AsAscii()] = Point(hoof->world.translate);
     return feet;
 }
 
