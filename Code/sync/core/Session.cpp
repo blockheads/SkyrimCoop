@@ -5,6 +5,7 @@
 #include <core/Session.h>
 #include <iterator>
 #include <mutex>
+#include <span>
 #include <utility>
 
 namespace Coop
@@ -38,6 +39,21 @@ struct Inbox
 {
     std::mutex mutex;
     std::vector<Incoming> arrivals;
+
+    std::vector<Incoming> Take()
+    {
+        std::lock_guard lock(mutex);
+        return std::exchange(arrivals, {});
+    }
+
+    void Prepend(std::span<Incoming> aBatch)
+    {
+        if (aBatch.empty())
+            return;
+        std::lock_guard lock(mutex);
+        arrivals.insert(arrivals.begin(), std::make_move_iterator(aBatch.begin()),
+                        std::make_move_iterator(aBatch.end()));
+    }
 };
 
 void Connection::Receive(std::string aBytes) const
@@ -56,7 +72,10 @@ Session::Session(WorldId aWorld, PlayerId aLocal, PlayerId aHost)
 
 void Session::ContinueConnections(Session& aPrevious)
 {
-    // Transport binds once. Drain still checks each packet against the new world and roster.
+    // Transport binds once. Deliver this world's local join notices before reading
+    // queued traffic on the old connection. Drain drops packets for the old world.
+    auto initial = m_inbox->Take();
+    aPrevious.m_inbox->Prepend(initial);
     m_inbox.swap(aPrevious.m_inbox);
     m_retired = std::move(aPrevious.m_retired);
 }
@@ -111,11 +130,7 @@ Connection Session::Bind(PlayerId aSender) const
 
 std::vector<Delivery> Session::Drain()
 {
-    std::vector<Incoming> batch;
-    {
-        std::lock_guard lock(m_inbox->mutex);
-        batch.swap(m_inbox->arrivals);
-    }
+    auto batch = m_inbox->Take();
     std::vector<Delivery> result;
     for (auto it = batch.begin(); it != batch.end(); ++it)
     {
@@ -148,9 +163,7 @@ std::vector<Delivery> Session::Drain()
             // The next packet may be another transition, stamped with the replacement world.
             // Keep it ahead of later arrivals. If the reload is refused, the current session's
             // world check discards the replacement world's packets on the next drain.
-            std::lock_guard lock(m_inbox->mutex);
-            m_inbox->arrivals.insert(m_inbox->arrivals.begin(), std::make_move_iterator(it + 1),
-                                     std::make_move_iterator(batch.end()));
+            m_inbox->Prepend({it + 1, batch.end()});
             break;
         }
     }
