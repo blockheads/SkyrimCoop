@@ -86,6 +86,16 @@ The loader and client link MinHook separately. Each retired client keeps its dis
 trampolines, probe slots and observer stubs alive with its mapped image. A worker that
 entered before the swap can still need them to call the original engine function.
 This costs memory on every harness swap. The player build has no hot reload path.
+The loader reserves up to 256 nearby 64 KiB address ranges with no committed pages.
+The budget of seven per swap allows six blocks for the client and one for the loader.
+Optional probes can spend more. A loader below budget refuses before asking the current
+client to leave. If MinHook runs out during creation, the installer releases a reservation
+and retries immediately. A partial set of required hooks blocks hosting and joining.
+
+In run `20261213-041825-duo` both loader logs show 27,733 free ranges at boot,
+42 before the reload and all 256 reservations left after it. This measured an ordinary
+swap. It did not trigger the retry. The [Windows reservation tests](../../Code/tests/unit/harness/reload_tests.cpp)
+exercise the allocator. Injection of a real MinHook failure remains a separate check.
 
 For lock diagnostics, sample `lock_order.tracked_depth` over several idle frames on each
 side of the swap. This sums the observed thread depths, including pending acquisitions.
@@ -537,10 +547,30 @@ condition evaluation and native load. The pairs appear in the
 [reviewed list](../../scripts/lock_order_known-1.7.104.txt). No live overlap was recorded.
 Keep the original reports and conservative tagging.
 
+**Physics, reload and seats.** Steam 1.7.104, Proton, `74f46884e`, harness SHA-256
+`44a919f9e38da5c1119c12b861695951941d4ec939e82859c199badec1521bdc`.
+The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473beb98494cd`.
+
+- `20261213-041825-duo` passed `native-physics`. The guest held E to lift the tankard,
+  tapped E to release and wrote its flight. Both games held the same rest position and
+  rotation. The subsequent harness reload reconnected in 8.1 s. Both PIDs survived,
+  generations changed from 0 to 1 and new copies played on advancing clocks. Each process
+  recorded zero tracked lock depth in 16 distinct frames on each side of the swap.
+  Historical lock-order reports remain in the logs. No live overlap was reported.
+  The [earlier texture release crash](../re/systems/copy-face-tints.md#texture-release-during-reload)
+  remains unexplained.
+- `20261213-042025-duo` reached two complete seats on both games. The host drove with W.
+  The guest measured 13 hoof samples as playback advanced from 721320116 to 721320855.
+  Both riders travelled 300 units, stopped, dismounted with E, retired both seats and
+  resumed ordinary horse playback. The guest's remount attempt targeted the host's form
+  4278193650. The staging point was within 30 units of the previous rider. The harness now
+  chooses an unoccupied side and waits for the camera before aiming. The second ride remains open.
+
 | Scenario | Native evidence still needed |
 | --- | --- |
-| `native-mounts` | Drive with both seats, board, dismount and remount. Confirm both controllers, graph links and passenger cleanup after leaving. |
-| `native-pairs` | Check both actor graphs, one final blow, recovery from interruption, input restoration and credit on the initiating game. |
+| `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
+| `native-pairs` | Interrupt an active pair. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
+| `native-gift` | Follow Valdr's potion line through stage 20. Check Back without selecting, interruption with Hide and a host save while the picker transfers. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
 | `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
 | `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
@@ -554,8 +584,15 @@ restart also need native coverage. Local ENet runs cannot prove the two-account 
 
 #### Guest kill move on Steam 1.7.104
 
-Pending live verification. With the [duo lock](#the-duo-lock) and the harness build under test,
-start isolated loaded games and run the [registered scenario](../../scripts/coop_harness/scenarios/native_pairs.py).
+Run `20261213-041935-duo` passed on the same `74f46884e` build as the physics check.
+On action 77829 the guest recorded one accepted job, one delivery and one award. Both
+games observed one dying and one terminal death event. The guest wrote the fall and
+the host took the resting body. The guest walked away and sheathed. This closes the
+missing guest death event from `20261212-210141-duo`. See `native-pairs.log` and
+[the engine sequence](../re/systems/rewrite-pairs.md).
+
+With the [duo lock](#the-duo-lock) and the harness build under test, start isolated loaded
+games and run the [registered scenario](../../scripts/coop_harness/scenarios/native_pairs.py).
 
 ```sh
 python3 scripts/coop_test.py duo --load-only --keep-running --cell QASmoke

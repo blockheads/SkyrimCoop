@@ -108,3 +108,31 @@ Tests: GameTests "A player's copy keeps its painted face when its 3D is built ag
 actor builds its head the first frame its 3D is there and raises the event (`FakeEngine::BuildHeads`); its head and
 tints go with its 3D (`DropHead`: `Unload3D`, a move to another cell, a disable, its cell unloading). Without the
 event's listener the flow fails.
+
+## Texture release during reload
+
+Steam 1.7.104, `20261212-211704-duo`, `d3ac642cf`. The host had painted 34 masks on the
+guest copy. Six milliseconds after the new client reported 21 failed hook installations,
+a worker raised an access violation. The failing target was **absolute** `0x11EBE0`,
+outside the recorded modules. Adding the game base would lead to an unrelated routine.
+The return address `SkyrimSE.exe+100F20A` identifies the call. See the
+[read journal](../journal/1.7.104/rewrite-handlers.tsv) and `host-current.log`.
+
+1. The Facegen material destructor (106785, 15267A0) drops the reference at +A0.
+   The last reference calls the texture destructor at 15267EC.
+2. NiSourceTexture (70723, EF3DF0) hands its +48h resource to the renderer's virtual
+   slot +E0. At 77322 (100F190) the last release of the wrapper's +20h count calls
+   COM slot +10h on non-null fields in order +10h, +0, +8, +0, +8, +10h.
+   The failing indirect call at 100F207 is the second release of the +10h field.
+3. Renderer::CreateRenderTexture (77299, 100D990) creates the texture at +0 and its
+   shader resource view at +10h. The original head builder (26838) also uses this
+   routine after 70717. The mask job (27040) holds a reference to the source texture.
+   The plugin assigns its painted texture to the material after submitting the job.
+
+This trace locates the release. It does not identify which texture was being retired,
+who last owned the view or why it was stale. No failed hook appears on the destruction
+stack. A swap with the same mask counts passed in `20261212-204041-duo`. A later
+[physics and reload check](../../design/testing.md#session-checks-at-final-integration)
+passed with every required hook. For another occurrence, correlate texture creation,
+material replacement, queue completion and final resource release by address. Avoid
+changing reference counts on the strength of a single stack.

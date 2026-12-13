@@ -1,21 +1,26 @@
 # Progress
 
-Where SkyrimCoop stands: what works, what is open. Update it when a system or known failure changes; what changed
-and when is in the commits and pull requests. Later ideas are in `docs/ideas.md`, open bugs in `docs/bugs.md`, engine
-findings in `docs/re/`, the words (host, guest, owner, copy, player) in `docs/design/glossary.md`.
+## Rewrite status, 2026-12-13
 
-Design notes (`docs/design`, `docs/research`, `docs/reports`) were removed on 2026-11-26. A pointer to one, here or in a
-code comment, reads from history: `git show b7b43a3bd:docs/design/<name>.md`.
+Steam Skyrim SE 1.7.104 is the development target. The [architecture guide](architecture.md)
+traces one player action and maps each feature to its hooks and native implementation.
+The [testing guide](design/testing.md) covers the offline gate and the
+[remaining live checks](design/testing.md#session-checks-at-final-integration).
 
-**Goal:** friends play Skyrim together (up to a Steam lobby's 250 since 2026-10-29: `PartySize.h`), the host's game is the only authority (direct
-authority), and the Skyrim Together server is gone. Guests own only their own player; the host owns
-every NPC and the world.
+The [migration ledger](../scripts/rewrite_coverage.tsv) accounts for all 752 earlier game
+test declarations. That measures migration. It cannot establish whether a real game displays
+the right menu, releases an animation graph or restores the player's save.
 
-**Runtimes:** Steam 1.7.104 (default) and 1.6.1170 (`--skyrim_version=1.6.1170`), restored 2026-11-29 after PR #146
-removed it; differences in `Code/engine/RuntimeVersion.h`, audit in `docs/re/systems/runtime-versions.md`. The
-restoration also fixed on 1.7.104 the beast perk-point globals (default objects 326/327, not 320/321) and the lockpick
-crime flag (51981, +0x121), and on 1.6.1170
-turned on the crime-warning hooks, the swing impulse and the lockpicking menu's main-thread build.
+The December 12–13 checks exercised both directions of a disconnect, two reloads from
+background saves, holding and moving an object with real input, a paired animation through
+death, and the first ride with a passenger. See the testing guide for the build, observations
+and the point where the return ride stopped. Steam invitations between separate accounts,
+release packaging and the optional 1.6.1170 configuration have no validation from those runs.
+
+## Historical notes from before the rewrite
+
+The rest of this page describes earlier builds. Use the current requirements and testing guide
+for today's behavior. For an archived design note use `git show b7b43a3bd:docs/design/<name>.md`.
 
 ## Next (2026-11-05)
 

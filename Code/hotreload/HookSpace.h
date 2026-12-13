@@ -13,7 +13,7 @@ namespace CoopReload
 class HookSpace
 {
   public:
-    // The 336 client hooks use six blocks. The loader needs one more for its outer hook.
+    // Budget six blocks for 336 client hooks and one for the loader. Optional probes can use more.
     static constexpr size_t kBlocksPerSwap = 7;
 
     [[nodiscard]] size_t Remaining() const noexcept { return m_count; }

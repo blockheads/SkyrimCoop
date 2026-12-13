@@ -95,8 +95,8 @@ exemption, until they separate.
 - Check a narrow door, adjacent exterior cells, a carriage, a scripted move, a waiting follower,
   the horse and rider together, and no player shove on a shared spot. Inspect the destination
   and logs for a missed warp. Terrain and obstacles can make a generated slot unsuitable.
-- Check the hire fee, simultaneous pack access and exactly one item transfer. Guest GiftMenu
-  remains owed separately from the follower's ContainerMenu. Verify a mod that uses
+- Check the hire fee, simultaneous pack access and exactly one item transfer. Check the
+  [guest gift](rewrite-commerce.md#a-guest-gives-valdr-a-potion) separately from the follower's ContainerMenu. Verify a mod that uses
   `SetActorOwner` under a guest cause with the script context owner before broadening owner mapping.
 
 ## Story actors following PlayerRef

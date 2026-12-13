@@ -23,9 +23,8 @@ GiftMenu::OpenMenu_Impl (51576, 930040) dereferences its third argument, a point
 pointer. For presentation without a local VM stack, pass the **address of an empty pointer**. Preserve
 the filter by plugin form ID (BGSListForm, type 91). Never send a VM pointer or an FF form. The ordinary
 native allocates the callback with stack ID at +10h and VM at +18h. A second request while occupied calls
-the incoming callback's slot 1 with zero. A routed zero-result policy can return integer 0 and completed
-from 104651 before waiting. This loses the actual gift value. A script depending on that value needs a
-proper reply to its own stack.
+the incoming callback's slot 1 with zero. A guest pick leaves the issuing host VM waiting via 104851.
+Only the host can resume that exact stack. A refusal to open gives it zero.
 
 Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4 to the menu
 unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn (92F20A, 92F21D).
@@ -34,6 +33,47 @@ A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks 
 the giver's +2B0h removal at 92FC8B with reason 4 and the receiver. It adds quantity × entry value to
 menu+70h and marks ItemList+50h pending. Copy the selection inside the call. Defer edits to these lists
 until GiftMenu closes. The local menu can count a selection before host acceptance.
+
+### A guest gives Valdr a potion
+
+On 1.7.104, `TIF__00040F7E` calls `ShowGiftMenu(true, PotionList, false, true)` and
+advances `dunMossMotherQST` to stage 20 only on a positive return. Returning zero for
+every guest prevented the quest from progressing. The [new reads](../journal/1.7.104/rewrite-handlers.tsv)
+and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use filter
+000B15F9 and potion 0003EADD. Additional checks for this path follow.
+
+- The menu enumerators 51583 and 51584 exclude quest objects and visit the ordinary
+  form array at +20h, length +30h. The visitor 51834 stops on form equality or a
+  matching keyword obtained through 14258. The host repeats that visit on its own
+  form. A missing filter fails closed. ExtraOwnership on a list disqualifies it
+  when stolen items are hidden. The picker's menu applies its own favor limit.
+- 51018 returns the selected entry. 15995 reads the base and first list to calculate
+  unit value, including temper and enchantment. The host borrows an entry around
+  the actual removal list or the list about to be added. It reads the unit before
+  mutation and counts only the observed quantity afterward. The picker sends no price.
+- [SelectHolderItem](../../../Code/adapters/Holders/MenuAccess.cpp) intercepts the
+  native removal. [RemoveItem](../../../Code/hooks/Intercepts/Holders.cpp) returns
+  without calling the original for that press. An accepted transfer changes the
+  guest bag through the normal amount message. A refusal leaves its contents alone.
+- For an NPC offering supplies, the picker registers a temporary holder list. The
+  copy must match the host's contents before Show because actor reports carry
+  equipment only and a visible menu borrows the item lists. The temporary viewer
+  closes when the menu opens or the offer ends.
+  A refused or unmatched list ends the offer without a container notice.
+  The reverse direction is covered in the fake. We have no live result for an
+  NPC giving supplies to a guest.
+- Each opening step has two seconds for its copy, stock read or posted Show.
+  If Show is still queued at cancellation or timeout, Hide queues behind it.
+  Failure to appear returns zero. Back, dismissal or departure returns the value
+  already committed. The death of the original speaker also ends the offer, even
+  when the body retains the same identity. An explicit host save or a join capture interrupts an open
+  gift. The next frame performs the VM return outside the callback lock. The first
+  attempt at a manual save may report busy. Periodic publication leaves a picker alone.
+  A replaced VM never receives a reply.
+
+The [live checklist](../../design/testing.md#session-checks-at-final-integration)
+includes Back, kHide and an interrupted selection. The fake cannot verify Scaleform
+focus, favor changes, or a native menu's cleanup with an empty callback.
 
 ## Whose stock and how much
 

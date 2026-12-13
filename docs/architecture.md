@@ -98,6 +98,19 @@ adjustments. It waits for a busy reader and fails arrival if the inventory stays
 [native equipment operations](../Code/adapters/Saves/Equipment.cpp). Offline games use
 [FakeSave](../Code/tests/fake/FakeSave.cpp).
 
+### When a guest chooses a gift
+
+Skyrim asks the host for a number when a script opens a gift menu.
+[Scripts](../Code/sync/scripts/Gifts.cpp) keeps the waiting script on the host and offers the
+choice to the player who picked the line. If the NPC is giving supplies, the guest first reads
+the NPC's inventory through [the normal container list](../Code/sync/holders/Holders.cpp).
+[Gift rules](../Code/sync/holders/rules/Gifts.cpp) decide when that copy can show the menu.
+
+Selections and dismissal use the same ordered queue. [HostHolders](../Code/sync/holders/HostHolders.cpp)
+checks the participants and values only the items that moved. A refusal adds nothing. Closing the
+menu returns the total once. [The game cases](../Code/tests/games/script_dispatch_flows.cpp)
+include the NPC dying after a partial transfer and a save request during the write.
+
 ### When an actor's 3D changes
 
 [Copies](../Code/sync/copy/Copies.cpp) uses a world, actor life, local registration, model and graph to

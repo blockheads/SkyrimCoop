@@ -124,9 +124,9 @@ measurement here.
   Ordinary engine item, equip and location events also run for aliases of an identified
   personal quest. Events on a shared alias still belong to the host.
 * Menu orders wait up to two seconds for the matching local actor and process. Once an open
-  is issued we cannot infer whether the movie actually appeared. A guest GiftMenu cancels
-  with count zero pending a result path. Message boxes, notices, screen and control effects,
-  and other private screens still need owner routing.
+  is issued the ordinary order completes. A [guest gift](rewrite-commerce.md#a-guest-gives-valdr-a-potion)
+  waits for the movie, selection queue and close before returning the value to the issuing stack.
+  See [personal notices and controls](rewrite-notices.md) for the other screen effects.
 * The host applies completed script prices through the ordered inventory path. Save publication
   waits for posted payments. A continuation can observe the previous publication before that
   frame. VM ancestry is transient. Saved untagged functors, arbitrary later scene callbacks,

@@ -173,7 +173,9 @@ Each candidate, confirmed or rejected from the code.
     (`BarterMenu::OpenMenu` 50955) as `Call::kPlayerMenu`, routed the same way. Generic, one sink line.
   - Follower trade: `Actor.OpenInventory` calls `ContainerMenu::OpenMenu` (51140), which is not a sink. It
     is caught one level down, in the engine hook, and sent by its own message pair.
-  - Gifts (`ShowGiftMenu`): not routed; opens on the host's game (`docs/ideas.md`).
+  - The audited branch opened gifts on the host. The handler rewrite sends the
+    [gift to the picker](../re/systems/rewrite-commerce.md#a-guest-gives-valdr-a-potion)
+    and keeps the script wait on the host.
   - Why trade is not a routed call (read in IDA, 54728):
     ```
     Actor.OpenInventory(abForceOpen)

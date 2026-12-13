@@ -244,8 +244,9 @@ Check Steam and local admission with a changed pair caller and separately with a
 or 37896 detour. Both should refuse and leave solo combat and saving usable. With only an optional
 mismatch, check the count on the picker and the host chat line across a second invite.
 
-The [native-pairs run](../../design/testing.md#guest-kill-move-on-steam-17104) still needs two isolated
-games. Trace 36993 to 36991 for inline and pooled work, a discarded node and a counted hold. Check
+The [native-pairs run](../../design/testing.md#guest-kill-move-on-steam-17104) on 2026-12-13
+confirmed one dying and one death event on each game for a guest attacking a host wolf.
+Trace 36993 to 36991 for inline and pooled work, a discarded node and a counted hold. Check
 a frozen wolf, crossed attacks, a player victim, blocked layout, contact at a wall, partial registration,
 PairEnd before KillActor, departure during dispatch, handle reuse, graph replacement and camera recovery.
 Check the ordinary NPC fallback and unconnected solo play separately.
