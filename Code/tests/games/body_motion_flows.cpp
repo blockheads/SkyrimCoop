@@ -585,7 +585,7 @@ TEST_CASE("A guest walks before the copy finishes getting up without replacing i
     {
         point.tick = games.now;
         point.place.x += 3;
-        owner.game.Movement().Sample(world, point);
+        owner.game.Movement().Report({point, {}});
         games.Frame();
     }
     CHECK(viewer.playback.moves.size() > 10);

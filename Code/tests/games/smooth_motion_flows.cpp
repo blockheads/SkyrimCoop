@@ -19,7 +19,7 @@ TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frame
         {
             sample.tick = sent;
             sample.place.x = static_cast<float>(sent - 900) * .125f;
-            host.Movement().Sample(world, sample);
+            host.Movement().Report({sample, {}});
             host.UpdateAt(sent);
             for (auto& packet : host.Outgoing())
                 guest.Bind(ana).Receive(std::move(packet.bytes));
@@ -37,7 +37,7 @@ TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several
     auto sample = Start();
     sample.tick = 1000;
     sample.place.x = 10;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     now = 1150;
     Frame();
@@ -45,7 +45,7 @@ TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several
     REQUIRE(guessed.x > 15);
     sample.tick = 1100;
     sample.place.y = 10;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     now += 10;
     Frame();
     auto last = away.positions.at(guard.actor);
@@ -78,7 +78,7 @@ TEST_CASE_METHOD(PlaybackGames, "Late samples, loss and a quiet line change dela
         {
             sample.tick = sent;
             sample.place.x = static_cast<float>(sent - 900) * .12f;
-            host.Movement().Sample(world, sample);
+            host.Movement().Report({sample, {}});
             host.UpdateAt(sent);
             for (auto& packet : host.Outgoing())
                 if (packet.reliable || sent % 80 != 8)
@@ -110,7 +110,7 @@ TEST_CASE_METHOD(PlaybackGames, "A first airborne interval is placed and the jum
         sample.tick = aTick;
         sample.place.z = aHeight;
         sample.place.grounded = aHeight == 0;
-        host.Movement().Sample(world, sample);
+        host.Movement().Report({sample, {}});
         Frame();
     };
     send(1000, 32);
@@ -148,13 +148,13 @@ TEST_CASE_METHOD(PlaybackGames, "A stalled game catches up over successive frame
     auto sample = Start();
     sample.tick = 1000;
     sample.place.x = 10;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     const auto before = away.positions.at(guard.actor);
     now += 1400;
     sample.tick = now;
     sample.place.x = 150;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     CHECK(away.positions.at(guard.actor).x == Approx(before.x));
     float last = before.x;
@@ -350,12 +350,12 @@ TEST_CASE_METHOD(PlaybackGames, "Losing the motion packet at a gesture keeps the
     Point(point);
     sample.tick = 1000;
     sample.place.x = 100;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     REQUIRE_FALSE(host.Outgoing().empty()); // Lose this sample, keep the reliable graph.
     sample.tick = 1100;
     sample.place.x = 200;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     home.Emit(source, {point.next, {Event(43), StepAt(1000)}});
     Frames(3);
     now = 1059;
@@ -375,7 +375,7 @@ TEST_CASE_METHOD(PlaybackGames, "A final reliable stop received during a hitch c
     auto sample = Start();
     sample.tick = 1000;
     sample.place.x = 10;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     const auto last = away.positions.at(guard.actor);
     sample.tick = 2000;
@@ -482,7 +482,7 @@ TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy r
     REQUIRE(away.positions.at(guard.actor).x == 0);
     sample.tick = now;
     sample.place.x = 84;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     CHECK(away.positions.at(guard.actor).x == 0);
     float previous{};
@@ -546,7 +546,7 @@ TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprint
     now += 2000;
     sample.place.x = 1200;
     sample.tick = now;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     CHECK(away.moves.back() == TravelStep::Place);
     CHECK(away.positions.at(guard.actor).x > 1100);

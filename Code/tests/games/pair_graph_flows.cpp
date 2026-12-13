@@ -145,7 +145,7 @@ TEST_CASE_METHOD(PairGames, "A paired player copy retains its biped despite the 
     {
         sample.tick = now;
         sample.place.x += 1;
-        guest.game.Movement().Sample(world, sample);
+        guest.game.Movement().Report({sample, {}});
         guest.game.Actors().Report(player);
         Frame();
         CHECK(biped.layer == 8);

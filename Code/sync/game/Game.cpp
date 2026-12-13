@@ -251,7 +251,6 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     {
         auto& live = *m_live;
         live.inventory.Complete(loop, HostItems());
-        live.motion.SendSamples(loop);
         live.copies.Update(loop, aNow);
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);

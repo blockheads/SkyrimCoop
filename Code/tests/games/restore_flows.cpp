@@ -446,7 +446,7 @@ TEST_CASE_METHOD(SaveGames, "A late guest sees fresh movement and graph updates 
     sample = host.Movement().Current(guard.actor)->latest;
     sample.tick += 100;
     sample.place.x = 14;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     home.Emit(source, {pose.next, {Event(9), StepAt(sample.tick)}});
     now += 210;
     Frame(6);

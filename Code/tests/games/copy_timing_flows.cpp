@@ -16,7 +16,7 @@ TEST_CASE_METHOD(PlaybackGames, "A missing stride predicts at most one interval 
         sample.place.z = -30;
         sample.place.grounded = false;
     }
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     now = 1110;
     Frame();
@@ -49,7 +49,7 @@ TEST_CASE_METHOD(PlaybackGames, "A guest running sixty milliseconds ahead keeps 
         sample.tick = now + 60;
         sent.insert(sample.tick);
         sample.place.x = static_cast<float>(i) * 5.1f;
-        guest.Movement().Sample(world, sample);
+        guest.Movement().Report({sample, {}});
         guest.UpdateAt(sample.tick);
         // Occasionally the guest finishes after the host. Its next update then delivers two packets.
         if (i % 3 != 1)
@@ -92,7 +92,7 @@ TEST_CASE_METHOD(PlaybackGames, "Dropped guest strides never stall a run or snap
         now += 17;
         sample.tick = now;
         sample.place.x += turns && (i / 20) % 2 ? -5.1f : 5.1f;
-        guest.Movement().Sample(world, sample);
+        guest.Movement().Report({sample, {}});
         guest.UpdateAt(now);
         for (auto& packet : guest.Outgoing())
             if (packet.reliable || (i % 13 != 0 && i % 13 != 1))
@@ -158,7 +158,7 @@ TEST_CASE_METHOD(PlaybackGames, "Two player jumps land once each on the other ga
             sample.tick = now;
             sample.place.z = height(now - start);
             sample.place.grounded = sample.place.z == 0.f;
-            owner.Movement().Sample(world, sample);
+            owner.Movement().Report({sample, {}});
             Frames(3);
             const auto tick = observer.Movement().Playback();
             const auto z = display.positions.at(body.actor).z;
@@ -197,12 +197,12 @@ TEST_CASE_METHOD(PlaybackGames, "Each change of strafe direction and its gesture
         ++point.next.update;
         sample.tick = stamp;
         sample.place.x = turn % 2 ? 0.f : 40.f;
-        host.Movement().Sample(world, sample);
+        host.Movement().Report({sample, {}});
         Frames(3);
         const auto extreme = sample.place.x;
         sample.tick += 100;
         sample.place.x += turn % 2 ? 20.f : -20.f;
-        host.Movement().Sample(world, sample);
+        host.Movement().Report({sample, {}});
         Frames(3);
         while (now < stamp + 60)
         {
@@ -227,14 +227,14 @@ TEST_CASE_METHOD(PlaybackGames, "A replacement model starts on the live path dur
     auto sample = Start();
     sample.tick = 1000;
     sample.place.x = 10;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     Frame();
     now = 1150;
     Frame();
     REQUIRE(away.positions.at(guard.actor).x > 15);
     sample.tick = 1100;
     sample.place.x = 0;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     now += 10;
     Frame();
     REQUIRE(away.positions.at(guard.actor).x > 10);

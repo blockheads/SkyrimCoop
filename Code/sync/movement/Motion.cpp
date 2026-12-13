@@ -75,20 +75,16 @@ void Motion::Drag(const BodyDrag& aRequest)
     m_session.Send(MessageFrom<RequestBodyDrag>(aRequest));
 }
 
-void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
+void Motion::Report(const MovementReport& aReport, std::optional<int32_t> aLight)
 {
-    if (aWorld == m_session.World())
-        m_samples.Post(aSample);
-}
-
-void Motion::Send(const MovementReport& aReport, std::optional<int32_t> aLight)
-{
-    m_history[aReport.sample.body.actor] = {aReport, aReport.sample.place, false};
+    const auto& sample = aReport.sample;
+    if (!aReport.edit && !AcceptSample(Current(sample.body.actor), m_session.Local(), sample))
+        return;
+    m_history[sample.body.actor] = {aReport, sample.place, false};
     if (aReport.edit)
-        Change({*aReport.edit, aReport.sample});
-    else if (AcceptSample(Current(aReport.sample.body.actor), m_session.Local(), aReport.sample))
-        // Capture already runs on the serial thread. Only worker samples need the next inbox drain.
-        m_session.SendPose(MessageFrom<RequestActorSample>({aReport.sample, aLight}));
+        Change({*aReport.edit, sample});
+    else
+        m_session.SendPose(MessageFrom<RequestActorSample>({sample, aLight}));
 }
 
 std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, const CopyView& aActors,
@@ -130,7 +126,7 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         {
             if (track && track->state.latest.body == source.body)
                 if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow))
-                    Send(*report);
+                    Report(*report);
         }
         else
         {
@@ -144,7 +140,7 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
             history.previous = *place;
             if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, history.sent,
                                              *place, aNow, interval, jump))
-                Send(*report, source.body == aActors.local ? aLight : std::nullopt);
+                Report(*report, source.body == aActors.local ? aLight : std::nullopt);
         }
     }
     RecordCopyFalls(aActors, aNow);
@@ -166,24 +162,8 @@ void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
         const auto seen = m_pPort->ObserveController(aActors.world, body);
         if (seen && seen->key == *row->binding)
             if (auto report = RecordFall(aActors.here, track.state, m_history[id].sent, seen->place, aNow))
-                Send(*report);
+                Report(*report);
     }
-}
-
-void Motion::SendSamples(GameLoop)
-{
-    std::map<SubjectId, ActorSample> latest;
-    for (const auto& sample : m_samples.Drain())
-    {
-        const auto id = sample.body.actor;
-        if (!AcceptSample(Current(id), m_session.Local(), sample))
-            continue;
-        auto& current = latest[id];
-        if (sample.tick > current.tick)
-            current = sample;
-    }
-    for (const auto& [id, sample] : latest)
-        m_session.SendPose(MessageFrom<RequestActorSample>({sample, {}}));
 }
 
 Location Motion::Track::Target(uint64_t aTick) const

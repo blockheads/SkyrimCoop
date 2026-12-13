@@ -10,14 +10,14 @@ TEST_CASE_METHOD(PlaybackGames, "A lost pose before a reliable rest leaves the a
     auto sample = Start();
     sample.tick = 960;
     sample.place.x = 60;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     const auto late = host.Outgoing();
     REQUIRE(late.size() == 1);
     CHECK_FALSE(late.front().reliable);
     sample.tick = 990;
     sample.place.x = 90;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     auto lost = host.Outgoing();
     REQUIRE(lost.size() == 1);
@@ -48,7 +48,7 @@ TEST_CASE_METHOD(PlaybackGames,
     auto sample = Start();
     sample.place.x = 90;
     sample.tick = 990;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     auto held = host.Outgoing();
     REQUIRE(held.size() == 1);
@@ -93,7 +93,7 @@ TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new wri
     auto sample = Start();
     sample.tick = 950;
     sample.place.x = 50;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     auto held = host.Outgoing();
     REQUIRE(held.size() == 1);
@@ -109,7 +109,7 @@ TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new wri
     auto moving = assigned->latest;
     moving.place.x = 200;
     moving.tick = 1100;
-    guest.Movement().Sample(world, moving);
+    guest.Movement().Report({moving, {}});
     guest.UpdateAt(now);
     auto packet = guest.Outgoing();
     REQUIRE(packet.size() == 1);
@@ -131,7 +131,7 @@ TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new wri
             now += 17;
             moving.tick += 17;
             moving.place.x += 17;
-            guest.Movement().Sample(world, moving);
+            guest.Movement().Report({moving, {}});
             Frame();
             const auto x = home.positions.at(guard.actor).x;
             CHECK(x > previous);
@@ -224,17 +224,17 @@ TEST_CASE_METHOD(PlaybackGames, "A new driver uses its own clock and rejects lat
     auto sample = assigned.latest;
     sample.tick = 1050;
     sample.place.x = 13;
-    guest.Movement().Sample(world, sample);
+    guest.Movement().Report({sample, {}});
     now = 1200;
     Frames(4);
     CHECK(host.Movement().Current(guard.actor)->latest == sample);
     auto stale = previous;
     ++stale.tick;
-    host.Movement().Sample(world, stale);
+    host.Movement().Report({stale, {}});
     auto outOfOrder = sample;
     --outOfOrder.tick;
     outOfOrder.place.x = 3;
-    guest.Movement().Sample(world, outOfOrder);
+    guest.Movement().Report({outOfOrder, {}});
     Frames(4);
     CHECK(host.Movement().Current(guard.actor)->latest == sample);
 }
@@ -529,7 +529,7 @@ TEST_CASE_METHOD(PlaybackGames, "The first due stride after handoff starts from 
     auto sample = guest.Movement().Current(guard.actor)->latest;
     sample.place.x = 950;
     sample.tick = host.Movement().Playback();
-    guest.Movement().Sample(world, sample);
+    guest.Movement().Report({sample, {}});
     guest.UpdateAt(now);
     Frame(); // The host accepts the request. Playback receives its echo on the next drain.
     CHECK(home.positions.at(guard.actor) == before);

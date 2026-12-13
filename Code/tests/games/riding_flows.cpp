@@ -255,7 +255,7 @@ TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a b
     sample.place.x = 80;
     owner.Dismount(sample);
     Frame(5);
-    owner.game.Movement().Sample(world, delayed);
+    owner.game.Movement().Report({delayed, {}});
     Frame(4);
     for (auto* game : {&home, &benGame, &cyGame})
     {

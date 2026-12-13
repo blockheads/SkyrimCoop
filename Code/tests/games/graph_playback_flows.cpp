@@ -30,7 +30,7 @@ TEST_CASE_METHOD(PlaybackGames, "NPC actions wait for the same playback time as 
     CHECK(away.events.empty());
     sample.tick = 1100;
     sample.place.x = 200;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     auto cursor = point.next;
     cursor.operation += 2;
     home.Emit(source, {cursor, {StepAt(1000), {GraphOperation::Generate}}});
@@ -179,7 +179,7 @@ TEST_CASE_METHOD(PlaybackGames, "Movement and graph events share the same clock 
     auto sample = host.Movement().Current(guard.actor)->latest;
     sample.tick += 200;
     sample.place.x = 50;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     home.Emit(source, {point.next, {Event(43), StepAt(start + 100)}});
     Frames(3);
     now = 1159;

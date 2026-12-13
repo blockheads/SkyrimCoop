@@ -279,7 +279,7 @@ TEST_CASE_METHOD(PlaybackGames, "Canned turns finish on the owner's exit integer
             {
                 sample.tick = tick - 100;
                 sample.place.x = 10;
-                host.Movement().Sample(world, sample);
+                host.Movement().Report({sample, {}});
             }
             if (pause && i == 12)
                 away.deferGraph = true;

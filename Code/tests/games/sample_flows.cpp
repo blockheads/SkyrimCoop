@@ -1,8 +1,9 @@
+#include <Messages/PlaybackMessages.h>
 #include <fake/ActorGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE_METHOD(ActorGames, "A worker posts only the latest usable pose at the serial send",
+TEST_CASE_METHOD(ActorGames, "The host keeps the latest valid serial sample across stale and reordered packets",
                  "[copy-step][req:features/movement:R1]")
 {
     guest.Actors().Report(Dressed(second));
@@ -13,20 +14,24 @@ TEST_CASE_METHOD(ActorGames, "A worker posts only the latest usable pose at the 
     auto pose = track->latest;
     pose.tick = 30;
     pose.place.x = 30;
-    guest.Movement().Sample(world, pose);
+    guest.Movement().Report({pose, {}});
     pose.tick = 25;
-    guest.Movement().Sample(world, pose);
+    guest.Movement().Report({pose, {}});
     pose.tick = 40;
-    guest.Movement().Sample(WorldId{1}, pose);
+    Session stale(WorldId{1}, ben, ana);
+    stale.SendPose(MessageFrom<RequestActorSample>({pose, {}}));
+    for (auto& packet : stale.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
     pose.action = {};
-    guest.Movement().Sample(world, pose);
+    guest.Movement().Report({pose, {}});
 
-    CHECK(guest.Outgoing().empty());
-    guest.UpdateAt(60);
     auto batch = guest.Outgoing();
-    REQUIRE(batch.size() == 1);
-    CHECK_FALSE(batch.front().reliable);
-    host.Bind(ben).Receive(std::move(batch.front().bytes));
+    REQUIRE(batch.size() == 2);
+    for (auto& packet : batch)
+    {
+        CHECK_FALSE(packet.reliable);
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    }
     host.UpdateAt(60);
     host.UpdateAt(61);
     const auto* current = host.Movement().Current(second.actor);

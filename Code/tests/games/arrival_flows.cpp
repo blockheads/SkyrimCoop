@@ -62,7 +62,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     host.Items().Applied({StackKey{keepsake}, 2});
     sample.tick = 1080;
     sample.place.x = 125;
-    host.Movement().Sample(world, sample);
+    host.Movement().Report({sample, {}});
     home.Emit(source, {loop.next, {Event(32), StepAt(1090)}});
     loop.next.operation += 2;
     ++loop.next.update;
@@ -147,7 +147,7 @@ TEST_CASE_METHOD(SaveGames, "A busy native inventory postpones capture while act
         host.Actors().Report(actor);
         ++sample.tick;
         ++sample.place.x;
-        host.Movement().Sample(world, sample);
+        host.Movement().Report({sample, {}});
         home.Emit(source, {point.next, {StepAt(sample.tick)}});
         ++point.next.operation;
         ++point.next.update;

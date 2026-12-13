@@ -257,7 +257,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     auto sample = initial->latest;
     sample.tick += 10;
     sample.place.x = 312;
-    guest.game.Movement().Sample(world, sample);
+    guest.game.Movement().Report({sample, {}});
     Frame(5);
     REQUIRE(host.Movement().Current(guard.actor));
     CHECK(host.Movement().Current(guard.actor)->latest == sample);
@@ -446,7 +446,7 @@ TEST_CASE_METHOD(PairGames, "One placement on entry and one at rest leave a fall
     auto sample = current->latest;
     sample.tick += 50;
     sample.place.x = 313;
-    guest.game.Movement().Sample(world, sample);
+    guest.game.Movement().Report({sample, {}});
     Frame(7);
     REQUIRE(host.Movement().Current(third.actor)->latest == sample);
     CHECK(original.x == 255);
