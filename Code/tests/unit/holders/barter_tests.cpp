@@ -62,9 +62,33 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
         const auto refused = PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}});
         REQUIRE(std::holds_alternative<Reason>(refused));
         if (item.worn)
+        {
+            CHECK(std::get<Reason>(refused) == Reason::Equipped);
             CHECK(BarterRefusal(std::get<Reason>(refused)) == "Unequip this item before selling it.");
+        }
     }
 }
+TEST_CASE("A sale from a worn row can use identical spare lists only",
+          "[barter][req:features/items:R2]")
+{
+    const ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 50}}};
+    const BarterPrice price{shop.revision, 7, 50};
+    auto worn = knife;
+    worn.wornLeft = true;
+    auto named = knife;
+    named.name = "Kept";
+    const Bag bag{{knife, 2}, {worn, 1}, {named, 1}};
+    const auto offer = [&](int count) {
+        return PlanBarter(shop, price, {HolderActions::Store, {worn, count}}, bag);
+    };
+    const auto two = offer(2);
+    REQUIRE(std::holds_alternative<Sale>(two));
+    CHECK(std::get<Sale>(two).player == std::vector<Amount>{{knife, -2}, {gold, 14}});
+    CHECK(std::get<Reason>(offer(3)) == Reason::Equipped);
+    CHECK(std::get<Reason>(PlanBarter(shop, price, {HolderActions::Store, {worn, 1}}, {{knife, 1}})) ==
+          Reason::StaleOffer);
+}
+
 TEST_CASE("The merchant never splits a quest list or pays a second time for a mirror",
           "[barter][req:party/the-partys:R4]")
 {
