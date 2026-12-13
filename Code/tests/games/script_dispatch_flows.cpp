@@ -313,7 +313,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest cannot use a trade line to search an ordi
 }
 
 TEST_CASE_METHOD(ScriptGames, "A host taking supplies gets the value of accepted selections only",
-                 "[scripts][gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8]")
+                 "[scripts][gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8][req:features/items:R1]")
 {
     constexpr WaitingStack stack{81, 403, 12};
     const ScriptCause line{world, {{}, {}, ana, first}};
@@ -330,10 +330,33 @@ TEST_CASE_METHOD(ScriptGames, "A host taking supplies gets the value of accepted
     CHECK(holders.providers.front().handle == menu.handle);
     CHECK_FALSE(replicas.gift);
     CHECK(home.numberReturns.empty());
+    const auto takeFromChest = [&] {
+        constexpr HolderMenu chest{0x1a001, 71};
+        const StackKey apple{ItemId{0x64b40}};
+        holders.objects[chest.form] = {chest.handle, {}, {{apple, 1}}};
+        replicas.objects[chest.form].handle = chest.handle;
+        guestInput.loot = LootWorld::Guest;
+        guestInput.OpenHolder({chest});
+        Frames(10);
+        REQUIRE(guestInput.CanTransfer(chest.handle));
+        guestInput.holders.Post({chest, HolderMove{HolderActions::Take, {apple, 1}}});
+        Frames(10);
+        CHECK(awayBag.CountStack(apple) == 1);
+        CHECK(host.HostItems()->CountStack(ben, apple) == 1);
+        CHECK_FALSE(holders.objects.at(chest.form).items.contains(apple));
+        guestInput.OpenHolder({});
+        Frames();
+        REQUIRE(holders.gift);
+    };
+    const auto when = GENERATE(0, 1, 2);
+    if (when == 1)
+        takeFromChest();
     // A native list can accept two presses while the host has only one item.
     for (int i = 0; i < 2; ++i)
         input.holders.Post({menu, HolderMove{HolderActions::Receive, {roll, 1}}});
     Frames();
+    if (when == 2)
+        takeFromChest();
     CHECK(home.numberReturns.empty());
     CHECK(homeBag.CountStack(roll) == 0);
     holders.gift = false;

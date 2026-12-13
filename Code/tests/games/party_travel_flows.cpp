@@ -280,25 +280,24 @@ TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast trave
     ScriptAction order{ScriptOp::Stage, ben, second};
     order.stage = stage;
     Session sender(world, ben, ana);
-    const auto request = [&] {
-        sender.Send(MessageFrom<RequestScriptAction>(order));
-        for (auto& packet : sender.Outgoing())
-            host.Bind(ben).Receive(std::move(packet.bytes));
-    };
-    request();
+    sender.Send(MessageFrom<RequestScriptAction>(order));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
     Frames(1);
     REQUIRE(home.scripts.advanced == std::vector{stage});
 
-    // The trip has now started. A new stage from the same guest must wait until arrival.
-    order.stage.stage = 30;
-    home.scripts.stages.insert({stage.quest, 30});
-    request();
-    Frames(24);
-    Together(road);
+    // The host started the trip before the guest heard. A personal script sends this only once.
+    const auto calls = guest.ScriptInput();
+    const auto cause = calls->Event({0x2001200000014, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    const StageRequest next{stage.source, stage.quest, 30};
+    home.scripts.stages.insert({next.quest, next.stage});
+    calls->RequestStage(*cause, next.source, next.quest, next.stage);
+    Frames(2);
     CHECK(home.scripts.advanced == std::vector{stage});
-    request();
-    Frames(1);
-    CHECK(home.scripts.advanced == std::vector{stage, order.stage});
+    Frames(22);
+    Together(road);
+    CHECK(home.scripts.advanced == std::vector{stage, next});
 }
 
 TEST_CASE_METHOD(TravelGames, "A dead guest neither blocks fast travel nor stays behind",
