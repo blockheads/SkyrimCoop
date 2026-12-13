@@ -100,13 +100,17 @@ TEST_CASE_METHOD(RideGames, "A handoff publishes the last pose and a new writer 
     auto held = host.Outgoing();
     std::erase_if(held, [](const auto& packet) { return packet.destination != ben; });
     REQUIRE(held.size() == 1);
+    const auto approach = benGame.playback.positions.at(bay.actor);
+    REQUIRE(approach != sample.place);
     Drive(benGame);
     const auto* assigned = benGame.game.Movement().Current(bay.actor);
     REQUIRE(assigned);
     CHECK(assigned->writer == ben);
     CHECK(assigned->latest.action != sample.action);
     CHECK(assigned->latest.place == sample.place);
-    CHECK(benGame.playback.positions.at(bay.actor) == sample.place);
+    // The viewer lands on the inherited pose. The driver's live mount package keeps its approach.
+    CHECK(cyGame.playback.positions.at(bay.actor) == sample.place);
+    CHECK(benGame.playback.positions.at(bay.actor) == approach);
     benGame.game.Bind(ana).Receive(std::move(held.front().bytes));
     auto moving = assigned->latest;
     moving.place.x = 200;
@@ -533,13 +537,14 @@ TEST_CASE_METHOD(RideGames, "The first due stride after handoff starts from the 
     REQUIRE(home.playback.positions.at(bay.actor) == before);
     auto sample = benGame.game.Movement().Current(bay.actor)->latest;
     sample.place.x = 950;
-    sample.tick = host.Movement().Playback();
+    // RideGames advances by one millisecond per frame. The echo is due two drains from now.
+    sample.tick = host.Movement().Playback() + 2;
     benGame.game.Movement().Report({sample, {}});
-    benGame.game.UpdateAt(now);
     Frame(); // The host accepts the request. Playback receives its echo on the next drain.
     CHECK(home.playback.positions.at(bay.actor) == before);
     Frame();
     REQUIRE(host.Movement().Current(bay.actor)->latest == sample);
+    CAPTURE(sample.tick, host.Movement().Playback(), home.playback.positions.at(bay.actor).x);
     CHECK(home.playback.positions.at(bay.actor) == sample.place);
 }
 
