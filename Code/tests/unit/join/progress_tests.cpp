@@ -604,8 +604,8 @@ TEST_CASE("Repair, reward and a ten-second check share one read for the active g
     struct Case
     {
         ProgressTrigger trigger;
-        ProgressWork work;
-        bool sameLifeFull, newLifeFull;
+        ProgressWork work{};
+        bool sameLifeFull{}, newLifeFull{};
     };
     constexpr auto saved = ProgressFile::Saved;
     constexpr auto playing = ProgressBoundary::Playing;

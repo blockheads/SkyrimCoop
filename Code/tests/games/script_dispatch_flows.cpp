@@ -1612,12 +1612,12 @@ TEST_CASE_METHOD(ScriptGames, "Ungrien's persuade reads and increments only the 
     vm->Start(5, stack.instance);
     home.stats["Bribes"] = 0;
     away.stats = {{"Persuasions", 4}, {"Bribes", 3}, {"Intimidations", 1}};
-    const auto invoke = [&](const char* method, std::string name, int32_t amount = 0) {
+    const auto invoke = [&](const char* method, const char* name, int32_t amount = 0) {
         const NativeKind kind{"Game", method};
         const auto plan = vm->Native(stack.instance, lever).Plan({kind});
         REQUIRE(plan.remote);
         REQUIRE_FALSE(plan.suppress);
-        REQUIRE(vm->WaitForStat(stack, plan.cause, {kind.stat, std::move(name), amount}) == ScriptPost::Queued);
+        REQUIRE(vm->WaitForStat(stack, plan.cause, {kind.stat, name, amount}) == ScriptPost::Queued);
         Frames();
     };
     away.delayStat = true;

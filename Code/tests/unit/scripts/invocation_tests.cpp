@@ -1,3 +1,4 @@
+#include <bit>
 #include <array>
 #include <catch2/catch.hpp>
 #include <map>
@@ -965,7 +966,7 @@ TEST_CASE("Stat calls carry bounded names and signed amounts, never a script or 
     CHECK_FALSE(ValidStat({StatKind::Achievement, "Bribes", 28}));
     CHECK_FALSE(ValidStat({StatKind::Achievement, "", -1}));
     CHECK_FALSE(ValidStat({StatKind::Achievement, "", 76}));
-    CHECK_FALSE(ValidStat({static_cast<StatKind>(44), "Bribes"}));
+    CHECK_FALSE(ValidStat({std::bit_cast<StatKind>(uint8_t{44}), "Bribes"}));
 
     const ActorFacts owner{second, guest, true, true};
     const PlayerStat query{StatKind::Query, "Bribes", 0, second, 9};
