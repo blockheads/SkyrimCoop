@@ -87,3 +87,10 @@ Windows `UnitTests "[private-files]"` uses actual files in a disposable director
 two sides of publication, a failed receipt, a live owner, an interrupted capture, replacement,
 a second hard link and unrelated files. It does not force Skyrim to crash or prove the engine's
 rename timing. The latter comes from 35773 above.
+
+On `5ce4e29ec`, Steam 1.7.104 under Proton, an external directory watch during
+[`native-save`](../../design/testing.md#session-checks-at-final-integration) saw a matching
+`.skse` and `.ess` under `Saves/SkyrimCoop/` for the host capture and another pair for
+the guest backup. Incoming guest saves appeared directly under `Saves/`. See
+`20261212-201928-duo/transfers.log` and `transfer-check/`. This checks where the files
+land. It does not exercise power loss or the Continue button.

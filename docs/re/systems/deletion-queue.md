@@ -35,6 +35,15 @@ in `native-save.log`. Its change form is absent. The chicken `FF000840` has an A
   `+0x9E59C0` and reaches the message box in 54018 at `+0x9E1C7A`. This is the
   disassembled path. The guest log shows the party read only on the first load.
 
+## Guarded reload
+
+On `5ce4e29ec`, `20261212-201928-duo` passed both host reloads with the guest in
+the inn. The old actor handles retired. Running the same reader on
+`transfer-check/*.ess` reported four empty queues for all nine files, including
+the two private captures. [The live record](../../design/testing.md#session-checks-at-final-integration)
+separates the player copies from their private bases. A registered base by itself
+does not identify a pending delete.
+
 ## Limits
 
 The reader uses `save_diff` and locates the queues by the single observed v6 string

@@ -141,7 +141,10 @@ base does not satisfy. No later collection of that base is established. Leave it
 to Skyrim while queued head readers may still use it (see `leveled-copy-base.md`).
 These use the temporary `FFxxxxxx` form range. The harness population query reports how
 many observed private bases still resolve to the same address. This is a lower bound
-across samples, not an enumeration of the whole form table.
+across samples. In the [two guarded loads](../../design/testing.md#session-checks-at-final-integration)
+on `5ce4e29ec`, each game reported one such base before saving, two after the
+first load and three after the second. The original actors' handles were gone.
+This run does not establish a bound or whether the bases are collected later.
 
 ## How an actor loses its process or its form
 

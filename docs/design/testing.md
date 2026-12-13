@@ -73,7 +73,13 @@ a harness-owned callback and calls it once. It can check that a pointer is valid
 action completed. Callbacks return `void`. Keep all recording, filtering, locks, and thread-local
 diagnostics in `Code/harness/TestHarness`. Publish module-lifetime callbacks and borrow native
 arguments only for the call. [Hot reload](../../Code/harness/HotReload/PluginUnload.cpp) requires
-idle saves, successful harness shutdown and finished native jobs before removing hooks.
+idle saves, successful departure and finished native jobs before removing hooks.
+The resident loader checks one candidate DLL before starting departure. Keep the current
+game loop and control socket running until `SkyrimCoop_PrepareUnload` returns no reason.
+The loader then calls `SkyrimCoop_FinishUnload` on that frame. If blocked for 20 seconds,
+it discards the unstarted candidate, reports what it was waiting for and preserves the
+running client's generation. A visit that already ended stays closed. Use matching loader
+and plugin builds. An older running loader needs a fresh launch to pick up this interface.
 
 Observation order matters on Steam 1.7.104.
 
@@ -457,21 +463,43 @@ world ID, the native players and the host's records, plus model and graph readin
   Its registration was gone but its live handle remained. Check both the save's change
   forms and the original reference on every reload.
 
-#### Session checks to run at final integration
+#### Session checks at final integration
 
-The last passing `native-save` run is `20261212-075928-duo`, before the surviving actor
-check was added. Runs `083836` and `084343` reached Skyrim's corrupt-save message after
-the reload. Replaying the host and guest files separately in `084753` reproduced it on
+Runs `20261212-083836-duo` and `084343` reached Skyrim's corrupt-save message after a
+reload. Replaying the host and guest files separately in `084753` reproduced it on
 both games. [The VM queue reader](../re/systems/deletion-queue.md) found a queued delete
-naming the omitted player in each failed file. The guard and the new visit scenarios
-below have **no live result yet**. Run these together on the final build and keep the
-DLL hash and packet and engine logs with each result.
+naming an omitted player in each failed file. The pass at `075928` predates the check for
+a surviving actor.
+
+**Reload and background distribution.** Steam 1.7.104, Proton, `5ce4e29ec`, harness SHA-256
+`100e6baaddc64a09a14cbe9f790d58e805cd94a1b3ceaeed6a34bed8f15d99b9`.
+In `20261212-201928-duo`, `native-save` first transferred 1,378,028 world bytes.
+The guest then verified two saves during play. The host reloaded each after a further
+change to the guest's private record. Both loads used the verified files without a retry.
+
+| Load | Cumulative background bytes | World bytes on load | Guest gold after load | Registered private bases per game |
+|---|---:|---:|---:|---:|
+| First | 98,542 | 0 | 200 | 2 |
+| Second | 1,223,897 | 0 | 223 | 3 |
+
+These are world payload counters. The new character records and session messages still
+crossed the connection. The two characters returned to their separate saved positions,
+each old temporary actor handle retired and Orgnar's copy continued playing on the guest.
+One private base was registered on each game before saving. The count rose on both loads.
+[An actor and its base have different lifetimes](../re/systems/copy-lifecycle.md).
+The nine archived `.ess` files each had four empty VM queues. See `native-save.log`,
+`transfers.log`, `transfer-check/` and the [two quit checks](#quitting-to-desktop).
+
+Both games recorded ten historical lock-order inversions before ENet startup and three
+after it. Six and two respectively included a plugin frame. The latter calls went through
+condition evaluation and native load. The pairs appear in the
+[reviewed list](../../scripts/lock_order_known-1.7.104.txt). No live overlap was recorded.
+Keep the original reports and conservative tagging.
 
 | Scenario | Native evidence still needed |
 | --- | --- |
 | `native-mounts` | Drive with both seats, board, dismount and remount. Confirm both controllers, graph links and passenger cleanup after leaving. |
 | `native-pairs` | Check both actor graphs, one final blow, recovery from interruption, input restoration and credit on the initiating game. |
-| `native-save` | Reload twice with the guest away from the host. Verify both positions, character values, the old handles, private base counts and the guest NPC's advancing graph. Check the next capture for pending deletes. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
 | `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
 | `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
@@ -856,7 +884,19 @@ exiting without a crash report and the other player returning to a usable game. 
 use separate fresh, loaded pairs. The harness confirms the active visit just before the last click.
 On Windows it checks the process exit code. Under Proton it requires the PID to exit within
 30 seconds, no new crash report and an intact surviving process. A zero exit code is unverified there.
-Likewise `test_hook_install.py` checks source ordering only. It never exercises MinHook failure.
+On Steam 1.7.104 under Proton, both scenarios passed at `5ce4e29ec` using the
+[reload check's DLL](#session-checks-at-final-integration). Times in seconds are from
+acknowledgement of the final click. The last column includes the time to confirm retirement of
+the old copy and that the surviving player can give input.
+
+| Local run on 2026-12-12 | Quitter | PID gone | Surviving game |
+|---|---|---:|---|
+| `201928-duo` | Guest after two host loads | 3.11 | Host saw the departure, 5.19 s |
+| `202125-duo` | Host during a visit | 2.76 | Guest dismissed the disconnect notice and recovered their solo character, 9.76 s |
+
+Neither run produced a new crash report. The quitting process logged `ExitProcess(0)`
+with a stack. The check used PID disappearance and the surviving game's behavior.
+`test_hook_install.py` checks source ordering only. It never exercises MinHook failure.
 
 The solo process-lifecycle scenarios launch a fresh game, use native menu input to select Quit and confirm it,
 and require Skyrim itself to exit without a new crash report. Wine helpers are stopped during cleanup:
