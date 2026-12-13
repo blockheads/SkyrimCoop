@@ -10,6 +10,7 @@ from ..utilities import log
 
 
 HORSE = 0x109E3D
+FLANK_GAP = 130
 PLAYERS = {"host": "1", "guest": "2"}
 
 
@@ -72,7 +73,8 @@ def riding(row, driver, passenger, *, adopted=False):
             or row.get("mount_camera") != (str(row["player"]) in aboard)):
         return False
     for number, rider in riders.items():
-        if (not ready(rider) or not rider["nodes"] or rider["pending"]
+        original = adopted and number == driver == "1" and row["player"] == 1
+        if (rider.get("adopted") is not original or not ready(rider) or not rider["nodes"] or rider["pending"]
                 or rider["slot"] != (riders[driver]["serial"] if driver else 0)):
             return False
         roots = rider["third_controllers"], rider["first_controllers"]
@@ -80,18 +82,15 @@ def riding(row, driver, passenger, *, adopted=False):
             return False
         if number in aboard:
             # A solo installation predates the port. Still require its real root controller, pose and slot.
-            original = adopted and number == driver == "1" and row["player"] == 1
-            if original:
-                if rider.get("adopted") is not True:
-                    return False
-            elif not (rider["installed"] and rider["graph"] and rider["controller"]):
+            if not original and not (rider["installed"] and rider["graph"] and rider["controller"]):
                 return False
             if not (rider["interaction"] and rider["rider"] == rider["handle"] and rider["target"] == horse["handle"]
                     and rider["sit"] == 3 and rider["pose"] and rider["serial"]
                     and math.dist(rider["position"][:2], horse["position"][:2]) < 80
                     and math.dist(rider["root"][:2], horse["root"][:2]) < 80):
                 return False
-        elif any(rider[key] for key in ("interaction", "sit", "pose", "serial", "graph", "controller", "readers")):
+        elif any(rider[key] for key in ("interaction", "rider", "target", "sit", "pose", "serial",
+                                        "installed", "graph", "controller", "readers")):
             return False
     return True
 
@@ -127,15 +126,13 @@ def wait(ctx, subject, label, check, timeout=15):
 
 def flank(ctx, who, horse, other=None):
     x, y, _ = horse["position"]
-    gap = 130 if who == "host" else -130
-    dx, dy = gap * math.cos(horse["yaw"]), -gap * math.sin(horse["yaw"])
-    near, far = (x + dx, y + dy), (x - dx, y - dy)
+    bearing = math.degrees(horse["yaw"]) + (90 if who == "host" else -90)
+    angle = math.radians(bearing)
+    near = x + FLANK_GAP * math.sin(angle), y + FLANK_GAP * math.cos(angle)
     # Dismount can leave the previous driver on the next player's usual approach.
-    occupied = other and not other["interaction"] and math.dist(near, other["position"][:2]) < 100
-    x, y = far if occupied else near
-    ctx.console_on(who, f"player.setpos x {x:.3f}")
-    ctx.console_on(who, f"player.setpos y {y:.3f}")
-    return x, y
+    if other and not other["interaction"] and math.dist(near, other["position"][:2]) < 100:
+        bearing += 180
+    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360)
 
 
 def mount(ctx, subject, who):
@@ -147,17 +144,16 @@ def mount(ctx, subject, who):
     if before["riders"][PLAYERS[who]]["interaction"]:
         raise ctx.failure(f"[{who}] still linked before staging: {before}")
     other = before["riders"]["1" if who == "guest" else "2"]
-    x, y = flank(ctx, who, before["horse"], other)
-    if not here().get("first_person"):
-        carry.key(ctx, who, "f", 0.12)
+    flank(ctx, who, before["horse"], other)
 
     def beside():
         row = here()
-        return row if (row.get("first_person") and
-                       math.dist(row["riders"][PLAYERS[who]]["position"][:2], (x, y)) < 10) else None
+        # The checked placement can choose another clear bearing at the same distance.
+        gap = math.dist(row["riders"][PLAYERS[who]]["position"][:2], row["horse"]["position"][:2])
+        return row.get("first_person") and abs(gap - FLANK_GAP) < 10
 
     ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
-    ctx.held_a_frame(who)  # The camera can still report the eye from before setpos.
+    ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
     row = here()
     yaw, pitch = carry.aim_angles(row["eye"], row["horse"]["position"], 75)
     ctx.console_on(who, f"player.setangle z {yaw:.3f}")
@@ -200,7 +196,7 @@ def drive(ctx, subject, driver, start, *, adopted=False):
 
     def moving():
         row = read(ctx, other, subject)
-        if (not riding(row, number, True)
+        if (not riding(row, number, True, adopted=adopted)
                 or any(row["riders"][n]["serial"] != start[other]["riders"][n]["serial"]
                        for n in PLAYERS.values())):
             raise ctx.failure(f"[{other}] lost a rider or controls changed while moving: {row}")
@@ -245,8 +241,55 @@ def off(ctx, subject, who):
     carry.key(ctx, who, "e", 0.12)
 
 
+def free_horse(rows, previous=None):
+    """Both players are on foot, their copies match and the horse's animation resumes on the guest."""
+    if not agree(rows):
+        return False
+    for who, number in PLAYERS.items():
+        owner = rows[who]["riders"][number]
+        copy = rows["guest" if who == "host" else "host"]["riders"][number]
+        if not (math.dist(copy["position"], owner["position"]) < 10
+                and math.dist(copy["root"], owner["position"]) < 12):
+            return False
+    horse = rows["guest"]["horse"]
+    if not horse.get("graph") or horse["played"] <= 0:
+        return False
+    if previous is None:
+        return True
+    last = previous["guest"]["horse"]
+    return (identities(rows) == identities(previous) and horse["graph"] == last["graph"]
+            and horse["played"] > last["played"])
+
+
+def ride_together(ctx, subject, driver, solo, *, adopted=False):
+    number = PLAYERS[driver]
+    passenger = "guest" if driver == "host" else "host"
+
+    def check_driver(rows):
+        if identities(rows) != identities(solo) or any(
+                rows[who]["riders"][number]["serial"] != solo[who]["riders"][number]["serial"] for who in PLAYERS):
+            raise ctx.failure(f"Passenger activity replaced {driver}'s ride")
+
+    mount(ctx, subject, passenger)
+    both = wait(ctx, subject, f"{passenger} joins the same driver on both games",
+                lambda rows: agree(rows, number, True, adopted=adopted))
+    check_driver(both)
+    drive(ctx, subject, driver, both, adopted=adopted)
+    if driver == "host":
+        off(ctx, subject, passenger)
+        alone = wait(ctx, subject, "guest exit restores the original driver's slot and steering",
+                     lambda rows: agree(rows, number, adopted=adopted))
+        check_driver(alone)
+    off(ctx, subject, driver)
+    free = wait(ctx, subject, f"{driver} exits, both games show two standing players and a free horse", free_horse)
+    if identities(free) != identities(solo):
+        raise ctx.failure("Horse or player replaced during the ride")
+    wait(ctx, subject, "the free horse's graph advances again on the guest",
+         lambda rows: free_horse(rows, free))
+
+
 def mounted_join(ctx):
-    """A solo Riverwood rider starts hosting. The arriving guest boards and rides along."""
+    """A solo Riverwood rider starts hosting. The guest rides along, then each player gets off with E."""
     population.fresh(ctx, "Riverwood")
     created = place_horse(ctx)
 
@@ -287,42 +330,18 @@ def mounted_join(ctx):
     if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
         raise ctx.failure("Hosting replaced the solo horse")
     log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
-    mount(ctx, subject, "guest")
-    both = wait(ctx, subject, "guest boards the adopted ride",
-                lambda rows: agree(rows, "1", True, adopted=True))
-    if identities(both) != identities(solo) or any(
-            both[who]["riders"]["1"]["serial"] != solo[who]["riders"]["1"]["serial"] for who in PLAYERS):
-        raise ctx.failure("Boarding replaced the host's ride")
-    drive(ctx, subject, "host", both, adopted=True)
+    ride_together(ctx, subject, "host", solo, adopted=True)
 
 
 def run(ctx):
     """Ride together, restore the driver's slot on passenger exit, then swap drivers and leave as a pair."""
     subject = spawn(ctx)
     initial = wait(ctx, subject, "both games see a free horse", agree)
-    for driver, passenger in (("host", "guest"), ("guest", "host")):
+    for driver in PLAYERS:
         number = PLAYERS[driver]
         mount(ctx, subject, driver)
         solo = wait(ctx, subject, f"{driver} controls the horse and the entry pair has ended",
                     lambda rows: agree(rows, number))
-        mount(ctx, subject, passenger)
-        both = wait(ctx, subject, f"{passenger} joins the same driver with two complete seats on both games",
-                    lambda rows: agree(rows, number, True))
-        end = drive(ctx, subject, driver, both)
-        if driver == "host":
-            off(ctx, subject, passenger)
-            end = wait(ctx, subject, "guest exit restores the original driver's slot and steering",
-                       lambda rows: agree(rows, number))
-        for who in PLAYERS:
-            if solo[who]["riders"][number]["serial"] != end[who]["riders"][number]["serial"]:
-                raise ctx.failure(f"[{who}] passenger activity replaced the driver's native interaction")
-        off(ctx, subject, driver)
-        free = wait(ctx, subject, f"{driver} exits and both seats retire",
-                    lambda rows: agree(rows) and rows["guest"]["horse"]["played"] > 0)
-        if identities(free) != identities(initial):
-            raise ctx.failure("Horse or player replaced during the ride")
-        baseline = free["guest"]["horse"]
-        wait(ctx, subject, "the free horse's graph advances again on the guest",
-             lambda rows: agree(rows) and identities(rows) == identities(initial)
-             and rows["guest"]["horse"].get("graph") == baseline["graph"]
-             and rows["guest"]["horse"]["played"] > baseline["played"])
+        if identities(solo) != identities(initial):
+            raise ctx.failure("Horse or player replaced while boarding")
+        ride_together(ctx, subject, driver, solo)
