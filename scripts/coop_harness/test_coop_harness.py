@@ -62,6 +62,7 @@ class NativeSave(unittest.TestCase):
         self.ctx.failure = AssertionError
         self.ctx.player_command = Mock()
         self.ctx.console_on = Mock()
+        self.ctx.system_chat = Mock(return_value=[])
         self.ctx.saves_written = Mock()
 
     @staticmethod
@@ -108,6 +109,22 @@ class NativeSave(unittest.TestCase):
             native_save.refused(self.ctx, "load sample", "Only the host loads")
         self.ctx.player_command.assert_called_with("guest", {"cmd": "log_trail", "since": 73})
         self.ctx.console_on.assert_called_once_with("guest", "load sample")
+
+    def test_refusal_needs_a_new_line_on_the_guest_only(self):
+        reason = "Only the host saves"
+        self.ctx.log_mark = Mock(return_value=3)
+        self.ctx.expect_logged = Mock(return_value=reason)
+        for guest, host, accepted in (([reason], [], False), ([reason, reason], [reason], False),
+                                      ([reason, reason], [], True)):
+            with self.subTest(guest=guest, host=host), patch.object(native_save, "log"):
+                chats = {"client": [reason], "": []}
+                self.ctx.system_chat.side_effect = chats.__getitem__
+                self.ctx.console_on.side_effect = lambda *_: chats.update({"client": guest, "": host})
+                if accepted:
+                    native_save.refused(self.ctx, "save sample", reason)
+                else:
+                    with self.assertRaises(AssertionError):
+                        native_save.refused(self.ctx, "save sample", reason)
 
     def test_redirected_native_save_folder_is_refused(self):
         with tempfile.TemporaryDirectory() as root:

@@ -129,9 +129,16 @@ def checkpoint(ctx, files, host, guest):
 
 
 def refused(ctx, command, reason):
+    def notices(instance):
+        return sum(line.startswith(reason) for line in ctx.system_chat(instance))
+
+    before = notices("client")
     since = ctx.log_mark("guest")
     ctx.console_on("guest", command)
     log(ctx.expect_logged("guest", f"Save or load declined: {reason}", since))
+    ctx.wait_for(f"new guest chat line for {reason}", lambda: notices("client") > before, 10)
+    if notices(""):
+        raise ctx.failure(f"The host saw the guest's private refusal: {reason}")
 
 
 def inspect_save(ctx, path, actor):

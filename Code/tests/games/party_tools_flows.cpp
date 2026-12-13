@@ -1,5 +1,6 @@
 #include <fake/PairGames.h>
 #include <fake/SaveGames.h>
+#include <join/SavePublication.h>
 #include <tools/rules/Difficulty.h>
 
 using namespace Coop;
@@ -53,15 +54,19 @@ TEST_CASE_METHOD(Party, "Steam intents, syntax errors and local refusals stay on
     CHECK(tools.Submit("/leave").action == ChatAction::Leave);
     CHECK(tools.Submit("/invite").action == ChatAction::Ignore);
     CHECK(tools.Submit("/difficulty novice").action == ChatAction::Ignore);
-    tools.Refuse("Only the host can load a save.");
+    SavePublication access;
+    access.Begin(SaveMode::Guest, 1);
+    tools.Refuse(access.Refusal(SaveRequest::Load, SaveFailure::GuestLoad).notice);
+    tools.Refuse(access.Refusal(SaveRequest::Save, SaveFailure::GuestSave).notice);
     CHECK(guest.Outgoing().empty());
     Settle();
     CHECK(host.Tools().DrainChat().empty());
     const auto lines = tools.DrainChat();
-    REQUIRE(lines.size() == 3);
+    REQUIRE(lines.size() == 4);
     CHECK(lines.front().text.starts_with("Use /invite"));
     CHECK(lines.at(1).text == kHostDifficultyOnly);
-    CHECK(lines.back().text == "Only the host can load a save.");
+    CHECK(lines.at(2).text.starts_with("Only the host loads saves"));
+    CHECK(lines.back().text.starts_with("Only the host saves"));
     for (const auto& line : lines)
     {
         CHECK(line.system);
