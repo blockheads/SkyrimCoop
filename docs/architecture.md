@@ -132,18 +132,19 @@ frame. [Game](../Code/sync/game/Game.cpp) sends those facts to party chat before
 processing later requests. Inventory supplies the display name. A key copied to other
 bags or a reward delivered to a late arrival has already been announced.
 
-### When a guest chooses a gift
+### When a player chooses a gift
 
 Skyrim asks the host for a number when a script opens a gift menu.
 [Scripts](../Code/sync/scripts/Gifts.cpp) keeps the waiting script on the host and offers the
-choice to the player who picked the line. If the NPC is giving supplies, the guest first reads
-the NPC's inventory through [the normal container list](../Code/sync/holders/Holders.cpp).
-[Gift rules](../Code/sync/holders/rules/Gifts.cpp) decide when that copy can show the menu.
+choice to the player who picked the line. Both players need an active offer. The host uses
+the NPC's own inventory. A guest taking supplies first reads that inventory through
+[the normal container list](../Code/sync/holders/Holders.cpp).
+[Gift rules](../Code/sync/holders/rules/Gifts.cpp) decide when to show the menu.
 
 Selections and dismissal use the same ordered queue. [HostHolders](../Code/sync/holders/HostHolders.cpp)
 checks the participants and values only the items that moved. A refusal adds nothing. Closing the
 menu returns the total once. When interruption resumes a script, Skyrim can still have a final
-selection queued. The guest keeps the old ticket through that input and holds any new invitation
+selection queued. The picker keeps the old ticket through that input and holds any new invitation
 until the old window is gone. [The game cases](../Code/tests/games/script_dispatch_flows.cpp)
 cover this overlap, a slow stock read, the NPC dying mid-transfer and a save during the write.
 

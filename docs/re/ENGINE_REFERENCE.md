@@ -545,7 +545,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Shop.cpp:38](../../Code/adapters/Holders/Shop.cpp#L38) |  |
 | 40488 | `0x7499e0` | `PlayerCharacter::AddSkillExperience` | CL meh | call | `award` | [Shop.cpp:115](../../Code/adapters/Holders/Shop.cpp#L115) |  |
 | 51017 | `0x905290` | `ItemList__GetSelectedItem` | IDA | call | `selected` | [Shop.cpp:89](../../Code/adapters/Holders/Shop.cpp#L89) |  |
-| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:101](../../Code/adapters/Holders/MenuAccess.cpp#L101) |  |
+| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:102](../../Code/adapters/Holders/MenuAccess.cpp#L102) |  |
 | 51834 | `0x942320` | `?` | - | call | `keepLooking` | [MenuAccess.cpp:77](../../Code/adapters/Holders/MenuAccess.cpp#L77) | **undocumented** |
 
 ## adapters/Inventory
@@ -730,7 +730,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 24075 | `0x3a4c00` | `?` | IDA | call | `setRank` | [Rewards.cpp:191](../../Code/adapters/Scripts/Rewards.cpp#L191) |  |
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Dispatch.cpp:269](../../Code/adapters/Scripts/Dispatch.cpp#L269) |  |
 | 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Conditions.cpp:230](../../Code/adapters/Scripts/Conditions.cpp#L230) |  |
-| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [NativeCalls.cpp:601](../../Code/adapters/Scripts/NativeCalls.cpp#L601) |  |
+| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [NativeCalls.cpp:598](../../Code/adapters/Scripts/NativeCalls.cpp#L598) |  |
 | 50955 | `0x901cc0` | `BarterMenu::OpenMenu` | CL meh | call | `barter` | [Dispatch.cpp:270](../../Code/adapters/Scripts/Dispatch.cpp#L270) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | call | `inventory` | [Dispatch.cpp:271](../../Code/adapters/Scripts/Dispatch.cpp#L271) |  |
 | 52942 | `0x992270` | `?` | - | call | `training` | [Dispatch.cpp:272](../../Code/adapters/Scripts/Dispatch.cpp#L272) | **undocumented** |

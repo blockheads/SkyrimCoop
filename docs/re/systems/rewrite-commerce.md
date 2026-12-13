@@ -23,13 +23,14 @@ GiftMenu::OpenMenu_Impl (51576, 930040) dereferences its third argument, a point
 pointer. For presentation without a local VM stack, pass the **address of an empty pointer**. Preserve
 the filter by plugin form ID (BGSListForm, type 91). Never send a VM pointer or an FF form. The ordinary
 native allocates the callback with stack ID at +10h and VM at +18h. A second request while occupied calls
-the incoming callback's slot 1 with zero. A guest pick leaves the issuing host VM waiting via 104851.
-Only the host can resume that exact stack. A refusal to open gives it zero.
+the incoming callback's slot 1 with zero.
 
-Only the host's native menu has a local callback that can authorize a selection without a
-ticket. Every guest selection must belong to a live offer. The guest opens that window through
-the adapter, outside its own VM. A mod calling `ShowGiftMenu` independently from a guest-only
-effect gets zero. This keeps the guest from counting a selection the host cannot honor.
+In co-op, either player can pick. The issuing host VM waits via 104851. The adapter shows
+the menu with an empty callback on the picker's game. Every selection needs the current
+offer. The host returns the value of the items it actually transferred to the waiting
+stack. A refused opening returns zero. This prevents the menu's own running total from
+paying for an item the player still has after an interruption. A mod calling
+`ShowGiftMenu` independently from a guest-only effect gets zero. Solo calls remain native.
 The [named-item case](../../../Code/tests/games/holder_transfer_flows.cpp) follows the same item
 through two different guests' menus, each with its own host script.
 
@@ -38,10 +39,12 @@ unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn
 A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks leaving the callback live.
 [CloseForDialogue](../../../Code/sync/dialogue/rules/Intercept.cpp) distinguishes a normal gift close
 from closing a shop. [Conversations](../../../Code/adapters/Dialogue/Menu.cpp) keeps that decision
-with the menu name. The host also discards gift presses through the first frame that sees the menu
-closed. In `native-gift-interrupt`, let Lydia interrupt the host's potion offer to Valdr. Track
-the same VM stack until it finishes, verify the two new speakers and check that neither player
-lost a potion or reached stage 20. A closed movie by itself cannot establish any of these outcomes.
+with the menu name. In `native-gift-interrupt`, Lydia interrupts the host's potion offer to
+Valdr. Track the same VM stack until it finishes, verify Lydia on both games and check that
+neither player lost a potion or reached stage 20. That scenario selects no item. The
+[game cases](../../../Code/tests/games/conversation_flows.cpp) also press during the interruption
+and open a fresh gift. The fake checks the offer and the return value. Only the native
+check can establish that Skyrim processes the requested close.
 
 51567 (92F6B0) registers ItemSelect at 92FB30. It borrows a list matching the ownership filter and calls
 the giver's +2B0h removal at 92FC8B with reason 4 and the receiver. It adds quantity × entry value to
@@ -67,7 +70,8 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   mutation and counts only the observed quantity afterward. The picker sends no price.
 - [SelectHolderItem](../../../Code/adapters/Holders/MenuAccess.cpp) intercepts the
   native removal. [RemoveItem](../../../Code/hooks/Intercepts/Holders.cpp) returns
-  without calling the original for that press. An accepted transfer changes the
+  without calling the original for that press. The host moves items directly between
+  its character and the NPC for a local transfer. An accepted guest transfer changes the
   guest bag through the normal amount message. A refusal leaves its contents alone.
   A UI job can select and close after the game has already drained its input. Keep the
   offer's ticket through the first input drain after the window disappears. This puts
@@ -75,11 +79,12 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   carrying the old ticket, even while the window is still closing. If the resumed
   script immediately requests another gift, keep that invitation until the last
   input from the first movie has drained. A cancellation names just one invitation.
-- For an NPC offering supplies, the picker registers a temporary holder list. The
+- When an NPC offers supplies, a host picker uses the NPC's own inventory. A guest
+  registers a temporary holder list. The
   copy must match the host's contents before Show because actor reports carry
   equipment only and a visible menu borrows the item lists. The temporary viewer
   closes when the menu opens or the offer ends.
-  With protocol 59 the host sends `NotifyHolderOpened` after publishing the contents.
+  Since protocol 59 the host sends `NotifyHolderOpened` after publishing the contents.
   The guest waits for its own opening press and at least that revision before checking
   the local list. An older broadcast for the same NPC cannot open the gift menu.
   A refused or unmatched list ends the offer without a container notice.
@@ -93,7 +98,7 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   Failure to appear returns zero. Back, dismissal or departure returns the value
   already committed. The death of the original speaker also ends the offer, even
   when the body retains the same identity.
-- A manual save with a guest picker open reports that the party is not ready. When
+- A manual save with a picker open reports that the party is not ready. When
   no other work blocks the save, the next publication interrupts just the offers
   open at the press. An offer that arrives later keeps its window. The serial
   update resumes the script outside the callback lock. Save again after settlement.
