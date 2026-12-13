@@ -364,11 +364,13 @@ TEST_CASE("A menu opening in flight during a forced greeting leaves no live view
     games.Frame(8);
     REQUIRE(guest.Current().forced);
     const auto reads = home.holders.reads;
+    // An actor copy can receive the initial contents even as a bystander.
+    const auto before = guest.holders.objects.at(merchant).items;
     home.holders.objects.at(merchant).items[goldStack] += 10;
     home.game.Holders().Changed(merchant);
     games.Frame();
     CHECK(home.holders.reads == reads);
-    CHECK(guest.holders.objects.at(merchant).items.empty());
+    CHECK(guest.holders.objects.at(merchant).items == before);
 }
 
 TEST_CASE_METHOD(ConversationGames, "A guard can greet again on the frame the old conversation ends",

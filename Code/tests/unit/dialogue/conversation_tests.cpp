@@ -120,6 +120,10 @@ TEST_CASE("Only a valid forced greeting from the host interrupts everyone's menu
 {
     const DialogueVote greet{DialogueAction::Force, first, npc};
     CHECK(InterruptsMenus({host, greet}, host, true));
+    auto active = Talking();
+    active.forced = true;
+    CHECK(DecideVote(active, {}, {host, greet}, party, host, true, false).result == VoteResult::Ignore);
+    CHECK(DecideVote({}, {}, {host, greet}, party, host, true, false).result == VoteResult::Start);
     CHECK_FALSE(InterruptsMenus({guest, greet}, host, true));
     CHECK_FALSE(InterruptsMenus({host, greet}, host, false));
     CHECK_FALSE(InterruptsMenus({host, {DialogueAction::Talk, first, npc}}, host, true));
