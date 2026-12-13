@@ -320,6 +320,26 @@ TEST_CASE_METHOD(MenuFlow, "A refreshed catalogue invalidates old decisions even
     CHECK(port.backups == sent + 1);
 }
 
+TEST_CASE_METHOD(MenuFlow, "A guest can cancel while the host is still preparing the world after a solo pick",
+                 "[join][picker-input][req:features/session:R2][req:features/session:R4]")
+{
+    Open();
+    Press(2);
+    REQUIRE(port.status.hasBackup);
+    REQUIRE(port.selected == 1);
+    if (GENERATE(false, true))
+    {
+        port.status.hasGame = true;
+        port.status.entry = EntryPhase::Waiting;
+        Frame();
+    }
+    REQUIRE(Panel().state == JoinState::ReceivingWorld);
+    Press({});
+    CHECK(port.departures == std::vector{GuestDeparture::Quit});
+    CHECK(port.backups == 1);
+    CHECK(port.sent.size() == 1);
+}
+
 TEST_CASE_METHOD(MenuFlow, "Every choice from solo play waits for a successful private save",
                  "[join][pick][req:features/session:R2][req:features/session:R6]")
 {
@@ -411,6 +431,45 @@ TEST_CASE_METHOD(MenuFlow,
     CHECK(port.selected == 0);
     CHECK(port.backups == 0);
     CHECK(port.sent.empty());
+}
+
+TEST_CASE_METHOD(MenuFlow, "Closing inventory restores the missing current character on the same Steam offer",
+                 "[join][picker-input][req:features/session:R2][req:features/session:R6]")
+{
+    port.readingItems = true;
+    Open();
+    const auto blocked = Panel();
+    REQUIRE(blocked.message.contains("inventory"));
+    REQUIRE(blocked.choices.size() == 3);
+    const auto reads = port.reads;
+    Frame();
+    CHECK(port.reads == reads);
+    CHECK(Panel().revision == blocked.revision);
+
+    port.readingItems = false;
+    Frame();
+    const auto reopened = Panel();
+    REQUIRE(reopened.choices.size() == 4);
+    CHECK(reopened.revision != blocked.revision);
+    CHECK(reopened.message.empty());
+    REQUIRE(reopened.choices.at(2).character);
+    CHECK(reopened.choices.at(2).character->source == CharacterSourceRow::Current);
+    CHECK(port.reads == reads + 1);
+    CHECK(port.loads == 1);
+
+    // The new character button used to occupy the current character's row.
+    menu.Respond(DecideJoinAction(blocked, blocked.revision, 2));
+    CHECK(port.starts == 0);
+    CHECK(port.backups == 0);
+    port.readingItems = true;
+    Frame();
+    port.readingItems = false;
+    Frame();
+    CHECK(Panel().revision == reopened.revision);
+    CHECK(port.reads == reads + 1);
+    Press(2);
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown.id == CharacterId{3});
 }
 
 TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and waits for Skyrim before a fresh capture",

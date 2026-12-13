@@ -247,6 +247,31 @@ TEST_CASE("The panel owns the mismatch sentence and each copied difference after
     CHECK(panel.details == std::vector<std::string>{"The guest is missing A.esp.", "Only the guest loads B.esp."});
 }
 
+TEST_CASE("A guest waiting in the original game can cancel until Skyrim starts loading",
+          "[join][picker-input][req:features/session:R2][req:features/session:R4]")
+{
+    JoinFacts facts{.room = RoomState::Connected, .choiceSent = true, .inGame = true, .revision = 7};
+    const auto checkCancel = [&] {
+        const auto panel = DescribeJoin(facts);
+        CHECK(DecideJoinAction(panel, 7, {}).action == JoinAction::Cancel);
+        CHECK(DecideJoinAction(panel, 6, {}).action == JoinAction::Ignore);
+        CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Cancel);
+    };
+    checkCancel();
+    facts.choiceSent = false;
+    facts.hasGame = true;
+    for (const auto phase : {EntryPhase::Waiting, EntryPhase::Transfer, EntryPhase::MissingBase})
+    {
+        facts.entry = phase;
+        checkCancel();
+    }
+    facts.entry = EntryPhase::Transfer;
+    facts.loading = LoadResult::Pending;
+    CHECK(DecideJoinAction(DescribeJoin(facts), 7, {}).action == JoinAction::Ignore);
+    facts.entry = EntryPhase::Ready;
+    CHECK(DecideJoinAction(DescribeJoin(facts), 7, {}).action == JoinAction::Ignore);
+}
+
 TEST_CASE("Guest entry moves from the host save through transfer and installation to play",
           "[join][panel][req:features/session:R1][req:features/session:R6]")
 {
