@@ -23,14 +23,19 @@ TEST_CASE("Only the subscribed camera can report changes for this world, viewer 
     host.UpdateAt(125);
     host.BetweenFrames();
     Session viewer(world, ben, ana);
-    for (auto& packet : host.Outgoing())
-        if (packet.destination == ben)
-            viewer.Bind(ana).Receive(std::move(packet.bytes));
-    SightCheck check;
-    for (const auto& input : viewer.Drain())
-        if (input.notice)
-            if (const auto* request = MessageAs<NotifyCheckSight>(*input.notice))
-                check = *request;
+    const auto nextCheck = [&] {
+        for (auto& packet : host.Outgoing())
+            if (packet.destination == ben)
+                viewer.Bind(ana).Receive(std::move(packet.bytes));
+        std::vector<SightCheck> checks;
+        for (const auto& input : viewer.Drain())
+            if (input.notice)
+                if (const auto* request = MessageAs<NotifyCheckSight>(*input.notice))
+                    checks.push_back(*request);
+        REQUIRE(checks.size() == 1);
+        return checks.front();
+    };
+    const auto check = nextCheck();
     REQUIRE(check.ticket != ActionId{});
     REQUIRE(check.viewer == second);
     const auto report = [&](PlayerId aSender, SightCheck aCheck, bool aSees = true, WorldId aWorld = world) {
@@ -62,26 +67,27 @@ TEST_CASE("Only the subscribed camera can report changes for this world, viewer 
     CHECK(ask() == false);
     host.UpdateAt(3125);
     host.BetweenFrames();
-    for (auto& packet : host.Outgoing())
-        if (packet.destination == ben)
-            viewer.Bind(ana).Receive(std::move(packet.bytes));
-    SightCheck renewed;
-    int requests{};
-    for (const auto& row : viewer.Drain())
-        if (row.notice)
-            if (const auto* watch = MessageAs<NotifyCheckSight>(*row.notice))
-            {
-                renewed = *watch;
-                ++requests;
-            }
-    REQUIRE(requests == 1);
-    REQUIRE(renewed.ticket != check.ticket);
+    // A delayed answer survives a renewal of the same active watch.
+    REQUIRE(nextCheck() == check);
     report(ben, check);
     host.UpdateAt(3150);
     host.BetweenFrames();
-    CHECK(ask() == false);
-    report(ben, renewed);
-    host.UpdateAt(3175);
+    CHECK(ask() == true);
+
+    // After idle expiry a new subscription cannot use a previous ticket.
+    host.UpdateAt(7200);
+    host.BetweenFrames();
+    REQUIRE_FALSE(ask().has_value());
+    host.UpdateAt(7225);
+    host.BetweenFrames();
+    const auto fresh = nextCheck();
+    REQUIRE(fresh.ticket != check.ticket);
+    report(ben, check);
+    host.UpdateAt(7250);
+    host.BetweenFrames();
+    CHECK_FALSE(ask().has_value());
+    report(ben, fresh);
+    host.UpdateAt(7275);
     host.BetweenFrames();
     CHECK(ask() == true);
 }
