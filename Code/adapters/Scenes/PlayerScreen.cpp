@@ -65,31 +65,40 @@ ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
     auto* world = TES::Get();
     if (!world)
         return nullptr;
+    // Apply appends. Holds of the same form share its latest age. Blend owns its own pair.
     ImageSpaceModifierInstanceForm* latest{};
     for (auto* instance : world->activeImageSpaceModifiers)
         if (auto* image = instance ? instance->AsForm() : nullptr;
-            image && image->pImod && image->pImod->formID == aForm)
-            latest = image; // 18570 appends on each Apply.
+            image && !(image->flags & 6) && image->pImod && image->pImod->formID == aForm)
+            latest = image;
     return latest;
 }
 
 bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
 {
+    if (aEffect.resume && *aEffect.resume > 0 && !aImage.animated)
+        return false;
     std::optional<float> start;
-    if (aEffect.elapsed > 0)
+    if (aEffect.resume && aImage.animated)
     {
         const auto* now = ImageClock();
-        if (!now || !aImage.animated || aEffect.elapsed > aImage.duration)
+        if (!now || *aEffect.resume > aImage.duration)
             return false;
-        start = *now - aEffect.elapsed;
+        start = *now - *aEffect.resume;
         if (!std::isfinite(*start) || *start <= ImageSpaceModifierInstanceForm::kNotStarted)
             return false;
     }
-    ENGINE_FUNCTION(apply, 55936);
-    auto* instance = apply(nullptr, 0, &aImage, aEffect.strength);
-    if (!instance || instance != LatestImage(aImage.formID))
-        return false;
-    if (start)
+
+    // A joining game may already have this instance from 35657.
+    auto* instance = aEffect.resume ? LatestImage(aImage.formID) : nullptr;
+    if (!instance)
+    {
+        ENGINE_FUNCTION(apply, 55936);
+        instance = apply(nullptr, 0, &aImage, aEffect.strength);
+        if (!instance)
+            return false;
+    }
+    if (start && instance == LatestImage(aImage.formID))
         instance->started = *start;
     return true;
 }

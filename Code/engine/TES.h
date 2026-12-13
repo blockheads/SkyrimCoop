@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESImageSpaceModifier.h>
 #include <Primitives.h>
 #include <ExtraData/ExtraContainerChanges.h>
 
@@ -39,15 +40,6 @@ struct GridCellArray
 
 static_assert(offsetof(GridCellArray, arr) == 0x18);
 
-struct TESImageSpaceModifier : TESForm
-{
-    bool animated;
-    uint8_t pad21[3];
-    float duration;
-};
-static_assert(offsetof(TESImageSpaceModifier, animated) == 0x20);
-static_assert(offsetof(TESImageSpaceModifier, duration) == 0x24);
-
 struct ImageSpaceModifierInstanceForm;
 
 // An image-space modifier running (CommonLibSSE-NG ImageSpaceModifierInstance, an NiObject).
@@ -68,10 +60,11 @@ struct ImageSpaceModifierInstanceForm : ImageSpaceModifierInstance
     static constexpr float kNotStarted = -10001.f; // 18567 writes the clock on the first render.
     uint8_t pad8[0x20 - 0x8];
     float started;
-    uint32_t pad24;
+    uint32_t flags; // 35657 restores cross-fade pointers from bits 2 and 4.
     TESImageSpaceModifier* pImod;
 };
 static_assert(offsetof(ImageSpaceModifierInstanceForm, started) == 0x20);
+static_assert(offsetof(ImageSpaceModifierInstanceForm, flags) == 0x24);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, pImod) == 0x28);
 
 struct TES

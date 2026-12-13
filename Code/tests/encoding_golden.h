@@ -49,7 +49,7 @@
     {"NotifyRecovery", "2f0101019120"},
     {"NotifySaveChunk", "06027331027332b360c58001d5a00104007337"},
     {"NotifyScreenAnswer", "4a019120"},
-    {"NotifyScreenChange", "48010101478166c1020200000088400000a8400000c840027337"},
+    {"NotifyScreenChange", "48010101478166c1020200000088400000a8400000c840010000e840027338"},
     {"NotifyScreenQuestion", "49010102733102027332027333"},
     {"NotifyScriptMenu", "3a0101010101"},
     {"NotifyScriptPlaced", "53010191200101a3400101"},
