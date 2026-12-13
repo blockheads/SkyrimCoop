@@ -43,7 +43,8 @@ enum class GiftAction : uint8_t
     Finish
 };
 [[nodiscard]] GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow);
-[[nodiscard]] bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer);
+[[nodiscard]] bool MatchesGift(PlayerId aSender, PlayerId aHost, const HolderRequest& aRequest,
+                               const std::optional<GiftOffer>& aOffer);
 [[nodiscard]] bool IsGift(HolderAction aAction);
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,

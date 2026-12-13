@@ -481,6 +481,12 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
             plan.itemPlayer = aCall.self;
         return plan;
     }
+    // Only a host script can offer an NPC's inventory. A guest displays that offer directly.
+    if (plan.task == NativeTask::Gift && party.local != party.host)
+    {
+        plan.suppress = true;
+        return plan;
+    }
     if (cause.departed && (menu || plan.task == NativeTask::Gift || aCall.kind.stat != StatKind::None))
     {
         plan.suppress = true;

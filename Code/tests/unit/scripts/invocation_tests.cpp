@@ -381,7 +381,9 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 5);
     CHECK_FALSE(query({{"Quest", "SetCurrentStageID"}}).cause.personal);
     cause = ScriptCause{world};
-    CHECK_FALSE(query({{"Actor", "ShowGiftMenu"}, 99}).answer);
+    const auto local = query({{"Actor", "ShowGiftMenu"}, 99});
+    CHECK_FALSE(local.answer);
+    CHECK_FALSE(local.suppress);
     CHECK(query({{"Actor", "GetGoldAmount"}, 0x14}).answer == 11);
 }
 

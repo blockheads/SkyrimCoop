@@ -36,7 +36,7 @@ TEST_CASE("Only the host's native gift menu can transfer without a script ticket
         host.Bind(ben).Receive(std::move(packet.bytes));
     settle();
     CHECK(host.HostItems()->CountStack(ben, plainMug) == 0);
-    CHECK(menus.objects.at(innkeeper.form).items[plainMug] == 1);
+    CHECK(menus.objects.at(innkeeper.form).items == Bag{{plainMug, 1}});
 
     host.Holders().Use({innkeeper, take});
     settle();
