@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <quests/HostQuests.h>
 #include <quests/rules/Journal.h>
+#include <quests/rules/Story.h>
 
 namespace Coop
 {
@@ -29,15 +30,13 @@ void HostQuests::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, 
 void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, const CopyView& aActors,
                        uint64_t aNow)
 {
-    // A fresh seat can report arrival before its first copy has finished building.
     std::erase_if(m_deeds, [&](const Pending& pending) {
         const auto& deed = pending.deed;
         const auto* who = aView.Member(pending.sender);
-        if (!who || who->body != deed.player || !who->alive)
-            return true;
         const auto* actor = Find(aActors.actors, deed.player.actor);
-        if (!who->copy || !who->handle || !actor || !actor->ready || actor->binding != who->copy)
-            return aNow - pending.since >= 5000;
+        const auto step = DecideDeed(deed, who, actor, aNow - pending.since);
+        if (step != DeedStep::Raise)
+            return step == DeedStep::Discard;
         if (const auto schema = aPort.Schema(deed.type); schema && FitsStory(*schema, deed))
             if (const auto id = aPort.Raise(deed, *who->copy))
                 aInput.Raised(*id, *who);

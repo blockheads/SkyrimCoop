@@ -26,6 +26,17 @@ bool OwnsDeed(PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDee
            aDeed.type && aDeed.members.size() <= 6;
 }
 
+DeedStep DecideDeed(const StoryDeed& aDeed, const ScriptMember* apMember, const Representation* apActor,
+                    uint64_t aElapsedMs)
+{
+    if (!apMember || apMember->body != aDeed.player || !apMember->alive)
+        return DeedStep::Discard;
+    // Arrival can precede the host's first usable copy. A ready copy wins even on the last frame.
+    if (apMember->copy && apMember->handle && apActor && apActor->ready && apActor->binding == apMember->copy)
+        return DeedStep::Raise;
+    return aElapsedMs < 5000 ? DeedStep::Wait : DeedStep::Discard;
+}
+
 bool FitsStory(const StorySchema& aSchema, const StoryDeed& aDeed)
 {
     if (!aSchema.type || aSchema.type != aDeed.type || aSchema.fields.size() != aDeed.members.size() ||

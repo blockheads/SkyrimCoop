@@ -1,6 +1,7 @@
 #pragma once
 #include <quests/QuestTypes.h>
 #include <array>
+#include <copy/CopyTypes.h>
 #include <map>
 #include <optional>
 #include <party/ActivityTypes.h>
@@ -10,6 +11,14 @@
 namespace Coop
 {
 [[nodiscard]] bool OwnsDeed(PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed);
+enum class DeedStep : uint8_t
+{
+    Discard,
+    Wait,
+    Raise
+};
+[[nodiscard]] DeedStep DecideDeed(const StoryDeed& aDeed, const ScriptMember* apMember,
+                                  const Representation* apActor, uint64_t aElapsedMs);
 [[nodiscard]] bool FitsStory(const StorySchema& aSchema, const StoryDeed& aDeed);
 [[nodiscard]] std::optional<StoryDeed> DescribeStory(const ObservedStory& aEvent, ActorLife aLocal,
                                                    const std::array<StoryReference, 6>& aReferences);

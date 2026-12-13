@@ -130,6 +130,43 @@ TEST_CASE("Only the guest's current character can report its deed and no actor c
     CHECK_FALSE(FitsStory(arrival.schema, *deed));
 }
 
+TEST_CASE("A story deed waits only for the matching copy of its living player", "[story][req:features/world:E5]")
+{
+    constexpr ActorLife body{SubjectId{8}, LifeId{2}};
+    const StoryDeed deed{body, 1};
+    ScriptMember member{PlayerId{2}, body, ActorKey{WorldId{7}, body, 42, 1}, 12};
+    Representation actor{{}, member.copy, true};
+    CHECK(DecideDeed(deed, nullptr, &actor, 0) == DeedStep::Discard);
+    CHECK(DecideDeed(deed, &member, nullptr, 4999) == DeedStep::Wait);
+    CHECK(DecideDeed(deed, &member, nullptr, 5000) == DeedStep::Discard);
+    CHECK(DecideDeed(deed, &member, &actor, 5000) == DeedStep::Raise);
+    CHECK(DecideDeed(deed, &member, &actor, 6000) == DeedStep::Raise);
+
+    SECTION("The reference, handle and copy registration must all be usable")
+    {
+        actor.ready = false;
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Wait);
+        actor.ready = true;
+        ++actor.binding->registration;
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Wait);
+        actor.binding = member.copy;
+        member.handle = 0;
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Wait);
+        member.handle = 12;
+        actor.binding.reset();
+        member.copy.reset();
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Wait);
+    }
+    SECTION("A replacement or death discards the deed immediately")
+    {
+        member.alive = false;
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Discard);
+        member.alive = true;
+        member.body.life = LifeId{3};
+        CHECK(DecideDeed(deed, &member, &actor, 0) == DeedStep::Discard);
+    }
+}
+
 TEST_CASE("A mod's integer, a workbench and a plugin item follow the registered schema",
           "[story][req:features/world:E5]")
 {
