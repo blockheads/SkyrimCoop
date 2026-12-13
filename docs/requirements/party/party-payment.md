@@ -1,6 +1,6 @@
 # A party payment
 
-A price the whole party pays together. **New:** wanted, not in today's mod, and nothing checks it.
+A price the whole party pays together. **New** in the rewrite.
 
 ## Requirements
 
@@ -26,5 +26,11 @@ A price the whole party pays together. **New:** wanted, not in today's mod, and 
   count is the script's, not the journal's: a script that asks for ten of twelve pelts leaves two, and one that takes
   the whole stack takes all twelve.
 
-Checked by: nothing; not built. Today each of these prices is paid whole by the player who picks the line, and a
-quest counts the items of the player who last picked one up.
+## Checked by
+
+GameTests covers the split and short purses (R1 and R2), the party's gold check (R3),
+the distinction between a story charge and personal spending (R4) and item hand-ins (R5).
+
+- R1 and R2 use `GameTests "[req:party/party-payment:R1]"` and `GameTests "[req:party/party-payment:R2]"`.
+- R3 and R4 use `GameTests "[req:party/party-payment:R3]"` and `GameTests "[req:party/party-payment:R4]"`.
+- R5 uses `GameTests "[req:party/party-payment:R5]"`.

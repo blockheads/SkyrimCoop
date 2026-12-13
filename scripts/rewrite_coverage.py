@@ -147,7 +147,10 @@ def documents(texts):
             bullets[name] = cited_rules(key, " ".join(item.split()))
         # A bare filter continues the last named suite, even after explanatory prose.
         suite = None
-        checked = text.partition("Checked by:")[2].partition("## Engine facts")[0]
+        heading = re.search(r"^(?:Checked by:|## Checked by$)", text, re.M)
+        if not heading:
+            continue
+        checked = text[heading.end():].partition("## Engine facts")[0]
         for prefix, spec in re.findall(r'`(?:(\w+Tests)\s+)?"(\[[^"]+)"`', checked):
             suite = prefix or suite
             if suite == "GameTests":

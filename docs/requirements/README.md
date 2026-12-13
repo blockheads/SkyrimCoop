@@ -1,7 +1,14 @@
 # Requirements
 
-What the mod has to do, extracted from the code's tests and the engine notes (started 2026-12-10). The rewrite of
-`Code/sync/` is judged against these, not against today's code. Many small files in three layers.
+These files describe what players should experience. We extracted them from tests and
+engine notes starting on 2026-12-10. The numbered rules define the behavior of the rewrite.
+
+**Reading the evidence.** References to “today”, “new”, missing checks and opposite
+assertions describe the original build at `dc4d621a2`. For current coverage run
+`python3 scripts/rewrite_coverage.py --requirements`. The [migration ledger](../../scripts/rewrite_coverage.tsv)
+maps each earlier game case to its replacement or explains why it needs the engine.
+The [testing guide](../design/testing.md#session-checks-at-final-integration) separates
+what has run in Skyrim from what still needs a live check.
 
 ## The base
 
@@ -78,7 +85,7 @@ read the same after a rewrite.
 A general or party file has **Requirements** (R), what checks them, its **Engine facts** (E) and its **Open
 questions**, as parts 2 to 5 below.
 
-A file or a requirement marked **new** is wanted and not in today's mod: nothing checks it, and the rewrite adds it.
+A file or requirement marked **new** describes a change from the original build.
 
 A feature file has up to five parts:
 

@@ -58,6 +58,14 @@ Checked by: `GameTests "[a][b]"` (movement), `"[c]"`, `UnitTests "[d]"`, `"[e]"`
         self.assertEqual(bullets, {"features/a#One rider": set()})
         self.assertEqual(filters, {("features/a", "[a][b]"), ("features/a", "[c]")})
 
+    def test_checked_by_heading_collects_only_the_documented_filters(self):
+        _, _, filters = coverage.documents({"party/payment": '''Before `GameTests "[ignored]"`
+## Checked by
+- Use `GameTests "[req:party/payment:R1]"`.
+## Engine facts
+See `GameTests "[ignored]"`.'''})
+        self.assertEqual(filters, {("party/payment", "[req:party/payment:R1]")})
+
     def test_inherited_rule_must_match_one_of_the_bullets_citations(self):
         item = "See [speech](speech.md#lines)\n R2 to R4 and [paid](../party/gold.md) R1, R3."
         cited = coverage.cited_rules("features/hire", item)

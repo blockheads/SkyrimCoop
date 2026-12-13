@@ -29,7 +29,9 @@ to start a private Steam lobby. Until you do, the Steam overlay has no SkyrimCoo
 - `/steam` opens the invite overlay so you can pick friends.
 - `/invite <Steam name>` sends an invite directly. Use your friend's full Steam name.
 
-Only the host saves and loads the shared world.
+Only the host saves and loads the shared world. If the game says the party changed
+during a save, save again before leaving. The earlier file can contain an older
+party record and miss the latest reward or trade.
 
 ## A friend
 
@@ -39,6 +41,12 @@ character you're playing. Close any inventory window to make this choice availab
 While the host prepares the save or the world is transferring, press Esc at the prompt to cancel.
 This works from both the main menu and a loaded game.
 Once Skyrim starts loading, wait for it to finish before using `/leave`.
+
+## Leaving
+
+Type `/leave` to return to your own game. If the host leaves, the session ends for everyone.
+After an abrupt disconnect you can still use the last character record stored on your machine.
+A trade interrupted between saves can leave an item on both sides or on neither.
 
 ## Playing
 

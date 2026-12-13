@@ -27,7 +27,8 @@ what they are doing.
 - Locks / crime and weather
 - Physics!
 - Quest rewards / items are shared as party loot with a `[P]` before them
-- Shared gold / bounty
+- Shared bounties. Each character keeps their own gold. The party splits story charges, while each player
+  pays for their own shopping and training and keeps the proceeds of their sales.
 - Death! If you die you spectate until the party is out of combat for 10 seconds. If the whole party dies, the host
   loads a save
 - Saving / loading saves, loading into worlds and quicksaves: only the host saves, and the host's loads take the whole
@@ -38,7 +39,7 @@ what they are doing.
 ## Requirements
 
 - Be able to run Skyrim.
-- Skyrim SE or AE on Steam, version 1.7.104 or 1.6.1170.
+- Skyrim SE or AE on Steam, version 1.7.104. The optional 1.6.1170 build is unverified on this branch.
 - Windows, or Linux through Proton.
 - The matching SKSE for your game version:
   - 1.7.104: SKSE 2.3.1
@@ -66,6 +67,7 @@ See the [playtest guide](docs/install.md) for details.
 
 Press Enter to open the chat, then:
 
+- Use `/leave` to leave as a guest or end the session as the host.
 - `/bug <text>`: saves a bug report from every player's game.
 - `/export`: zips the session's reports to send.
 - `/perf`: frame times, memory, network traffic.
@@ -83,6 +85,9 @@ zip (each player sends their own). After a crash, start the game again and send 
 
 Development targets Steam 1.7.104. Run `scripts/check.sh` before a pull request.
 The [offline gate](docs/design/testing.md#handler-rewrite) configures missing Xmake builds.
+To follow a pickup from Skyrim to the host and back, start with the
+[architecture guide](docs/architecture.md#follow-a-pickup). See [rewrite status](docs/progress.md)
+for what has run in the game.
 
 ### Linux
 
