@@ -112,14 +112,18 @@ void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCap
 {
     const auto images = m_port ? m_port->Images() : ScreenImages{};
     RefreshSharedImages(images);
-    ScreenLayers current;
+    ScreenLayers shared, personal;
     for (const auto& [key, layers] : m_holders)
+    {
         if (key.first == PlayerId{})
-            current.insert(current.end(), layers.begin(), layers.end());
-    std::ranges::sort(current, {}, &ScreenChange::id);
-    for (const auto& held : current)
+            shared.insert(shared.end(), layers.begin(), layers.end());
+        else if (key.first == m_host)
+            personal.insert(personal.end(), layers.begin(), layers.end());
+    }
+    std::ranges::sort(shared, {}, &ScreenChange::id);
+    for (const auto& held : shared)
         m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>(JoinScene(held)));
-    for (const auto form : EndedImages(aCaptured, images, current))
+    for (const auto form : ImagesToClear(aCaptured, images, shared, personal))
     {
         const auto id = m_output.NewAction();
         const ScreenEffect release{.op = ScreenOp::Image, .release = true, .form = form};

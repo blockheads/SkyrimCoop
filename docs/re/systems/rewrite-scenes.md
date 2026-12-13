@@ -130,7 +130,10 @@ ordinary Apply, the last matching instance gives the current playback position.
   present at capture. Exclude forms with flag 1, which 35656 skips. At admission
   compare the captured forms with the host's current list and any new calls still
   waiting to play. Send a final Remove for each captured form that ended during
-  transfer. A guest's unrelated load effects are outside this comparison.
+  transfer or belongs only to the host player. A shared hold wins if both used
+  the same form. A guest's unrelated load effects are outside this comparison.
+  A timed image with no recorded holder, such as one loaded before hosting,
+  continues at its saved age on the guest and ends later by the transfer time.
 
 The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
 and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).

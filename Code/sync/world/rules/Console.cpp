@@ -1,4 +1,5 @@
 #include <charconv>
+#include <core/rules/Form.h>
 #include <memory>
 #include <world/rules/Console.h>
 
@@ -10,7 +11,7 @@ constexpr uint32_t kPlayer = 0x14;
 
 bool ValidEdit(const WorldCommand& aEdit)
 {
-    if (!aEdit.form || aEdit.form >= 0xff000000 || aEdit.form == kPlayer)
+    if (!IsFileForm(aEdit.form) || aEdit.form == kPlayer)
         return false;
     if (aEdit.op == WorldOp::Place)
         return aEdit.count > 0 && aEdit.count <= 8;

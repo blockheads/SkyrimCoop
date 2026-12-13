@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Form.h>
 #include <scenes/rules/Screen.h>
 
 namespace Coop
@@ -226,15 +227,13 @@ bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAn
            Offered(aBox.box.buttons[aAnswer.button]);
 }
 
-std::optional<float> ImageElapsed(std::optional<ImageTime> aTime)
+std::optional<float> ImageElapsed(ImageTime aTime)
 {
-    if (!aTime)
-        return {};
-    if (!aTime->duration)
+    if (!aTime.duration)
         return 0.f;
-    if (!std::isfinite(aTime->elapsed) || !std::isfinite(*aTime->duration) || aTime->elapsed > *aTime->duration)
+    if (!std::isfinite(aTime.elapsed) || !std::isfinite(*aTime.duration) || aTime.elapsed > *aTime.duration)
         return {};
-    return std::max(aTime->elapsed, 0.f);
+    return std::max(aTime.elapsed, 0.f);
 }
 
 namespace
@@ -269,19 +268,22 @@ std::vector<uint32_t> CapturedImages(const ScreenImages& aImages)
 {
     std::vector<uint32_t> forms;
     for (const auto& [form, time] : aImages)
-        if (!time.excluded && form && form < 0xff000000)
+        if (!time.excluded && IsFileForm(form))
             forms.push_back(form);
     return forms;
 }
 
-std::vector<uint32_t> EndedImages(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
-                                  const ScreenLayers& aCurrent)
+std::vector<uint32_t> ImagesToClear(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
+                                    const ScreenLayers& aShared, const ScreenLayers& aPersonal)
 {
-    std::vector<uint32_t> ended;
+    std::vector<uint32_t> clear;
     for (const auto form : aCaptured)
-        if (!PlayingImage(aImages, form) && !Current(aCurrent, {.op = ScreenOp::Image, .form = form}))
-            ended.push_back(form);
-    return ended;
+    {
+        const ScreenEffect image{.op = ScreenOp::Image, .form = form};
+        if (!Current(aShared, image) && (Current(aPersonal, image) || !PlayingImage(aImages, form)))
+            clear.push_back(form);
+    }
+    return clear;
 }
 
 bool Lasting(ScreenOp aOp)

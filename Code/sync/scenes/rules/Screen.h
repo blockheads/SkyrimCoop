@@ -16,12 +16,12 @@ namespace Coop
 [[nodiscard]] PlayerId BoxChooser(const ScriptCause& aCause, PlayerId aHost);
 [[nodiscard]] bool Interrupted(const ScreenQuestion& aQuestion, const Conversation& aTalk, PlayerId aLocal);
 [[nodiscard]] bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer);
-[[nodiscard]] std::optional<float> ImageElapsed(std::optional<ImageTime> aTime);
+[[nodiscard]] std::optional<float> ImageElapsed(ImageTime aTime);
 [[nodiscard]] ScreenLayers RefreshImages(ScreenLayers aLayers, const ScreenImages& aImages,
                                          std::optional<ActionId> aPresented);
 [[nodiscard]] std::vector<uint32_t> CapturedImages(const ScreenImages& aImages);
-[[nodiscard]] std::vector<uint32_t> EndedImages(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
-                                                const ScreenLayers& aCurrent);
+[[nodiscard]] std::vector<uint32_t> ImagesToClear(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
+                                                  const ScreenLayers& aShared, const ScreenLayers& aPersonal);
 [[nodiscard]] bool Lasting(ScreenOp aOp);
 [[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);
 [[nodiscard]] std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers);

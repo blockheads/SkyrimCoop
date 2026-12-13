@@ -9,6 +9,7 @@ struct ScenePort
 {
     virtual ~ScenePort() = default;
     [[nodiscard]] virtual ScreenView Read() const = 0;
+    // Read on a live world's frame thread, with TES and the image clock available.
     [[nodiscard]] virtual ScreenImages Images() const = 0;
     [[nodiscard]] virtual ScenePlayer Stage(const Location& aHost) const = 0;
     [[nodiscard]] virtual std::optional<PackageSlot> StartPackage(uint32_t aForm) = 0;

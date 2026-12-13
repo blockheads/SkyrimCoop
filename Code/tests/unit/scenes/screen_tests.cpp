@@ -56,7 +56,6 @@ TEST_CASE("A second absorb can reapply the same image without duplicating a hold
 TEST_CASE("An image is still live at its last key and a held fade has no playback time",
           "[screen][join][req:general/arriving-later:R2][req:general/arriving-later:R3]")
 {
-    CHECK_FALSE(ImageElapsed(std::nullopt));
     CHECK(ImageElapsed(ImageTime{.elapsed = 15.f}) == 0.f);
     CHECK(ImageElapsed(ImageTime{.elapsed = 1.25f, .duration = 1.25f}) == 1.25f);
     CHECK_FALSE(ImageElapsed(ImageTime{.elapsed = 1.26f, .duration = 1.25f}));
@@ -86,12 +85,16 @@ TEST_CASE("An image is still live at its last key and a held fade has no playbac
 TEST_CASE("Only images in the transferred save can need a late release",
           "[screen][join][save-sync][req:general/arriving-later:R5]")
 {
-    const ScreenImages saved{{10, {}}, {11, {.excluded = true}}, {12, {.duration = 2.f}}, {13, {}}, {14, {}}};
+    const ScreenImages saved{{10, {}}, {11, {.excluded = true}}, {12, {.duration = 2.f}}, {13, {}}, {14, {}},
+                             {0, {}},  {0xff000001, {}}};
     const auto captured = CapturedImages(saved);
     CHECK(captured == std::vector<uint32_t>{10, 12, 13, 14});
     const ScreenImages now{{11, {}}, {12, {.elapsed = 2.1f, .duration = 2.f}}, {13, {}}};
     const ScreenChange pending{ActionId{4}, ActionId{4}, {.op = ScreenOp::Image, .form = 14}};
-    CHECK(EndedImages(captured, now, {pending}) == std::vector<uint32_t>{10, 12});
+    const ScreenChange personal{ActionId{3}, ActionId{3}, {.op = ScreenOp::Image, .form = 13}};
+    CHECK(ImagesToClear(captured, now, {pending}, {}) == std::vector<uint32_t>{10, 12});
+    CHECK(ImagesToClear(captured, now, {pending}, {personal}) == std::vector<uint32_t>{10, 12, 13});
+    CHECK(ImagesToClear(captured, now, {pending, personal}, {personal}) == std::vector<uint32_t>{10, 12});
     CHECK(RefreshImages({pending}, now, ActionId{3}) == ScreenLayers{pending});
     CHECK(RefreshImages({pending}, now, ActionId{4}).empty());
 }
