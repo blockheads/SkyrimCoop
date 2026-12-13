@@ -69,6 +69,38 @@ Device-specific write selection starts later at 0x622b11. Devices 3, 4 and 5 sub
 A successful return from 35727 alone cannot prove either a successful SKSE record write or the
 [asynchronous ESS reaching disk](save-game.md#the-files-compression-and-when-a-save-reaches-disk-2026-11-16).
 
+### When the VM changes during a save
+
+[CheckHostSave](../../../Code/sync/game/Save.cpp) checks the current publication,
+the host's live input, unanswered questions and unfinished script work before 35727.
+A manual save can ask to [dismiss an existing guest gift](rewrite-commerce.md#a-guest-gives-valdr-a-potion).
+The first press reports that the party is not ready. A refusal before entering Skyrim
+never starts a new write. At the SKSE callback the same check runs again without
+requesting any action from the script system. Freezing Papyrus may have run callbacks
+between the checks. Once a check fails, the rest of this write stays marked.
+
+**Recovery policy for the rewrite.** If the second check fails, keep the complete
+party bytes pinned before entering 35727. Set the high bit on the WRLD version
+(`0x80000001` for version 1). The native file may already exist. Return false to the
+save caller, skip background publication and warn the host to save again, including
+after a previous quiet autosave refusal. A failed record write still reports a write
+failure. A private join image or solo backup is discarded on failure. Its caller
+reports the failed join or backup, without a warning about an ordinary save.
+
+[SaveObservations](../../../Code/sync/join/SaveObservations.h) validates the payload
+as usual. A successful load of a flagged record restores the party and warns once.
+The next ordinary save starts with the normal version. The flag survives in the
+original file. A guest receives its own projection. Unknown versions, duplicate
+records and invalid party data remain unusable in co-op. Keeping a readable party
+allows a player to continue after an unlucky autosave. The last script change or
+reward can disagree with the native world. This does not restore a suspended script
+or repair a failed disk write. See [the SKSE tests](../../../Code/tests/unit/join/serialization_tests.cpp)
+and [the load cases](../../../Code/tests/games/record_update_flows.cpp).
+
+At [PrepareForLoad](save-game.md) (35779), the load hook withdraws the published host
+view. A refusal before that point keeps the previous party. After preparation, the
+old view cannot authorize a save, even if Skyrim has yet to report the replacement.
+
 ## Integration contract
 
 - Install `WatchSaveRequests()` once before enabling the intercepts. On role or world changes and
@@ -82,7 +114,8 @@ A successful return from 35727 alone cannot prove either a successful SKSE recor
   A stale replay is dropped silently. A current refusal posts its reason for the serial update. Only
   a refused direct guest load clears the fade. Each role sees the first autosave refusal per lifetime.
   `SaveRefusalCounts(reason)` reports cumulative totals and the autosave subset since plugin load,
-  including quiet repeats. A cancelled replay counts as neither.
+  including quiet repeats. An interrupted ordinary save always warns. A cancelled replay
+  counts as neither.
 - Match Scratch inside its thread-local scope by operation and exact slot name. Pin the transfer's own
   bytes for Take and forward its Load. The SKSE saving callback reads `PinnedRecords()` and the written
   callback calls `RecordWritten(result)` on that stack. Leave the solo fallback for an unpinned save.

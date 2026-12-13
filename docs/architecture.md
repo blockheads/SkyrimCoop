@@ -98,6 +98,15 @@ adjustments. It waits for a busy reader and fails arrival if the inventory stays
 [native equipment operations](../Code/adapters/Saves/Equipment.cpp). Offline games use
 [FakeSave](../Code/tests/fake/FakeSave.cpp).
 
+### Which finds appear in chat
+
+The host returns a key pickup from [OnTake](../Code/sync/inventory/HostInventory.cpp).
+A bound quest object waits for Skyrim to confirm the change.
+[Complete](../Code/sync/inventory/HostAliases.cpp) returns all bindings committed that
+frame. [Game](../Code/sync/game/Game.cpp) sends those facts to party chat before
+processing later requests. Inventory supplies the display name. A key copied to other
+bags or a reward delivered to a late arrival has already been announced.
+
 ### When a guest chooses a gift
 
 Skyrim asks the host for a number when a script opens a gift menu.
@@ -174,6 +183,16 @@ The [seating rules](../Code/sync/mounts/rules/) compare graph progress in the wr
 will accept. A stale capture leaves the request pending. Both local and Steam sessions check
 [`kProtocol`](../Code/encoding/Values/GameVersions.h) during [admission](../Code/sync/game/AdmissionWire.h).
 [HostConnections](../Code/sync/game/HostConnections.cpp) compares the installations before offering a character.
+
+### When another player enters combat
+
+A rest request takes the current players, their lives and combat observations.
+[Rest](../Code/sync/time/rules/Rest.cpp) checks again while the menus open.
+A stale combat report belongs to the previous life. The feature returns a refusal
+to [Game](../Code/sync/game/Playback.cpp), which tells the starter.
+[Fast travel](../Code/sync/travel/HostTravel.cpp) checks combat at departure and
+on each valid reply. A clear final reply still waits until the rest of that input
+batch has been read. This lets a combat report later in the same batch stop the trip.
 
 ### When a player joins mid-action
 
