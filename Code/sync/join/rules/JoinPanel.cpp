@@ -352,6 +352,8 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     switch (aCommand)
     {
     case JoinCommand::Leave:
+        if (state == JoinState::Loading)
+            return {Notify, {}, "Wait for the world to load, then use /leave."};
         // A failed transfer already ends entry, even while the connection is closing.
         if (available || state == JoinState::Refused)
             return {};

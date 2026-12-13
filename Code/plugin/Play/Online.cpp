@@ -143,8 +143,10 @@ void Online::Command(const ChatCommand& aCommand)
         return Invite({});
     case ChatAction::Leave: {
         const auto facts = m_menu.Facts(m_visit.Room().GetStatus().state);
-        const auto action = DecideJoinCommand(facts, JoinCommand::Leave).action;
-        if (action == JoinAction::Leave || action == JoinAction::Cancel)
+        const auto decision = DecideJoinCommand(facts, JoinCommand::Leave);
+        if (decision.action == JoinAction::Notify)
+            return m_hud.Say(decision.notice);
+        if (decision.action == JoinAction::Leave || decision.action == JoinAction::Cancel)
             m_menu.Stop();
         break;
     }

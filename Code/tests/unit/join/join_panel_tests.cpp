@@ -367,12 +367,14 @@ TEST_CASE("Guest entry moves from the host save through transfer and installatio
         CHECK(load.state == JoinState::Loading);
         CHECK(load.progress < 0.f);
         CHECK(load.choices.empty());
+        CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Notify);
     }
     facts.entry = EntryPhase::Installed;
     const auto arriving = DescribeJoin(facts);
     CHECK(arriving.visible);
     CHECK(arriving.state == JoinState::Loading);
     CHECK(arriving.message == "Arriving at the host...");
+    CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Notify);
 
     facts.entry = EntryPhase::Ready;
     const auto guest = DescribeJoin(facts);

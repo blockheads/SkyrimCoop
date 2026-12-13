@@ -38,7 +38,7 @@ or kept for you by the host, or create a new one. If you join from your own game
 character you're playing. Close any inventory window to make this choice available.
 While the host prepares the save or the world is transferring, press Esc at the prompt to cancel.
 This works from both the main menu and a loaded game.
-Once Skyrim starts loading, wait for it to finish.
+Once Skyrim starts loading, wait for it to finish before using `/leave`.
 
 ## Playing
 
