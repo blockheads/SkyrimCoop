@@ -359,6 +359,25 @@ class DismountChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             range_excess([1], [])
 
+    def test_late_snap_cannot_hide_the_initial_lift(self):
+        # M7 in Riverwood. The rider goes up and back, then snaps much farther at release.
+        copy = [110, 186, 110, 98, 82, 65, 48, 43]
+        self.bodies, self.events = exit_samples(self.before, {"host": copy, "guest": self.path})
+        self.bodies["host"][-2]["pelvis"][0] += 990
+        jumps = self.review().failures
+        self.assertEqual(len(jumps), 4)
+        self.assertIn("height +76.0", jumps[0])
+        self.assertIn("height -76.0", jumps[1])
+        self.assertIn("pelvis step 990", jumps[2])
+        self.assertIn("pelvis step 990", jumps[3])
+
+    def test_missing_subject_leaves_the_other_screen_measurable(self):
+        del self.bodies["host"][2]["subject"]
+        self.bodies["guest"][2]["pelvis"][2] += 76
+        result = self.review()
+        self.assertIn("[host] guest body identity", result.missing[0])
+        self.assertIn("[guest] guest pelvis step", result.failures[0])
+
     def test_mismatched_life_replacement_and_gap_are_not_clean(self):
         frame = self.bodies["host"][2]
         for field in ("actor_life", "world", "owner"):

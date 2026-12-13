@@ -35,20 +35,22 @@ def bad_clip_spans(name, clips, longest=0.1):
 
 
 def check_steps(report, label, frames, pressed):
-    """The largest excess matters. A late correction cannot undo an earlier jump."""
+    """Keep each jump in order. On a clean track show the step closest to its limit."""
     worst = None
     for previous, current in pairwise(frames):
         seconds = (current["t"] - previous["t"]) / 1e6
         moved = math.dist(previous["pelvis"], current["pelvis"])
         limit = step_limit(seconds)
+        at = (current["t"] - pressed) / 1e6
+        dz = current["pelvis"][2] - previous["pelvis"][2]
+        detail = (f"{label} pelvis step {moved:.1f} (height {dz:+.1f}) in "
+                  f"{seconds * 1000:.1f} ms at {at:+.3f}s, limit {limit:.1f}")
+        if moved > limit:
+            report.failures.append(detail)
         if worst is None or moved - limit > worst[0]:
-            at = (current["t"] - pressed) / 1e6
-            dz = current["pelvis"][2] - previous["pelvis"][2]
-            worst = (moved - limit, f"{label} pelvis step {moved:.1f} (height {dz:+.1f}) in "
-                     f"{seconds * 1000:.1f} ms at {at:+.3f}s, limit {limit:.1f}")
-    if worst:
-        target = report.failures if worst[0] > 0 else report.notes
-        target.append(worst[1])
+            worst = (moved - limit, detail)
+    if worst and worst[0] <= 0:
+        report.notes.append(worst[1])
 
 
 def range_excess(owner, copy):
@@ -77,7 +79,7 @@ def rider_track(report, screen, player, before, frames, pressed):
     if not track or not track[0]["t"] < pressed < track[-1]["t"]:
         report.missing.append(f"{label} body samples must cover both sides of E")
         return None
-    if any(row.get("world") != before["world"] or row.get("actor_life") != rider["life"]
+    if any(not row.get("subject") or row.get("world") != before["world"] or row.get("actor_life") != rider["life"]
            or row.get("owner") != int(PLAYERS[player]) for row in track):
         report.missing.append(f"{label} body identity does not match the seat")
         return None
