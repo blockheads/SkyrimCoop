@@ -101,16 +101,18 @@ measurement here.
 * A host activation with a guest copy as akActionRef identifies the guest at 104943. Comparison
   with PlayerRef is scoped to that stack. Game.GetPlayer, native arguments and player aliases
   use the current local representative. A deed retains the player through death and return.
-  For a departed player, world work loses its doer. A personal debit still requires its original
-  player and life at the callback and at the host inbox. A genuine party price can still settle
-  without the picker. An unpaid personal item never moves to a substitute payer.
+  On departure the script keeps the retired player number only as attribution. A chained
+  activation cannot claim the host through a PlayerRef argument. Personal debits still
+  require the original player and life at both the callback and the host inbox.
+  [Party prices and story gifts](rewrite-script-items.md#scope) can settle after departure.
 * A player-directed spell chooses at 55744. Keep the living doer, else prefer the nearest
   living character to that spell's actual source in the same cell or exterior worldspace. With
   no usable distance prefer the living host, then roster order. No eligible player cancels
   the directed cast. A personal effect cannot choose someone else. This covers the target of
   Cast and RemoteCast. The source and blame still use Skyrim's captured handles. Other
-  causeless operations currently use the living host or roster fallback. Spontaneous CTDA,
-  sight, party spatial questions and deferred scene endings need separate work.
+  causeless operations currently use the living host or roster fallback. See
+  [world conditions and sight](rewrite-conditions.md) and [scenes](rewrite-scenes.md)
+  for the decisions made outside a native call.
 * 104651 pins one view and takes one stack lookup. The bounded per-thread cache verifies both
   pooled names and the IFunction address. Dynamic arguments stay per call. A collision causes
   reclassification. The VM registry mutex is a leaf. SendEvent can already hold the world
@@ -129,8 +131,9 @@ measurement here.
   See [personal notices and controls](rewrite-notices.md) for the other screen effects.
 * The host applies completed script prices through the ordered inventory path. Save publication
   waits for posted payments. A continuation can observe the previous publication before that
-  frame. VM ancestry is transient. Saved untagged functors, arbitrary later scene callbacks,
-  guest-originated story stages, sale proceeds, rewards and revocation remain separate work.
+  frame. VM ancestry is transient. A loaded stack without a known cause cannot recover its
+  original picker. A guest can [request a stage](../../../Code/sync/scripts/rules/Orders.cpp)
+  from a personal quest. The host validates the sender and the shared target before acting.
   Actual crime payments belong to crime in the integrated game. Keep the party eligibility
   read for guard dialogue and Faction.CanPayCrimeGold here.
 

@@ -21,9 +21,19 @@ with 17201 and check the actual player and opposite endpoint against that order.
 can submit it. A named destination spends only the source's items. A personal AddItem
 credits one bag. A story gift to the player goes to the party and the host's reward history.
 Removing an unwatched personal item marks one subsequent gold payment on that stack as a sale.
-A collection recognized by the quest filter instead clears that mark. A fetch script with no
-such filter looks like a sale. A copy's
-outfit is never the source of that player's personal bag. The holder path covers placed containers and
+A collection recognized by the quest filter clears that mark. A fetch script without a
+matching filter can look like a sale.
+
+If the picker leaves, a child query passing PlayerRef still belongs to that departed player.
+The next sale payment uses up the seller mark without crediting another player. A later
+story grant can still reach everyone. The host checks the job's world, item, count and
+direction and rejects a destination belonging to another player. A retired recipient can
+lose its handle before the job runs. Only a confirmed story gift survives that loss.
+The host orders the grant once and records it for returning characters. The
+[`[departed-deed]` cases](../../../Code/tests/games/script_dispatch_flows.cpp)
+cover departure before AddItem, at job execution and before the host order.
+
+A copy's outfit is never the source of that player's personal bag. The holder path covers placed containers and
 registered NPCs. Unsupported specific references, lists and game-local forms at a guest endpoint
 cannot be converted to plain stacks. Ordinary payments and transfers skip bound and equipped lists.
 
