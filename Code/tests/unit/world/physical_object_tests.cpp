@@ -28,7 +28,7 @@ TEST_CASE("Unlocking a moving or open door leaves its opening state alone", "[ob
     ObjectFacts door{{0x1200}, 0x800, ObjectKind::Door};
     door.state.lock = {true, 25};
     const ObjectUse use{{}, {door.address.form}, ObjectVerb::Unlock, {}, door.base, true, 25};
-    for (bool open : {false, true})
+    for (const bool open : {false, true})
     {
         door.state.open = open;
         door.moving = !open;

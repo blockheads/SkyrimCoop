@@ -642,8 +642,8 @@ offer still belongs to that rider. They answer those questions in order.
 1. [TryOffer](../../Code/sync/mounts/Seating.cpp) observes the rider and horse. While waiting,
    `TryInstallSeat` checks the original press, local life and current ride. A missing or changed
    ride refuses the offer. A rebuilding driver gets up to three seconds.
-2. [ReadyToBoard](../../Code/sync/mounts/rules/Passenger.cpp) requires the actual driver in
-   Skyrim's single slot, matching nodes and no pending call. Filling an empty slot could give the
+2. [BoardingNodes](../../Code/sync/mounts/rules/Passenger.cpp) returns the matching nodes only
+   when the driver holds Skyrim's single slot and no call is pending. Filling an empty slot could give the
    passenger control. Wait for old readers on both actors before reserving the local input.
 3. Set the phase to `Installing` before calling `PutOnMount`. A detach can run inside the call.
    Observe again and track the resulting link in the same frame. Turn off steering only for the

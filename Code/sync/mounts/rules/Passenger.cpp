@@ -83,12 +83,15 @@ Reins DecideReins(const Seat& aSeat, ActorLife aLocal, const SeatView& aSeen)
     return {!aSeen.slot, aSeen.steering != local ? std::optional{local} : std::nullopt};
 }
 
-bool ReadyToBoard(WorldId aWorld, ActorLife aRider, const Horse& aHorse, const SeatView& aView)
+std::optional<MountNodes> BoardingNodes(WorldId aWorld, ActorLife aRider, const Horse& aHorse, const SeatView& aView)
 {
     // PutOnMount fills an empty slot, which would make the passenger the native driver.
     const auto* ride = std::get_if<Driven>(&aHorse.state);
-    return ride && aView.slot && aView.slot->world == aWorld && HoldsSlot(DriverSeat(aHorse, *ride), *aView.slot) &&
-           aView.nodes && MatchesNodes(aWorld, aRider, aHorse.body, *aView.nodes) && !aView.pending;
+    if (!ride || !aView.slot || aView.slot->world != aWorld || !HoldsSlot(DriverSeat(aHorse, *ride), *aView.slot))
+        return {};
+    if (aView.pending || !aView.nodes || !MatchesNodes(aWorld, aRider, aHorse.body, *aView.nodes))
+        return {};
+    return aView.nodes;
 }
 
 SeatStep DecidePassengerSeat(const Seat& aSeat, const SeatView& aView, std::optional<uint64_t> aPlayback,

@@ -56,15 +56,15 @@ void Mounts::TryInstallSeat(SeatAttempt& aAttempt, SeatView& aSeen)
         return;
     }
 
-    if (!ReadyToBoard(m_session.World(), offer.rider, *horse, aSeen) || Blocked(offer.rider) ||
-        Blocked(offer.horse) || !m_inputs->ReserveSeat())
+    const auto nodes = BoardingNodes(m_session.World(), offer.rider, *horse, aSeen);
+    if (!nodes || Blocked(offer.rider) || Blocked(offer.horse) || !m_inputs->ReserveSeat())
     {
         if (!aAttempt.waitingSince)
             aAttempt.waitingSince = m_now;
         return;
     }
     aAttempt.phase = OfferPhase::Installing;
-    m_pPort->PutOnMount(*aSeen.nodes, offer);
+    m_pPort->PutOnMount(*nodes, offer);
     aSeen = m_pPort->Observe(m_session.World(), offer.rider, offer.horse);
 }
 

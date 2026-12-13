@@ -19,7 +19,8 @@ struct SeatResolution
 [[nodiscard]] std::vector<Seat> Seats(const Horse& aHorse);
 [[nodiscard]] SeatResolution ResolveSeat(const SeatAttempt& aAttempt, const SeatView& aSeen);
 [[nodiscard]] bool HoldsSlot(const Seat& aSeat, const Interaction& aLink);
-[[nodiscard]] bool ReadyToBoard(WorldId aWorld, ActorLife aRider, const Horse& aHorse, const SeatView& aView);
+[[nodiscard]] std::optional<MountNodes> BoardingNodes(WorldId aWorld, ActorLife aRider, const Horse& aHorse,
+                                                      const SeatView& aView);
 [[nodiscard]] SeatStep DecidePassengerSeat(const Seat& aSeat, const SeatView& aView, std::optional<uint64_t> aPlayback,
                                            const Saddle* apLastAttempt);
 } // namespace Coop

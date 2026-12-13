@@ -93,6 +93,25 @@ TEST_CASE("Seat permission and its result belong to one driver, rider and press"
     CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Ignore);
 }
 
+TEST_CASE("Boarding uses current nodes behind the driver of this ride", "[mounts][passengers]")
+{
+    constexpr WorldId world{9};
+    const Horse driven{horse, ride, Driven{{ana, driver, 1}}};
+    const MountNodes nodes{{world, rider, 1, 2, 3, 4}, {world, horse, 4, 5, 6, 7}};
+    SeatView seen;
+    seen.nodes = nodes;
+    CHECK_FALSE(BoardingNodes(world, rider, driven, seen));
+    seen.slot = Interaction{world, driver, horse, 44, 1, ride};
+    CHECK(BoardingNodes(world, rider, driven, seen) == nodes);
+    CHECK_FALSE(BoardingNodes(WorldId{10}, rider, driven, seen));
+    CHECK_FALSE(BoardingNodes(world, driver, driven, seen));
+    seen.pending = true;
+    CHECK_FALSE(BoardingNodes(world, rider, driven, seen));
+    seen.pending = false;
+    seen.nodes.reset();
+    CHECK_FALSE(BoardingNodes(world, rider, driven, seen));
+}
+
 TEST_CASE("Only the original seated driver can bring a solo interaction into the party", "[mounts][ride-recovery]")
 {
     constexpr WorldId world{9};
