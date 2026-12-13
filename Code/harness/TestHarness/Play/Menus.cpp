@@ -90,14 +90,14 @@ bool SendChar(uint32_t aCharacter) noexcept
     return true;
 }
 
-bool SendText(std::string_view aText)
+bool SendText(const std::string& aText)
 {
     // JSON carries UTF-8. Decode the entire name before sending any UTF-16 CharEvents.
     if (aText.empty() || aText.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
         return false;
     const auto bytes = static_cast<int>(aText.size());
     std::wstring units(aText.size(), L'\0');
-    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, aText.data(), bytes, units.data(), bytes);
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, aText.c_str(), bytes, units.data(), bytes);
     if (!count)
         return false;
     units.resize(static_cast<size_t>(count));
