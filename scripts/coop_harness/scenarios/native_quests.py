@@ -1,6 +1,6 @@
 """Read Skyrim's player journal, roles, stage dispatch and actual story-manager outcomes."""
 from . import native_followers, pickup, population
-from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, SWEETROLL, TAB_KEY
+from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, LYDIA, SWEETROLL, TAB_KEY
 
 
 def read(ctx, quest=LUTE_QUEST, **options):
@@ -142,12 +142,13 @@ def guest_speaker(ctx, form):
     return ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]
 
 
-def gift_list(ctx):
-    entries = ctx.wait_for("the guest sees the gift list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
-                           explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
-    if "GiftMenu" in ctx.menus("host"):
-        raise ctx.failure("The host opened the guest's gift menu")
-    print(f"Guest gift list {entries}")
+def gift_list(ctx, who="guest"):
+    entries = ctx.wait_for(f"[{who}] gift list", lambda: ctx.menu_entries(who, "GiftMenu"), 15,
+                           explain=lambda: f"menus {[ctx.menus(player) for player in pickup.PLAYERS]}")
+    for player in pickup.PLAYERS:
+        if player != who and "GiftMenu" in ctx.menus(player):
+            raise ctx.failure(f"[{player}] also opened {who}'s gift menu")
+    print(f"[{who}] gift list {entries}")
 
 
 def host_stacks(ctx):
@@ -164,9 +165,9 @@ def host_gift_stack(ctx):
     if len(calls) != 1 or not calls[0]["id"]:
         related = [s for s in stacks if any(f.lower().startswith("tif_") or "giftmenu" in f.lower()
                                            for f in s["frames"])]
-        raise ctx.failure("Expected one host stack calling Actor.ShowGiftMenu while the guest chooses. "
+        raise ctx.failure("Expected one host stack calling Actor.ShowGiftMenu while the picker is open. "
                           f"Found {len(calls)} gift calls in {len(stacks)} stacks. Host frames {related or stacks[:3]}")
-    print(f"Host waiting for the guest's gift selection {calls[0]}")
+    print(f"Host waiting for a gift selection {calls[0]}")
     return calls[0]["id"]
 
 
@@ -181,6 +182,10 @@ def choose_gift(ctx, item):
     if still_open:
         ctx.tap_key("guest", TAB_KEY)
     ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
+    wait_for_fragment(ctx, stack_id)
+
+
+def wait_for_fragment(ctx, stack_id):
     last = None
 
     def finished():
@@ -201,38 +206,73 @@ def gift_finished(host, guest, before, after, recorded):
             and recorded == after[1] and after == (before[0], before[1] - 1))
 
 
-def gift(ctx):
-    """A guest picks the healing line and gives Valdr one potion. Its value lets the host set stage 20."""
+def potions(ctx):
+    return tuple(ctx.item_count(player, 0x14, HEALING) for player in pickup.PLAYERS)
+
+
+def prepare_valdr(ctx, who):
     population.fresh(ctx, HOME_CELL)
     ctx.console_on("host", "setstage dunMossMotherQST 10")
     copy = guest_speaker(ctx, VALDR)
     wait_for(ctx, "Valdr still needs help", MOSS_MOTHER,
              lambda h, g: all(at_stage(row, 10) and 20 not in row["done"] for row in (h, g)))
-
-    def counts():
-        return tuple(ctx.item_count(who, 0x14, HEALING) for who in pickup.PLAYERS)
-
-    old = counts()
+    old = potions(ctx)
     if None in old:
         raise ctx.failure(f"Cannot read initial potion counts {old}")
-    ctx.console_on("guest", f"player.additem {HEALING:X} 1")
-    before = (old[0], old[1] + 1)
-    ctx.wait_for("both games record the guest's extra healing potion",
-                 lambda: guest_record(ctx, HEALING) == before[1] and counts() == before, 10)
+    ctx.console_on(who, f"player.additem {HEALING:X} 1")
+    before = tuple(count + int(player == who) for player, count in zip(pickup.PLAYERS, old))
+    ctx.wait_for(f"both games record {who}'s extra healing potion",
+                 lambda: guest_record(ctx, HEALING) == before[1] and potions(ctx) == before, 10)
+    return (copy if who == "guest" else VALDR), before
+
+
+def offer_potion(ctx, who, speaker):
+    ctx.activate_on(who, speaker)
+    native_followers.pick_line(ctx, who, speaker, 0xB31F1, 0xB8C94)
+    native_followers.pick_line(ctx, who, speaker, 0xB31F0, 0x40F7E)
+    gift_list(ctx, who)
+    if any(20 in r["done"] for r in read(ctx, MOSS_MOTHER).values()):
+        raise ctx.failure("Valdr healed before the player chose")
+
+
+def gift(ctx):
+    """A guest picks the healing line and gives Valdr one potion. Its value lets the host set stage 20."""
+    copy, before = prepare_valdr(ctx, "guest")
     read(ctx, MOSS_MOTHER, arm=True)
     try:
-        ctx.activate_on("guest", copy)
-        native_followers.pick_line(ctx, "guest", copy, 0xB31F1, 0xB8C94)
-        native_followers.pick_line(ctx, "guest", copy, 0xB31F0, 0x40F7E)
-        gift_list(ctx)
-        if any(20 in r["done"] for r in read(ctx, MOSS_MOTHER).values()):
-            raise ctx.failure("Valdr healed before the guest chose")
+        offer_potion(ctx, "guest", copy)
         choose_gift(ctx, HEALING)
         wait_for(ctx, "only the host resumes Valdr's script after one transfer", MOSS_MOTHER,
-                 lambda h, g: gift_finished(h, g, before, counts(), guest_record(ctx, HEALING)))
-        print(f"Valdr reached stage 20 on both games. Player potion counts {before} -> {counts()}")
+                 lambda h, g: gift_finished(h, g, before, potions(ctx), guest_record(ctx, HEALING)))
+        print(f"Valdr reached stage 20 on both games. Player potion counts {before} -> {potions(ctx)}")
     finally:
         read(ctx, MOSS_MOTHER, stop=True)
+
+
+def interrupt_picker(ctx, greeter):
+    stack_id = host_gift_stack(ctx)
+    if not ctx.force_greet("host", greeter["host"]):
+        raise ctx.failure("The host refused the forced greeting during GiftMenu")
+    ctx.wait_for("Lydia interrupts the gift on both games",
+                 lambda: all("GiftMenu" not in ctx.menus(who) and ctx.talking_to(who, greeter[who])
+                             for who in pickup.PLAYERS), 15,
+                 explain=lambda: str([native_followers.dialog(ctx, who) for who in pickup.PLAYERS]))
+    wait_for_fragment(ctx, stack_id)
+
+
+def interrupt_gift(ctx):
+    """Lydia interrupts the host's native gift. Valdr's waiting script must finish without a potion."""
+    speaker, before = prepare_valdr(ctx, "host")
+    greeter = native_followers.spawn(ctx, int(LYDIA, 16))
+    ctx.console_on("host", f"{greeter['host']:X}.setrestrained 1")
+    offer_potion(ctx, "host", speaker)
+    interrupt_picker(ctx, greeter)
+    rows = read(ctx, MOSS_MOTHER)
+    after = potions(ctx)
+    if (after != before or guest_record(ctx, HEALING) != before[1]
+            or not all(at_stage(row, 10) and 20 not in row["done"] for row in rows.values())):
+        raise ctx.failure(f"Interrupted gift changed the quest or potion counts {before} -> {after}, {rows}")
+    print(f"Lydia greeted both players. The host fragment finished at stage 10 with potions {after}.")
 
 
 def supplies_ready(quest):

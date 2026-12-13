@@ -124,6 +124,7 @@ def register_flows(registry):
     registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")  # hand-written: witness movement needs physical input in parallel with a conversation
     registry.add("native-quests", ["world", "quest"], native_quests.run, fixture="loaded")  # hand-written: read native journal roles and stage events in both games
     registry.add("native-gift", ["dialogue", "quest", "inventory"], native_quests.gift, fixture="loaded")  # hand-written: recording cannot check a latent return against both journals and the host bag
+    registry.add("native-gift-interrupt", ["dialogue", "quest", "inventory"], native_quests.interrupt_gift, fixture="loaded")  # hand-written: follow a specific host VM stack through a forced greeting
     registry.add("native-supplies", ["dialogue", "quest", "inventory"], native_quests.supplies, fixture="loaded")  # hand-written: compare the host NPC's stock with the gift list and both player bags
     registry.add("native-story", ["world", "quest", "story", "travel"], native_quests.arrivals, fixture="loaded")  # hand-written: correlate story-manager results with player arrivals
     registry.add("party-conditions", ["ai", "scripts"], party_conditions.run, fixture="loaded")  # hand-written: evaluate the installed package and its inverse at two player distances

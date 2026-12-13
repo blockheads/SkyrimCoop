@@ -77,6 +77,27 @@ class NativeQuests(unittest.TestCase):
             native_quests.choose_gift(self.ctx, native_quests.HEALING)
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
+    def test_forced_greeting_checks_the_real_script_and_both_menus(self):
+        waiting = dict(id=17, frames=["Actor.ShowGiftMenu", "TIF__00040F7E.Fragment_0"])
+        self.ctx.player_command.side_effect = [dict(stacks=[waiting], truncated=False),
+                                              dict(stacks=[], truncated=False)]
+        self.ctx.force_greet.return_value = True
+        self.ctx.menus.return_value = set()
+        self.ctx.talking_to.return_value = True
+        native_quests.interrupt_picker(self.ctx, {"host": 41, "guest": 57})
+        self.ctx.force_greet.assert_called_once_with("host", 41)
+        self.ctx.talking_to.assert_has_calls([call("host", 41), call("guest", 57)])
+        self.ctx.tap_key.assert_not_called()
+
+    def test_losing_the_movie_does_not_complete_an_interrupted_script(self):
+        stack = dict(id=17, frames=["Actor.ShowGiftMenu", "TIF__00040F7E.Fragment_0"])
+        self.ctx.player_command.return_value = dict(stacks=[stack], truncated=False)
+        self.ctx.force_greet.return_value = True
+        self.ctx.menus.return_value = set()
+        self.ctx.talking_to.return_value = True
+        with self.assertRaisesRegex(Failure, "host gift stack 17"):
+            native_quests.interrupt_picker(self.ctx, {"host": 41, "guest": 57})
+
     def test_the_supplies_line_needs_a_transfer_even_when_its_begin_fragment_ran(self):
         host = dict(done=[40, 47], fragments=1)
         guest = dict(done=[40, 47], fragments=0)
