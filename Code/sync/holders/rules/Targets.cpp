@@ -100,6 +100,8 @@ std::string_view BarterRefusal(Reason aReason)
 {
     switch (aReason)
     {
+    case Reason::Equipped:
+        return "Unequip this item before selling it.";
     case Reason::StaleOffer:
         return "The merchant's stock changed. Choose again.";
     case Reason::Insufficient:

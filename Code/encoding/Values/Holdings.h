@@ -15,7 +15,8 @@ enum class Reason : uint8_t
     Insufficient,
     TransferFailed,
     Overflow,
-    DifferentStack
+    DifferentStack,
+    Equipped
 };
 
 struct Grip

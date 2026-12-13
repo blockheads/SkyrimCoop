@@ -100,9 +100,15 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
 {
     const auto& [item, count] = aSelection.stack;
     if (!ValidShop(aStock) || aPrice.revision != aStock.revision || count <= 0 || aPrice.unit < 0 ||
-        !item.WellFormed() || item.base == kGold || item.quest ||
-        (item.RequiresActorState() && !MovableBinding(aSelection.stack)))
+        !item.WellFormed() || item.base == kGold || item.quest)
         return Reason::StaleOffer;
+    // Selling must not remove a list Skyrim is still wearing. Wait for the owner's unequip report.
+    if (item.RequiresActorState() && !MovableBinding(aSelection.stack))
+    {
+        if (aSelection.action == HolderActions::Store && (item.worn || item.wornLeft) && Count(aBag, item) >= count)
+            return Reason::Equipped;
+        return Reason::StaleOffer;
+    }
 
     const auto till = CountItem(aStock.carried, kGold) + CountItem(aStock.stored, kGold);
     if (till != aPrice.till)
