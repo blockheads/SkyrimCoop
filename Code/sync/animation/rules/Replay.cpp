@@ -35,9 +35,9 @@ int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t 
     return aFallback;
 }
 
-bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody)
+bool OwnsGraph(const ActorRole& aActor, PlayerId aSender, ActorLife aBody)
 {
-    return apActor && apActor->owner == aSender && apActor->body == aBody;
+    return aActor.owner == aSender && aActor.body == aBody;
 }
 
 std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter)

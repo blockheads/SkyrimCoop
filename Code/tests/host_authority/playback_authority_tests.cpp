@@ -48,8 +48,8 @@ TEST_CASE("The host sends animation only to observers, and asks the owner to men
     const ActorRole player{second, ben, true};
     const GraphPoint point{{{second, 1}, 10, 5}, 100, 73, "idle"};
 
-    graphs.OnPoint(ben, &player, point);
-    graphs.OnRun(ben, &player, {point.next, {{GraphOperation::Update, 111, 0.011f}}});
+    graphs.OnPoint(ben, player, point);
+    graphs.OnRun(ben, player, {point.next, {{GraphOperation::Update, 111, 0.011f}}});
     const auto playback = session.Outgoing();
     REQUIRE(playback.size() == 2);
     CHECK(playback[0].destination == cy);
@@ -57,7 +57,7 @@ TEST_CASE("The host sends animation only to observers, and asks the owner to men
     CHECK(session.Drain().size() == 2);
 
     const GraphCursor gap{point.next.stream, 13, 8};
-    graphs.OnRun(ben, &player, {gap, {{GraphOperation::Update, 145, 0.011f}}});
+    graphs.OnRun(ben, player, {gap, {{GraphOperation::Update, 145, 0.011f}}});
     const auto repair = session.Outgoing();
     REQUIRE(repair.size() == 2);
     CHECK(repair[0].destination == cy);
@@ -74,27 +74,27 @@ TEST_CASE("Only the owner ends the current recording and late viewers never requ
     HostGraphs graphs(session);
     const ActorRole player{second, ben, true};
     GraphPoint point{{{second, 3}, 10, 5}, 100, 73, "idle"};
-    graphs.OnPoint(ben, &player, point);
+    graphs.OnPoint(ben, player, point);
     REQUIRE(session.Outgoing().size() == 1);
     const auto id = point.next.stream;
-    graphs.OnEnd(cy, &player, id);
-    graphs.OnEnd(ben, &player, {second, 2});
-    graphs.OnEnd(ben, nullptr, id);
+    graphs.OnEnd(cy, player, id);
+    graphs.OnEnd(ben, player, {second, 2});
+    graphs.OnEnd(ben, {}, id);
     CHECK(session.Outgoing().empty());
     CHECK(graphs.Snapshot().size() == 1);
-    graphs.OnEnd(ben, &player, id);
+    graphs.OnEnd(ben, player, id);
     CHECK(graphs.Snapshot().empty());
     auto notices = session.Outgoing();
     REQUIRE(notices.size() == 1);
     CHECK(notices.front().destination == cy);
     CHECK(notices.front().reliable);
-    graphs.OnEnd(ben, &player, id);
+    graphs.OnEnd(ben, player, id);
     graphs.OnRefresh(cy, id);
     graphs.WriteSnapshot(cy);
-    graphs.OnRun(ben, &player, {point.next, {{GraphOperation::Update, 111, 0.011f}}});
-    graphs.OnPoint(ben, &player, point);
+    graphs.OnRun(ben, player, {point.next, {{GraphOperation::Update, 111, 0.011f}}});
+    graphs.OnPoint(ben, player, point);
     CHECK(session.Outgoing().empty());
     ++point.next.stream.generation;
-    graphs.OnPoint(ben, &player, point);
+    graphs.OnPoint(ben, player, point);
     CHECK(graphs.Snapshot() == std::vector{point});
 }

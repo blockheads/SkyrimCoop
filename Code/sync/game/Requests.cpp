@@ -201,20 +201,11 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* edit = MessageAs<RequestMotionEdit>(aRequest))
         return motion.OnEdit(aSender, actors.Role(edit->sample.body.actor), *edit);
     if (const auto* point = MessageAs<RequestGraphPoint>(aRequest))
-    {
-        const auto role = GraphRole(point->next.stream.body);
-        return graphs.OnPoint(aSender, &role, *point);
-    }
+        return graphs.OnPoint(aSender, GraphRole(point->next.stream.body), *point);
     if (const auto* run = MessageAs<RequestGraphRun>(aRequest))
-    {
-        const auto role = GraphRole(run->first.stream.body);
-        return graphs.OnRun(aSender, &role, *run);
-    }
+        return graphs.OnRun(aSender, GraphRole(run->first.stream.body), *run);
     if (const auto* end = MessageAs<RequestGraphEnd>(aRequest))
-    {
-        const auto role = GraphRole(end->body);
-        return graphs.OnEnd(aSender, &role, *end);
-    }
+        return graphs.OnEnd(aSender, GraphRole(end->body), *end);
     if (const auto* ask = MessageAs<RequestGraphRefresh>(aRequest))
         return graphs.OnRefresh(aSender, *ask);
     if (const auto* report = MessageAs<RequestActorReport>(aRequest))

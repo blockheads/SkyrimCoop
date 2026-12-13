@@ -11,7 +11,7 @@ namespace Coop
 [[nodiscard]] std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld,
                                                const std::vector<GraphProp>& aTarget);
 [[nodiscard]] bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph);
-[[nodiscard]] bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody);
+[[nodiscard]] bool OwnsGraph(const ActorRole& aActor, PlayerId aSender, ActorLife aBody);
 [[nodiscard]] bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph,
                               GraphStreamId aStream);
 [[nodiscard]] bool CanEndGraph(const StreamPosition& aCurrent, GraphStreamId aStream);

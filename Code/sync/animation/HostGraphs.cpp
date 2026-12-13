@@ -5,11 +5,11 @@
 
 namespace Coop
 {
-void HostGraphs::OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint)
+void HostGraphs::OnPoint(PlayerId aSender, const ActorRole& aActor, const GraphPoint& aPoint)
 {
     const auto body = aPoint.next.stream.body;
     const auto* previous = Find(m_streams, body.actor);
-    if (!OwnsGraph(apActor, aSender, body))
+    if (!OwnsGraph(aActor, aSender, body))
         return;
     if (!AcceptPoint(previous ? &previous->position : nullptr, aPoint))
     {
@@ -26,10 +26,10 @@ void HostGraphs::OnPoint(PlayerId aSender, const ActorRole* apActor, const Graph
     m_out.Broadcast(MessageFrom<NotifyGraphPoint>(aPoint), aSender);
 }
 
-void HostGraphs::OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRun& aRun)
+void HostGraphs::OnRun(PlayerId aSender, const ActorRole& aActor, const GraphRun& aRun)
 {
     const auto body = aRun.first.stream.body;
-    if (!OwnsGraph(apActor, aSender, body))
+    if (!OwnsGraph(aActor, aSender, body))
         return;
     const auto* old = Find(m_streams, body.actor);
     const auto answer = DecideRun(old ? &old->position : nullptr, aRun);
@@ -49,10 +49,10 @@ void HostGraphs::OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRu
     m_out.Broadcast(MessageFrom<NotifyGraphRun>(aRun), aSender);
 }
 
-void HostGraphs::OnEnd(PlayerId aSender, const ActorRole* apActor, GraphStreamId aStream)
+void HostGraphs::OnEnd(PlayerId aSender, const ActorRole& aActor, GraphStreamId aStream)
 {
     auto* current = Find(m_streams, aStream.body.actor);
-    if (!current || !OwnsGraph(apActor, aSender, aStream.body) || !CanEndGraph(current->position, aStream))
+    if (!current || !OwnsGraph(aActor, aSender, aStream.body) || !CanEndGraph(current->position, aStream))
         return;
     current->position.state = GraphPhase::Ended;
     current->current.reset();

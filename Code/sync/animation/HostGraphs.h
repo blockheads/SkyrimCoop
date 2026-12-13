@@ -13,9 +13,9 @@ class HostGraphs
     explicit HostGraphs(Session& aSession) : m_out(aSession)
     {
     }
-    void OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint);
-    void OnRun(PlayerId aSender, const ActorRole* apActor, const GraphRun& aRun);
-    void OnEnd(PlayerId aSender, const ActorRole* apActor, GraphStreamId aStream);
+    void OnPoint(PlayerId aSender, const ActorRole& aActor, const GraphPoint& aPoint);
+    void OnRun(PlayerId aSender, const ActorRole& aActor, const GraphRun& aRun);
+    void OnEnd(PlayerId aSender, const ActorRole& aActor, GraphStreamId aStream);
     void OnRefresh(PlayerId aSender, const GraphStreamId& aStream);
     [[nodiscard]] std::vector<GraphPoint> Snapshot() const;
     void WriteSnapshot(PlayerId aPlayer);

@@ -27,6 +27,17 @@ TEST_CASE("A busy copy presents at most four updates and their poses per graph j
     CHECK(DueInputs(queue, frame) == 2);
 }
 
+TEST_CASE("Only the writer for the current actor life owns the graph", "[animation][copies]")
+{
+    constexpr ActorLife body{SubjectId{21}, LifeId{7}};
+    constexpr PlayerId writer{3};
+    const ActorRole role{body, writer};
+    CHECK(OwnsGraph(role, writer, body));
+    CHECK_FALSE(OwnsGraph({}, writer, body));
+    CHECK_FALSE(OwnsGraph(role, PlayerId{2}, body));
+    CHECK_FALSE(OwnsGraph(role, writer, {body.actor, LifeId{8}}));
+}
+
 TEST_CASE("A graph point accepts only one set of each native clip kind", "[animation][clip-lifetime]")
 {
     GraphPoint point;
