@@ -67,6 +67,7 @@ static_assert(offsetof(ContainerMenu, pItemList) == 0x48);
 static_assert(offsetof(ContainerMenu, ChangedFormCount) == 0x70);
 static_assert(offsetof(BarterMenu, pItemList) == 0x30);
 static_assert(offsetof(BarterMenu, ChangedFormCount) == 0x90);
+static_assert(offsetof(BarterMenu, playerGold) == 0x98);
 static_assert(offsetof(BarterMenu, merchantGold) == 0x9C);
 static_assert(offsetof(InventoryMenu, pItemList) == 0x48);
 static_assert(offsetof(InventoryMenu, ChangedFormCount) == 0x70);

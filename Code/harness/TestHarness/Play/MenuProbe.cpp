@@ -4,6 +4,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
 #include <Interface/IMenu.h>
+#include <Interface/Menus/ItemMenus.h>
 #include <Interface/Menus/LockpickingMenu.h>
 #include <Interface/Menus/MapMenu.h>
 #include <Interface/UI.h>
@@ -59,6 +60,12 @@ Json Flags(const std::string& aName)
                 const auto* map = static_cast<const MapMenu*>(menu);
                 result["local_map"] = map->localMapShown;
                 result["local_map_ready"] = map->localMapControlsReady;
+            }
+            else if (name.Is("BarterMenu"))
+            {
+                const auto* barter = static_cast<const BarterMenu*>(menu);
+                result["player_gold"] = barter->playerGold;
+                result["merchant_gold"] = barter->merchantGold;
             }
             else if (name.Is("Lockpicking Menu"))
                 result["lockpick_built"] = static_cast<const LockpickingMenu*>(menu)->built3D;
