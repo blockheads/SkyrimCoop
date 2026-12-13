@@ -29,7 +29,7 @@ to the host and back.
 2. [GameInput](../Code/sync/game/GameInput.cpp) drains the queue. [Inventory](../Code/sync/inventory/Pickup.cpp)
    reads the stack the player saw. [Session](../Code/sync/core/Session.cpp) orders the host's own input with
    guest requests from the corresponding ENet connections.
-3. [HostInventory](../Code/sync/inventory/HostInventory.cpp) looks up the player, any previous decision and
+3. [HostInventory](../Code/sync/inventory/HostPickup.cpp) looks up the player, any previous decision and
    the host's native stack. [DecideTake](../Code/sync/inventory/rules/Take.cpp) compares the life, reference,
    stack and count. The first valid take ends the grip, records the whole quantity and marks the object absent.
    Later taps lose even while another game's model is still visible.
@@ -145,7 +145,7 @@ expiring and a same-size edit to another mod's record.
 
 ### Which finds appear in chat
 
-The host returns a key pickup from [OnTake](../Code/sync/inventory/HostInventory.cpp).
+The host returns a key pickup from [OnTake](../Code/sync/inventory/HostPickup.cpp).
 A bound quest object waits for Skyrim to confirm the change.
 [Complete](../Code/sync/inventory/HostAliases.cpp) returns all bindings committed that
 frame. [Game](../Code/sync/game/Game.cpp) sends those facts to party chat before

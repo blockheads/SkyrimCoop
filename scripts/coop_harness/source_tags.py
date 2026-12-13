@@ -380,6 +380,7 @@ FILE_TAGS = {
     "Code/sync/game/Visit": ADMISSION | SAVES,
     "Code/sync/holders/HostScriptItems": {"inventory", "party-items", "scripts"},
     "Code/sync/inventory/Hand": PICKUP,
+    "Code/sync/inventory/HostPickup": PICKUP,
     "Code/sync/inventory/Objects": PICKUP,
     "Code/sync/inventory/Pickup": PICKUP,
     "Code/sync/inventory/rules/Objects": PICKUP,

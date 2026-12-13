@@ -257,7 +257,7 @@ own attempted pickup. A held Activate already ran Skyrim’s grab logic. The hoo
 failed hold cannot turn into a tap on release. The [game loop](../../Code/sync/game/Game.cpp) samples the
 actual hand between frames. The fake drives these same inputs.
 
-The [host](../../Code/sync/inventory/HostInventory.cpp) takes the sender from the connection, checks the
+The [host](../../Code/sync/inventory/HostPickup.cpp) takes the sender from the connection, checks the
 previous record and reads the placed stack. The request includes the stack Ben saw. The
 [rule](../../Code/sync/inventory/rules/Take.cpp) receives both records and the current count in Ben’s bag.
 
