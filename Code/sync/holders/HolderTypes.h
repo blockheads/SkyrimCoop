@@ -70,6 +70,7 @@ enum class GiftStep : uint8_t
 {
     WaitingForCopy,
     WaitingForStock,
+    StockRefused,
     Opening,
     Open
 };

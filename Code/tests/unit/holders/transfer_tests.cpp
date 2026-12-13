@@ -396,6 +396,9 @@ TEST_CASE("A guest can choose an NPC gift only from a fresh host list", "[gift-m
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 100) == GiftAction::Wait);
     CHECK(NextGiftStep(menu, GiftReady::Stock, false, 100) == GiftAction::Open);
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Finish);
+    menu.step = GiftStep::StockRefused;
+    CHECK(NextGiftStep(menu, GiftReady::Stock, false, 100) == GiftAction::Finish);
+    menu.step = GiftStep::WaitingForStock;
     menu.offer.cancelled = true;
     CHECK(NextGiftStep(menu, GiftReady::Stock, true, 100) == GiftAction::Finish);
 }

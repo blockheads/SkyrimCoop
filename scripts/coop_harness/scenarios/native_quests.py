@@ -159,7 +159,11 @@ def gift(ctx):
         raise ctx.failure(f"Cannot read initial potion counts {old}")
     ctx.console_on("guest", f"player.additem {HEALING:X} 1")
     before = (old[0], old[1] + 1)
-    ctx.wait_for("one more healing potion on the guest", lambda: counts() == before, 10)
+    def accepted():
+        report = ctx.player_command("host", {"cmd": "guest_item_count", "item": HEALING})
+        return report["count"] == before[1] and counts() == before
+
+    ctx.wait_for("both games record the guest's extra healing potion", accepted, 10)
     read(ctx, MOSS_MOTHER, arm=True)
     try:
         ctx.activate_on("guest", copy)

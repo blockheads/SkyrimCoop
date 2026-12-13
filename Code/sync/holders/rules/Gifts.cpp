@@ -7,6 +7,8 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
     constexpr uint64_t kOpenTimeoutMs = 2000;
     const bool expired = aWindow.since && aNow - *aWindow.since >= kOpenTimeoutMs;
     const bool ours = aWindow.step == GiftStep::Opening || aWindow.step == GiftStep::Open;
+    if (aWindow.step == GiftStep::StockRefused)
+        return GiftAction::Finish;
     if (aWindow.offer.cancelled || (ours && aReady == GiftReady::Missing))
         return aWindow.step == GiftStep::Opening || (ours && aVisible) ? GiftAction::Hide : GiftAction::Finish;
     if (!ours)

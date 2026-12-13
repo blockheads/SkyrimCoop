@@ -285,6 +285,27 @@ Json StackWalk()
             {"frames", std::move(frames)}};
 }
 
+// The guest's own menu can update one network turn before the host accepts the stack.
+Json GuestItemCount(const Json& aRequest)
+{
+    const auto item = aRequest.value("item", uint64_t{});
+    if (!item)
+        return Failure("expected a base item");
+    const auto* session = s_lookup ? s_lookup() : nullptr;
+    auto* game = session && session->InParty() ? session->Playing() : nullptr;
+    const auto* inventory = game ? game->HostItems() : nullptr;
+    if (!inventory)
+        return Failure("read guest inventory on the host");
+    Json result{{"ok", true}, {"count", nullptr}};
+    const auto view = game->Items().Status();
+    const auto members = inventory->JoinOrder();
+    if (view && members.size() == 2)
+        for (const auto who : members)
+            if (who != view->player)
+                result["count"] = inventory->CountItem(who, Coop::ItemId{item});
+    return result;
+}
+
 Json Report(const Json& aRequest)
 {
     const auto* session = s_lookup ? s_lookup() : nullptr;
@@ -403,6 +424,8 @@ Json LockOrderStatus()
 
 std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequest)
 {
+    if (aCommand == "guest_item_count")
+        return GuestItemCount(aRequest);
     if (aCommand == "bug_report")
         return Report(aRequest);
     if (aCommand == "flush_log")

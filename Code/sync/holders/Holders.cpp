@@ -51,6 +51,14 @@ void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& 
     m_list = std::move(aList);
 }
 
+void Holders::RefuseList(Reason aReason)
+{
+    if (m_list && m_list->gift && m_gift && m_list->gift == m_gift->offer.ticket)
+        m_gift->step = GiftStep::StockRefused;
+    else
+        m_refusal = aReason;
+}
+
 void Holders::CloseMenu()
 {
     if (m_list)
@@ -75,7 +83,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         CloseMenu();
     }
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
-        m_refusal = refusal->reason;
+        RefuseList(refusal->reason);
     if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
     {
         const HolderId id{gone->actor, gone->life};
@@ -225,7 +233,7 @@ void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
     if (!aTarget.handle || (aListed && !SameMenu(aTarget, m_open)))
     {
         if (aListed)
-            m_refusal = Reason::Gone;
+            RefuseList(Reason::Gone);
         return;
     }
 
@@ -249,7 +257,7 @@ void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
         if (after->handle != aTarget.handle)
         {
             if (aListed)
-                m_refusal = Reason::Gone;
+                RefuseList(Reason::Gone);
             return;
         }
         const bool moved = ObservedMove(*edit, *seen, *after) != 0;
@@ -293,7 +301,7 @@ void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Holder
     {
         m_pPort->UnmatchedLoot(aTarget, *mismatch);
         if (!mismatch->canSubmit)
-            m_refusal = Reason::Gone;
+            RefuseList(Reason::Gone);
     }
     m_list->ready = mismatch->canSubmit;
 }

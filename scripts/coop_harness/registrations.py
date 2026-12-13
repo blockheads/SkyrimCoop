@@ -115,7 +115,7 @@ def register_flows(registry):
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")  # hand-written: witness movement needs physical input in parallel with a conversation
     registry.add("native-quests", ["world", "quest"], native_quests.run, fixture="loaded")  # hand-written: read native journal roles and stage events in both games
-    registry.add("native-gift", ["dialogue", "quest", "inventory"], native_quests.gift, fixture="loaded")  # hand-written: guest gives Valdr a potion, then the host resumes the quest
+    registry.add("native-gift", ["dialogue", "quest", "inventory"], native_quests.gift, fixture="loaded")  # hand-written: recording cannot check a latent return against both journals and the host bag
     registry.add("native-story", ["world", "quest", "story", "travel"], native_quests.arrivals, fixture="loaded")  # hand-written: correlate story-manager results with player arrivals
     registry.add("party-conditions", ["ai", "scripts"], party_conditions.run, fixture="loaded")  # hand-written: evaluate the installed package and its inverse at two player distances
     registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded")  # hand-written: track recruitment, leadership and item transfers in both games

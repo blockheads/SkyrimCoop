@@ -67,7 +67,7 @@ class ScriptCallbacks
     [[nodiscard]] std::vector<ScriptGrant> DrainGrants();
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
-    // An explicit save, join or departure may interrupt a picker. Polling save readiness must not.
+    // A requested save, private join capture or departure may interrupt a picker. Routine publication must not.
     void InterruptGifts();
     [[nodiscard]] bool PaymentPending() const;
     [[nodiscard]] std::vector<ScriptAction> Drain();
