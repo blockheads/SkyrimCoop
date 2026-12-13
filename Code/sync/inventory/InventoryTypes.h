@@ -13,7 +13,7 @@ enum class BagSource : uint8_t
 
 enum class InventoryImage : uint8_t
 {
-    Party,  // Ordinary save or host departure.
+    Ordinary, // A party record on save or host departure.
     Fresh,  // A new private capture.
     Loaded  // A projection onto the file the host just loaded.
 };

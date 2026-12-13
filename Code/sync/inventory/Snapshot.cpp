@@ -20,7 +20,7 @@ SavedInventory HostInventory::Snapshot(GameLoop, InventoryImage aImage) const
         if (auto saved = ItemForSave(item, aImage, form ? *form : 0))
             result.objects.push_back(std::move(*saved));
     }
-    if (aImage == InventoryImage::Party)
+    if (aImage == InventoryImage::Ordinary)
         return result;
     for (const auto& [key, listing] : m_stock)
         result.stock.push_back({key.merchant, key.item, listing.revision, listing.count, m_tills.at(key.merchant)});
@@ -30,7 +30,7 @@ SavedInventory HostInventory::Snapshot(GameLoop, InventoryImage aImage) const
 void HostInventory::RestoreDrops(GameLoop, const SavedInventory& aInventory)
 {
     for (const auto& item : aInventory.objects)
-        if (auto saved = ItemForSave(item, InventoryImage::Party, 0))
+        if (auto saved = ItemForSave(item, InventoryImage::Ordinary, 0))
             Place(std::move(*saved));
 }
 

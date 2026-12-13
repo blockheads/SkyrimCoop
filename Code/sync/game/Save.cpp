@@ -250,7 +250,7 @@ std::optional<WorldSave> Game::SavePoint()
 
 GuestSamples Game::Host::Samples(InventoryImage aImage) const
 {
-    const bool ordinarySave = aImage == InventoryImage::Party;
+    const bool ordinarySave = aImage == InventoryImage::Ordinary;
     GuestSamples samples;
     for (const auto& [player, progress] : visits.records.Read().playing)
     {
@@ -270,7 +270,7 @@ GuestSamples Game::Host::Samples(InventoryImage aImage) const
 
 GuestSamples Game::SaveSamples() const
 {
-    return m_live->host && !Paused() ? m_live->host->Samples(InventoryImage::Party) : GuestSamples{};
+    return m_live->host && !Paused() ? m_live->host->Samples(InventoryImage::Ordinary) : GuestSamples{};
 }
 
 namespace
@@ -321,7 +321,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
         return cached;
     // A save pins the guest's position, held object, pool damage and timers separately from these records.
     auto point = host.Party({World(), HostOutput(m_live->session).NewAction()});
-    point.inventory = host.inventory.Snapshot(loop, InventoryImage::Party);
+    point.inventory = host.inventory.Snapshot(loop, InventoryImage::Ordinary);
     if (!ValidSave(point))
         return {};
     for (auto& character : point.characters)

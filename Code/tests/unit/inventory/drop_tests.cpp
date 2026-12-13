@@ -73,11 +73,11 @@ TEST_CASE("Only a live drop needs a floor record in an ordinary save",
     const Pose pose{id, held.action, 6, -11, 42, 7, {0, 0, 1, 0}};
     const DropSite site{0, 60, {-44, 31, 9}, {0, 1, -0.5f}};
     LooseItem item{id, StackKey{ItemId{17}}, true, held, pose, 3};
-    CHECK_FALSE(ItemForSave(item, InventoryImage::Party, 0));
+    CHECK_FALSE(ItemForSave(item, InventoryImage::Ordinary, 0));
     CHECK(ItemForSave(item, InventoryImage::Fresh, 0) == item);
 
     item.drop = DropOrigin{site, held.writer, 19};
-    const auto saved = ItemForSave(item, InventoryImage::Party, 0);
+    const auto saved = ItemForSave(item, InventoryImage::Ordinary, 0);
     REQUIRE(saved);
     CHECK(saved->object == id);
     CHECK(saved->item == item.item);
@@ -85,12 +85,12 @@ TEST_CASE("Only a live drop needs a floor record in an ordinary save",
     CHECK(saved->drop == DropOrigin{site});
     CHECK_FALSE(saved->grip);
     CHECK(saved->pose == Pose{id, {}, 1, -11, 42, 7, {0, 0, 1, 0}});
-    CHECK(ItemForSave(*saved, InventoryImage::Party, 0) == saved);
+    CHECK(ItemForSave(*saved, InventoryImage::Ordinary, 0) == saved);
     CHECK(item.grip == held);
     CHECK(item.pose == pose);
 
     item.present = false;
-    CHECK_FALSE(ItemForSave(item, InventoryImage::Party, 0));
+    CHECK_FALSE(ItemForSave(item, InventoryImage::Ordinary, 0));
     CHECK_FALSE(ItemForSave(item, InventoryImage::Fresh, 0));
 }
 
@@ -110,12 +110,12 @@ TEST_CASE("A drop's form belongs only to the image that actually contains it",
     CHECK(captured->drop->image == form);
     CHECK(captured->grip == held);
     CHECK(captured->pose == item.pose);
-    const auto saved = ItemForSave(item, InventoryImage::Party, form);
+    const auto saved = ItemForSave(item, InventoryImage::Ordinary, form);
     REQUIRE(saved);
     CHECK(saved->drop->image == form);
     CHECK_FALSE(saved->grip);
     CHECK(saved->pose == Pose{id});
     // The loaded reference may still be waiting for its cell when the host saves again.
-    CHECK(ItemForSave(*saved, InventoryImage::Party, 0) == saved);
+    CHECK(ItemForSave(*saved, InventoryImage::Ordinary, 0) == saved);
     CHECK(ItemForSave(*saved, InventoryImage::Fresh, 0) == saved);
 }

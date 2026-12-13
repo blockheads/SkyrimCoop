@@ -73,6 +73,7 @@ class HostInventory
     // A floor change affects the party save without changing the bags read by scripts.
     [[nodiscard]] uint64_t SaveVersion() const
     {
+        // Both counters only advance within this host world.
         return m_roster.Version() + m_dropVersion;
     }
     [[nodiscard]] uint64_t RosterVersion() const

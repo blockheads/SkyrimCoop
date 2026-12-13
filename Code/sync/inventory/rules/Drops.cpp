@@ -47,7 +47,7 @@ Pose SavedDropPose(Pose aPose)
 std::optional<LooseItem> ItemForSave(const LooseItem& aItem, InventoryImage aImage, uint32_t aForm)
 {
     if (!aItem.drop)
-        return aImage == InventoryImage::Party ? std::nullopt : std::optional{aItem};
+        return aImage == InventoryImage::Ordinary ? std::nullopt : std::optional{aItem};
     if (!aItem.present)
         return {};
 
@@ -58,7 +58,7 @@ std::optional<LooseItem> ItemForSave(const LooseItem& aItem, InventoryImage aIma
     // A form made since the load is absent from the old ESS. Keep its original image number (possibly zero).
     if (aImage != InventoryImage::Loaded && aForm)
         drop.image = aForm;
-    if (aImage == InventoryImage::Party)
+    if (aImage == InventoryImage::Ordinary)
     {
         saved.grip.reset();
         // Skyrim saves the native body's position. Only an unplaced drop needs the last hand sample.
