@@ -19,13 +19,15 @@ class NativeImages(unittest.TestCase):
         self.assertEqual(runner.scenario_names([name], None), [name])
 
     def test_missing_duplicate_and_finished_instances_are_not_alignment(self):
-        hold = dict(form=images.HOLD, animated=False)
-        active = dict(form=images.SEQUENCE, animated=True, duration=165, elapsed=23.5)
-        self.assertEqual(images.age([hold, active]), 23.5)
-        self.assertEqual(images.age([active, hold]), 23.5)
+        hold = dict(form=images.HOLD, animated=False, strength=0.25)
+        active = dict(form=images.SEQUENCE, animated=True, duration=165, elapsed=23.5, strength=0.1000000015)
+        self.assertEqual(images.age([hold, active], 0.25), 23.5)
+        self.assertEqual(images.age([active, hold], 0.25), 23.5)
+        self.assertIsNone(images.age([dict(hold, strength=0.1), active], 0.25))
+        self.assertIsNone(images.age([hold, dict(active, strength=0.25)], 0.25))
         for rows in ([hold], [active], [hold, active, active], [active, hold, hold],
                      [hold, active, dict(form=FADE_TO_BLACK_IMOD)],
                      [dict(hold, animated=True), active], [hold, dict(active, elapsed=166)],
                      [hold, dict(active, elapsed=0)]):
             with self.subTest(rows=rows):
-                self.assertIsNone(images.age(rows))
+                self.assertIsNone(images.age(rows, 0.25))

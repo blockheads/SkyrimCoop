@@ -928,8 +928,8 @@ TEST_CASE("Only continuing party fades survive entry from the host save",
         }
     };
     const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
-    enum class Fade : uint8_t { Solo, Shared, Private };
-    const auto source = GENERATE(Fade::Solo, Fade::Shared, Fade::Private);
+    enum class Fade : uint8_t { Solo, Shared, Private, Replaced };
+    const auto source = GENERATE(Fade::Solo, Fade::Shared, Fade::Private, Fade::Replaced);
     if (source == Fade::Solo)
         home.images[dark.form] = {};
     else
@@ -953,13 +953,27 @@ TEST_CASE("Only continuing party fades survive entry from the host save",
         frames(4);
         REQUIRE(home.images.empty());
     }
+    if (source == Fade::Replaced)
+    {
+        auto dim = dark;
+        dim.strength = .25f;
+        REQUIRE(host.ScreenInput()->Post(quest, dim));
+        frames(4);
+    }
     constexpr uint32_t personal = 0x4e77d;
     away.images[personal] = {}; // The guest's own load script.
     host.Files({writer.key, writer.saved});
     frames(32);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(home.images.contains(dark.form) == (source == Fade::Private));
-    CHECK_FALSE(away.images.contains(dark.form));
+    const bool replaced = source == Fade::Replaced;
+    CHECK(home.images.contains(dark.form) == (source == Fade::Private || replaced));
+    CHECK(away.images.contains(dark.form) == replaced);
+    if (replaced)
+    {
+        REQUIRE(away.played.size() == 1);
+        CHECK(away.played.front().strength == .25f);
+        CHECK(away.played.front().resume == 0.f);
+    }
     CHECK(away.images.contains(personal));
     CHECK(away.imageStarts == 0);
 }
