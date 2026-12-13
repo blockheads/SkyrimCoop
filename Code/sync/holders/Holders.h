@@ -17,6 +17,7 @@ class Holders
     {
     }
     [[nodiscard]] bool Available() const noexcept { return m_pPort != nullptr; }
+    void InterruptMenus(GameLoop);
     void EndGift(GameLoop, bool aReplaced);
     void Use(HolderInput aInput);
     void Changed(uint32_t aForm);

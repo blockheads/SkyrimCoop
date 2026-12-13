@@ -96,6 +96,7 @@ class HostHolders
     [[nodiscard]] std::optional<int32_t> Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
     void Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest = false);
+    void InterruptMenus(GameLoop);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);
 

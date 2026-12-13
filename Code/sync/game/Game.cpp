@@ -336,7 +336,11 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
     if (m_live->dialogue.OnNotice(loop, aNotice))
-        m_live->inventory.CloseOffers(loop);
+    {
+        m_live->holders.InterruptMenus(loop);
+        if (m_live->host)
+            m_live->scripts.Input()->InterruptGifts();
+    }
     m_live->followers.OnNotice(loop, aNotice);
     m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->tools.OnNotice(loop, aNotice);

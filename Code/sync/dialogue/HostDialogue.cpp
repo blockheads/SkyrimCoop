@@ -11,7 +11,7 @@ bool HostDialogue::Request(GameLoop, PlayerId aSender, const DialogueVote& aVote
     const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == aVote.speaker && aSpeaker.owner == m_host;
     if (aVote.action == DialogueAction::Force)
     {
-        if (!InterruptOffers({aSender, aVote}, m_host, valid) ||
+        if (!InterruptsMenus({aSender, aVote}, m_host, valid) ||
             (m_current.forced && m_current.speaker == aVote.speaker))
             return false;
         m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));

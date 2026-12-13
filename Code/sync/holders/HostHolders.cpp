@@ -359,6 +359,15 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
     }
 }
 
+void HostHolders::InterruptMenus(GameLoop)
+{
+    // Committed items stay put. Keep script work and any pending returns to the vendor.
+    m_shops.clear();
+    for (auto& [id, row] : m_watched)
+        row.viewers.clear();
+    std::erase_if(m_pending, [](const auto& order) { return std::holds_alternative<HolderRequest>(order.request); });
+}
+
 void HostHolders::Leave(GameLoop, PlayerId aPlayer)
 {
     Close(aPlayer);

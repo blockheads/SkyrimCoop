@@ -115,6 +115,16 @@ TEST_CASE("An INFO roll changes authority without restarting the visible pick lo
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Ignore);
 }
 
+TEST_CASE("Only a valid forced greeting from the host interrupts everyone's menus",
+          "[dialogue][force-greet][req:features/dialogue:R8]")
+{
+    const DialogueVote greet{DialogueAction::Force, first, npc};
+    CHECK(InterruptsMenus({host, greet}, host, true));
+    CHECK_FALSE(InterruptsMenus({guest, greet}, host, true));
+    CHECK_FALSE(InterruptsMenus({host, greet}, host, false));
+    CHECK_FALSE(InterruptsMenus({host, {DialogueAction::Talk, first, npc}}, host, true));
+}
+
 TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-greet][req:features/dialogue:R8]")
 {
     auto current = Talking();

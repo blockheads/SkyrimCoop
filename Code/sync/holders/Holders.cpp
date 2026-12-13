@@ -62,6 +62,13 @@ void Holders::RefuseList(Reason aReason)
         m_refusal = aReason;
 }
 
+void Holders::InterruptMenus(GameLoop)
+{
+    m_inputs.clear();
+    m_speech.clear(); // Accepted replies have already moved their practice to m_earned.
+    CloseMenu();
+}
+
 void Holders::CloseMenu()
 {
     if (m_list)

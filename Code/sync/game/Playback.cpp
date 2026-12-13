@@ -87,7 +87,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))
     {
         if (dialogue.Request(loop, aSender, *vote, Facts(vote->speaker.actor)))
-            inventory.InterruptOffers(loop);
+            holders.InterruptMenus(loop);
         return;
     }
     if (const auto* fall = MessageAs<RequestPlayerFall>(aRequest))
