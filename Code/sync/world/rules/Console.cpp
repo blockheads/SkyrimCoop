@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <charconv>
 #include <memory>
+#include <tools/DeveloperTypes.h>
 #include <world/rules/Console.h>
 
 namespace Coop
@@ -64,6 +66,13 @@ std::optional<WorldCommand> ConsoleEdit(std::string_view aFunction, std::string_
     if (!ValidEdit(edit))
         return {};
     return edit;
+}
+
+bool NativePlacement(bool aHost, const WorldCommand& aEdit)
+{
+    // The host's /spawn comes back through the console. Only Skyrim can resolve a list to an NPC.
+    return aHost && aEdit.op == WorldOp::Place &&
+           std::ranges::find(Dev::kSpawnLists, aEdit.form, &Dev::NamedForm::form) != Dev::kSpawnLists.end();
 }
 
 bool MayEdit(PlayerId aSender, const ActorFacts& aPlayer, const WorldCommand& aCommand)

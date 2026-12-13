@@ -3,6 +3,7 @@
 #include <core/Session.h>
 #include <party/ActivityTypes.h>
 #include <span>
+#include <string>
 #include <string_view>
 #include <time/TimePort.h>
 #include <vector>
@@ -28,13 +29,14 @@ class HostTime
     [[nodiscard]] float PlayedSinceSheet(PlayerId aPlayer) const;
     void CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpell, const ActorFacts& aCaster);
     void ReportClock(GameLoop, PlayerId aSender, ActorLife aBody, float aRate, bool aCombat);
+    void ReportRegion(GameLoop, PlayerId aSender, uint32_t aRegion);
+    [[nodiscard]] std::string Command(GameLoop, PlayerId aSender, uint32_t aMinutes, uint32_t aWeather);
     [[nodiscard]] RestRefusal RequestRest(GameLoop, PlayerId aSender, const RestInput& aRequest,
                                           std::span<const RestActor> aActors);
     [[nodiscard]] bool Opening() const
     {
         return m_rest && m_rest->phase == RestPhase::Opening;
     }
-    [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest);
     // Called only for an accepted trip, with the leader's increasing trip number in this world.
     void Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours);
     [[nodiscard]] RestRefusal BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow,

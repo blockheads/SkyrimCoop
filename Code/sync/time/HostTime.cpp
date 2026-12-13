@@ -68,29 +68,27 @@ void HostTime::ReportClock(GameLoop, PlayerId aSender, ActorLife aBody, float aR
     Rates();
 }
 
-bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest)
+void HostTime::ReportRegion(GameLoop, PlayerId aSender, uint32_t aRegion)
 {
     auto* member = Find(m_players, aSender);
-    if (!member)
-        return false;
-    if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
-    {
-        if (member->region != region->region && (!region->region || StaticWeatherForm(region->region)))
-        {
-            member->region = region->region;
-            member->sentWeather = 0;
-        }
-    }
-    else if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
-    {
-        if (WeatherCommand(set->weather))
-            m_weather.push_back({{}, set->weather, WeatherAction::Force});
-        else if (!set->weather && set->minutes < 1440)
-            m_minutes = set->minutes;
-    }
+    if (!member || member->region == aRegion || (aRegion && !StaticWeatherForm(aRegion)))
+        return;
+    member->region = aRegion;
+    member->sentWeather = 0;
+}
+
+std::string HostTime::Command(GameLoop, PlayerId aSender, uint32_t aMinutes, uint32_t aWeather)
+{
+    if (!m_players.contains(aSender))
+        return {};
+    auto command = DescribeTimeCommand(aMinutes, aWeather);
+    if (command.empty())
+        return {};
+    if (aWeather)
+        m_weather.push_back({{}, aWeather, WeatherAction::Force});
     else
-        return false;
-    return true;
+        m_minutes = aMinutes;
+    return command;
 }
 
 void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)

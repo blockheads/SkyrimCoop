@@ -104,6 +104,15 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             time.ReportClock(loop, aSender, player->body, clock->rate, clock->combat);
         return;
     }
+    if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
+        return time.ReportRegion(loop, aSender, region->region);
+    if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
+    {
+        const auto command = time.Command(loop, aSender, set->minutes, set->weather);
+        if (!command.empty())
+            tools.Command(loop, aSender, command);
+        return;
+    }
     if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
         return objects.Request(loop, aSender, Facts(use->player.actor), *use);
     if (const auto* move = MessageAs<RequestNpcMove>(aRequest))
@@ -141,8 +150,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             holders.Request(loop, aSender, *holder);
         return;
     }
-    if (tools.OnRequest(loop, aSender, aRequest, aNow) || time.OnRequest(loop, aSender, aRequest) ||
-        physics.OnRequest(aSender, aRequest, aNow) || OnPair(aSender, aRequest))
+    if (tools.OnRequest(loop, aSender, aRequest, aNow) || physics.OnRequest(aSender, aRequest, aNow) ||
+        OnPair(aSender, aRequest))
         return;
     if (const auto* weather = MessageAs<RequestSpellWeather>(aRequest))
         return time.CastWeather(loop, aSender, *weather, Facts(weather->caster.actor));

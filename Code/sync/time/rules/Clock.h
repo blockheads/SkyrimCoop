@@ -1,5 +1,6 @@
 #pragma once
 #include <party/ActivityTypes.h>
+#include <string>
 #include <time/TimeTypes.h>
 
 namespace Coop
@@ -17,7 +18,7 @@ namespace Coop
 [[nodiscard]] bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t aTrip, float aHours);
 [[nodiscard]] bool AcceptWeatherSpell(PlayerId aSender, PlayerId aHost, const WeatherSpell& aSpell,
                                       const ActorFacts& aCaster);
-[[nodiscard]] bool WeatherCommand(uint32_t aForm);
+[[nodiscard]] std::string DescribeTimeCommand(uint32_t aMinutes, uint32_t aWeather);
 [[nodiscard]] bool StaticWeatherForm(uint32_t aForm);
 [[nodiscard]] uint32_t RegionalSky(uint32_t aRegional, uint32_t aShown);
 [[nodiscard]] bool FadeWeather(const SkyView& aSky, uint32_t aWanted);

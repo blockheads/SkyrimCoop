@@ -58,7 +58,7 @@ void WorldInput::Damage(uint32_t aForm, float aHealth)
 bool WorldInput::Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget)
 {
     const auto edit = ConsoleEdit(aFunction, aLine, aTarget);
-    if (!edit)
+    if (!edit || NativePlacement(m_host, *edit))
         return false;
     m_events.Post(*edit);
     return true;

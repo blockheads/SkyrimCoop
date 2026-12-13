@@ -1,3 +1,4 @@
+#include <tools/DeveloperTypes.h>
 #include <tools/rules/Developer.h>
 
 #include <algorithm>
@@ -12,19 +13,8 @@ namespace Coop::Dev
 {
 namespace
 {
-struct Named
-{
-    std::string_view Name;
-    uint32_t form;
-};
-
-// Skyrim.esm: leveled NPC lists (LCharWolf, LCharBanditMeleeAny, LCharDraugrMeleeAllMale, LCharSabrecat, LCharGiant,
-// LCharDragonAny) and EncTroll; the console's placeatme picks from a list at the player's level. A horse is placed
-// by the bridge instead (IsPartyHorse).
-constexpr std::array cSpawns{Named{"wolf", 0xB83C2},   Named{"bandit", 0x3DECD},   Named{"draugr", 0x55955},
-                             Named{"troll", 0x23ABA},  Named{"sabrecat", 0xFE2D5}, Named{"giant", 0x30529},
-                             Named{"dragon", 0x5EACF}, Named{"horse", kHorse}};
-constexpr std::array cGearSets{Named{"daedric", 0}, Named{"glass", 1}};
+constexpr std::array cNpcBases{NamedForm{"troll", 0x23ABA}, NamedForm{"horse", kHorse}};
+constexpr std::array cGearSets{NamedForm{"daedric", 0}, NamedForm{"glass", 1}};
 // Armor and weapons equipped, then ammunition (50).
 constexpr std::array<uint32_t, 6> cDaedric{0x1396B, 0x1396A, 0x1396C, 0x1396D, 0x1396E, 0x139B9};
 constexpr std::array<uint32_t, 6> cGlass{0x13939, 0x13938, 0x1393A, 0x1393B, 0x139A5, 0x139BE};
@@ -112,9 +102,9 @@ template <class T> std::optional<T> Number(std::string_view aWord, T aMin, T aMa
     return value;
 }
 
-template <size_t N> const Named* Lookup(const std::array<Named, N>& acTable, std::string_view aName) noexcept
+template <size_t N> const NamedForm* Lookup(const std::array<NamedForm, N>& acTable, std::string_view aName) noexcept
 {
-    const auto it = std::ranges::find(acTable, aName, &Named::Name);
+    const auto it = std::ranges::find(acTable, aName, &NamedForm::name);
     return it == acTable.end() ? nullptr : &*it;
 }
 
@@ -168,7 +158,7 @@ Parsed Parse(std::string_view aLine) noexcept
         break;
     }
     case Kind::Gear: {
-        const Named* pSet = Lookup(cGearSets, cArg(1).empty() ? "daedric" : cArg(1));
+        const auto* pSet = Lookup(cGearSets, cArg(1).empty() ? "daedric" : cArg(1));
         if (!pSet)
             return cUsage();
         command.form = pSet->form;
@@ -191,7 +181,9 @@ Parsed Parse(std::string_view aLine) noexcept
         }
         break;
     case Kind::Spawn: {
-        const Named* pNpc = Lookup(cSpawns, cArg(1));
+        const auto* pNpc = Lookup(kSpawnLists, cArg(1));
+        if (!pNpc)
+            pNpc = Lookup(cNpcBases, cArg(1));
         const auto cCount = cArg(2).empty() ? std::optional<uint32_t>(1) : Number<uint32_t>(cArg(2), 1, 20);
         if (!pNpc || !cCount)
             return cUsage();

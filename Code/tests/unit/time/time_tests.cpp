@@ -207,9 +207,14 @@ TEST_CASE("A region falls back to the shown sky and a held fade needs no restart
     CHECK_FALSE(FadeWeather({11, 0xa6858}, 303));
 }
 
-TEST_CASE("Only known weather presets can reach the host's weather call", "[weather][req:features/tools:R6]")
+TEST_CASE("The host names only a valid time or one known weather preset",
+          "[time][weather][dev-commands][req:features/tools:R2][req:features/tools:R6]")
 {
-    CHECK(WeatherCommand(0xc8220));
-    CHECK_FALSE(WeatherCommand(0));
-    CHECK_FALSE(WeatherCommand(0x14));
+    CHECK(DescribeTimeCommand(0, 0) == "/settime 0 0");
+    CHECK(DescribeTimeCommand(1439, 0) == "/settime 23 59");
+    CHECK(DescribeTimeCommand(1440, 0).empty());
+    CHECK(DescribeTimeCommand(0, 0xc8220) == "/weather storm");
+    CHECK(DescribeTimeCommand(0, 0x14).empty());
+    CHECK(DescribeTimeCommand(90, 0x14).empty());
+    CHECK(DescribeTimeCommand(90, 0xc8220).empty());
 }

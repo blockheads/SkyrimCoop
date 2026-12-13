@@ -24,6 +24,7 @@ from .scenarios import (
     native_physics,
     native_quests,
     native_save,
+    native_tools,
     solo_save,
     objects,
     ownership,
@@ -111,6 +112,7 @@ def register_flows(registry):
     registry.add("native-unequip", ["inventory", "hands"], inventory.scenario_native_unequip, fixture="loaded")  # hand-written: compare matching outfits before and after a guest removes one
     registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
+    registry.add("native-tools", ["dev-commands", "time", "npc"], native_tools.run, fixture="loaded")  # hand-written: count rendered actors after chat commands return through the native console
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")  # hand-written: witness movement needs physical input in parallel with a conversation

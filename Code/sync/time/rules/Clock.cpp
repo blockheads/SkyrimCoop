@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <time/rules/Clock.h>
 
 namespace Coop
@@ -104,9 +105,17 @@ bool AcceptWeatherSpell(PlayerId aSender, PlayerId aHost, const WeatherSpell& aS
     return false;
 }
 
-bool WeatherCommand(uint32_t aForm)
+std::string DescribeTimeCommand(uint32_t aMinutes, uint32_t aWeather)
 {
-    return std::ranges::find(kWeatherPresets, aForm, &WeatherPreset::form) != std::end(kWeatherPresets);
+    // Zero minutes with no weather means midnight. An unknown preset must never fall back to it.
+    if (!aWeather && aMinutes < 1440)
+        return std::format("/settime {} {}", aMinutes / 60, aMinutes % 60);
+    if (aMinutes)
+        return {};
+    for (const auto& preset : kWeatherPresets)
+        if (preset.form == aWeather)
+            return std::format("/weather {}", preset.name);
+    return {};
 }
 
 bool StaticWeatherForm(uint32_t aForm)

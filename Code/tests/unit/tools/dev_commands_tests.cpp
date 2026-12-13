@@ -1,6 +1,7 @@
 #include <tools/rules/Developer.h>
 #include <tools/KillMoveRolls.h>
 #include <tools/rules/Chat.h>
+#include <world/rules/Console.h>
 #include <algorithm>
 #include <catch2/catch.hpp>
 
@@ -72,6 +73,32 @@ TEST_CASE("Dev commands: a world command is the host's; every player command run
         CHECK_FALSE(IsWorld(cCommand->kind));
         CHECK(WorldLines(*cCommand, "player").empty());
     }
+}
+
+TEST_CASE("Only the host rolls the leveled spawn lists in Skyrim's console",
+          "[dev-commands][console][req:features/tools:R6]")
+{
+    for (const auto* line : {"/spawn wolf", "/spawn bandit", "/spawn draugr", "/spawn sabrecat", "/spawn giant",
+                             "/spawn dragon 8"})
+    {
+        INFO(line);
+        const auto command = Parse(line).run;
+        REQUIRE(command);
+        const auto lines = WorldLines(*command, "player");
+        REQUIRE(lines.size() == 1);
+        const auto edit = Coop::ConsoleEdit("PlaceAtMe", lines.front(), 0x14);
+        REQUIRE(edit);
+        CHECK(Coop::NativePlacement(true, *edit));
+        CHECK_FALSE(Coop::NativePlacement(false, *edit));
+    }
+    for (const auto* line : {"player.placeatme 23ABA 1", "player.placeatme 64B33 2"})
+    {
+        const auto edit = Coop::ConsoleEdit("PlaceAtMe", line, 0x14);
+        REQUIRE(edit);
+        CHECK_FALSE(Coop::NativePlacement(true, *edit));
+        CHECK_FALSE(Coop::NativePlacement(false, *edit));
+    }
+    CHECK_FALSE(Coop::ConsoleEdit("PlaceAtMe", "FF000801.placeatme B83C2 2", 0xff000801));
 }
 
 TEST_CASE("Dev commands: each game's console lines on its own player", "[dev-commands]")
