@@ -400,7 +400,12 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     away.places[discovered.reference] = discovered;
     games.guest.Maps().Changed(discovered.reference);
     games.guest.Maps().Pick(east);
-    games.Frame(12);
+    // Let the remote path reach the last sample and the reliable stop before the rewind.
+    for (int i = 0; i < 12; ++i)
+    {
+        games.now += 15;
+        games.Frame();
+    }
     REQUIRE(home.shown.contains(ben));
     CHECK(home.shown.at(ben).at.place.x == Approx(51));
     CHECK(home.pin == east);
