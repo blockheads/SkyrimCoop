@@ -429,7 +429,7 @@ bool UpdateCopy(Actor* apActor)
 {
     if (Riding::Driving(apActor))
         return false;
-    auto& live = *s_live;
+    const auto& live = *s_live;
     if (live.actors.Following(apActor))
         return true;
     const auto mode = live.actors.Mode(apActor);
@@ -446,7 +446,7 @@ bool ChoosePackage(Actor* apActor)
 {
     if (Riding::Driving(apActor))
         return false;
-    auto& actors = s_live->actors;
+    const auto& actors = s_live->actors;
     if (actors.Following(apActor))
         return true;
     const auto mode = actors.Mode(apActor);

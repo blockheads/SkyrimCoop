@@ -453,7 +453,7 @@ bool Connecting()
 
 DeathScreen ReadDeath()
 {
-    auto* game = s_local->Playing();
+    const auto* game = s_local->Playing();
     return game ? game->Life().Screen() : DeathScreen{};
 }
 
@@ -562,7 +562,7 @@ std::shared_ptr<const CopyView> ActorStatus()
 
 std::optional<BodyTrack> ReadBody(BodyId aId)
 {
-    auto* game = s_local->Playing();
+    const auto* game = s_local->Playing();
     if (const auto* track = game ? game->Physics().Current(aId) : nullptr)
         return *track;
     return {};
