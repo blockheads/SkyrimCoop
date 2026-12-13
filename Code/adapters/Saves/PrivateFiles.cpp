@@ -176,15 +176,12 @@ struct PrivateFiles::Slot
     bool Remember(File& aWorld)
     {
         TransferReceipt ids;
-        if (receipt != INVALID_HANDLE_VALUE || !Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
+        if (!Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
             return false;
-        auto path = game.path;
-        path.replace_extension(".slot");
-        receipt =
-            CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        // Flush the writers and the receipt before publication, including for an abrupt power loss.
         DWORD written{};
-        return receipt != INVALID_HANDLE_VALUE && WriteFile(receipt, &ids, sizeof(ids), &written, nullptr) &&
-               written == sizeof(ids) && FlushFileBuffers(receipt);
+        return WriteFile(receipt, &ids, sizeof(ids), &written, nullptr) && written == sizeof(ids) &&
+               FlushFileBuffers(receipt);
     }
 };
 
@@ -226,6 +223,13 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aGame)
         return false;
     }
     if (GetLastError() != ERROR_FILE_NOT_FOUND)
+        return false;
+    // The scan protects existing saves and backups. Only CREATE_NEW can win a race with another transfer.
+    auto reservation = aGame;
+    reservation.replace_extension(".slot");
+    slot->receipt =
+        CreateFileW(reservation.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (slot->receipt == INVALID_HANDLE_VALUE)
         return false;
     slot->game.path = aGame;
     slot->coSave.path = aGame;
@@ -289,11 +293,9 @@ bool PrivateFiles::Clear()
     const bool temporary = m_slot->temporary.Remove();
     if (game && coSave && temporary)
     {
-        if (m_slot->receipt != INVALID_HANDLE_VALUE)
-        {
-            FILE_DISPOSITION_INFO remove{TRUE};
-            SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove));
-        }
+        FILE_DISPOSITION_INFO remove{TRUE};
+        if (!SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove)))
+            return false;
         m_slot.reset();
     }
     return !m_slot;
