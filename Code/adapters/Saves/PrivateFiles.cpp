@@ -88,9 +88,9 @@ struct File
         return CloseHandle(file) && ok;
     }
 
-    Removal Remove(bool aRecovering = false)
+    Removal Remove(bool aRecovering = false, const BY_HANDLE_FILE_INFORMATION* apReservation = nullptr)
     {
-        if (!identity)
+        if (!identity && !apReservation)
             return Removal::Absent;
         const HANDLE file = CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES,
                                         aRecovering ? 0 : FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
@@ -109,6 +109,13 @@ struct File
             CloseHandle(file);
             return identity ? Removal::Busy : Removal::Different;
         }
+        // An unfinished native capture has no final stamp. Even in its reserved folder, reject older files.
+        if (apReservation && (info.dwVolumeSerialNumber != apReservation->dwVolumeSerialNumber ||
+                              CompareFileTime(&info.ftCreationTime, &apReservation->ftCreationTime) < 0))
+        {
+            CloseHandle(file);
+            return Removal::Different;
+        }
         FILE_DISPOSITION_INFO remove{TRUE};
         const bool removed = SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
         CloseHandle(file);
@@ -124,6 +131,8 @@ struct File
 struct TransferReceipt
 {
     static constexpr DWORD kVersion = 0x53434C01;
+    static constexpr DWORD kWriting = 0x53434C02;
+    static constexpr DWORD kReceiving = 0x53434C03;
     DWORD version{kVersion};
     BY_HANDLE_FILE_INFORMATION game{}, coSave{};
 };
@@ -153,24 +162,57 @@ bool Publish(File& aSource, File& aDestination)
     return Stamp(aDestination, info);
 }
 
-bool RecoverPair(std::filesystem::path aMarker)
+bool Discard(HANDLE aFile)
+{
+    FILE_DISPOSITION_INFO remove{TRUE};
+    return SetFileInformationByHandle(aFile, FileDispositionInfo, &remove, sizeof(remove));
+}
+
+// Only a capture reservation in the plugin's own directory permits partial output. Never use this in Saves.
+bool ClearPartialCapture(std::filesystem::path aStem, HANDLE aMarker)
+{
+    BY_HANDLE_FILE_INFORMATION reservation{};
+    if (!GetFileInformationByHandle(aMarker, &reservation))
+        return false;
+    aStem.replace_extension();
+    for (const auto* extension : {".ess", ".ess.tmp", ".skse", ".ess.bak"})
+    {
+        File output;
+        output.path = aStem;
+        output.path += extension;
+        if (!Gone(output.Remove(true, &reservation)))
+            return false;
+    }
+    return true;
+}
+
+bool RecoverPair(std::filesystem::path aMarker, PrivateUse aUse)
 {
     const HANDLE marker = CreateFileW(aMarker.c_str(), GENERIC_READ | DELETE, 0, nullptr, OPEN_EXISTING,
                                       FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (marker == INVALID_HANDLE_VALUE)
-        return false; // A live load holds this handle exclusively.
+        return false; // A live writer holds this handle exclusively.
+
     BY_HANDLE_FILE_INFORMATION info{};
     TransferReceipt receipt;
     DWORD read{};
+    const bool valid = GetFileInformationByHandle(marker, &info) && info.nNumberOfLinks == 1 &&
+                       !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && !info.nFileSizeHigh &&
+                       (info.nFileSizeLow == sizeof(receipt) || info.nFileSizeLow == sizeof(DWORD)) &&
+                       ReadFile(marker, &receipt, info.nFileSizeLow, &read, nullptr) && read == info.nFileSizeLow;
     bool changed = false;
-    if (GetFileInformationByHandle(marker, &info) && info.nNumberOfLinks == 1 &&
-        !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && !info.nFileSizeHigh &&
-        info.nFileSizeLow == sizeof(receipt) && ReadFile(marker, &receipt, sizeof(receipt), &read, nullptr) &&
-        read == sizeof(receipt) && receipt.version == TransferReceipt::kVersion &&
-        (receipt.game.nFileIndexHigh || receipt.game.nFileIndexLow) &&
-        (receipt.coSave.nFileIndexHigh || receipt.coSave.nFileIndexLow))
+    if (valid && read == sizeof(DWORD))
     {
-        // A guest can exit on either side of the rename. The same identity covers both names.
+        // A reservation in the player folder authorizes removal of the marker alone.
+        if ((aUse == PrivateUse::Load && receipt.version == TransferReceipt::kReceiving) ||
+            (aUse == PrivateUse::Capture && receipt.version == TransferReceipt::kWriting &&
+             ClearPartialCapture(aMarker, marker)))
+            Discard(marker);
+    }
+    else if (valid && receipt.version == TransferReceipt::kVersion &&
+             (receipt.game.nFileIndexHigh || receipt.game.nFileIndexLow) &&
+             (receipt.coSave.nFileIndexHigh || receipt.coSave.nFileIndexLow))
+    {
         File game{aMarker.replace_extension(".ess"), receipt.game, true};
         File coSave{aMarker.replace_extension(".skse"), receipt.coSave, true};
         File staging{aMarker.replace_extension(".ess.tmp"), receipt.game, true};
@@ -179,10 +221,7 @@ bool RecoverPair(std::filesystem::path aMarker)
             world = staging.Remove(true);
         changed = world == Removal::Removed;
         if (Gone(world) && Gone(coSave.Remove(true)))
-        {
-            FILE_DISPOSITION_INFO remove{TRUE};
-            SetFileInformationByHandle(marker, FileDispositionInfo, &remove, sizeof(remove));
-        }
+            Discard(marker);
     }
     CloseHandle(marker);
     return changed;
@@ -194,7 +233,7 @@ bool PrivateStem(std::wstring_view aName)
            aName.substr(10).find_first_not_of(L"0123456789abcdef") == std::wstring_view::npos;
 }
 
-bool RecoverIn(const std::filesystem::path& aDirectory)
+bool RecoverIn(const std::filesystem::path& aDirectory, PrivateUse aUse)
 {
     const auto pattern = aDirectory / "SkyrimCoop????????????????.slot";
     WIN32_FIND_DATAW entry{};
@@ -206,7 +245,7 @@ bool RecoverIn(const std::filesystem::path& aDirectory)
     {
         const std::wstring_view leaf(entry.cFileName);
         if (leaf.ends_with(L".slot") && PrivateStem(leaf.substr(0, leaf.size() - 5)) &&
-            RecoverPair(aDirectory / leaf))
+            RecoverPair(aDirectory / leaf, aUse))
             changed = true;
     } while (FindNextFileW(search, &entry));
     FindClose(search);
@@ -223,6 +262,7 @@ struct PrivateFiles::Slot
     File temporary;
 
     HANDLE receipt{INVALID_HANDLE_VALUE};
+    bool recorded{};
 
     Slot() = default;
     NO_COPY_MOVE(Slot);
@@ -233,15 +273,30 @@ struct PrivateFiles::Slot
             CloseHandle(receipt);
     }
 
+    bool Claim(const std::filesystem::path& aReservation)
+    {
+        receipt = CreateFileW(aReservation.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (receipt == INVALID_HANDLE_VALUE)
+            return false;
+        const DWORD kind = use == PrivateUse::Capture ? TransferReceipt::kWriting : TransferReceipt::kReceiving;
+        DWORD written{};
+        if (WriteFile(receipt, &kind, sizeof(kind), &written, nullptr) && written == sizeof(kind))
+            return true;
+        Discard(receipt);
+        return false;
+    }
+
     bool Remember(File& aWorld)
     {
         TransferReceipt ids;
-        if (!Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
+        if (recorded || !Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave) ||
+            !SetFilePointerEx(receipt, {}, nullptr, FILE_BEGIN))
             return false;
         // Flush the writers and the receipt before publication, including for an abrupt power loss.
         DWORD written{};
-        return WriteFile(receipt, &ids, sizeof(ids), &written, nullptr) && written == sizeof(ids) &&
-               FlushFileBuffers(receipt);
+        recorded = WriteFile(receipt, &ids, sizeof(ids), &written, nullptr) && written == sizeof(ids);
+        return recorded && FlushFileBuffers(receipt);
     }
 };
 
@@ -263,7 +318,7 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aTo
     slot->use = aUse;
     slot->name = aUse == PrivateUse::Capture ? std::format("{}\\{}", kCaptureFolder, stem) : stem;
     const auto game = aDirectory / (slot->name + ".ess");
-    if (game.string().size() + 4 >= MAX_PATH)
+    if (game.native().size() + 4 >= MAX_PATH)
         return false;
     const auto directory = game.parent_path();
     std::error_code error;
@@ -284,9 +339,7 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aTo
     // The scan protects existing saves and backups. Only CREATE_NEW can win a race with another transfer.
     auto reservation = game;
     reservation.replace_extension(".slot");
-    slot->receipt =
-        CreateFileW(reservation.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (slot->receipt == INVALID_HANDLE_VALUE)
+    if (!slot->Claim(reservation))
         return false;
     slot->game.path = game;
     slot->coSave.path = game;
@@ -300,8 +353,9 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aTo
 bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
 {
     const auto captures = aDirectory / kCaptureFolder;
-    const bool recovered = !(GetFileAttributesW(captures.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) && RecoverIn(captures);
-    return RecoverIn(aDirectory) || recovered;
+    const bool recovered = !(GetFileAttributesW(captures.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                           RecoverIn(captures, PrivateUse::Capture);
+    return RecoverIn(aDirectory, PrivateUse::Load) || recovered;
 }
 
 bool PrivateFiles::ReadCapture(std::string& aGame, std::string& aCoSave)
@@ -322,14 +376,17 @@ bool PrivateFiles::Clear()
 {
     if (!m_slot)
         return true;
+    if (m_slot->use == PrivateUse::Capture && !m_slot->recorded &&
+        !ClearPartialCapture(m_slot->game.path, m_slot->receipt))
+        return false;
+
     // Only an inaccessible file needs another attempt. A different file belongs to someone else.
     const auto world = m_slot->game.Remove();
     const auto coSave = m_slot->coSave.Remove();
     const auto staging = m_slot->temporary.Remove();
     if (world == Removal::Busy || coSave == Removal::Busy || staging == Removal::Busy)
         return false;
-    FILE_DISPOSITION_INFO remove{TRUE};
-    if (!SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove)))
+    if (!Discard(m_slot->receipt))
         return false;
     m_slot.reset();
     return true;
