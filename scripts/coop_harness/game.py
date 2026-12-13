@@ -20,7 +20,7 @@ FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (
 READ_COMMANDS = frozenset("""act_state actor_pools anim_trace body_trace camera change_log clipboard combat_targets
     clock container_items controller counters dialogue dialogue_trace engine_events faction_rank form form_known form_save
     gait global graph_bool graph_bools graph_machines graph_state hud_messages info_conditions info_responses
-    info_said input_state is_current_package item_count item_stacks judged_line log_trail menu_var npc_templates objects
+    info_said input_state is_current_package item_count item_stacks judged_line knowledge log_trail menu_var npc_templates objects
     papyrus_result path_probe perf pickup_status player_record quest quest_fragments question ray recipe records ref_enabled
     reference_effects relationship_rank scheduled screen script_stacks script_state script_var skill stack_extras status
     story_trace surroundings terrain terrain_result trainings ui_element world_clock world_state""".split())

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from . import controls, runner, runtime
 from .actions import repro
 from .actions.join import JoinActions
-from .game import SCHEDULE
+from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
 from .scenarios import native_save, solo_save
 from .runtime import Runtime
@@ -239,6 +239,9 @@ class HarnessControls(unittest.TestCase):
         for source in [root / "TestHarness.cpp", *(root / "Play").glob("*.cpp")]:
             commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', source.read_text()))
         self.assertIn("store", commands)
+        # The crime action of the same name cannot serve ingredient and enchantment requests.
+        self.assertIn("knowledge", commands)
+        self.assertIn("knowledge", READ_COMMANDS)
         labels = set(re.findall(r'"(\w+)"', (root / "CommandUse.h").read_text()))
         self.assertEqual(commands - labels, set())
 

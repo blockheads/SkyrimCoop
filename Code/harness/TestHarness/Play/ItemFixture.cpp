@@ -1,4 +1,6 @@
 #include <EquipManager.h>
+#include <Forms/EnchantmentItem.h>
+#include <Forms/IngredientItem.h>
 #include <Forms/TESBoundObject.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -13,6 +15,7 @@
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Knowledge.h>
 #include <adapters/Saves/Progress.h>
 #include <cmath>
 #include <game/GameInput.h>
@@ -41,6 +44,27 @@ bool ValidFields(const Json& aRequest)
             (!it->is_number_integer() || it->get<uint64_t>() > UINT32_MAX))
             return false;
     return true;
+}
+
+Json Knowledge(uint32_t aForm)
+{
+    const auto* form = aForm ? TESForm::GetById(aForm) : nullptr;
+    if (!form || form->IsDeleted() || form->IsStillLoading())
+        return Failure("knowledge form unavailable");
+    if (const auto* ingredient = Cast<IngredientItem>(form))
+    {
+        const auto* name = ingredient->GetName();
+        return {{"ok", true}, {"name", name ? name : ""},
+                {"effects", ingredient->knownEffectFlags & 0xfu}, {"uses", ingredient->playerUses}};
+    }
+    const auto* enchantment = Cast<EnchantmentItem>(form);
+    if (!enchantment)
+        return Failure("form is not an ingredient or enchantment");
+    // Disenchanting a variant teaches its base enchantment.
+    const auto* base = enchantment->pBaseEnchantment ? enchantment->pBaseEnchantment : enchantment;
+    if (!base->formID || base->IsDeleted() || base->IsStillLoading())
+        return Failure("base enchantment unavailable");
+    return {{"ok", true}, {"form", base->formID}, {"known", (base->formFlags & Native::kPlayerKnows) != 0}};
 }
 
 Json Skill(const Json& aRequest)
@@ -276,7 +300,8 @@ std::optional<nlohmann::json> ItemFixture(std::string_view aCommand, const Json&
                          aCommand == "container_items";
     const bool change = aCommand == "store" || aCommand == "drop" || aCommand == "give_item" ||
                         aCommand == "temper" || aCommand == "strip";
-    if (!inspect && !change && aCommand != "recipe" && aCommand != "skill" && aCommand != "trainings")
+    if (!inspect && !change && aCommand != "recipe" && aCommand != "skill" && aCommand != "trainings" &&
+        aCommand != "knowledge")
         return {};
     if (!ValidFields(aRequest))
         return Failure("invalid item fields or unsigned numbers");
@@ -286,6 +311,9 @@ std::optional<nlohmann::json> ItemFixture(std::string_view aCommand, const Json&
         return Trainings(aRequest);
     if (aCommand == "recipe")
         return Items::Recipe(aRequest.value("form", 0u));
+    // Inventory and Crafting can still be open. This reads only the form, never a borrowed stack.
+    if (aCommand == "knowledge")
+        return Knowledge(aRequest.value("form", 0u));
     if (Native::ReadingMenu())
         return Failure("inventory reader busy");
     return inspect ? Items::Inspect(aCommand, aRequest) : Change(aCommand, aRequest);

@@ -91,7 +91,7 @@ namespace TestHarness
             "ragdoll", "skeleton", "ragdoll_contacts", "body_trace", "jitter", "ray", "surroundings", "terrain",
             "terrain_result", "global", "door_lock", "form_save", "world_state", "objects", "destruction", "ref_enabled",
             "question", "judged_line", "info_responses", "info_conditions", "kill_move_check", "anim_trace",
-            "graph_stream", "graph_bool", "graph_bools", "graph_state", "graph_machines", "skill", "recipe",
+            "graph_stream", "graph_bool", "graph_bools", "graph_state", "graph_machines", "skill", "recipe", "knowledge",
             "container_items", "item_count", "item_stacks", "stack_extras", "script_state", "papyrus_result",
             "engine_events", "script_stacks", "global_natives"}))
         return read();
