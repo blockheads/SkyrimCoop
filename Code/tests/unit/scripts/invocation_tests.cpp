@@ -301,7 +301,10 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(query({{"ObjectReference", "GetItemCount"}, 0x14, 15}).answer == 11);
     CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 26}).answer == 4);
     CHECK_FALSE(query({{"ObjectReference", "GetItemCount"}, 99, 15}).answer);
-    CHECK(query({{"Actor", "ShowGiftMenu"}, 99}).answer == 0);
+    const auto gift = query({{"Actor", "ShowGiftMenu"}, 99});
+    CHECK(gift.remote);
+    CHECK_FALSE(gift.open);
+    CHECK_FALSE(gift.answer); // The value is known only after the picker closes the menu.
     // The VM substitutes the live actor. Skyrim reads the actor's actual value, including boosts.
     for (const auto* name : {"GetLevel", "HasPerk", "GetActorValue", "GetBaseActorValue"})
     {

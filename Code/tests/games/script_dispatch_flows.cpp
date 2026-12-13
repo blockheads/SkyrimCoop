@@ -288,6 +288,25 @@ TEST_CASE_METHOD(ScriptGames, "A guest cannot use a trade line to search an ordi
     CHECK(plan.suppress);
 }
 
+TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the result of the host's gift line",
+                 "[scripts][gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8]")
+{
+    constexpr WaitingStack stack{77, 401, 12};
+    vm->Query(10, Pick(), lever, {});
+    vm->Start(10, stack.instance);
+    const auto plan = vm->Native(stack.instance, lever).Plan({{"Actor", "ShowGiftMenu"}, innkeeper});
+    REQUIRE(plan.remote);
+    REQUIRE_FALSE(plan.suppress);
+    CHECK_FALSE(plan.open); // This is a latent call. An ordinary menu cannot return its value.
+    if (plan.answer)
+        home.ReturnStat(stack, plan.answer);
+    Frames();
+    CHECK(home.statReturns.empty());
+    CHECK(vm->PaymentPending());
+    CHECK_FALSE(holders.gift);
+    CHECK(replicas.gift);
+}
+
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
                  "[scripts][req:features/dialogue:R5][req:party/each-players-own:R4][req:party/each-players-own:R8]")
 {
