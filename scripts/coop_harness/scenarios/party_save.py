@@ -2,8 +2,8 @@
 import os
 from contextlib import ExitStack
 
-from . import arrival, native_save, solo_save
-from ..common import INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
+from . import arrival, native_save, population, solo_save, visit_exit
+from ..common import INN, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..utilities import log
 
 
@@ -92,9 +92,75 @@ def advance(ctx, records, amount):
     return confirm(ctx, changed)
 
 
+def overwrite(ctx, files, manual, pair):
+    check_folder(ctx, manual.parent, pair)
+    saved = ctx.journal_new_save("", verify_overwrite=lambda rows: solo_save.verify_only_save(ctx, manual, pair, rows))
+    return saved, own(ctx, files, manual.parent, saved, "Save", {})
+
+
+def end_visit(ctx, original):
+    """Let the guest get back to the inn, then stop hosting without leaving the current world."""
+    host, guest = (ctx.player_command(who, {"cmd": "status"})["session"] for who in native_save.PLAYERS)
+    mark = ctx.log_mark("guest")
+    visit_exit.leave(ctx, host_menu=False)
+    visit_exit.wait_status(ctx, "guest", "back in the original solo game",
+                           lambda s: visit_exit.departed(s, guest, menu=False), 195, closed_since=mark)
+    visit_exit.same_character(ctx, "guest", original, installed=False)
+    visit_exit.solo_records(ctx, "guest")
+    visit_exit.wait_status(ctx, "host", "hosting alone", lambda s: visit_exit.playing(s, host, guest=False)
+                           and s["game"]["players"] == [])
+    mark = ctx.log_mark("host")
+    ctx.player_command("host", {"cmd": "leave_session"})
+    visit_exit.wait_status(ctx, "host", "offline with all queued deletions complete",
+                           lambda s: visit_exit.departed(s, host, menu=False) and s["session"]["active"] is False
+                           and s["session"]["pending_deletions"] == 0, closed_since=mark)
+    ready(ctx)
+
+
+def solo_overwrite(ctx, files, manual, pair, records):
+    # Solo saves carry the last party archive. Skyrim itself saves the host's subsequent progress.
+    gold = records["host"]["gold"] + 19
+    ctx.console_on("host", "player.additem f 19")
+    native_save.expect_counts(ctx, {"host": {"gold": gold}})
+    saved, owned = overwrite(ctx, files, manual, pair)
+    ready(ctx)
+    ctx.console_on("host", "player.additem f 7")
+    native_save.expect_counts(ctx, {"host": {"gold": gold + 7}})
+    check_folder(ctx, manual.parent, owned)
+    ctx.load_latest_from_menu("")
+    ctx.wait_for(f"solo load restores {gold} gold from {saved.name}",
+                 lambda: solo_save.ready(ctx) and (ctx.host.rpc({"cmd": "character"}) or {}).get("gold") == gold, 45)
+    solo_save.refusals(ctx)
+    native_save.expect_counts(ctx, {"host": {"id": records["host"]["id"]}, "guest": records["guest"]}, archive=True)
+    check_folder(ctx, manual.parent, owned)
+    log(f"Solo overwrite restored {gold} host gold and the retained guest {records['guest']}")
+    return owned, dict(records, host=dict(records["host"], gold=gold))
+
+
+def rejoin(ctx, previous, records, retained):
+    host = ctx.start_session("", _game=ctx.host)
+    if not host["world"] or host["world"] == previous:
+        raise ctx.failure(f"Expected a new host world after {previous}, got {host}")
+    # A portable guest file must not be able to repair a missing host record.
+    native_save.expect_counts(ctx, records, archive=True)
+    key = f"{records['guest']['id']:016x}"
+    rows = ctx.joins_picking("returns from the solo overwrite", "kept", name=retained["name"], key=key)
+    shown = [(row["name"], row["level"]) for row in rows if row["kind"] == "kept" and row["key"] == key]
+    if shown != [(retained["name"], retained["level"])]:
+        raise ctx.failure(f"Expected the retained guest {key} at level {retained['level']}, got {rows}")
+    if native_save.wait_world(ctx) != host["world"]:
+        raise ctx.failure("Rejoin changed the host's world")
+    ready(ctx)
+    visit_exit.same_character(ctx, "guest", retained, installed=True)
+    confirm(ctx, records)
+    arrival.healthy(ctx)
+    log(f"World {host['world']} restored the guest from the host's row {key} with {retained['gold']} gold")
+
+
 def run(ctx):
-    """Journal new and overwrite, F5, F9 and a door autosave with a guest whose own Journal and F5 are refused."""
+    """Reload a party through Journal, F9 and a door save, refuse guest saves, then overwrite solo and rejoin."""
     host, guest = empty_folders(ctx)
+    population.fresh(ctx, INN)
     refusals(ctx, 0)
     entered = arrival.run(ctx)
     world = native_save.wait_world(ctx)
@@ -123,23 +189,21 @@ def run(ctx):
         check_folder(ctx, guest, {})
         log(f"{label} restored both players in world {world}: {saved}")
 
-    with ExitStack() as files:
+    with ExitStack() as files, ExitStack() as rolling:
         first = ctx.journal_new_save("")
         before = own(ctx, files, host, first, "Save", {})
         restore("Journal new save", records, before)
 
         records = advance(ctx, records, 11)
-        replacement = ctx.journal_new_save("", verify_overwrite=lambda rows: solo_save.verify_only_save(
-            ctx, first, before, rows))
-        owned = own(ctx, files, host, replacement, "Save", {})
-        restore("Journal overwrite", records, owned)
+        replacement, manual = overwrite(ctx, files, first, before)
+        restore("Journal overwrite", records, manual)
 
         records = advance(ctx, records, 11)
-        check_folder(ctx, host, owned)
+        check_folder(ctx, host, manual)
         ctx.tap_key("", QUICKSAVE_KEY)
         quick = ctx.wait_for("F5 writes a quicksave", lambda: next(host.glob("Quicksave*.ess"), None), 15,
                              explain=lambda: counts(ctx))
-        owned = own(ctx, files, host, quick, "Quicksave", owned)
+        owned = own(ctx, rolling, host, quick, "Quicksave", manual)
         restore("F9 quickload", records, owned, quick=True)
 
         records = advance(ctx, records, 11)
@@ -147,7 +211,7 @@ def run(ctx):
         ctx.player_command("", {"cmd": "activate", "object": INN_DOOR_INSIDE})
         auto = ctx.wait_for("the inn door writes an autosave", lambda: next(host.glob("Autosave*.ess"), None), 45,
                             explain=lambda: counts(ctx))
-        owned = own(ctx, files, host, auto, "Autosave", owned)
+        owned = own(ctx, rolling, host, auto, "Autosave", owned)
         restore("Journal load of door autosave", records, owned)
 
         guest_refusals(ctx, guest)
@@ -155,5 +219,21 @@ def run(ctx):
             raise ctx.failure("Guest input changed the party's world")
         confirm(ctx, records)
         check_folder(ctx, host, owned)
+        check_folder(ctx, guest, {})
+        refusals(ctx, 2)
+
+        # Give the guest a balance absent from every earlier save and from its original solo game.
+        records = advance(ctx, records, 17)
+        retained = ctx.player_command("guest", {"cmd": "character"})
+        end_visit(ctx, entered["guest"])
+        native_save.expect_counts(ctx, records, archive=True)
+        check_folder(ctx, guest, {})
+        check_folder(ctx, host, owned)
+
+        # Retire only our quick and auto pairs so the Journal has exactly one possible overwrite.
+        rolling.close()
+        final, records = solo_overwrite(ctx, files, replacement, manual, records)
+        rejoin(ctx, world, records, retained)
+        check_folder(ctx, host, final)
         check_folder(ctx, guest, {})
         refusals(ctx, 2)

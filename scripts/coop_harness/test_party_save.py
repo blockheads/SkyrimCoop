@@ -84,6 +84,7 @@ class PartySave(unittest.TestCase):
             JOURNAL_SYSTEM + "SaveLoadListHolder.List_mc.selectedIndex": 0,
         }
         states = iter([1, 1, 0, 0])
+        self.ctx.takes_input.return_value = True
         self.ctx.save_file.return_value = self.guest / "menus.ess"
         self.ctx.journal_new_save.side_effect = lambda who, **kw: JoinActions.journal_new_save(self.ctx, who, **kw)
 
@@ -140,3 +141,115 @@ class PartySave(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(AssertionError, "host party records"):
                     party_save.confirm(self.ctx, players)
+
+    def test_end_visit_waits_for_the_empty_roster_and_offline_host_delete_queue(self):
+        host = dict(request="a", port=3333, world=42, transfer=False, state="ready", world_ready=True)
+        guest = dict(host, request="b", transfer=True)
+        closed = dict(host, active=False, state="disconnected", world=0, pending_deletions=0)
+        solo = dict(ok=True, player_id=0, line=dict(online=False), menus=["HUD Menu"], player=dict(has_3d=True))
+        alone = dict(solo, player_id=1, line=dict(online=True, sent=4, received=5), session=host, game=dict(players=[]))
+        original = dict(installed=False, name="Ana", gold=3, level=9, race=1, base="inn", base_bytes=50,
+                        skills="local", perks=[], spells=[], globals=3, worn=2, favorites=0)
+        self.ctx.player_command.side_effect = [dict(session=host), dict(session=guest), original,
+                                               dict(player=0, characters=[]), dict(ok=True)]
+        self.ctx.log_mark.side_effect = [10, 20]
+        self.ctx.menus.return_value = {"HUD Menu"}
+        self.ctx.takes_input.return_value = True
+        self.ctx.game.return_value.rpc.side_effect = [
+            dict(solo, session=dict(closed, request="b")), dict(lines=[dict(seq=10, text="Local session closed: ")]),
+            dict(alone, game=dict(players=[{"name": "Ana"}])), alone,
+            dict(solo, session=dict(closed, active=True)), dict(solo, session=dict(closed, pending_deletions=1)),
+            dict(solo, session=closed), dict(lines=[dict(seq=20, text="Local session closed: ")])]
+
+        def poll(label, observe, timeout, **kwargs):
+            for _ in range(3):
+                if result := observe():
+                    return result
+            self.fail(label)
+
+        self.ctx.wait_for.side_effect = poll
+        with patch.object(party_save.visit_exit, "log"):
+            party_save.end_visit(self.ctx, original)
+        self.ctx.type_text.assert_called_once_with("guest", "/leave")
+        self.ctx.player_command.assert_called_with("host", {"cmd": "leave_session"})
+        self.assertEqual(self.ctx.game.return_value.rpc.call_count, 8)
+
+    def test_rolling_save_replacement_survives_cleanup_and_blocks_the_solo_prompt(self):
+        with ExitStack() as files:
+            manual = self.write(self.host / "Save2.ess")
+            pair = party_save.own(self.ctx, files, self.host, manual, "Save", {})
+            with ExitStack() as rolling:
+                quick = self.write(self.host / "Quicksave0.ess")
+                party_save.own(self.ctx, rolling, self.host, quick, "Quicksave", pair)
+                quick.write_bytes(b"changed by another writer")
+            with self.assertRaisesRegex(AssertionError, "Unexpected save folder"):
+                party_save.overwrite(self.ctx, files, manual, pair)
+            self.ctx.journal_new_save.assert_not_called()
+        self.assertEqual(quick.read_bytes(), b"changed by another writer")
+
+    def test_solo_overwrite_restores_native_gold_and_keeps_the_guest_before_hosting(self):
+        host = dict(id=4, level=1, gold=25)
+        guest = dict(id=7, level=9, gold=73)
+        records = dict(host=host, guest=guest)
+        manual = self.host / "Save2.ess"
+        replacement = self.host / "Save3.ess"
+        self.ctx.menus.return_value = {"HUD Menu"}
+        self.ctx.takes_input.return_value = True
+
+        def write(instance, *, verify_overwrite):
+            verify_overwrite(2)
+            manual.unlink()
+            manual.with_suffix(".skse").unlink()
+            return self.write(replacement)
+
+        self.ctx.journal_new_save.side_effect = write
+        status = dict(line=dict(online=False), session=dict(save_refusals={}))
+        for loaded, retained, error in ((51, guest, "solo load"), (44, dict(guest, gold=39), "host party records"),
+                                         (44, dict(guest, id=9), "host party records"), (44, guest, None)):
+            with self.subTest(loaded=loaded, retained=retained), ExitStack() as files:
+                pair = party_save.own(self.ctx, files, self.host, self.write(manual), "Save", {})
+                self.ctx.host.rpc.return_value = dict(ok=True, gold=loaded)
+                self.ctx.player_command.side_effect = [dict(gold=44), dict(gold=51), status,
+                                                       dict(player=4, characters=[retained, host])]
+                if error:
+                    with self.assertRaisesRegex(AssertionError, error):
+                        party_save.solo_overwrite(self.ctx, files, manual, pair, records)
+                else:
+                    final, saved = party_save.solo_overwrite(self.ctx, files, manual, pair, records)
+                    self.assertEqual(set(final), {replacement, replacement.with_suffix(".skse")})
+                    self.assertEqual(saved, dict(host=dict(host, gold=44), guest=guest))
+        self.assertFalse(list(self.host.iterdir()))
+
+    def test_rejoin_uses_the_host_key_and_checks_the_installed_guest(self):
+        host = dict(id=4, level=1, gold=44)
+        guest = dict(id=0xF0123456789ABCDE, level=9, gold=73)
+        records = dict(host=host, guest=guest)
+        archive = dict(player=4, characters=[guest, host])
+        retained = dict(installed=True, name="Ana", level=9, gold=73, race=1, base="guest", base_bytes=50,
+                        skills="visit", perks=[1], spells=[2], globals=3, worn=2, favorites=0)
+        self.ctx.start_session.return_value = dict(world=42)
+        self.ctx.player_command.return_value = dict(player=4, characters=[host])
+        with self.assertRaisesRegex(AssertionError, "host party records"):
+            party_save.rejoin(self.ctx, 41, records, retained)
+        self.ctx.joins_picking.assert_not_called()
+
+        key = "f0123456789abcde"
+        kept = dict(kind="kept", key=key, level=9, name="Ana")
+        self.ctx.player_command.return_value = archive
+        self.ctx.joins_picking.return_value = [dict(kept, kind="mine"), dict(kept, level=1)]
+        with self.assertRaisesRegex(AssertionError, "retained guest"):
+            party_save.rejoin(self.ctx, 41, records, retained)
+
+        self.ctx.joins_picking.return_value = [dict(kept, kind="mine"), kept]
+        self.ctx.menus.return_value = {"HUD Menu"}
+        self.ctx.takes_input.return_value = True
+        with (patch.object(party_save.native_save, "wait_world", return_value=42),
+              patch.object(party_save.arrival, "healthy") as healthy, patch.object(party_save.visit_exit, "log")):
+            self.ctx.player_command.side_effect = [archive, dict(retained, skills="solo")]
+            with self.assertRaisesRegex(AssertionError, "installed=True"):
+                party_save.rejoin(self.ctx, 41, records, retained)
+            healthy.assert_not_called()
+            self.ctx.player_command.side_effect = [archive, retained, host, guest, archive]
+            party_save.rejoin(self.ctx, 41, records, retained)
+            self.ctx.joins_picking.assert_called_with("returns from the solo overwrite", "kept", name="Ana", key=key)
+            healthy.assert_called_once_with(self.ctx)
