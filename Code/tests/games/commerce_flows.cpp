@@ -52,6 +52,36 @@ TEST_CASE("The seller can retry an equipped item after unequipping it",
     CHECK(shop.Stock() == Bag{{gear, 1}, {goldStack, 7}});
 }
 
+TEST_CASE("Selling one item from a row headed by worn gear takes only an identical spare",
+          "[barter][item-menu][req:features/items:R2][req:party/each-players-own:R4]")
+{
+    StackKey ring{ItemId{0x433}};
+    ring.name = "Old friend";
+    auto equipped = ring;
+    equipped.worn = true;
+    auto other = ring;
+    other.name = "Heirloom";
+    ShopGames shop({}, {{ring, 2}, {other, 1}});
+    auto& p = shop.party;
+    p.away.bag = {{equipped, 1}, {ring, 1}, {other, 1}};
+    p.guest.Items().StackChanged(ring.base);
+    p.Settle();
+    shop.Open({{goldStack, 10}});
+    shop.Press(p.guest, HolderActions::Store, 3, 10, equipped);
+    p.Settle();
+    REQUIRE(shop.Stock() == Bag{{ring, 1}, {goldStack, 7}});
+    CHECK(p.away.bag.at(equipped) == 1);
+    CHECK(p.away.bag.at(other) == 1);
+    CHECK(p.away.CountStack(ring) == 0);
+    CHECK(p.away.CountStack(goldStack) == 3);
+    CHECK(p.authority.CountStack(ben, equipped) == 1);
+    shop.Press(p.guest, HolderActions::Store, 3, 7, equipped);
+    p.Settle();
+    CHECK(p.awayHolders.notices == std::vector<std::string>{"Unequip this item before selling it."});
+    CHECK(p.awayHolders.speech.size() == 1);
+    CHECK(p.away.bag.at(other) == 1);
+}
+
 TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][req:general/own-game-first:R4]")
 {
     ShopGames shop({{goldStack, 10}}, {{goldStack, 10}});

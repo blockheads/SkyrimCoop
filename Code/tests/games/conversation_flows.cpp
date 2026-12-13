@@ -251,6 +251,29 @@ TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases a
     CHECK(home.Current() == Conversation{});
 }
 
+TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
+          "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
+{
+    ConversationGames games{true};
+    auto& home = games.home;
+    constexpr HolderMenu merchant{0x13486, 22, true};
+    home.copies.population = std::vector<NpcObservation>{{merchant.form, merchant.handle, Dressed({})}};
+    home.holders.objects[merchant.form].handle = merchant.handle;
+    home.bag.bag[plainMug] = 1;
+    home.game.Items().StackChanged(mug);
+    games.Frame(12);
+    REQUIRE(games.host.HostItems()->CountStack(ana, plainMug) == 1);
+    const bool force = GENERATE(false, true);
+    home.game.Holders().Use({merchant, HolderMove{HolderActions::Give, {plainMug, 1}}});
+    if (force)
+        home.Ask({SubjectId{merchant.form}, LifeId{1}}, true);
+    games.Frame(8);
+    CHECK(home.Current().forced == force);
+    CHECK(home.bag.CountStack(plainMug) == (force ? 1 : 0));
+    CHECK(games.host.HostItems()->CountStack(ana, plainMug) == (force ? 1 : 0));
+    CHECK(home.holders.objects.at(merchant.form).items.contains(plainMug) == !force);
+}
+
 TEST_CASE("An arrest ends the guest's gift and lets the script resume before any late selection",
           "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
 {
