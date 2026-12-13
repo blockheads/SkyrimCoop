@@ -33,7 +33,7 @@ std::atomic_bool s_started{};
 struct LoadChanges
 {
     Posted<uint32_t> resets;
-    std::atomic_bool playerTransfer{};
+    std::atomic_bool playerTransfer;
 };
 std::atomic<std::shared_ptr<LoadChanges>> s_changes;
 
@@ -234,7 +234,7 @@ LoadedWorldImage Storage::LoadedWorld()
     auto loaded = std::exchange(m_loading, {});
     const auto changes = s_changes.exchange(nullptr);
     LoadedWorldImage image;
-    if (loaded->files && loaded->files->Unchanged())
+    if (loaded && loaded->files && loaded->files->Unchanged())
     {
         image.world = loaded->read.Match(Archive().Current().get());
         image.screenImages = std::move(loaded->screenImages);
