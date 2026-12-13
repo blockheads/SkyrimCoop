@@ -1,5 +1,5 @@
 #include <Interface/Menus/MessageBoxMenu.h>
-#include <Misc/GameVM.h>
+#include <adapters/Scripts/CallScope.h>
 #include <Primitives.h>
 #include <adapters/Scenes/PlayerScreen.h>
 #include <atomic>
@@ -84,8 +84,7 @@ void PlayerScreen::Close(ActionId aId)
 
 void PlayerScreen::Resume(WaitingStack aStack, int32_t aAnswer)
 {
-    auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
+    auto* vm = Papyrus::WaitingVm(aStack);
     if (!vm)
         return;
     BSScript::Variable result;

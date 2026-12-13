@@ -222,9 +222,8 @@ std::string Dispatch::ReadStats()
 
 void Dispatch::ReturnNumber(WaitingStack aStack, std::optional<int32_t> aValue)
 {
-    const auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm || Key(vm) != aStack.vm)
+    auto* vm = Papyrus::WaitingVm(aStack);
+    if (!vm)
         return;
     BSScript::Variable result;
     if (aValue)

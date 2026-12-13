@@ -33,6 +33,23 @@ namespace Coop::Native
 {
 using namespace Papyrus;
 
+BSScript::IVirtualMachine* Papyrus::WaitingVm(WaitingStack aStack)
+{
+    const auto* game = GameVM::Get();
+    auto* vm = game ? game->virtualMachine : nullptr;
+    return vm && Key(vm) == aStack.vm ? vm : nullptr;
+}
+
+bool Papyrus::BeginWait(WaitingStack aStack)
+{
+    auto* vm = WaitingVm(aStack);
+    if (!vm || !aStack.number || !aStack.instance)
+        return false;
+    // NativeFunctionBase::Call (104651) uses the same 104851 wait before running a latent native.
+    reinterpret_cast<BSScript::VirtualMachine*>(vm)->WaitOnLatent(aStack.number);
+    return true;
+}
+
 namespace
 {
 constexpr uint32_t kEquipItem = 54661;
@@ -154,16 +171,6 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
     return source;
 }
 
-// Placements, gifts and stats use the same 104851 wait as 104651. Only the current Skyrim VM has this layout.
-bool BeginWait(BSScript::IVirtualMachine* apVm, WaitingStack aStack)
-{
-    const auto* game = GameVM::Get();
-    if (!game || !apVm || game->virtualMachine != apVm || !aStack.number)
-        return false;
-    reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(aStack.number);
-    return true;
-}
-
 // These are the arguments supplied to NativeFunctionBase::Call (104651), including the VM's stack slot.
 struct OriginalCall
 {
@@ -195,6 +202,7 @@ struct Dispatch::PapyrusCall
     const NativeKind& kind;
     uint32_t callback;
 
+    const WaitingStack waiting = IdentifyStack(stack, original.vm);
     BSScript::StackFrame& top = *stack.pTop;
     BorrowedArguments args{top, original.function->GetParamCount()};
     const uint64_t handle = HandleOf(&top.self);
@@ -270,7 +278,7 @@ Result Dispatch::PapyrusCall::Run()
         if (const auto result = ChangeRace())
             return *result;
     if (kind.disable && plan.cause.personal && view.local != view.host && input->CanAct() &&
-        calls->DisablePlaced({stack.stackId, Key(&stack), Key(original.vm)}, self))
+        calls->DisablePlaced(waiting, self))
         return Empty(stack);
     if ((callback == kPlaceAtMe || callback == kPlaceActorAtMe) && view.local != view.host && self == kPlayer)
         return Place();
@@ -360,9 +368,8 @@ Result Dispatch::PapyrusCall::Gift()
     const auto* list = args.Argument(1);
     const GiftOffer offer{
         .filter = Form(list), .giving = args.Flag(0), .showStolen = args.Flag(2), .useFavorPoints = args.Flag(3)};
-    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
     if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
-        !BeginWait(original.vm, waiting))
+        !BeginWait(waiting))
     {
         stack.returnValue.Set(int32_t{});
         return Result::kCompleted;
@@ -393,8 +400,7 @@ Result Dispatch::PapyrusCall::Stat()
             return fallback();
         request.amount = amount->data.i;
     }
-    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
-    if (!BeginWait(original.vm, waiting))
+    if (!BeginWait(waiting))
         return fallback();
     if (calls->WaitForStat(waiting, plan.cause, std::move(request)) == ScriptPost::Refused)
         dispatch.ReturnNumber(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
@@ -477,8 +483,7 @@ Result Dispatch::PapyrusCall::Place()
     const auto request = invocation.Place(self, what);
     if (!request || !input->CanAct() || input->ActiveScripts() != calls)
         return Empty(stack);
-    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
-    if (!BeginWait(original.vm, waiting))
+    if (!BeginWait(waiting))
         return Empty(stack);
     // Shutdown can win between the VM wait and the post. A replaced VM owns no such return.
     if (calls->WaitForPlacement(waiting, *request) == ScriptPost::Refused)
@@ -571,6 +576,7 @@ Handled Dispatch::PapyrusCall::ReplyHere()
         if (answer)
             return *answer;
     }
+    // The screen callbacks fall within this range on 1.7.104. Capture checks the exact id.
     if (callback >= kShowMessage && callback <= kRemoveCrossFade)
         if (const auto result = Screen())
             return *result;
@@ -605,7 +611,7 @@ Handled Dispatch::PapyrusCall::Screen()
     const auto screens = input->screens.load();
     if (!screens || input->ActiveScripts() != calls)
         return {};
-    ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack.stackId, Key(&stack)}};
+    ScreenCapture capture{*input, *screens, {plan.cause, caller}, waiting};
     switch (capture.Read(callback, view, args, self))
     {
     case ScreenPath::Original:
@@ -619,11 +625,7 @@ Handled Dispatch::PapyrusCall::Screen()
         const ScopedSet<const Invocation*> scope(s_active, &native);
         const auto result = original();
         if (capture.refused && input->scripts.load() == calls)
-        {
-            BSScript::Variable none;
-            none.Set(kNoSelection);
-            original.vm->ReturnToStack(capture.stack.number, capture.stack.instance, none);
-        }
+            dispatch.ReturnNumber(waiting, kNoSelection);
         return result;
     }
     }

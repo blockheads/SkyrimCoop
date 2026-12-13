@@ -36,6 +36,13 @@ struct Classification
     return reinterpret_cast<uintptr_t>(apAddress);
 }
 
+[[nodiscard]] inline WaitingStack IdentifyStack(BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm)
+{
+    return {aStack.stackId, Key(&aStack), Key(apVm)};
+}
+[[nodiscard]] BSScript::IVirtualMachine* WaitingVm(WaitingStack aStack);
+[[nodiscard]] bool BeginWait(WaitingStack aStack);
+
 [[nodiscard]] inline uint64_t HandleOf(const BSScript::Variable* apValue)
 {
     auto* object = apValue ? apValue->GetObject() : nullptr;

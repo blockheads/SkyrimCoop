@@ -52,9 +52,8 @@ std::optional<bool> Dispatch::See(SightTarget aTarget, const std::optional<Actor
 
 void Dispatch::Resume(WaitingStack aStack, bool aSees)
 {
-    const auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm || Papyrus::Key(vm) != aStack.vm)
+    auto* vm = Papyrus::WaitingVm(aStack);
+    if (!vm)
         return;
     BSScript::Variable result;
     result.Set(aSees);

@@ -1,6 +1,5 @@
 #include <Forms/BGSLocation.h>
 #include <Forms/TESWorldSpace.h>
-#include <Misc/GameVM.h>
 #include <RTTI.h>
 #include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
@@ -142,15 +141,13 @@ std::optional<BSScript::CallResult> Dispatch::Question(ScriptCallbacks& aCalls, 
         return done;
     }
 
-    const auto* game = GameVM::Get();
-    if (!game || !apVm || game->virtualMachine != apVm || !aStack.stackId)
+    // Register the latent wait before the frame thread can see it.
+    const auto waiting = Papyrus::IdentifyStack(aStack, apVm);
+    if (!Papyrus::BeginWait(waiting))
     {
         result.Set(false);
         return done;
     }
-    // Register the latent wait before the frame thread can see it. Replacement retires the old VM.
-    const WaitingStack waiting{aStack.stackId, Papyrus::Key(&aStack), Papyrus::Key(apVm)};
-    reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
     if (aCalls.sight.Wait(waiting, sight) == ScriptPost::Refused)
         Resume(waiting, false);
     return BSScript::CallResult::kInProgress;

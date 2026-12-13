@@ -3,6 +3,7 @@
 #include <Misc/GameVM.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/World/WorldRefs.h>
 
@@ -68,9 +69,8 @@ void Dispatch::DiscardPlacement(const CreatedReference& aCreated)
 
 bool Dispatch::ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference)
 {
-    auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm || reinterpret_cast<uintptr_t>(vm) != aStack.vm)
+    auto* vm = Papyrus::WaitingVm(aStack);
+    if (!vm)
         return false;
     BSScript::Variable result;
     if (aReference.actor)
