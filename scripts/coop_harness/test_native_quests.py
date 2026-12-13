@@ -1,6 +1,6 @@
 """Exercise the quest scenarios with observations from their existing command boundaries."""
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from .errors import TestFailure as Failure
 from .scenarios import native_quests, party_items
@@ -34,17 +34,58 @@ class NativeQuests(unittest.TestCase):
                         dict(native_roles=[[3, True, native_quests.ALVOR]])):
             self.assertFalse(native_quests.supplies_ready(good | changed))
 
+    def test_guest_choice_follows_the_host_stack_id_after_the_native_frame_returns(self):
+        waiting = dict(id=17, state=3, frames=["Actor.ShowGiftMenu", "tif__000d2325.Fragment_1"])
+        returning = dict(waiting, state=5, frames=waiting["frames"][1:])
+        other = dict(id=23, state=3, frames=["Utility.Wait", "TIF__00001111.Fragment_0"])
+        self.ctx.player_command.side_effect = [
+            dict(name="Sweet Roll"), dict(stacks=[other, waiting], truncated=False),
+            dict(stacks=[returning, other], truncated=False), dict(stacks=[other], truncated=False)]
+        self.ctx.menus.side_effect = [{"GiftMenu"}, set()]
+        native_quests.choose_gift(self.ctx, native_quests.SWEETROLL)
+        self.assertEqual(self.ctx.player_command.call_args_list, [
+            call("guest", {"cmd": "form", "form": native_quests.SWEETROLL})]
+            + [call("host", {"cmd": "script_stacks"})] * 3)
+        self.assertEqual(self.ctx.tap_key.call_args_list, [
+            call("guest", native_quests.ACTIVATE_KEY), call("guest", native_quests.TAB_KEY)])
+
+    def test_gift_requires_one_identifiable_host_call_before_the_guest_confirms(self):
+        gift = dict(id=17, state=3, frames=["Actor.ShowGiftMenu", "TIF__0002C44F.Fragment_1"])
+        for rows, truncated, detail in (
+                ([], False, "0 stacks"),
+                ([dict(gift, frames=["Actor.ShowGiftMenu"]), dict(id=23, frames=gift["frames"][1:])],
+                 False, "TIF__0002C44F"),
+                ([gift, dict(gift, id=23)], False, "2 stacks"),
+                ([gift], True, "truncated=True")):
+            self.ctx.player_command.side_effect = [dict(name="Sweet Roll"), dict(stacks=rows, truncated=truncated)]
+            with self.subTest(rows=rows), self.assertRaisesRegex(Failure, detail):
+                native_quests.choose_gift(self.ctx, native_quests.SWEETROLL)
+        self.ctx.tap_key.assert_not_called()
+
+    def test_closed_menu_cannot_hide_a_stranded_host_fragment(self):
+        gift = dict(id=31, state=3, frames=["actor.showgiftmenu", "TIF__00040F7E.Fragment_0"])
+        stuck = dict(gift, state=5, frames=gift["frames"][1:])
+        self.ctx.player_command.side_effect = [dict(name="Potion"), dict(stacks=[gift], truncated=False)] + [
+            dict(stacks=[stuck], truncated=False)] * 3
+        self.ctx.menus.return_value = set()
+        with self.assertRaisesRegex(Failure, "host gift stack 31.*TIF__00040F7E"):
+            native_quests.choose_gift(self.ctx, native_quests.HEALING)
+        self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
+
     def test_the_supplies_line_needs_a_transfer_even_when_its_begin_fragment_ran(self):
         host = dict(done=[40, 47], fragments=1)
         guest = dict(done=[40, 47], fragments=0)
-        before, after = (2, 5, 1), (2, 6, 0)
-        self.assertTrue(native_quests.supplies_finished(host, guest, before, after, 6))
-        self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 5))
-        for wrong in (before, (3, 5, 0), (2, 6, 1), (2, 7, 0), (2, 6, None)):
-            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong, 6))
+        before, after = (2, 5, 3), (2, 6, 2)
+        self.assertTrue(native_quests.supplies_finished(host, guest, before, after, 6, 2))
+        self.assertTrue(native_quests.supplies_finished(host, guest, (2, 5, 1), (2, 6, 0), 6, 0))
+        self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 5, 2))
+        for copied in (None, 0, 3):
+            self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 6, copied))
+        for wrong in (before, (3, 5, 2), (2, 6, 3), (2, 7, 2), (2, 6, None)):
+            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong, 6, wrong[2]))
         for changed in (dict(done=[40]), dict(fragments=1)):
-            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after, 6))
-        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after, 6))
+            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after, 6, 2))
+        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after, 6, 2))
 
     def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
         before = (4, 2)

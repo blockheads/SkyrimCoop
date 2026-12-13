@@ -143,16 +143,39 @@ def guest_speaker(ctx, form):
 
 
 def gift_list(ctx):
-    ctx.wait_for("the guest sees the gift list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
-                 explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
+    entries = ctx.wait_for("the guest sees the gift list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
+                           explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
     if "GiftMenu" in ctx.menus("host"):
         raise ctx.failure("The host opened the guest's gift menu")
-    print(f"Guest gift list {ctx.menu_entries('guest', 'GiftMenu')}")
+    print(f"Guest gift list {entries}")
+
+
+def host_stacks(ctx):
+    reply = ctx.player_command("host", {"cmd": "script_stacks"})
+    if reply.get("truncated") is not False or not isinstance(reply.get("stacks"), list):
+        raise ctx.failure(f"Incomplete host script_stacks for GiftMenu (truncated={reply.get('truncated')}, "
+                          f"fields {list(reply)})")
+    return reply["stacks"]
+
+
+def host_gift_stack(ctx):
+    # The latent native stays on top of its caller. Alvor has more than one possible INFO.
+    stacks = host_stacks(ctx)
+    calls = [s for s in stacks if s["frames"] and s["frames"][0].lower() == "actor.showgiftmenu"]
+    if (len(calls) != 1 or not calls[0]["id"]
+            or not any(frame.lower().startswith("tif_") for frame in calls[0]["frames"][1:])):
+        related = [s for s in stacks if any(f.lower().startswith("tif_") or "giftmenu" in f.lower()
+                                           for f in s["frames"])]
+        raise ctx.failure("Expected one host TIF calling Actor.ShowGiftMenu while the guest chooses. "
+                          f"Found {len(calls)} gift calls in {len(stacks)} stacks. Host frames {related or stacks[:3]}")
+    print(f"Host waiting for the guest's gift selection {calls[0]}")
+    return calls[0]["id"]
 
 
 def choose_gift(ctx, item):
     name = ctx.player_command("guest", {"cmd": "form", "form": item})["name"]
     ctx.select_entry("guest", "GiftMenu", ITEM_LISTS + ".ItemsList", name)
+    stack_id = host_gift_stack(ctx)
     ctx.tap_key("guest", ACTIVATE_KEY)
     ctx.held_a_frame("guest")
     still_open = "GiftMenu" in ctx.menus("guest")
@@ -160,6 +183,14 @@ def choose_gift(ctx, item):
     if still_open:
         ctx.tap_key("guest", TAB_KEY)
     ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
+    last = None
+
+    def finished():
+        nonlocal last
+        last = next((s for s in host_stacks(ctx) if s["id"] == stack_id), None)
+        return last is None
+
+    ctx.wait_for(f"host gift stack {stack_id} finishes", finished, 10, explain=lambda: str(last))
 
 
 def guest_record(ctx, item):
@@ -211,10 +242,11 @@ def supplies_ready(quest):
                 and [3, False, ALVOR] in quest["native_roles"])
 
 
-def supplies_finished(host, guest, before, after, recorded):
+def supplies_finished(host, guest, before, after, recorded, copied):
     """Stage 47 runs before the menu opens. It says nothing about the player's selection."""
     return (47 in host["done"] and 47 in guest["done"] and not guest["fragments"]
-            and recorded == after[1] and after == (before[0], before[1] + 1, before[2] - 1))
+            and recorded == after[1] and copied == after[2]
+            and after == (before[0], before[1] + 1, before[2] - 1))
 
 
 def supplies(ctx):
@@ -231,6 +263,9 @@ def supplies(ctx):
         return (ctx.item_count("host", 0x14, SWEETROLL), ctx.item_count("guest", 0x14, SWEETROLL),
                 ctx.item_count("host", ALVOR, SWEETROLL))
 
+    def copy_count():
+        return ctx.item_count("guest", copy, SWEETROLL)
+
     old = counts()
     if None in old:
         raise ctx.failure(f"Cannot read original sweetroll counts {old}")
@@ -243,11 +278,17 @@ def supplies(ctx):
         ctx.activate_on("guest", copy)
         native_followers.pick_line(ctx, "guest", copy, 0x2D74B)
         gift_list(ctx)
-        if counts() != before or ctx.item_count("guest", copy, SWEETROLL) != before[2]:
-            raise ctx.failure(f"Alvor's gift list opened without the host stock {before}. Got {counts()}")
+        opened, copied = counts(), copy_count()
+        if opened != before or copied != before[2]:
+            raise ctx.failure(f"Expected {before} at GiftMenu open. Got {opened}, Alvor's guest copy {copied}")
         choose_gift(ctx, SWEETROLL)
-        wait_for(ctx, "one sweetroll moved from Alvor to the guest", RIVERWOOD,
-                 lambda h, g: supplies_finished(h, g, before, counts(), guest_record(ctx, SWEETROLL)))
-        print(f"Host, guest and Alvor sweetroll counts {before} -> {counts()}")
+
+        def transferred(host, guest):
+            after, copied = counts(), copy_count()
+            if supplies_finished(host, guest, before, after, guest_record(ctx, SWEETROLL), copied):
+                print(f"Host, guest and Alvor sweetroll counts {before} -> {after}, Alvor's guest copy {copied}")
+                return True
+
+        wait_for(ctx, "one sweetroll moved from Alvor to the guest on both games", RIVERWOOD, transferred)
     finally:
         read(ctx, RIVERWOOD, stop=True)
