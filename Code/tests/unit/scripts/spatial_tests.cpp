@@ -128,16 +128,45 @@ TEST_CASE("A waiting stack is retired exactly once and never crosses a world bou
     const auto view = vm.View();
     CHECK(vm.sight.Read(*view, wall, true) == true);
     CHECK_FALSE(vm.sight.Read(*view, {wall.target, second}, true).has_value());
-    REQUIRE(vm.sight.Wait(1, 5, wall));
-    REQUIRE(vm.sight.Wait(2, 6, wall));
-    vm.End(1);
-    CHECK(vm.sight.Waiting());
-    const auto closing = vm.sight.Close();
-    REQUIRE(closing.size() == 1);
-    CHECK(closing.front().stack == 6);
+    CHECK(vm.sight.Wait({0, 1, 12}, wall) == ScriptPost::Refused);
+    CHECK(vm.sight.Wait({5, 0, 12}, wall) == ScriptPost::Refused);
+    CHECK(vm.sight.Wait({5, 1, 0}, wall) == ScriptPost::Refused);
     CHECK_FALSE(vm.sight.Waiting());
-    CHECK(vm.sight.Close().empty());
-    CHECK_FALSE(vm.sight.Wait(3, 7, wall));
+    constexpr WaitingStack ended{5, 1, 12}, live{6, 2, 12};
+    REQUIRE(vm.sight.Wait(ended, wall) == ScriptPost::Queued);
+    REQUIRE(vm.sight.Wait(live, wall) == ScriptPost::Queued);
+    vm.End(ended.instance);
+    CHECK(vm.sight.Waiting());
+    const auto closing = vm.sight.Close(false);
+    REQUIRE(closing.size() == 1);
+    CHECK(closing.front().stack == live);
+    CHECK_FALSE(closing.front().sees);
+    CHECK_FALSE(vm.sight.Waiting());
+    CHECK(vm.sight.Close(false).empty());
+    CHECK(vm.sight.Wait({7, 3, 12}, wall) == ScriptPost::Refused);
+}
+
+TEST_CASE("A sight result already drained retains the original stack and VM", "[questions][sight]")
+{
+    const auto view = Party();
+    SightCallbacks sight;
+    constexpr WaitingStack firstCall{5, 1, 12}, next{5, 2, 12};
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    REQUIRE(sight.Wait(firstCall, wall) == ScriptPost::Queued);
+    const auto sent = sight.Refresh(view, 0);
+    REQUIRE(sent.requests.size() == 1);
+    sight.Report(guest, {second, guest, true, true}, {sent.requests.front().check, true, true});
+    const auto ready = sight.Refresh(view, 25);
+    REQUIRE(ready.results.size() == 1);
+    sight.End(firstCall.instance);
+    const SightQuestion door{{{}, 0x709d5}};
+    REQUIRE(sight.Wait(next, door) == ScriptPost::Queued);
+    CHECK(ready.results.front().stack == firstCall);
+    CHECK(ready.results.front().sees);
+    CHECK(sight.Close(true).empty());
+    CHECK_FALSE(sight.Waiting());
+    CHECK(sight.Close(false).empty());
+    CHECK(sight.Wait(next, wall) == ScriptPost::Replaced);
 }
 
 TEST_CASE("Live, replaced and loaded timers distinguish an ongoing watcher from an owner's effect",
@@ -237,12 +266,14 @@ TEST_CASE("A viewer changing lives cannot extend a waiting stack's deadline", "[
     auto view = Party();
     SightCallbacks sight;
     REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
-    REQUIRE(sight.Wait(17, 8, wall));
+    constexpr WaitingStack stack{8, 17, 12};
+    REQUIRE(sight.Wait(stack, wall) == ScriptPost::Queued);
     REQUIRE(sight.Refresh(view, 0).requests.size() == 1);
     view.party.back().body.life = LifeId{2};
     CHECK(sight.Refresh(view, 900).results.empty());
     const auto done = sight.Refresh(view, 1000);
     REQUIRE(done.results.size() == 1);
+    CHECK(done.results.front().stack == stack);
     CHECK_FALSE(done.results.front().sees);
     CHECK_FALSE(sight.Waiting());
     CHECK(sight.Refresh(view, 1500).results.empty());
@@ -253,7 +284,7 @@ TEST_CASE("A departing camera releases its old answer, its ticket and its wait",
     auto view = Party();
     SightCallbacks sight;
     REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
-    REQUIRE(sight.Wait(5, 6, wall));
+    REQUIRE(sight.Wait({6, 5, 12}, wall) == ScriptPost::Queued);
     auto frame = sight.Refresh(view, 25);
     REQUIRE(frame.requests.size() == 1);
     const auto before = frame.requests.front().check;

@@ -1,6 +1,8 @@
 #include <Forms/BGSLocation.h>
 #include <Forms/TESWorldSpace.h>
+#include <Misc/GameVM.h>
 #include <RTTI.h>
+#include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
 #include <limits>
@@ -140,10 +142,17 @@ std::optional<BSScript::CallResult> Dispatch::Question(ScriptCallbacks& aCalls, 
         return done;
     }
 
-    // As for a latent native, register the VM wait before publishing the stack id to the frame thread.
-    reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(aStack.stackId);
-    if (!aCalls.sight.Wait(reinterpret_cast<uintptr_t>(&aStack), aStack.stackId, sight))
-        Resume(aStack.stackId, false);
+    const auto* game = GameVM::Get();
+    if (!game || !apVm || game->virtualMachine != apVm || !aStack.stackId)
+    {
+        result.Set(false);
+        return done;
+    }
+    // Register the latent wait before the frame thread can see it. Replacement retires the old VM.
+    const WaitingStack waiting{aStack.stackId, Papyrus::Key(&aStack), Papyrus::Key(apVm)};
+    reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
+    if (aCalls.sight.Wait(waiting, sight) == ScriptPost::Refused)
+        Resume(waiting, false);
     return BSScript::CallResult::kInProgress;
 }
 } // namespace Coop::Native

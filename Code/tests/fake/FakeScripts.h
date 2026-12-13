@@ -103,13 +103,13 @@ struct FakeScripts final : ScriptPort
     }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;
-    std::vector<std::pair<uint32_t, bool>> returns;
+    std::vector<std::pair<WaitingStack, bool>> returns;
     std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>&) override
     {
         checks.push_back(aTarget);
         return visible;
     }
-    void Resume(uint32_t aStack, bool aSees) override
+    void Resume(WaitingStack aStack, bool aSees) override
     {
         returns.emplace_back(aStack, aSees);
     }

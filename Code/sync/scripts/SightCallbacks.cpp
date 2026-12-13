@@ -33,14 +33,16 @@ std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuesti
     return answer.Result();
 }
 
-bool SightCallbacks::Wait(uintptr_t aStack, uint32_t aId, SightQuestion aQuestion)
+ScriptPost SightCallbacks::Wait(WaitingStack aStack, SightQuestion aQuestion)
 {
     std::lock_guard lock(m_lock);
     if (m_closed)
-        return false;
-    m_stacks.push_back({aStack, aId, aQuestion, m_now});
+        return *m_closed;
+    if (!aStack.number || !aStack.instance || !aStack.vm)
+        return ScriptPost::Refused;
+    m_stacks.push_back({aStack, aQuestion, m_now});
     m_waiting = true;
-    return true;
+    return ScriptPost::Queued;
 }
 
 void SightCallbacks::End(uintptr_t aStack)
@@ -48,7 +50,7 @@ void SightCallbacks::End(uintptr_t aStack)
     if (!Waiting())
         return;
     std::lock_guard lock(m_lock);
-    std::erase_if(m_stacks, [&](const Stack& stack) { return stack.address == aStack; });
+    std::erase_if(m_stacks, [&](const Pending& wait) { return wait.stack.instance == aStack; });
     m_waiting = !m_stacks.empty();
 }
 
@@ -89,12 +91,12 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         if (camera.check.ticket != ActionId{} && !camera.confirmed && SightTimedOut(aNow, camera.sent))
             camera.answer = false;
     }
-    std::erase_if(m_stacks, [&](const Stack& stack) {
+    std::erase_if(m_stacks, [&](const Pending& wait) {
         // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
-        const auto answer = Observe(aView, stack.question, false);
-        if (!answer && !SightTimedOut(aNow, stack.since))
+        const auto answer = Observe(aView, wait.question, false);
+        if (!answer && !SightTimedOut(aNow, wait.since))
             return false;
-        work.results.push_back({stack.id, answer.value_or(false)});
+        work.results.push_back({wait.stack, answer.value_or(false)});
         return true;
     });
     m_waiting = !m_stacks.empty();
@@ -110,14 +112,19 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     return work;
 }
 
-std::vector<SightResult> SightCallbacks::Close()
+std::vector<SightResult> SightCallbacks::Close(bool aReplaced)
 {
     std::vector<SightResult> results;
     std::lock_guard lock(m_lock);
-    m_closed = true;
-    results.reserve(m_stacks.size());
-    for (const auto& stack : m_stacks)
-        results.push_back({stack.id, false});
+    if (m_closed)
+        return {};
+    m_closed = aReplaced ? ScriptPost::Replaced : ScriptPost::Refused;
+    if (!aReplaced)
+    {
+        results.reserve(m_stacks.size());
+        for (const auto& wait : m_stacks)
+            results.push_back({wait.stack, false});
+    }
     m_stacks.clear();
     m_cameras.clear();
     m_waiting = false;

@@ -46,7 +46,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
     [[nodiscard]] std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) override;
-    void Resume(uint32_t aStack, bool aSees) override;
+    void Resume(WaitingStack aStack, bool aSees) override;
     bool RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult) override;
     std::string ReadStats() override;
     void ReturnNumber(WaitingStack aStack, std::optional<int32_t> aValue) override;

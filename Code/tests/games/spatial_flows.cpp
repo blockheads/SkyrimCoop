@@ -132,19 +132,27 @@ TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it sc
 TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then the wall polls without a new wait",
                  "[questions][sight][req:party/who-the-player-is:R3]")
 {
+    constexpr WaitingStack stack{71, 15, 12};
     const uint32_t copy = homeActors.actors.at(second.actor).key.form;
     const ScriptCause deed{world, {{}, {}, ben, second}};
-    const auto view = vm->View();
-    const auto los = NativeKind{"Actor", "HasLOS"}.task;
-    const auto direct = ScriptQuestion::Ask(*view, deed, los, copy, wall.target.placed);
+    vm->Query(10, deed, trigger, {});
+    vm->Start(10, stack.instance);
+    const auto invocation = vm->Native(stack.instance, trigger);
+    const auto& view = invocation.view;
+    const auto plan = invocation.Plan({{"Actor", "HasLOS"}, copy});
+    REQUIRE_FALSE(plan.suppress);
+    REQUIRE(plan.cause.line.player == ben);
+    const auto direct = ScriptQuestion::Ask(*view, plan.cause, plan.task, copy, wall.target.placed);
+    REQUIRE(direct.test == SpatialTest::Sight);
+    REQUIRE(direct.subject);
     REQUIRE(direct.only == second);
     const SightQuestion question{wall.target, direct.only};
     CHECK_FALSE(vm->sight.Read(*view, question, true).has_value());
-    REQUIRE(vm->sight.Wait(15, 71, question));
+    REQUIRE(vm->sight.Wait(stack, question) == ScriptPost::Queued);
     away.visible.reset();
     Frames(5);
     REQUIRE(home.returns.size() == 1);
-    CHECK(home.returns.front() == std::pair{71u, false});
+    CHECK(home.returns.front() == std::pair{stack, false});
     CHECK_FALSE(vm->sight.Waiting());
     CHECK(vm->sight.Read(*view, question, true) == false);
     away.visible = true;
@@ -155,11 +163,53 @@ TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then t
     const auto tick = vm->Event({trigger, "OnUpdate"}, {});
     REQUIRE(tick);
     REQUIRE(tick->timer);
-    CHECK(ScriptQuestion::Ask(*view, *tick, los, copy, wall.target.placed).only == ActorLife{});
+    CHECK(ScriptQuestion::Ask(*view, *tick, plan.task, copy, wall.target.placed).only == ActorLife{});
     CHECK(Ask() == true);
     CHECK(Distance() == 100.);
     Frames(8);
     CHECK(home.returns.size() == 1);
+}
+
+TEST_CASE_METHOD(Watchers, "A late camera answer cannot wake a new stack with the same number",
+                 "[questions][sight][req:general/once:R4]")
+{
+    constexpr WaitingStack old{71, 15, 12}, next{71, 16, 12};
+    away.visible = true;
+    REQUIRE_FALSE(Ask().has_value());
+    REQUIRE(vm->sight.Wait(old, wall) == ScriptPost::Queued);
+    Frames(4, true);
+    REQUIRE_FALSE(away.checks.empty());
+    vm->End(old.instance);
+    REQUIRE_FALSE(vm->sight.Waiting());
+
+    const SightQuestion door{{{}, 0x709d5}};
+    REQUIRE_FALSE(vm->sight.Read(*vm->View(), door, false).has_value());
+    REQUIRE(vm->sight.Wait(next, door) == ScriptPost::Queued);
+    SECTION("The guest's wall reply arrives before the door check")
+    {
+        away.visible = false;
+        Frames(1);
+        REQUIRE(Ask() == true);
+        CHECK(home.returns.empty());
+        Frames(8);
+        CHECK(vm->sight.Read(*vm->View(), door, false) == false);
+        CHECK(home.returns == std::vector{std::pair{next, false}});
+        CHECK_FALSE(vm->sight.Waiting());
+    }
+    SECTION("Leaving defaults only the live wait")
+    {
+        REQUIRE(host.ReleaseWorld());
+        CHECK(vm->sight.Wait(old, wall) == ScriptPost::Refused);
+        REQUIRE(host.ReleaseWorld());
+        CHECK(home.returns == std::vector{std::pair{next, false}});
+    }
+    SECTION("Replacing the world discards even a wait racing shutdown")
+    {
+        host.AbandonWorld();
+        REQUIRE(host.ReleaseWorld());
+        CHECK(vm->sight.Wait(old, wall) == ScriptPost::Replaced);
+        CHECK(home.returns.empty());
+    }
 }
 
 TEST_CASE_METHOD(Watchers, "A departed viewer releases a waiting read and a late yes cannot resurrect visibility",
@@ -167,13 +217,14 @@ TEST_CASE_METHOD(Watchers, "A departed viewer releases a waiting read and a late
 {
     away.visible = true;
     CHECK_FALSE(Ask().has_value());
-    REQUIRE(vm->sight.Wait(18, 26, wall));
+    constexpr WaitingStack stack{26, 18, 12};
+    REQUIRE(vm->sight.Wait(stack, wall) == ScriptPost::Queued);
     Frames(4, true);
     REQUIRE_FALSE(away.checks.empty());
     host.Leave(ben);
     Frames(4);
     REQUIRE(home.returns.size() == 1);
-    CHECK(home.returns.front() == std::pair{26u, false});
+    CHECK(home.returns.front() == std::pair{stack, false});
     CHECK(Ask() == false);
     CHECK_FALSE(vm->sight.Waiting());
 }
@@ -369,13 +420,14 @@ TEST_CASE_METHOD(Watchers, "An unanswered camera releases both the Papyrus stack
     REQUIRE(host.SavingRecords());
     away.visible = true;
     REQUIRE_FALSE(Ask().has_value());
-    REQUIRE(vm->sight.Wait(1, 29, wall));
+    constexpr WaitingStack stack{29, 1, 12};
+    REQUIRE(vm->sight.Wait(stack, wall) == ScriptPost::Queued);
     CHECK_FALSE(host.SavingRecords());
     Frames(36, true);
     CHECK(home.returns.empty());
     Frames(6, true);
     REQUIRE(home.returns.size() == 1);
-    CHECK(home.returns.front() == std::pair{29u, false});
+    CHECK(home.returns.front() == std::pair{stack, false});
     CHECK_FALSE(vm->sight.Waiting());
     CHECK(host.SavingRecords());
     Frames(4); // A delayed reply can answer the next read without resuming the old call twice.
@@ -455,11 +507,12 @@ TEST_CASE_METHOD(Watchers, "One direct camera wait resumes yes while a guest's w
     REQUIRE(direct.only == second);
     away.visible = true;
     REQUIRE_FALSE(vm->sight.Read(*view, guestOnly, false).has_value());
-    REQUIRE(vm->sight.Wait(17, 52, guestOnly));
+    constexpr WaitingStack stack{52, 17, 12};
+    REQUIRE(vm->sight.Wait(stack, guestOnly) == ScriptPost::Queued);
     Frames(4, true);
     CHECK(home.returns.empty());
     Frames(5);
-    REQUIRE(home.returns == std::vector<std::pair<uint32_t, bool>>{{52, true}});
+    REQUIRE(home.returns == std::vector{std::pair{stack, true}});
     vm->Registered(trigger, RegistrationFor("RegisterForSingleUpdate"), deed);
     const auto tick = vm->Event({trigger, "OnUpdate"}, {});
     REQUIRE(tick);

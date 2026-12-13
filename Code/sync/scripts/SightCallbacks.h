@@ -14,7 +14,7 @@ struct SightRequest
 };
 struct SightResult
 {
-    uint32_t stack{};
+    WaitingStack stack;
     bool sees{};
 };
 struct SightWork
@@ -29,12 +29,12 @@ class SightCallbacks
 {
   public:
     [[nodiscard]] std::optional<bool> Read(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
-    [[nodiscard]] bool Wait(uintptr_t aStack, uint32_t aId, SightQuestion aQuestion);
+    [[nodiscard]] ScriptPost Wait(WaitingStack aStack, SightQuestion aQuestion);
     void End(uintptr_t aStack);
     [[nodiscard]] bool Waiting() const;
     void Report(PlayerId aSender, const ActorFacts& aPlayer, const SightReport& aReply);
     [[nodiscard]] SightWork Refresh(const ScriptView& aView, uint64_t aNow);
-    [[nodiscard]] std::vector<SightResult> Close();
+    [[nodiscard]] std::vector<SightResult> Close(bool aReplaced);
 
   private:
     struct Camera
@@ -45,10 +45,9 @@ class SightCallbacks
         uint64_t sent{}, used{};
         bool confirmed{};
     };
-    struct Stack
+    struct Pending
     {
-        uintptr_t address{};
-        uint32_t id{};
+        WaitingStack stack;
         SightQuestion question;
         uint64_t since{};
     };
@@ -57,8 +56,8 @@ class SightCallbacks
     mutable std::mutex m_lock;
     std::atomic<bool> m_waiting;
     std::map<SightKey, Camera> m_cameras;
-    std::vector<Stack> m_stacks;
+    std::vector<Pending> m_stacks;
     uint64_t m_now{}, m_next{};
-    bool m_closed{};
+    std::optional<ScriptPost> m_closed;
 };
 } // namespace Coop

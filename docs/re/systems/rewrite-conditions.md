@@ -52,8 +52,10 @@ of host frame time. A missing target is a no, including an unloaded placed cell 
 A marker needs no mesh. The host excludes a guest from sight until its first location and while joining,
 travelling, recalled or returning. A pending travel vote alone leaves cameras available. A loading screen
 with no travel signal has the same bounded wait as a silent peer. Each waiting stack also has its own
-one-second deadline so roster churn cannot extend it. Resolution runs on the next host frame. Exit
-releases outstanding stacks, replacement drops them with the old VM.
+one-second deadline so roster churn cannot extend it. Resolution runs on the next host frame.
+The answer retains the VM, stack number and stack address. On the same VM, `ReturnToStack` checks
+both running and latent entries under [104807's lock](rewrite-scenes.md#one-formatted-question).
+Exit answers false. World replacement drops the wait, including a post racing shutdown.
 
 The reliable ticket is now a subscription. Guests sample locally every 100 ms and send only the first
 answer and changes. A fresh ticket every three seconds of demand confirms liveness even with no change.

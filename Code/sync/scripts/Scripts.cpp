@@ -283,8 +283,8 @@ void Scripts::Shutdown(GameLoop aLoop, bool aReplaced)
     if (!aReplaced && m_port)
         for (const auto& [_, stack] : waiting)
             static_cast<void>(m_port->ReturnPlacement(stack, {}));
-    const auto pending = m_input->sight.Close();
-    if (!aReplaced && m_port)
+    const auto pending = m_input->sight.Close(aReplaced);
+    if (m_port)
         for (const auto& result : pending)
             m_port->Resume(result.stack, result.sees);
 }

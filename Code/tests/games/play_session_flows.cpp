@@ -107,7 +107,7 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
     const auto work = GENERATE(0, 1, 2);
     const auto arrive = [&] {
         if (work == 0)
-            REQUIRE(vm->sight.Wait(15, 71, SightQuestion{{{}, 0x709d4}}));
+            REQUIRE(vm->sight.Wait({71, 15, 12}, SightQuestion{{{}, 0x709d4}}) == ScriptPost::Queued);
         else if (work == 1)
             vm->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
         else

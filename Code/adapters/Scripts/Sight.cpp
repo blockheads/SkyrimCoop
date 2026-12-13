@@ -2,6 +2,7 @@
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <TES.h>
+#include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
 #include <core/ProfileTypes.h>
@@ -49,15 +50,15 @@ std::optional<bool> Dispatch::See(SightTarget aTarget, const std::optional<Actor
     return Visible(player, ref);
 }
 
-void Dispatch::Resume(uint32_t aStack, bool aSees)
+void Dispatch::Resume(WaitingStack aStack, bool aSees)
 {
-    auto* game = SkyrimVM::Get();
+    const auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm || !vm->IsWaitingOnLatent(aStack))
+    if (!vm || Papyrus::Key(vm) != aStack.vm)
         return;
     BSScript::Variable result;
     result.Set(aSees);
-    vm->ReturnFromLatent(aStack, result);
+    vm->ReturnToStack(aStack.number, aStack.instance, result);
 }
 
 bool Dispatch::Registration(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStack,
