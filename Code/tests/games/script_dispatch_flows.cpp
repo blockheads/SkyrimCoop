@@ -298,13 +298,82 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     REQUIRE(plan.remote);
     REQUIRE_FALSE(plan.suppress);
     CHECK_FALSE(plan.open); // This is a latent call. An ordinary menu cannot return its value.
-    if (plan.answer)
-        home.ReturnStat(stack, plan.answer);
+    REQUIRE_FALSE(plan.answer);
+    const StackKey potion{ItemId{0x3eadd}};
+    constexpr uint32_t list = 0xb15f9;
+    const auto provider = awayActors.actors.at(speaker.actor).key;
+    holders.objects[innkeeper].handle = 22;
+    replicas.objects[provider.form].handle = 88;
+    holders.values[potion] = 17;
+    holders.filters[list].insert(potion.base);
+    awayBag.bag[potion] = 3;
+    guest.Items().StackChanged(potion.base);
     Frames();
-    CHECK(home.statReturns.empty());
+    REQUIRE(host.HostItems()->CountStack(ben, potion) == 3);
+    const GiftOffer request{.filter = list, .giving = true, .useFavorPoints = true};
+    REQUIRE(vm->WaitForGift(stack, plan.cause, innkeeper, request) == ScriptPost::Queued);
+    CHECK(vm->WaitForGift({78, 402, 12}, plan.cause, innkeeper, request) == ScriptPost::Refused);
+    Frames();
+    CHECK(home.numberReturns.empty());
     CHECK(vm->PaymentPending());
     CHECK_FALSE(holders.gift);
-    CHECK(replicas.gift);
+    REQUIRE(replicas.gift);
+    REQUIRE(replicas.offers.size() == 1);
+    CHECK(replicas.offers.front().filter == list);
+    CHECK(replicas.offers.front().useFavorPoints);
+    CHECK(replicas.providers == std::vector{provider});
+    int expected = 0;
+    const HolderMenu menu{provider.form, 88, true};
+    SECTION("The close waits behind a delayed list. A refused remainder is worth nothing")
+    {
+        holders.chunk = 1;
+        holders.duringWrite = [&] { holders.reading = true; };
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {potion, 3}}});
+        replicas.gift = false;
+        Frames();
+        REQUIRE(host.HostItems()->CountStack(ben, potion) == 2);
+        CHECK(home.numberReturns.empty());
+        CHECK(vm->PaymentPending());
+        holders.reading = false;
+        holders.refuse = true;
+        expected = 1;
+    }
+    SECTION("Only matching items in the offered direction increase the return value")
+    {
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {goldStack, 1}}});
+        guest.Holders().Use({menu, HolderMove{HolderActions::Receive, {potion, 1}}});
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {potion, 2}}});
+        Frames();
+        CHECK(home.numberReturns.empty());
+        CHECK(awayBag.bag[goldStack] == 5);
+        replicas.gift = false;
+        expected = 3;
+    }
+    SECTION("Back cancels without advancing the quest")
+    {
+        replicas.gift = false;
+    }
+    SECTION("Losing the picker wakes the live stack")
+    {
+        host.Leave(ben);
+    }
+    SECTION("Ending the VM stack closes the guest menu and never returns into a reused stack")
+    {
+        vm->End(stack.instance);
+        Frames();
+        CHECK_FALSE(replicas.gift);
+        CHECK_FALSE(vm->PaymentPending());
+        CHECK(home.numberReturns.empty());
+        return;
+    }
+    Frames(12);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK(home.numberReturns.front().first == stack);
+    CHECK(home.numberReturns.front().second == 17 * expected);
+    CHECK_FALSE(vm->PaymentPending());
+    CHECK(holders.objects.at(innkeeper).items[potion] == expected);
+    CHECK(homeBag.bag[potion] == 0);
 }
 
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
@@ -1663,25 +1732,25 @@ TEST_CASE_METHOD(ScriptGames, "Ungrien's persuade reads and increments only the 
     away.delayStat = true;
     invoke("IncrementStat", "Persuasions", 1);
     REQUIRE(away.delayed);
-    CHECK(home.statReturns.empty());
+    CHECK(home.numberReturns.empty());
     away.delayed->done = true;
     away.delayStat = false;
     Frames();
-    REQUIRE(home.statReturns.size() == 1);
-    CHECK_FALSE(home.statReturns.front().second);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK_FALSE(home.numberReturns.front().second);
     invoke("QueryStat", "Bribes");
     invoke("QueryStat", "Intimidations");
-    REQUIRE(home.statReturns.size() == 3);
-    CHECK(home.statReturns[1].first == stack);
-    CHECK(home.statReturns[1].second == 3);
-    CHECK(home.statReturns[2].second == 1);
+    REQUIRE(home.numberReturns.size() == 3);
+    CHECK(home.numberReturns[1].first == stack);
+    CHECK(home.numberReturns[1].second == 3);
+    CHECK(home.numberReturns[2].second == 1);
     invoke("AddAchievement", "", 28);
     REQUIRE(away.statCalls.size() == 4);
     CHECK(away.statCalls.back().kind == StatKind::Achievement);
     CHECK(away.statCalls.back().amount == 28);
     CHECK(away.stats.at("Persuasions") == 5);
     CHECK(home.statCalls.empty());
-    CHECK(away.statReturns.empty());
+    CHECK(away.numberReturns.empty());
     CHECK(host.StoryRewardCount() == 0);
 }
 
@@ -1704,7 +1773,7 @@ TEST_CASE_METHOD(ScriptGames, "Only the guest asked can release a stat read, onc
     answer(cy, second, 53);
     answer(ben, first, 42);
     Frames();
-    CHECK(home.statReturns.empty());
+    CHECK(home.numberReturns.empty());
     int32_t expected{};
     SECTION("Only the first valid result reaches the waiting script")
     {
@@ -1729,16 +1798,16 @@ TEST_CASE_METHOD(ScriptGames, "Only the guest asked can release a stat read, onc
         vm->End(stack.instance);
         answer(ben, second, 3);
         Frames();
-        CHECK(home.statReturns.empty());
+        CHECK(home.numberReturns.empty());
         return;
     }
     Frames();
     REQUIRE(away.delayed);
     away.delayed->done = true;
     Frames();
-    REQUIRE(home.statReturns.size() == 1);
-    CHECK(home.statReturns.front().first == stack);
-    CHECK(home.statReturns.front().second == expected);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK(home.numberReturns.front().first == stack);
+    CHECK(home.numberReturns.front().second == expected);
 }
 
 TEST_CASE_METHOD(ScriptGames, "A stat wait closes on VM refusal, world exit or replacement",
@@ -1762,10 +1831,10 @@ TEST_CASE_METHOD(ScriptGames, "A stat wait closes on VM refusal, world exit or r
     {
         host.AbandonWorld();
         REQUIRE(host.ReleaseWorld());
-        CHECK(home.statReturns.empty());
+        CHECK(home.numberReturns.empty());
         return;
     }
-    REQUIRE(home.statReturns.size() == 1);
-    CHECK(home.statReturns.front().first == stack);
-    CHECK(home.statReturns.front().second == 0);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK(home.numberReturns.front().first == stack);
+    CHECK(home.numberReturns.front().second == 0);
 }

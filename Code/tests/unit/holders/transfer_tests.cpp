@@ -332,3 +332,53 @@ TEST_CASE("Only an unrelated ordinary chest press can pass a missing placed refe
     other.holder = {move.target.actor};
     CHECK_FALSE(IndependentChest(move, host, other));
 }
+
+TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
+          "[gift-menu][req:features/dialogue:R5]")
+{
+    const ActorLife picker{SubjectId{15}, LifeId{3}}, provider{SubjectId{28}, LifeId{4}};
+    GiftOffer offer{48, picker, provider, 56, true};
+    HolderRequest request{picker, {provider.actor, provider.life}, 1,
+                          HolderMove{HolderActions::Give, {ring, 1}}, {}, 48};
+    CHECK(MatchesGift(request, offer));
+    CHECK_FALSE(MatchesGift(request, {}));
+    request.gift = 49;
+    CHECK_FALSE(MatchesGift(request, offer));
+    request.gift = 48;
+    request.move->action = HolderActions::Receive;
+    CHECK_FALSE(MatchesGift(request, offer));
+    request.move->action = HolderActions::Give;
+    request.move->stack.item.owner = ItemId{31};
+    CHECK_FALSE(MatchesGift(request, offer));
+    offer.showStolen = true;
+    CHECK(MatchesGift(request, offer));
+    request.move->stack.item.quest = true;
+    CHECK_FALSE(MatchesGift(request, offer));
+    request.move.reset();
+    CHECK(MatchesGift(request, offer));
+    request.holder.life = LifeId{5};
+    CHECK_FALSE(MatchesGift(request, offer));
+    request.holder.life = provider.life;
+    request.actor = provider;
+    CHECK_FALSE(MatchesGift(request, offer));
+    CHECK(AddGiftValue(7, 12, -3) == 43);
+    CHECK(AddGiftValue(42, 0, 1) == 42);
+    CHECK(AddGiftValue(13, 100000, INT32_MAX) == INT32_MAX);
+}
+
+TEST_CASE("A delayed GiftMenu may open once and can stay visible as long as the player likes",
+          "[gift-menu][req:features/dialogue:R5]")
+{
+    GiftWindow menu{{}, GiftStep::WaitingForCopy, 20};
+    CHECK(NextGiftStep(menu, false, false, 2019) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, false, false, 2020) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, true, false, 45) == GiftAction::Open);
+    menu.step = GiftStep::Opening;
+    CHECK(NextGiftStep(menu, true, false, 46) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, true, true, 47) == GiftAction::Showing);
+    CHECK(NextGiftStep(menu, true, false, 2020) == GiftAction::Finish);
+    menu.step = GiftStep::Open;
+    CHECK(NextGiftStep(menu, true, true, 150000) == GiftAction::Showing);
+    CHECK(NextGiftStep(menu, false, true, 150000) == GiftAction::Hide);
+    CHECK(NextGiftStep(menu, true, false, 150000) == GiftAction::Finish);
+}

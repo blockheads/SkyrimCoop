@@ -129,9 +129,10 @@ struct GiftOffer
     bool giving{};
     bool showStolen{};
     bool useFavorPoints{};
+    bool cancelled{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(ticket, picker, provider, filter, giving, showStolen, useFavorPoints);
+        a(ticket, picker, provider, filter, giving, showStolen, useFavorPoints, cancelled);
     }
     bool operator==(const GiftOffer&) const = default;
 };

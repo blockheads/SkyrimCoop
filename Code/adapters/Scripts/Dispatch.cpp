@@ -249,7 +249,7 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
     return source;
 }
 
-// Both placement and stat calls use the same 104851 wait as 104651. Only the current Skyrim VM has this layout.
+// Placements, gifts and stats use the same 104851 wait as 104651. Only the current Skyrim VM has this layout.
 bool BeginWait(BSScript::IVirtualMachine* apVm, WaitingStack aStack)
 {
     const auto* game = GameVM::Get();
@@ -390,7 +390,7 @@ std::string Dispatch::ReadStats()
     return stats;
 }
 
-void Dispatch::ReturnStat(WaitingStack aStack, std::optional<int32_t> aValue)
+void Dispatch::ReturnNumber(WaitingStack aStack, std::optional<int32_t> aValue)
 {
     const auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
@@ -753,6 +753,22 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if ((call.kind.task == NativeTask::Add || call.kind.task == NativeTask::Dress) && top.pPrevious)
         call.origin = SourceOf(*calls, caller, self);
     const auto plan = invocation.Plan(call);
+    if (plan.task == NativeTask::Gift && (plan.remote || plan.suppress))
+    {
+        const auto* list = frame.Argument(1);
+        GiftOffer offer{.filter = Form(list), .giving = frame.Flag(0), .showStolen = frame.Flag(2),
+                        .useFavorPoints = frame.Flag(3)};
+        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
+        if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
+            !BeginWait(apVm, waiting))
+        {
+            stack->returnValue.Set(int32_t{});
+            return BSScript::CallResult::kCompleted;
+        }
+        if (calls->WaitForGift(waiting, plan.cause, self, offer) == ScriptPost::Refused)
+            ReturnNumber(waiting, 0);
+        return BSScript::CallResult::kInProgress;
+    }
     if (kind.stat != StatKind::None && (plan.remote || plan.suppress))
     {
         const bool query = kind.stat == StatKind::Query;
@@ -778,7 +794,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         if (!BeginWait(apVm, waiting))
             return fallback();
         if (calls->WaitForStat(waiting, plan.cause, std::move(request)) == ScriptPost::Refused)
-            ReturnStat(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
+            ReturnNumber(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
         return BSScript::CallResult::kInProgress;
     }
     if (plan.weather)

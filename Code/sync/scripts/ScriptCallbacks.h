@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/Holder.h>
 #include <Values/ScriptActions.h>
 #include <Values/WorldSave.h>
 #include <atomic>
@@ -37,6 +38,8 @@ class ScriptCallbacks
     void Discard(uintptr_t aQuery);
     void Start(uintptr_t aQuery, uintptr_t aStack);
     void End(uintptr_t aStack);
+    [[nodiscard]] ScriptPost WaitForGift(WaitingStack aStack, const ScriptCause& aCause, uint32_t aProvider,
+                                          GiftOffer aOffer);
     [[nodiscard]] ScriptPost WaitForStat(WaitingStack aStack, const ScriptCause& aCause, PlayerStat aCall);
     [[nodiscard]] ScriptPost WaitForPlacement(WaitingStack aStack, ScriptPlace aRequest);
     [[nodiscard]] bool DisablePlaced(WaitingStack aStack, uint32_t aForm);
@@ -98,6 +101,22 @@ class ScriptCallbacks
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
+    enum class GiftStep : uint8_t
+    {
+        Pending,
+        Showing,
+        Closed,
+        Abandoned
+    };
+    struct GiftWait
+    {
+        WaitingStack stack;
+        GiftOffer offer;
+        uint32_t form{};
+        GiftStep step{};
+        int32_t value{};
+    };
+    std::map<PlayerId, GiftWait> m_gifts;
     struct StatWait
     {
         WaitingStack stack;

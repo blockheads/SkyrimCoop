@@ -34,6 +34,7 @@ struct TESTopic;
 struct TESTopicInfo;
 
 ENGINE_SIGNATURE(14152, BGSDestructibleObjectForm*(TESForm*)); // TESBoundObject::GetDestructibleForm
+ENGINE_SIGNATURE(14258, void*(TESForm*)); // TESForm::GetKeywordForm
 ENGINE_SIGNATURE(14375, TESNPC*(TESNPC*, TESNPC*));
 ENGINE_SIGNATURE(14457, uint8_t(const TESAIForm*)); // TESAIForm::sub_14457
 ENGINE_SIGNATURE(14529, int64_t(const TESContainer*, TESForm* apItem)); // TESContainer::GetItemCount

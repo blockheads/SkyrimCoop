@@ -49,7 +49,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     void Resume(uint32_t aStack, bool aSees) override;
     bool RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult) override;
     std::string ReadStats() override;
-    void ReturnStat(WaitingStack aStack, std::optional<int32_t> aValue) override;
+    void ReturnNumber(WaitingStack aStack, std::optional<int32_t> aValue) override;
     [[nodiscard]] CreatedReference PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPlacement& aWhat) override;
     void DiscardPlacement(const CreatedReference& aCreated) override;
     bool ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override;

@@ -788,7 +788,7 @@ TEST_CASE("A completed quest stat survives a host save and rejoin without a late
     CHECK_FALSE(games.host.SavingRecords());
     away.delayed->done = true;
     games.Frame(5);
-    REQUIRE(home.statReturns.size() == 1);
+    REQUIRE(home.numberReturns.size() == 1);
     CHECK(games.host.StoryRewardCount() == 0);
     const auto saved = games.host.SavingRecords();
     REQUIRE(saved);
@@ -802,8 +802,8 @@ TEST_CASE("A completed quest stat survives a host save and rejoin without a late
     };
     away.refuseStat = true;
     attempt();
-    REQUIRE(home.statReturns.size() == 2);
-    CHECK_FALSE(home.statReturns.back().second);
+    REQUIRE(home.numberReturns.size() == 2);
+    CHECK_FALSE(home.numberReturns.back().second);
     CHECK(away.stats.at("Bribes") == 3);
     CHECK(vm->PersonalStatus().Count(BodyDrop::Stat) == 1);
     CHECK(games.away.game.ScriptInput()->PersonalStatus().Count(BodyDrop::Stat) == 0);
@@ -814,7 +814,7 @@ TEST_CASE("A completed quest stat survives a host save and rejoin without a late
         away.miscStats = unreadable;
         attempt();
     }
-    CHECK(home.statReturns.size() == 4);
+    CHECK(home.numberReturns.size() == 4);
     CHECK(vm->PersonalStatus().Count(BodyDrop::Stat) == 3);
     CHECK(away.warnings.empty());
     CHECK(home.warnings == std::vector{BodyDrop::Stat});

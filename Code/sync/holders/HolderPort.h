@@ -15,6 +15,8 @@ enum class ProviderWork : uint8_t
 struct HolderPort
 {
     virtual ~HolderPort() = default;
+    [[nodiscard]] virtual bool OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer) = 0;
+    [[nodiscard]] virtual bool GiftOpen() = 0;
     virtual void CloseGift() = 0;
     [[nodiscard]] virtual std::string ItemName(ItemId aItem) = 0;
     virtual void Notify(std::string_view aMessage) = 0;

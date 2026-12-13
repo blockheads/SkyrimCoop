@@ -1,10 +1,14 @@
+#include <Forms/BGSListForm.h>
 #include <Forms/TESBoundObject.h>
+#include <Functions/Forms.h>
+#include <Functions/Interface.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
 #include <Utils.h>
 #include <VersionDb.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Stacks.h>
@@ -20,6 +24,12 @@ std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
 std::atomic<uint64_t> s_lootMismatches;
+
+BGSListForm* GiftFilter(uint32_t aForm)
+{
+    auto* form = aForm && aForm < 0xff000000 ? TESForm::GetById(aForm) : nullptr;
+    return form && form->formType == FormType::FormList ? static_cast<BGSListForm*>(form) : nullptr;
+}
 } // namespace
 
 std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCopies& aActors)
@@ -53,6 +63,45 @@ void Containers::UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& 
         static_cast<uint64_t>(key.base), static_cast<uint64_t>(key.owner), static_cast<uint64_t>(key.enchantment),
         key.health, key.charge.value_or(-1.f), static_cast<uint64_t>(key.poison), key.poisonCount, key.soul,
         std::hash<std::string>{}(key.name));
+}
+
+bool MatchesGiftFilter(uint32_t aFilter, TESForm* apItem)
+{
+    if (!aFilter)
+        return true;
+    const auto* list = GiftFilter(aFilter);
+    if (!list || !list->ArrayOfForms.data || !apItem)
+        return false;
+    ENGINE_FUNCTION(keywords, 14258);
+    ENGINE_FUNCTION(keepLooking, 51834);
+    GiftFilterMatch match{apItem, keywords(apItem)};
+    for (uint32_t i = 0; i < list->ArrayOfForms.length; ++i)
+        if (auto* form = list->ArrayOfForms[i]; form && !keepLooking(&match, form))
+            return match.matched;
+    return false;
+}
+
+bool Containers::GiftOpen()
+{
+    const auto* ui = UI::Get();
+    return ui && ui->GetMenuOpen("GiftMenu");
+}
+
+bool Containers::OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer)
+{
+    const auto actor = m_actors.Resolve(aProvider);
+    auto* other = actor.Get();
+    auto* player = PlayerCharacter::Get();
+    auto* filter = GiftFilter(aOffer.filter);
+    if (!player || !other || !other->currentProcess || other->IsDead() || other->IsDisabled() ||
+        (aOffer.filter && !filter) || !UI::Get() || GiftOpen())
+        return false;
+    // 51576 dereferences its smart-pointer argument. The only WaitingStack lives on the host.
+    ENGINE_FUNCTION(open, 51576);
+    void* callback = nullptr;
+    open(aOffer.giving ? player : other, aOffer.giving ? other : player, &callback, filter, aOffer.showStolen,
+         aOffer.useFavorPoints);
+    return true;
 }
 
 void Containers::CloseGift()

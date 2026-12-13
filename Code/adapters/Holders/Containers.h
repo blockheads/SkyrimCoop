@@ -27,6 +27,8 @@ class Containers final : public HolderPort
     void Exhausted(ProviderWork aWork, SubjectId aProvider) override;
     void UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch) override;
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
+    bool OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer) override;
+    bool GiftOpen() override;
     void CloseGift() override;
     [[nodiscard]] std::string ItemName(ItemId aItem) override;
     void Notify(std::string_view aMessage) override;

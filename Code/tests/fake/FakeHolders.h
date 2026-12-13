@@ -3,6 +3,7 @@
 #include <fake/FakeInventory.h>
 #include <functional>
 #include <holders/HolderPort.h>
+#include <set>
 #include <inventory/StackTypes.h>
 
 namespace Coop::Tests
@@ -48,7 +49,21 @@ struct FakeHolders final : HolderPort
     }
     std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
-    bool gift{};
+    bool gift{}, refuseGift{}, delayGift{};
+    std::vector<GiftOffer> offers;
+    std::vector<ActorKey> providers;
+    std::map<uint32_t, std::set<ItemId>> filters;
+    std::map<StackKey, int32_t> values;
+    bool OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer) override
+    {
+        if (refuseGift || gift)
+            return false;
+        offers.push_back(aOffer);
+        providers.push_back(aProvider);
+        gift = !delayGift;
+        return true;
+    }
+    bool GiftOpen() override { return gift; }
     void CloseGift() override
     {
         gift = false;
@@ -99,6 +114,8 @@ struct FakeHolders final : HolderPort
         auto before = Read(aTarget);
         if (!before || !before->handle || refuse)
             return before;
+        if (aEdit.giftFilter && *aEdit.giftFilter && !filters[*aEdit.giftFilter].contains(aEdit.item.base))
+            return before;
         auto& row = objects.at(aTarget.form);
         if (aEdit.item.HasBinding())
         {
@@ -138,6 +155,8 @@ struct FakeHolders final : HolderPort
                 duringWrite();
             auto after = Inspect(aTarget.form);
             after.attempted = 1;
+            if (aEdit.giftFilter)
+                after.giftUnit = values[aEdit.item];
             for (const auto& [item, count] : m_inventory.bag)
                 if (item.HasBinding() && count)
                     after.playerBindings.push_back({item, count});
@@ -185,6 +204,8 @@ struct FakeHolders final : HolderPort
             duringWrite();
         auto after = Inspect(aTarget.form);
         after.attempted = delta < 0 ? -delta : delta;
+        if (aEdit.giftFilter)
+            after.giftUnit = values[aEdit.item];
         return after;
     }
 

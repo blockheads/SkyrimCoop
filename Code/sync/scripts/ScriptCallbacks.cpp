@@ -104,6 +104,9 @@ void ScriptCallbacks::End(uintptr_t aStack)
     sight.End(aStack);
     std::lock_guard lock(m_lock);
     m_stacks.erase(aStack);
+    for (auto& [_, wait] : m_gifts)
+        if (wait.stack.instance == aStack)
+            wait.step = GiftStep::Abandoned;
     if (!m_stats.empty())
         std::erase_if(m_stats, [&](const auto& wait) { return wait.stack.instance == aStack; });
     if (!m_returned.empty())
@@ -418,9 +421,9 @@ std::vector<ScriptGrant> ScriptCallbacks::DrainGrants()
 
 bool ScriptCallbacks::PaymentPending() const
 {
-    // SaveGate checks this again after publication. A stat wait has no Skyrim functor to restore after load.
+    // SaveGate checks this again after publication. A remote wait has no Skyrim functor to restore after load.
     std::lock_guard lock(m_lock);
-    return !m_stats.empty() || !m_grants.empty() ||
+    return !m_gifts.empty() || !m_stats.empty() || !m_grants.empty() ||
            std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
 }
 

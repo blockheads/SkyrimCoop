@@ -46,6 +46,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
 {
     session.SetPlaying(false);
+    holders.EndGift(loop, aReplaced);
     scripts.Shutdown(loop, aReplaced);
     if (host)
         host->followers.Shutdown(loop, aReplaced);
@@ -415,8 +416,9 @@ void Game::TransferItems()
             const auto* other = role && role->player && host.inventory.FindPlayer(role->owner)
                                     ? &host.inventory.Contents(role->owner)
                                     : nullptr;
+            const auto offer = order->GiftRequest() ? live.scripts.GiftFor(loop, player) : std::nullopt;
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   role, sources, other, m_now, created);
+                                                   role, sources, other, m_now, created, offer);
             if (!result.refusal.empty())
                 host.tools.Refuse(loop, player, result.refusal);
             else if (const auto& debit = result.debit)
@@ -442,6 +444,8 @@ void Game::TransferItems()
                 if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
                     static_cast<void>(Grant({base, 1, true}));
             }
+            if (result.selection)
+                live.scripts.RecordGift(loop, player, *result.selection);
             if (const auto leaving = std::exchange(m_leaveAfterTransfer, {}))
                 for (const auto id : *leaving)
                     Leave(id);
@@ -451,7 +455,7 @@ void Game::TransferItems()
     }
     const auto& view = live.copies.View(loop);
     const auto changed =
-        live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr, created);
+        live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr, created, m_now);
     live.inventory.StackChanged(changed);
 }
 

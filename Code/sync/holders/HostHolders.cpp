@@ -13,6 +13,7 @@ struct Progress
 {
     int32_t moved{};
     int32_t remaining{};
+    int32_t value{};
 };
 
 // 16059 consumes one real list at a time. Re-find it after every call and yield to a reader
@@ -20,6 +21,7 @@ struct Progress
 Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
 {
     int32_t moved = 0;
+    int32_t value = 0;
     for (int n = 0; n < 32 && aEdit.delta; ++n)
     {
         auto after = aPort.Change(aTarget, aEdit);
@@ -28,15 +30,17 @@ Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aE
         const auto amount = ObservedMove(aEdit, aSeen, *after);
         aSeen = std::move(*after);
         if (!amount)
-            return {moved};
+            return {moved, 0, value};
+        if (aEdit.giftFilter)
+            value = AddGiftValue(value, aSeen.giftUnit, amount);
         moved += amount;
         aEdit.delta += amount;
         const auto* current = Find(aSeen.items, aEdit.item);
         aEdit.before = current ? *current : 0;
         if (aEdit.delta < -aEdit.before || aEdit.delta > INT32_MAX - aEdit.before)
-            return {moved};
+            return {moved, 0, value};
     }
-    return {moved, aEdit.delta < 0 ? -aEdit.delta : aEdit.delta};
+    return {moved, aEdit.delta < 0 ? -aEdit.delta : aEdit.delta, value};
 }
 } // namespace
 
@@ -77,25 +81,32 @@ HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRe
     return row;
 }
 
-HolderResult HostHolders::MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove)
+HolderResult HostHolders::MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove,
+                                            const std::optional<GiftOffer>& aOffer)
 {
-    const auto edit = BindingEdit(aMove);
+    auto edit = BindingEdit(aMove);
+    if (aOffer)
+        edit.giftFilter = aOffer->filter;
     auto after = m_pPort->Change(aTarget, edit);
     if (!after)
         return {true};
     const auto amount = MovedBinding(edit, aTarget.handle, *after);
+    const auto unit = after->giftUnit;
     if (after->handle)
         Remember(aTarget, std::move(*after));
     if (!amount)
         return {};
     m_out.Publish(MessageFrom<NotifyHolderBinding>({aTarget.id, aMove}));
     m_out.Broadcast(MessageFrom<NotifyAliasMoved>({m_out.NewAction(), edit.item.alias, m_pending.front().sender}));
-    return {.amount = amount, .source = aTarget, .action = aMove.action};
+    HolderResult result{.amount = amount, .source = aTarget, .action = aMove.action};
+    if (aOffer)
+        result.selection = GiftProgress{aOffer->ticket, AddGiftValue(0, unit, amount->delta)};
+    return result;
 }
 
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                 std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
-                                const CreatedContainers& aCreated)
+                                const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer)
 {
     auto& [sender, pending, credited] = m_pending.front();
     if (const auto* debit = std::get_if<ScriptDebit>(&pending))
@@ -107,13 +118,20 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     if (auto* move = std::get_if<ScriptMove>(&pending))
         return ApplyScript(*move, aPlayer, aBag, apRole, aSources, apOther, aNow);
     auto& request = std::get<HolderRequest>(pending);
-    if (request.barter)
-        return Barter(aPlayer, aBag, apRole, aSources);
     const auto reject = [&](Reason aReason) {
         m_out.SendTo(sender, MessageFrom<NotifyUnavailable>({request.holder.object, aReason}));
         m_pending.pop_front();
         return HolderResult{};
     };
+    if (!MatchesGift(request, aOffer))
+        return reject(Reason::StaleOffer);
+    if (aOffer && !request.move)
+    {
+        m_pending.pop_front();
+        return {.selection = GiftProgress{aOffer->ticket, 0, true}};
+    }
+    if (request.barter)
+        return Barter(aPlayer, aBag, apRole, aSources);
     if (!request.move && request.actor == aPlayer.body)
     {
         Close(sender);
@@ -154,7 +172,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     {
         if (!CanMoveBinding(*request.move, *seen, aBag))
             return reject(Reason::Insufficient);
-        auto result = MoveBinding(*target, *request.move);
+        auto result = MoveBinding(*target, *request.move, aOffer);
         if (result.waiting)
             return result;
         if (!result.amount)
@@ -163,7 +181,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return result;
     }
-    const auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag);
+    auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag);
     if (!plan)
     {
         Remember(*target, std::move(*seen), sender);
@@ -172,6 +190,8 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
     const auto action = request.move->action;
     const auto owner = seen->owner;
+    if (aOffer)
+        plan->edit.giftFilter = aOffer->filter;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
     if (progress.remaining && !progress.moved)
         return {true};
@@ -187,11 +207,14 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     }
     else
         m_pending.pop_front();
-    return {.waiting = progress.remaining != 0,
-            .amount = Amount{plan->carried, progress.moved},
-            .source = target,
-            .owner = owner,
-            .action = action};
+    HolderResult result{.waiting = progress.remaining != 0,
+                        .amount = Amount{plan->carried, progress.moved},
+                        .source = target,
+                        .owner = owner,
+                        .action = action};
+    if (aOffer)
+        result.selection = GiftProgress{aOffer->ticket, progress.value};
+    return result;
 }
 
 std::optional<int32_t> HostHolders::Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount)

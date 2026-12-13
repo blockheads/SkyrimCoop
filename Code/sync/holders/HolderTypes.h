@@ -57,6 +57,28 @@ struct Lesson
     int32_t paid{};
 };
 
+// The value comes from host readback. An ordered close may follow a refused selection.
+struct GiftProgress
+{
+    uint64_t ticket{};
+    int32_t value{};
+    bool closed{};
+};
+
+enum class GiftStep : uint8_t
+{
+    WaitingForCopy,
+    Opening,
+    Open
+};
+
+struct GiftWindow
+{
+    GiftOffer offer;
+    GiftStep step{};
+    std::optional<uint64_t> since;
+};
+
 struct HolderInput
 {
     HolderMenu menu;
@@ -103,6 +125,7 @@ struct HolderRead
     uint32_t vendorChest{}; // placed reference, zero when the merchant holds the till
     std::vector<Quantity> playerBindings; // only on readback of an attempted bound move
     bool dead{}; // observed on the local actor whose menu Skyrim is using
+    int32_t giftUnit{}; // value of one item from the exact native entry just moved
 };
 
 // Difference between ordinary lists after folding the copy's worn slots.
@@ -122,6 +145,7 @@ struct HolderEdit
     std::optional<HolderAction> player;
     // Quest transfers recheck both lists at the last moment, while native handles are valid.
     bool (*recheck)(const HolderMove&, std::span<const Quantity>, std::span<const Quantity>){};
+    std::optional<uint32_t> giftFilter; // engaged for a scripted gift. Zero means no list.
     bool operator==(const HolderEdit&) const = default;
 };
 } // namespace Coop

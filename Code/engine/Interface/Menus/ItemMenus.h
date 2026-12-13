@@ -3,6 +3,15 @@
 #include <Interface/IMenu.h>
 #include <ExtraData/ExtraContainerChanges.h>
 
+// 51583 / 51584 pass this visitor to 51834 once per ordinary filter-list entry.
+struct GiftFilterMatch
+{
+    TESForm* item{};
+    void* keywords{};
+    bool matched{};
+};
+static_assert(offsetof(GiftFilterMatch, matched) == 0x10);
+
 struct SelectedEntry
 {
     void* data;

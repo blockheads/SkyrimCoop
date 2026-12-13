@@ -8,7 +8,9 @@
 #include <Interface/IMenu.h>
 
 struct Actor;
+struct BGSListForm;
 struct BSFixedString;
+struct GiftFilterMatch;
 struct ConsoleLog;
 struct FxDelegateArgs;
 struct GFxValue;
@@ -20,6 +22,7 @@ struct SleepWaitMenu;
 struct StatsMenu;
 struct TESCamera;
 struct TESCameraState;
+struct TESForm;
 struct TESObjectREFR;
 class UI;
 struct UIMessage;
@@ -42,6 +45,8 @@ ENGINE_SIGNATURE(51031, void(ItemList*, TESObjectREFR*)); // ItemList::Update_Im
 ENGINE_SIGNATURE(51110, void(ConsoleLog*, const char* apFormat, va_list aArguments)); // ConsoleLog::VPrint
 ENGINE_SIGNATURE(51508, void(const FxDelegateArgs* apArgs));
 ENGINE_SIGNATURE(51509, void(const FxDelegateArgs* apArgs));
+ENGINE_SIGNATURE(51576, void(TESObjectREFR*, TESObjectREFR*, void**, BGSListForm*, bool, bool)); // GiftMenu::OpenMenu_Impl
+ENGINE_SIGNATURE(51834, bool(GiftFilterMatch*, TESForm*)); // Continue unless this form or keyword matched
 ENGINE_SIGNATURE(51968, void(void*)); // LockpickingMenu::Unlock
 ENGINE_SIGNATURE(51981, bool(void*)); // LockpickingMenu::CheckLockpickCrime
 ENGINE_SIGNATURE(52486, UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&)); // SleepWaitMenu::ProcessMessage

@@ -110,12 +110,28 @@ const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
     return nullptr;
 }
 
-bool StatOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody)
+bool RemoteOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody)
 {
     return aView.local == aView.host && aPlayer != aView.local && aPlayer != PlayerId{} && aBody != ActorLife{} &&
            std::ranges::any_of(aView.party, [&](const auto& row) {
                return row.player == aPlayer && row.body == aBody && !row.travelling;
            });
+}
+
+bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer& aOffer, uint32_t aForm)
+{
+    if (aOffer.filter >= 0xff000000 || aOffer.cancelled || !RemoteOwner(aView, aPlayer, aOffer.picker))
+        return false;
+    const auto it = aView.targets.find(aForm);
+    if (it == aView.targets.end() || it->second == ActorLife{} || it->second != aOffer.provider)
+        return false;
+    const auto owner = std::ranges::find(aView.party, aPlayer, &ScriptMember::player);
+    return owner->alive && std::ranges::none_of(aView.party, [&](const auto& p) { return p.body == aOffer.provider; });
+}
+
+int32_t GiftTotal(int32_t aTotal, int32_t aValue)
+{
+    return aTotal + std::clamp(aValue, 0, INT32_MAX - aTotal);
 }
 
 ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
@@ -421,7 +437,7 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         // No deed keeps Skyrim's local behaviour. Losing an identified owner never credits the fallback.
         plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
         plan.suppress = plan.suppress || aCause.departed || aCause.world != aView.world ||
-                        (plan.remote && !StatOwner(aView, aCause.line.player, aCause.line.character));
+                        (plan.remote && !RemoteOwner(aView, aCause.line.player, aCause.line.character));
         return plan;
     }
     // The remote picker opens the container directly. The host must first apply OpenInventory's gate.
@@ -429,9 +445,6 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         plan.suppress = true;
     plan.open = plan.remote && !plan.suppress &&
                 (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training);
-    // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
-    if (plan.remote && plan.task == NativeTask::Gift)
-        plan.answer = 0;
     if (plan.task == NativeTask::Remove && aView.local == aView.host && !plan.suppress && !aCause.personal &&
         !aCause.departed && aCall.form && ItemId{aCall.form} != kGold)
     {

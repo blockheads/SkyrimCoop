@@ -1,5 +1,6 @@
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESFaction.h>
+#include <Functions/Core.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
@@ -47,7 +48,17 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
     return result;
 }
 
-int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apTo)
+// The engine may destroy this exact list during the move. 15995 only borrows the first node.
+int32_t GiftUnit(TESBoundObject* apBase, ExtraDataList* apList, int32_t aCount)
+{
+    GameList<ExtraDataList> node{};
+    node.entry.data = apList;
+    ExtraContainerChanges::Entry entry{apBase, apList ? &node : nullptr, aCount, {}};
+    ENGINE_FUNCTION(value, 15995);
+    return value(&entry);
+}
+
+int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apTo, int32_t& aUnit)
 {
     const auto requested = aEdit.player && aEdit.player->store ? aEdit.delta : -aEdit.delta;
     const auto selected = FindRemoval(aFrom, aEdit.item);
@@ -57,6 +68,12 @@ int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apT
         return 0;
 
     const auto count = std::min(requested, selected.count);
+    if (aEdit.giftFilter)
+    {
+        if (!MatchesGiftFilter(*aEdit.giftFilter, selected.base))
+            return 0;
+        aUnit = GiftUnit(selected.base, selected.list, count);
+    }
     if (apTo && aEdit.player)
     {
         // 16059 supplies both references to 16149 and moves the source's real list.
@@ -69,12 +86,12 @@ int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apT
     return count;
 }
 
-int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apPlayer)
+int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apPlayer, int32_t& aUnit)
 {
     if (apPlayer && aEdit.player && aEdit.player->store)
-        return Remove(*apPlayer, aEdit, &aRef);
+        return Remove(*apPlayer, aEdit, &aRef, aUnit);
     if (aEdit.delta < 0)
-        return Remove(aRef, aEdit, apPlayer);
+        return Remove(aRef, aEdit, apPlayer, aUnit);
     if (apPlayer)
         return 0;
 
@@ -82,8 +99,12 @@ int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apP
     auto* base = resolved.Get();
     if (!base || !HeldBase(*base) || ReadingMenu())
         return 0;
+    if (aEdit.giftFilter && !MatchesGiftFilter(*aEdit.giftFilter, base))
+        return 0;
     if (PlainStack(aEdit.item))
     {
+        if (aEdit.giftFilter)
+            aUnit = GiftUnit(base, nullptr, aEdit.delta);
         aRef.AddObjectToContainer(base, nullptr, aEdit.delta, nullptr);
         return aEdit.delta;
     }
@@ -94,6 +115,8 @@ int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apP
     auto* list = MakeStackList(aEdit.item, count);
     if (!list)
         return 0;
+    if (aEdit.giftFilter)
+        aUnit = GiftUnit(base, list, count);
     aRef.AddObjectToContainer(base, list, count, nullptr);
     return count;
 }
@@ -187,7 +210,8 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
 
     if (ReadingMenu())
         return {};
-    const auto attempted = Write(*apRef, *apEdit, player);
+    int32_t unit{};
+    const auto attempted = Write(*apRef, *apEdit, player, unit);
     if (!attempted)
     {
         if (ReadingMenu())
@@ -197,6 +221,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     // Only the pinned references survive the write. Read back the new lists from scratch.
     auto after = Inspect(*apRef, handle);
     after.attempted = attempted;
+    after.giftUnit = unit;
     if (bound && player && player == PlayerCharacter::Get())
         after.playerBindings = Inspect(*player, player->GetHandle().handle.iBits).bindings;
     return after;

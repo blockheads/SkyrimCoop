@@ -44,6 +44,8 @@ void Holders::CloseMenu()
 
 void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
+    if (const auto* offer = MessageAs<NotifyGiftMenu>(aNotice); offer && aView.here != aView.host)
+        GiftNotice(*offer);
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && aView.local != *body)
     {
         if (std::ranges::any_of(m_inputs, [](const HolderInput& aInput) { return aInput.move || aInput.unreadable; }))
@@ -121,7 +123,12 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
         else if (input.move)
         {
             if (target && !input.barter && IsGift(input.move->action))
-                m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
+            {
+                HolderRequest press{aView.local, target->id, ++m_press, input.move};
+                if (m_gift)
+                    press.gift = m_gift->offer.ticket;
+                m_session.Send(MessageFrom<RequestHolder>(press));
+            }
             else if (!target || !SameMenu(*target, m_open) || input.barter.has_value() != (m_opening != 0))
                 m_refusal = Reason::Gone;
             else if (input.barter && m_revision == ActionId{})
@@ -311,11 +318,13 @@ ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& a
 }
 
 ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                              HostHolders* apHost, const CreatedContainers& aCreated)
+                              HostHolders* apHost, const CreatedContainers& aCreated, uint64_t aNow)
 {
     if (!m_pPort)
         return {};
     Send(aView, aSources, aCreated);
+    if (m_gift && m_inputs.empty())
+        ShowGift(aView, aNow);
     if (apHost)
     {
         for (const auto id : m_births)

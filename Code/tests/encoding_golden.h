@@ -27,7 +27,6 @@
     {"NotifyEffectBurst", "3f01019120"},
     {"NotifyFight", "2a01011147810202040202040400"},
     {"NotifyFollower", "440101010101"},
-    {"NotifyGiftMenu", "56912001010101a34005"},
     {"NotifyGlobals", "04029120a34000005040c58001d5a0010000c840"},
     {"NotifyGraphEnd", "2401019120"},
     {"NotifyHandCast", "3b0101912023050400"},

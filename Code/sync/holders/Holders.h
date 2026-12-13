@@ -16,11 +16,13 @@ class Holders
     Holders(Session& aSession, HolderPort* apPort) : m_session(aSession), m_pPort(apPort)
     {
     }
+    [[nodiscard]] bool Available() const noexcept { return m_pPort != nullptr; }
+    void EndGift(GameLoop, bool aReplaced);
     void Use(HolderInput aInput);
     void Changed(uint32_t aForm);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] ItemId BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                                       HostHolders* apHost, const CreatedContainers& aCreated);
+                                       HostHolders* apHost, const CreatedContainers& aCreated, uint64_t aNow);
 
   private:
     struct Replica
@@ -36,6 +38,11 @@ class Holders
     [[nodiscard]] ItemId PresentBinding(const CopyView& aView, const CreatedContainers& aCreated);
     std::set<ObjectId> m_births;
     std::deque<HolderBinding> m_bindings;
+    void GiftNotice(const GiftOffer& aOffer);
+    void ShowGift(const CopyView& aView, uint64_t aNow);
+    void FinishGift(const GiftOffer& aOffer);
+    std::optional<GiftWindow> m_gift;
+    uint64_t m_lastGift{};
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;

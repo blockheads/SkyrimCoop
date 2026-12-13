@@ -265,7 +265,7 @@ bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
     return true;
 }
 
-void Scripts::Shutdown(GameLoop, bool aReplaced)
+void Scripts::Shutdown(GameLoop aLoop, bool aReplaced)
 {
     m_watches.clear();
     m_waits.clear();
@@ -278,6 +278,7 @@ void Scripts::Shutdown(GameLoop, bool aReplaced)
     m_cleanup.clear();
     const auto waiting = m_input->ClosePlacements(aReplaced);
     m_stats.clear();
+    Gifts(aLoop, false);
     HostStats(0); // The closed inbox defaults live waits and forgets replaced stacks.
     if (!aReplaced && m_port)
         for (const auto& [_, stack] : waiting)

@@ -312,7 +312,7 @@ TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
         REQUIRE(oldHost->WaitForStat(stack, deed, {StatKind::Query, stat}) == ScriptPost::Queued);
         games.Frame(5);
     }
-    REQUIRE(home.statReturns.size() == 2);
+    REQUIRE(home.numberReturns.size() == 2);
     REQUIRE(away.statCalls.size() == 2);
     REQUIRE(away.statCalls.back().ticket == 2);
 
@@ -361,9 +361,9 @@ TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
     CHECK(away.statCalls.back().ticket == 1);
     CHECK(away.stats.at("Persuasions") == 1);
     CHECK(home.statCalls.empty());
-    REQUIRE(home.statReturns.size() == 3);
-    CHECK(home.statReturns.back().first == stack);
-    CHECK_FALSE(home.statReturns.back().second);
+    REQUIRE(home.numberReturns.size() == 3);
+    CHECK(home.numberReturns.back().first == stack);
+    CHECK_FALSE(home.numberReturns.back().second);
     const auto recorded = games.host.PlayingCharacter(ben);
     REQUIRE(recorded);
     REQUIRE(recorded->sheet);

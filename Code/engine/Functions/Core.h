@@ -78,6 +78,7 @@ ENGINE_SIGNATURE(13894, DefaultObjectManager&()); // BGSDefaultObjectManager::Ge
 ENGINE_SIGNATURE(14298, EventDispatcherManager*()); // ScriptEventSourceHolder::GetSingleton
 ENGINE_SIGNATURE(14617, TESForm*(uint32_t)); // LookupFormByID
 ENGINE_SIGNATURE(15870, NiAVObject*(const void*)); // FindCollidableObject
+ENGINE_SIGNATURE(15995, int32_t(ExtraContainerChanges::Entry*)); // InventoryEntryData::GetValue
 ENGINE_SIGNATURE(15998, ExtraDataList*(ExtraContainerChanges::Entry*)); // InventoryEntryData::GetFavoriteExtraList
 ENGINE_SIGNATURE(15994, float(ExtraContainerChanges::Entry*)); // GetSpeechcraftBarterExperience
 ENGINE_SIGNATURE(16059, BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::Data*, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, TESObjectREFR* apDropRef)); // InventoryChanges::RemoveItem

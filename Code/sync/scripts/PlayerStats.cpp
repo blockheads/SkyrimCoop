@@ -13,7 +13,7 @@ ScriptPost ScriptCallbacks::WaitForStat(WaitingStack aStack, const ScriptCause& 
     const auto owner = aCause.line.player;
     aCall.body = aCause.line.character;
     const bool allowed = aStack.number && aStack.instance && aStack.vm && aCause.world == view->world &&
-                         !aCause.departed && StatOwner(*view, owner, aCall.body) && ValidStat(aCall);
+                         !aCause.departed && RemoteOwner(*view, owner, aCall.body) && ValidStat(aCall);
     const std::lock_guard lock(m_lock);
     if (m_closed)
         return *m_closed;
@@ -56,7 +56,7 @@ void Scripts::HostStats(uint64_t aNow)
         {
             auto& wait = *it;
             const bool expired = !wait.answer && wait.sent && StatExpired(aNow, *wait.sent);
-            const bool active = !m_input->m_closed && StatOwner(*view, wait.owner, wait.call.body);
+            const bool active = !m_input->m_closed && RemoteOwner(*view, wait.owner, wait.call.body);
             if (active && !expired && !wait.answer)
             {
                 if (!wait.sent)
@@ -83,7 +83,7 @@ void Scripts::HostStats(uint64_t aNow)
         HostOutput(m_session).SendTo(player, MessageFrom<NotifyPlayerStat>(call));
     if (m_port)
         for (const auto& [stack, answer] : resume)
-            m_port->ReturnStat(stack, answer);
+            m_port->ReturnNumber(stack, answer);
 }
 
 void Scripts::Stats(GameLoop, const CopyView& aView, uint64_t aNow)

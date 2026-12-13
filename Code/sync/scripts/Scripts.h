@@ -3,6 +3,7 @@
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <holders/HolderTypes.h>
 #include <map>
 #include <memory>
 #include <party/ActivityTypes.h>
@@ -41,6 +42,9 @@ class Scripts
     void Placements(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                     const ScriptObjects& aObjects, uint64_t aNow);
     void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Gifts(GameLoop, bool aHasHolders);
+    [[nodiscard]] std::optional<GiftOffer> GiftFor(GameLoop, PlayerId aPlayer) const;
+    void RecordGift(GameLoop, PlayerId aPlayer, GiftProgress aProgress);
     void Stats(GameLoop, const CopyView& aView, uint64_t aNow);
     [[nodiscard]] StatKind AnswerStat(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StatResult& aReply,
                                       uint64_t aNow);

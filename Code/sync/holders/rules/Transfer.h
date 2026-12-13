@@ -23,6 +23,17 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                                             std::span<const ActorSource> aSources);
 [[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView);
+enum class GiftAction : uint8_t
+{
+    Wait,
+    Open,
+    Showing,
+    Finish,
+    Hide
+};
+[[nodiscard]] GiftAction NextGiftStep(const GiftWindow& aWindow, bool aReady, bool aVisible, uint64_t aNow);
+[[nodiscard]] bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer);
+[[nodiscard]] int32_t AddGiftValue(int32_t aTotal, int32_t aUnit, int32_t aMoved);
 [[nodiscard]] bool IsGift(HolderAction aAction);
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,

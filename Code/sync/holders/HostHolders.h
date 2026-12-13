@@ -39,6 +39,11 @@ struct HolderOrder
     std::variant<HolderRequest, ScriptMove, ScriptDebit> request;
     bool credited{};
 
+    [[nodiscard]] bool GiftRequest() const
+    {
+        const auto* menu = std::get_if<HolderRequest>(&request);
+        return menu && (menu->gift || (menu->move && menu->move->action.gift));
+    }
     [[nodiscard]] SubjectId Target() const
     {
         if (const auto* move = std::get_if<ScriptMove>(&request))
@@ -59,6 +64,7 @@ struct HolderResult
     PlayerId other{};
     std::optional<ScriptDebit> debit;
     std::optional<Gift> gift;
+    std::optional<GiftProgress> selection;
     std::string refusal;
 };
 
@@ -83,7 +89,7 @@ class HostHolders
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
-                                     const CreatedContainers& aCreated);
+                                     const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                                   std::span<const ActorSource> aSources);
     // Credit one stack, returning the observed increase, or no result while a reader holds the list.
@@ -120,7 +126,8 @@ class HostHolders
         int32_t submitted{};
     };
     Payment m_fee;
-    [[nodiscard]] HolderResult MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove);
+    [[nodiscard]] HolderResult MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove,
+                                           const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);
