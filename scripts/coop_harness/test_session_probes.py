@@ -7,7 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from .actions import Actions, join as join_actions
 from .actions.join import JoinActions
-from .common import BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, RACE_MENU
+from .common import BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, QUICKSAVE_KEY, RACE_MENU
 from .scenarios import join
 
 
@@ -181,6 +181,70 @@ class SaveProbes(unittest.TestCase):
         self.assertEqual(wait.call_args_list, [call(ctx), call(ctx, (41, 7)), call(ctx, (42, 7))])
         self.assertEqual(ctx.console_on.call_args_list, [call("", "load other"), call("", "load own")])
         ctx.make_host_quicksave.assert_not_called()
+
+    def test_guest_f5_requires_the_restored_solo_items_and_safe_original_character(self):
+        kept = dict(key="1234", items={"0:F": 12})
+        solo = dict(items={"0:F": 17, "0:A": 3})
+        unflagged = dict(self.identity, modded=False)
+        for items, restored, error in (
+                (kept, self.identity, "solo inventory"),
+                (solo, unflagged, "Unsafe save character"),
+                (solo, dict(self.identity, character="00000000"), "Unsafe save character"),
+                (solo, dict(self.identity, character="0000002A"), "Unsafe save character"),
+                (solo, self.identity, None)):
+            with self.subTest(items=items, restored=restored), tempfile.TemporaryDirectory() as prefix:
+                folder = Path(prefix, "Saves")
+                folder.mkdir()
+                unrelated = folder / "Save22_0000002A_1_Other.ess"
+                unrelated.write_bytes(b"keep")
+
+                def write_pair(stem):
+                    (folder / (stem + ".ess")).write_bytes(b"TESV_SAVEGAME")
+                    (folder / (stem + ".skse")).write_bytes(b"SKSE")
+
+                ctx = Mock(failure=AssertionError)
+                ctx.wait_for.side_effect = observe
+                ctx.game.return_value.my_games = Path(prefix)
+                menu = dict(menus=["Main Menu"], player_id=0, session=dict(world_ready=False))
+                ctx.guest.read_status.side_effect = [{}, menu]
+                ctx.takes_input.return_value = True
+                ctx.player_record.side_effect = [kept, dict(items={}), solo, solo, kept, items]
+                ctx.current_character.side_effect = [unflagged, restored]
+                ctx.console_on.side_effect = lambda who, cmd: write_pair(cmd[5:]) if cmd.startswith("save ") else None
+                ctx.save_files.side_effect = lambda who: {p.name for p in folder.glob("*.ess")}
+                ctx.saves_written.side_effect = lambda path: path.exists
+                ctx.make_quicksave.side_effect = lambda who: JoinActions.make_quicksave(ctx, who)
+                ctx.press_key.side_effect = lambda *args, **kwargs: write_pair("Quicksave0_0BADF00D_1_QASmoke")
+                ctx.journal_character_rows.return_value = dict(saves=1, rows=["0BADF00D", "FFFFFFFF"])
+                with ExitStack() as stack:
+                    stack.enter_context(patch.object(join.native_save, "save_path",
+                                                     side_effect=lambda c, who, name: folder / (name + ".ess")))
+                    start = stack.enter_context(patch.object(join, "_solo_from_menu"))
+                    if error:
+                        stack.enter_context(self.assertRaisesRegex(AssertionError, error))
+                    join.scenario_guest_quicksaves_after_loading_unflagged_save(ctx)
+                self.assertTrue(start.call_args.args[2].startswith("load Save904_0BADF00D_0_"))
+                ctx.disconnect_client.assert_called_once_with()
+                ctx.quit_to_main_menu.assert_called_once_with("guest")
+                self.assertEqual([c.kwargs["key"] for c in ctx.joins_picking.call_args_list], ["1234", "1234"])
+                if error:
+                    ctx.press_key.assert_not_called()
+                else:
+                    self.assertEqual(ctx.press_key.call_args.args, ("guest", QUICKSAVE_KEY))
+                    ctx.journal_character_rows.assert_called_once_with("guest")
+                self.assertEqual(list(folder.iterdir()), [unrelated])
+                self.assertEqual(unrelated.read_bytes(), b"keep")
+
+    def test_guest_never_uses_an_existing_playthrough_for_the_unflagged_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            orphan = Path(folder, "Quicksave0_0badf00d_1_QASmoke.skse")
+            orphan.write_bytes(b"keep")
+            with patch.object(join.native_save, "save_path", return_value=Path(folder, "new.ess")):
+                with self.assertRaisesRegex(AssertionError, "already has files"):
+                    join.scenario_guest_quicksaves_after_loading_unflagged_save(self.ctx)
+            self.ctx.guest_leaves_to_main_menu.assert_not_called()
+            self.ctx.console_on.assert_not_called()
+            self.assertEqual(orphan.read_bytes(), b"keep")
 
 
 def steam_games():

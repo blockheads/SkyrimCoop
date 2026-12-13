@@ -385,7 +385,10 @@ std::optional<nlohmann::json> SessionProbe(std::string_view aCommand, const nloh
         return {};
     if (aRequest.contains("id") || aRequest.contains("modded"))
         return Failure("load a save to change the current character");
-    if (!Coop::Runtime::Ready() || Coop::Runtime::Access()->mode != Coop::SaveMode::Host)
+    const auto mode = Coop::Runtime::Access()->mode;
+    if (!Coop::Runtime::Ready() || mode == Coop::SaveMode::Guest)
+        return Failure("expected a loaded host or solo game");
+    if (aCommand == "scan_saves" && mode != Coop::SaveMode::Host)
         return Failure("expected a loaded host");
     auto* manager = BGSSaveLoadManager::Get();
     const auto* game = BGSSaveLoadGame::Get();

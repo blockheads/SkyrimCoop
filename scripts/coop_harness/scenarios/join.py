@@ -615,6 +615,14 @@ def check_host_catalogue(ctx):
             raise ctx.failure(f"Host Load needs the active saves, both characters and Show all saves: {listed}")
 
 
+def _check_quicksave(ctx, files, loaded, quick):
+    fields = quick.stem.split("_")
+    if (not fields[0].lower().startswith("quicksave")
+            or fields[1:3] != [loaded["character"], str(int(loaded["modded"]))]):
+        raise ctx.failure(f"Quicksave {quick.name} does not match the loaded character {loaded}")
+    solo_save.own(ctx, files, quick)
+
+
 def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
     """The host loads a save whose name says unmodded (`_0_`) in this modded game, then quicksaves: the quicksave is
     written under that save's character. The engine's name builder moves the character to the game's flag (35749);
@@ -623,12 +631,60 @@ def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
     with host_playthrough(ctx) as (loaded, files):
         if not loaded["game_modded"]:
             raise ctx.failure("The unflagged-load regression requires a modded game")
-        quick = ctx.make_host_quicksave()
-        solo_save.own(ctx, files, quick)
-        fields = quick.stem.split("_")
-        if (not fields[0].lower().startswith("quicksave")
-                or fields[1:3] != [loaded["character"], str(int(loaded["modded"]))]):
-            raise ctx.failure(f"Quicksave {quick.name} does not match the loaded character {loaded}")
+        _check_quicksave(ctx, files, loaded, ctx.make_host_quicksave())
+
+
+def scenario_guest_quicksaves_after_loading_unflagged_save(ctx):
+    """Load an unflagged solo save, visit as the kept guest, then check the solo inventory, F5 and Journal."""
+    kept = ctx.player_record("guest")
+    character = "0BADF00D"
+    name = _save_name(904, character, False)
+    folder = native_save.save_path(ctx, "guest", name).parent
+    # F5 can retire an earlier quicksave. Never borrow a playthrough or an orphan co-save.
+    for path in folder.iterdir():
+        fields = path.stem.split("_")
+        if len(fields) > 1 and fields[1].upper().zfill(8) == character:
+            raise ctx.failure(f"The guest already has files for character {character}")
+
+    ctx.guest_leaves_to_main_menu()
+    with ExitStack() as files:
+        _solo_from_menu(ctx, "guest", "coc QASmoke")
+        try:
+            gold = ctx.player_record("guest")["items"].get("0:F", 0)
+            extra = 17 if gold + 17 != kept["items"].get("0:F") else 18
+            ctx.console_on("guest", f"player.additem f {extra}")
+            ctx.wait_for("the solo inventory has distinct gold",
+                         lambda: ctx.player_record("guest")["items"].get("0:F") == gold + extra, 15)
+            _checkpoint(ctx, files, "guest", name)
+            _solo_from_menu(ctx, "guest", f"load {name}")
+            loaded = ctx.current_character("guest")
+            if loaded != dict(character=character, modded=False, game_modded=True):
+                raise ctx.failure(f"Expected an unflagged solo load in a modded game, got {loaded}")
+            solo = ctx.player_record("guest")["items"]
+            if solo.get("0:F") != gold + extra:
+                raise ctx.failure(f"Missing the solo gold after loading {name}")
+            try:
+                ctx.joins_picking("visits before saving again", "kept", key=kept["key"])
+                if ctx.player_record("guest")["items"] == solo:
+                    raise ctx.failure("The kept guest still has the marked solo inventory")
+            finally:
+                ctx.disconnect_client()
+            ctx.wait_for("the restored solo game takes input", lambda: ctx.takes_input("guest"), 30)
+            if ctx.player_record("guest")["items"] != solo:
+                raise ctx.failure("Leaving did not restore the guest's solo inventory")
+            restored = ctx.current_character("guest")
+            if restored != dict(loaded, modded=True):
+                raise ctx.failure(f"Unsafe save character after the guest's return: {restored}")
+            _check_quicksave(ctx, files, restored, ctx.make_quicksave("guest"))
+            listed = ctx.journal_character_rows("guest")
+            if type(listed["saves"]) is not int or listed["saves"] < 1 or character not in listed["rows"]:
+                raise ctx.failure(f"Guest Journal missed the restored playthrough: {listed}")
+        finally:
+            if not main_menu_ready(ctx.guest.read_status() or {}):
+                ctx.quit_to_main_menu("guest")
+                ctx.wait_for("the guest returns to the main menu",
+                             lambda: main_menu_ready(ctx.guest.read_status() or {}), 60)
+            ctx.joins_picking("returns as the original guest", "kept", key=kept["key"])
 
 
 def scenario_host_loads_active_summon(ctx):
