@@ -5,6 +5,7 @@
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Ordinary.h>
 #include <scripts/DirectTypes.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -849,6 +850,32 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     CHECK(copy.notices.empty());
     CHECK_FALSE(mirror.images.contains(fade));
     CHECK(mirror.imageStarts == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "A same-size co-save edit from another plugin changes the world a guest loads",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    const auto original = SaveNow();
+    Arrive();
+    Resume(rewindWorld, original);
+    Frame(25);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    REQUIRE(reader.loaded.coSave.find("other plugin") != std::string::npos);
+
+    auto edited = original;
+    const auto offset = edited.coSave.find("other plugin");
+    REQUIRE(offset != std::string::npos);
+    edited.coSave.replace(offset, 12, "fresh plugin");
+    REQUIRE(edited.coSave.size() == original.coSave.size());
+    REQUIRE(OrdinaryRecords(edited.coSave) == OrdinaryRecords(original.coSave));
+    Resume(nextWorld, edited);
+    Frame(25);
+
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK_FALSE(guest.Transfer().fromStore);
+    CHECK(guest.Transfer().payloadBytes > 0);
+    CHECK(reader.loaded.coSave.find("fresh plugin") != std::string::npos);
+    CHECK(reader.loaded.coSave.find("other plugin") == std::string::npos);
 }
 
 TEST_CASE_METHOD(SaveGames, "An unseen world comes as a difference once and then loads from the guest store",
