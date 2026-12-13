@@ -83,7 +83,10 @@ Code/
       MountTypes.h              values a handler can read or return
       MountPort.h               the few operations real and fake games supply
       Mounts.h                  feature entry points and owned records
-      Mounts.cpp                collect records, call handlers, apply answers
+      HostMounts.cpp            host claims, replies and confirmed rides
+      Mounts.cpp                local input and notices
+      Seating.cpp               local installation and presentation
+      Links.cpp                 tracking, release and cleanup
       rules/
         Boarding.cpp            DecideBoard, ResolveBoarding
         Passenger.cpp           ResolveSeat, DecidePassengerSeat
@@ -584,255 +587,114 @@ host          publish confirmed rider or release the attempt
 
 #### A. What was on offer?
 
-`MountTypes.h` gives each empty period and each ride a distinct ID. Change it on driver or NPC replacement and failed starts. Leave it alone for passenger changes. A press against an empty horse can never turn into a passenger request.
+[Each horse](../../Code/encoding/Values/Riding.h) has a body, a ride ID and a state. The state is
+`Free`, `Starting`, `Driven` or `NpcRide`. Each empty period gets its own ID. Replace the ID on
+a driver change, NPC replacement or failed start. Passenger changes keep it. A press on an empty
+horse can never turn into a request to join a later ride.
+
+[RideInputs](../../Code/sync/mounts/RideInputs.cpp) captures the rider, horse, ride and press
+number together. [HostMounts::Press](../../Code/sync/mounts/HostMounts.cpp) ignores repeated
+presses from that player, looks up the horse and outstanding offer, then calls
+[DecideBoard](../../Code/sync/mounts/rules/Boarding.cpp) with those records and both actors.
 
 ```cpp
-struct Free {};
-struct Starting { PlayerId driver; };
-struct Passenger { ActionId boarding; std::uint64_t seatTick; };
-struct Driven
-{
-    PlayerId driver;
-    std::map<PlayerId, Passenger> passengers;
-};
-struct NpcRide { ActorLife rider; };
+const auto result = DecideBoard(horse, aMount, aRider, aSender, aPress, Find(m_offers, aSender));
+if (const auto* refusal = std::get_if<RideRefusal>(&result))
+    return Refuse(aSender, *refusal);
 
-struct Horse
-{
-    ActorLife body;
-    ActionId ride;
-    std::variant<Free, Starting, Driven, NpcRide> state;
-};
-
-struct RidePress
-{
-    ActorLife horse;
-    ActorLife rider;
-    ActionId rideSeen;
-    std::uint64_t number;
-};
-
-struct Boarding
-{
-    ActionId id;
-    ActionId ride;
-    ActorLife horse;
-    ActorLife rider;
-    PlayerId player;
-    std::uint64_t press;
-};
+const auto decision = std::get<Board>(result);
+const auto id = m_out.NewAction();
 ```
 
-Resolve the rider from the sender and the horse from the press. A missing actor refuses the press. Use increasing press numbers within each membership. Apply ordinary rider restrictions in `rules/Boarding.cpp`. Theft is a separate consequence. Summoned horses use the same rules.
+| Answer | What the host does |
+|---|---|
+| `RideRefusal` | Reply to this press. A known horse with a different ride takes precedence over other reasons. |
+| `Drive` | Claim both actors and publish `Starting`. |
+| `ReplaceOfferAndDrive` | Cancel the rider's older offer and apply `Drive`. |
+| `Join` | Hold the rider as `Boarding` and send permission to that rider alone. |
 
-```cpp
-enum class Board { Refuse, Drive, ReplaceOfferAndDrive, Join };
+Only the host can claim the roles. A failed claim still refuses the press. Theft is a separate
+consequence. Summoned horses use the same rules.
 
-[[nodiscard]] bool CanReplaceOffer(const ActorFacts& rider, PlayerId sender,
-                                   const RidePress& press, const Boarding* offer)
-{
-    if (!offer || !rider.use || rider.use->role != Role::Boarding)
-        return false;
-    return rider.use->action == offer->id && offer->player == sender &&
-           offer->rider == rider.body && offer->press < press.number;
-}
+**Free horse.** [The hook](../../Code/hooks/Intercepts/Mounts.cpp) and
+[adapter](../../Code/adapters/Mounts/Input.cpp) preserve the native path from
+`hooks/ActorHooks/Mount.cpp` at `dc4d621a2`. Start immediately. 37905 can return false after a
+low-process attachment. Report a start or surviving link with its press number. Continue the same
+get-on after grant. The host changes `Starting` to `Driven` when established. A rider already
+detached gives the grant back.
 
-[[nodiscard]] Board DecideBoard(const Horse& horse, const ActorFacts& mount,
-                                const ActorFacts& rider, PlayerId sender,
-                                const RidePress& press, const Boarding* offer)
-{
-    if (press.horse != horse.body || press.rideSeen != horse.ride ||
-        mount.body != horse.body || rider.body != press.rider)
-        return Board::Refuse;
+**Lost race.** [DecideRefusedRide](../../Code/sync/mounts/rules/Dismount.cpp) compares the
+press, interaction and horse. Stop steering and hold back the winner's presentation. Request the
+matching pair end once if needed, then wait for the transition to clear before stopping a rider
+still mounted on that horse. Forcing exit too early can leave a crouched rider.
 
-    if (std::holds_alternative<Free>(horse.state))
-    {
-        auto candidate = rider;
-        const bool replace = CanReplaceOffer(rider, sender, press, offer);
-        if (replace)
-            candidate.use.reset();
-        if (!CanStartTogether(mount, candidate))
-            return Board::Refuse;
-        return replace ? Board::ReplaceOfferAndDrive : Board::Drive;
-    }
-
-    const auto* ride = std::get_if<Driven>(&horse.state);
-    if (!ride || !mount.alive || !rider.alive || rider.use ||
-        ride->driver == sender || ride->passengers.contains(sender))
-        return Board::Refuse;
-    return Board::Join;
-}
-```
-
-```text
-Refuse                  answer only this press with a reason
-Drive                   install Starting, hold driver and horse
-ReplaceOfferAndDrive    retire exactly that offer, then apply Drive
-Join                    hold rider as Boarding, send permission to that rider
-```
-
-**Free horse.** `hooks/Intercepts/Mounts.cpp` and `adapters/Mounts/` preserve the native path from `hooks/ActorHooks/Mount.cpp` at `dc4d621a2`. Start immediately. 37905 can return false after a low-process attachment. Report a start or surviving link with its press number. Continue the same get-on after grant. Change `Starting` to `Driven` when established. A rider already detached gives the grant back.
-
-**Lost race.** `DecideRefusedRide` compares press, interaction and horse. Stop steering and hold back the winner's presentation. Follow `EndRefusedRide`. Request the matching pair end once if needed, then wait for the transition to clear before stopping a rider still mounted on that horse. Forcing exit too early can leave a crouched rider.
-
-**Late offer.** Ben asks to join Ana with press 7, then starts a free horse with press 8 before permission arrives. Retire 7 locally on start. A late grant for 7 gets a refusal without calling `PutOnMount`, even if 8 loses. The host can accept 8 while 7 is outstanding. The late refusal for 7 cannot touch 8. An actual link blocks a new local start until detach. Confirmed `Passenger` is never replaceable.
+**Late offer.** Ben asks to join Ana with press 7, then starts a free horse with press 8 before
+permission arrives. Retire 7 locally on start. A late grant for 7 gets a refusal without calling
+`PutOnMount`, even if 8 loses. The host can accept 8 while 7 is outstanding. The late refusal
+for 7 cannot touch 8. An actual link blocks a new local start until detach. A confirmed passenger
+cannot replace a seat this way.
 
 #### B. Who can judge the seat?
 
-```text
-           grant for the pending press
-                       |
-              rider tries quick seat
-                       |
-                   ResolveSeat
-                /             \
-            pending       seated or refused
-               |                  |
-          wait for fact    host checks offer
+The rider's game can see whether Skyrim installed both bindings. The host knows whether the
+offer still belongs to that rider. They answer those questions in order.
 
-before entry    compare press, rider life, free rider and active ride
-on entry        register boarding, invalidate on nested detach
-after return    inspect the link and controller again
-```
+1. [TryOffer](../../Code/sync/mounts/Seating.cpp) observes the rider and horse. While waiting,
+   `TryInstallSeat` checks the original press, local life and current ride. A missing or changed
+   ride refuses the offer. A rebuilding driver gets up to three seconds.
+2. [ReadyToBoard](../../Code/sync/mounts/rules/Passenger.cpp) requires the actual driver in
+   Skyrim's single slot, matching nodes and no pending call. Filling an empty slot could give the
+   passenger control. Wait for old readers on both actors before reserving the local input.
+3. Set the phase to `Installing` before calling `PutOnMount`. A detach can run inside the call.
+   Observe again and track the resulting link in the same frame. Turn off steering only for the
+   matching boarding action.
+4. [ResolveSeat](../../Code/sync/mounts/rules/Passenger.cpp) decides whether to report and
+   whether to clear the attempt. Success requires the right link, a native start, controller and
+   graph on the same nodes, and sit state 3.
 
-`rules/Passenger.cpp` keeps native facts on the rider's game. `pending` means the native operation is queued or running. Send only a terminal result.
+| Phase | Cancellation | Otherwise |
+|---|---|---|
+| `Waiting` | Refuse immediately, even if some other native work is pending. | Wait for the slot and nodes or expire the offer. |
+| `Installing` | Let pending work finish, then refuse. | Wait for native completion, then report the result once. |
+| `Reported` | Clear after pending work finishes. | Keep tracking the link until host confirmation. |
 
 ```cpp
-// Before PutOnMount can unseat the rider from another horse
-[[nodiscard]] bool CanUseOffer(const Boarding& offer, const RidePress* waiting,
-                               const ActorFacts& rider, const Horse& horse,
-                               std::optional<ActorLife> linkedHorse, bool mounted)
+const auto result = ResolveSeat(attempt, seen);
+if (result.report)
 {
-    if (!waiting || waiting->number != offer.press || mounted || linkedHorse)
-        return false;
-    return rider.alive && rider.body == offer.rider && waiting->rider == rider.body &&
-           waiting->horse == horse.body && horse.body == offer.horse &&
-           waiting->rideSeen == offer.ride && horse.ride == offer.ride &&
-           std::holds_alternative<Driven>(horse.state);
+    m_result = result.report;
+    attempt.phase = OfferPhase::Reported;
 }
-
-struct SeatObservation
+if (result.clearAttempt)
 {
-    std::optional<ActionId> linkedBy;
-    std::optional<ActorLife> linkedHorse;
-    bool pending;
-    bool nativeStarted;
-    bool controllerInstalled;
-    int sitState;
-};
-
-enum class SeatOutcome { Seated, Refused };
-
-[[nodiscard]] std::optional<SeatOutcome>
-ResolveSeat(const Boarding& attempt, const SeatObservation& seen)
-{
-    if (seen.pending)
-        return std::nullopt;
-    if (seen.linkedBy != attempt.id || seen.linkedHorse != attempt.horse ||
-        !seen.nativeStarted || !seen.controllerInstalled || seen.sitState != 3)
-        return SeatOutcome::Refused;
-    return SeatOutcome::Seated;
-}
-
-struct BoardingResult
-{
-    ActionId id;
-    ActorLife rider;
-    SeatOutcome outcome;
-    std::uint64_t seatTick;    // owner's graph tick on success
-};
-
-enum class Resolution { Ignore, Cancel, Confirm };
-
-[[nodiscard]] Resolution ResolveBoarding(PlayerId sender, const Boarding& offer,
-                                        const Horse& horse, const ActorFacts& rider,
-                                        const BoardingResult& result)
-{
-    if (sender != offer.player || result.id != offer.id ||
-        result.rider != offer.rider || !rider.use ||
-        rider.use->action != offer.id || rider.use->role != Role::Boarding)
-        return Resolution::Ignore;
-
-    if (rider.body != offer.rider || !rider.alive || horse.body != offer.horse ||
-        horse.ride != offer.ride || !std::holds_alternative<Driven>(horse.state) ||
-        result.outcome != SeatOutcome::Seated)
-        return Resolution::Cancel;
-    return Resolution::Confirm;
+    m_attempt.reset();
+    m_waiting.reset();
 }
 ```
 
-The host finds the offer by ID. Ignore missing offers. Removing a rider or horse retires its offers. Cancel releases only that boarding and requests cleanup. Confirm consumes the offer, changes `Boarding` to `Passenger` and publishes the seat with the owner's graph tick.
-
-A missing 3D can wait for a queued rebuild. Detach, revocation or a different life invalidates the attempt. Always clean surviving links. Discard any delayed success for a retired attempt.
+[HostMounts::Result](../../Code/sync/mounts/HostMounts.cpp) looks up the sender's offer.
+[ResolveBoarding](../../Code/sync/mounts/rules/Boarding.cpp) checks the offer ID, horse, rider
+and claim before considering the outcome. Ignore unrelated replies. Cancel a matching offer if
+the ride or rider is gone or installation failed. Confirm by replacing the boarding claim with a
+passenger claim and publishing the rider's seat tick.
 
 #### C. Skyrim can refuse after linking
 
-```text
-          create and attach interaction
-                        |
-            enter seat or await playback
-                        |
-             install controller once
+[PutOnMount](../../Code/adapters/Mounts/Actions.cpp) constructs (40345) and attaches (41532)
+the interaction before `PutActorOnMountQuick` (38699). A refusal can leave a live link. Record it
+even when one or both bindings are missing.
 
-on the rider       quick-seat the matching offer, then ResolveSeat
-on other games     link after the driver, seat at the rider's graph tick
-on 3D replacement  discard the old installation and observe again
-```
+On watching games, [DecidePassengerSeat](../../Code/sync/mounts/rules/Passenger.cpp) decides
+the next step for each published seat. Link behind the driver early to avoid shoving the horse.
+The adapter matches collision groups and suppresses capsule collisions. Wait for the driver's
+slot, the seated pose and playback reaching the rider's tick before `SeatOnMount`. The adapter
+checks the live handles, interaction, nodes and slot again at the call. The controller keeps the
+rider with the horse. Only the driver steers. Mounts E1–5, E8.
 
-Preserve `engine/Actor.cpp::SitOnMountQuick`. `PutOnMount` constructs (40345) and attaches (41532) before `PutActorOnMountQuick` (38699). A refusal can leave a live link. Associate it with the attempt as soon as it exists.
-
-On watching games link early to avoid shoving the horse. Match its collision group and suppress capsule collisions while boarding. Wait for the seated animation before `SeatOnMount`. Without the controller the rider can remain far behind. Only the driver steers. Mounts E1–5, E8.
-
-```cpp
-enum class SeatStep { Wait, Link, Seat, Detach, Done };
-
-struct SeatView
-{
-    std::optional<ActionId> linkedBy;
-    std::optional<PlayerId> slot;
-    std::optional<ActionId> installedBy;
-    std::optional<std::uint64_t> playbackTick;
-    bool seatedPose;
-    bool exitPlaying;
-};
-
-[[nodiscard]] SeatStep DecidePassengerSeat(const Driven* ride, const Passenger* seat,
-                                           ActionId boarding, const SeatView& view)
-{
-    if (!ride || !seat || seat->boarding != boarding)
-    {
-        if (view.linkedBy != boarding)
-            return SeatStep::Done;
-        return view.exitPlaying ? SeatStep::Wait : SeatStep::Detach;
-    }
-
-    if (view.slot != ride->driver)
-        return SeatStep::Wait;
-    if (!view.linkedBy)
-        return SeatStep::Link;
-    if (view.linkedBy != boarding)
-        return SeatStep::Wait;
-    if (view.installedBy == boarding)
-        return SeatStep::Done;
-    if (!view.playbackTick || *view.playbackTick < seat->seatTick || !view.seatedPose)
-        return SeatStep::Wait;
-    return SeatStep::Seat;
-}
-```
-
-Pass the current `Driven` record and its passenger row for this player, either possibly absent. Read the live slot and current graph pose. A joiner installs the graph sync point first. Slot, graph, detach and rebuild events wake the rule. Clear `installedBy` on 3D replacement. Retire old native readers independently.
-
-```cpp
-// adapters/Mounts/Actions.cpp, scoped to freshly resolved live handles
-SeatObservation ApplySeat(Actor& rider, Actor& horse, ActionId boarding)
-{
-    if (InteractionId(rider) == boarding && rider.GetRiddenMount() == &horse)
-        rider.SeatOnMount(&horse);
-    return ObserveSeat(boarding);   // resolve again, even on a skipped call
-}
-```
-
-The guard is a native precondition. `ObserveSeat` reports the link, 40358 and controller facts for this installation. A skipped or failed step wakes the local rule once. If nothing changed, wait for the missing fact or report the stall.
+[Present](../../Code/sync/mounts/Seating.cpp) reads the facts again after a native step.
+[Track](../../Code/sync/mounts/Links.cpp) remembers which installation was attempted. Release
+a partial installation once its work finishes. A rebuilt model has new nodes and can try again.
+Retire old readers independently.
 
 #### D. Ending a ride safely
 
@@ -853,9 +715,20 @@ A get-off press can fail. End the ride at actual detach, including jail, death, 
 
 **Highest native risk.** Skyrim's one slot does not cover passenger lifetime. 41535 follows one interaction. Unbinding (40354) needs the horse handle and both graph managers. A passenger graph can keep reading a raw horse pointer through 63358 and 42767. In `GarbageCollector::Add` the interaction check can skip cleanup entirely when the slot is empty. A cleared handle or successful detach alone is insufficient.
 
-**Port the existing path.** Retain controller and graph attachment, the timing in `MountService::ApplyRide` and driver slot repair in `KeepDriverOn`. Before destroying a horse, enumerate every registered rider link. Unbind while both managers resolve and account for outstanding readers. Controller 20318 may still follow a retained saddle node. A recursive lock alone proves nothing about reader lifetime. Controller-only seating remains an experiment outside the rewrite.
+[Release](../../Code/sync/mounts/Links.cpp) unbinds the graph and releases the controller.
+[The adapter](../../Code/adapters/Mounts/Bindings.cpp) retains the actual managers, channels,
+roots and controllers. Account for outstanding readers before reusing either actor. Controller
+20318 may still follow a retained saddle node. A recursive lock alone cannot establish reader
+lifetime. Controller-only seating remains an experiment outside the rewrite.
 
-**Evidence and tests.** See `docs/re/systems/{player-mount,mounts}.md` and `Code/hooks/Intercepts/Mounts.cpp`. Cover comparisons in `tests/unit/mounts/`. Retain `tests/games/mount_flows.cpp`'s late grant after taking a free horse, refusal and missing horse-half cases. Exercise two drivers, two passengers, partial attachment, driver leaving first, queued reseating and stale detach after remount. Final checks cover gait, collision, camera, long rides, removal and 3D replacement.
+**Evidence and tests.** See the [native notes](../re/systems/mounts-native.md),
+[driver](../re/systems/player-mount.md) and [passenger](../re/systems/mounts.md) investigations.
+Follow [the rule cases](../../Code/tests/unit/mounts/boarding_tests.cpp) into the smoke flows for
+[competing drivers](../../Code/tests/games/riding_flows.cpp),
+[late grants and detach](../../Code/tests/games/passenger_flows.cpp),
+[recovery](../../Code/tests/games/seat_recovery_flows.cpp) and
+[playback](../../Code/tests/games/mount_playback_flows.cpp). Final native checks cover gait,
+collision, camera, long rides, removal and 3D replacement.
 
 ### 5. The same pattern for a kill move
 

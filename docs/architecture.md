@@ -276,14 +276,16 @@ A guest missing from the save keeps their current character and starts on the ho
 
 Walk through [the passenger cases](../Code/tests/games/passenger_flows.cpp) alongside this path.
 
-1. [`Mounts::Press`](../Code/sync/mounts/Mounts.cpp) starts a free horse locally. For an occupied horse
-   it sends the rider, horse, ride and press number and waits for an offer.
+1. [`RideInputs::Begin`](../Code/sync/mounts/RideInputs.cpp) records a local start on a free horse.
+   For an occupied horse, `RideInputs::Board` posts the rider, horse, ride and press number and waits
+   for a seat offer.
 2. [`DecideBoard`](../Code/sync/mounts/rules/Boarding.cpp) compares those identities with the current
    players and roles. [`HostMounts`](../Code/sync/mounts/HostMounts.cpp) holds the rider's place until
    it receives a result for this offer or the ride ends.
 3. [`ReadyToBoard`](../Code/sync/mounts/rules/Passenger.cpp) checks the actual driver slot. A passenger
-   filling an empty slot could steal the controls. [`TryOffer`](../Code/sync/mounts/Seating.cpp) calls
-   the port, reads the link, controller and graph again and reports the result.
+   filling an empty slot could steal the controls. [`TryInstallSeat`](../Code/sync/mounts/Seating.cpp)
+   calls the port and reads the link, controller and graph again in the same frame. [`ResolveSeat`](../Code/sync/mounts/rules/Passenger.cpp)
+   tells `TryOffer` when to report and when to clear [the attempt](design/rewrite.md#b-who-can-judge-the-seat).
 4. On other games, `DecidePassengerSeat` links early and seats at the right animation tick. If only half
    the seat installed, [`Track`](../Code/sync/mounts/Links.cpp) releases that half. A rebuilt model gives
    the same rider a fresh attempt. [`DecideCleanup`](../Code/sync/mounts/rules/Dismount.cpp) checks
