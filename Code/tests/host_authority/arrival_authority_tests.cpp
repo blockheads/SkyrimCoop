@@ -203,3 +203,36 @@ TEST_CASE("A joiner keeps each scene's remaining controls when the same scene di
     settle();
     CHECK(visitor.view.enabled == UINT32_MAX);
 }
+
+TEST_CASE("Adopting a world keeps its local notices ahead of messages on the existing connection",
+          "[load][session][req:features/tools:R4]")
+{
+    Session previous(world, ana, ana);
+    REQUIRE(previous.Admit(ana));
+    REQUIRE(previous.Admit(ben));
+    const auto connection = previous.Bind(ben);
+    HostOutput(previous).SendTo(ana, MessageFrom<NotifyDifficulty>({1}));
+
+    Session fresh(rewindWorld, ana, ana);
+    REQUIRE(fresh.Admit(ana));
+    REQUIRE(fresh.Admit(ben));
+    HostOutput(fresh).SendTo(ana, MessageFrom<NotifyDifficulty>({5}));
+    Session guest(rewindWorld, ben, ana);
+    guest.Send(MessageFrom<RequestDifficulty>({2}));
+    const auto bytes = guest.Outgoing().front().bytes;
+    connection.Receive(bytes);
+
+    fresh.ContinueConnections(previous);
+    const auto delivered = fresh.Drain();
+    REQUIRE(delivered.size() == 2);
+    REQUIRE(delivered.front().notice);
+    const auto* setting = MessageAs<NotifyDifficulty>(*delivered.front().notice);
+    REQUIRE(setting);
+    CHECK(setting->value == 5);
+    REQUIRE(delivered.back().request);
+    CHECK(delivered.back().sender == ben);
+    CHECK(MessageAs<RequestDifficulty>(*delivered.back().request));
+
+    connection.Receive(bytes);
+    CHECK(fresh.Drain().size() == 1);
+}

@@ -177,10 +177,21 @@ def require_reuse(ctx):
     log(f"Guest reused the verified save and applied the new private record: {data}")
 
 
+def require_difficulty(ctx, expected):
+    """Check each game's party state too. Skyrim itself can keep the setting across a lost notice."""
+    def observed():
+        return all(ctx.player_command(who, {"cmd": "status"}).get("game", {}).get("party_difficulty") == expected
+                   and ctx.difficulty(who) == expected for who in PLAYERS)
+
+    ctx.wait_for(f"both party and native difficulty at {expected}", observed, 10)
+
+
 def run(ctx):
     """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
     entered = arrival.run(ctx)
     world = wait_world(ctx)
+    difficulty = ctx.difficulty("host")
+    require_difficulty(ctx, difficulty)
     token = "sc" + uuid.uuid4().hex[:20]
     host, guest = (save_path(ctx, who, token) for who in PLAYERS)
     blocked = guest.with_stem("sg" + token[2:])
@@ -236,6 +247,7 @@ def run(ctx):
         ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
         restored = wait_world(ctx, world)
         require_reuse(ctx)
+        require_difficulty(ctx, difficulty)
         for who in PLAYERS:
             status = ctx.player_command(who, {"cmd": "status"})
             counts = status["session"]["save_refusals"]

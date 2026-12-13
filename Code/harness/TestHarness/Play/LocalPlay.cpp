@@ -476,6 +476,8 @@ void ReadTraffic(nlohmann::json& aGame)
     const auto* game = s_session ? s_session->Playing() : nullptr;
     if (!game)
         return;
+    if (const auto difficulty = game->Tools().Difficulty())
+        aGame["party_difficulty"] = *difficulty;
     const auto saves = game->Transfer();
     aGame["save_sync"] = {{"ahead", saves.ahead},
                           {"ahead_bytes", saves.aheadBytes},
