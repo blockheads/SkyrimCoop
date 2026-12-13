@@ -472,6 +472,8 @@ DWORD WINAPI HangWatchdog(LPVOID apMainThread)
         LogOtherThreadsInOurCode(GetThreadId(cMainThread));
         if (auto* pDiagnostic = s_hangDiagnostic.load())
             pDiagnostic();
+        // Flush on this thread even when frames stop. Plugin uses thread-safe file and console sinks.
+        // The diagnostic ring locks its own writes and has nothing to flush.
         spdlog::default_logger()->flush();
     }
     CloseHandle(cMainThread);

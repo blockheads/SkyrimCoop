@@ -50,7 +50,7 @@ extern "C" bool SkyrimCoop_Unload()
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
     Profile::Stop();        // its threads run our code
 
-    // Our threads: the hang watchdog (crash handler), spdlog's flusher.
+    // CrashHandler signals the watchdog and waits up to three seconds before logger shutdown.
     g_plugin.reset();
     spdlog::info("Hot reload: unloaded");
     spdlog::shutdown();
