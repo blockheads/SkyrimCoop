@@ -101,6 +101,7 @@ class HostHolders
     void Retire(GameLoop, ActorLife aBody);
 
   private:
+    [[nodiscard]] bool ServeChestDuringGift(const GiftOffer& aOffer);
     [[nodiscard]] HolderResult BlockedScript(ScriptMove& aMove, HolderBlock aReason, uint64_t aNow);
     [[nodiscard]] HolderResult ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag,
                                            const ActorRole* apRole, std::span<const ActorSource> aSources,

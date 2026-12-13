@@ -366,6 +366,30 @@ TEST_CASE("Only an unrelated ordinary chest press can pass a missing placed refe
     CHECK_FALSE(IndependentChest(move, host, other));
 }
 
+TEST_CASE("A borrowed gift list only lets the adjacent independent guest chest proceed", "[gift-menu][holders]")
+{
+    const ActorLife picker{SubjectId{15}, LifeId{3}}, provider{SubjectId{28}, LifeId{4}};
+    const GiftOffer offer{48, picker, provider, 56, true};
+    HolderRequest press{picker, {provider.actor, provider.life}, 1, HolderMove{HolderActions::Give, {ring, 1}}, {}, 48};
+    CHECK(DuringGift(host, offer, host, &press, false) == GiftQueueStep::SkipSelection);
+    CHECK(DuringGift(host, offer, host, &press, true) == GiftQueueStep::Stop);
+    CHECK(DuringGift(host, offer, guest, &press, false) == GiftQueueStep::Stop);
+    press.move.reset();
+    CHECK(DuringGift(host, offer, host, &press, false) == GiftQueueStep::Stop);
+    CHECK(DuringGift(host, offer, guest, nullptr, false) == GiftQueueStep::Stop);
+
+    HolderRequest chest{.holder = {SubjectId{0x1a003}}};
+    CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::ServeChest);
+    CHECK(DuringGift(host, offer, host, &chest, false) == GiftQueueStep::Stop);
+    chest.barter.emplace();
+    CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::Stop);
+    chest.barter.reset();
+    chest.move = HolderMove{HolderActions::Take, {ring, 1}};
+    CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::ServeChest);
+    chest.move->stack.item.quest = true;
+    CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::Stop);
+}
+
 TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
           "[gift-menu][req:features/dialogue:R5]")
 {

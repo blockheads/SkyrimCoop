@@ -35,6 +35,21 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
     return aWindow.offer.giving || aReady == GiftReady::Stock ? GiftAction::Open : GiftAction::ReadStock;
 }
 
+GiftQueueStep DuringGift(PlayerId aHost, const GiftOffer& aOffer, PlayerId aSender, const HolderRequest* apRequest,
+                         bool aCredited)
+{
+    if (!apRequest || aCredited || apRequest->barter)
+        return GiftQueueStep::Stop;
+    const auto& move = apRequest->move;
+    if (aSender == aHost)
+        return move && MatchesGift(*apRequest, aOffer) ? GiftQueueStep::SkipSelection : GiftQueueStep::Stop;
+    if (apRequest->gift || apRequest->holder.life != LifeId{} || apRequest->holder.object == SubjectId{})
+        return GiftQueueStep::Stop;
+    if (move && (move->action.gift || move->stack.item.HasBinding()))
+        return GiftQueueStep::Stop;
+    return GiftQueueStep::ServeChest;
+}
+
 bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer)
 {
     if (!aRequest.gift)

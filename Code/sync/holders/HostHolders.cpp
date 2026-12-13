@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
 #include <holders/rules/Barter.h>
+#include <iterator>
 #include <party/rules/Payment.h>
 #include <utility>
 
@@ -105,6 +106,26 @@ HolderResult HostHolders::MoveBinding(const HolderTarget& aTarget, const HolderM
     return result;
 }
 
+bool HostHolders::ServeChestDuringGift(const GiftOffer& aOffer)
+{
+    for (auto it = m_pending.begin(); it != m_pending.end(); ++it)
+    {
+        const auto* request = std::get_if<HolderRequest>(&it->request);
+        switch (DuringGift(m_host, aOffer, it->sender, request, it->credited))
+        {
+        case GiftQueueStep::Stop:
+            return false;
+        case GiftQueueStep::SkipSelection:
+            continue;
+        case GiftQueueStep::ServeChest:
+            // The next pass reads the guest's own player, role and bag. Leave all gift presses in order.
+            std::rotate(m_pending.begin(), it, std::next(it));
+            return true;
+        }
+    }
+    return false;
+}
+
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                 std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
                                 const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer)
@@ -195,7 +216,11 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         plan->edit.giftFilter = aOffer->filter;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
     if (progress.remaining && !progress.moved)
+    {
+        if (aOffer && sender == m_host && m_pPort->GiftOpen() && ServeChestDuringGift(*aOffer))
+            return {};
         return {true};
+    }
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
     if (!progress.moved)

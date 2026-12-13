@@ -89,7 +89,7 @@ struct FakeHolders final : HolderPort
     }
     std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) override
     {
-        if (gift)
+        if (gift && aTarget.id.life != LifeId{})
             return {};
         if (!reading && aTarget.form == untouched && objects.contains(untouched) &&
             (!aTarget.handle || objects.at(untouched).handle == aTarget.handle))
@@ -111,7 +111,7 @@ struct FakeHolders final : HolderPort
     {
         if (beforeWrite)
             beforeWrite();
-        if (gift || (aEdit.player && m_inventory.reader))
+        if ((gift && (aTarget.id.life != LifeId{} || aEdit.player)) || (aEdit.player && m_inventory.reader))
             return {};
         auto before = Read(aTarget);
         if (!before || !before->handle || refuse)

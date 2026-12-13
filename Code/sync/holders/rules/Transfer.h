@@ -43,6 +43,15 @@ enum class GiftAction : uint8_t
     Finish
 };
 [[nodiscard]] GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow);
+// Only an independent guest chest may pass still-borrowed selections from the same host gift.
+enum class GiftQueueStep : uint8_t
+{
+    Stop,
+    SkipSelection,
+    ServeChest
+};
+[[nodiscard]] GiftQueueStep DuringGift(PlayerId aHost, const GiftOffer& aOffer, PlayerId aSender,
+                                       const HolderRequest* apRequest, bool aCredited);
 [[nodiscard]] bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer);
 [[nodiscard]] std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& aView,
                                                      std::span<const ActorSource> aSources);

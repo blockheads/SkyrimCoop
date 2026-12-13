@@ -2,7 +2,6 @@
 #include <Forms/TESFaction.h>
 #include <Functions/Core.h>
 #include <Interface/ItemMenuWatch.h>
-#include <Interface/UI.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -261,8 +260,9 @@ std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const 
 {
     if (!InWorld() || ReadingMenu())
         return {};
-    // GiftMenu borrows lists too. It has no ItemMenuWatch rebuild, so edits wait for its close.
-    if (const auto* ui = UI::Get(); (apEdit || aPrepare) && ui && ui->GetMenuOpen("GiftMenu"))
+    // GiftMenu borrows the provider and player's lists. An ordinary chest edit for a guest uses neither.
+    const bool borrowed = aTarget.id.life != LifeId{} || (apEdit && apEdit->player);
+    if (borrowed && (apEdit || aPrepare) && GiftOpen())
         return {};
     if (aTarget.copy)
     {
