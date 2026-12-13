@@ -18,6 +18,8 @@
 #include <RTTI.h>
 #include <TestHarness/Play/ControlStage.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Mounts/Riding.h>
+#include <copy/rules/Population.h>
 #include <cstddef>
 #include <game/Game.h>
 #include <glm/glm.hpp>
@@ -104,10 +106,13 @@ Json PutPackage(Actor& aActor, uint32_t aPackage)
 Json IdleCopy(Actor& aActor)
 {
     const auto& copies = Copies();
-    if (!aActor.currentProcess || copies.Mode(&aActor) != Coop::ActorMode::Copy || copies.Following(&aActor))
+    const auto seen = copies.ReadSimulation(&aActor);
+    const auto step = Coop::DecideActorStep(Coop::ActorJob::ChoosePackage, seen.mode,
+                                            Coop::Native::Riding::Driving(&aActor), seen.following);
+    if (!aActor.currentProcess || !seen.copy || step != Coop::ActorStep::KeepIdle)
         return Failure("no idle-capable copy with a process");
     // The adapter remembers the installed package for the copy's eventual release.
-    copies.KeepIdlePackage(aActor);
+    copies.KeepIdlePackage(aActor, *seen.copy);
     const auto* running = aActor.currentProcess ? aActor.currentProcess->currentPackage.package : nullptr;
     if (!running || running->packType != TESPackage::kDoNothing)
         return Failure("copy did not take the idle package");
