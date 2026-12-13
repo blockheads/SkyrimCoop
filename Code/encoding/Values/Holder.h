@@ -119,6 +119,23 @@ struct BarterResult
     bool operator==(const BarterResult&) const = default;
 };
 
+// The host keeps the Papyrus stack. The picker only needs the two bodies and the native menu arguments.
+struct GiftOffer
+{
+    uint64_t ticket{};
+    ActorLife picker;
+    ActorLife provider;
+    uint32_t filter{};
+    bool giving{};
+    bool showStolen{};
+    bool useFavorPoints{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(ticket, picker, provider, filter, giving, showStolen, useFavorPoints);
+    }
+    bool operator==(const GiftOffer&) const = default;
+};
+
 struct HolderRequest
 {
     ActorLife actor;
@@ -126,9 +143,10 @@ struct HolderRequest
     uint64_t press{};
     std::optional<HolderMove> move;    // absent on open, empty holder on close
     std::optional<BarterPrice> barter; // present even on a shop open
+    uint64_t gift{};                   // ticket on a remote selection or its ordered close (no move)
     template <class T> void Fields(T& a) noexcept
     {
-        a(actor, holder, press, move, barter);
+        a(actor, holder, press, move, barter, gift);
     }
     bool operator==(const HolderRequest&) const = default;
 };

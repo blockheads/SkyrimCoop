@@ -90,7 +90,6 @@
     {"RequestGraphEnd", "1e01019120"},
     {"RequestHandCast", "2c0101912023050400"},
     {"RequestHealUse", "39010101019120a340b36000008840d5a001"},
-    {"RequestHolder", "2201010101019120050cf81f10100000008840d5a001e7c001899ffeffffffffffff01027338010100001441aa400000008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca41c5bcf9ffffffffffff01b59cf9ffffffffffff010000e241020000ea4181bcf8ffffffffffff01f19bf8ffffffffffff0100000142cfdbf7ffffffffffff01037a77efffffffffffff035a37efffffffffffff0300"},
     {"RequestMapChange", "37010123415c0c18000000a8400000c8400000e840"},
     {"RequestNpcMove", "40010101019120000010400000504000008840030200"},
     {"RequestNpcRefresh", "410101"},

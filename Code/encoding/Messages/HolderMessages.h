@@ -5,6 +5,7 @@
 namespace Payloads
 {
 using Coop::BarterResult;
+using Coop::GiftOffer;
 using Coop::HolderBinding;
 using Coop::HolderContents;
 using Coop::HolderRequest;
@@ -16,4 +17,5 @@ struct NotifyHolderContents final : MessageOf<Payloads::HolderContents, kNotifyH
 struct NotifyShop final : MessageOf<Payloads::ShopView, kNotifyShop> {};
 struct NotifyBarter final : MessageOf<Payloads::BarterResult, kNotifyBarter> {};
 struct NotifyHolderBinding final : MessageOf<Payloads::HolderBinding, kNotifyHolderBinding> {};
+struct NotifyGiftMenu final : MessageOf<Payloads::GiftOffer, kNotifyGiftMenu> {};
 // clang-format on

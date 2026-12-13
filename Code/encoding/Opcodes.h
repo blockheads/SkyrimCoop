@@ -161,7 +161,8 @@
     X(NotifyBodyCall)                  \
     X(NotifyScriptPlaced)              \
     X(NotifySheetRequest)              \
-    X(NotifyPlayerStat)
+    X(NotifyPlayerStat)                \
+    X(NotifyGiftMenu)
 
 #define COOP_OPCODE(aName) k##aName,
 
