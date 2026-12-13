@@ -1,10 +1,10 @@
 # Installing SkyrimCoop (playtest)
 
-You need Skyrim Special Edition (or Anniversary Edition) on Steam, game version **1.7.104** or **1.6.1170**, on Windows
-or on Linux through Proton. Every player runs the host's exact setup: the same game version, SkyrimCoop, SKSE, Address
-Library and any other mods the host plays with, or the join is refused.
+This playtest targets Steam Skyrim Special Edition (or Anniversary Edition) **1.7.104** on Windows or
+Linux through Proton. Every player needs the host's exact game version, SkyrimCoop build, SKSE, Address
+Library and mod setup to join.
 
-Each game version has its own SkyrimCoop zip and SKSE:
+Use the zip and SKSE for your game version. The optional 1.6.1170 build has not been validated for this rewrite.
 
 - **1.7.104:** `SkyrimCoop-<version>-skyrim-1.7.104.zip`, SKSE **2.3.1**, Address Library for 1.7.104
 - **1.6.1170:** `SkyrimCoop-<version>-skyrim-1.6.1170.zip`, SKSE **2.2.6** (2.3.1's loader refuses 1.6.1170),

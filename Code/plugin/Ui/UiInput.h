@@ -13,7 +13,7 @@ class UiInput
   public:
     struct Action
     {
-        enum class Kind
+        enum class Kind : uint8_t
         {
             MouseDown,
             MouseUp,
