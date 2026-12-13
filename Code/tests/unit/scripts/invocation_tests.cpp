@@ -417,7 +417,7 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
 TEST_CASE("A gift without a deed picks the nearest available player and never redirects an owned line",
           "[scripts][gift-menu][req:party/which-player:R3][req:party/who-the-player-is:R3]")
 {
-    auto view = std::make_shared<ScriptView>(Party());
+    const auto view = std::make_shared<ScriptView>(Party());
     constexpr PlayerId third{3};
     const ActorLife visitor{SubjectId{31}, LifeId{3}};
     view->party.push_back({third, visitor});
