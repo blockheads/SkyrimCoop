@@ -667,6 +667,58 @@ TEST_CASE_METHOD(ScriptGames, "A picker leaves between the dialogue choice and t
     CHECK(shared.grant->only == PlayerId{});
 }
 
+TEST_CASE_METHOD(ScriptGames, "After the picker leaves the world keeps moving items between its own actors",
+                 "[departed-deed][script-items][req:party/who-the-player-is:R2]")
+{
+    vm->Query(1, Pick(), lever, {});
+    vm->Start(1, 72);
+    host.Leave(ben);
+    Frames();
+    const auto script = vm->Native(72, lever);
+    REQUIRE(script.cause.departed);
+    constexpr uint32_t chest = 0x1a001;
+    const auto native = [&](const NativeCall& call) {
+        const auto plan = script.Plan(call);
+        CHECK_FALSE(plan.suppress);
+        CHECK_FALSE(plan.items);
+        CHECK_FALSE(plan.debit);
+    };
+    native({{"ObjectReference", "AddItem"}, chest, 26});
+    NativeCall dress{{"Actor", "EquipItem"}, innkeeper, 0xcee80};
+    dress.kind.task = NativeTask::Dress;
+    native(dress);
+    NativeCall move{{"ObjectReference", "RemoveItem"}, innkeeper, 26};
+    move.destination = chest;
+    native(move);
+    move.destination = 0x14;
+    CHECK(script.Plan(move).suppress);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A saved guest reference still names the party for a story grant after departure",
+                 "[departed-deed][script-items][req:party/the-partys:R5][req:party/party-payment:R4]")
+{
+    vm->Query(1, Pick(), lever, {});
+    vm->Start(1, 72);
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    REQUIRE(vm->Native(72, lever).Plan({{"Game", "GetPlayer"}}).remote);
+    host.Leave(ben);
+    Frames();
+    const auto script = vm->Native(72, lever);
+    REQUIRE(script.cause.departed);
+    CHECK(script.Plan({{"ObjectReference", "RemoveItem"}, copy, 15}).debit);
+    CHECK(script.Plan({{"ObjectReference", "RemoveItem"}, copy, 26}).suppress);
+    NativeCall give{{"ObjectReference", "AddItem"}, copy, 15};
+    give.origin = RewardSource{.self = copy, .questFragment = true};
+    QueueItem(31, give);
+    RunItem(31, {kGold, 30, {}, 0x14});
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 31);
+    CHECK(thirdBag.bag.at(goldStack) == 35);
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    CHECK(record->rewards == std::vector{Gift{kGold, 30}});
+}
+
 TEST_CASE_METHOD(ScriptGames, "A picker waits briefly for the trainer and never replays an expired menu",
                  "[scripts][req:features/dialogue:R5][req:party/each-players-own:R8]")
 {
