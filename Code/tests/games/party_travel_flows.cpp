@@ -1,3 +1,4 @@
+#include <Messages/StoryCallMessages.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/ArrivalPackets.h>
@@ -258,6 +259,30 @@ TEST_CASE_METHOD(TravelGames, "Fast travel asks every living owner exactly once 
         if (blocker == cy)
             CHECK(lines.back().text.find("combat") != std::string::npos);
     }
+}
+
+TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast travel answer still reaches the story",
+                 "[travel][fast-travel][scripts][system-quests][req:party/each-players-own:R9]")
+{
+    away.native.markers.emplace(88, road);
+    away.native.queue = QueuedMove{{}, 88};
+    for (int i = 0; i < 12 && !away.native.checks; ++i)
+        Frames(1);
+    REQUIRE(away.native.checks == 1);
+    REQUIRE(other.native.checks == 1);
+
+    const StageRequest stage{kVampireQuest, 0x5c625, 25};
+    home.scripts.links.insert({stage.source, stage.quest});
+    home.scripts.stages.insert({stage.quest, stage.stage});
+    ScriptAction order{ScriptOp::Stage, ben, second};
+    order.stage = stage;
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestScriptAction>(order));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Frames(24);
+    Together(road);
+    CHECK(home.scripts.advanced == std::vector{stage});
 }
 
 TEST_CASE_METHOD(TravelGames, "A dead guest neither blocks fast travel nor stays behind",

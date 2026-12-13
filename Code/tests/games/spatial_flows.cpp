@@ -224,6 +224,21 @@ TEST_CASE_METHOD(Watchers, "A script asking whether the guest sees the host uses
     CHECK(vm->sight.Read(*view, sight, false) == true);
     REQUIRE_FALSE(away.checks.empty());
     CHECK(away.checks.back() == sight.target);
+
+    // Changing a hand can leave the model visible while the equipment update waits.
+    const auto key = awayActors.actors.at(first.actor).key;
+    const auto checked = away.checks.size();
+    awayActors.refuse = BuildStep::Hands;
+    auto changed = Dressed(first);
+    changed.hands.leftSpell = 0;
+    homeActors.player = changed;
+    host.Actors().Report(changed);
+    Frames(12);
+    const auto shown = guest.Actors().Status();
+    REQUIRE(shown->actors.at(first.actor).binding == key);
+    REQUIRE_FALSE(shown->actors.at(first.actor).ready);
+    CHECK(away.checks.size() > checked);
+    CHECK(vm->sight.Read(*view, sight, false) == true);
 }
 
 TEST_CASE_METHOD(Watchers, "A camera request can follow the new player life in the same batch",

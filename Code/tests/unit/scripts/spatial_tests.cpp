@@ -224,6 +224,10 @@ TEST_CASE("Sight between two players keeps the viewer instead of polling the par
     CHECK(ScriptQuestion::Ask(view, deed, NativeTask::Sight, 0x14, copy + 1).only == second);
     CHECK(ScriptQuestion::Ask(view, timer, NativeTask::Sight, copy + 1, copy).only == third);
     CHECK(ScriptQuestion::Ask(view, timer, NativeTask::Sight, 0x14, copy).test == SpatialTest::None);
+    auto guestTimer = deed;
+    guestTimer.timer = true;
+    CHECK(ScriptQuestion::Ask(view, guestTimer, NativeTask::Sight, 0x14, copy + 1).only == second);
+    CHECK(ScriptQuestion::Ask(view, guestTimer, NativeTask::Sight, 0x14, wall.target.placed).only == ActorLife{});
     CHECK(ScriptQuestion::Ask(view, timer, NativeTask::Distance, copy, copy + 1).test == SpatialTest::None);
     CHECK(SightQuestion::Target(view, copy + 1).body == third);
 }
