@@ -4,10 +4,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_game_requirements import check_rule_links  # noqa: E402
 import rewrite_coverage as coverage  # noqa: E402
 
 
 class Coverage(unittest.TestCase):
+    def test_every_rule_needs_a_case_but_engine_observations_are_optional(self):
+        known = {"req:features/a:R2", "req:features/a:E1"}
+        check_rule_links(known, ["req:features/a:R2"])
+        with self.assertRaisesRegex(SystemExit, "features/a:R2"):
+            check_rule_links(known, ["req:features/a:E1"])
+        with self.assertRaisesRegex(SystemExit, "Unknown"):
+            check_rule_links(known, ["req:features/a:R9"])
+
     def test_moved_overwritten_hidden_and_parked_cases(self):
         old = coverage.index(coverage.declarations("gone.cpp", 'SCENARIO("Moved")\nTEST_CASE("Removed")'))
         old.update(coverage.index(coverage.declarations("park.cpp", 'SCENARIO("Parked")')))

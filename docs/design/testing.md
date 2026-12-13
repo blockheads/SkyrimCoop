@@ -32,7 +32,8 @@ On Linux the gate and Windows runner share a per-checkout lock.
 - [`check_game_requirements.py`](../../scripts/check_game_requirements.py) asks the native `GameTests`
   binary for its cases and tags. See `build/check/game-requirements.log`. Link each gameplay case to
   the exact rules it exercises, e.g. `[req:features/physics:R2]`. Use `[infrastructure]` only for cases
-  without gameplay assertions. Missing or unknown links fail. Review assertions separately.
+  without gameplay assertions. Missing or unknown links fail, as does losing the last case for
+  a numbered requirement. Engine facts can require native evidence. Review assertions separately.
 - The gate builds `coop_peer`, `SaveTransferBench` and `UiWorkbench` and runs `UiWorkbench --check`.
   It runs the [Python checks](#python-ownership), scenario origin and affected-tag checks,
   [strict layout](../architecture.md#the-layers), copy and dialogue placement checks, and
@@ -54,7 +55,10 @@ and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
 The [migration ledger](../../scripts/rewrite_coverage.tsv) and
 [`rewrite_coverage.py`](../../scripts/rewrite_coverage.py) compare source declarations with
 `dc4d621a2`. Preserve unported cases. A matching title alone cannot establish equivalent assertions
-or a passing run. Report coverage per target.
+or a passing run. Report coverage per target. Run `python3 scripts/rewrite_coverage.py --holes`
+to find unlinked rules, inherited bullets and stale GameTests filters in the requirements' original
+“Checked by” lists. Use `--requirements` for the case and evidence behind each inherited bullet.
+A link can cover the sync side of an engine behavior. Read its note for remaining native checks.
 
 ### Harness observers
 

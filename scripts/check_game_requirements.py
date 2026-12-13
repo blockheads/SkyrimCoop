@@ -16,6 +16,16 @@ def listing(binary, option, *filters):
     return lines
 
 
+def check_rule_links(known, tags):
+    stale = sorted(set(tags) - known)
+    if stale:
+        raise SystemExit("Unknown requirement tags\n" + "\n".join(stale))
+    # Every rule needs a game case. Some engine facts can only be observed in Skyrim.
+    missing = sorted(tag for tag in known.difference(tags) if ":R" in tag)
+    if missing:
+        raise SystemExit("Requirements without a linked GameTest\n" + "\n".join(missing))
+
+
 def check(binary):
     docs = Path(__file__).resolve().parents[1] / "docs" / "requirements"
     known = {f"req:{file.relative_to(docs).with_suffix('').as_posix()}:{number}"
@@ -24,9 +34,7 @@ def check(binary):
     tags = [tag for tag in listing(binary, "--list-tags") if tag.startswith("req:")]
     if not tags:
         raise SystemExit("No requirement tags in GameTests")
-    stale = sorted(set(tags) - known)
-    if stale:
-        raise SystemExit("Unknown requirement tags\n" + "\n".join(stale))
+    check_rule_links(known, tags)
 
     # Let Catch apply its own filters. A test can exercise several rules.
     names = set(listing(binary, "--list-test-names-only"))
