@@ -210,6 +210,7 @@ enum class LifeStep : uint8_t
 {
     Reject,
     Retain,
+    Die,
     Replace
 };
 

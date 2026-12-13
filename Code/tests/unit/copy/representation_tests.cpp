@@ -7,6 +7,23 @@
 #include <limits>
 using namespace Coop;
 
+TEST_CASE("The same life can fall once and can never stand up again", "[copies][death]")
+{
+    const PlayerId owner{2};
+    const ActorLife body{PlayerSubject(owner), LifeId{4}};
+    const ActorLife next{body.actor, LifeId{5}};
+    ActorRole role{body, owner, true, true};
+
+    CHECK(DecideLife(&role, owner, body, true, false) == LifeStep::Retain);
+    CHECK(DecideLife(&role, owner, body, false, false) == LifeStep::Die);
+    role.alive = false;
+    CHECK(DecideLife(&role, owner, body, false, false) == LifeStep::Retain);
+    CHECK(DecideLife(&role, owner, body, true, false) == LifeStep::Reject);
+    CHECK(DecideLife(&role, owner, next, true, false) == LifeStep::Replace);
+    CHECK(DecideLife(&role, owner, next, true, true) == LifeStep::Reject);
+    CHECK(DecideLife(&role, PlayerId{3}, next, true, false) == LifeStep::Reject);
+}
+
 TEST_CASE("A horse runs both native actor jobs only on the driving game", "[copies][mounts]")
 {
     for (const auto job : {ActorJob::Update, ActorJob::ChoosePackage})

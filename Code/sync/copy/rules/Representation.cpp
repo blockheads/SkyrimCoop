@@ -250,7 +250,9 @@ LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, 
         return LifeStep::Reject;
     if (apRole->body != aBody)
         return LifeStep::Replace;
-    return aAlive && !apRole->alive ? LifeStep::Reject : LifeStep::Retain;
+    if (apRole->alive == aAlive)
+        return LifeStep::Retain;
+    return aAlive ? LifeStep::Reject : LifeStep::Die;
 }
 
 std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, const ActorRole* apRole,

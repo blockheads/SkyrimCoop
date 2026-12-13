@@ -54,15 +54,12 @@ std::optional<PlayerChange> HostActors::SetPlayer(PlayerId aPlayer, ActorLife aB
         m_roles[aBody.actor] = {aBody, aPlayer, true, aAlive};
         m_out.SendTo(aPlayer, MessageFrom<NotifyPlayerLife>(aBody));
         break;
+    case LifeStep::Die:
+        change.stopped = aBody;
+        Died(aBody);
+        break;
     case LifeStep::Retain:
-        if (!aAlive)
-            change.stopped = aBody;
-        m_roles.at(aBody.actor).alive = aAlive;
-        if (auto* row = Find(m_actors, aBody.actor))
-        {
-            row->actor.state.dead = !aAlive;
-            m_out.Publish(MessageFrom<NotifyActorRecord>(*row));
-        }
+        // A control change can repeat the same life. Its last appearance may predate a rename.
         break;
     }
     return change;
