@@ -5,11 +5,12 @@
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
-#include <world/rules/State.h>
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/ostream_sink.h>
 #include <sstream>
 #include <variant>
+#include <world/rules/Console.h>
+#include <world/rules/State.h>
 #include <world/rules/Traps.h>
 
 using namespace Coop;
@@ -1633,8 +1634,7 @@ TEST_CASE_METHOD(ObjectGames, "The host's console gives a new loose stack one sh
     const DropSite site{0x13487, 0, {90, 55, 20}};
     home.sites[first.actor] = site;
     home.items.insert(cheese);
-    const auto list = [](uint32_t form) { return form == 0xfe001237; };
-    REQUIRE(host.Objects().Inputs()->Console("PlaceAtMe", "player.placeatme 64B33 2", 0x14, list));
+    REQUIRE(host.Objects().Inputs()->Console(ConsoleEdit("PlaceAtMe", "player.placeatme 64B33 2", 0x14), false));
     Frame(12);
     REQUIRE(a.twins.size() == 1);
     const auto id = a.twins.begin()->first;
@@ -1651,10 +1651,9 @@ TEST_CASE_METHOD(ObjectGames, "A guest relays bounded console placements and lea
                  "[dev-commands][console][req:features/tools:R6]")
 {
     const auto input = guest.Objects().Inputs();
-    const auto list = [](uint32_t form) { return form == 0xfe001237; };
-    REQUIRE(input->Console("PlaceAtMe", "player.placeatme FE001237 8", 0x14, list));
-    CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FE001237 9", 0x14));
-    CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FF000800 1", 0x14));
+    REQUIRE(input->Console(ConsoleEdit("PlaceAtMe", "player.placeatme FE001237 8", 0x14), true));
+    CHECK_FALSE(input->Console(ConsoleEdit("PlaceAtMe", "player.placeatme FE001237 9", 0x14), false));
+    CHECK_FALSE(input->Console(ConsoleEdit("PlaceAtMe", "player.placeatme FF000800 1", 0x14), false));
     const auto posted = input->Drain();
     REQUIRE(posted.size() == 1);
     REQUIRE(std::holds_alternative<WorldCommand>(posted.front()));
@@ -1679,7 +1678,7 @@ TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at i
         home.playback.locations[23] = {hall, 90, 55, 20};
     };
     const auto console = benGame.game.Objects().Inputs();
-    REQUIRE(console->Console("PlaceAtMe", "player.placeatme 64B33 1", 0x14));
+    REQUIRE(console->Console(ConsoleEdit("PlaceAtMe", "player.placeatme 64B33 1", 0x14), false));
     Frame(12);
     REQUIRE(home.bag.twins.size() == 1);
     const auto id = home.bag.twins.begin()->first;
@@ -1690,7 +1689,7 @@ TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at i
         CHECK(stack.stack == Quantity{StackKey{ItemId{cheese}}, 1});
         CHECK(stack.site == site);
     }
-    REQUIRE(console->Console("PlaceAtMe", "player.placeatme A2C8E 1", 0x14));
+    REQUIRE(console->Console(ConsoleEdit("PlaceAtMe", "player.placeatme A2C8E 1", 0x14), false));
     Frame(3);
     REQUIRE(home.objects.spawned == std::vector{npc});
     // The native census can precede the console edit on its frame. Cross the next 100 ms read.
@@ -1705,7 +1704,8 @@ TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at i
 
     for (const bool disable : {true, false})
     {
-        REQUIRE(console->Console(disable ? "Disable" : "Enable", disable ? "disable" : "enable", box));
+        const auto edit = ConsoleEdit(disable ? "Disable" : "Enable", disable ? "disable" : "enable", box);
+        REQUIRE(console->Console(edit, false));
         Frame(8);
         for (auto* player : {&home, &benGame, &cyGame})
             CHECK(player->objects.At(box).state.flags.disabled == disable);

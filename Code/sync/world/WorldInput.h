@@ -1,7 +1,8 @@
 #pragma once
 #include <atomic>
 #include <core/Posted.h>
-#include <string_view>
+#include <optional>
+#include <string>
 #include <world/ObjectTypes.h>
 
 namespace Coop
@@ -22,8 +23,7 @@ class WorldInput
     void Lid(uint32_t aForm, bool aOpen);
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
-    [[nodiscard]] bool Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget,
-                               bool (*aLeveledNpc)(uint32_t) = nullptr);
+    [[nodiscard]] bool Console(const std::optional<WorldCommand>& aEdit, bool aLeveledNpc);
     void MoveNpc(const NpcMove& aMove)
     {
         if (!m_host)

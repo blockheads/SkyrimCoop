@@ -55,16 +55,11 @@ void WorldInput::Damage(uint32_t aForm, float aHealth)
         m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Damage, {}, 0, false, 0, aHealth});
 }
 
-bool WorldInput::Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget,
-                         bool (*aLeveledNpc)(uint32_t))
+bool WorldInput::Console(const std::optional<WorldCommand>& aEdit, bool aLeveledNpc)
 {
-    const auto edit = ConsoleEdit(aFunction, aLine, aTarget);
-    if (!edit)
+    if (!aEdit || NativePlacement(m_host, aLeveledNpc))
         return false;
-    const bool list = edit->op == WorldOp::Place && aLeveledNpc && aLeveledNpc(edit->form);
-    if (NativePlacement(m_host, list))
-        return false;
-    m_events.Post(*edit);
+    m_events.Post(*aEdit);
     return true;
 }
 

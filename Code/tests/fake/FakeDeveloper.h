@@ -4,6 +4,7 @@
 #include <memory>
 #include <tools/DeveloperPort.h>
 #include <world/WorldInput.h>
+#include <world/rules/Console.h>
 
 namespace Coop::Tests
 {
@@ -52,9 +53,12 @@ struct FakeDeveloper final : DeveloperPort
         if (name == std::string::npos)
             return;
         // The queued player command goes through the same interpreter as a typed console line.
-        const auto leveledNpc = [](uint32_t form) { return Pick(form) != form; };
-        if (console && aLine.starts_with("player.") && console->Console("PlaceAtMe", aLine, 0x14, leveledNpc))
-            return;
+        if (console && aLine.starts_with("player."))
+        {
+            const auto edit = ConsoleEdit("PlaceAtMe", aLine, 0x14);
+            if (console->Console(edit, edit && Pick(edit->form) != edit->form))
+                return;
+        }
         const auto* end = aLine.data() + aLine.size();
         uint32_t base{}, count{};
         const auto form = std::from_chars(aLine.data() + name + prefix.size(), end, base, 16);

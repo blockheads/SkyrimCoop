@@ -29,6 +29,7 @@
 #include <game/GameInput.h>
 #include <world/WorldInput.h>
 #include <world/rules/Activation.h>
+#include <world/rules/Console.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
 #include <world/rules/Variables.h>
@@ -66,8 +67,11 @@ bool Console(Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget)
     if (!input || (apTarget != PlayerCharacter::Get() && !WorldRefs::Physical(apTarget)))
         return false;
     const auto* function = Script::LookupFunction(aOpcode);
-    return function && function->functionName &&
-           input->Console(function->functionName, apScript->text, apTarget->formID, &WorldRefs::LeveledNpc);
+    if (!function || !function->functionName)
+        return false;
+    const auto edit = ConsoleEdit(function->functionName, apScript->text, apTarget->formID);
+    const bool leveled = edit && edit->op == WorldOp::Place && WorldRefs::LeveledNpc(edit->form);
+    return input->Console(edit, leveled);
 }
 
 void Wrote(const TESGlobal* apGlobal, float aBefore)
