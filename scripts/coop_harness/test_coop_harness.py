@@ -225,6 +225,19 @@ class NativeSave(unittest.TestCase):
         for guest in (positions["host"], [510, 45], None, [510, 45, -105]):
             self.assertFalse(native_save.at_saved_places(positions, dict(positions, guest=guest)))
 
+    def test_the_guest_must_move_outside_reload_tolerance_on_both_copies(self):
+        saved = [510, 45, -1]
+        other = [55, 3, 4]
+        self.ctx.player_rests = Mock(side_effect=[other, saved, other, saved])
+        with patch.object(native_save.population, "observe") as observe_copies:
+            with self.assertRaises(AssertionError):
+                native_save.separate_players(self.ctx, away_from=saved)
+            observe_copies.assert_not_called()
+            self.ctx.player_rests.side_effect = [saved, other]
+            moved = native_save.separate_players(self.ctx, away_from=saved)
+            self.assertEqual(moved["guest"], other)
+            observe_copies.assert_called_once()
+
     def test_a_known_reload_must_use_verified_data_and_send_zero_world_bytes(self):
         counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False)
         self.ctx.player_command.return_value = {"game": {"save_sync": counters}}

@@ -261,6 +261,14 @@ def free_horse(rows, previous=None):
             and horse["played"] > last["played"])
 
 
+def check_stop(ctx, stopped, rows):
+    for who, row in rows.items():
+        horse = row["horse"]
+        end = stopped[who]["horse"]["position"]
+        if not horse["interaction"] and math.dist(horse["position"], end) > 100:
+            raise ctx.failure(f"[{who}] horse moved on dismount from {end} to {horse['position']}")
+
+
 def ride_together(ctx, subject, driver, solo, *, adopted=False):
     number = PLAYERS[driver]
     passenger = "guest" if driver == "host" else "host"
@@ -274,14 +282,19 @@ def ride_together(ctx, subject, driver, solo, *, adopted=False):
     both = wait(ctx, subject, f"{passenger} joins the same driver on both games",
                 lambda rows: agree(rows, number, True, adopted=adopted))
     check_driver(both)
-    drive(ctx, subject, driver, both, adopted=adopted)
+    stopped = drive(ctx, subject, driver, both, adopted=adopted)
     if driver == "host":
         off(ctx, subject, passenger)
         alone = wait(ctx, subject, "guest exit restores the original driver's slot and steering",
                      lambda rows: agree(rows, number, adopted=adopted))
         check_driver(alone)
     off(ctx, subject, driver)
-    free = wait(ctx, subject, f"{driver} exits, both games show two standing players and a free horse", free_horse)
+
+    def dismounted(rows):
+        check_stop(ctx, stopped, rows)
+        return free_horse(rows)
+
+    free = wait(ctx, subject, f"{driver} exits, both games show two standing players and a free horse", dismounted)
     if identities(free) != identities(solo):
         raise ctx.failure("Horse or player replaced during the ride")
     wait(ctx, subject, "the free horse's graph advances again on the guest",

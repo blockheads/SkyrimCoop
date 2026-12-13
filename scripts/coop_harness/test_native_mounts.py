@@ -170,6 +170,17 @@ class NativeSeats(unittest.TestCase):
                 rows["guest"]["riders"]["1"][key] = 1
                 self.assertFalse(mounts.agree(rows))
 
+    def test_a_shared_snap_back_on_dismount_is_still_a_failure(self):
+        stopped, free = views("2", True), views()
+        free["guest"]["horse"].update(graph=8, played=120)
+        ctx = Mock(failure=Failure)
+        mounts.check_stop(ctx, stopped, free)
+        for row in free.values():
+            row["horse"]["position"] = row["horse"]["root"] = [410, 20, 0]
+        self.assertTrue(mounts.free_horse(free))
+        with self.assertRaisesRegex(Failure, "dismount"):
+            mounts.check_stop(ctx, stopped, free)
+
     def test_free_horse_needs_both_standing_copies_and_continued_guest_playback(self):
         free, later = views(), views()
         free["guest"]["horse"].update(graph=8, played=120)

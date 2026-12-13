@@ -30,8 +30,15 @@ def age(rows, held_strength):
     return None
 
 
+def reject_replay(ctx, who, rows):
+    if any(row["form"] == FADE_TO_BLACK_IMOD for row in rows):
+        raise ctx.failure(f"[{who}] replayed the expired fade after entry {rows}")
+
+
 def restored(ctx, before):
-    snapshot = ctx.screen("guest")["last_load"]
+    screen = ctx.screen("guest")
+    reject_replay(ctx, "guest", screen["images"])
+    snapshot = screen["last_load"]
     effects = [row for row in snapshot["images"] if row["form"] in STAGED]
     if (snapshot["number"] <= before or len(effects) != 2
             or {row["form"] for row in effects} != {SEQUENCE, HOLD}
@@ -107,7 +114,9 @@ def run(ctx):
 
     def aligned():
         nonlocal first
-        host, guest = (age(sample(who), 0.25) for who in pickup.PLAYERS)
+        for who in pickup.PLAYERS:
+            reject_replay(ctx, who, sample(who))
+        host, guest = (age(last[who], 0.25) for who in pickup.PLAYERS)
         if host is None or guest is None or min(host, guest) < initial or abs(host - guest) >= 1:
             if first is not None:
                 raise ctx.failure(f"Images fell out of sync after alignment: {last}")

@@ -34,12 +34,22 @@ class NativeImages(unittest.TestCase):
             images.transferring(ctx, before)
         ctx.player_command.assert_called_with("host", {"cmd": "counters", "reset": False})
 
+    def test_a_short_fade_replayed_at_admission_cannot_age_out_of_the_check(self):
+        ctx = Mock(failure=ValueError)
+        active = [dict(form=form, strength=0.1) for form in (images.SEQUENCE, images.HOLD)]
+        saved = {"number": 4, "images": active}
+        ctx.screen.side_effect = [{"last_load": saved, "images": active + [dict(form=FADE_TO_BLACK_IMOD)]},
+                                  {"last_load": saved, "images": active}]
+        with self.assertRaisesRegex(ValueError, "expired"):
+            images.restored(ctx, 3)
+        ctx.screen.assert_called_once_with("guest")
+
     def test_the_guest_must_load_the_old_strength_before_receiving_the_replacement(self):
         ctx = Mock(failure=ValueError)
         hold = dict(form=images.HOLD, strength=0.1)
         active = dict(form=images.SEQUENCE, strength=0.1)
         saved = {"number": 4, "images": [hold, active]}
-        ctx.screen.return_value = {"last_load": saved}
+        ctx.screen.return_value = {"last_load": saved, "images": []}
         self.assertEqual(images.restored(ctx, 3), [hold, active])
         with self.assertRaises(ValueError):
             images.restored(ctx, 4)

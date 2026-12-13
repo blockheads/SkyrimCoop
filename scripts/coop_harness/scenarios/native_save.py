@@ -223,21 +223,22 @@ def compare_positions(ctx, saved):
     log(f"Saved positions {saved}, restored {current}")
 
 
-def separate_players(ctx):
-    # A guest placed at the host on every load would pass if they saved at the same spot.
+def separate_players(ctx, *, away_from=None):
+    # Before saving, separate the players. After saving, move the guest away from the saved position.
     for form in (population.ORGNAR, INN_DOOR_INSIDE):
         ctx.console_on("guest", f"player.moveto {form:X}")
         positions = {who: ctx.player_rests(who) for who in PLAYERS}
-        if distance(positions["host"], positions["guest"]) > 220:
+        origin = positions["host"] if away_from is None else away_from
+        if distance(origin, positions["guest"]) > 220:
             break
     else:
-        raise ctx.failure(f"Could not separate the two players in the inn: {positions}")
+        raise ctx.failure(f"Could not move the guest away from {origin} in the inn: {positions}")
 
     def ready(host, guest):
         copies = (population.one(guest, "subject", (1 << 32) | 1), population.one(host, "subject", (1 << 32) | 2))
         return all(copies) and at_saved_places(positions, {who: row["position"] for who, row in zip(PLAYERS, copies)})
 
-    population.observe(ctx, "each copy reaches its player's position before saving", ready)
+    population.observe(ctx, "each copy reaches its player's position", ready)
     return positions
 
 
@@ -327,6 +328,8 @@ def round_trip(ctx, world, difficulty, saved, positions, *, first):
             raise ctx.failure("The guest's load replaced the party's world")
         expect_counts(ctx, later)
 
+        moved = separate_players(ctx, away_from=positions["guest"])
+        log(f"Guest moved after saving {positions['guest']} -> {moved['guest']}")
         ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
         restored = wait_world(ctx, world)
         require_reuse(ctx)
