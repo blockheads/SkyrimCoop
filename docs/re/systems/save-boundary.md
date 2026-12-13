@@ -104,6 +104,16 @@ At [PrepareForLoad](save-game.md) (35779), the load hook withdraws the published
 view. A refusal before that point keeps the previous party. After preparation, the
 old view cannot authorize a save, even if Skyrim has yet to report the replacement.
 
+### Choosing a solo catalogue entry
+
+Hosting and visiting both call [PrepareIdentity](../../../Code/sync/join/SaveObservations.h)
+before capturing. A nonzero character ID read from a filename may carry the previous plugin
+flag. Select the entry 35749 would use on the next save before entering 35727, which can hold
+a pointer to a quicksave in the old entry. Preserve both fields for ID zero. If the capture
+fails, leave the player on the selected entry. Their next ordinary save would select it too.
+On a successful return, restore the recorded identity only from the private stem's zero ID.
+A different current character wins.
+
 ## Integration contract
 
 - Install `WatchSaveRequests()` once before enabling the intercepts. On role or world changes and
