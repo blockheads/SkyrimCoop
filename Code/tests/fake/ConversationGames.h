@@ -8,6 +8,7 @@
 #include <fake/FakeQuests.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeTracking.h>
+#include <fake/FixtureGame.h>
 #include <functional>
 
 namespace Coop::Tests
@@ -193,7 +194,7 @@ struct TalkGame
     FakeConversation menu;
     FakeHolders holders{bag};
     FakeScripts scripts;
-    Game game;
+    FixtureGame game;
     TalkGame(PlayerId aPlayer, ActorLife aBody, bool aTrade = false)
         : id(aPlayer), player(aBody), game(world, id, ana, player,
                                            {.inventory = bag,
@@ -236,7 +237,7 @@ struct TalkGame
 struct ConversationGames
 {
     TalkGame home{ana, first}, guest{ben, second}, witness{cy, third};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     uint64_t now{1000};
 
     explicit ConversationGames(bool aTrade = false)

@@ -2,6 +2,7 @@
 #include <fake/FakeFollowers.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeSave.h>
+#include <fake/FixtureGame.h>
 #include <fake/PlaybackGames.h>
 
 namespace Coop::Tests
@@ -20,7 +21,8 @@ struct SaveGames
     FakeSave writer{homeBag, homeActors}, reader{awayBag, awayActors};
     // A guest may lose its local copy between advertising it and being told to load.
     std::shared_ptr<SaveLibrary> held{std::make_shared<SaveLibrary>()};
-    Game host, guest;
+    FixtureGame host;
+    Game guest;
     Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
     explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr,

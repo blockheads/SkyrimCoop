@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeHolders.h>
 #include <fake/FakeInventory.h>
+#include <fake/FixtureGame.h>
 #include <game/Game.h>
 
 namespace Coop::Tests
@@ -32,7 +33,7 @@ struct Party
 {
     FakeInventory home, away;
     FakeHolders homeHolders{home}, awayHolders{away};
-    Game host{world, ana, ana, first, {.inventory = home, .holders = &homeHolders}};
+    FixtureGame host{world, ana, ana, first, {.inventory = home, .holders = &homeHolders}};
     Game guest{world, ben, ana, second, {.inventory = away, .holders = &awayHolders}};
     HostInventory& authority = *host.HostItems();
 

@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/Party.h>
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
@@ -22,7 +23,7 @@ struct ObjectGames
 {
     FakeInventory a, b, c;
     FakeWorld home, away, late;
-    Game host{world, ana, ana, first, {.inventory = a, .objects = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .objects = &home}};
     Game guest{world, ben, ana, second, {.inventory = b, .objects = &away}};
     Game third{world, cy, ana, thirdLife, {.inventory = c, .objects = &late}};
     uint64_t now{};

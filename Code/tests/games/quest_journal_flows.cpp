@@ -7,6 +7,7 @@
 #include <fake/FakeQuests.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeScripts.h>
+#include <fake/FixtureGame.h>
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
 #include <quests/rules/Journal.h>
@@ -30,8 +31,8 @@ struct JournalGames
     FakeHolders local{a}, remote{b};
     FakeScripts scripts, guestScripts{{{localNeeds, {"LocalNeeds", true}}}};
     FakeQuests home, away, late;
-    Game host{world, ana, ana, first,
-              {.inventory = a, .copies = &hosts, .holders = &local, .scripts = &scripts, .quests = &home}};
+    FixtureGame host{world, ana, ana, first,
+                     {.inventory = a, .copies = &hosts, .holders = &local, .scripts = &scripts, .quests = &home}};
     Game guest{world, ben, ana, second,
                {.inventory = b, .copies = &guests, .holders = &remote, .scripts = &guestScripts, .quests = &away}};
     Game observer{world, cy, ana, third, {.inventory = c, .quests = &late}};
@@ -88,7 +89,7 @@ TEST_CASE("A native save covers an old journal while transfer catches repeats an
     FakeCopies hosts, guests;
     FakeSave writer{a, hosts}, reader{b, guests};
     FakeQuests home, away;
-    Game host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .saves = &writer, .quests = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .saves = &writer, .quests = &home}};
     Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .saves = &reader, .quests = &away}};
     REQUIRE(host.Join(ana, {first}));
     uint64_t now = 1000;

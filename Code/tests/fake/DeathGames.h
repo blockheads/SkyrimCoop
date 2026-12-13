@@ -3,6 +3,7 @@
 #include <fake/FakeCombat.h>
 #include <fake/FakeDeath.h>
 #include <fake/FakeMagic.h>
+#include <fake/FixtureGame.h>
 #include <fake/TravelGames.h>
 
 namespace Coop::Tests
@@ -16,7 +17,7 @@ struct DeathGame
     FakeCombat combat;
     FakeMagic magic;
     FakeDeath death{copies, travel};
-    Game game;
+    FixtureGame game;
 
     DeathGame(PlayerId aPlayer, ActorLife aBody)
         : game(world, aPlayer, ana, aBody,
@@ -41,8 +42,8 @@ struct DeathGame
 struct DeathGames
 {
     DeathGame home{ana, first}, away{ben, second}, witness{cy, third};
-    Game& host = home.game;
-    Game& guest = away.game;
+    FixtureGame& host = home.game;
+    FixtureGame& guest = away.game;
     uint64_t now{1000};
     DeathGames()
     {

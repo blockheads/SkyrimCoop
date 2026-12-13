@@ -5,6 +5,7 @@
 #include <fake/FakeStealth.h>
 #include <fake/FakeTracking.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 
 namespace Coop::Tests
 {
@@ -22,7 +23,7 @@ struct Fighter
     FakePlayback playback{actors};
     FakeTravel travel{playback};
     FakeDeath life{actors, travel};
-    Game game;
+    FixtureGame game;
     Fighter(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
         : id(aPlayer), body(aBody),
           game(world, id, ana, body,
@@ -42,7 +43,7 @@ struct Fighter
 struct FightGames
 {
     Fighter home{ana, first}, guest{ben, second}, other{cy, third};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     std::vector<Fighter*> guests{&guest};
     uint64_t now{1000};
     explicit FightGames(bool aMovement = false, bool aAnimation = false)

@@ -5,6 +5,7 @@
 #include <fake/FakeHolders.h>
 #include <fake/FakeQuests.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <game/GameInput.h>
 #include <holders/rules/Transfer.h>
 
@@ -42,7 +43,7 @@ struct Player
     FakeHolders menus{items};
     FakeQuests journal;
     FakeWorld objects;
-    Game game;
+    FixtureGame game;
     int receipts{};
     Player(PlayerId aPlayer, ActorLife aBody, WorldPort* apObjects = nullptr)
         : game(world, aPlayer, ana, aBody,

@@ -124,21 +124,15 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     scenes.Join(loop, aPlayer);
 }
 
-bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
+bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const
 {
-    return !Paused() && m_live->Join(aPlayer, aTaker, std::move(aBag), aId, aSource);
-}
-
-bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
-{
-    if (aId == CharacterId{})
-        aId = static_cast<CharacterId>(aTaker.body.actor);
+    auto& host = m_live.host;
     if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
         host->crime.Returning(aId))
         return false;
     auto& authority = *host;
-    UpdateCrime(authority);
-    if (!session.Admit(aPlayer))
+    m_live.UpdateCrime(authority);
+    if (!m_live.session.Admit(aPlayer))
         return false;
     auto& roster = authority.visits.records.Edit();
     auto& progress = roster.playing[aPlayer];

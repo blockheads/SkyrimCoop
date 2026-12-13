@@ -4,6 +4,7 @@
 #include <fake/FakeCombat.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/TravelGames.h>
 #include <functional>
 
@@ -186,7 +187,7 @@ struct CrimeGame
     FakeWorld objects;
     FakeJustice law;
     FakeCombat combat;
-    Game game;
+    FixtureGame game;
     CrimeGame(PlayerId aId, ActorLife aLife)
         : id(aId), body(aLife), game(world, id, ana, body,
                                      {.inventory = items,
@@ -207,7 +208,7 @@ struct CrimeGame
         cell.base = 0;
         cell.model = false;
     }
-    void Join(Game& aHost, const Bag& aBag)
+    void Join(FixtureGame& aHost, const Bag& aBag)
     {
         // Quest lists arrive in the native image. Adjust cannot create them during ordinary bag replay.
         for (const auto& [item, count] : aBag)
@@ -232,7 +233,7 @@ struct CrimeGame
 struct CrimeGames
 {
     CrimeGame home{ana, first}, guest{ben, second}, other{cy, third};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     HostInventory& bags = *host.HostItems();
     uint64_t now{1000};
     std::vector<CrimeGame*> guests{&guest};

@@ -3,6 +3,7 @@
 #include <Messages/PartyToolsMessages.h>
 #include <PartySize.h>
 #include <fake/FakeScenes.h>
+#include <fake/FixtureGame.h>
 #include <fake/SaveGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -171,7 +172,7 @@ TEST_CASE("A joiner keeps each scene's remaining controls when the same scene di
 {
     FakeInventory a, b;
     FakeScenes home, visitor;
-    Game host{world, ana, ana, first, {.inventory = a, .scenes = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .scenes = &home}};
     Game guest{world, ben, ana, second, {.inventory = b, .scenes = &visitor}};
     REQUIRE(host.Join(ana, {first}));
     const auto settle = [&] {

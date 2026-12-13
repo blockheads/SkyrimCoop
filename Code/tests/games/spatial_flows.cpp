@@ -2,6 +2,7 @@
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
 #include <scripts/DirectTypes.h>
@@ -21,7 +22,7 @@ struct Watchers
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
     FakeWorld homeWorld, awayWorld;
-    Game host{
+    FixtureGame host{
         world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home}};
     Game guest{world,
                ben,

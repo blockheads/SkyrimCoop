@@ -31,6 +31,7 @@
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
 #include <movement/Motion.h>
+#include <optional>
 #include <party/Rewards.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
@@ -192,8 +193,6 @@ class Game
     {
         return m_live->copies;
     }
-    [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag = {}, CharacterId aId = {},
-                            BagSource aSource = BagSource::Selected);
     [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
     [[nodiscard]] bool NeedsRewardSheet() const
     {
@@ -386,8 +385,6 @@ class Game
     {
         Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
              std::optional<uint32_t> aDifficulty = {});
-        [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
-        [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Talk(DialoguePort* apPort);
         void RunScripts(uint64_t aNow, WorldPort* apObjects);
         void CaptureMotion(uint64_t aNow);
@@ -428,6 +425,30 @@ class Game
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };
+
+    // Borrow one world for admission. A reload prepares its seats before the world is adopted.
+    class Seats
+    {
+      public:
+        explicit Seats(Live& aLive) : m_live(aLive)
+        {
+        }
+        [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords) const;
+        [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const;
+
+      private:
+        Live& m_live;
+    };
+
+  protected:
+    [[nodiscard]] std::optional<Seats> Active()
+    {
+        if (Paused())
+            return {};
+        return Seats{*m_live};
+    }
+
+  private:
     void Notice(const NotifyMessage& aNotice);
     void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);

@@ -61,7 +61,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
 
     // Prepare all reservations before the old world sends the first transition.
     auto next = std::make_unique<Live>(aNext, m_hostId, m_hostId, aLocal.body, m_ports, previous.tools.Difficulty());
-    if (!next->OpenHost(aLocal, apLoaded))
+    if (!Seats{*next}.OpenHost(aLocal, apLoaded))
         return false;
     for (const auto& [player, _] : guests)
         if (!next->session.Reserve(player))

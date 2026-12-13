@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fake/ConversationGames.h>
+#include <fake/FixtureGame.h>
 #include <random>
 
 using namespace Coop;
@@ -25,7 +26,7 @@ unsigned Setting(const char* aName, unsigned aDefault)
 struct Walk
 {
     TalkGame home{ana, first};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     ActorLife npc{guard};
     std::map<PlayerId, std::unique_ptr<TalkGame>> guests;
     uint32_t number{}, spoken{}, last{};

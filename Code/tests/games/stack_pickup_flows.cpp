@@ -3,6 +3,7 @@
 #include <fake/ChestGames.h>
 #include <fake/FakeWorn.h>
 #include <fake/SaveGames.h>
+#include <initializer_list>
 #include <join/Images.h>
 
 using namespace Coop;
@@ -53,7 +54,7 @@ TEST_CASE("Two guests reach for one heirloom. The winner keeps its owner, name, 
             (packet.destination == cy ? visitor : p.guest).Bind(ana).Receive(packet.bytes);
         p.guest.UpdateAt(0);
         visitor.UpdateAt(0);
-        for (auto* game : {&p.host, &p.guest, &visitor})
+        for (auto* game : std::initializer_list<Game*>{&p.host, &p.guest, &visitor})
             game->BetweenFrames();
     }
     const auto winner = benFirst ? ben : cy;

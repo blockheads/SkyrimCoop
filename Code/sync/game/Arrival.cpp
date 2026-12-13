@@ -14,13 +14,15 @@ namespace Coop
 {
 bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
 {
-    return !Paused() && m_live->OpenHost(aCharacter, apRecords);
+    const auto seats = Active();
+    return seats && seats->OpenHost(aCharacter, apRecords);
 }
 
-bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
+bool Game::Seats::OpenHost(const Character& aCharacter, const WorldSave* apRecords) const
 {
-    if (!host || session.World() == WorldId{} || aCharacter.body != copies.View(loop).local || !aCharacter.account ||
-        aCharacter.id == CharacterId{} || !aCharacter.sheet || !CanApplyTalents(*aCharacter.sheet))
+    if (!m_live.host || m_live.session.World() == WorldId{} || aCharacter.body != m_live.copies.View(loop).local ||
+        !aCharacter.account || aCharacter.id == CharacterId{} || !aCharacter.sheet ||
+        !CanApplyTalents(*aCharacter.sheet))
         return false;
 
     std::map<CharacterId, Character> offline;
@@ -37,14 +39,13 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
         }
     }
 
-    auto& localHost = *host;
-    auto& visits = localHost.visits;
     // Skyrim already applied the host's inventory, equipment and all rewards in this save.
-    if (!Join(session.Local(), {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id,
-              BagSource::AlreadyLoaded))
+    const auto player = m_live.session.Local();
+    if (!Join(player, {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id, BagSource::AlreadyLoaded))
         return false;
-    inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
-    auto& roster = visits.records.Edit();
+    m_live.inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
+    auto& localHost = *m_live.host;
+    auto& roster = localHost.visits.records.Edit();
     if (apRecords)
     {
         localHost.inventory.RestoreDrops(loop, apRecords->inventory);
@@ -53,8 +54,8 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
         roster.rewards = apRecords->rewards;
         roster.offline = std::move(offline);
     }
-    roster.playing.at(session.Local()) = {aCharacter.id, roster.rewards.size(), aCharacter.account, aCharacter.sheet};
-    localHost.tools.Sheet(loop, session.Local(), *aCharacter.sheet, aCharacter.alive);
+    roster.playing.at(player) = {aCharacter.id, roster.rewards.size(), aCharacter.account, aCharacter.sheet};
+    localHost.tools.Sheet(loop, player, *aCharacter.sheet, aCharacter.alive);
     return true;
 }
 

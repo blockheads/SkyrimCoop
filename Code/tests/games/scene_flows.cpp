@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <fake/ConversationGames.h>
 #include <fake/FakeScenes.h>
+#include <fake/FixtureGame.h>
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
 #include <join/rules/SaveRequests.h>
@@ -26,7 +27,7 @@ struct SceneGames
     FakeScenes home, away;
     FakeCopies replicas;
     FakeConversation courier, listener;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .dialogue = &courier, .scenes = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = homeBag, .dialogue = &courier, .scenes = &home}};
     Game guest{
         world, ben, ana, second, {.inventory = awayBag, .copies = &replicas, .dialogue = &listener, .scenes = &away}};
     std::shared_ptr<SceneCallbacks> vm = host.ScreenInput();
@@ -745,7 +746,7 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
 {
     FakeInventory a, b;
     FakeScenes home, late;
-    Game host{world, ana, ana, first, {.inventory = a, .scenes = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .scenes = &home}};
     Game guest{world, ben, ana, second, {.inventory = b, .scenes = &late}};
     REQUIRE(host.Join(ana, {first}));
     const auto send = [&] {

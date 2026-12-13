@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakeCopies.h>
+#include <fake/FixtureGame.h>
 #include <fake/Party.h>
 
 namespace Coop::Tests
@@ -23,7 +24,7 @@ struct ActorGames
 {
     FakeInventory homeBag, awayBag;
     FakeCopies home, away;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = homeBag, .copies = &home}};
     Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &away}};
     ActorGames()
     {

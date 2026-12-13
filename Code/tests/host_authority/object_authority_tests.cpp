@@ -3,6 +3,7 @@
 #include <fake/ActorGames.h>
 #include <fake/ArrivalPackets.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <world/rules/Activation.h>
 #include <world/rules/Traps.h>
 
@@ -76,7 +77,7 @@ TEST_CASE("A console placement requires the sender's life through the native fra
     constexpr uint32_t npc = 0xa2c8e;
     FakeWorld engine;
     FakeInventory bag;
-    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    FixtureGame host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     engine.npcs.insert(npc);
@@ -109,7 +110,7 @@ TEST_CASE("Only the guest reattaching a door receives its current lock and clear
     using namespace Coop::Tests;
     FakeWorld engine;
     FakeInventory bag;
-    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    FixtureGame host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     REQUIRE(host.Join(cy, {third}));
@@ -157,7 +158,7 @@ TEST_CASE("Only current readers get the late reference and a missing press never
     using namespace Coop::Tests;
     FakeWorld engine;
     FakeInventory bag;
-    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    FixtureGame host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     REQUIRE(host.Join(cy, {third}));

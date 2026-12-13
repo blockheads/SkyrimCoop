@@ -3,6 +3,7 @@
 #include <fake/FakeHolders.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <time/rules/Clock.h>
@@ -22,8 +23,8 @@ struct ClockGames
     FakeHolders chests{a}, localChests{b};
     FakeCopies hostActors, guestActors;
     FakeSave writer{a, hostActors}, reader{b, guestActors};
-    Game host{world, ana, ana, first, {.inventory = a, .saves = &writer, .holders = &chests,
-                                       .time = &home, .objects = &originals}};
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .saves = &writer, .holders = &chests,
+                                              .time = &home, .objects = &originals}};
     Game guest{world, ben, ana, second, {.inventory = b, .saves = &reader, .holders = &localChests,
                                          .time = &away, .objects = &replicas}};
     Game third{world, cy, ana, thirdPlayer, {.inventory = c, .time = &last}};

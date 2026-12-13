@@ -4,6 +4,7 @@
 #include <dialogue/rules/Menu.h>
 #include <fake/ConversationGames.h>
 #include <fake/FakeDeveloper.h>
+#include <fake/FixtureGame.h>
 #include <fake/Party.h>
 #include <tools/rules/Difficulty.h>
 
@@ -85,7 +86,8 @@ TEST_CASE("A guest command cannot borrow the host's character when its own copy 
           "[dev-commands][req:features/tools:R6]")
 {
     FakeDeveloper native;
-    Game host{world, ana, ana, first, {.inventory = native.inventory, .copies = &native.copies, .developer = &native}};
+    FixtureGame host{world, ana, ana, first,
+                     {.inventory = native.inventory, .copies = &native.copies, .developer = &native}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     Session sender(world, ben, ana);

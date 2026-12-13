@@ -6,6 +6,7 @@
 #include <fake/FakeSave.h>
 #include <fake/FakeTravel.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/PlaybackGames.h>
 
 namespace Coop::Tests
@@ -28,7 +29,7 @@ struct RiderGame
     FakeWorld objects;
     FakeDeath life{actors, travel};
     FakeMagic magic;
-    Game game;
+    FixtureGame game;
     [[nodiscard]] bool Press(ActorLife aHorse)
     {
         return native.Activate(game, body, aHorse);
@@ -87,7 +88,7 @@ struct RiderGame
 struct RideGames
 {
     RiderGame home, benGame, cyGame, late{dan, fourth};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     // The horse report (800) and rider marks (900–1040) share the host clock.
     // Keep the report inside the 400 ms origin window and the marks due at playback.
     uint64_t now{1150};

@@ -1,6 +1,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
+#include <fake/FixtureGame.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -10,7 +11,7 @@ TEST_CASE("Only the owner gets a stat call and a duplicate order cannot incremen
 {
     FakeInventory home, away;
     FakeScripts local, visitor;
-    Game host(world, ana, ana, first, {.inventory = home, .scripts = &local});
+    FixtureGame host(world, ana, ana, first, {.inventory = home, .scripts = &local});
     Game guest(world, ben, ana, second, {.inventory = away, .scripts = &visitor});
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));

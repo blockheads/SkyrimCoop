@@ -7,6 +7,7 @@
 #include <fake/FakeScripts.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeTravel.h>
+#include <fake/FixtureGame.h>
 #include <movement/rules/Overlap.h>
 
 namespace Coop::Tests
@@ -30,7 +31,7 @@ struct TravelingGame
     FakeMap map;
     FakeScripts scripts;
     FakeScenes scenes;
-    Game game;
+    FixtureGame game;
     bool followedDuringUpdate{};
     PlayerOverlaps overlaps;
     void Refresh(uint64_t aArrival = 0)
@@ -83,7 +84,7 @@ struct TravelingGame
 struct TravelGames
 {
     TravelingGame home{ana, first, inn}, away{ben, second, inn}, other{cy, thirdTraveler, inn};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     Game& guest = away.game;
     uint64_t now{100};
     TravelGames()

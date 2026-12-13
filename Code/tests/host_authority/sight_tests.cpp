@@ -1,6 +1,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
+#include <fake/FixtureGame.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -9,7 +10,7 @@ TEST_CASE("Only the subscribed camera can report changes for this world, viewer 
 {
     FakeInventory inventory;
     FakeScripts scripts;
-    Game host{world, ana, ana, first, {.inventory = inventory, .scripts = &scripts}};
+    FixtureGame host{world, ana, ana, first, {.inventory = inventory, .scripts = &scripts}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     REQUIRE(host.Join(cy, {third}));

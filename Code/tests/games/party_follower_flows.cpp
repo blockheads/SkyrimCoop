@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/ConversationGames.h>
+#include <fake/FixtureGame.h>
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
@@ -629,7 +630,7 @@ TEST_CASE("Hosting keeps the temporary follower already in the player's world",
     FakeFollowers ai;
     const auto& npc = ai.Add(kCreated, {});
     actors.population = std::vector<NpcObservation>{{kCreated, npc.ref.handle, Dressed({}), true}};
-    Game game{world, ana, ana, first, {.inventory = inventory, .copies = &actors, .followers = &ai}};
+    FixtureGame game{world, ana, ana, first, {.inventory = inventory, .copies = &actors, .followers = &ai}};
     REQUIRE(game.Join(ana, {first}));
     for (uint64_t frame = 1; frame <= 12; ++frame)
     {

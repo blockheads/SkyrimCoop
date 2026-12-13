@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/ArrivalPackets.h>
+#include <fake/FixtureGame.h>
 #include <fake/PlaybackGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -286,7 +287,7 @@ TEST_CASE("A late guest adopts the host's initial actors before hiding other mod
 {
     FakeInventory homeBag, awayBag;
     FakeCopies home, away;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = homeBag, .copies = &home}};
     Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &away}};
     home.population = std::vector<NpcObservation>{{kOrgnar, 22, Dressed({})}};
     away.localModels = {kOrgnar, 0x711};

@@ -1,6 +1,7 @@
 #pragma once
 #include <fake/ActorGames.h>
 #include <fake/FakePlayback.h>
+#include <fake/FixtureGame.h>
 
 namespace Coop::Tests
 {
@@ -25,7 +26,8 @@ struct PlaybackGames
     FakeInventory homeBag, awayBag;
     FakeCopies homeActors, awayActors;
     FakePlayback home{homeActors}, away{awayActors};
-    Game host, guest;
+    FixtureGame host;
+    Game guest;
     uint64_t now{1000};
     explicit PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr,
                   WorldPort* apWorld = nullptr, WorldPort* apReplica = nullptr)

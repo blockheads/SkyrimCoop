@@ -4,6 +4,7 @@
 #include <fake/ActorGames.h>
 #include <fake/ConversationGames.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <limits>
 
 using namespace Coop;
@@ -14,7 +15,7 @@ TEST_CASE("A guest gets the current globals once, then only exact changes", "[Ho
     constexpr uint32_t friends = 0x87e1c, encounters = 0xb8ec1, local = 0xfe101822;
     FakeWorld engine;
     FakeInventory bag;
-    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    FixtureGame host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     Session viewer(world, ben, ana), late(world, cy, ana);
@@ -75,7 +76,7 @@ TEST_CASE("The first write after an empty table also reaches a guest", "[HostAut
 {
     FakeInventory bag;
     FakeWorld engine;
-    Game host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
+    FixtureGame host{world, ana, ana, first, {.inventory = bag, .objects = &engine}};
     REQUIRE(host.Join(ana, {first}));
     REQUIRE(host.Join(ben, {second}));
     host.UpdateAt(0);

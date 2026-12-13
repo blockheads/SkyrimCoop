@@ -7,6 +7,7 @@
 #include <fake/FakeHolders.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <game/GameInput.h>
 #include <party/rules/Ownership.h>
 #include <scripts/DirectTypes.h>
@@ -29,7 +30,7 @@ struct ScriptGames
     FakeWorld homeWorld, awayWorld;
     FakeHolders holders{homeBag}, replicas{awayBag};
     FakeConversation dialogue, mirror;
-    Game host{
+    FixtureGame host{
         world,
         ana,
         ana,

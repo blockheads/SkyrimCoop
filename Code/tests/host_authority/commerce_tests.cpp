@@ -1,4 +1,5 @@
 #include <Messages/InventoryMessages.h>
+#include <fake/FixtureGame.h>
 #include <fake/Party.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -6,7 +7,7 @@ using namespace Coop::Tests;
 TEST_CASE("Reject guest-first admission and invalid holdings without consuming membership", "[router]")
 {
     FakeInventory port;
-    Game game(world, ana, ana, first, {.inventory = port});
+    FixtureGame game(world, ana, ana, first, {.inventory = port});
     CHECK_FALSE(game.Join(ben, {second}));
     CHECK_FALSE(game.Join(ana, {first}, {{goldStack, INT32_MIN}}));
     CHECK(game.Join(ana, {first}));

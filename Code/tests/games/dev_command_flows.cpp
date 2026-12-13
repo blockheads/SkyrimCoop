@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/FakeDeveloper.h>
+#include <fake/FixtureGame.h>
 #include <format>
 
 using namespace Coop;
@@ -10,7 +11,7 @@ namespace
 struct Commands
 {
     FakeDeveloper home, away;
-    Game host{world, ana, ana, first, {.inventory = home.inventory, .copies = &home.copies, .developer = &home}};
+    FixtureGame host{world, ana, ana, first, {.inventory = home.inventory, .copies = &home.copies, .developer = &home}};
     Game guest{world, ben, ana, second, {.inventory = away.inventory, .copies = &away.copies, .developer = &away}};
     uint64_t now{1000};
 

@@ -3,6 +3,7 @@
 #include <bit>
 #include <fake/CharacterDirectory.h>
 #include <fake/FakeTime.h>
+#include <fake/FixtureGame.h>
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
 #include <fstream>
@@ -305,7 +306,7 @@ TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, cha
     Arrive();
     const auto local = host.PlayingCharacter(ana);
     FakeInventory bag;
-    Game anonymous{world, ana, ana, first, {.inventory = bag}};
+    FixtureGame anonymous{world, ana, ana, first, {.inventory = bag}};
     REQUIRE(anonymous.Join(ana, {first}, {}, hostId));
     anonymous.ReportCharacter(hostId, first, PlayerSheet("Anonymous"));
     anonymous.UpdateAt(now);
@@ -353,7 +354,7 @@ TEST_CASE("A friend leaving during a shared reload cannot cancel another friend'
     FakeInventory bag, other;
     FakeCopies actors, copies;
     FakeSave writing{bag, actors}, reading{other, copies};
-    Game host(world, ana, ana, first, {.inventory = bag, .saves = &writing});
+    FixtureGame host(world, ana, ana, first, {.inventory = bag, .saves = &writing});
     Game guest(world, ben, ana, second, {.inventory = other, .saves = &reading});
     const Character local{hostId, first, {{goldStack, 55}}, StoryId{34}, 0, true, 101, PlayerSheet("Home")};
     bag.bag = local.bag;
@@ -414,7 +415,7 @@ TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the ros
           "[records][join][load][req:features/session:R3]")
 {
     FakeInventory bag;
-    Game host(world, ana, ana, first, {.inventory = bag});
+    FixtureGame host(world, ana, ana, first, {.inventory = bag});
     const Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Home")};
     REQUIRE(host.OpenHost(local, nullptr));
     const auto atStart = host.SavingRecords();
@@ -465,7 +466,7 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
     const Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Home")};
     {
         FakeInventory bag;
-        Game host(world, ana, ana, first, {.inventory = bag});
+        FixtureGame host(world, ana, ana, first, {.inventory = bag});
         REQUIRE(host.OpenHost(local, nullptr));
         REQUIRE(archive.Publish(host));
         REQUIRE(host.Join(ben, {second}, {{goldStack, 4}}, guestId));

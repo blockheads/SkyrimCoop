@@ -3,6 +3,7 @@
 #include <fake/ChestGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
+#include <initializer_list>
 #include <join/Images.h>
 #include <party/rules/Ownership.h>
 
@@ -381,7 +382,7 @@ TEST_CASE("The party can pass Old Friend through a real drop in either direction
                 (packet.destination == cy ? visitor : p.guest).Bind(ana).Receive(std::move(packet.bytes));
             p.guest.UpdateAt(0);
             visitor.UpdateAt(0);
-            for (auto* game : {&p.host, &p.guest, &visitor})
+            for (auto* game : std::initializer_list<Game*>{&p.host, &p.guest, &visitor})
                 game->BetweenFrames();
         }
     };

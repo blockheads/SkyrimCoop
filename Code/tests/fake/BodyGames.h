@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
 #include <fake/PlaybackGames.h>
 #include <physics/BodyPort.h>
 
@@ -194,7 +195,7 @@ struct BodyGame
     FakeWorld objects;
     FakeSave files{items, actors};
     FakePlayback playback{actors};
-    Game game;
+    FixtureGame game;
     BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
         : player(aPlayer), body(aBody),
           game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
@@ -219,7 +220,7 @@ struct BodyGame
 struct BodyGames
 {
     BodyGame home{ana, first}, away{ben, second}, observer{cy, third};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     uint64_t now{1000};
     bool dropMotion{};
     bool checkPhase{};

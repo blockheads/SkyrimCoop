@@ -1,5 +1,6 @@
 #include <Messages/InventoryMessages.h>
 #include <fake/ArrivalPackets.h>
+#include <fake/FixtureGame.h>
 #include <fake/Party.h>
 #include <thread>
 using namespace Coop;
@@ -145,7 +146,7 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     FakeInventory local;
     local.objects[cup] = true;
     local.stacks[cup] = {plainMug, 1};
-    auto old = std::make_unique<Game>(world, ana, ana, first, GamePorts{.inventory = local});
+    auto old = std::make_unique<FixtureGame>(world, ana, ana, first, GamePorts{.inventory = local});
     REQUIRE(old->Join(ana, {first}));
     REQUIRE(old->Join(ben, {second}));
     const auto callback = old->Bind(ben);
@@ -155,7 +156,7 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     old->UpdateAt(0);
     REQUIRE_FALSE(old->Items().Status()->objects.at(cup).present);
     old.reset();
-    Game next(WorldId{2}, ana, ana, first, {.inventory = local});
+    FixtureGame next(WorldId{2}, ana, ana, first, {.inventory = local});
     REQUIRE(next.Join(ana, {first}));
     REQUIRE(next.Join(ben, {second}));
     next.HostItems()->Place({cup, plainMug, true});

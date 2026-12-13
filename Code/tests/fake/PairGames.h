@@ -2,6 +2,7 @@
 #include <fake/BodyGames.h>
 #include <fake/FakeCombat.h>
 #include <fake/FakeKillMoves.h>
+#include <fake/FixtureGame.h>
 #include <fake/RideGames.h>
 
 namespace Coop::Tests
@@ -23,7 +24,7 @@ struct PairGame
     FakeKillMoves native{playback.positions};
     FakeCombat combat;
     FakeBodies bones;
-    Game game;
+    FixtureGame game;
     [[nodiscard]] bool Press(ActorLife aHorse)
     {
         return mounts.Activate(game, body, aHorse);
@@ -121,7 +122,7 @@ struct PairGame
 struct PairGames
 {
     PairGame home{ana, first}, guest{ben, second}, observer{cy, third};
-    Game& host = home.game;
+    FixtureGame& host = home.game;
     uint64_t now{1200};
     Session* watch{};
 
