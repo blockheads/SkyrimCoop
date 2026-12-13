@@ -76,6 +76,9 @@ TEST_CASE("Seat permission and its result belong to one driver, rider and press"
     const auto seated = ResolveSeat(attempt, seen);
     CHECK(seated.report == result);
     CHECK_FALSE(seated.clearAttempt);
+    const auto awaitingHost = ResolveSeat({offer, OfferPhase::Reported}, seen);
+    CHECK_FALSE(awaitingHost.report);
+    CHECK_FALSE(awaitingHost.clearAttempt);
     ++seen.nodes->horse.model;
     CHECK(ResolveSeat(attempt, seen).report == refused);
     CHECK(ResolveSeat(attempt, seen).clearAttempt);
