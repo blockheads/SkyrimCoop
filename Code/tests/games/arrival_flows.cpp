@@ -284,9 +284,10 @@ TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record befo
     Frame(3);
     // The old file still has the claw in the chest, even if the guest has that file cached.
     REQUIRE(writer.saves == before + 1);
-    PickUp();
+    host.Files({writer.key, writer.saved});
     Frame(15);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Entry().key == writer.key);
     CHECK(reader.inherited.at(claw) == 1);
     CHECK(awayBag.holders.at(claw.alias) == SubjectId{0x14});
     CHECK(awayBag.bag.at(claw) == 1);
