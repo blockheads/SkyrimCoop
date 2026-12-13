@@ -47,6 +47,7 @@ class Mounts
     void OnDetach(const Detach& aEnd);
     void OnOffer(const Boarding& aOffer);
     void FinishStart();
+    void TryInstallSeat(SeatAttempt& aAttempt, SeatView& aSeen);
     void TryOffer();
     void Present(const Seat& aSeat, std::span<const GraphTime> aPlayed);
     void Track(const SeatView& aView, ActionId aAction, const std::optional<Saddle>& aAttempt = {});

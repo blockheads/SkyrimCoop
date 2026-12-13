@@ -27,7 +27,7 @@ struct HorseUpdate
 [[nodiscard]] Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts& aRider,
                                       const BoardingResult& aResult);
 [[nodiscard]] bool OfferExpired(const SeatAttempt& aAttempt, uint64_t aNow);
-[[nodiscard]] bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse,
+[[nodiscard]] bool CanUseOffer(const Boarding& aOffer, const std::optional<RidePress>& aWaiting, const Horse* apHorse,
                                ActorLife aLocal, const SeatView& aSeen);
 [[nodiscard]] bool MatchesStart(const RidePress& aPress, const Interaction& aLink);
 [[nodiscard]] bool CanApproach(const SeatView& aSeen);

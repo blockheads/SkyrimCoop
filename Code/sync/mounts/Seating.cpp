@@ -46,6 +46,28 @@ void Mounts::FinishStart()
     }
 }
 
+void Mounts::TryInstallSeat(SeatAttempt& aAttempt, SeatView& aSeen)
+{
+    const auto& offer = aAttempt.offer;
+    const auto* horse = Current(offer.horse.actor);
+    if (OfferExpired(aAttempt, m_now) || !CanUseOffer(offer, m_waiting, horse, m_local, aSeen))
+    {
+        aAttempt.cancelled = true;
+        return;
+    }
+
+    if (!ReadyToBoard(m_session.World(), offer.rider, *horse, aSeen) || Blocked(offer.rider) ||
+        Blocked(offer.horse) || !m_inputs->ReserveSeat())
+    {
+        if (!aAttempt.waitingSince)
+            aAttempt.waitingSince = m_now;
+        return;
+    }
+    aAttempt.phase = OfferPhase::Installing;
+    m_pPort->PutOnMount(*aSeen.nodes, offer);
+    aSeen = m_pPort->Observe(m_session.World(), offer.rider, offer.horse);
+}
+
 void Mounts::TryOffer()
 {
     if (!m_attempt)
@@ -54,42 +76,21 @@ void Mounts::TryOffer()
     const auto& offer = attempt.offer;
     auto seen = m_pPort->Observe(m_session.World(), offer.rider, offer.horse);
     if (attempt.phase == OfferPhase::Waiting && !attempt.cancelled)
-    {
-        const auto* horse = Current(offer.horse.actor);
-        if (!horse || OfferExpired(attempt, m_now) ||
-            !CanUseOffer(offer, m_waiting ? &*m_waiting : nullptr, horse, m_local, seen))
-            attempt.cancelled = true;
-        else
-        {
-            if (!seen.nodes || !ReadyToBoard(m_session.World(), offer.rider, *horse, seen) || Blocked(offer.rider) ||
-                Blocked(offer.horse) || !m_inputs->ReserveSeat())
-            {
-                if (!attempt.waitingSince)
-                    attempt.waitingSince = m_now;
-                return;
-            }
-            attempt.phase = OfferPhase::Installing;
-            m_pPort->PutOnMount(*seen.nodes, offer);
-            seen = m_pPort->Observe(m_session.World(), offer.rider, offer.horse);
-        }
-    }
+        TryInstallSeat(attempt, seen);
+
     if (attempt.phase != OfferPhase::Waiting)
     {
         Track(seen, offer.id);
         if (seen.link && seen.link->action == offer.id && seen.steering)
             m_pPort->SetSteering(*seen.link, false);
     }
-    if (seen.pending && attempt.phase != OfferPhase::Waiting)
-        return;
-    if (attempt.phase != OfferPhase::Reported)
+    const auto result = ResolveSeat(attempt, seen);
+    if (result.report)
     {
-        const auto outcome =
-            attempt.cancelled ? SeatOutcome::Refused : ResolveSeat(offer, seen).value_or(SeatOutcome::Refused);
-        m_result = BoardingResult{offer.horse, offer.rider, offer.id, outcome, seen.tick};
+        m_result = result.report;
         attempt.phase = OfferPhase::Reported;
-        attempt.cancelled = outcome == SeatOutcome::Refused;
     }
-    if (attempt.cancelled)
+    if (result.clearAttempt)
     {
         m_attempt.reset();
         m_waiting.reset();

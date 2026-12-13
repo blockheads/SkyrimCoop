@@ -106,11 +106,11 @@ bool OfferExpired(const SeatAttempt& aAttempt, uint64_t aNow)
     return aNow < since || aNow - since >= kSeatWaitMs;
 }
 
-bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse, ActorLife aLocal,
-                 const SeatView& aSeen)
+bool CanUseOffer(const Boarding& aOffer, const std::optional<RidePress>& aWaiting, const Horse* apHorse,
+                 ActorLife aLocal, const SeatView& aSeen)
 {
-    return apWaiting && apHorse && aOffer.rider == aLocal && CanApproach(aSeen) &&
-           *apWaiting == RidePress{aOffer.horse, aOffer.rider, aOffer.ride, aOffer.press} &&
+    return apHorse && aOffer.rider == aLocal && CanApproach(aSeen) &&
+           aWaiting == RidePress{aOffer.horse, aOffer.rider, aOffer.ride, aOffer.press} &&
            apHorse->body == aOffer.horse && apHorse->ride == aOffer.ride &&
            std::holds_alternative<Driven>(apHorse->state);
 }

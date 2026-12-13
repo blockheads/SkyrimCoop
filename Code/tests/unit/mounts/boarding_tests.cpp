@@ -47,25 +47,33 @@ TEST_CASE("Seat permission and its result belong to one driver, rider and press"
 {
     Horse driven{horse, ride, Driven{{ana, driver, 1}}};
     SeatView seen;
-    REQUIRE(CanUseOffer(offer, &press, &driven, rider, seen));
+    REQUIRE(CanUseOffer(offer, press, &driven, rider, seen));
+    CHECK_FALSE(CanUseOffer(offer, std::nullopt, &driven, rider, seen));
+    CHECK_FALSE(CanUseOffer(offer, press, nullptr, rider, seen));
     seen.link = Interaction{WorldId{5}, rider, horse, 99, 8, permission};
-    CHECK_FALSE(CanUseOffer(offer, &press, &driven, rider, seen));
+    CHECK_FALSE(CanUseOffer(offer, press, &driven, rider, seen));
+    const SeatAttempt attempt{offer, OfferPhase::Installing};
+    seen.tick = 25;
     seen.pending = true;
-    CHECK_FALSE(ResolveSeat(offer, seen));
+    CHECK_FALSE(ResolveSeat(attempt, seen).report);
     seen.pending = false;
     seen.nodes = MountNodes{{WorldId{5}, rider, 1, 2, 3, 4}, {WorldId{5}, horse, 4, 5, 6, 7}};
     seen.nativeStarted = true;
     seen.sitState = 3;
     seen.controller = Saddle{*seen.link, *seen.nodes};
-    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Refused);
+    const BoardingResult refused{horse, rider, permission, SeatOutcome::Refused, 25};
+    CHECK(ResolveSeat(attempt, seen).report == refused);
     seen.graph = seen.controller;
-    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Seated);
+    const BoardingResult result{horse, rider, permission, SeatOutcome::Seated, 25};
+    const auto seated = ResolveSeat(attempt, seen);
+    CHECK(seated.report == result);
+    CHECK_FALSE(seated.clearAttempt);
     ++seen.nodes->horse.model;
-    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Refused);
+    CHECK(ResolveSeat(attempt, seen).report == refused);
+    CHECK(ResolveSeat(attempt, seen).clearAttempt);
 
     auto guest = player;
     guest.use = Claim{Role::Boarding, permission};
-    const BoardingResult result{horse, rider, permission, SeatOutcome::Seated, 25};
     CHECK(ResolveBoarding(ana, offer, driven, guest, result) == Resolution::Ignore);
     CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Confirm);
     driven.ride = ActionId{30};
@@ -115,6 +123,36 @@ TEST_CASE("Only the original seated driver can bring a solo interaction into the
     ++rebuilt.horse.model;
     seen.nodes = rebuilt;
     CHECK(DecidePassengerSeat(seat, seen, 12, nullptr) == SeatStep::Seat);
+}
+
+TEST_CASE("Cancelling waits only for native work on this seat and never reports twice", "[mounts][passengers]")
+{
+    SeatAttempt attempt{offer};
+    SeatView seen;
+    seen.pending = true;
+    seen.tick = 17;
+    const BoardingResult refused{horse, rider, permission, SeatOutcome::Refused, 17};
+    CHECK_FALSE(ResolveSeat(attempt, seen).report);
+    attempt.cancelled = true;
+    const auto before = ResolveSeat(attempt, seen);
+    CHECK(before.report == refused);
+    CHECK(before.clearAttempt);
+
+    for (const auto phase : {OfferPhase::Installing, OfferPhase::Reported})
+    {
+        attempt.phase = phase;
+        seen.pending = true;
+        const auto pending = ResolveSeat(attempt, seen);
+        CHECK_FALSE(pending.report);
+        CHECK_FALSE(pending.clearAttempt);
+        seen.pending = false;
+        const auto done = ResolveSeat(attempt, seen);
+        CHECK(done.clearAttempt);
+        if (phase == OfferPhase::Installing)
+            CHECK(done.report == refused);
+        else
+            CHECK_FALSE(done.report);
+    }
 }
 
 TEST_CASE("Only the wait for a seat before native installation expires", "[mounts][passengers][ride-recovery]")

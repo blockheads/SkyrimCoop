@@ -41,14 +41,22 @@ bool Installed(const SeatView& aView)
            aView.graph == aView.controller;
 }
 
-std::optional<SeatOutcome> ResolveSeat(const Boarding& aAttempt, const SeatView& aSeen)
+SeatResolution ResolveSeat(const SeatAttempt& aAttempt, const SeatView& aSeen)
 {
-    if (aSeen.pending)
+    // A pending native call belongs to this offer only after installation starts.
+    if (aAttempt.phase == OfferPhase::Waiting && !aAttempt.cancelled)
         return {};
-    if (!aSeen.link || aSeen.link->action != aAttempt.id || aSeen.link->rider != aAttempt.rider ||
-        aSeen.link->horse != aAttempt.horse || !aSeen.nativeStarted || !Installed(aSeen) || aSeen.sitState != 3)
-        return SeatOutcome::Refused;
-    return SeatOutcome::Seated;
+    if (aAttempt.phase != OfferPhase::Waiting && aSeen.pending)
+        return {};
+    if (aAttempt.phase == OfferPhase::Reported)
+        return {.clearAttempt = aAttempt.cancelled};
+
+    const auto& offer = aAttempt.offer;
+    const bool seated = !aAttempt.cancelled && aSeen.link && aSeen.link->action == offer.id &&
+                        aSeen.link->rider == offer.rider && aSeen.link->horse == offer.horse && aSeen.nativeStarted &&
+                        Installed(aSeen) && aSeen.sitState == 3;
+    const auto outcome = seated ? SeatOutcome::Seated : SeatOutcome::Refused;
+    return {BoardingResult{offer.horse, offer.rider, offer.id, outcome, aSeen.tick}, !seated};
 }
 
 bool HoldsSlot(const Seat& aSeat, const Interaction& aLink)
