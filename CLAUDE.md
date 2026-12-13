@@ -93,11 +93,9 @@ keeps catching it, so the fast suite grows into the one that matters.
 
 ### Engineering rules
 
-- **Test code never widens production interfaces.** No harness methods on bridges, services or engine
-  structs. Keep fixture operations in `Code/tests/fake/` and harness commands in `Code/harness/TestHarness/Play/`.
-  Keep `TestHarness::Configure` and `TestHarness::Poll` behind `#if COOP_TEST_HARNESS`. The
-  [observer guards and inventory fixture friendships](docs/design/testing.md#harness-observers) are
-  counted separately.
+- **Test code never widens production interfaces.** No harness methods on the bridges, services or engine structs.
+  The harness reads engine state through its own `harness/TestHarness/EngineCalls`, and production code calls
+  the harness only through the gated entry points.
 - **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked
   against CommonLibSSE-NG and IDA. No raw byte offsets in features, services, bridges, adapters or the harness.
 - **Each engine function is typed once** with `ENGINE_SIGNATURE` in `Code/engine/Functions/`. Use
