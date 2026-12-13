@@ -34,7 +34,7 @@ class Scripts
     void Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                  std::span<const ScriptProfile> aProfiles, uint64_t aVersion, int64_t aGold);
     void Submit(GameLoop);
-    void RequestStage(GameLoop, const ScriptAction& aRequest);
+    void RequestStage(GameLoop, const ScriptAction& aRequest, bool aInTransit);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
     void Leave(GameLoop, PlayerId aPlayer);
@@ -93,7 +93,13 @@ class Scripts
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;
-    std::vector<ScriptAction> m_stages;
+    struct PendingStage
+    {
+        ScriptAction order;
+        bool inTransit{};
+    };
+    void PresentStages();
+    std::vector<PendingStage> m_stages;
     std::vector<BodyCall> m_calls;
     std::optional<ScriptMenu> m_open;
     std::optional<uint64_t> m_waiting;

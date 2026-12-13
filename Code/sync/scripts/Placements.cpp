@@ -35,6 +35,7 @@ void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
 
 void Scripts::Leave(GameLoop, PlayerId aPlayer)
 {
+    std::erase_if(m_stages, [aPlayer](const PendingStage& aStage) { return aStage.order.player == aPlayer; });
     m_latest.erase(aPlayer);
     m_markers.erase(aPlayer);
     for (auto& row : m_creations)

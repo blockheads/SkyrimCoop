@@ -39,6 +39,26 @@ ScriptView Party()
 }
 } // namespace
 
+TEST_CASE("Only a stage received in transit waits for the same living player to arrive",
+          "[scripts][system-quests][travel]")
+{
+    auto view = Party();
+    ScriptAction order{ScriptOp::Stage, guest, second};
+    auto& sender = view.party.back();
+    sender.travelling = true;
+    CHECK(DecideStageDelivery(view, order, false) == StageDelivery::Apply);
+    CHECK(DecideStageDelivery(view, order, true) == StageDelivery::Wait);
+    sender.travelling = false;
+    CHECK(DecideStageDelivery(view, order, true) == StageDelivery::Apply);
+    sender.alive = false;
+    CHECK(DecideStageDelivery(view, order, true) == StageDelivery::Discard);
+    sender.alive = true;
+    sender.body.life = LifeId{3};
+    CHECK(DecideStageDelivery(view, order, true) == StageDelivery::Discard);
+    view.party.pop_back();
+    CHECK(DecideStageDelivery(view, order, true) == StageDelivery::Discard);
+}
+
 TEST_CASE("The guest copy pulling the lever is PlayerRef only inside its invocation",
           "[scripts][req:party/who-the-player-is:R1][req:party/who-the-player-is:R2]")
 {

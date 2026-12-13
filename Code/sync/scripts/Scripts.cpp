@@ -202,32 +202,46 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     }
 }
 
-void Scripts::RequestStage(GameLoop, const ScriptAction& aRequest)
+void Scripts::RequestStage(GameLoop, const ScriptAction& aRequest, bool aInTransit)
 {
-    if (!m_input->BodyQuest(aRequest.stage.source) || std::ranges::find(m_stages, aRequest) != m_stages.end())
+    if (!m_port || !m_input->BodyQuest(aRequest.stage.source) ||
+        std::ranges::find(m_stages, aRequest, &PendingStage::order) != m_stages.end())
         return;
     if (m_stages.size() >= 16)
         m_input->Dropped(BodyDrop::StageLimit);
     else
-        m_stages.push_back(aRequest);
+        m_stages.push_back({aRequest, aInTransit});
 }
 
-bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
+void Scripts::PresentStages()
 {
-    for (const auto& order : std::exchange(m_stages, {}))
+    if (m_stages.empty() || !m_session.AcceptingInput())
+        return;
+    const auto view = m_input->View();
+    for (const auto& [order, inTransit] : std::exchange(m_stages, {}))
     {
-        const auto view = m_input->View();
-        const auto member = std::ranges::find(view->party, order.player, &ScriptMember::player);
-        // OrderScript checked travel at acceptance. Starting a trip afterwards does not undo a deed.
-        if (!m_port || !m_session.AcceptingInput() || member == view->party.end() || !member->alive ||
-            member->body != order.character || !m_input->BodyQuest(order.stage.source) ||
-            m_input->BodyQuest(order.stage.quest))
+        if (!m_input->BodyQuest(order.stage.source) || m_input->BodyQuest(order.stage.quest))
             continue;
+        switch (DecideStageDelivery(*view, order, inTransit))
+        {
+        case StageDelivery::Discard:
+            continue;
+        case StageDelivery::Wait:
+            m_stages.push_back({order, inTransit});
+            continue;
+        case StageDelivery::Apply:
+            break;
+        }
         ScriptCause story{view->world, {{}, {}, order.player, order.character}};
         story.line.quest = order.stage.quest;
         story.story = true;
         m_port->Stage(story, order.stage);
     }
+}
+
+bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
+{
+    PresentStages();
     for (const auto& call : std::exchange(m_calls, {}))
     {
         if (!m_session.AcceptingInput() || call.body != aView.local || !m_input->BodyQuest(call.method.quest))
