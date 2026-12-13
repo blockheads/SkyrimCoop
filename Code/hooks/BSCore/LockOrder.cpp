@@ -778,8 +778,13 @@ Stats GetStats() noexcept
         return s_enabled && HookDiagnostics::Get().CaptureStack != nullptr && LockForRead::Installed() &&
                LockForWrite::Installed() && UnlockForRead::Installed() && UnlockForWrite::Installed() && ListDestroyed::Installed();
     });
+    // Status is sampled across workers. Read only their atomic depths, never their private entries.
+    uint64_t depth = 0;
+    const auto count = std::min<size_t>(s_threadCount.load(), std::size(s_threads));
+    for (const auto& slot : std::span(s_threads, count))
+        depth += slot.Depth.load(std::memory_order_relaxed);
     return {installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
-            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_disabledByRequest};
+            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_disabledByRequest, depth};
 }
 
 void IgnoreFrames(const void* apFunction) noexcept

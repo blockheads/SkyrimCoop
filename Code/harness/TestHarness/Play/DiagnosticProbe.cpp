@@ -396,6 +396,7 @@ Json LockOrderStatus()
     }
     return {{"enabled", stats.Enabled}, {"disabled_by_request", stats.DisabledByRequest}, {"edges", stats.Edges},
             {"reports", s_reports}, {"overlaps", s_overlaps}, {"report_count", stats.Reports},
+            {"tracked_depth", stats.TrackedDepth},
             {"too_deep", stats.TooDeep}, {"table_full", stats.TableFull}, {"table_resets", stats.TableResets},
             {"stretches_overlapped", stats.StretchesOverlapped}, {"unmeasured_hooks", stats.Unmeasured}};
 }
