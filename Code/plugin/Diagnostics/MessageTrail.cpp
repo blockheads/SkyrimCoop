@@ -1,4 +1,5 @@
 #include <Diagnostics/MessageTrail.h>
+#include <algorithm>
 #include <format>
 
 namespace Diagnostics
@@ -8,7 +9,11 @@ void MessageTrail::Add(MessageEntry aEntry)
     aEntry.Seq = m_next++;
     m_entries.push_back(aEntry);
     while (!m_entries.empty() && (m_entries.size() > m_limit || aEntry.TimeMs - m_entries.front().TimeMs > m_duration))
+    {
+        if (!m_entries.front().Local)
+            m_droppedThrough = m_entries.front().TimeMs;
         m_entries.pop_front();
+    }
 }
 
 std::vector<MessageEntry> MessageTrail::Since() const
@@ -16,13 +21,19 @@ std::vector<MessageEntry> MessageTrail::Since() const
     return {m_entries.begin(), m_entries.end()};
 }
 
-uint64_t MessageTrail::NetworkBytesSince(int64_t aSinceMs) const noexcept
+NetworkSample MessageTrail::NetworkUsage(int64_t aNowMs, int64_t aWindowMs) const noexcept
 {
-    uint64_t bytes{};
+    // Multiple messages can share a millisecond. Exclude the whole tick if any part of it was lost.
+    auto after = aNowMs - aWindowMs;
+    if (m_droppedThrough)
+        after = std::max(after, *m_droppedThrough);
+    if (after >= aNowMs)
+        return {};
+    NetworkSample sample{0, aNowMs - after};
     for (const auto& entry : m_entries)
-        if (!entry.Local && entry.TimeMs >= aSinceMs)
-            bytes += entry.Size;
-    return bytes;
+        if (!entry.Local && entry.TimeMs > after && entry.TimeMs <= aNowMs)
+            sample.Bytes += entry.Size;
+    return sample;
 }
 
 MessageTrail& Messages()

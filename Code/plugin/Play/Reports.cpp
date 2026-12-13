@@ -103,10 +103,15 @@ std::vector<std::string> Performance(const NetworkGame* apNetwork)
         lines.push_back(std::format("Last {:.1f}s, frame p50 {:.1f} ms, p95 {:.1f} ms, co-op update p95 {:.2f} ms.",
                                     frames.Seconds, frames.FrameP50, frames.FrameP95, frames.UpdateP95));
 
-    constexpr int64_t kSeconds = 10;
-    const auto bytes = Diagnostics::Messages().NetworkBytesSince(Now() - kSeconds * 1000);
-    lines.push_back(std::format("Network messages: {:.1f} KiB/s over {} s, before transport compression.",
-                                static_cast<double>(bytes) / 1024.0 / kSeconds, kSeconds));
+    const auto usage = Diagnostics::Messages().NetworkUsage(Now(), 10000);
+    if (usage.Milliseconds)
+    {
+        const double seconds = static_cast<double>(usage.Milliseconds) / 1000;
+        lines.push_back(std::format("Network messages: {:.1f} KiB/s over {:.3g} s, before transport compression.",
+                                    static_cast<double>(usage.Bytes) / 1024 / seconds, seconds));
+    }
+    else
+        lines.emplace_back("Network messages: no complete sample yet.");
     if (!apNetwork)
         return lines;
 

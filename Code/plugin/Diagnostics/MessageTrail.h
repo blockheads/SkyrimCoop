@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,12 @@ struct MessageEntry
     bool Local{};
 };
 
+struct NetworkSample
+{
+    uint64_t Bytes{};
+    int64_t Milliseconds{};
+};
+
 // A single frame thread observes enet and takes snapshots. Only a snapshot can go to the file writer.
 class MessageTrail
 {
@@ -37,12 +44,13 @@ class MessageTrail
     }
     void Add(MessageEntry aEntry);
     [[nodiscard]] std::vector<MessageEntry> Since() const;
-    [[nodiscard]] uint64_t NetworkBytesSince(int64_t aSinceMs) const noexcept;
+    [[nodiscard]] NetworkSample NetworkUsage(int64_t aNowMs, int64_t aWindowMs) const noexcept;
 
   private:
     size_t m_limit;
     int64_t m_duration;
     uint64_t m_next{};
+    std::optional<int64_t> m_droppedThrough;
     std::deque<MessageEntry> m_entries;
 };
 

@@ -62,9 +62,26 @@ TEST_CASE("The network rate counts both directions inside the window and exclude
     trail.Add({101, 0, MessageWay::HostOut, "Notify", 1, 1000});
     trail.Add({102, 0, MessageWay::HostOut, "Notify", 2, 1000});
     trail.Add({103, 0, MessageWay::HostOut, "Notify", 0, 1000, 0, true});
-    CHECK(trail.NetworkBytesSince(100) == 2024);
-    CHECK(trail.NetworkBytesSince(103) == 0);
-    CHECK(trail.NetworkBytesSince(104) == 0);
+    const auto sample = trail.NetworkUsage(103, 4);
+    CHECK(sample.Bytes == 2024);
+    CHECK(sample.Milliseconds == 4);
+    CHECK(trail.NetworkUsage(103, 1).Bytes == 0);
+    CHECK(trail.NetworkUsage(104, 1).Bytes == 0);
+}
+
+TEST_CASE("A full message trail reports only the complete part of a rate window", "[diagnostics][perf]")
+{
+    MessageTrail trail(2, 60000);
+    trail.Add({100, 0, MessageWay::HostIn, "Request", 1, 3});
+    trail.Add({100, 0, MessageWay::HostIn, "Request", 1, 5});
+    trail.Add({100, 0, MessageWay::HostIn, "Request", 1, 7});
+    CHECK(trail.NetworkUsage(100, 100).Milliseconds == 0);
+
+    trail.Add({101, 0, MessageWay::HostOut, "Notify", 1, 11});
+    const auto clipped = trail.NetworkUsage(110, 100);
+    CHECK(clipped.Milliseconds == 10);
+    CHECK(clipped.Bytes == 11);
+    CHECK(trail.NetworkUsage(500, 100).Milliseconds == 100);
 }
 
 TEST_CASE("Report ids and folders are file names", "[diagnostics]")
