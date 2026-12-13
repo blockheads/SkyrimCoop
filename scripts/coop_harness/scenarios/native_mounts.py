@@ -118,8 +118,12 @@ def mount(ctx, subject, who):
     horse = before["horse"]
     x, y, _ = horse["position"]
     gap = 130 if who == "host" else -130
-    x += gap * math.cos(horse["yaw"])
-    y -= gap * math.sin(horse["yaw"])
+    dx, dy = gap * math.cos(horse["yaw"]), -gap * math.sin(horse["yaw"])
+    near, far = (x + dx, y + dy), (x - dx, y - dy)
+    other = before["riders"]["1" if who == "guest" else "2"]
+    # Dismount can leave the previous driver on the next player's usual approach.
+    occupied = not other["interaction"] and math.dist(near, other["position"][:2]) < 100
+    x, y = far if occupied else near
     ctx.console_on(who, f"player.setpos x {x:.3f}")
     ctx.console_on(who, f"player.setpos y {y:.3f}")
     if not here().get("first_person"):
@@ -130,7 +134,9 @@ def mount(ctx, subject, who):
         return row if (row.get("first_person") and
                        math.dist(row["riders"][PLAYERS[who]]["position"][:2], (x, y)) < 10) else None
 
-    row = ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
+    ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
+    ctx.held_a_frame(who)  # The camera can still report the eye from before setpos.
+    row = here()
     yaw, pitch = carry.aim_angles(row["eye"], row["horse"]["position"], 75)
     ctx.console_on(who, f"player.setangle z {yaw:.3f}")
     ctx.console_on(who, f"player.setangle x {pitch:.3f}")

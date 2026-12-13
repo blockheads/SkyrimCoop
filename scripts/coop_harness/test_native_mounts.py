@@ -1,6 +1,7 @@
 """The two native views can disagree even with the same apparent pose."""
 import math
 import unittest
+from unittest.mock import Mock, patch
 
 from .scenarios import native_mounts as mounts
 
@@ -27,6 +28,30 @@ def views(driver=None, passenger=False):
 
 
 class NativeSeats(unittest.TestCase):
+    def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
+        # 042025, after both seats retired. The old guest spot put the host in the crosshair.
+        row = views()["guest"]
+        row["horse"].update(yaw=1.025, position=[18273, -46638, -164], form=99)
+        row["riders"]["1"]["position"] = [18208, -46564, -178]
+        row.update(first_person=True, target=99, ride_prompt=True)
+        ctx = Mock()
+        ctx.wait_for.side_effect = lambda label, check, timeout, **kw: check()
+
+        def move(who, command):
+            if ".setpos" in command:
+                _, axis, value = command.split()
+                p = row["riders"]["2"]["position"]
+                p["xy".index(axis)] = float(value)
+                row["eye"] = [p[0], p[1], -60]
+
+        ctx.console_on.side_effect = move
+        with patch.object(mounts, "read", return_value=row), patch.object(mounts.carry, "key") as key:
+            mounts.mount(ctx, 7, "guest")
+        point = row["riders"]["2"]["position"][:2]
+        self.assertAlmostEqual(math.dist(point, row["horse"]["position"][:2]), 130, places=2)
+        self.assertGreater(math.dist(point, row["riders"]["1"]["position"][:2]), 150)
+        key.assert_called_once_with(ctx, "guest", "e", 0.12)
+
     def test_each_game_uses_its_own_handles(self):
         for driver in ("1", "2"):
             for passenger in (False, True):
