@@ -317,7 +317,7 @@ TEST_CASE_METHOD(RideGames, "No boarding a horse an NPC rides", "[mounts][passen
     host.Rides().Report({bay, {}, {hall}, 950});
     Frame(3);
     CHECK(home.HorseAt().ride != npc);
-    for (auto* guest : {&benGame, &cyGame})
+    for (const auto* guest : {&benGame, &cyGame})
         CHECK_FALSE(guest->native.links.contains(guard.actor));
     Drive(benGame);
 }
