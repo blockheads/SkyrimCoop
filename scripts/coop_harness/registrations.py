@@ -19,6 +19,7 @@ from .scenarios import (
     movement,
     native_death,
     native_followers,
+    native_images,
     native_mounts,
     native_pairs,
     native_physics,
@@ -112,6 +113,7 @@ def register_flows(registry):
     registry.add("native-unequip", ["inventory", "hands"], inventory.scenario_native_unequip, fixture="loaded")  # hand-written: compare matching outfits before and after a guest removes one
     registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
+    registry.add("native-images", ["join", "scripts"], native_images.run, fixture="loaded")  # hand-written: measure actual modifier ages across a native world load
     registry.add("native-tools", ["dev-commands", "time", "npc"], native_tools.run, fixture="loaded")  # hand-written: count rendered actors after chat commands return through the native console
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body

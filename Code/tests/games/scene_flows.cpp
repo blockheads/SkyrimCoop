@@ -784,7 +784,7 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
                  "[screen][join][dragonborn][req:general/arriving-later:R2][req:general/arriving-later:R3]")
 {
     const ScreenEffect absorb{.op = ScreenOp::Image, .form = 0x280be, .strength = 1.f};
-    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
     REQUIRE(vm->Post(quest, absorb));
     REQUIRE(vm->Post(quest, dark));
     Frames();
@@ -799,7 +799,7 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
     const auto state = GENERATE(AtJoin::Finished, AtJoin::Playing, AtJoin::Restored);
     const bool running = state != AtJoin::Finished;
     if (running)
-        home.images.at(absorb.form) = {.elapsed = 1.75f, .duration = 2.f};
+        home.images.at(absorb.form) = {.elapsed = 1.75f, .duration = 18.f};
     else
     {
         home.images.erase(absorb.form);
@@ -811,7 +811,7 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
     FakeScenes late;
     const bool restored = state == AtJoin::Restored;
     if (restored)
-        late.images[absorb.form] = {.elapsed = .25f, .duration = 2.f};
+        late.images[absorb.form] = {.elapsed = .25f, .duration = 18.f};
     Game arrival{world, cy, ana, third, {.inventory = bag, .scenes = &late}};
     otherGuest = &arrival;
     REQUIRE(host.Join(cy, {third}));
@@ -843,7 +843,7 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
 TEST_CASE_METHOD(SceneGames, "A held fade restored by Skyrim has one instance and the story can still remove it",
                  "[screen][join][save-sync][req:general/once:R2][req:party/the-partys:R10]")
 {
-    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
     const bool loadedWorld = GENERATE(true, false);
     if (loadedWorld)
     {
@@ -881,7 +881,7 @@ TEST_CASE_METHOD(SceneGames, "A held fade restored by Skyrim has one instance an
 TEST_CASE_METHOD(SceneGames, "A join in the frame of Apply inherits the image before the host can play it",
                  "[screen][join][req:general/arriving-later:R5]")
 {
-    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
     REQUIRE(vm->Post(quest, dark));
     host.UpdateAt(0);
     REQUIRE(home.images.empty());
@@ -976,7 +976,7 @@ TEST_CASE_METHOD(SceneGames, "A shake and FadeToBlack image arrive and clear wit
                  "[cutscene][screen][req:party/the-partys:R10]")
 {
     const bool held = GENERATE(false, true);
-    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
     const ScreenEffect shake{.op = ScreenOp::Shake, .strength = 0.5f, .duration = 2.f};
     if (held)
         vm->Post(quest, take);

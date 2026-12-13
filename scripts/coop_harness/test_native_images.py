@@ -1,0 +1,31 @@
+"""The two native clocks must describe a single running image and one held fade."""
+import unittest
+
+from .common import FADE_TO_BLACK_IMOD
+from .registrations import register_flows
+from .registry import Registry
+from .runner import Runner
+from .scenarios import native_images as images
+
+
+class NativeImages(unittest.TestCase):
+    def test_loaded_check_is_explicit_only(self):
+        runner = Runner()
+        runner.registry = Registry()
+        register_flows(runner.registry)
+        name = "native-images"
+        self.assertEqual(runner.registry[name].fixture, "loaded")
+        self.assertNotIn(name, runner.scenario_names([], "scripts"))
+        self.assertEqual(runner.scenario_names([name], None), [name])
+
+    def test_missing_duplicate_and_finished_instances_are_not_alignment(self):
+        hold = dict(form=images.HOLD, animated=False)
+        active = dict(form=images.SEQUENCE, animated=True, duration=165, elapsed=23.5)
+        self.assertEqual(images.age([hold, active]), 23.5)
+        self.assertEqual(images.age([active, hold]), 23.5)
+        for rows in ([hold], [active], [hold, active, active], [active, hold, hold],
+                     [hold, active, dict(form=FADE_TO_BLACK_IMOD)],
+                     [dict(hold, animated=True), active], [hold, dict(active, elapsed=166)],
+                     [hold, dict(active, elapsed=0)]):
+            with self.subTest(rows=rows):
+                self.assertIsNone(images.age(rows))
