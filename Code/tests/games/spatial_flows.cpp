@@ -160,6 +160,8 @@ TEST_CASE_METHOD(Watchers, "Two scripts waiting on the same camera keep their ow
     away.visible = true;
     REQUIRE_FALSE(Ask().has_value());
     REQUIRE(vm->sight.Wait(firstCall, wall) == ScriptPost::Queued);
+    Frames(1, true); // Measure from dispatch, including the case where the preceding frame stalled.
+    REQUIRE_FALSE(away.checks.empty());
     Frames(36, true);
     REQUIRE(vm->sight.Wait(later, wall) == ScriptPost::Queued);
     Frames(3, true);
