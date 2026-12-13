@@ -12,7 +12,7 @@ REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "r
 
 
 def check_folder(ctx, folder, owned):
-    entries = set(folder.iterdir())
+    entries = solo_save.save_entries(folder)
     if entries != set(owned):
         raise ctx.failure(f"Unexpected save folder contents in {folder}: {entries ^ set(owned)}")
     for path, old in owned.items():
@@ -34,7 +34,7 @@ def own(ctx, files, folder, path, kind, kept):
     if not path or path.parent != folder or not path.match(f"{kind}*.ess") or path in kept:
         raise ctx.failure(f"Expected a new {kind} in {folder}, got {path}")
     # Never adopt one of several candidates, even for a quicksave or autosave.
-    if set(folder.iterdir()) - set(kept) - {path, path.with_suffix(".skse")}:
+    if solo_save.save_entries(folder) - set(kept) - {path, path.with_suffix(".skse")}:
         raise ctx.failure(f"Unexpected files alongside {path}")
     owned = kept | solo_save.own(ctx, files, path)
     check_folder(ctx, folder, owned)

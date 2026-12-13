@@ -1,5 +1,6 @@
 """Exercise Skyrim's own save routes with no party, using an empty, isolated prefix."""
 import os
+import stat
 from contextlib import ExitStack
 
 from . import arrival, native_save
@@ -7,9 +8,21 @@ from ..common import ACTIVATE_KEY, DOWN_KEY, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUI
 from ..utilities import log
 
 
+def save_entries(folder):
+    """An ordinary empty capture directory can outlive a visit. Other entries block a write."""
+    entries = set(folder.iterdir())
+    private = folder / "SkyrimCoop"
+    if private in entries:
+        info = private.lstat()
+        linked = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        if stat.S_ISDIR(info.st_mode) and not linked and not any(private.iterdir()):
+            entries.remove(private)
+    return entries
+
+
 def verify_only_save(ctx, expected, before, rows):
     # A slot on screen and the two files on disk must still be ours at confirmation.
-    if rows != 2 or set(expected.parent.iterdir()) != set(before):
+    if rows != 2 or save_entries(expected.parent) != set(before):
         raise ctx.failure("Overwrite requires New Save and just this run's manual save")
     for path, old in before.items():
         now = path.lstat()
@@ -76,7 +89,7 @@ def refusals(ctx):
 def run(ctx):
     """Journal new and overwrite, F5 and F9, a door autosave and Continue. Distinct gold proves each load."""
     folder = native_save.save_path(ctx, "", "probe").parent
-    if any(folder.iterdir()):
+    if save_entries(folder):
         raise ctx.failure(f"solo-save requires an empty test Saves directory: {folder}")
     refusals(ctx)
 
@@ -106,7 +119,7 @@ def run(ctx):
         revised = increase()
         replacement = ctx.journal_new_save("", verify_overwrite=lambda rows: verify_only_save(ctx, first, before, rows))
         revised_files = own(ctx, files, replacement)
-        if set(folder.iterdir()) != set(revised_files):
+        if save_entries(folder) != set(revised_files):
             raise ctx.failure("Overwrite left the previous save in the folder")
         increase()
         ctx.load_latest_from_menu("")

@@ -50,6 +50,26 @@ class PartySave(unittest.TestCase):
                 orphan.unlink()
             join.assert_not_called()
 
+    def test_empty_capture_folder_survives_a_visit_and_a_manual_overwrite(self):
+        private = self.host / "SkyrimCoop"
+        private.mkdir()
+        party_save.check_folder(self.ctx, self.host, {})
+        with ExitStack() as files:
+            save = self.write(self.host / "Save1.ess")
+            owned = party_save.own(self.ctx, files, self.host, save, "Save", {})
+            party_save.solo_save.verify_only_save(self.ctx, save, owned, 2)
+            (private / "partial.ess").write_bytes(b"keep")
+            with self.assertRaisesRegex(AssertionError, "Unexpected save folder"):
+                party_save.check_folder(self.ctx, self.host, owned)
+            with self.assertRaisesRegex(AssertionError, "Overwrite"):
+                party_save.solo_save.verify_only_save(self.ctx, save, owned, 2)
+        self.assertEqual((private / "partial.ess").read_bytes(), b"keep")
+
+    def test_a_link_to_an_empty_folder_is_never_an_empty_capture_folder(self):
+        (self.host / "SkyrimCoop").symlink_to(self.guest, target_is_directory=True)
+        with self.assertRaisesRegex(AssertionError, "Unexpected save folder"):
+            party_save.check_folder(self.ctx, self.host, {})
+
     def test_wrong_folder_wrong_kind_and_ambiguous_writes_are_never_claimed(self):
         outside = self.write(self.guest / "Quicksave0.ess")
         quick = self.write(self.host / "Quicksave0.ess")
