@@ -291,6 +291,34 @@ TEST_CASE_METHOD(Watchers, "An NPC's death script names the killer and shakes bo
     CHECK(awayScreen.played == std::vector{shake});
 }
 
+TEST_CASE_METHOD(Watchers, "Each dragon's absorb plays on both screens when the second killer is the guest",
+                 "[scripts][death][screen][dragonborn][req:party/who-the-player-is:R2]"
+                 "[req:party/the-partys:R10][req:general/once:R2]")
+{
+    // MQKillDragonScript.DeathSequence applies DragonPowerAbsorbISM each time. It never calls Remove.
+    constexpr uint64_t quest = 0xffff00035d56;
+    const ScreenEffect absorb{.op = ScreenOp::Image, .form = 0x280be, .strength = 1.f};
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    uint64_t dragon = 0xffffff001234;
+    std::vector<ScreenEffect> expected;
+    for (const auto killer : {0x14U, copy})
+    {
+        const auto death = vm->Event({dragon, "OnDeath"}, {});
+        REQUIRE(death);
+        vm->Query(10, death, dragon, std::array{killer}, "OnDeath");
+        vm->Start(10, 11);
+        const auto sequence = vm->Native(11, quest);
+        CHECK(sequence.Plan({{"Game", "GetPlayer"}}).cause.line.character == (killer == copy ? second : first));
+        REQUIRE(host.ScreenInput()->Post({sequence.cause, quest}, absorb));
+        vm->End(11);
+        Frames(8);
+        expected.push_back(absorb);
+        CHECK(homeScreen.played == expected);
+        CHECK(awayScreen.played == expected);
+        ++dragon;
+    }
+}
+
 TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player and its copy of the other actor",
                  "[world][visual][dragonborn][cutscene][req:general/same-on-every-game:R2][req:party/the-partys:R10]")
 {
