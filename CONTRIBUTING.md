@@ -2,7 +2,7 @@
 
 Thanks for helping. This page is all you need to make a first change.
 
-Read [docs/architecture.md](docs/architecture.md) first. It is one page.
+Start with the [pickup walkthrough](docs/architecture.md#follow-a-pickup).
 
 ## Set up
 
@@ -35,16 +35,19 @@ Skyrim really does.
 
 ## The rules
 
-Rules 1 and 2 are checked by the build and `scripts/check.sh`. Old code still breaks some of the others (rule 3
-most of all); new code must not.
+See the [layer table](docs/architecture.md#the-layers) for allowed dependencies. `scripts/check.sh` runs
+`scripts/check_layout.py --strict`.
 
 **Structure**
 
-1. **Layers point one way:** `plugin -> engine -> sync -> encoding`. Never include upwards.
-2. **`sync` never includes an engine header.** It asks for what it needs through a port (a small interface).
-3. **`engine` makes no decisions.** It holds Skyrim's structs, hooks and calls. A hook reports what happened.
-4. **One folder per feature.** Its service, host rule, guest part, port and tests sit together.
-5. **Host code and guest code are separate files** (`Host*`, `Guest*`). No "am I the host?" checks inside them.
+1. **Describe Skyrim in `Code/engine/`.** Keep typed layouts and native entry points independent of `sync`.
+2. **Intercept calls in `Code/hooks/`.** The plugin connects callbacks. Adapters in `Code/adapters/` read
+   native state and perform approved operations through feature ports.
+3. **Make decisions in `Code/sync/<feature>/rules/`.** Named pure handlers take values and return answers.
+   The feature owns the records and applies the answers. Keep Skyrim headers out of `sync`.
+4. **Connect features in `Code/sync/game/`.** Only the host constructs shared writers. Every game handles
+   local input and presentation.
+5. **Keep tests under `Code/tests/`.** Put whole-game flows in `games/` and fake port implementations in `fake/`.
 
 **Size**
 
@@ -95,8 +98,8 @@ The full flow, with the tools, is in [docs/design/testing.md](docs/design/testin
 - [docs/design/glossary.md](docs/design/glossary.md): the words (host, guest, owner, copy, player)
 - [docs/re/](docs/re/): what we know about Skyrim's engine
 
-A code comment or note may point at a design note under `docs/design`, `docs/research` or `docs/reports`. Those were
-removed on 2026-11-26 and read from history: `git show b7b43a3bd:docs/design/<name>.md`.
+For older notes removed from `docs/design`, `docs/research` or `docs/reports` on 2026-11-26, use
+`git show b7b43a3bd:docs/design/<name>.md` with the original path.
 
 ## License
 
