@@ -1,11 +1,17 @@
 """The two native views can disagree even with the same apparent pose."""
 import ast
+import json
+import tempfile
+from contextlib import nullcontext
 import math
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .checks import mounts as checks
+from .checks.dismount import exit_motion, range_excess
+from .objects import AnimTrace
+from .session import Session
 from .errors import TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
@@ -18,13 +24,13 @@ def views(driver=None, passenger=False):
     for who, number in mounts.PLAYERS.items():
         base = int(number) * 100
         body = dict(life=5, root=[10, 20, 0], position=[10, 20, 0], changing=False, paired=False, dead=False)
-        horse = dict(body, handle=base, interaction=bool(driver), driver=base + int(driver) if driver else 0,
+        horse = dict(body, form=base, handle=base, interaction=bool(driver), driver=base + int(driver) if driver else 0,
                      target=base if driver else 0, steering=number == driver)
         riders = {}
         for player in mounts.PLAYERS.values():
             handle = base + int(player)
             seated = passenger or player == driver
-            riders[player] = dict(body, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
+            riders[player] = dict(body, form=handle, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
                                    target=base if seated else 0, pending=False, sit=3 if seated else 0, pose=seated,
                                    serial=handle + 10 if seated else 0, slot=horse["driver"] + 10 if driver else 0,
                                    adopted=False, graph=seated, controller=seated, installed=seated, readers=0,
@@ -127,10 +133,13 @@ class NativeSeats(unittest.TestCase):
         with (patch.object(mounts.population, "fresh"), patch.object(mounts, "connect"),
               patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "mount"),
               patch.object(mounts, "drive", return_value=both), patch.object(mounts, "read", side_effect=reads) as read,
+              patch.object(mounts, "watch_exit", return_value=nullcontext(Mock())) as record,
               patch.object(mounts, "log"), patch("coop_harness.actions.input.log")):
             mounts.mounted_join(ctx)
         self.assertEqual(ctx.hold_key.call_args_list, [call("guest", "e", 0.12), call("host", "e", 0.12)])
         self.assertEqual(read.call_count, len(reads))
+        self.assertEqual([entry.args[1:] for entry in record.call_args_list],
+                         [("M3-passenger", "guest"), ("M4-driver", "host")])
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
@@ -229,9 +238,11 @@ class NativeSeats(unittest.TestCase):
 
         ctx = Mock()
         ctx.wait_for.side_effect = timeout
-        with patch.object(mounts, "read", side_effect=rows.values()) as read:
+        with tempfile.TemporaryDirectory() as folder, patch.object(mounts, "read", side_effect=rows.values()) as read:
+            ctx.new_run_dir.return_value = Path(folder)
             with self.assertRaises(Failure) as caught:
                 mounts.Ride(ctx, 42).until("exit", checks.release_problems)
+            self.assertEqual(json.loads((Path(folder) / "last.json").read_text()), rows)
         self.assertEqual(str(caught.exception), f"{paired} | {playback}")
         self.assertEqual(read.call_count, 2)
 
@@ -254,6 +265,17 @@ class NativeSeats(unittest.TestCase):
             rows = views()
             rows["host"]["riders"]["1"][root] = 1
             self.assertTrue(checks.seat_problems(rows))
+
+    def test_a_zero_handle_is_unresolved_and_a_new_live_handle_is_a_replacement(self):
+        rows = views("2", True)
+        before = checks.identities(rows)
+        copy = rows["host"]["riders"]["2"]
+        for field in ("life", "handle"):
+            with self.subTest(field=field), patch.dict(copy, {field: 0}):
+                self.assertFalse(checks.replacements(before, rows))
+                self.assertTrue(checks.seat_problems(rows, "2", True))
+                copy[field] = 99
+                self.assertIn(f"[host] guest {field}", checks.replacements(before, rows)[0])
 
     def test_replacement_and_different_world(self):
         rows = views()
@@ -291,3 +313,146 @@ class RenderedGait(unittest.TestCase):
                 samples = walk()
                 samples[2][key] = value
                 self.assertFalse(checks.strides(samples))
+
+
+def exit_samples(before, paths):
+    """The two games have different form numbers. Times are microseconds from a shared origin."""
+    bodies, events = {}, {}
+    for who, row in before.items():
+        rider = row["riders"]["2"]
+        form = rider["form"]
+        bodies[who] = [dict(t=10000 + 16000 * i, id=form, owner=2, subject=42, actor_life=rider["life"],
+                            world=row["world"], pelvis=[10, 20, z]) for i, z in enumerate(paths[who])]
+        events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0)
+                       for i, b in enumerate(bodies[who])]
+        events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
+    return bodies, events
+
+
+class DismountChecks(unittest.TestCase):
+    def setUp(self):
+        self.before = views("1", True)
+        self.path = [110, 105, 98, 82, 65, 48, 43]
+        self.bodies, self.events = exit_samples(self.before, dict.fromkeys(checks.PLAYERS, self.path))
+
+    def review(self):
+        return exit_motion(self.before, ["guest"], self.bodies, self.events, 20000)
+
+    def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
+        for copy, jump, extra in (([110, 110] + self.path, False, 0),
+                                  ([110, 105, 49, 48, 43], True, 0),
+                                  ([110, 125, 145, 121, 95, 71, 43], False, 35)):
+            with self.subTest(copy=copy):
+                self.bodies, self.events = exit_samples(self.before, {"host": copy, "guest": self.path})
+                result = self.review()
+                self.assertFalse(result.missing)
+                self.assertEqual(bool(result.failures), jump)
+                if jump:
+                    self.assertIn("[host] guest pelvis step 56.0", result.failures[0])
+                self.assertIn(f"height outside owner range {extra:+.1f}", " ".join(result.notes))
+
+    def test_horizontal_range_and_missing_evidence(self):
+        self.bodies["host"][2]["pelvis"][0] += 20
+        self.assertIn("distance outside owner range +20.0", " ".join(self.review().notes))
+        self.bodies["guest"].clear()
+        self.assertTrue(self.review().missing)
+        with self.assertRaises(ValueError):
+            range_excess([1], [])
+
+    def test_mismatched_life_replacement_and_gap_are_not_clean(self):
+        frame = self.bodies["host"][2]
+        for field in ("actor_life", "world", "owner"):
+            with patch.dict(frame, {field: 91}):
+                self.assertIn("identity", self.review().missing[0])
+        with patch.dict(frame, registration=42):
+            self.assertIn("replaced", self.review().failures[0])
+        with patch.dict(frame, pelvis=None):
+            self.assertIn("incomplete", self.review().missing[0])
+        self.events["host"].pop(1)
+        self.assertIn("gap", self.review().missing[0])
+
+    def test_no_clip_data_differs_from_an_observed_empty_pose(self):
+        row = self.events["host"].pop()
+        self.assertIn("no clip observations", self.review().missing[0])
+        row["clips"] = []
+        self.events["host"].append(row)
+        self.assertIn("no clip playing", self.review().failures[0])
+
+
+class ExitCapture(unittest.TestCase):
+    """Use the actual trace lifecycle with local replies. Never open a connection or capture a screen."""
+
+    def setUp(self):
+        self.folder = Path(self.enter_temp())
+        self.ctx = Session()
+        self.ctx.held_a_frame = Mock()
+        self.ride = mounts.Ride(self.ctx, 42)
+        self.ride.last = views("1", True)
+        self.bodies, self.events = exit_samples(self.ride.last, dict.fromkeys(checks.PLAYERS, [110, 85, 60]))
+        self.stops = []
+        for who in checks.PLAYERS:
+            self.ctx.game(who).rpc = Mock(side_effect=lambda request, timeout=3, who=who: self.reply(who, request))
+        for replacement in (patch("coop_harness.objects.TRACES", self.folder),
+                            patch.dict("os.environ", COOP_TRACE_VIDEO="0"),
+                            patch.object(AnimTrace, "_logs")):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+
+    def enter_temp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return directory.name
+
+    def reply(self, who, request):
+        cmd = request["cmd"]
+        if request.get("stop"):
+            self.stops.append((who, cmd))
+            entries = (self.bodies if cmd == "body_trace" else self.events)[who]
+            return dict(ok=True, entries=entries, dropped=0)
+        return dict(ok=True, entries=[], dropped=0)
+
+    def test_timeout_saves_both_games_even_when_cleanup_fails_on_one(self):
+        def broken(request, timeout=3):
+            if request["cmd"] == "body_trace" and request.get("stop"):
+                raise OSError("lost host")
+            return self.reply("host", request)
+
+        self.ctx.host.rpc.side_effect = broken
+        with self.assertRaisesRegex(Failure, "original timeout"):
+            with mounts.watch_exit(self.ride, "M3", "guest") as capture:
+                capture.pressed = 20000
+                raise Failure("original timeout")
+        self.assertIn(("guest", "body_trace"), self.stops)
+        self.assertIn(("host", "anim_trace"), self.stops)
+        self.assertIn(("guest", "anim_trace"), self.stops)
+        self.assertIn("lost host", " ".join(self.ride.findings))
+        self.assertTrue(next(self.folder.rglob("exit.json")).exists())
+        self.assertFalse(self.ctx.OPEN_TRACES)
+
+    def test_interrupted_start_stops_every_recorder_it_started(self):
+        def refused(request, timeout=3):
+            if request.get("refs"):
+                return dict(ok=False, error="unavailable")
+            return self.reply("guest", request)
+
+        self.ctx.guest.rpc.side_effect = refused
+        with self.assertRaisesRegex(Failure, "unavailable"):
+            with mounts.watch_exit(self.ride, "M3", "guest"):
+                self.fail("input must not run")
+        self.assertIn(("host", "body_trace"), self.stops)
+        self.assertIn(("host", "anim_trace"), self.stops)
+        self.assertIn(("guest", "anim_trace"), self.stops)
+        self.assertFalse(self.ctx.OPEN_TRACES)
+
+    def test_success_records_both_games_and_an_interruption_releases_them(self):
+        with mounts.watch_exit(self.ride, "M3", "guest") as capture:
+            capture.pressed = 20000
+        self.assertFalse(self.ride.findings)
+        self.assertEqual(len(self.stops), 4)
+        saved = json.loads(next(self.folder.rglob("exit.json")).read_text())
+        self.assertEqual(saved["frames"], self.bodies)
+        with self.assertRaises(KeyboardInterrupt):
+            with mounts.watch_exit(self.ride, "M4", "guest"):
+                raise KeyboardInterrupt
+        self.assertEqual(len(self.stops), 8)
+        self.assertIsNone(self.ride.recording)

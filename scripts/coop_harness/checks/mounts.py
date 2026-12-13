@@ -13,6 +13,22 @@ def identities(rows):
             for who, row in rows.items()}
 
 
+def replacements(initial, rows):
+    """Zero denotes an unresolved reference. Only a different real identity proves replacement."""
+    problems = []
+    for who, (world, horse, host, guest) in initial.items():
+        row = rows[who]
+        if row["world"] and row["world"] != world:
+            problems.append(f"[{who}] world {world} replaced by {row['world']}")
+        for label, old, body in (("horse", horse, row["horse"]), ("host", host, row["riders"].get("1")),
+                                 ("guest", guest, row["riders"].get("2"))):
+            if body:
+                for field, previous in zip(("handle", "life"), old):
+                    if body[field] and body[field] != previous:
+                        problems.append(f"[{who}] {label} {field} {previous} replaced by {body[field]}")
+    return problems
+
+
 def body_problems(label, body):
     problems = []
     if body["root"] is None:
@@ -97,7 +113,7 @@ def seat_problems(rows, driver=None, passenger=False, *, adopted=False):
     problems = []
     for who in PLAYERS:
         problems += screen_problems(who, rows[who], driver, passenger, adopted=adopted)
-    if host["world"] != guest["world"]:
+    if not host["world"] or host["world"] != guest["world"]:
         problems.append(f"Different worlds: host {host['world']}, guest {guest['world']}")
     if host["horse"]["life"] != guest["horse"]["life"]:
         problems.append("Different horse lives")
@@ -121,8 +137,7 @@ def release_problems(rows, previous=None):
     if not horse.get("graph") or horse["played"] <= 0:
         problems.append(f"[guest] missing horse playback: graph={horse.get('graph')}, tick={horse['played']}")
     elif previous:
-        if all(set(row["riders"]) == set(PLAYERS.values()) for row in rows.values()) and identities(rows) != identities(previous):
-            problems.append("Horse or rider replaced after release")
+        problems += replacements(identities(previous), rows)
         last = previous["guest"]["horse"]
         if horse["graph"] != last["graph"]:
             problems.append("[guest] horse graph replaced")

@@ -39,8 +39,10 @@ def key(ctx, who, button, seconds):
     ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
     log(f"[{who}] {button} down for {seconds:.2f}s")
     start = time.monotonic()
+    requested_us = time.time_ns() // 1000
     ctx.hold_key(who, button, seconds)
     log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
+    return requested_us
 
 
 class InputActions:

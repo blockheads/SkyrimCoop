@@ -11,25 +11,10 @@ from ..common import (
     PLAYER_HORSE_FACTION,
     RIVER_CELL,
 )
+from ..checks.dismount import bad_clip_spans, step_limit
 from ..errors import TestFailure
 from ..comparisons import distance
 from ..utilities import log
-
-
-def bad_clip_spans(name, clips, longest=0.1):
-    """Each actor's span of samples with no clip playing or clips not loaded (a T-pose) lasting longest seconds or
-    more, or still bad at the trace's end: one problem each."""
-    problems, bad = [], {}  # actor -> (since, what), kept from its first bad sample until a good one
-    for entry in clips:
-        if entry.get("kind") != "clips":
-            continue
-        actor = entry["actor"]
-        unloaded = [clip for clip, detail in (entry.get("detail") or {}).items() if not detail.get("loaded")]
-        if unloaded or not entry.get("clips"):
-            bad.setdefault(actor, (entry["t"], f"clips not loaded {unloaded}" if unloaded else "no clip playing"))
-        elif (since := bad.pop(actor, None)) and (entry["t"] - since[0]) / 1e6 >= longest:
-            problems.append(f"[{name} {actor:X}] {since[1]} for {(entry['t'] - since[0]) / 1e6:.2f} s")
-    return problems + [f"[{name} {actor:X}] {what} to the end" for actor, (_, what) in bad.items()]
 
 
 class MountsActions:
@@ -425,7 +410,7 @@ class MountsActions:
                 if (before := last.get(entry["id"])) is not None:
                     seconds = max((entry["t"] - before[0]) / 1e6, 0.0)
                     moved = distance(at, before[1])
-                    if moved > max(most, 1500.0 * seconds):
+                    if moved > step_limit(seconds, most):
                         first, count = snapped.get(entry["id"], (entry["t"], 0))
                         if moved <= snap and count < (2 if pop else 1) and entry["t"] - first <= pop * 1e6:
                             snapped[entry["id"]] = (first, count + 1)

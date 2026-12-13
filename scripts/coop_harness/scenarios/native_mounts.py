@@ -1,11 +1,15 @@
 """Both players drive the same horse, board with E and get off again in Riverwood."""
 # hand-written: observe the actual single slot, each native installation and the copy's rendered gait.
+import json
 import math
 from time import monotonic
 
 from . import pickup, population
+from .mount_trace import watch_exit
 from ..actions.input import aim_angles, key
-from ..checks.mounts import PLAYERS, identities, release_problems, screen_problems, seat_problems, stop_problems, strides
+from ..checks.mounts import (
+    PLAYERS, identities, release_problems, replacements, screen_problems, seat_problems, stop_problems, strides,
+)
 from ..common import CREATED_ID
 from ..utilities import log
 
@@ -26,6 +30,7 @@ def run(ctx):
     guest = board_driver(ride, "guest")
     stopped = ride_together(ride, "guest", "host", guest)
     driver_gets_off(ride, "guest", stopped)
+    ride.check_exits()
 
 
 def board_driver(ride, driver):
@@ -44,22 +49,33 @@ def ride_together(ride, driver, passenger, solo, *, adopted=False):
 
 
 def passenger_gets_off(ride, stopped, *, adopted=False):
-    off(ride, "guest")
-    alone = ride.until("guest exit restores the original driver's slot and steering",
-                       lambda rows: seat_problems(rows, "1", adopted=adopted))
-    ride.check_link(stopped, alone, "1")
+    log("M3  Watch host view. Guest gets off first. Host keeps steering.")
+    ready_to_exit(ride, "guest")
+    with watch_exit(ride, "M3-passenger", "guest") as capture:
+        capture.pressed = key(ride.ctx, "guest", "e", 0.12)
+        alone = ride.until("guest exit restores the original driver's slot and steering",
+                           lambda rows: seat_problems(rows, "1", adopted=adopted))
+        ride.check_link(stopped, alone, "1")
 
 
 def driver_gets_off(ride, driver, stopped):
-    off(ride, driver)
+    if driver == "host":
+        section, departing = "M4-driver", ("host",)
+        log("M4  Watch guest view. Host gets off alone.")
+    else:
+        section, departing = "M7-both", ("guest", "host")
+        log("M7  Watch both screens. Guest gets off with the host still aboard.")
 
     def dismounted(rows):
         if problems := stop_problems(stopped, rows):
             raise ride.ctx.failure(" | ".join(problems))
         return release_problems(rows)
 
-    free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
-    ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
+    ready_to_exit(ride, driver)
+    with watch_exit(ride, section, *departing) as capture:
+        capture.pressed = key(ride.ctx, driver, "e", 0.12)
+        free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
+        ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
 
 
 class Ride:
@@ -70,19 +86,37 @@ class Ride:
         self.subject = subject
         self.initial = None
         self.last = None
+        self.recording = None
+        self.findings = []
+
+    def check_exits(self):
+        # A measured jump must fail the run, even if it was safe to keep riding.
+        if self.findings:
+            raise self.ctx.failure(" | ".join(self.findings))
 
     def until(self, label, check, timeout=15):
         problems = []
 
         def observed():
             self.last = {who: read(self.ctx, who, self.subject) for who in PLAYERS}
-            if self.initial and all(set(row["riders"]) == set(PLAYERS.values()) for row in self.last.values()):
-                if identities(self.last) != self.initial:
-                    raise self.ctx.failure(f"{label}: world, horse or rider replaced")
+            if self.recording:
+                self.recording.drain_if_due()
+            if self.initial and (changed := replacements(self.initial, self.last)):
+                raise self.ctx.failure(" | ".join(changed))
             problems[:] = check(self.last)
             return None if problems else self.last
 
-        rows = self.ctx.wait_for(label, observed, timeout, explain=lambda: " | ".join(problems))
+        try:
+            rows = self.ctx.wait_for(label, observed, timeout, explain=lambda: " | ".join(problems))
+        except Exception:
+            if self.last:
+                try:
+                    path = self.ctx.new_run_dir("mounts") / "last.json"
+                    path.write_text(json.dumps(self.last, indent=2) + "\n")
+                    log(f"Last mount observations: {path}")
+                except OSError as error:
+                    log(f"Could not save mount observations: {error}")
+            raise
         if self.initial is None:
             self.initial = identities(rows)
         return rows
@@ -138,6 +172,7 @@ def mounted_join(ctx):
     stopped = ride_together(ride, "host", "guest", solo, adopted=True)
     passenger_gets_off(ride, stopped, adopted=True)
     driver_gets_off(ride, "host", stopped)
+    ride.check_exits()
 
 
 def connect(ctx):
@@ -270,10 +305,13 @@ def drive(ride, driver, start, *, adopted=False):
     return end
 
 
-def off(ride, who):
-    def clear():
-        row = read(ride.ctx, who, ride.subject)
-        return row["target"] in (0, row["horse"]["form"]) and row.get("mount_camera")
+def ready_to_exit(ride, who):
+    last = {}
 
-    ride.ctx.wait_for(f"[{who}] clear crosshair before dismount", clear, 4)
-    key(ride.ctx, who, "e", 0.12)
+    def clear():
+        nonlocal last
+        last = read(ride.ctx, who, ride.subject)
+        return last["target"] in (0, last["horse"]["form"]) and last.get("mount_camera")
+
+    ride.ctx.wait_for(f"[{who}] clear crosshair before dismount", clear, 4,
+                      explain=lambda: f"target={last['target']:X}, mount_camera={last.get('mount_camera')}")
