@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <inventory/rules/Pickup.h>
+#include <utility>
 
 namespace Coop
 {
@@ -23,17 +24,22 @@ std::optional<Reason> RefuseTap(const Taker* apPlayer, const LooseItem* apKnown,
     return {};
 }
 
-std::variant<Taken, Reason> DecideTake(const Taker* apPlayer, const LooseItem* apItem, const Take& aTap, int32_t aCount)
+std::variant<Taken, Unavailable> DecideTake(PlayerId aSender, const Taker* apPlayer, const LooseItem* apItem,
+                                            const Take& aTap, int32_t aHeld)
 {
-    if (auto reason = RefuseTap(apPlayer, apItem, aTap))
-        return *reason;
+    if (const auto reason = RefuseTap(apPlayer, apItem, aTap))
+        return Unavailable{aTap.object, *reason};
     if (!apItem || !apItem->item.WellFormed() || apItem->count <= 0)
-        return Reason::Gone;
-    if (aTap.seen != Quantity{apItem->item, apItem->count})
-        return Reason::DifferentStack;
-    if (aCount > INT32_MAX - apItem->count)
-        return Reason::Overflow;
-    return Taken{apItem->object, apItem->grip, {}, {apItem->item, apItem->count}, aTap.theft};
+        return Unavailable{aTap.object, Reason::Gone};
+
+    Quantity stack{apItem->item, apItem->count};
+    if (aTap.seen != stack)
+        return Unavailable{.object = aTap.object,
+                           .reason = Reason::DifferentStack,
+                           .roll = RollCorrection{aTap.actor, aTap.seen.item.base, std::move(stack)}};
+    if (aHeld > INT32_MAX - stack.count)
+        return Unavailable{aTap.object, Reason::Overflow};
+    return Taken{apItem->object, apItem->grip, aSender, std::move(stack), aTap.theft};
 }
 
 RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal, ActorLife aActor)

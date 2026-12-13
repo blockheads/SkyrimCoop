@@ -6,13 +6,18 @@ using namespace Coop;
 
 TEST_CASE("A tap releases even a different player's grip", "[req:features/physics:R2]")
 {
+    const PlayerId sender{7};
     const Taker player{{SubjectId{8}, LifeId{1}}};
     const LooseItem cup{SubjectId{2}, StackKey{ItemId{5}}, true, Grip{PlayerId{2}, ActionId{88}}};
-    const Take tap{cup.object, player.body, {cup.item, cup.count}};
-    REQUIRE(std::get<Taken>(DecideTake(&player, &cup, tap, 0)).released == cup.grip);
-    CHECK_FALSE(std::holds_alternative<Taken>(DecideTake(nullptr, &cup, tap, 0)));
-    CHECK_FALSE(std::holds_alternative<Taken>(DecideTake(&player, nullptr, tap, 0)));
-    CHECK_FALSE(std::holds_alternative<Taken>(DecideTake(&player, &cup, tap, INT32_MAX)));
+    const Take tap{cup.object, player.body, {cup.item, cup.count}, true};
+    const auto result = DecideTake(sender, &player, &cup, tap, 0);
+    REQUIRE(std::get<Taken>(result) == Taken{cup.object, cup.grip, sender, tap.seen, true});
+    CHECK(std::get<Unavailable>(DecideTake(sender, nullptr, &cup, tap, 0)) ==
+          Unavailable{cup.object, Reason::Ineligible});
+    CHECK(std::get<Unavailable>(DecideTake(sender, &player, nullptr, tap, 0)) ==
+          Unavailable{cup.object, Reason::Gone});
+    CHECK(std::get<Unavailable>(DecideTake(sender, &player, &cup, tap, INT32_MAX)) ==
+          Unavailable{cup.object, Reason::Overflow});
     const NativeGrip grip{cup.object, 1};
     CHECK(DecideClear(cup.object, {cup.object, {}}, grip) == ClearStep::Release);
     CHECK(DecideClear(cup.object, {cup.object, {}}, grip, NativeGrip{cup.object, 2}) == ClearStep::Done);
@@ -20,6 +25,19 @@ TEST_CASE("A tap releases even a different player's grip", "[req:features/physic
     CHECK(DecideClear(cup.object, {}, {}) == ClearStep::Wait);
     CHECK(DecideClear(cup.object, {SubjectId{42}, true}, {}) == ClearStep::Remove);
     CHECK(DecideClear(cup.object, {{}, false}, {}) == ClearStep::Done);
+}
+
+TEST_CASE("A mismatched pickup returns the original roll and the host's entire stack", "[items][req:features/items:E1]")
+{
+    const Taker player{{SubjectId{8}, LifeId{3}}};
+    LooseItem book{SubjectId{2}, StackKey{ItemId{5}}, true};
+    book.item.owner = ItemId{9};
+    book.count = 3;
+    const Take tap{book.object, player.body, {StackKey{ItemId{4}}, 1}};
+
+    const auto result = DecideTake(PlayerId{7}, &player, &book, tap, 0);
+    const RollCorrection correction{player.body, tap.seen.item.base, {book.item, book.count}};
+    CHECK(std::get<Unavailable>(result) == Unavailable{book.object, Reason::DifferentStack, 0, correction});
 }
 
 TEST_CASE("A final position may correct the same tick only for the current grip", "[physics]")

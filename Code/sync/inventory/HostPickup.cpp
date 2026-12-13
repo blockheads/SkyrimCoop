@@ -40,19 +40,13 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     auto item = Inspect(aTap.object, known, aLocal);
     if (!item)
         return refuse({aTap.object, Reason::Gone});
-    const auto result = DecideTake(player, &*item, aTap, CountStack(aSender, item->item));
-    if (const auto* reason = std::get_if<Reason>(&result))
-    {
-        Unavailable reply{aTap.object, *reason};
-        if (*reason == Reason::DifferentStack)
-            reply.roll = RollCorrection{aTap.actor, aTap.seen.item.base, {item->item, item->count}};
-        return refuse(reply);
-    }
-    auto taken = std::get<Taken>(result);
-    taken.winner = aSender;
+    auto result = DecideTake(aSender, player, &*item, aTap, CountStack(aSender, item->item));
+    if (const auto* refusal = std::get_if<Unavailable>(&result))
+        return refuse(*refusal);
+
+    auto& taken = std::get<Taken>(result);
     // Bindings take precedence over keys. Resolve their names only after the native move commits.
-    auto form = item->item.HasBinding() ? ItemInfo{}
-                                         : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
+    auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
     const auto grant = ClassifyGrant({item->item, form.key});
     if (grant == Grant::Shared)
     {

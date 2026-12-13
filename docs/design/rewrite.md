@@ -257,28 +257,35 @@ own attempted pickup. A held Activate already ran Skyrim’s grab logic. The hoo
 failed hold cannot turn into a tap on release. The [game loop](../../Code/sync/game/Game.cpp) samples the
 actual hand between frames. The fake drives these same inputs.
 
-The [host](../../Code/sync/inventory/HostPickup.cpp) takes the sender from the connection, checks the
-previous record and reads the placed stack. The request includes the stack Ben saw. The
-[rule](../../Code/sync/inventory/rules/Pickup.cpp) receives both records and the current count in Ben’s bag.
+The [host](../../Code/sync/inventory/HostPickup.cpp) identifies Ben from the connection and checks his
+eligibility and the previous decision before asking Skyrim for the stack. The
+[rule](../../Code/sync/inventory/rules/Pickup.cpp) compares that stack with the one Ben saw and checks how
+many he already holds. It names the winner or returns the refusal, including the host’s stack on a mismatch.
 
 ```cpp
-std::variant<Taken, Reason> DecideTake(const Taker* apPlayer, const LooseItem* apItem, const Take& aTap, int32_t aCount)
+std::variant<Taken, Unavailable> DecideTake(PlayerId aSender, const Taker* apPlayer, const LooseItem* apItem,
+                                            const Take& aTap, int32_t aHeld)
 {
-    if (auto reason = RefuseTap(apPlayer, apItem, aTap))
-        return *reason;
+    if (const auto reason = RefuseTap(apPlayer, apItem, aTap))
+        return Unavailable{aTap.object, *reason};
     if (!apItem || !apItem->item.WellFormed() || apItem->count <= 0)
-        return Reason::Gone;
-    if (aTap.seen != Quantity{apItem->item, apItem->count})
-        return Reason::DifferentStack;
-    if (aCount > INT32_MAX - apItem->count)
-        return Reason::Overflow;
-    return Taken{apItem->object, apItem->grip, {}, {apItem->item, apItem->count}};
+        return Unavailable{aTap.object, Reason::Gone};
+
+    Quantity stack{apItem->item, apItem->count};
+    if (aTap.seen != stack)
+        return Unavailable{.object = aTap.object,
+                           .reason = Reason::DifferentStack,
+                           .roll = RollCorrection{aTap.actor, aTap.seen.item.base, std::move(stack)}};
+    if (aHeld > INT32_MAX - stack.count)
+        return Unavailable{aTap.object, Reason::Overflow};
+    return Taken{apItem->object, apItem->grip, aSender, std::move(stack), aTap.theft};
 }
 ```
 
-On success the host fills in the winner, ends the grip, retires the reference, credits the whole stack
-and publishes one `NotifyTaken`. An absent reference accepts no further motion. A late arrival receives
-the current state. A mismatch can trigger a fresh request only if a leveled base explains the difference.
+For an ordinary cup the host ends the grip, retires the reference, credits the whole stack and publishes
+one `NotifyTaken`. A quest-bound item waits for its native transfer to succeed. An absent reference accepts
+no further motion. A late arrival receives the current state. A mismatch can trigger a fresh request only
+if a leveled base explains the difference.
 
 **Local operation.** [Objects.cpp](../../Code/sync/inventory/Objects.cpp) keeps the pending operation, grip
 claim and pose work together for each reference. To clear a hand, the handler takes the hand observed now

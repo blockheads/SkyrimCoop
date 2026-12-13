@@ -155,7 +155,8 @@ TEST_CASE("Invalid stack metadata cannot be awarded", "[stack][ItemChanges]")
     {
         item.count = 0;
     }
-    CHECK(std::get<Reason>(DecideTake(&player, &item, tap, 0)) == Reason::Gone);
+    const auto result = DecideTake(PlayerId{7}, &player, &item, tap, 0);
+    CHECK(std::get<Unavailable>(result) == Unavailable{item.object, Reason::Gone});
 }
 
 TEST_CASE("A wardrobe change prefers the plain garment and never equips a bound or locked twin",

@@ -31,10 +31,12 @@ to the host and back.
    guest requests from the corresponding ENet connections.
 3. [HostInventory](../Code/sync/inventory/HostPickup.cpp) looks up the player, any previous decision and
    the host's native stack. [DecideTake](../Code/sync/inventory/rules/Pickup.cpp) compares the life, reference,
-   stack and count. The first valid take ends the grip, records the whole quantity and marks the object absent.
+   stack and count. It returns a grant naming the sender or a refusal with any needed roll correction.
+   The host ends the grip, records the whole quantity and marks the cup absent on the first valid take.
    Later taps lose even while another game's model is still visible.
 4. Between frames, [Hand](../Code/sync/inventory/Hand.cpp) and [Objects](../Code/sync/inventory/Objects.cpp)
-   handle release and cleanup. A refused hold can release only that press. A taken cup must leave every hand.
+   handle release and cleanup. [Hand rules](../Code/sync/inventory/rules/Hand.cpp) match a grip to its
+   owner and action. A refused hold can release only that press. A taken cup must leave every hand.
    If Ana is already holding a plate, the adapter leaves it alone.
 5. The winner calls [Skyrim's original pickup](../Code/adapters/Inventory/PlacedItems.cpp) once. The adapter
    rechecks the placed reference, stack, menu readers and held object immediately before the call.

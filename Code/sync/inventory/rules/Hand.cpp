@@ -25,8 +25,7 @@ bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab)
     return apPlayer && apPlayer->body == aGrab.actor && aGrab.object != SubjectId{} && aGrab.press > aHand.lastPress;
 }
 
-std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown,
-                                               bool aDragging)
+std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown, bool aDragging)
 {
     if (!aPlayer.alive || aPlayer.controlsLocked)
         return Reason::Ineligible;
