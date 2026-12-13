@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Arrival.h>
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -31,6 +32,8 @@ struct ReloadContext
     const CharacterRoster* waiting{};
 };
 
+using PoolDamage = std::array<float, 3>;
+
 struct GuestSample
 {
     CharacterId id{};
@@ -38,6 +41,7 @@ struct GuestSample
     ActorLife body;
     std::optional<Location> place;
     float playedSeconds{}; // Since this guest's last full sheet. Never part of the wire or co-save.
+    std::optional<PoolDamage> damage;
 };
 
 using GuestSamples = std::vector<GuestSample>;

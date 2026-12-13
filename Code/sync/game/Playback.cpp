@@ -234,7 +234,10 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         const auto* role = actors.Role(report->body.actor);
         if (role && role->player && role->owner == aSender)
             if (const auto* record = actors.Record(report->body.actor); record && record->actor == *report)
+            {
+                visits.records.UseActorPools(aSender, true);
                 tools.Observe(loop, *record);
+            }
         if (report->state.dead && role && role->body == report->body && !role->alive)
         {
             magic.Stop(role->body);

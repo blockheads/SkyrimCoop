@@ -53,6 +53,27 @@ bool HasActorTimers(const CharacterSheet& aSheet)
     return !aSheet.personal.effects.empty() || !aSheet.personal.cooldowns.empty();
 }
 
+std::optional<PoolDamage> GuestDamage(PlayerId aOwner, ActorLife aBody, const ActorRecord* apActor)
+{
+    if (!apActor || !apActor->player || apActor->owner != aOwner || apActor->actor.body != aBody)
+        return {};
+    const auto& state = apActor->actor.state;
+    if (state.dead || state.health.current <= 0)
+        return {};
+    // RestoreCondition applies DAMAGE after equipment and spells have restored the temporary modifiers.
+    PoolDamage damage{};
+    size_t index = 0;
+    for (const auto& pool : {state.health, state.magicka, state.stamina})
+    {
+        const float maximum = pool.permanent + pool.temporary;
+        const float delta = pool.current - maximum;
+        if (maximum <= 0 || pool.current < 0 || !Personal::ValidDamage(delta))
+            return {};
+        damage[index++] = delta;
+    }
+    return damage;
+}
+
 bool AdvanceActorTimers(Character& aCharacter, float aPlayedSeconds)
 {
     if (!aCharacter.sheet || !HasActorTimers(*aCharacter.sheet) || !std::isfinite(aPlayedSeconds) || aPlayedSeconds <= 0)
@@ -76,6 +97,12 @@ bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples)
             continue;
         if (AdvanceActorTimers(saved, row->playedSeconds))
             applied = true;
+        if (saved.alive && saved.sheet && row->damage && saved.sheet->personal.damage != *row->damage &&
+            std::ranges::all_of(*row->damage, Personal::ValidDamage))
+        {
+            saved.sheet->personal.damage = *row->damage;
+            applied = true;
+        }
         if (row->place && ValidLocation(*row->place))
         {
             saved.position = row->place;

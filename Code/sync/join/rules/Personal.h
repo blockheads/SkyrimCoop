@@ -30,6 +30,7 @@ enum class FieldResult : uint8_t
 
 // Drop observations that cannot travel. A malformed record received from another game instead fails Valid.
 [[nodiscard]] std::optional<PersonalState> Capture(PersonalState aSeen);
+[[nodiscard]] bool ValidDamage(float aDamage);
 [[nodiscard]] bool Valid(const PersonalState& aState);
 [[nodiscard]] bool Running(float aElapsed, float aDuration, bool aDispelled);
 [[nodiscard]] bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery);

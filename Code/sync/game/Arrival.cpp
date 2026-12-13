@@ -101,6 +101,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     const auto* progress = ProgressFor(aSender, aId, aBody);
     if (!progress || !CanApplyTalents(aSheet) || !rewards.Accept(aSender, aThrough, progress->receivedThrough))
         return;
+    visits.records.UseActorPools(aSender, false);
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
     const bool changed = progress->sheet != aSheet;

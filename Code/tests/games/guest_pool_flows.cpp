@@ -118,10 +118,25 @@ TEST_CASE_METHOD(SaveGames, "A pool report alone reaches the save until the gues
     const std::array<float, 3> damage{-70, -70, -50};
     CHECK(saved().damage == damage);
 
-    auto newer = *brought.sheet;
-    newer.spells.push_back(0x102030);
-    newer.personal.damage = {-90, 0, -3};
-    guest.ReportCharacter(guestId, second, newer);
-    Frame();
-    CHECK(saved().damage == newer.personal.damage);
+    SECTION("Leaving before the next host save keeps the last observed damage")
+    {
+        host.Leave(ben);
+        Frame(4);
+        CHECK(saved().damage == damage);
+    }
+    SECTION("A fresh checkpoint can match the original sheet after regeneration")
+    {
+        guest.ReportCharacter(guestId, second, *brought.sheet);
+        Frame();
+        CHECK(saved().damage == brought.sheet->personal.damage);
+    }
+    SECTION("A full report supersedes the older actor observation")
+    {
+        auto newer = *brought.sheet;
+        newer.spells.push_back(0x102030);
+        newer.personal.damage = {-90, 0, -3};
+        guest.ReportCharacter(guestId, second, newer);
+        Frame();
+        CHECK(saved().damage == newer.personal.damage);
+    }
 }

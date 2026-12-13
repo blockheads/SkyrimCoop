@@ -371,6 +371,8 @@ class Game
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Reported(PlayerId aPlayer) const;
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
+        [[nodiscard]] std::optional<PoolDamage> SampleDamage(PlayerId aPlayer, const Taker& aActor,
+                                                             const PartyRecords::Progress& aProgress) const;
         [[nodiscard]] GuestSamples Samples(bool aLivingPositionsOnly) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         [[nodiscard]] const PartyRecords::Progress* ProgressFor(PlayerId aSender, CharacterId aId,

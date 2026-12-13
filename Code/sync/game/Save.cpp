@@ -47,9 +47,21 @@ Character Game::Host::Reported(PlayerId aPlayer) const
             progress.sheet};
 }
 
+std::optional<PoolDamage> Game::Host::SampleDamage(PlayerId aPlayer, const Taker& aActor,
+                                                   const PartyRecords::Progress& aProgress) const
+{
+    if (!aProgress.actorPoolsNewer || !aProgress.sheet || !aActor.alive || aPlayer == session.Local())
+        return {};
+    const auto damage = GuestDamage(aPlayer, aActor.body, actors.Record(aActor.body.actor));
+    return damage == aProgress.sheet->personal.damage ? std::nullopt : damage;
+}
+
 Character Game::Host::Current(PlayerId aPlayer) const
 {
     auto result = Reported(aPlayer);
+    const auto& progress = visits.records.Read().playing.at(aPlayer);
+    if (const auto damage = SampleDamage(aPlayer, inventory.Player(aPlayer), progress))
+        result.sheet->personal.damage = *damage;
     (void)AdvanceActorTimers(result, time.PlayedSinceSheet(aPlayer));
     return result;
 }
@@ -246,8 +258,9 @@ GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
         const auto& actor = inventory.Player(player);
         const auto place = actor.alive || !aLivingPositionsOnly ? motion.Position(actor.body) : std::nullopt;
         const float played = progress.sheet && HasActorTimers(*progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
-        if (place || played > 0)
-            samples.push_back({progress.character, progress.account, actor.body, place, played});
+        const auto damage = SampleDamage(player, actor, progress);
+        if (place || played > 0 || damage)
+            samples.push_back({progress.character, progress.account, actor.body, place, played, damage});
     }
     return samples;
 }
@@ -303,7 +316,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     const auto version = host.inventory.RosterVersion();
     if (auto cached = records.Cached(version))
         return cached;
-    // Movement and elapsed time are pinned separately. The cache always holds the reported timers.
+    // Position, pool damage and elapsed time are pinned separately from the reported sheet.
     auto point = host.Party({World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(point))
         return {};

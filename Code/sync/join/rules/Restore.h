@@ -5,6 +5,7 @@ namespace Coop
 {
 [[nodiscard]] bool AtSavedPosition(const Location& aSeen, const Location& aTarget);
 [[nodiscard]] bool HasActorTimers(const CharacterSheet& aSheet);
+[[nodiscard]] std::optional<PoolDamage> GuestDamage(PlayerId aOwner, ActorLife aBody, const ActorRecord* apActor);
 // Only project onto a copy of the accepted record. Ignore obsolete seats.
 [[nodiscard]] bool AdvanceActorTimers(Character& aCharacter, float aPlayedSeconds);
 [[nodiscard]] bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples);

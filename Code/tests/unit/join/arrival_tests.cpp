@@ -3,6 +3,7 @@
 #include <join/rules/Arrival.h>
 #include <join/rules/Restore.h>
 #include <join/rules/Travelers.h>
+#include <limits>
 #include <party/rules/Rewards.h>
 
 using namespace Coop;
@@ -482,8 +483,65 @@ TEST_CASE("A position belongs to one saved character even when an offline charac
     CHECK_FALSE(ApplyGuestSamples(saved, {row}));
 }
 
+TEST_CASE("A living guest's damage is measured below the fortified maximum of each pool",
+          "[join][guest-pools][save][req:features/session:R2][req:party/each-players-own:R1]")
+{
+    constexpr PlayerId owner{2};
+    constexpr ActorLife body{SubjectId{3}, LifeId{4}};
+    ActorRecord record{owner, true, {body}};
+    auto& state = record.actor.state;
+    state.health = {100, 40, 120};
+    state.magicka = {110, -10, 0};
+    state.stamina = {120, 35, 155};
+    const auto read = [&] { return GuestDamage(owner, body, &record); };
+    const std::array<float, 3> damage{-20, -100, 0};
+    REQUIRE(read() == damage);
+    CHECK_FALSE(GuestDamage(owner, body, nullptr));
+    SECTION("A different owner") { record.owner = PlayerId{3}; }
+    SECTION("An NPC") { record.player = false; }
+    SECTION("A different actor") { record.actor.body.actor = SubjectId{5}; }
+    SECTION("A retired life") { record.actor.body.life = LifeId{5}; }
+    SECTION("A dead player") { state.dead = true; }
+    SECTION("A lethal hit before death is confirmed") { state.health.current = 0; }
+    SECTION("An unread pool") { state.magicka = {}; }
+    SECTION("A negative current value") { state.stamina.current = -1; }
+    SECTION("A non-finite current value") { state.stamina.current = std::numeric_limits<float>::quiet_NaN(); }
+    SECTION("An overflowing maximum")
+    {
+        state.health.permanent = state.health.temporary = std::numeric_limits<float>::max();
+    }
+    SECTION("A positive damage modifier") { state.stamina.current = 156; }
+    CHECK_FALSE(read());
+}
+
+TEST_CASE("Only a matching live guest's sheet receives the pinned damage",
+          "[join][guest-pools][save][req:features/session:R3][req:party/each-players-own:R1]")
+{
+    WorldSave saved;
+    const ActorLife seat{SubjectId{2}, LifeId{1}};
+    auto& guest = saved.characters.emplace_back(Character{CharacterId{9}, seat});
+    guest.account = 11;
+    guest.sheet.emplace().personal.damage = {-45, -12, -8};
+    GuestSample sample{guest.id, guest.account, seat};
+    sample.damage = std::array{0.f, -50.f, -10.f};
+    REQUIRE(ApplyGuestSamples(saved, {sample}));
+    CHECK(guest.sheet->personal.damage == *sample.damage);
+    sample.damage = std::array{-1.f, -2.f, -3.f};
+    SECTION("A character sharing the seat") { sample.id = CharacterId{8}; }
+    SECTION("Another account") { ++sample.account; }
+    SECTION("Another life") { sample.body.life = LifeId{2}; }
+    SECTION("The native host") { saved.player = guest.id; }
+    SECTION("A dead guest") { guest.alive = false; }
+    SECTION("A guest without a sheet") { guest.sheet.reset(); }
+    SECTION("A positive damage modifier") { sample.damage->front() = 1; }
+    SECTION("A non-finite damage modifier") { sample.damage->back() = std::numeric_limits<float>::infinity(); }
+    const auto before = guest;
+    CHECK_FALSE(ApplyGuestSamples(saved, {sample}));
+    CHECK(guest == before);
+}
+
 TEST_CASE("A pinned clock does not need a position and only advances its matching guest once",
-          "[join][records][own-state][req:party/each-players-own:R6]")
+          "[join][records][guest-pools][own-state][req:party/each-players-own:R1][req:party/each-players-own:R6]")
 {
     WorldSave saved;
     const ActorLife seat{SubjectId{2}, LifeId{1}};
@@ -494,7 +552,9 @@ TEST_CASE("A pinned clock does not need a position and only advances its matchin
         player.account = 11;
         player.sheet.emplace().personal.cooldowns[45] = 7;
     }
-    const GuestSample sample{CharacterId{9}, 11, seat, {}, 1.25f};
+    GuestSample sample{CharacterId{9}, 11, seat, {}, 1.25f};
+    if (GENERATE(false, true))
+        sample.damage = std::array{-5.f, std::numeric_limits<float>::infinity(), 0.f};
     auto stale = sample;
     stale.id = CharacterId{8};
     stale.body.life = LifeId{3};
@@ -503,6 +563,7 @@ TEST_CASE("A pinned clock does not need a position and only advances its matchin
     CHECK(saved.characters[0].sheet->personal.cooldowns.at(45) == 7);
     CHECK(saved.characters[1].sheet->personal.cooldowns.at(45) == 7);
     CHECK(saved.characters[2].sheet->personal.cooldowns.at(45) == 5.75f);
+    CHECK(saved.characters[2].sheet->personal.damage == PoolDamage{});
     CHECK_FALSE(saved.characters[2].position);
 }
 

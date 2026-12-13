@@ -76,12 +76,12 @@ bool ValidQuest(const std::pair<const uint32_t, PersonalQuest>& aQuest)
             return false;
     return true;
 }
+} // namespace
 
 bool ValidDamage(float aDamage)
 {
     return std::isfinite(aDamage) && aDamage <= 0;
 }
-} // namespace
 
 ScriptTimer Timer(UpdateTicks aEntry, uint32_t aNow)
 {

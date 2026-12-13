@@ -59,6 +59,7 @@ class PartyRecords
         uint64_t receivedThrough{};
         uint64_t account{};
         std::optional<CharacterSheet> sheet;
+        bool actorPoolsNewer{};
         // Published with the accepted sheet. Frame and VM readers share this immutable subset.
         std::shared_ptr<const std::map<uint32_t, float>> counters;
     };
@@ -81,6 +82,11 @@ class PartyRecords
     {
         m_published.reset();
         return m_roster;
+    }
+    // Only the order of the two owner reports changes. The cached sheet stays pinned.
+    void UseActorPools(PlayerId aPlayer, bool aNewer)
+    {
+        m_roster.playing.at(aPlayer).actorPoolsNewer = aNewer;
     }
     void Practice(PlayerId aPlayer, const SkillUpdates& aSkills);
     [[nodiscard]] Personal::FieldResult ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates, bool aSettled);
