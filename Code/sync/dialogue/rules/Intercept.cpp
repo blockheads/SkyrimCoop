@@ -24,8 +24,11 @@ WindowClose CloseForDialogue(std::string_view aName, bool aInteractive)
     if (aName.empty() || aName == "Dialogue Menu" || aName == "HUD Menu" || aName == "Cursor Menu" ||
         aName == "Fader Menu" || aName == "Loading Menu" || aName == "Main Menu" || aName == "Overlay Menu")
         return WindowClose::Keep;
+    // Only normal Hide resumes the script waiting for the gift value (rewrite-commerce.md).
+    if (aName == "GiftMenu")
+        return WindowClose::Hide;
     if (aInteractive || aName == "BarterMenu" || aName == "ContainerMenu" || aName == "Training Menu" ||
-        aName == "GiftMenu" || aName == "Journal Menu" || aName == "FavoritesMenu" || aName == "TweenMenu")
+        aName == "Journal Menu" || aName == "FavoritesMenu" || aName == "TweenMenu")
         return WindowClose::ForceHide;
     return WindowClose::Keep;
 }

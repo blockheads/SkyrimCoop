@@ -36,6 +36,13 @@ through two different guests' menus, each with its own host script.
 Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4 to the menu
 unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn (92F20A, 92F21D).
 A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks leaving the callback live.
+[CloseForDialogue](../../../Code/sync/dialogue/rules/Intercept.cpp) distinguishes a normal gift close
+from closing a shop. [Conversations](../../../Code/adapters/Dialogue/Menu.cpp) keeps that decision
+with the menu name. The host also discards gift presses through the first frame that sees the menu
+closed. In `native-gift-interrupt`, let Lydia interrupt the host's potion offer to Valdr. Track
+the same VM stack until it finishes, verify the two new speakers and check that neither player
+lost a potion or reached stage 20. A closed movie by itself cannot establish any of these outcomes.
+
 51567 (92F6B0) registers ItemSelect at 92FB30. It borrows a list matching the ownership filter and calls
 the giver's +2B0h removal at 92FC8B with reason 4 and the receiver. It adds quantity × entry value to
 menu+70h and marks ItemList+50h pending. Copy the selection inside the call. Defer edits to these lists
