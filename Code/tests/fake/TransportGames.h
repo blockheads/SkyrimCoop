@@ -119,7 +119,8 @@ struct TransportGames
 
     void Connect()
     {
-        const auto carried = there.bag;
+        const auto carried = there.ReadStacks({});
+        REQUIRE(carried);
         Host();
         Dial(visitor);
         Choose(visitor);
@@ -129,11 +130,12 @@ struct TransportGames
         REQUIRE(host.Playing()->HostItems()->JoinOrder().size() == 2);
         REQUIRE(visitor.files.loads == 1);
         REQUIRE(visitor.files.inherited == here.bag);
-        REQUIRE(there.bag == carried);
+        // An adjustment leaves a zero in the fake's write log. Skyrim reports only extant stacks.
+        REQUIRE(there.ReadStacks({}) == carried);
         // Ready also brings the host's initial counts. Apply those before the next native edit.
         Step();
         const auto view = guest.Playing()->Items().Status();
-        for (const auto& [item, count] : carried)
+        for (const auto& [item, count] : *carried)
         {
             REQUIRE(view->CountStack(item) == count);
             REQUIRE(host.Playing()->HostItems()->CountStack(view->player, item) == count);
