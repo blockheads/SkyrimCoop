@@ -23,8 +23,12 @@ SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublicati
         if (const auto chooser = screens->WaitingFor())
             return {SaveFailure::Question, *chooser};
     const auto scripts = apInput->scripts.load();
-    if (!scripts || scripts->SavePending(aRequest && !IsAutosave(*aRequest)))
+    if (!scripts || scripts->SavePending())
+    {
+        if (scripts && aRequest && !IsAutosave(*aRequest))
+            scripts->RequestGiftClose();
         return {SaveFailure::NotReady};
+    }
     return {};
 }
 

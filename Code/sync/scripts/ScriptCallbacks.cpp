@@ -425,17 +425,13 @@ bool ScriptCallbacks::PendingWork() const
            std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
 }
 
-bool ScriptCallbacks::SavePending(bool aManual)
+bool ScriptCallbacks::SavePending() const
 {
     // A suspended remote call has no native functor to finish it after load.
     if (sight.Waiting())
         return true;
     const std::lock_guard lock(m_lock);
-    if (PendingWork())
-        return true;
-    if (aManual && !m_gifts.empty())
-        m_saveThrough = m_ticket;
-    return !m_gifts.empty();
+    return PendingWork() || !m_gifts.empty();
 }
 
 std::vector<ScriptAction> ScriptCallbacks::Drain()

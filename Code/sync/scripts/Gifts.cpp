@@ -29,6 +29,15 @@ ScriptPost ScriptCallbacks::WaitForGift(WaitingStack aStack, const ScriptCause& 
     return ScriptPost::Queued;
 }
 
+void ScriptCallbacks::RequestGiftClose()
+{
+    if (sight.Waiting())
+        return;
+    const std::lock_guard lock(m_lock);
+    if (!m_gifts.empty() && !PendingWork())
+        m_saveThrough = m_ticket;
+}
+
 bool ScriptCallbacks::PreparePublication(bool aReady)
 {
     const bool ready = aReady && !sight.Waiting();
