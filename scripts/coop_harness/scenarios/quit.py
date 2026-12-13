@@ -1,4 +1,4 @@
-"""Solo process-lifecycle scenarios; no living duo is needed after Quit."""
+"""Player input for Quit to Desktop and the standalone solo exit checks."""
 import shutil
 import sys
 from types import SimpleNamespace
@@ -8,7 +8,7 @@ from ..utilities import log
 from .v1 import move_quit_cursor, open_quit_panel, quit_to_menu
 
 
-def quit_to_desktop(ctx, instance, *, main_menu):
+def quit_to_desktop(ctx, instance, *, main_menu, before_confirm=None):
     if main_menu:
         if not ctx.game_state(instance).get("main_menu"):
             quit_to_menu(ctx, instance)
@@ -43,16 +43,19 @@ def quit_to_desktop(ctx, instance, *, main_menu):
         ctx.wait_for("the desktop quit confirmation opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "iCurrentState") == 9, 5)
     # The movie must observe the preceding Accept release before another Accept press.
     ctx.held_a_frame(instance)
-    # The terminal input may close the socket before its reply; process exit is checked below.
+    # The solo recipe also handles a socket closing before the terminal input's reply.
     if main_menu:
         request = {"cmd": "key", "scan": ACTIVATE_KEY, "down": True}
     else:
         move_quit_cursor(ctx, instance, (700, 560))
+        if before_confirm:
+            before_confirm()
         ctx.player_command(instance, {"cmd": "mouse", "button": 0, "down": True})
         request = {"cmd": "mouse", "button": 0, "down": False}
     response = ctx.game(instance).rpc(request)
     if response and not response.get("ok"):
         raise ctx.failure(f"Quit confirmation refused: {response.get('error')}")
+    return response
 
 
 WINDOW_GONE = "a frame ran after the game's window was destroyed"
@@ -64,6 +67,12 @@ def close_game_window(ctx, instance):
     ctx.player_command(instance, {"cmd": "close_window"})
 
 
+def crash_files(ctx, game):
+    # Windows delays assigning shared crash logs to a game. Include new reports before classification.
+    raw = {path for path in (game.my_games / "SKSE").glob("crash-*.log") if path.suffixes == [".log"]}
+    return set(ctx.crash_logs(game.name)) | raw
+
+
 def reproduce(ctx, args, *, main_menu, game, close_window=False):
     # A solo recipe owns only games it starts; refuse before deployment or cleanup can touch a live game.
     for other in ctx.games:
@@ -71,17 +80,12 @@ def reproduce(ctx, args, *, main_menu, game, close_window=False):
             raise ctx.failure(f"[{other.name or 'host'}] the test Skyrim is already running")
     ctx.check_prerequisites()
 
-    def crash_files():
-        # Windows delays assigning shared crash logs to a game. This recipe starts with both games stopped.
-        raw = {path for path in (game.my_games / "SKSE").glob("crash-*.log") if path.suffixes == [".log"]}
-        return set(ctx.crash_logs(game.name)) | raw
-
     for run in range(args.runs):
         directory = ctx.new_run_dir("quit-close-window" if close_window else "quit-main-menu" if main_menu else "quit-in-game")
         boot = SimpleNamespace(**vars(args))
         boot.main_menu = main_menu
         boot.save = None
-        before = crash_files()
+        before = crash_files(ctx, game)
         try:
             ctx.launch(boot, directory, _game=game)
             pid = ctx.game_process(game.name)
@@ -92,7 +96,7 @@ def reproduce(ctx, args, *, main_menu, game, close_window=False):
             else:
                 quit_to_desktop(ctx, game.name, main_menu=main_menu)
             ctx.wait_for("Skyrim exits after confirming Quit", lambda: ctx.game_exited(game.name, pid), 30, _game=game)
-            if crashes := crash_files() - before:
+            if crashes := crash_files(ctx, game) - before:
                 raise ctx.failure(f"Quit crashed: {sorted(crashes)[-1]}")
             # On Windows that frame crashes resizing the swap chain; DXVK lets it pass, so the log is the check.
             if close_window and WINDOW_GONE in plugin_log.read_bytes()[launched_at:].decode(errors="replace"):
@@ -101,7 +105,7 @@ def reproduce(ctx, args, *, main_menu, game, close_window=False):
             original = sys.exc_info()[1]
             stopped = ctx.stop_game(_game=game)
             ctx.collect_logs(directory, _game=game)
-            for crash in crash_files() - before:
+            for crash in crash_files(ctx, game) - before:
                 shutil.copy2(crash, directory / crash.name)
             if not stopped:
                 error = ctx.failure(f"[{game.name or 'host'}] could not stop the test game")

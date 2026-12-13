@@ -255,6 +255,7 @@ def run(ctx):
         saved["guest"]["gold"] += 23
         expect_counts(ctx, saved)
         world = round_trip(ctx, world, difficulty, saved, positions, first=first)
+    return entered
 
 
 def save_party(ctx, files, host, guest, blocked, *, spawn):

@@ -1019,6 +1019,8 @@ class Commands:
         scenario.add_argument("--hold", type=float, default=0,
                               help="pause N seconds after each synced step and face the camera at it (for watching)")
         scenario.add_argument("names", nargs="*", help=f"default: all of {', '.join(ctx.registry)}")
+        scenario.add_argument("--quit-to-desktop", choices=("guest", "host"),
+                              help="after native-arrival or native-save, quit one game via the Journal and check the survivor")
         pickup = scenario.add_argument_group("placed-pickup on two loaded games", argument_default=argparse.SUPPRESS)
         pickup.add_argument("--object", dest="ref", type=lambda value: int(value, 16), metavar="HEX",
                             help="placed reference form ID")

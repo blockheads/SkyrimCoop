@@ -448,6 +448,9 @@ class Runner:
         loaded = any(ctx.registry[name].fixture == "loaded" for name in names)
         if loaded and (len(names) != 1 or args.repeat != 1 or getattr(args, "until_fail", 0)):
             raise ctx.failure("Run one loaded-world scenario on a fresh reference.")
+        quitter = getattr(args, "quit_to_desktop", None)
+        if quitter and (not loaded or names[0] not in ("native-arrival", "native-save")):
+            raise ctx.failure("--quit-to-desktop requires native-arrival or native-save")
         pickup = {key: value for key, value in vars(args).items() if key in ("ref", "quantity", "taker")}
         if pickup and names != ["placed-pickup"]:
             raise ctx.failure("--object, --quantity and --taker require scenario placed-pickup")
@@ -455,13 +458,18 @@ class Runner:
             print("Would run scenario" + (f" --tag {args.tag}" if args.tag else ":"))
             for name in names:
                 print(f"  {name}")
+            if quitter:
+                print(f"  then {quitter} quits to desktop")
             return
         ctx.control_start = controls.mark(ctx)
         if loaded:
             # These games have no actor fixture, graph monitor or restorable save.
             try:
-                ctx.registry[names[0]].run(ctx, **pickup)
+                entered = ctx.registry[names[0]].run(ctx, **pickup)
                 ctx.check_copy_waits()
+                if quitter:
+                    from .scenarios import visit_quit
+                    visit_quit.run(ctx, quitter, entered)
             finally:
                 log(f"=== {names[0]} controls — {controls.describe(controls.evidence(ctx, ctx.control_start))}")
             log(f"{names[0]}: PASS")
