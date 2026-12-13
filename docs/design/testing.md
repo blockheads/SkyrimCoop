@@ -6,41 +6,55 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 
 ## Handler rewrite
 
-`GameTests` is the gate for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite).
-During the cutover Xmake includes the ported cases explicitly. Preserve unported cases and compare the
-built list with the original situations at `dc4d621a2`. Report coverage per target. Run the complete gate
-once the plugin and harness are wired. Collect [short live checks](#native-slice-checks) for the final integration run.
-Use matching plugin builds and fresh fixtures. Intermediate rewrite versions change the network,
-party save and portable character formats.
+Use `GameTests` for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite) and
+[`scripts/check.sh`](../../scripts/check.sh) for the unified offline gate. The default target is
+Steam 1.7.104. Keep the optional 1.6.1170 configuration dormant until explicitly requested.
+No offline step starts Skyrim or reserves the duo. Keep the [native checks](#native-slice-checks)
+for integration with matching DLLs and fresh fixtures. Network, party save and character formats
+can change between revisions.
 
-Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four native suites with ASan
-and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
-copy boundaries, and runs clang-tidy and the AST checks on both builds. It never starts Skyrim.
-The [requirement check](../../scripts/check_game_requirements.py) asks the built GameTests binary for its tags
-and test names. See `build/check/game-requirements.log` for the count. Give a gameplay case a tag such as `[req:features/physics:R2]`. Use `[infrastructure]` for
-harness or lifetime checks that make no gameplay assertion. A link identifies the rule exercised. Full coverage still needs review.
-Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
-gate still includes unported UI, harness and peer checks.
+| Command | Scope |
+|---|---|
+| `scripts/check.sh` | Four suites on the host platform, native tools, Python and source checks, Windows DLL and loader, dead code and both lint passes. Linux also runs the four Windows suites under Proton. |
+| `scripts/check.sh --no-dll` | Host-platform suites, tools, Python and source checks and handler lint. Skips Proton, both DLLs, the link check and plugin lint. |
+| `scripts/check_windows_tests.sh` | Windows suites alone under Proton on Linux. See [Windows test gate](#windows-test-gate). |
 
-For one short iteration use the same sanitized configuration.
+`--rewrite` remains an alias on `check.sh`. With only Markdown or RE journal changes since the
+`origin/dev` merge base, including staged, unstaged and untracked files, the script runs only
+`check_re.py`. `CHECK_FORCE=1` disables that shortcut. An empty diff takes the normal path.
+The gate configures missing Xmake builds and writes per-step logs to `build/check/`.
+On Linux the gate and Windows runner share a per-checkout lock.
+
+- Each suite runs in one process per platform. The [Catch2 reporter](../../Code/tests/main.cpp)
+  must print a completion line with a positive case count and zero failures. A nonzero exit fails too.
+  The old 1.5–3 minute estimate used eight `GameTests` shards with separate `GAMETESTS_PORT` values.
+  Use the gate's printed timings for the current unsharded run.
+- [`check_game_requirements.py`](../../scripts/check_game_requirements.py) asks the native `GameTests`
+  binary for its cases and tags. See `build/check/game-requirements.log`. Link each gameplay case to
+  the exact rules it exercises, e.g. `[req:features/physics:R2]`. Use `[infrastructure]` only for cases
+  without gameplay assertions. Missing or unknown links fail. Review assertions separately.
+- The gate builds `coop_peer`, `SaveTransferBench` and `UiWorkbench` and runs `UiWorkbench --check`.
+  It runs the [Python checks](#python-ownership), scenario origin and affected-tag checks,
+  [strict layout](../architecture.md#the-layers), copy and dialogue placement checks, and
+  [RE and lint checks](lint.md). A tool build supplies no benchmark or live evidence.
+
+For one short Linux iteration use the same sanitized configuration.
 
 ```bash
 export COOP_SANITIZE=1
 scripts/xmake-linux.sh f
 scripts/xmake-linux.sh build -j8 GameTests
-build/sanitize/linux/x86_64/debug/GameTests
+build/sanitize/linux/x86_64/debug/GameTests '[physics]'
 ```
 
-The [party fixture](../../Code/tests/fake/Party.h) passes encoded bytes between production game instances.
-It supplies the connection identity, controls delivery and advances both games. Steam admission, graph callbacks and the actual quest stage after a transfer still require integration checks.
-The cases moved from `Code/sync/` to `Code/tests/unit/` remain acceptance material until their features
-return. Check the source lists in [UnitTests](../../Code/tests/client/xmake.lua),
-[HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) and [GameTests](../../Code/tests/games/xmake.lua)
-when comparing coverage.
-
-Keep new tests in `Code/tests/`, grouped by feature. Model engine facts in fakes, including stale callbacks,
-partial native changes and operations that complete between frames. A failed grant, a competing input or
-a late result must go through the production handlers.
+Keep cases under `Code/tests/`. [UnitTests](../../Code/tests/client/xmake.lua) includes `unit/**.cpp`,
+[HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) includes its local cases and selected fakes,
+and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
+[GameTests](../../Code/tests/games/xmake.lua) includes `games/*.cpp` and `fake/*.cpp`.
+The [migration ledger](../../scripts/rewrite_coverage.tsv) and
+[`rewrite_coverage.py`](../../scripts/rewrite_coverage.py) compare source declarations with
+`dc4d621a2`. Preserve unported cases. A matching title alone cannot establish equivalent assertions
+or a passing run. Report coverage per target.
 
 ### Harness observers
 
@@ -49,7 +63,8 @@ Where an existing hook or adapter must expose a fact, a `#if COOP_TEST_HARNESS` 
 a harness-owned callback and calls it once. It can check that a pointer is valid or that an
 action completed. Callbacks return `void`. Keep all recording, filtering, locks, and thread-local
 diagnostics in `Code/harness/TestHarness`. Publish module-lifetime callbacks and borrow native
-arguments only for the call. The loader waits for active callbacks to leave before unloading.
+arguments only for the call. [Hot reload](../../Code/harness/HotReload/PluginUnload.cpp) requires
+idle saves, successful harness shutdown and finished native jobs before removing hooks.
 
 Observation order matters on Steam 1.7.104.
 
@@ -62,21 +77,33 @@ Observation order matters on Steam 1.7.104.
 | Input, combat and UI | Keep the input and graph routing decisions, swing result, completed action and HUD text after filtering. Inspect the live UI on the rendering thread after layout. |
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
-The [layout check](../../scripts/check_layout.py) counts production conditionals, including guarded
-includes. The ceiling is 53 in 20 files. Lower `HARNESS_LIMIT` as gates disappear. A new probe
-must reuse an existing observation, replace one, or install a harness-only detour on an address
-with no production hook. Keep the ceiling fixed when adding commands. The check accepts
-a single observer call on existing values or a reviewed header at its specific site. It also pins
-the two lifecycle bindings to their files.
+The [layout check](../../scripts/check_layout.py) currently counts **53 production
+`#if COOP_TEST_HARNESS` blocks in 20 files**, including guarded includes. `HARNESS_LIMIT` caps
+the blocks at 53. Lower it as guards disappear. Keep the ceiling fixed for new commands. Reuse
+or replace an observation, or install a harness-only trace where production has no intercept.
+The check pins the reviewed observer headers and slots to their files and rejects unguarded uses.
 
-- `skse_entry.cpp` configures the harness. `Plugin.cpp` selects one frame driver at compile time.
-  Harness `Poll` drives either local play or the same online frame and then serves commands.
-- [NativeProbes.cpp](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven dedicated
-  [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) only when the harness is built.
-  They cover fragment lookup (53429), story outcomes (32374), console output and execution
-  (51110 and 442673), Havok activation (60849 and 61525), and animation file jobs (63980).
-  The last one can hold a job at a scenario's request. Shutdown and world loss release that hold.
-  A command checks the actual installation before claiming that an observation is available.
+- Four guards cover the includes and two production lifecycle bindings, [`Configure`](../../Code/plugin/skse_entry.cpp) and
+  [`Poll`](../../Code/plugin/Plugin.cpp). The other 49 cover observers in 18 files.
+  Harness `Poll` drives local play or the same
+  `OnlineFrame` as a player build, then serves commands. The harness-only
+  [unload path](../../Code/harness/HotReload/PluginUnload.cpp) calls `Shutdown`. There is no
+  separate harness update in production.
+- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven
+  [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) in harness builds. They cover fragment
+  lookup (53429), story outcomes (32374), console output and execution (51110 and 442673),
+  Havok activation (60849 and 61525) and animation file jobs (63980). The last can hold a job
+  at a scenario's request. Shutdown and world loss release it. Check actual installation before
+  claiming an observation is available.
+
+**Separate test access.** [Inventory](../../Code/sync/inventory/Inventory.h) and
+[HostInventory](../../Code/sync/inventory/HostInventory.h) each declare `friend struct InventoryOrders`.
+These two unconditional declarations grant private access in production headers. They are outside
+the conditional count because neither compiles a harness branch. Only the
+[fake fixture](../../Code/tests/fake/FakeInventory.cpp) defines `Restock`, `Quote`, `TradeAt` and
+`TakeAlias`. They stage stock and prices or submit packets, including host loopback. Use the
+[holder flows](../../Code/tests/games/holder_transfer_flows.cpp) for the `HolderInput` route a menu
+uses. Keep test methods out of production interfaces.
 
 The online callback sees only the account and friend queries in `SteamDirectory`, the room,
 the game and the join panel. It cannot accept a Steam invite or poll the transport. Tests drive
@@ -89,14 +116,51 @@ A queued console ticket can select a reference. A missing target fails that tick
 run still pass through the production compiler callback. The shared detours for 68617 and 441582
 contain no harness branch.
 
+### Reading harness evidence
+
+[`TestHarness.cpp`](../../Code/harness/TestHarness/TestHarness.cpp) serves newline-delimited JSON
+through [CommandServer](../../Code/harness/TestHarness/CommandServer.cpp) between frames.
+`status` returns the snapshot directly. The 250 ms file poll also writes `status.json`.
+[`Game.read_status`](../../scripts/coop_harness/game.py) prefers the socket and accepts a fallback
+heartbeat within three seconds. A heartbeat can predate the action. Wait for its specific effect.
+
+- `player_id` is numeric, zero without a session view. With a ready world, look for the `player`
+  observation and `kill_camera`. `session.world_ready` alone does not establish admission.
+  Check the request, state, transfer and world for the expected visit.
+- The [control labels](testing-controls.md) distinguish observations and input from staging.
+  Check `harness.route` and `harness.staging`, the transcript and the resulting native state.
+  For example, `store` can stage inventory directly. It cannot demonstrate that the menu works.
+- The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
+  `copy_waits.timeouts` on both games. Missing counters or nonzero values fail this check.
+  A `loaded` fixture runs its own assertions and this final check, outside the normal batch's
+  graph monitor, baseline restoration and lock comparison.
+
+#### Lock and freeze reports
+
+Use `coop_test.py locks` for both games' `lock_order` counters, reports and overlap summaries.
+[The tracker](../../Code/hooks/BSCore/LockOrder.cpp) verifies the five installed hooks and stack
+capture callback, retrying until verified. [Status](../../Code/harness/TestHarness/Play/DiagnosticProbe.cpp)
+reads counters first. With no reports it skips report collection. It refreshes report text as it
+arrives and samples overlap counters on new text or after 250 ms.
+
+[Batch comparison](../../scripts/coop_harness/observations.py) fails on missing or incomplete audit
+evidence, retrying once when text trails the count. Only the first 64 patterns have text.
+`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. An unmeasured pass-through hook fails even if
+present at baseline. New live inversions fail regardless of attribution or reviewed sites.
+Other unreviewed `[ours]` reports fail unless the frame still keeps the stretches apart.
+The tag describes the reporting stack. Inspect both stacks in the plugin log when available.
+
+After a ten-second main-loop stall the [watchdog](../../Code/plugin/CrashHandler.cpp) logs stacks
+and invokes the registered held-lock dump. Threads have resumed, so the dump compares two bounded
+copies of each occupied thread's tracked entries. It reports held and waiting addresses, modes
+and callers or flags an unstable read. It never reads the named locks themselves. This sample
+cannot show acquisition age, establish a freed owner or prove the absence of a deadlock.
+
 ### Windows test gate
 
-On Linux, `scripts/check.sh --rewrite` runs the four suites twice. The first pass uses ASan and
-UBSan. The second builds Windows binaries with the Steam 1.7.104 plugin's clang-cl, MSVC STL
-and static CRT, then runs them under Proton. For just the second pass use
-`scripts/check_windows_tests.sh`. Neither pass needs Steam running, Skyrim or a duo slot.
-Git Bash runs the Windows suites natively once. The full integration gate keeps its existing
-platform selection. Use `--rewrite --no-dll` for a Linux-only iteration.
+On Linux the full gate runs the suites first with ASan and UBSan, then with the Windows
+plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
+Steam nor a Skyrim installation. In Git Bash the suites run once as native Windows executables.
 
 The Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
 `SKYRIM_PROTON_DIR` in the environment or `~/.config/skyrimcoop/paths.env` if Proton is
@@ -106,23 +170,14 @@ outside `$SKYRIM_STEAM_LIBRARY/Proton 10.0`. Missing Proton fails the gate. The 
 keeps incremental objects in `build/windows-tests`. It uses only `build/wine-msvc-tests`
 as its Wine prefix. Run one gate at a time per checkout.
 
-The table counts case declarations in the active Xmake sources at `35c109a73`. Both platforms
-compile the same list. Use the reported counts for the actual run.
+Use `build/check/run-<target>.log` for the native count and `build/check/windows/<target>.log`
+for the Proton count and assertions. The Windows runner gives each suite five minutes. A Windows
+CRT invalid parameter prints the available function, file, line and module-relative stack addresses
+before termination. Keep the matching executable and PDB from `build/windows-tests/windows/x64/debug`
+to resolve those addresses.
 
-| Target | Linux cases in source | Windows cases in source |
-| --- | ---: | ---: |
-| UnitTests | 204 | 204 |
-| HostAuthorityTests | 26 | 26 |
-| TPTests | 23 | 23 |
-| GameTests | 268 | 268 |
-| Total | 521 | 521 |
-
-The gate prints completed cases, assertions and failures per platform and target. A failed
-command, a missing completion line or zero cases fails the check. See
-`build/check/run-<target>.log` for the native run and `build/check/windows/<target>.log`
-for the Proton run. A Windows CRT invalid parameter prints the available function, file,
-line and module-relative stack addresses to stderr before termination. Keep the matching
-executable and PDB from `build/windows-tests/windows/x64/debug` to resolve those addresses.
+For historical comparison, at `35c109a73` each platform selected 521 case declarations in source
+(204 unit, 26 host authority, 23 Wire and 268 game cases). Use the reporter for actual run counts.
 
 The first portable guest record in `20261212-074118-duo` exposed the difference. The Windows
 CRT rejected `ios::noreplace` with `0xc0000409` in the game flow and the record unit case
@@ -500,9 +555,14 @@ The scenario checks both native quantities, activates once and waits for the ref
 games. The taker's count must rise by the stack size and the other count must stay unchanged. The default
 quantity is one. The scenario requires a specified reference and runs separately from scenario batches.
 
-The harness starts a local session via `session.txt`. A fresh 32-character lowercase hex ID hosts. Append
-` join <port>` to the guest's fresh ID. The listener checks protocol and load order. Both games keep
-their current save. Loading another world ends the session. Player builds omit this path.
+The [local session](../../Code/harness/TestHarness/Play/LocalSession.cpp) reads `session.txt`.
+A fresh 32-character lowercase hex ID hosts. Append ` join <port>` to the guest's fresh ID.
+Both this form and the older explicit `transfer` spelling use the host world. The guest
+selects a character and installs the transferred save through the production session path.
+[LocalPlay](../../Code/harness/TestHarness/Play/LocalPlay.cpp) supplies loopback identities.
+It cannot verify Steam authentication. See [Session.h](../../Code/harness/TestHarness/Play/Session.h)
+for creation and returning-character selections. Player builds omit local admission.
+
 The command server accepts `activate` and `pickup_status` with the placed reference's
 unsigned numeric form ID in `object`. Activation goes through Skyrim. The reply acknowledges the call.
 Verify the result separately.
@@ -514,8 +574,7 @@ Verify the result separately.
   Null means an active reader prevented observation.
 - Activation through the command server bypasses button timing. Use the [keyboard check](#copies-and-movement)
   for a refused hold, movement and a fresh tap. Test a different leveled roll separately.
-  Steam admission, the previous UI and scenario command set, dynamic drops, created potions, native graph
-  playback and save installation still need work.
+  A placed pickup alone cannot verify Steam admission, newly dropped items or crafted potions.
 
 ### Evidence from the implemented milestones
 
@@ -534,22 +593,24 @@ Verify the result separately.
 | [Mounts R1–3](../requirements/features/mounts.md) | [Ride starts](../../Code/tests/games/riding_flows.cpp) and [authority](../../Code/tests/host_authority/ride_authority_tests.cpp) cover a lost race, stale inputs and motion handoff. [Passengers](../../Code/tests/games/passenger_flows.cpp) and [seat recovery](../../Code/tests/games/seat_recovery_flows.cpp) cover two passengers, late arrival, interruption, detach and a missing driver slot. | Check the actual 41532 attach, 41539 detach, graph and controller lifetime, steering, and the final position on a border. |
 | [Kill moves R1–3](../requirements/features/kill-moves.md) | [Selection](../../Code/tests/games/kill_move_flows.cpp), [authority](../../Code/tests/host_authority/pair_authority_tests.cpp), [callback order](../../Code/tests/games/blow_flows.cpp) and [recovery](../../Code/tests/games/pair_recovery_flows.cpp) cover conflicting actors, blocked replay, controls, credit, release and motion after death. [Restore](../../Code/tests/games/restore_flows.cpp) checks a body loaded from a save and dragged afterward. | Verify the real action selection and timing, both native instances and flags, layout sweep, victim controls and camera. Trace the precise native job through enqueue, cancellation or delivery and check actual credit and fall. |
 
-The old blocked-grab assertions in `physics_flows.cpp` still stand. They call `TryGrab`, so the descriptions
-now refer only to grabbing. A fresh tap taking the item has its own case. Keep the situation when an old
-expectation conflicts with a requirement and document the difference. Tag new behavior with its requirement.
-
-The rest of this page describes the existing harness and the ordinary full-project workflow.
+The blocked grabs in `dc4d621a2:Code/tests/games/physics_flows.cpp` concern `TryGrab`.
+The [current pickup case](../../Code/tests/games/pickup_flows.cpp) checks both the refused hold
+and a fresh tap. Preserve the situation and document any changed expectation against its requirement.
 
 ## Choose a layer
 
 | Layer | Location | Purpose | When |
 |---|---|---|---|
-| Unit | `Code/tests/unit`, `host_authority`, encoding tests and older cases awaiting migration | Pure rules, state transitions, wire encoding | Every change |
-| In-process games | `Code/tests/games` | Real services and transport on a fake engine | Every change |
-| Skyrim | `scripts/coop_harness/scenarios` | Real engine behavior, input, integration | Target affected flows |
+| Unit, authority and Wire | `Code/tests/unit/`, `host_authority/`, `encoding*.cpp` | Rules, ordering, sender checks and bytes | Every change |
+| In-process games | `Code/tests/games/` and `Code/tests/fake/` | Production features with fake native operations, including loopback cases | Every change |
+| Skyrim | `scripts/coop_harness/scenarios/` | Real engine behavior, input, integration | Target affected flows |
 | Soak | The same Skyrim flows with fresh launches and shuffle | Crashes and order dependence | Release acceptance |
 
 ## The bug-fix flow (2026-10-30, the user: the most important rule)
+
+For ordinary fixes follow [the project guide](../../CLAUDE.md#the-bug-fix-flow-the-most-important-rule-here),
+including understanding the engine path first. During the handler rewrite use the
+[scoped workflow](../../CLAUDE.md#handler-rewrite).
 
 ```
 1 a coop scenario recreates the bug        tier 3, once; by default played through the MCP and exported
@@ -561,23 +622,9 @@ The rest of this page describes the existing harness and the ordinary full-proje
      scenarios with the others              possibly another agent
 ```
 
-The fake engine is `FakeEngine` (`Code/tests/games/FakeEngine.h`), its code in files by topic: `FakeMovement.cpp`,
-`FakeCombat.cpp`, `FakeMagic.cpp`, `FakeAnimation.cpp`, `FakeInventory.cpp`, `FakeObjects.cpp`, `FakePhysics.cpp`,
-`FakeScripts.cpp`, `FakeJoin.cpp`, `FakePlayer.cpp`, `FakeActorState.cpp`; identity and the rest in `FakeEngine.cpp`.
-For the rewrite, the fake supplies the facts that the native adapter would observe. The feature calls its own rules.
-
-
-The duo is one shared pair of games and costs minutes a run; a fix iterated in tiers 1-2 costs seconds and leaves a
-test that keeps catching the bug. Also in [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
-
-```bash
-scripts/check.sh                  # native tests, harness checks, UI, Windows DLL and launcher (Linux or Windows)
-scripts/check.sh --no-dll         # same checks without the Windows build
-```
-
-A run takes about 1.5-3 minutes in a worktree. It first configures whichever xmake build has no `xmake.conf` yet, and
-prints each step's name as it starts. Logs are in `build/check/`. GameTests runs in eight shards, with separate `GAMETESTS_PORT` values, and the gate
-checks that every discovered case ran.
+Model the observed engine fact in the relevant [fake port](#in-process-game-flows).
+Release the shared duo as soon as Skyrim is no longer needed. Iterate offline and retain
+the regression case. See [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
 
 ## Discover and select
 
@@ -590,7 +637,7 @@ python3 scripts/coop_test.py --help
 python3 scripts/coop_test.py scenario --dry-run
 python3 scripts/coop_test.py scenario --tag inventory,hands --dry-run
 python3 scripts/coop_test.py affected --check
-python3 scripts/coop_test.py affected --files Code/sync/items/InventoryService.cpp
+python3 scripts/coop_test.py affected --files Code/sync/inventory/Pickup.cpp
 build/linux/x86_64/debug/GameTests --list-test-names-only
 ```
 
@@ -607,17 +654,26 @@ There are no aliases for removed names. The old destinations are in the coverage
 at `b7b43a3bd`) up to 2026-11-26, and in [the full run's audit](../audit/full-run-2026-12-02.md) after.
 Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
 
-The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
-`restart` unless `restart`, `gate`, `heavy`, or `journey` is requested or a named scenario requires it. `late-save` flows require
-the saved story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
+The default selection omits `input`, `late-save` and `heavy`. Two-account flows need a configured
+second account or explicit selection. Request `late-save` and `heavy` by tag or name. For a saved
+story, use the documented `duo --save NAME` fixture. Tag runs omit `restart` unless named or
+selected through `restart`, `gate`, `heavy` or `journey`.
 
-Skyrim scenarios are organized in tiers:
-- **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (37 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
+Name `scene` and `loaded` fixtures explicitly. Run one `loaded` scenario at a time without
+`--repeat` or `--until-fail`. Start from the game state it specifies, often
+`duo --load-only --keep-running`. Save its output separately. See [harness evidence](#reading-harness-evidence).
+
+Use `scenario --tag gate --dry-run` for the current selection. The earlier guide counted 37 flows.
+[Registrations](../../scripts/coop_harness/registrations.py) define the tiers.
+
+- **`gate`** (`--tag gate`): one flow per engine seam the fake cannot show: a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
 - **`journey`** (`--tag journey`): at most three end-to-end player journeys (`journey-first-session`, `journey-dungeon-trip`, `journey-town-visit`) that sit beside the seam-by-seam gate and exercise a full session across systems. They follow the same **5/5 under `--shuffle`** admission rule as `gate`, run with it (`--tag gate,journey`), and are part of the default `scenario` run.
-- **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
+- **`full`** (default `scenario` run): flows eligible under the selection rules above, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
 - **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
 
-For bug-fix Step 1 repros: record and play the bug in Skyrim first to prove it and teach `FakeEngine`. Every fix keeps its Step 1 scenario in the default run; it joins `gate` only when the bug lives at a real Skyrim engine boundary (`FakeEngine` cannot emulate it) or add it as a checkpoint in an existing canonical flow.
+For ordinary bug-fix step 1, record and play the bug in Skyrim first. Teach the fake the missing
+fact. Keep the scenario in the default run. Add a gate checkpoint or a new gate flow only for a
+real engine boundary the fake cannot exercise.
 
 ## Run targeted Skyrim flows
 
@@ -772,15 +828,16 @@ python3 scripts/coop_test.py repro quit-in-game
 python3 scripts/coop_test.py repro quit-close-window   # the window's X / Alt+F4 (WM_CLOSE), docs/re/systems/game-window.md
 ```
 
-**Heap tools on the duo** (`Code/plugin/HeapHistory.h`): boot with `SKYRIMCOOP_HEAP_HISTORY=2` (the MCP's
-`duo_start heap_history=2`) and the games record the engine's allocations and frees and count double frees: the
-harness's `heap` readout, the verb `expect_no_double_free`, a `DOUBLE FREE` log entry with both frees' stacks (the
-second free is not passed on). The quarantine is on in every duo game (`SKYRIMCOOP_HEAP_QUARANTINE=256`, set by
-`game_env`; about 500 MB a game, no cost in frames; `SKYRIMCOOP_HEAP_QUARANTINE=0` turns it off): a use after free
-stops at once, and a hang on a lock in freed memory names who freed it in the watchdog's report.
+**Heap tools on the duo.** `SKYRIMCOOP_HEAP_HISTORY=2` (MCP `duo_start heap_history=2`)
+requests the last two million engine allocations and frees with stacks. Check the `heap`
+readout, `expect_no_double_free` and `DOUBLE FREE` logs. The Linux harness normally sets
+`SKYRIMCOOP_HEAP_QUARANTINE=256` to fill freed blocks and delay reuse. Set it to zero to disable.
+The previous guide estimated about 500 MB per game. Inspect heap history separately when
+a [freeze report](#lock-and-freeze-reports) names a suspect address.
 
-They use the same duo reservation, off-screen display and prefix ownership rules. The corresponding GameTests
-flow is `[quit-desktop]`; `[native-lifetime]` checks deletion of independently registered VM natives.
+These repros use the same duo reservation, display and process ownership rules.
+The [original quit regression](../re/crashes/2026-11-01-quit-native-heap.md) records the
+`[quit-desktop]` and `[native-lifetime]` assertions. Those tags are absent from the current suites.
 
 ### Two Steam accounts
 
@@ -800,11 +857,11 @@ named or when a second-account configuration is present; they are not part of an
 
 ### The pack duo
 
-`COOP_PACK=1` (or a pack name/directory, and MCP `duo_start(pack=true)` or `pack="<name>"`) runs the Linux Proton duo
-(`coop2` / host+guest prefixes) on any mod pack, at the pack's detected runtime (`1.7.104` or `1.6.1170` from
-`SkyrimSE.exe` unless `COOP_SKYRIM_VERSION` overrides it) and with its own SKSE, load order and INIs. SkyrimCoop itself
-stays modpack-agnostic: pack preparation and per-pack optimizations live outside SkyrimCoop (for example `SSESlopTweaks`
-`scripts/prepare-pack.sh`).
+`COOP_PACK=1` (or a pack name/directory, MCP `duo_start(pack=true)` or `pack="<name>"`)
+uses the pack's SKSE, load order and INIs. The Linux harness detects the runtime from `SkyrimSE.exe`
+unless overridden. Verify Steam 1.7.104 before normal development runs. Historical pack timings
+below describe a different runtime. Pack preparation and optimization stay outside SkyrimCoop
+(for example `SSESlopTweaks/scripts/prepare-pack.sh`).
 
 - **Lookup order (`COOP_PACK`)**:
   - `COOP_PACK=1`: uses `COOP_PACK_DIR` (from the environment or `~/.config/skyrimcoop/paths.env`) if it contains
@@ -831,8 +888,9 @@ stays modpack-agnostic: pack preparation and per-pack optimizations live outside
 - Don't swap the pack (`playtest --modded`, `sms disable`) while it runs.
 - A real New Game: `vanilla_start(plugin=true, main_menu=true, pack=true)` boots one game to the main menu (no `coc`);
   `press` and `screenshot` then drive New Game and the race menu.
-- Pack mode switches off the lock-order checker and the heap quarantine (set `SKYRIMCOOP_LOCKORDER=1` or
-  `SKYRIMCOOP_HEAP_QUARANTINE=256` to turn them on).
+- Pack mode defaults lock-order tracking, graph comparison and heap quarantine to off.
+  Their overrides are `SKYRIMCOOP_LOCKORDER=1`, `SKYRIMCOOP_GRAPH_CHECK=1` and
+  `SKYRIMCOOP_HEAP_QUARANTINE=256`.
 - Measured on Gate to Sovngarde (2,551 plugins, SkyrimSE `1.6.1170`):
   - 2026-11-29 (unprepared GTS, single game to `QASmoke`): vanilla 2:42 (1:58 to menu + 0:35 `coc`); ours with
     lock-order/quarantine 4:30 (`coc` 2:20); ours in pack mode 2:27.
@@ -842,9 +900,10 @@ stays modpack-agnostic: pack preparation and per-pack optimizations live outside
 
 ### On Windows
 
-The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
-You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native tests build with clang-cl in
-`build/windows-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
+The duo runs natively on Windows ([windows.py](../../scripts/coop_harness/windows.py)),
+first set up on Windows 10 on 2026-11-28. Git Bash runs `scripts/check.sh` with the
+`build/windows-tests-config` test configuration and `build/windows/x64/debug` binaries.
+The [Windows test gate](#windows-test-gate) is independent of the Steam and SKSE setup for live play.
 
 **What you need**
 
@@ -881,10 +940,10 @@ python scripts/coop_test.py profile --load wolves=15
 python scripts/coop_test.py stop
 ```
 
-The games show side by side on your desktop (960x540 each, host on the left) so you can watch them. They ignore
-your keyboard and mouse: the harness sets `SKYRIMCOOP_IGNORE_DEVICES=1` for each game, and the harness's
-`DeafDevices` (`docs/re/systems/input.md`, Deaf to the desktop) then empties DirectInput's reads. To give both games
-your input, put `SKYRIMCOOP_IGNORE_DEVICES=0` before the `duo` command. `play` is Linux only.
+The games show side by side (960×540 each, host on the left). The harness defaults
+`SKYRIMCOOP_IGNORE_DEVICES=1` on Windows. [PlayerInput](../../Code/harness/TestHarness/Play/PlayerInput.cpp)
+wraps the device poll while preserving the UI callback. To allow physical input in both games,
+set `SKYRIMCOOP_IGNORE_DEVICES=0` before `duo`. `play` is Linux only.
 
 **Unlike Linux**
 
@@ -925,7 +984,7 @@ walk_to / steer_to                  navmesh walks (AI-driven, PathToReference, i
 talk_to / pick / menu               conversations by Activate (pick waits for the response); menus
 travel / arrives_with_party         a far trip (coc) and the party tether's arrival
 needs_save                          a recording on a late save starts by checking the duo was booted from it
-counters / network / press_to_motion   readouts (sync/core/Counters.h, round trips and clock syncs, press timing)
+counters / network / press_to_motion   readouts (harness counters, network observations, press timing)
 vanilla_start / quest_walk / job_wait  the vanilla stand-in; a quest walk on a duo booted from a late save
 harness                             any raw harness command
 verb spawn_horse                    that game's player types /spawn horse; the party's horse is named `horse`
@@ -963,16 +1022,17 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - `--route whiterun` walks one console route through the window (the guest follows); it also works on the vanilla
   stand-in (`vanilla_start`), so the same run with and without our plugin tells the machine from us.
 - `--budget` fails the run over the given frame percentiles or stalls a minute. The MCP's `profile` tool runs the same.
-- For memory and CPU as players have them, boot the duo with `SKYRIMCOOP_GRAPH_CHECK=0 coop_test.py duo`: the
-  harness's graph stream check (`harness/TestHarness/GraphStreamCheck.cpp`) keeps every streamed actor's graph
-  states as text and never forgets an actor, about 300 MB a game after a 3-minute Whiterun walk (2026-11-28). With it
-  off, `graph_stream` answers with an error, so scenarios that compare graphs fail instead of passing unchecked.
+- Record instrumentation settings alongside timings. `SKYRIMCOOP_GRAPH_CHECK=0` disables
+  [graph comparison](../../Code/harness/TestHarness/Play/GraphStream.cpp). Then `graph_stream` returns
+  an error. The old `GraphStreamCheck.cpp` retained text for every actor, about 300 MB per game
+  after a three-minute Whiterun walk on 2026-11-28. The current observer retires expired channels.
+  See [which profiles can be compared](#which-profiles-can-be-compared).
 
 | Section | From |
 |---|---|
-| fps, frame-time and our update's percentiles | the plugin's `perf` command (`Diagnostics::PerfStatus`, `plugin/Diagnostics/Perf.h`) |
+| fps, frame-time and our update's percentiles | [`perf`](../../Code/harness/TestHarness/Play/Profiling.cpp) over `Diagnostics::Frames()` |
 | CPU and memory | the game's process (psutil / `/proc`) |
-| messages by name and way, KB/s | the message trail (`sync/core/MessageTrail.h`) |
+| messages by name and way, KB/s | [message trail](../../Code/plugin/Diagnostics/MessageTrail.h) and cumulative local session bytes |
 | each hook's calls per second | the breadcrumb counters (`Breadcrumbs::Totals`) |
 | our zones: total, self, mean, max | a Tracy capture (`<game>.tracy`, `tracy-csvexport`) |
 | call stacks, engine and ours | `--stacks`: the plugin's sampler (`harness/TestHarness/Sampler.cpp`) |
@@ -981,8 +1041,8 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - On in `scripts/xmake-msvc.sh f`; off in player packages unless `--profiler=y`.
 - It is idle until a viewer connects, listens on localhost only (`TRACY_PORT`: the host 8086, the guest 8087), and is
   started and stopped by the plugin (`sync/core/Profile.h`), so hot reload works.
-- Zones go only in our update (one `PROFILE_ZONE` per service update, `HostAuthority::Update`), never in hooks.
-- Plots: each hook's calls per frame, memory and the guest's line.
+- Keep zones in the update and out of hooks. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp)
+  plots hook calls per frame and periodically samples the working set.
 - It has no call stacks: resolving them would hold our PDB open in the game and block relinking.
 - To dig in, open a `.tracy` in Tracy's viewer (`build/third_party/tracy-0.11.1/tracy-profiler.exe` on Windows), or
   connect the viewer to a running game's port.
@@ -999,19 +1059,17 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - A flame graph per game: `<game>-stacks.speedscope.json` (open at speedscope.app).
 - Under Wine an unwind can fault on a suspended thread; `CrashHandler::Backtrace` then stops instead of crashing.
 
-**Player builds** keep the cheap part:
-- A bug report's `snapshot.json` has `perf`: the last minute's frame and update percentiles, messages by name,
-  memory and CPU time.
-- The debug overlay has a Performance window.
+`perf` and `sample` need a profiler-enabled harness. A player build can still produce a
+[bug report](../../Code/plugin/Play/Reports.cpp) with a snapshot and message trail.
 
 **Open:** `profile` on the Linux duo (Proton, netns `coop2`): the capture runs in the namespace through
 `as_instance_user`, and the Tracy tools are built from source there (any worktree, no D-Bus, since 2026-11-18). The
 capture still records nothing there ("no Tracy capture ()", 2026-11-18); the plugin's readouts and `--stacks` work.
 
 The first finding is in [breadcrumbs-cost](../re/systems/breadcrumbs-cost.md).
-The harness's own cost: [harness-cost](../re/systems/harness-cost.md) (each command's main-thread time is in the
-Counters table as `harness <cmd> us`; a command with a large reply builds it off the main thread, `Command::Gather`).
-
+[Harness cost](../re/systems/harness-cost.md) records the older `Command::Gather` path.
+Current [dispatch](../../Code/harness/TestHarness/TestHarness.cpp) builds and serializes replies
+in the poll. Include polling and reply sizes when investigating frame costs.
 
 ## Python ownership
 
@@ -1032,52 +1090,45 @@ resolve host/guest names through the session. Diagnostic scripts use `Game` hand
 Pass the `Session` into flows. Drive player actions through the existing input dispatch and wait for state, including
 animation completion. A console setup command is not a substitute for the player action under test. When adding
 checks, assert an expected result and synchronized state: two games doing nothing must not count as success.
-The harness must not widen production bridge interfaces or introduce unverified engine facts.
+Keep fixture APIs out of production and use verified engine facts.
 
-Narrow harness checks run in the gate: `python3 -m unittest discover -s scripts -p test_coop_harness.py`. Existing
-world, late-save baseline and ragdoll comparison checks remain separate and retain their original assertions.
+The gate runs `scripts/test_*.py` with `PYTHONPATH=scripts` and discovers `test*.py` under
+`scripts/coop_harness/` with `-t scripts`. The default 1.7.104 pass excludes
+`test_skyrim_runtime.py` because it switches runtimes. For a focused harness check use
+`python3 -m unittest discover -s scripts/coop_harness -t scripts -p 'test_lock_orders.py'`.
+The gate also runs `ruff check scripts`, `check_scenarios.py` and `coop_test.py affected --check`.
 
 ## In-process game flows
 
-`Party.h` exposes game lifecycle, stepping and waiting; implementations live in `Party.cpp`. `Comparisons.cpp`
-compares world references and owned actors with copies, retaining equipment, carried-item, drawn-state, placement,
-death and copy-flag checks. `Fixtures` shares cell setup and player-copy lookup while specialized fixtures keep
-their own cell IDs and initial state. Fake-engine implementation is split into existing script, object, inventory,
-progress and physics domains; this does not change its state or timing model.
+Build the production games with the [fake ports](../../Code/tests/fake/) needed for the case.
+A fake supplies observations and native results, including reentry, refusal, partial work,
+stale handles and late callbacks. Drive the action through the production entry point.
+Check the expected outcome on the owner and the other games. Agreement alone can hide a no-op.
 
-```bash
-scripts/xmake-linux.sh build -j8 GameTests
-build/linux/x86_64/debug/GameTests '[items],[equipment]'
-```
-
-Use sequential checkpoints when actions belong to one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the fixture
-for each branch and belong only where fresh initial state is required. Use `Party::Until` / `Agree` and explicit
-expected results after each meaningful action. `Step(game)` is for deliberate message ordering; retain those
-regressions separately. `COOP_NET` still selects the existing delay/jitter/loss transport profiles. Run the network
-stress script only when specifically warranted, never routinely as an audit.
+- [Party](../../Code/tests/fake/Party.h) connects two `Game` instances. `Step()` delivers the
+  guest's outgoing bytes to `host.Bind(ben)`, updates the host, delivers its replies to
+  `guest.Bind(ana)`, updates the guest and calls both `BetweenFrames()` methods. `Settle()`
+  runs five steps. Use `Receive()` and `Send()` separately to exercise crossing packets.
+- [TransportGames](../../Code/tests/fake/TransportGames.h) connects `NetworkGame` and
+  `PlaySession` over real loopback ENet with port-to-account mappings. The
+  [Steam tunnel cases](../../Code/tests/games/steam_transport_flows.cpp) exercise ENet over
+  `FakeSteam`. Neither establishes real Steam relay or lobby behavior.
+- Keep sequential checkpoints in one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the
+  fixture per branch. Use them when fresh state matters.
 
 ### Test time
 
-GameTests run on the test's clock, not the machine's: a busy machine changes nothing a test sees (2026-12-04; before,
-the gate failed now and then under load). Two seams make it so:
+Pass explicit ticks to `Game::UpdateAt` for time-sensitive cases. `Game::Update` reuses the
+current tick. [PairGames](../../Code/tests/fake/PairGames.h) and
+[BodyGames](../../Code/tests/fake/BodyGames.h) drive their own clocks. `TransportGames::Step`
+advances its time by one millisecond and can offset the guest. Its `Until` checks a predicate
+for up to 1,000 steps. Never use `sleep` or `steady_clock::now()` to drive gameplay time.
+Bound waits for real socket I/O separately.
 
-1. `GameClock::Now()` (`Code/common/GameClock.h`): every game-time read in `Code/sync` and `Code/network` (the session
-   tick, `SynchronizedClock`, timeouts, waits). The plugin reads `steady_clock`; GameTests' `main` sets the test's
-   source (`MemoryLine.cpp`, `TestTime::Install`).
-2. `Net::Link` (`Code/network/Link.h`) under `Net::Client` and `Net::Server`: enet in the plugin (`EnetLink.cpp`), an
-   in-memory line in GameTests (`MemoryLink`). It keeps enet's order (reliable in order, unreliable sequenced), and
-   draws a `NetConditions`' delay, jitter and loss from its seed (`Party::Join`).
-
-Each `Party::Frame()` advances the clock a 60 fps frame (`Party::kFrameMs`), then steps every game. So:
-
-- Wait for game state with `Until` (30 s of test time by default), and run time with `party.Run(ms)`,
-  `party.FrameAt(start, ms)` or `party.TimeTo(point)`; never `sleep` or `steady_clock::now()` in a test.
-- Fake timers counted in frames are frames of a real game (`PairBlowFrames = 72` is 1.2 s, a loop of 48 frames 0.8 s).
-- The same seed and steps give the same run: a failure repeats.
-
-Real sockets stay where they are the point: `COOP_NET` (`scripts/net_check.sh`) runs the games on the wall clock over
-enet through `UdpRelay`, `steam_flows.cpp` puts enet on loopback under test time (`EnetLine`: the Steam tunnel carries
-enet's datagrams), and the duo plays Skyrim.
+The 2026-12-04 suite used a shared test clock and an in-memory line to avoid machine-load
+dependencies. The current fixtures no longer consume `COOP_NET`. [`net_check.sh`](../../scripts/net_check.sh)
+still sets it, so a pass cannot establish delay, jitter or loss coverage. Reserve network stress
+work for specific needs and never run it routinely as an audit.
 
 ## Sanitizers and fuzzing
 
@@ -1087,8 +1138,8 @@ way on Linux: any report fails the gate (`docs/design/lint.md`). The fuzzer runs
 or goes in `docs/bugs.md`. The tests link no allocator override (rpmalloc is the plugin's only).
 
 ```bash
-COOP_SANITIZE=1 scripts/xmake-linux.sh f && COOP_SANITIZE=1 scripts/xmake-linux.sh build -j8 UnitTests
-build/sanitize/linux/x86_64/debug/UnitTests
+COOP_SANITIZE=1 scripts/xmake-linux.sh f
+COOP_SANITIZE=1 scripts/xmake-linux.sh build -j8 FuzzMessages
 mkdir -p build/sanitize/fuzz/corpus && build/sanitize/linux/x86_64/debug/FuzzMessages build/sanitize/fuzz/corpus \
     -max_total_time=600 -timeout=5 -rss_limit_mb=2048 -artifact_prefix=build/sanitize/fuzz/
 ```

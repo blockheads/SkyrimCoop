@@ -24,10 +24,10 @@ Use `git show dc4d621a2:<path>` to consult the previous native mechanics and acc
 - Keep hooks limited to interception. Put handle resolution and native operations in `Code/adapters/` and
   Skyrim definitions in `Code/engine/`. Wire features in `Code/sync/game/`. Keep tests under `Code/tests/`.
 - Gate each rewrite milestone on offline `GameTests`. Keep focused unit, host authority and Wire checks.
-  Carry unported cases forward. A partial test target covers only its compiled cases. Report missing coverage.
-  Run `scripts/check.sh --rewrite` for the active Windows plugin and loader, sanitized offline suites and
-  both lint passes. Keep one implementation and exercise its production path in the tests. List a feature's
-  real hooks and adapters with its port before calling the feature integrated.
+  Use [`scripts/check.sh`](docs/design/testing.md#handler-rewrite) for the unified offline gate.
+  Compare linked cases and assertions with `dc4d621a2`. Preserve unported cases and report missing coverage.
+  Keep one implementation and exercise its production path in the tests. List a feature's real hooks and
+  adapters with its port before calling the feature integrated.
 - Keep broad duo runs for final integration. Skip baselines and routine reruns between changes.
   The user approved a focused [placed pickup check](docs/design/testing.md#local-pickup-path).
   During the rewrite reproduce regressions in the fake first and record outstanding native checks.
@@ -43,11 +43,15 @@ The project uses GNU GPLv3.
   the corresponding read for each runtime before claiming support for both. The current development scope
   defers 1.6.1170 reads, builds and validation until explicitly requested.
 
-- **Build system**: Cross-compile the Windows DLL from Linux with clang-cl + lld-link (MSVC ABI; MinGW/GCC breaks engine vtables). Setup `scripts/toolchain/setup_msvc_toolchain.sh`, build `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`. Details: `docs/re/systems/compiler-abi.md`
-- **Testing.** See [testing](docs/design/testing.md). Use the offline rewrite gate above during the cutover.
-  The complete integration gate uses `scripts/check.sh`.
-- **Test harness**: the command socket, control files, status and harness engine calls live in `Code/harness/TestHarness/`, the DLL swap in `Code/harness/HotReload/` and `Code/hotreload/Loader.cpp`. Both build only with the xmake option `test_harness` (`COOP_TEST_HARNESS`), which `scripts/xmake-msvc.sh f` turns on; a player build (`--test_harness=n`, the default elsewhere) contains neither. Production code reaches the harness only through `TestHarness::Configure/Update/Poll/Shutdown`, each behind `#if COOP_TEST_HARNESS`
-- **Profiling**: `scripts/coop_test.py profile [--load wolves=N] [--stacks]` reports fps, CPU, memory, messages, hook call rates, our zones and call stacks per game (`docs/design/testing.md`, Profiling). Tracy builds in with the xmake option `profiler` (`COOP_PROFILER`, on in `scripts/xmake-msvc.sh f`, off in player packages); code uses it only through `sync/core/Profile.h`
+- **Build system.** Use clang-cl and lld-link for the Windows DLL. The MSVC ABI matters for Skyrim's
+  vtables. Set up Linux with `scripts/toolchain/setup_msvc_toolchain.sh`. See [Build](#build) and
+  [compiler ABI](docs/re/systems/compiler-abi.md).
+- **Test harness.** Keep commands and observations in `Code/harness/TestHarness/` and DLL swaps in
+  `Code/harness/HotReload/` and `Code/hotreload/Loader.cpp`. The Windows plugin wrapper enables
+  `test_harness` and `profiler` on configure. Player packages turn both off. See
+  [harness observers](docs/design/testing.md#harness-observers) for the production boundary.
+- **Profiling.** Use `scripts/coop_test.py profile [--load wolves=N] [--stacks]` and
+  [the profiling guide](docs/design/testing.md#profiling). Access Tracy through `sync/core/Profile.h`.
 - **SKSE dependency**: Client DLL loads into Skyrim via SKSE — cannot modify SKSE itself
 - **Wine/Proton**: Client always runs under Wine/Proton on Linux, debug tooling must work with this
 - **License**: GPLv3 — all modifications must remain open source
@@ -89,11 +93,17 @@ keeps catching it, so the fast suite grows into the one that matters.
 
 ### Engineering rules
 
-- **Test code never widens production interfaces.** No harness methods on the bridges, services or engine structs; the harness reads engine state through its own `harness/TestHarness/EngineCalls`, and production code calls the harness only through the gated entry points.
-- **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked against CommonLibSSE-NG and IDA. No raw byte offsets in services, bridges or the harness.
-- **Each engine function is typed once,** `ENGINE_SIGNATURE` in `Code/engine/Functions/`. It is called through
-  `ENGINE_FUNCTION` and hooked through a hook struct (`Hooks/Sides.h`, `Hooks::Install`), and the compiler checks both against
-  that signature (`docs/re/systems/engine-functions.md`; `scripts/check_re.py` checks the table).
+- **Test code never widens production interfaces.** No harness methods on bridges, services or engine
+  structs. Keep fixture operations in `Code/tests/fake/` and harness commands in `Code/harness/TestHarness/Play/`.
+  Keep `TestHarness::Configure` and `TestHarness::Poll` behind `#if COOP_TEST_HARNESS`. The
+  [observer guards and inventory fixture friendships](docs/design/testing.md#harness-observers) are
+  counted separately.
+- **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked
+  against CommonLibSSE-NG and IDA. No raw byte offsets in features, services, bridges, adapters or the harness.
+- **Each engine function is typed once** with `ENGINE_SIGNATURE` in `Code/engine/Functions/`. Use
+  `ENGINE_FUNCTION` for calls and a typed hook struct for detours
+  ([`Hooks::Detour` and `Hooks::Install`](Code/hooks/Hooks/Detour.h)). The compiler checks the types.
+  [`scripts/check_re.py`](docs/design/lint.md#engine-signatures) checks the selected runtime's table.
 - **Before reversing anything, search GitHub/Nexus** for an SKSE mod that already does it, and add good ones to `scripts/re/fetch_references.sh`.
 - **When adding or touching a hook,** check its signature against the community name and the disassembly (three inherited upstream hooks were silently wrong).
 - **Outside the rewrite, every bug follows the bug-fix flow** (above), step 0 first (understand the engine code, documented): a scenario shows it, a GameTests flow fails on it, unit tests and the
@@ -108,10 +118,14 @@ keeps catching it, so the fast suite grows into the one that matters.
 
 ## Build
 
-XMake 2.8.5+, C++23 (the Linux build needs `libstdc++-13-dev`, from the `ubuntu-toolchain-r/test` PPA on 22.04). Two configurations, each with its own config directory, one target per build, `-j8`
-(`-j16` has crashed clang-cl and the linker with the duo running).
+Use Xmake 2.8.5+ and C++23. Linux needs `libstdc++-13-dev` (on 22.04, the `ubuntu-toolchain-r/test`
+PPA). The wrappers keep separate configurations for the plugin, native tests and sanitized tests.
+Build one target at a time with `-j8`. `-j16` has crashed clang-cl and the linker with the duo running.
 
 ```bash
+# Before every push. See docs/design/testing.md for platform passes, logs and the docs-only shortcut.
+scripts/check.sh
+
 # The SKSE plugin: clang-cl targeting Windows (first time: scripts/xmake-msvc.sh f -m dev). Also runs natively on
 # Windows from Git Bash: LLVM unpacked in build/toolchains/LLVM, Visual Studio's SDK (docs/design/testing.md, On Windows)
 scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
@@ -124,39 +138,29 @@ scripts/xmake-linux.sh build -j8 UnitTests && build/linux/x86_64/debug/UnitTests
 scripts/xmake-linux.sh build -j8 GameTests && build/linux/x86_64/debug/GameTests
 scripts/xmake-linux.sh build -j8 coop_peer
 
-# The gate before every push: the native tests (sanitized), the plugin's build, dead code and lint on the changed
-# files (also the pre-push hook; docs/design/lint.md)
-scripts/check.sh
-scripts/lint.py --all                                     # every file (cached: only those changed since clean)
-scripts/lint.py FILE...                                   # clang-tidy and the AST rules on some files
-
-# Tier 2 over a bad line (delay, jitter, loss; minutes): before a push that touches messages or their order
-scripts/net_check.sh
+# Focused lint outside the gate (docs/design/lint.md)
+scripts/lint.py --all                                     # both builds' compilation database, cached
+scripts/lint.py FILE...                                   # clang-tidy and the AST rules on selected files
 
 # clangd's compile database (both builds): build/compile_commands.json
 scripts/compile_commands.sh
 ```
 
-The build defines these targets.
+The [Windows plugin](Code/plugin/xmake.lua) links `SkyrimCoopObjects` (plugin, UI, hooks, adapters and
+optional harness), `SkyrimCoopEngine` (Skyrim layouts and functions) and the same sync code used in tests.
+[`SkyrimCoopRules`](Code/sync/xmake.lua) builds pure handlers without a PCH or game headers.
+`SkyrimCoopSync` connects features to the session and Wire. `SkyrimSaveTransfer` handles save images.
 
-- `SkyrimCoopPlugin` - the SKSE plugin (`SkyrimCoop.dll`), every game's code, the host's rules included
-- `SkyrimCoopEngine` - the engine layer (`Code/engine`): Skyrim's structs and functions, built with nothing of ours
-  on its include path (its own PCH, `EnginePch.h`)
-- `SkyrimCoopRules` compiles pure handlers as a separate library with no game headers or precompiled header.
-- `SkyrimCoopSync` builds core, game wiring and feature code. It depends on the rules and Wire.
-  Check dependencies with `python3 scripts/check_layout.py --strict`.
-- `SkyrimCoopLoader` - hot reload's loader (`Code/hotreload`), test builds only
-- `SkyrimCoopVanillaHarness` - a stand-in plugin running the harness commands without ours (`coop_test.py repro --vanilla`)
-- `HostAuthorityTests` exercises a host with multiple authenticated senders.
-- `TPTests` covers Wire messages, quantization and differentials.
-- `UnitTests` exercises handlers and sequencing without an engine.
-- `GameTests` runs games in process with production rules and fake native operations.
-
-- `coop_peer` - a game stand-in on the network for scenarios (a host refusing joins, a game asking to join)
+The [test targets](Code/tests/xmake.lua) are `UnitTests`, `HostAuthorityTests`, `TPTests` (Wire) and
+`GameTests`. The gate also builds `coop_peer`, `SaveTransferBench` and `UiWorkbench`.
+`SkyrimCoopLoader` requires the harness. Build `SkyrimCoopVanillaHarness` separately for vanilla comparisons.
+Reserve network stress work for the rare pre-push check of changes to messages or their order.
+See [transport coverage](docs/design/testing.md#in-process-game-flows) before using `scripts/net_check.sh`.
+Never run it routinely as an audit.
 
 ## Layout
 
-[Architecture](docs/architecture.md) lists the dependencies. These are the destination folders for the cutover.
+[Architecture](docs/architecture.md) lists the dependencies. The main source folders are below.
 
 ```text
 Code/
@@ -178,8 +182,7 @@ Code/
 ```
 
 Use `scripts/check_layout.py --strict` and `scripts/check_copy_flag.py`. Keep new tests out of production
-folders. Existing unported hooks, bridges, engine helpers and fixtures can still refer to retired interfaces.
-When porting them, identify the native facts each decision needs and put the decision in the feature.
+folders. When porting a case, identify the native facts each decision needs and put the decision in the feature.
 
 ### How a message flows
 
@@ -245,9 +248,8 @@ Code:
 - No exceptions: return `bool` or result values, `noexcept` where possible, `[[nodiscard]]` on results that matter
 - Pass complex objects by const reference (`const AuthenticationResponse& acMessage`)
 - `struct` for most types; `NO_COPY_MOVE` in services; `#pragma once` in every header
-- Include what a file uses. `Code/hooks/ClientPch.h` is forced into every hooks and plugin file
-  (`Code/engine/EnginePch.h` into every engine file) and holds only third-party, standard and rarely edited headers of
-  ours (editing one rebuilds the whole plugin); never add a service,
-  component or engine struct there
+- Include what a file uses. `SkyrimCoopObjects` uses `Code/plugin/ClientPch.h` and `SkyrimCoopEngine`
+  uses `Code/engine/EnginePch.h`. Keep PCHs to third-party, standard and rarely edited headers. Never add a
+  service, component or engine struct there.
 - Log with spdlog (`spdlog::info/warn/error/debug`), which formats with `std::format` (format strings checked at compile
   time); `std::format` for strings, never `fmt::`

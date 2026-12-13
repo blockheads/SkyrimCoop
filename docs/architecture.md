@@ -9,10 +9,11 @@ The [rewrite design](design/rewrite.md) explains the engine constraints and give
 Ana holds a cup. Ben taps it while another player reaches for the same cup. Follow one input from Skyrim
 to the host and back.
 
-1. The [intercept](../Code/hooks/Intercepts/Pickup.cpp) forwards the pickup. The
-   [plugin](../Code/plugin/Play/Runtime.cpp) posts a placed reference ID to the current world's queue.
-   The hook returns without running Skyrim's pickup yet. No engine pointer goes into the queue.
-2. [GameInput](../Code/plugin/Play/GameInput.cpp) drains the queue. [Inventory](../Code/sync/inventory/Pickup.cpp)
+1. The [intercept](../Code/hooks/Intercepts/Pickup.cpp) forwards pickup 40533 to
+   [ItemInput](../Code/plugin/Play/ItemInput.cpp). For a tracked pickup, the callback checks
+   `CanControl()` and posts a subject ID to the current world's queue. Skyrim's original pickup
+   waits for the grant. No engine pointer enters the queue.
+2. [GameInput](../Code/sync/game/GameInput.cpp) drains the queue. [Inventory](../Code/sync/inventory/Pickup.cpp)
    reads the stack the player saw. [Session](../Code/sync/core/Session.cpp) orders the host's own input with
    guest requests from the corresponding ENet connections.
 3. [HostInventory](../Code/sync/inventory/HostInventory.cpp) looks up the player, any previous decision and
@@ -37,8 +38,12 @@ needs an immediate release and which operations block a save. A pending tap or l
 to save. Once a grant arrives, the winner must reconcile the bag even if the original refused the pickup.
 The final step can only remove a remaining reference. It cannot trigger another pickup.
 
-The [native adapter](../Code/adapters/Inventory/PlacedItems.cpp) reads position and orientation from a
-single rigid body. A stationary hand refreshes its pose every 250 ms to recover from packet loss.
+[PlacedItems](../Code/adapters/Inventory/PlacedItems.cpp) resolves placed references and
+[registered drops](../Code/adapters/Inventory/Drops.cpp). For the old guest gate, alias tracking and
+inventory notifications, see `dc4d621a2:Code/hooks/PlayerCharacterHooks.cpp`.
+
+The adapter reads pose from a single rigid body. A stationary hand refreshes its pose every 250 ms
+to recover from packet loss.
 On the other games a keyframed body stays in place between samples. Release, pickup
 and disconnect restore the body's own motion type. Only the between-frame call may do that work. A
 newly loaded world discards old body identities.
@@ -84,10 +89,14 @@ Use `CountItem` to ask how many of a form a player has. Use `CountStack` for a p
 enchantment or equipment state. `StackKey{item}` explicitly selects the plain stack. A counted hand-in
 spends plain items first, then other spendable stacks in deterministic order. Worn items, quest
 bindings and stacks marked as unwearable are excluded from ordinary charges. A story key held in
-any variant counts as received, including while joining. [Save restoration](../Code/sync/join/SavePort.h)
-installs the character's equipment and bindings before ordinary count adjustments. While that readback
-is pending the host cannot grant new rewards. Only the [fake save adapter](../Code/tests/fake/FakeSave.cpp)
-implements that operation today.
+any variant counts as received, including while joining. The [arrival cases](../Code/tests/games/arrival_flows.cpp)
+cover grants during transfer and failed equipment readback.
+
+[Installation](../Code/sync/join/Installation.cpp) checks equipment and bindings before ordinary count
+adjustments. It waits for a busy reader and fails arrival if the inventory stays unreadable.
+[Storage](../Code/plugin/Play/Storage.cpp) implements [SavePort](../Code/sync/join/SavePort.h) with
+[native equipment operations](../Code/adapters/Saves/Equipment.cpp). Offline games use
+[FakeSave](../Code/tests/fake/FakeSave.cpp).
 
 ### When an actor's 3D changes
 
@@ -149,8 +158,9 @@ game uptimes. The [ENet flow](../Code/tests/games/transport_flows.cpp) runs the 
 The [seating rules](../Code/sync/mounts/rules/) compare graph progress in the writer's original ticks.
 
 `NotifyGraphRefresh` carries the minimum generation, operation, update and timestamp that the host
-will accept. A stale capture leaves the request pending. The harness checks protocol version 5 during
-admission so an older game cannot join and misread a refresh.
+will accept. A stale capture leaves the request pending. Both local and Steam sessions check
+[`kProtocol`](../Code/encoding/Values/GameVersions.h) during [admission](../Code/sync/game/AdmissionWire.h).
+[HostConnections](../Code/sync/game/HostConnections.cpp) compares the installations before offering a character.
 
 ### When a player joins mid-action
 
@@ -228,16 +238,21 @@ trace the instance, queue, statistics callback and shutdown order.
 | `plugin/` and `harness/` | Lifetime, UI, commands and observations | Special versions of production logic |
 | `tests/` | Unit and host cases, in-process games and fake operations | Dependencies from production code |
 
-Run `scripts/check.sh --rewrite` to enforce the boundaries during the cutover. Each feature port has a
-consumer in `tests/fake/`. The layout check verifies the include. The compiler checks the overrides.
-Installed intercepts in `hooks/Intercepts/` and the load and inventory event sinks can include engine
-declarations, hook support and common or base headers. The plugin connects their callbacks. The layout check rejects direct imports of gameplay,
-adapters, transport, the plugin or harness from these files. It also rejects harness dependencies from
-`plugin/Play/` and direct imports of local admission by the plugin.
-Features expose inputs and read-only observations. Reserve delivery, publication, presentation and teardown
-for the game loop. Use the [GameLoop key](../Code/sync/core/GameLoop.h) as the first parameter of these
-methods, for example `void OnNotice(GameLoop, const NotifyMessage&)`. Only `Game` can create the key.
-The compiler keeps the feature's records private and the layout check rejects blanket friendship with `Game`.
+[`scripts/check.sh`](design/testing.md#handler-rewrite) includes the strict [layout check](../scripts/check_layout.py).
+Rules can include values and pure helpers from their feature, core and party. Expose values through
+`*Types.h` and `*Values.h`. Ports, callbacks and worker exchanges share values and narrow interfaces.
+Each sync port needs an include under `tests/fake/`. The compiler checks overrides and the tests
+exercise the implementation.
+
+Hooks can import engine, hook support, common and base headers. The plugin connects the callbacks.
+Adapters can use engine types, other adapters, the narrow interfaces, values and a few common helpers.
+`plugin/Play/` cannot include the harness. Production never includes tests. The
+[observer guards and inventory fixture access](design/testing.md#harness-observers) are counted separately.
+
+Features expose inputs and read-only observations. Reserve delivery, publication, presentation and
+teardown for the game loop. Only `Game` can create a [GameLoop key](../Code/sync/core/GameLoop.h).
+Pass it first, as in `void OnNotice(GameLoop, const NotifyMessage&)`. The layout check rejects blanket
+friendship with `Game`.
 
 Construct host-only writers on the host. A guest cannot ask a port for a shared edit. Deliver accepted results to
 local presentation on the host as well. Only one serial update per game writes gameplay state. A synchronous
@@ -246,20 +261,17 @@ can still fail. See [execution and lifetime](design/rewrite.md#3-hooks-native-op
 
 ## Working through the cutover
 
-`rewrite/handlers` replaces the previous sync implementation in place. The target layout above applies to new
-code. The [Windows build](../Code/plugin/xmake.lua) links the active hooks and adapters.
-Only the test harness builds [local admission](../Code/harness/TestHarness/Play/LocalSession.cpp).
-Unported plugin, UI, hook and harness files still refer to old interfaces and stay out of this build.
-Retire each old interception and its callbacks as its replacement lands. Keep unported operations and
-acceptance cases until their slice. [Pickup](../Code/hooks/Intercepts/Pickup.cpp) now owns 40533 alone.
-When porting temporary drops, consult `dc4d621a2:Code/hooks/PlayerCharacterHooks.cpp` for the old
-guest gate, alias tracking and inventory notifications. The current adapter accepts placed references only.
-The previous wiring and original cases are in `dc4d621a2`. The [implementation plan](design/rewrite.md#11-build-order-for-the-full-rewrite)
-lists the milestones and the point at which feature work can split.
+The [Windows plugin](../Code/plugin/xmake.lua) links all hook and adapter sources. Keep one intercept
+per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) compiles
+`*/rules/*.cpp` separately from feature operations. Keep gameplay choices in those shared handlers.
 
-Keep the production decisions in the code used by `GameTests`. Fakes supply observations and implement native
-operations. They must allow reentry, refusal and stale results. Keep tests under `Code/tests/` and use the
-[offline rewrite checks](design/testing.md#handler-rewrite) for each milestone. The harness can connect
-already loaded games on one machine for placed pickups and the
-[guest kill move](design/testing.md#guest-kill-move-on-steam-17104). The native pair path still
-needs live verification.
+[Online play](../Code/plugin/Play/Online.cpp) drives Steam admission. Only the harness builds
+[local admission](../Code/harness/TestHarness/Play/LocalPlay.cpp), which supplies loopback identities
+and drives the same [NetworkGame](../Code/sync/game/NetworkGame.cpp) and
+[PlaySession](../Code/sync/game/PlaySession.cpp) path. Both use the production character and
+world transfer decisions. A local join cannot establish Steam invite or relay behavior.
+
+Use [offline games](design/testing.md#in-process-game-flows) to exercise the production decisions with
+fake observations, including reentry, refusal and late results. Preserve the situations and assertions
+from `dc4d621a2` when porting cases. See the [implementation plan](design/rewrite.md#11-build-order-for-the-full-rewrite)
+and [native evidence and outstanding checks](design/testing.md#native-slice-checks).
