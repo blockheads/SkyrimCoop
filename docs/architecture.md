@@ -30,7 +30,7 @@ to the host and back.
    reads the stack the player saw. [Session](../Code/sync/core/Session.cpp) orders the host's own input with
    guest requests from the corresponding ENet connections.
 3. [HostInventory](../Code/sync/inventory/HostPickup.cpp) looks up the player, any previous decision and
-   the host's native stack. [DecideTake](../Code/sync/inventory/rules/Take.cpp) compares the life, reference,
+   the host's native stack. [DecideTake](../Code/sync/inventory/rules/Pickup.cpp) compares the life, reference,
    stack and count. The first valid take ends the grip, records the whole quantity and marks the object absent.
    Later taps lose even while another game's model is still visible.
 4. Between frames, [Hand](../Code/sync/inventory/Hand.cpp) and [Objects](../Code/sync/inventory/Objects.cpp)

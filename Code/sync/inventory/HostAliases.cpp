@@ -3,7 +3,7 @@
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 #include <utility>
 
 namespace Coop

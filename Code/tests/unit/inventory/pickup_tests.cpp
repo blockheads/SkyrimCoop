@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
+#include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 using namespace Coop;
 
 TEST_CASE("A tap releases even a different player's grip", "[req:features/physics:R2]")

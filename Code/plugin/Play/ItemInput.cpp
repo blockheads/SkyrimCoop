@@ -14,7 +14,7 @@
 #include <adapters/Saves/Progress.h>
 #include <game/GameInput.h>
 #include <holders/rules/Transfer.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Hand.h>
 #include <party/rules/Ownership.h>
 #include <utility>
 

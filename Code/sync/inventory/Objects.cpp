@@ -2,7 +2,6 @@
 #include <core/Lookup.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Objects.h>
-#include <inventory/rules/Take.h>
 
 namespace Coop
 {

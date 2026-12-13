@@ -7,8 +7,8 @@
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
-#include <inventory/rules/Take.h>
 #include <utility>
 
 namespace Coop

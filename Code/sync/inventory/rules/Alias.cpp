@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <inventory/rules/Alias.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 #include <party/OwnershipTypes.h>
 
 namespace Coop

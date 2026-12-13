@@ -240,7 +240,7 @@ class HandlerLayout(unittest.TestCase):
 
     def test_moving_an_intercept_cannot_grant_it_access_to_the_game(self):
         for header in ("game/Game.h", "inventory/InventoryCallbacks.h", "inventory/InventoryTypes.h",
-                       "actor_values/ActorValues.h", "inventory/rules/Take.h"):
+                       "actor_values/ActorValues.h", "inventory/rules/Hand.h", "inventory/rules/Pickup.h"):
             with self.subTest(header=header):
                 self.assert_forbidden("hooks/Inventory.cpp", f"sync/{header}", header)
 

@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 #include <inventory/StackTypes.h>
 #include <inventory/rules/Amounts.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 #include <limits>
 #include <party/rules/Payment.h>
 #include <type_traits>

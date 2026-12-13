@@ -3,7 +3,7 @@
 #include <Wire/Message.h>
 #include <core/Lookup.h>
 #include <game/Game.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 #include <utility>
 
 namespace Coop

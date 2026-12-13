@@ -1,5 +1,5 @@
 #include <inventory/rules/Drops.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 
 namespace Coop
 {

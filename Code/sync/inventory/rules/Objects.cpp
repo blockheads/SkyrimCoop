@@ -84,4 +84,43 @@ bool BlocksSave(const ObjectWork& aWork)
         return false;
     return !std::holds_alternative<std::monostate>(aWork.step);
 }
+
+ClearStep DecideClear(SubjectId aId, const LocalObject& aSeen, std::optional<NativeGrip> aHand,
+                      std::optional<NativeGrip> aRefused)
+{
+    // A refused press cannot clear a later one. A taken item must leave every hand.
+    if (aRefused && aHand != aRefused)
+        return ClearStep::Done;
+    if (aSeen.held == aId)
+        return aHand && aHand->object == aId ? ClearStep::Release : ClearStep::WatchGrip;
+    if (aRefused)
+        return ClearStep::Done;
+    if (!aSeen.inWorld)
+        return ClearStep::Wait;
+    // An ordinary tombstone must never delete a newly bound reference.
+    if (aSeen.stack && aSeen.stack->item.HasBinding())
+        return ClearStep::Done;
+    return *aSeen.inWorld ? ClearStep::Remove : ClearStep::Done;
+}
+
+FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext)
+{
+    if (aNext == ClearStep::Done)
+        return FollowUp::Done;
+    // A changed grip has no reference-load wakeup. Sample the hand again on the next frame.
+    if (aNext == ClearStep::Release)
+        return FollowUp::Next;
+    if (aAttempted == aNext || aNext == ClearStep::Wait)
+        return FollowUp::Wait;
+    return FollowUp::Next;
+}
+
+Placement AfterPlacement(BodyAccess aResult)
+{
+    if (aResult == BodyAccess::Busy)
+        return Placement::Pending;
+    if (aResult == BodyAccess::Unloaded)
+        return Placement::Unloaded;
+    return Placement::None;
+}
 } // namespace Coop

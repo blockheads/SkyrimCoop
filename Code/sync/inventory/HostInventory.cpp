@@ -2,8 +2,9 @@
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 #include <utility>
 
 namespace Coop

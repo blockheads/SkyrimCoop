@@ -1,5 +1,5 @@
 #include <game/Game.h>
-#include <inventory/rules/Take.h>
+#include <inventory/rules/Pickup.h>
 
 namespace Coop
 {
