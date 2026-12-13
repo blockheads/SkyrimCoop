@@ -1,0 +1,296 @@
+# Duo test design
+
+**Proposal for review, based on `rewrite/handlers` at `5613e0b84`.** The Python examples are sketches.
+[Testing](testing.md) describes the commands that work today.
+
+Keep the existing runner, Skyrim probes and recorded scenarios. Rewrite the hand-written tests one
+feature at a time. Start with one question a player can answer by watching the other screen.
+
+**When the guest gets off, does the host see the whole dismount?**
+
+A test needs to show which action happened, what each player saw during it and how the two games
+ended up. Use an ordinary before/after check for a purchase. Record the intervening frames for
+a dismount. Keep ordering, conflicts and exhaustive variations in [GameTests](testing.md#in-process-game-flows).
+Spend live time on behavior Skyrim alone can establish.
+
+## What the last ride tells us
+
+In `20261213-160728-duo`, each player drove the other at least 300 units in Riverwood. The guest
+pressed E to end the second ride with the host aboard. The final check timed out. A viewer also
+reported a remote rider appearing above the horse. We do not know which exit showed the pop.
+
+Here is the report we should have received, reconstructed from the last saved observations.
+
+```text
+FAIL   native-mounts / guest drives / driver gets off with a passenger
+23.4s  Guest pressed E
+38.6s  Timed out after 15 seconds
+       Horse still paired on host. Expected false on both. Host true, guest false
+       Guest horse playback unavailable. Expected graph and a positive tick. Graph absent, tick 0
+       Both players standing. Owner to copy distance in game units, host 0.39, guest 0.18
+       Playback advancing after release    not reached
+       Rider exit clip and visible jump    not measured
+```
+
+[The current check](../../scripts/coop_harness/scenarios/native_mounts.py) stops at the first false
+condition. Replaying the last sample offline and clearing only the host's `paired` flag makes
+`agree` pass. `free_horse` still fails on guest playback. These are observations at the deadline.
+They do not establish why the horse was paired or what the rider looked like. A playback tick of
+zero can mean there was no matching [playback record](../../Code/harness/TestHarness/Play/MountStatus.cpp).
+
+## One way to write a scenario
+
+Keep `run(ctx)` as the entry point for the [registry](../../scripts/coop_harness/registry.py), CLI
+and [MCP recordings](repro-mcp.md). Give the story a small feature-specific set of operations.
+Keep the order and the expected outcomes visible. Use plain Python functions.
+
+```python
+def run(ctx):
+    ride = prepare_riverwood(ctx)      # fresh games, connect, both copies animating, one free horse
+
+    ride_together(ride, driver=HOST, passenger=GUEST)
+    passenger_gets_off(ride, GUEST)    # host keeps the original seat and steering
+    driver_gets_off(ride, HOST)
+
+    ride_together(ride, driver=GUEST, passenger=HOST)
+    driver_gets_off(ride, GUEST)       # both still aboard at the press
+
+
+def ride_together(ride, driver, passenger):
+    ride.board(driver)
+    solo = ride.until("driver seated", lambda pair: only_driver(pair, driver))
+    ride.board(passenger)
+    both = ride.until("same driver and passenger", lambda pair: sharing(pair, solo, passenger))
+    ride.drive_and_stop(driver, both)  # watch the other screen during W, including hoof motion
+
+
+def driver_gets_off(ride, driver):
+    before = ride.ready_to_exit(driver)
+    with ride.watch_exit(before, driver, check=exit_motion):
+        ride.tap_activate(driver)
+        free = ride.until("players standing and horse free", released)
+        ride.until("horse playing again", lambda pair: resumed(free, pair))
+```
+
+`board` stages the approach, checks the actual Ride prompt on the intended horse, then presses E
+once. A missing prompt with the right horse targeted is a gameplay finding. A blocked placement
+preventing the approach is a fixture problem. Keep the press and its observed outcome separate.
+The passenger-only exit uses the same recording around E and checks the original driver's
+identity, slot and steering. Keep the adopted solo seat in `native-mounted-join` as a distinct setup.
+
+### Where the code goes
+
+| Home under [coop_harness](../../scripts/coop_harness/) | Owns |
+| --- | --- |
+| `scenarios/native_mounts.py` | Story first. Local setup, action and read functions below it. A small `Ride` binds the horse and the needed controls. |
+| `checks/mounts.py` | Plain values and pure functions over them. No game, session, RPC, waits, logging or time reads. |
+| [test_native_mounts.py](../../scripts/coop_harness/test_native_mounts.py) | Offline cases and small samples of captured evidence. Keep the existing tests discoverable. |
+| Existing runner, controls and trace code | Deadlines, evidence, input cleanup, reporting and ownership of the two games. |
+
+Leave short recordings alone. Share a function when a second feature needs it. For example,
+move [carry.key](../../scripts/coop_harness/scenarios/carry.py) to the input helpers so mounts
+can use it independently. Keep new verbs off `Session` and out of the generic `expect` switch.
+If moving the Python tests later, move them together to a `tests/` package and verify discovery.
+
+Keep `ctx` at the edge. The feature reads each command once per sample, validates the fields it
+needs, and returns small named values. Test those values directly. No scenario gets to set a
+gameplay answer through its fixture. Keep native recording behind the existing
+[harness boundary](testing.md#harness-observers).
+
+## State checks
+
+**A state check returns the differences.** Use the same function while waiting and when explaining
+the failure. For example, one part of `released` follows. Both horse observations come from the
+same polling round. The two games can be a few frames apart.
+
+```python
+def horse_release_problems(pair):
+    host, guest = pair.host.horse, pair.guest.horse
+    problems = []
+    if host.paired or guest.paired:
+        problems.append(f"Expected an unpaired horse. Host {host.paired}, guest {guest.paired}")
+    if not guest.graph or guest.played <= 0:
+        problems.append(f"Expected guest playback. Graph {guest.graph}, tick {guest.played}")
+    return problems
+
+
+def released(pair):
+    return (standing_problems(pair) + seat_cleanup_problems(pair)
+            + horse_release_problems(pair) + position_problems(pair))
+```
+
+- `until` reads once per poll, evaluates all applicable checks and returns the observation when
+  the list is empty. Reuse [wait_for](../../scripts/coop_harness/runtime.py) with one monotonic
+  deadline. Save the final differences alongside the exact rows that produced them. Wait for
+  evidence of the effect. Never reissue the action, sleep to assume success or read again just
+  for the error message.
+- Allow a change to settle. Keep violations that cannot be undone, such as losing the driver
+  while moving, even if a later frame looks good. Stop if an unexpected world or actor replacement
+  invalidates the test. For an intentional reload, require the new world and resolve its actors anew.
+- Reject malformed or missing required fields before comparing. An absent optional graph
+  with `played=0` is a valid negative reading. Preserve the camera, slot, controller and reader
+  checks. Report native cleanup separately from visible motion.
+
+**The same pattern works for a purchase.** Read the [barter counter](../../scripts/coop_harness/scenarios/native_barter.py)
+before the menu press. Wait for one extra roll, one less in both stock views, matching gold
+and till deltas, an unchanged other player and an accurate host record. Agreement alone would
+pass when neither game did anything. Opening the menu by script is setup. This case needs no video.
+
+## Transition checks
+
+A wait bounds a recording. It cannot reconstruct a missed frame. For a dismount, `watch_exit`
+has three jobs.
+
+1. **Before input**, verify the same ride on both games and a clear target. Map each player
+   and the horse to that game's forms and lifetimes. Capture a seated sample on both sides before
+   sending E. Record the driver, exit type, current world and per-game handles.
+2. **Through the exit**, keep recording in Skyrim while Python waits for the landing and resumed
+   playback. Mark the press, then the first unseated frame for each rider on each game.
+   Keep local frame order. Allow the host and guest to finish at different times.
+3. **Even on timeout**, drain and close the recordings on both games, retain the raw samples and run the
+   transition checks over the captured portion. Keep the original failure, any observed jump,
+   and any gaps. Unwind partial starts and release held inputs on exceptions. A failed cleanup
+   must never replace the first failure.
+
+Reuse [watch_riders and riders_smooth](../../scripts/coop_harness/actions/mounts.py) from the
+[earlier ride](../../scripts/coop_harness/scenarios/recorded/party_shares_a_horse.py). Extract their
+measurements into pure functions. Route animation reads through the shared
+[AnimTrace](../../scripts/coop_harness/objects.py) so an MCP recording still gets its entries.
+[Body trace](../../Code/harness/TestHarness/Play/BodyTrace.cpp) drains on read too. Give it one
+owner per game. For a short exit collect once at the end. Check overflow and dropped samples.
+Longer captures may need to drain during the wait because tracked bodies share a 32,768-part limit.
+
+### What `exit_motion` measures
+
+**Jump.** Follow the rider's pelvis. The root can snap while the visible pose stays smooth.
+Keep the existing dismount check for a 3D step above `max(40, 1500 × seconds)` game units on
+either game. Report rider, screen, elapsed time, distance, vertical change and limit. Never
+apply the instant passenger boarding exception to an exit.
+
+**Wrong height or distance.** Several small steps can carry the copy above the saddle. For this
+stationary horse, use its position at the start of the exit on each game as the origin. Measure
+pelvis height and horizontal distance from that origin separately. Compare the copy with the
+range the owner actually covered, allowing each game to play the exit at its own time.
+
+```python
+class MissingEvidence(Exception):
+    pass
+
+
+def range_problems(label, owner, copy, slack):
+    if not owner or not copy:
+        raise MissingEvidence(f"{label} needs both tracks")
+    low, high = min(owner) - slack, max(owner) + slack
+    for index, value in enumerate(copy):
+        if not low <= value <= high:
+            return [f"{label} sample {index} was {value:.1f}, expected {low:.1f} to {high:.1f}"]
+    return []
+```
+
+Validate continuity and rider identity before comparing. Treat `MissingEvidence` as inconclusive
+for this measurement. Include screen, rider and axis in `label`. Link each sample to its local
+time. Measure slack on clean rides, check it against a filmed pop and keep this new comparison
+diagnostic until then. A shared defect can fool the
+owner comparison, so keep the independent jump check.
+
+**Playback.** For a normal exit look for seated → exit clip → standing on owner and copy.
+[Graph trace](../../Code/harness/TestHarness/Play/GraphTrace.cpp) records clip changes.
+An accepted event cannot prove that a player saw the full clip. Keep visibly truncated exits
+on the human checklist until we can measure them. Separately require the horse's slot clear
+on each game, no lingering pair or readers, control and camera restored, the horse at its stop
+and two increasing playback ticks on the same guest graph. The return ride also proves remounting.
+
+Separate voluntary passenger exit, driver exit alone and driver exit with a passenger. The last
+scenario expects today's passenger to get off too. [Mounts R3](../requirements/features/mounts.md)
+requires no takeover and a free horse, and allows a passenger to stay seated. Keep that distinction
+in the report. Instant boarding, adoption on join and forced cleanup have different animation rules.
+
+An overflow or a gap across the exit leaves that measurement unverified. An obscured camera
+prevents a visual judgment. Never infer a skipped animation from an empty trace.
+
+## Watching together
+
+Keep the current live view. Add an opt-in review mode to the existing scenario command.
+Print a short cue before each action, while staging, and mark the same section in the trace.
+
+```text
+M3  Guest gets off first     Watch the host screen. The host should keep steering.
+M4  Host gets off alone      Watch the guest screen. Follow the host down to the ground.
+M7  Guest ends both seats    Watch both screens. Do both riders come down smoothly?
+```
+
+Use the same keys, timing and checks in both modes. When enabled, keep the existing two videos
+and mark the window for side-by-side replay. Attach a note such as `M7 / host view / guest popped
+above saddle` to the run, even after shutdown. Show visual findings next to the automatic result.
+A flagged run needs review even when its measured checks pass. Absence of a note means unreviewed.
+
+Never pause during a transition or keep the games open for discussion. At the end of a named
+scenario, save the evidence and [release the duo](testing.md#the-duo-lock) before reviewing the
+clip or deciding what to run next. For a closer look, replay the saved section first.
+
+## Which tests actually run?
+
+At the audited revision the live Python registry lists 364 scenarios after expanding the
+host and guest cases. All 42 gate entries require the baseline.
+The selector omits 34 `loaded` scenarios unless named. `scenario --dry-run --tag mounts` selects
+zero of five matching scenarios. Two need fresh games and three need a scene.
+`affected --files Code/sync/mounts/Seating.cpp` lists 17 through the movement tag and misses all five.
+
+- Keep one [registry](../../scripts/coop_harness/registrations.py). Add the starting cell or save
+  and any required arguments to the entry as each test migrates. Show **selected**, **requires
+  separate launch** and **excluded with reason** in dry runs and affected-file reports. Include
+  the exact invocation for a separate launch. An empty selection cannot count as a successful run.
+- Keep one fresh-world test per launch. Put the existing `loaded` path through the same result
+  reporting, evidence capture and history as other tests. Retain its copy and caller checks.
+  Only restore a baseline that exists. Keep lock reports and crash evidence from both games,
+  including startup. Preserve the existing rules for fatal live overlap and reviewed lock orders.
+- Give every run one directory with revision and DLL hashes, launch options, section marks,
+  [control evidence](testing-controls.md), last readings, applicable traces, log excerpts and a
+  short result. Link large captures. Count external keyboard and mouse actions separately from
+  RPC input. The last ride used real display keys and the RPC summary printed `input=0`.
+  Label setup shortcuts explicitly. An attempted key is never proof of its effect.
+
+| Result | Meaning |
+| --- | --- |
+| Pass | Reached the action and satisfied every required check with adequate evidence. |
+| Fail | Observed a violation, a game crash or a required result missing at the deadline with valid observations. |
+| Inconclusive | Could not reach the test or could not measure a required property. Name the failed preparation or missing observation. |
+
+Only pass is green. A known failure wins over missing evidence. Keep harness exceptions,
+gameplay findings and cleanup problems distinct. Identify the action under test before setup.
+For example, inability to connect blocks a shopping test, but a refused valid join fails a join test.
+A harness error always produces a nonzero exit. Never retry to turn a failed run green.
+
+## Implementation order
+
+**Review after one watched ride.** Keep the existing `native-mounts` inputs and gameplay.
+Return named differences and record all three exits. Use the current live view and call out
+each exit. Save both perspectives. Review together before introducing any shared abstraction.
+
+The first change is ready for that ride when these checks work offline.
+
+- The archived final readings produce both findings. Fixing either reading leaves the other.
+- With the same landing, catch a one-frame jump and a gradual rise outside the owner's path.
+  Accept a clean copy playing later. Flag missing data and reject a replacement rider.
+- An interrupted capture closes on both games. A failed cleanup keeps the original problem.
+  A small import check keeps pure checks independent of the live harness.
+
+During review, match any observed pop to its screen, actor and sample. If it escapes the check,
+improve the measurement. If it never occurs, leave that question open. Keep the animation
+finding separate from any gameplay fix.
+
+**Then, in order**
+
+1. Report pass, fail or inconclusive. Prevent empty selections passing. Show excluded cases and
+   their fixtures. Add the review option and shared reporting after the first ride proves useful.
+2. Try `native-barter` for snapshots and [native-pairs](../../scripts/coop_harness/scenarios/native_pairs.py)
+   for ordered events. A duplicate late event must still fail. Share only the repeated parts.
+3. Convert other cases as they change. Keep names, tags, [record_export](repro-mcp.md) and origin
+   checks. Map each unique assertion and input path before removing superseded code. Keep the
+   older horse case until its prompt, passenger boarding and smoothness checks have a home.
+
+**Gate promotion is separate.** Require good and failing offline examples. Retain the
+[five shuffled passes](testing.md#discover-and-select) on one revision. Fresh launches can
+qualify once the runner records their shuffled order. A failure or inconclusive breaks the
+streak. Collect results during planned integration. Never run a loop to chase five greens.
+Record the measurement behind any tolerance or timeout change.
