@@ -308,6 +308,35 @@ TEST_CASE_METHOD(SteamVisit, "A late Steam acceptance cannot reopen a guest afte
     CHECK(host.files.saves == 0);
 }
 
+TEST_CASE_METHOD(SteamVisit, "A fresh Steam invite survives the previous picker's pending close",
+                 "[steam][visit][join][session-exit][req:features/session:R1][req:features/session:R4]")
+{
+    Host();
+    Invite(guest);
+    const auto lobby = host.visit.Room().GetStatus().lobby;
+    guest.visit.Close();
+    REQUIRE(guest.net.Closed());
+
+    // Deliver the new connection and the old socket's close on the same host poll.
+    REQUIRE(host.visit.Room().Invite(kGuest));
+    guest.steam.ChooseJoin(lobby);
+    const auto request = guest.visit.Update(++now);
+    REQUIRE(request.joinRequests == std::vector{lobby});
+    REQUIRE(guest.visit.Join(request.joinRequests.front()));
+    (void)guest.visit.Update(++now);
+    (void)guest.visit.Update(++now);
+    REQUIRE(guest.visit.Room().GetStatus().state == RoomState::Connecting);
+    Frame();
+    CHECK(host.events.closed.empty());
+    Frame();
+    REQUIRE(host.events.closed.size() == 1);
+    CHECK(host.events.closed.front().account == kGuest);
+    Until([&] { return guest.net.Offer().has_value(); });
+    CHECK(guest.net.Problem().empty());
+    CHECK(guest.visit.Room().GetStatus().lobby == lobby);
+    CHECK_FALSE(host.net.HasGuests());
+}
+
 TEST_CASE_METHOD(SteamVisit, "An invited Steam account installs only its selected character before joining play",
                  "[steam][visit][join][save-sync][req:features/session:R1][req:features/session:R2]")
 {
@@ -433,25 +462,32 @@ TEST_CASE_METHOD(SteamVisit, "The host quitting during the guest's native load e
 }
 
 TEST_CASE_METHOD(SteamVisit, "The host retires the departing guest's Steam tunnel as soon as ENet finishes",
-                 "[steam][visit][session-exit][req:features/session:R4]")
+                 "[steam][visit][session-exit][req:features/session:R2][req:features/session:R4]")
 {
     Host();
     Choose(guest, brought, CharacterSourceRow::Current);
     Until([&] { return guest.net.InParty(); });
     Choose(other, retained, CharacterSourceRow::Host);
     Until([&] { return other.net.InParty(); });
-    const auto seat = guest.net.Playing()->Actors().Status()->here;
+    const auto before = guest.net.Playing()->Actors().Status();
     auto& game = *host.net.Playing();
-    REQUIRE(game.PlayingCharacter(seat));
+    REQUIRE(game.PlayingCharacter(before->here));
 
-    // Pause the guest after sending its ENet goodbye, before it can close Steam itself.
+    auto updated = brought;
+    ++updated.sheet->level;
+    guest.net.Playing()->ReportCharacter(guestId, before->local, *updated.sheet);
+    Frame(); // The report has left the guest but the host has not polled it yet.
     guest.net.FinishGuest(now);
-    for (int i = 0; i < 1000 && game.PlayingCharacter(seat); ++i)
+    // Pause the guest after sending its ENet goodbye, before it can close Steam itself.
+    for (int i = 0; i < 1000 && game.HasSeat(before->here); ++i)
     {
         (void)guest.visit.Update(++now);
         (void)host.visit.Update(now);
     }
-    REQUIRE_FALSE(game.PlayingCharacter(seat));
+    REQUIRE_FALSE(game.HasSeat(before->here));
+    const auto saved = game.SavedCharacters(kGuest);
+    REQUIRE(saved.size() == 1);
+    CHECK(saved.front().sheet == updated.sheet);
     REQUIRE(guest.net.Finishing());
     auto& room = guest.visit.Room();
     CHECK(room.Update(++now).closed.empty());
@@ -465,9 +501,10 @@ TEST_CASE_METHOD(SteamVisit, "The host retires the departing guest's Steam tunne
 
     Until([&] { return guest.net.Closed(); });
     REQUIRE(other.net.InParty());
-    Choose(guest, brought, CharacterSourceRow::Host);
+    Choose(guest, updated, CharacterSourceRow::Host);
     Until([&] { return guest.net.InParty(); });
-    CHECK(guest.net.Playing()->Actors().Status()->here != seat);
+    CHECK(guest.net.Playing()->Actors().Status()->here != before->here);
+    CHECK(guest.files.sheet == updated.sheet);
     CHECK(other.net.InParty());
 }
 

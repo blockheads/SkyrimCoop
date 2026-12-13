@@ -267,7 +267,7 @@ NetworkGame::Peer NetworkGame::HostConnections::Destination(PlayerId aPlayer) co
 
 void NetworkGame::HostConnections::EndTunnel(Peer aPeer)
 {
-    // Match the original binding even after ENet has reset the peer.
+    // Steam loss arrives by port. ENet has already reset the peer, so look up its original binding.
     const auto route = std::ranges::find_if(tunnels, [aPeer](const auto& aRow) { return aRow.second == aPeer; });
     if (route == tunnels.end())
         return;
