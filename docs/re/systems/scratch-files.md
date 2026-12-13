@@ -41,3 +41,27 @@ terminal result call `Clear()` between frames. Retry failed removals. On pre-rev
 The scratch name encodes no character ID. A guest can keep zero. If the host uses this path to restore
 a checkpoint, the coordinator must reselect the checkpoint's ID after successful load with
 `SetCurrentCharacter(id)`, which obtains the live game's modded flag from 441528.
+
+## Recovery before Continue
+
+On the first idle main menu, `Scratch::RecoverLoads` asks `PrivateFiles` to check the private receipts.
+A receipt records the volume, file index, size and creation and last-write times of both files. Its
+exclusive handle stays open throughout the transfer. Recovery never matches on the name alone.
+Opening a different file, a reparse point or a file with another hard link cannot authorize deletion.
+Live cleanup checks the same recorded stamps. A missing or changed receipt can leave an orphan.
+
+On input, close the separate `.skse` and `.ess.tmp` writers, record both identities and flush the
+receipt before publishing `.ess`. [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)
+runs in that same directory without the replacement flag. Check the identity again before Skyrim
+receives the name. On restart the same record covers either side of the rename.
+
+On output, 35773 publishes the file inside Skyrim. Record its final identity and the SKSE file's
+as soon as a successful synchronous save returns, before reading either payload. The game can
+still quit between its own rename and the receipt reaching disk. Preserve files without proof,
+including saves from versions that wrote no receipt. An ordinary player save can have a matching
+name, even with the same party data.
+
+Windows `UnitTests "[private-files]"` uses actual files in a disposable directory. It checks the
+two sides of publication, a failed receipt, a live owner, an interrupted capture, replacement,
+a second hard link and unrelated files. It does not force Skyrim to crash or prove the engine's
+rename timing. The latter comes from 35773 above.
