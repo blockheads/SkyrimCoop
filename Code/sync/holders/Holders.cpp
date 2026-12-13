@@ -346,7 +346,7 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     }
     else
         Present(aView, aCreated);
-    if (m_gift && m_inputs.empty())
+    if (m_inputs.empty())
         ShowGift(aView, aNow);
     m_changed.clear();
     for (const auto earned : m_earned)

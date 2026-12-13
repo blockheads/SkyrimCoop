@@ -31,6 +31,8 @@ void Holders::FinishGift(const GiftOffer& aOffer)
 
 void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
 {
+    if (!m_gift)
+        return;
     auto& window = *m_gift;
     const auto& offer = window.offer;
     auto target = LocalTarget({offer.provider.actor, offer.provider.life}, aView);
@@ -50,7 +52,7 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
         return;
     case GiftAction::ReadStock:
         // An actor report includes equipment only. GiftMenu takes its list once, at Show.
-        if (!m_open)
+        if (target && !m_open)
         {
             const auto local = m_pPort->Read(*target);
             if (!local || !local->handle)
@@ -62,7 +64,7 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
         }
         return;
     case GiftAction::Open:
-        if (!m_pPort->OpenGift(*target->copy, offer))
+        if (!target || !target->copy || !m_pPort->OpenGift(*target->copy, offer))
             return;
         if (listed)
             RequestList(aView.local, {}, {});
