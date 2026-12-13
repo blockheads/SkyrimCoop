@@ -75,8 +75,11 @@ struct FakeSave final : SavePort, CharacterPort
     bool delayDecode{};
     std::optional<std::promise<DecodedWorld>> decoding;
     [[nodiscard]] PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) override;
+    mutable uint32_t busyChecks{};
     [[nodiscard]] bool CanSave() const override
     {
+        if (!available)
+            ++busyChecks;
         return available;
     }
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;

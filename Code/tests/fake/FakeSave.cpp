@@ -29,7 +29,7 @@ void FakeSave::OpenHost(Game& aHost, CharacterId aId, const Bag& aBag)
     inheritedSheet.level = 27;
     if (aId == CharacterId{})
         aId = static_cast<CharacterId>(first.actor);
-    REQUIRE(aHost.OpenHost({aId, first, aBag, static_cast<StoryId>(aHost.World()), 0, true, 101, inheritedSheet}));
+    REQUIRE(aHost.OpenHost({aId, first, aBag, static_cast<StoryId>(aHost.World()), 0, true, 101, inheritedSheet}, nullptr));
 }
 
 void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)

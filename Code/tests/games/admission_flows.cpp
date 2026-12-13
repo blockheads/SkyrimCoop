@@ -355,7 +355,7 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary first entry cannot be redirected b
 {
     writer.available = false;
     Connect();
-    Until([&] { return guest.Playing() && host.Playing()->Saving() == SaveResult::Busy; });
+    Until([&] { return guest.Playing() && writer.busyChecks > 0; });
     const auto seat = guest.Playing()->Actors().Status()->local;
     HostNotice(MessageFrom<NotifyReload>({rewindWorld, seat}));
     REQUIRE(guest.Playing()->World() == world);
@@ -566,7 +566,7 @@ TEST_CASE_METHOD(AdmissionGames, "A returning guest follows a second host load w
         Until([&] { return guest.Playing() && guest.Playing()->World() == rewindWorld; });
         for (int i = 0; i < 5; ++i)
             Step();
-        REQUIRE(host.Playing()->Saving() == SaveResult::Busy);
+        REQUIRE(writer.busyChecks > 0);
         now += 120000;
         Step();
     }
