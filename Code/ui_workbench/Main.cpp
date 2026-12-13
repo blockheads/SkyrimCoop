@@ -347,6 +347,9 @@ bool CheckMoods(Workbench& aApp)
         const auto* pImage = aApp.Context->GetDocument(0)->QuerySelector("img");
         if (health < 0.f)
         {
+            const auto* pHost = aApp.Context->GetDocument(0)->QuerySelector(".host");
+            if (!pHost || !pHost->IsVisible(true) || pHost->GetInnerRML() != "Host")
+                return false;
             const auto* pStatus = aApp.Context->GetDocument(0)->QuerySelector(".status");
             if (!pStatus || !pStatus->IsVisible(true) || pStatus->GetInnerRML() != "Loading")
                 return false;
@@ -380,6 +383,9 @@ bool CheckPartyBindings(Workbench& aApp)
             return false;
         for (size_t i = 0; i < partyNames.size(); ++i)
         {
+            const auto* pHost = partyNames[i]->GetParentNode()->QuerySelector(".host");
+            if (aApp.Party.Members[i].IsHost != (pHost && pHost->IsVisible(true)))
+                return false;
             const auto color = partyNames[i]->GetProperty<Rml::Colourb>("color");
             for (size_t j = i + 1; j < partyNames.size(); ++j)
                 if (aApp.Party.Members[i].Name != aApp.Party.Members[j].Name &&
@@ -418,7 +424,7 @@ bool CheckPartyBindings(Workbench& aApp)
     update();
     if (!pParty->IsVisible(true) || pParty->GetProperty<float>("opacity") != 0.5f)
         return false;
-    std::printf("checked name colors across party/chat, roster updates and hidden/fading panel\n");
+    std::printf("checked name colors across party/chat, host labels, roster updates and hidden/fading panel\n");
     return true;
 }
 
