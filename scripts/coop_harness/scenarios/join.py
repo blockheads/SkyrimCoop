@@ -4,11 +4,12 @@ import math
 import os
 import shutil
 import time
+from collections import Counter
 from contextlib import ExitStack, contextmanager
 from uuid import uuid4
 
 from . import native_save, solo_save
-from ..actions.join import _party_visit
+from ..actions.join import _party_visit, _save_sync
 from ..common import (
     ARMSMAN,
     BODY_CATEGORY,
@@ -461,36 +462,59 @@ def scenario_guest_changes_looks_in_session(ctx):
         ctx.rejoin_client()
 
 
+def _world_transfer(ctx, key, cold=None):
+    """One fresh admission. Only a difference against a verified image can satisfy the second join."""
+    ctx.joins_picking("rejoins with a warm cache" if cold else "joins with a cold cache", "kept", key=key)
+    visit = _party_visit(ctx)
+    sample = dict(_save_sync(ctx, visit), world=visit[0], player_id=visit[1])
+    if sample["reused"] or sample["retried"] or not sample["world_bytes"]:
+        raise ctx.failure(f"Expected a measured transfer without a retry: {sample}")
+    if cold is None:
+        if sample["prefix"]:
+            raise ctx.failure(f"The first join already used a prefix: {sample}")
+    elif (sample["world"] != cold["world"] or not sample["prefix"]
+          or 2 * sample["world_bytes"] >= cold["world_bytes"]):
+        raise ctx.failure(f"Expected a delta under half the first transfer in the same world: {sample} after {cold}")
+    return sample
+
+
+def _transfer_report(ctx, instance):
+    """Require new output from the rendered chat and named measurements from the live connection."""
+    before = Counter(ctx.session_ui(instance)["system"])
+    ctx.steam_command(instance, "/perf")
+
+    def report():
+        new = Counter(ctx.session_ui(instance)["system"]) - before
+        return list(new) if any("frame p50" in line for line in new) else None
+
+    def measured(row):
+        return (isinstance(row, dict) and isinstance(row.get("player"), str) and row["player"].strip()
+                and type(row.get("rtt_ms")) is int and row["rtt_ms"] >= 0
+                and type(row.get("loss_percent")) in (int, float) and 0 <= row["loss_percent"] <= 100)
+
+    who = instance or "host"
+    lines = ctx.wait_for(f"[{who}] /perf reports frame times", report, 10)
+    connections = ctx.player_command(instance, {"cmd": "status"}).get("line", {}).get("connections")
+    if (not any(line.startswith("Network messages:") for line in lines)
+            or not isinstance(connections, list) or not connections or not all(map(measured, connections))):
+        raise ctx.failure(f"[{who}] expected /perf network costs and named RTT/loss rows, got {lines}, {connections}")
+
+
 def scenario_guest_reuses_world_cache(ctx):
-    """Two fresh game processes join the current host world; the second gets it as its difference from the first's."""
-    # The guest's store of received worlds, not a player's own saves.
-    for path in (ctx.game("client").my_games / "SkyrimCoop" / "worlds").glob("*.world"):
-        path.unlink(missing_ok=True)
-    samples = []
-    for attempt in range(2):
-        ctx.restart_client_at_main_menu()
-        ctx.joins_with_world(f"world cache attempt {attempt + 1}")
-        timing = ctx.join_status("client").get("timings", {})
-        if timing.get("outcome") != "joined" or not timing.get("pieces") or not timing.get("payload_bytes"):
-            raise ctx.failure(f"no completed measured world join: {timing}")
-        if attempt == 0 and (timing.get("held_saves") or timing.get("against_held")):
-            raise ctx.failure(f"the cold join claims a held world: {timing}")
-        if attempt == 1 and not (timing.get("held_saves") and timing.get("against_held")
-                                 and timing["payload_bytes"] < samples[0]["payload_bytes"] / 2):
-            raise ctx.failure(f"the second process did not get the world against the one it held: {timing} after {samples[0]}")
-        samples.append(timing)
-    for instance in ("", "client"):
-        ctx.say(instance, "/perf")
-        ctx.wait_for(f"[{instance or 'host'}] /perf reports frame and network costs",
-                     lambda: any(line.startswith("Network messages:") for line in ctx.system_chat(instance)), 10)
-        status = ctx.game(instance).read_status() or {}
-        connections = status.get("line", {}).get("connections", [])
-        if not connections or not all("rtt_ms" in row and "loss_percent" in row and row.get("player") for row in connections):
-            raise ctx.failure(f"[{instance or 'host'}] missing named connection diagnostics: {connections}")
+    """A fresh guest receives the whole world, then rejoins with the same character and a smaller difference."""
+    key = ctx.player_record("client")["key"]
+    ctx.restart_client_at_main_menu()
+    cold = _world_transfer(ctx, key)
+    # The verified library lives across visits in this process. A second restart would discard it.
+    ctx.guest_leaves_to_main_menu()
+    warm = _world_transfer(ctx, key, cold)
     TRACES.mkdir(parents=True, exist_ok=True)
     path = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-world-cache.json"
-    path.write_text(json.dumps(samples, indent=2))
-    print(f"World join measurements: {path}")
+    path.write_text(json.dumps([cold, warm], indent=2))
+    log(f"World join measurements: {path}")
+    for instance in ("", "client"):
+        _transfer_report(ctx, instance)
+
 
 def _save_name(number, character, modded):
     stamp = time.strftime("%Y%m%d%H%M%S")
