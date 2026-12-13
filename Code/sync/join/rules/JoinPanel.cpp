@@ -342,7 +342,9 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     using enum JoinAction;
     const auto state = RoomStage(aFacts).state;
     const bool hosting = state == JoinState::Hosting;
-    const bool guest = state == JoinState::Joined;
+    // A seated guest receives another world when the host loads. The seat survives that transfer.
+    const bool guest = state == JoinState::Joined ||
+                       (aFacts.hasGame && (state == JoinState::ReceivingWorld || state == JoinState::Loading));
     if (state == JoinState::Leaving)
         return {};
     const bool available = aFacts.room == RoomState::Idle || aFacts.room == RoomState::Failed;
@@ -357,10 +359,12 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
         // A failed transfer already ends entry, even while the connection is closing.
         if (available || state == JoinState::Refused)
             return {};
-        return {hosting || guest ? Leave : Cancel};
+        return {hosting || state == JoinState::Joined ? Leave : Cancel};
     case JoinCommand::Invite:
+        if (aFacts.room == RoomState::Creating)
+            return {Notify, {}, "Steam is opening the lobby. Try this invite again when it's ready."};
         if (hosting)
-            return {aFacts.room == RoomState::Hosting ? Invite : Ignore};
+            return {Invite};
         if (guest)
             return {Notify, {}, "Ask the host to invite your friend."};
         if (!aFacts.inGame)

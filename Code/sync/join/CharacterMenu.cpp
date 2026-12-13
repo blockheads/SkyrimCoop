@@ -16,6 +16,8 @@ void CharacterMenu::Notice(JoinReason aReason, std::string_view aText)
 
 void CharacterMenu::ClearOffer()
 {
+    if (m_offer && ExpiresWithOffer(m_reason))
+        Notice(JoinReason::None);
     m_offer.reset();
     m_rows.clear();
     m_local.clear();

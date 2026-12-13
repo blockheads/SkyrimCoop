@@ -55,6 +55,7 @@ enum class BackupStep : uint8_t
 };
 
 [[nodiscard]] bool CanPick(const MenuStatus& aStatus) noexcept;
+[[nodiscard]] bool ExpiresWithOffer(JoinReason aReason) noexcept;
 [[nodiscard]] OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
                                     bool aExpired) noexcept;
 [[nodiscard]] bool RetryCurrent(const MenuStatus& aStatus, bool aWaitingForItems, JoinReason aReason) noexcept;

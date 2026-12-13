@@ -4,6 +4,15 @@
 
 using namespace Coop;
 
+TEST_CASE("Only retryable picker refusals expire with a character offer", "[join][pick][req:features/session:R6]")
+{
+    CHECK(ExpiresWithOffer(JoinReason::Refused));
+    CHECK(ExpiresWithOffer(JoinReason::CreationUnavailable));
+    for (const auto reason : {JoinReason::None, JoinReason::CreationFailed, JoinReason::LostConnection,
+                              JoinReason::HostLeft, JoinReason::TimedOut})
+        CHECK_FALSE(ExpiresWithOffer(reason));
+}
+
 TEST_CASE("Menu decisions apply only to the offered revision and visible source",
           "[join][pick][req:features/session:R2]")
 {

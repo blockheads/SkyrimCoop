@@ -9,6 +9,11 @@ bool CanPick(const MenuStatus& aStatus) noexcept
     return !aStatus.loading && (aStatus.inGame || aStatus.mainMenu);
 }
 
+bool ExpiresWithOffer(JoinReason aReason) noexcept
+{
+    return aReason == JoinReason::Refused || aReason == JoinReason::CreationUnavailable;
+}
+
 OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
                       bool aExpired) noexcept
 {
