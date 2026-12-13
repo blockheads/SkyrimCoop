@@ -3,9 +3,40 @@ import argparse
 import contextlib
 import os
 import uuid
+from ctypes import c_float
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready
 from ..utilities import atomic_write
+
+
+def _health_face(health):
+    """Member::Face uses single-precision cutoffs, including at exactly 90%."""
+    if health == 0:
+        return "dead"
+    for limit, face in ((.15, "very-tired"), (.30, "tired"), (.45, "sad"), (.60, "neutral"),
+                        (.75, "happy"), (.90, "really-happy")):
+        if health < c_float(limit).value:
+            return face
+    return "very-happy"
+
+
+def _party_row(ctx, instance):
+    players = ctx.game_state(instance).get("players", [])
+    if len(players) != 1:
+        return None
+    player, = players
+    host = instance in ("client", "guest")
+    if player["host"] is not host or not player["name"] or not 0 <= player["health"] <= 1:
+        return None
+    members = ctx.session_ui(instance)["members"]
+    if len(members) != 1:
+        return None
+    row, = members
+    if (row["name"] == player["name"] and row["badge"] == ("Host" if host else "")
+            and not row["away"] and row["dead"] == (player["health"] == 0)
+            and row["mood"] == f"moods/{_health_face(player['health'])}.png"):
+        return row
+    return None
 
 
 def _returned_guest(ctx):
@@ -47,18 +78,15 @@ class SessionActions:
     def party_panel_lists_the_other(ctx, when):
         """Each game's party panel shows the other player, with its character's health: the client's
         lists the host (as the host), the host's lists the client."""
-        def panel(instance):
-            return ctx.game_state(instance).get("party_panel")
         for instance, host in (("client", True), ("", False)):
             ctx.wait_for(f"[{instance or 'host'}] the party panel lists the {'host' if host else 'client'} {when}",
-                     lambda: (rows := panel(instance)) is not None and len(rows) == 1 and rows[0]["host"] == host
-                     and rows[0]["health"] >= 0, 10)
+                         lambda: _party_row(ctx, instance), 10)
 
 
     def party_panel_shows_level(ctx, instance, level, when):
-        """The game's party panel shows the other player at aLevel."""
+        """Read the actual level label on the other player's row."""
         ctx.wait_for(f"[{instance or 'host'}] the party panel shows the other player at level {level} {when}",
-                 lambda: (rows := ctx.game_state(instance).get("party_panel")) and len(rows) == 1 and rows[0]["level"] == level, 5)
+                     lambda: (row := _party_row(ctx, instance)) and row["level"] == f"Level {level}", 5)
 
 
     def join_status(ctx, instance):

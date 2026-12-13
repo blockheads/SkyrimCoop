@@ -242,20 +242,22 @@ class JoinActions:
 
 
     def session_ui(ctx, instance):
-        """Rendered party names and chat, including the draft before Enter."""
+        """One post-layout sample. Rml text is escaped, image sources are attribute values."""
         view = _session_sample(ctx, instance, "session_ui")
-        return dict(open=view["open"], draft=html.unescape(view["draft"]), selected=view.get("selected"),
-                    party=list(map(html.unescape, view["party"])), system=list(map(html.unescape, view["system"])))
+        result = dict(open=view["open"], draft=html.unescape(view["draft"]), selected=view.get("selected"),
+                      party=list(map(html.unescape, view["party"])), system=list(map(html.unescape, view["system"])))
+        if "members" in view:
+            result["members"] = [dict(row, name=html.unescape(row["name"]), badge=html.unescape(row["badge"]),
+                                      level=html.unescape(row["level"])) for row in view["members"]]
+        if "lines" in view:
+            result["lines"] = [dict(row, speaker=html.unescape(row["speaker"]), text=html.unescape(row["text"]))
+                               for row in view["lines"]]
+        return result
 
 
     def check_arrival_panels(ctx):
         """Read each party row while the HUD is showing the arrival."""
-        for instance, host in (("", False), ("client", True)):
-            def visible():
-                rows = ctx.game_state(instance).get("players")
-                return (rows and len(rows) == 1 and rows[0]["host"] is host and rows[0]["health"] >= 0
-                        and ctx.session_ui(instance)["party"] == [rows[0]["name"]])
-            ctx.wait_for("the party HUD shows the other player on arrival", visible, 10)
+        ctx.party_panel_lists_the_other("on arrival")
 
 
     def steam_command(ctx, instance, text):

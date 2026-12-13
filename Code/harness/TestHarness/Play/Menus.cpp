@@ -15,8 +15,11 @@
 #include <adapters/Maps/Map.h>
 #include <adapters/Saves/Exit.h>
 #include <game/Game.h>
+#include <limits>
 #include <nlohmann/json.hpp>
+#include <string>
 #include <unordered_map>
+#include <windows.h>
 
 namespace TestHarness
 {
@@ -84,6 +87,23 @@ bool SendChar(uint32_t aCharacter) noexcept
     ENGINE_FUNCTION(s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
     InputEvent* pChain = &s_event.header;
     s_sendEvent.Get()(pInputDeviceManager, &pChain);
+    return true;
+}
+
+bool SendText(std::string_view aText)
+{
+    // JSON carries UTF-8. Decode the entire name before sending any UTF-16 CharEvents.
+    if (aText.empty() || aText.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return false;
+    const auto bytes = static_cast<int>(aText.size());
+    std::wstring units(aText.size(), L'\0');
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, aText.data(), bytes, units.data(), bytes);
+    if (!count)
+        return false;
+    units.resize(static_cast<size_t>(count));
+    for (const auto unit : units)
+        if (!SendChar(static_cast<uint32_t>(unit)))
+            return false;
     return true;
 }
 
@@ -216,12 +236,7 @@ std::optional<Json> MenuCommand(std::string_view aName, const Json& aRequest)
         return Sent(SendMouseMove(aRequest.value("dx", 0), aRequest.value("dy", 0)));
     }
     if (aName == "char")
-    {
-        for (const char code : aRequest.value("text", ""))
-            if (static_cast<unsigned char>(code) > 127 || !SendChar(static_cast<unsigned char>(code)))
-                return Sent(false);
-        return Sent(true);
-    }
+        return Sent(SendText(aRequest.value("text", "")));
     if (aName == "map_status")
         return MapStatus(aRequest.value("reference", 0u));
     if (aName == "clear_map_marker")

@@ -1,4 +1,6 @@
 """Scenarios session for the co-op harness."""
+from contextlib import ExitStack, contextmanager
+
 from ..common import (
     GAME,
     MAIN_LIST,
@@ -8,33 +10,59 @@ from ..common import (
 from ..objects import StandInHost
 
 
+@contextmanager
+def _party_activity(ctx, *players):
+    """A settled party's HUD fades after eight seconds. A level-up alone does not wake it."""
+    def roster_health(observer):
+        rows = ctx.game_state(observer).get("players", [])
+        return rows[0]["health"] if len(rows) == 1 else -1
+
+    with ExitStack() as cleanup:
+        for player in players:
+            observer = "" if player else "client"
+            before = roster_health(observer)
+            amount = int((ctx.player_health(player) or 0) / 5)
+            if amount < 1 or before <= 0:
+                raise ctx.failure(f"[{player or 'host'}] insufficient health to stage party activity")
+            ctx.console_on(player, f"player.damageav health {amount}")
+            cleanup.callback(ctx.console_on, player, f"player.restoreav health {amount}")
+            ctx.wait_for(f"[{observer or 'host'}] the other player's health drops in the roster",
+                         lambda: 0 < roster_health(observer) < before, 5)
+        yield
+
+
 def scenario_party_panel(ctx):
     """The party panel (the in-game UI) lists the other player in each game, with its health, and
     still does after both games hot reload."""
-    _game = ctx.game()
-    ctx.party_panel_lists_the_other("now")
+    with _party_activity(ctx, "", "client"):
+        ctx.party_panel_lists_the_other("now")
     ctx.reload_games()
     ctx.party_panel_lists_the_other("after a hot reload")
+
 
 def scenario_party_shows_levels(ctx):
     """Each party panel shows the other player's level, and a level-up in either game (the console's
     advlevel, as a level-up raises it) reaches the other's panel. The baseline puts the levels back."""
     levels = {instance: ctx.game_state(instance)["level"] for instance in ("", "client")}
-    for instance, other in (("", "client"), ("client", "")):
-        ctx.party_panel_shows_level(instance, levels[other], "now")
     for instance, other in (("client", ""), ("", "client")):
-        ctx.console_on(instance, "player.advlevel")
-        ctx.wait_for(f"[{instance or 'host'}] the player is level {levels[instance] + 1}",
-                 lambda: ctx.game_state(instance)["level"] == levels[instance] + 1, 5)
-        ctx.party_panel_shows_level(other, levels[instance] + 1, f"after the {instance or 'host'}'s level-up")
+        level = levels[instance]
         copy = ctx.player_copy(other)
         if copy is None:
             raise ctx.failure(f"[{other or 'host'}] no copy to check its base level")
-        ctx.waits_until_same(f"[{other or 'host'}] the existing copy's base has its owner's level",
-                         lambda: "" if ctx.actor_state(other, copy).get("identity", {}).get("level") ==
-                         levels[instance] + 1 else "base level differs", 5)
-        if ctx.player_copy(other) != copy:
-            raise ctx.failure("the level change replaced the player's copy")
+        # Damage wakes the first label. Restoring health wakes the second.
+        with _party_activity(ctx, instance):
+            ctx.party_panel_shows_level(other, level, "now")
+            ctx.console_on(instance, "player.advlevel")
+            ctx.wait_for(f"[{instance or 'host'}] the player is level {level + 1}",
+                         lambda: ctx.game_state(instance)["level"] == level + 1, 5)
+        ctx.party_panel_shows_level(other, level + 1, f"after the {instance or 'host'}'s level-up")
+
+        def updated():
+            if ctx.player_copy(other) != copy:
+                raise ctx.failure("the level change replaced the player's copy")
+            return ctx.actor_state(other, copy).get("identity", {}).get("level") == level + 1
+
+        ctx.wait_for(f"[{other or 'host'}] the existing copy's base has its owner's level", updated, 5)
 
 
 def scenario_join_panel_shows_refusal(ctx):

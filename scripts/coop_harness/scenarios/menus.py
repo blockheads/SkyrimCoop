@@ -1,4 +1,5 @@
 """Scenarios menus for the co-op harness."""
+from .join import _guest_chat
 from ..common import (
     ACTIVATE_KEY,
     AMREN,
@@ -10,6 +11,7 @@ from ..common import (
     LISTS_SHOWN,
     MENU_RIGHT_KEY,
     OUTDOOR_CELL,
+    SAVE_REFUSAL,
     SMALL_CHEST,
     SPEECH_SKILL,
     SWEETROLL,
@@ -194,10 +196,10 @@ def journal_saves(ctx):
 def journal_save(ctx, game):
     folder = ctx.save_file(game, "menus").parent
     before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
+    history = _guest_chat(ctx, "before the journal save") if game else None
     ctx.journal_new_save(game)
     if game:
-        ctx.wait_for("the guest's journal save is refused in chat", lambda: any("Only the host saves" in
-                    line["text"] for line in ctx.chat(game).get("lines", [])), 10)
+        _guest_chat(ctx, "the journal save", history, SAVE_REFUSAL)
         after = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
         if after != before:
             raise ctx.failure("the guest's journal wrote a save")

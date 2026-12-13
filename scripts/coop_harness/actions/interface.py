@@ -12,6 +12,11 @@ from ..common import (
 from ..comparisons import distance
 
 
+def spoken(lines, name, text):
+    return any(not line["system"] and not line["perished"] and line["speaker"] == f"{name}:" and line["text"] == text
+               for line in lines)
+
+
 class InterfaceActions:
     def key(ctx, instance, code, down):
         ctx.player_command(instance, {"cmd": "key", "scan": code, "down": down})
@@ -45,7 +50,8 @@ class InterfaceActions:
 
 
     def chat(ctx, instance):
-        return ctx.game_state(instance).get("chat") or {}
+        view = ctx.session_ui(instance)
+        return dict(open=view["open"], draft=view["draft"], lines=view["lines"])
 
 
     def open_chat(ctx, instance):
@@ -65,7 +71,7 @@ class InterfaceActions:
 
 
     def chat_has(ctx, instance, name, text):
-        return any(l["name"] == name and l["text"] == text for l in ctx.chat(instance).get("lines", []))
+        return spoken(ctx.chat(instance)["lines"], name, text)
 
 
     def map_status(ctx, instance):

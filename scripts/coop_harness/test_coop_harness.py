@@ -7,16 +7,201 @@ import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from . import controls, runner, runtime
-from .actions import repro
+from .actions import Actions, repro
 from .actions.join import JoinActions
+from .common import ENTER_KEY, SAVE_REFUSAL
 from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
-from .scenarios import native_save, solo_save
+from .scenarios import interface, menus, native_save, session, solo_save
+from .scenarios.recorded import names_in_every_case
 from .runtime import Runtime
 from .session import Session
+
+
+def observe(label, predicate, timeout, **kwargs):
+    result = predicate()
+    if not result:
+        raise AssertionError(label)
+    return result
+
+
+class RenderedSession(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Actions()
+        self.ctx.failure = AssertionError
+        self.ctx.wait_for = observe
+        self.games = {"": Mock(), "client": Mock()}
+        self.ctx.game = self.games.__getitem__
+        self.views = {}
+        for instance, name, other in (("", "Rin & Bo", "Björn"), ("client", "Björn", "Rin & Bo")):
+            host = instance == "client"
+            player = dict(name=other, host=host, level=17, health=0.8)
+            copy = dict(other_player=True, has_3d=True, identity=dict(name=other))
+            self.games[instance].read_status.return_value = dict(game=dict(players=[player]), actors={"41": copy})
+            member = dict(name=other.replace("&", "&amp;"), badge="Host" if host else "", level="Level 17",
+                          mood="moods/really-happy.png", away=False, dead=False)
+            self.views[instance] = dict(open=False, draft="", members=[member], lines=[])
+
+            def reply(request, instance=instance, name=name):
+                if request["cmd"] == "player_record":
+                    return dict(ok=True, record=dict(name=name))
+                self.assertEqual(request["cmd"], "session_ui")
+                page = self.views[instance]
+                return dict(ok=True, request=request["request"], **page, party=[row["name"] for row in page["members"]],
+                            system=[row["text"] for row in page["lines"] if row["system"]])
+
+            self.games[instance].rpc.side_effect = reply
+
+    def test_party_panel_requires_visible_badge_name_and_the_right_health_face(self):
+        self.ctx.party_panel_lists_the_other("now")
+        view = self.views["client"]
+        row, = view["members"]
+        for change in (dict(badge=""), dict(name="Björn"), dict(mood=""), dict(mood="moods/neutral.png"),
+                       dict(away=True), dict(dead=True)):
+            view["members"] = [dict(row, **change)]
+            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, "party panel"):
+                self.ctx.party_panel_lists_the_other("now")
+        view["members"] = [row]
+        self.views[""]["members"][0]["badge"] = "Host"
+        with self.assertRaisesRegex(AssertionError, "party panel"):
+            self.ctx.party_panel_lists_the_other("now")
+
+    def test_level_comes_from_the_rendered_row_even_when_the_roster_is_current(self):
+        self.ctx.party_panel_shows_level("client", 17, "now")
+        view = self.views["client"]
+        row, = view["members"]
+        for members in ([], [row, row], [dict(row, level="Level 1")], [dict(row, level="")]):
+            view["members"] = members
+            with self.subTest(members=members), self.assertRaisesRegex(AssertionError, "level 17"):
+                self.ctx.party_panel_shows_level("client", 17, "now")
+
+    def test_names_need_positive_panel_evidence_on_both_games(self):
+        names = self.ctx.party_names()
+        self.assertEqual(names["guest"]["party_panel"], ["Rin & Bo"])
+        self.assertEqual(self.ctx.party_names_wrong(names), [])
+        for label in ("host", "guest"):
+            for visible in ([], ["Wrong"]):
+                changed = dict(names, **{label: dict(names[label], party_panel=visible)})
+                with self.subTest(label=label, visible=visible):
+                    self.assertIn(f"{label}'s party panel", " ".join(self.ctx.party_names_wrong(changed)))
+
+    def test_chat_uses_the_rendered_draft_and_only_the_named_players_line(self):
+        line = dict(speaker="Rin &amp; Bo:", text="&lt;Hi&gt; &amp;amp;", system=False, perished=False)
+        view = self.views["client"]
+        view.update(open=True, draft="A &amp; B", lines=[line])
+        self.assertTrue(self.ctx.chat("client")["open"])
+        self.assertEqual(self.ctx.chat("client")["draft"], "A & B")
+        self.assertTrue(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
+        for change in (dict(speaker="Björn:"), dict(speaker=""), dict(system=True), dict(perished=True)):
+            view["lines"] = [dict(line, **change)]
+            with self.subTest(change=change):
+                self.assertFalse(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
+
+    def test_journal_requires_a_new_system_line_even_if_a_player_types_the_refusal(self):
+        ctx = self.ctx
+        ctx.save_file = Mock()
+        ctx.save_file.return_value.parent.glob.return_value = []
+        ctx.takes_input = Mock(return_value=True)
+        view = self.views["client"]
+        notice = dict(speaker="OnlineHost:", text=SAVE_REFUSAL, system=True, perished=False)
+        view["lines"] = [notice]
+        ctx.tap_key = lambda game, key: self.views[game].update(open=key == ENTER_KEY)
+        ctx.journal_new_save = lambda game: view["lines"].append(dict(notice, system=False, speaker="Björn:"))
+        with self.assertRaisesRegex(AssertionError, "journal"):
+            menus.journal_save(ctx, "client")
+        ctx.journal_new_save = lambda game: view["lines"].append(notice)
+        menus.journal_save(ctx, "client")
+
+    def test_an_empty_panel_cannot_be_excused_by_matching_copies_and_rosters(self):
+        self.views["client"]["members"] = []
+        wrong = self.ctx.party_names_wrong(self.ctx.party_names())
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("guest's party panel", wrong[0])
+
+    def test_a_quiet_panel_may_fade_but_a_wrong_visible_name_never_passes(self):
+        row = self.views["client"]["members"].pop()
+        self.ctx.expect_names_agree(seconds=0, panels=("host",))
+        self.views["client"]["members"] = [dict(row, name="Previous host")]
+        with self.assertRaisesRegex(AssertionError, "guest's party panel"):
+            self.ctx.expect_names_agree(seconds=0, panels=("host",))
+
+    def test_agreement_on_the_old_or_misdecoded_name_is_not_a_rename(self):
+        for name in ("Prisoner", "Björn".encode().decode("latin1")):
+            ctx = Mock(failure=AssertionError, wait_for=observe)
+            ctx.party_names.return_value = dict(npcs={"0001A66E": ["Petra", "Petra"]})
+            ctx.expect_names_agree.return_value = dict(guest=dict(character="Prisoner"))
+            ctx.race_panel.return_value = 0
+            ctx.takes_input.return_value = True
+            ctx.menus.return_value = set()
+            ctx.player_record.return_value = dict(name=name)
+            ctx.host_loads_party.side_effect = AssertionError("saved without verifying the rename")
+            with self.subTest(name=name), self.assertRaisesRegex(AssertionError, "Björn"):
+                names_in_every_case.run(ctx)
+            ctx.finishes_race_menu.assert_called_once_with(what="names the character again", name="Björn")
+            ctx.host_loads_party.assert_not_called()
+
+    def test_the_idle_panel_fixture_restores_health_even_on_a_failed_read(self):
+        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx.game_state.side_effect = [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
+        ctx.player_health.return_value = 100
+        ctx.party_panel_lists_the_other.side_effect = AssertionError("no rendered row")
+        with self.assertRaisesRegex(AssertionError, "no rendered row"):
+            session.scenario_party_panel(ctx)
+        for game in ("", "client"):
+            self.assertEqual([c for c in ctx.console_on.call_args_list if c.args[0] == game],
+                             [call(game, "player.damageav health 20"), call(game, "player.restoreav health 20")])
+        ctx.reload_games.assert_not_called()
+
+    def test_a_stale_roster_cannot_satisfy_the_health_change(self):
+        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx.game_state.return_value = dict(players=[dict(health=1)])
+        ctx.player_health.return_value = 100
+        with self.assertRaisesRegex(AssertionError, "health"):
+            session.scenario_party_panel(ctx)
+        ctx.party_panel_lists_the_other.assert_not_called()
+        ctx.reload_games.assert_not_called()
+
+    def test_a_level_change_cannot_replace_the_copy_before_the_label_appears(self):
+        ctx = Mock(failure=AssertionError, wait_for=observe)
+        levels = {"": 10, "client": 12}
+        ctx.game_state.side_effect = lambda game: dict(level=levels[game])
+        ctx.player_copy.side_effect = lambda game: 41 if levels["client"] == 12 else 42
+
+        def advance(game, command):
+            self.assertEqual(command, "player.advlevel")
+            levels[game] += 1
+
+        ctx.console_on.side_effect = advance
+        with patch.object(session, "_party_activity"), self.assertRaisesRegex(AssertionError, "replaced"):
+            session.scenario_party_shows_levels(ctx)
+
+    def test_cancelled_chat_cannot_echo_only_on_the_typers_screen(self):
+        ctx = self.ctx
+        ctx.game_frame = Mock(return_value=127)
+        ctx.player_snapshot = Mock(return_value=dict(placement=dict(position=[0, 0, 0])))
+        ctx.takes_input = Mock(return_value=True)
+        ctx.hold = Mock()
+        ctx.open_chat = lambda game: self.views[game].update(open=True)
+        ctx.type_text = lambda game, text: self.views[game].update(draft=text)
+
+        def line(game, text):
+            return dict(speaker="Björn:" if game else "Rin &amp; Bo:", text=text, system=False, perished=False)
+
+        def send(game, text):
+            for view in self.views.values():
+                view["lines"].append(line(game, text))
+
+        def escape(game, key):
+            view = self.views[game]
+            view["lines"].append(line(game, view["draft"]))
+            view.update(open=False, draft="")
+
+        ctx.say, ctx.tap_key = send, escape
+        with self.assertRaisesRegex(AssertionError, "abandoned"):
+            interface.scenario_chat_reaches_everyone(ctx)
 
 
 class NativeSave(unittest.TestCase):
@@ -59,19 +244,12 @@ class NativeSave(unittest.TestCase):
 
     def setUp(self):
         self.ctx = Reporting()
-        self.ctx.wait_for = self.observe
+        self.ctx.wait_for = observe
         self.ctx.failure = AssertionError
         self.ctx.player_command = Mock()
         self.ctx.console_on = Mock()
         self.ctx.system_chat = Mock(return_value=[])
         self.ctx.saves_written = Mock()
-
-    @staticmethod
-    def observe(label, predicate, timeout, **kwargs):
-        result = predicate()
-        if not result:
-            raise AssertionError(label)
-        return result
 
     def test_old_world_split_party_and_unfinished_guest_do_not_count_as_a_reload(self):
         session = dict(world=82, world_ready=True, state="ready", transfer=True)
@@ -189,7 +367,7 @@ class NativeSave(unittest.TestCase):
 
     def test_overwrite_checks_the_selected_pair_before_confirming_with_enter(self):
         actions = Mock()
-        actions.wait_for = self.observe
+        actions.wait_for = observe
         state = {"iCurrentState": 2, "SaveLoadListHolder.List_mc.entryList.length": 2}
         JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
         actions.check_pair.assert_called_once_with(2)
@@ -264,7 +442,8 @@ HARNESS = Path(__file__).resolve().parents[2] / "Code/harness/TestHarness"
 def native_commands():
     commands = set()
     for source in [HARNESS / "TestHarness.cpp", *(HARNESS / "Play").glob("*.cpp")]:
-        commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', source.read_text(encoding="utf-8")))
+        content = source.read_text(encoding="utf-8")
+        commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', content))
     return commands
 
 
@@ -313,8 +492,9 @@ class HarnessControls(unittest.TestCase):
         # A CommandUse label alone does not implement a command.
         folder = Path(__file__).resolve().parent
         commands = native_commands()
-        missing = [f"{path.relative_to(folder)}:{line} {cmd}" for path in sorted(folder.rglob("*.py"))
-                   if not path.name.startswith("test_") for cmd, line in requested_commands(path) if cmd not in commands]
+        missing = [f"{path.relative_to(folder)}:{line} {cmd}"
+                   for path in sorted(folder.rglob("*.py")) if not path.name.startswith("test_")
+                   for cmd, line in requested_commands(path) if cmd not in commands]
         self.assertEqual(missing, [])
 
     def test_repro_menu_steps_verify_the_requested_game_and_report_refusal(self):

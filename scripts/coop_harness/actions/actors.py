@@ -384,7 +384,7 @@ class ActorsActions:
             names[label] = {"character": ctx.player_command(instance, {"cmd": "player_record"})["record"]["name"],
                             "other_copy": (other.get("identity") or {}).get("name"),
                             "roster": sorted(p["name"] for p in state.get("players") or []),
-                            "party_panel": sorted(m["name"] for m in state.get("party_panel") or [])}
+                            "party_panel": sorted(ctx.session_ui(instance)["party"])}
         copies = {c.get("session_id"): c for c in (status["guest"].get("actors") or {}).values() if not c.get("other_player")}
         npcs = {}
         for npc, owned in ((status["host"].get("player") or {}).get("local_actors") or {}).items():
@@ -394,7 +394,7 @@ class ActorsActions:
         return names
 
 
-    def party_names_wrong(ctx, names):
+    def party_names_wrong(ctx, names, *, panels=("host", "guest")):
         """What `party_names` shows wrongly: a copy or list that disagrees with the character's real name."""
         wrong = []
         for label, other in (("host", "guest"), ("guest", "host")):
@@ -406,17 +406,17 @@ class ActorsActions:
                 wrong.append(f"the {other}'s copy on the {label} shows {seen['other_copy']!r}, its character is {character!r}")
             if seen["roster"] != [character]:
                 wrong.append(f"the {label}'s roster lists {seen['roster']}, the {other}'s character is {character!r}")
-            if seen["party_panel"] and seen["party_panel"] != [character]:
+            if (label in panels or seen["party_panel"]) and seen["party_panel"] != [character]:
                 wrong.append(f"the {label}'s party panel shows {seen['party_panel']}, the {other}'s character is {character!r}")
         wrong += [f"NPC {npc} is {owner!r} on the host, {copy!r} on the guest"
                   for npc, (owner, copy) in names["npcs"].items() if (owner or "").lower() != (copy or "").lower()]
         return wrong
 
 
-    def expect_names_agree(ctx, seconds=5.0):
-        """Every name on both games agrees (see `party_names`), within `seconds`: a failure lists each wrong one."""
+    def expect_names_agree(ctx, seconds=5.0, *, panels=("host", "guest")):
+        """Require the panels woken by this event. Every visible row must agree even on a quiet HUD."""
         ended = time.monotonic() + seconds
-        while wrong := ctx.party_names_wrong(names := ctx.party_names()):
+        while wrong := ctx.party_names_wrong(names := ctx.party_names(), panels=panels):
             if time.monotonic() >= ended:
                 raise ctx.failure("names disagree: " + "; ".join(wrong))
             time.sleep(0.2)

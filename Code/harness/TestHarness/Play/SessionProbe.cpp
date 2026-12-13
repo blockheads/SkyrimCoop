@@ -260,6 +260,56 @@ void ReadParty(Json& aResult, Coop::Game& aGame)
     }
     aResult["copies"] = std::move(copies);
 }
+
+Rml::String VisibleText(Rml::Element& aRow, const char* aSelector)
+{
+    const auto* text = aRow.QuerySelector(aSelector);
+    return text && text->IsVisible(true) ? text->GetInnerRML() : Rml::String{};
+}
+
+void ReadChat(Json& aResult, Rml::Element& aChat)
+{
+    aResult["open"] = aChat.IsClassSet("open");
+    aResult["draft"] = VisibleText(aChat, ".draft");
+    Rml::ElementList lines;
+    aChat.QuerySelectorAll(lines, ".line");
+    for (auto* line : lines)
+    {
+        if (!line->IsVisible(true))
+            continue;
+        const auto text = VisibleText(*line, ".text");
+        const bool system = line->IsClassSet("system");
+        if (system)
+            aResult["system"].push_back(text);
+        aResult["lines"].push_back({{"speaker", VisibleText(*line, ".name")}, {"text", text},
+                                    {"system", system}, {"perished", line->IsClassSet("perished")}});
+    }
+}
+
+void ReadMembers(Json& aResult, Rml::Element& aParty)
+{
+    Rml::ElementList members;
+    aParty.QuerySelectorAll(members, ".member");
+    for (auto* member : members)
+    {
+        if (!member->IsVisible(true))
+            continue;
+        const auto name = VisibleText(*member, ".name");
+        const auto* icon = member->QuerySelector(".mood");
+        const auto mood = icon && icon->IsVisible(true) ? icon->GetAttribute<Rml::String>("src", "") : Rml::String{};
+        // The level shares its container with the host badge and loading status.
+        Rml::String level;
+        Rml::ElementList labels;
+        member->QuerySelectorAll(labels, ".level span");
+        for (const auto* label : labels)
+            if (label->IsVisible(true) && !label->IsClassSet("host") && !label->IsClassSet("status"))
+                level += label->GetInnerRML();
+        aResult["party"].push_back(name);
+        aResult["members"].push_back({{"name", name}, {"badge", VisibleText(*member, ".host")}, {"level", level},
+                                      {"mood", mood}, {"away", member->IsClassSet("away")},
+                                      {"dead", member->IsClassSet("dead")}});
+    }
+}
 } // namespace
 
 void ObserveSteam(Coop::SteamDirectory& aSteam, const Coop::SteamRoom& aRoom, const Coop::NetworkGame& aNetwork,
@@ -311,7 +361,8 @@ void ObserveSessionUi(Rml::Context& aContext)
     if (!request)
         return;
     Json result{{"ok", true}, {"request", request}, {"open", false}, {"draft", ""},
-                {"system", Json::array()}, {"party", Json::array()}};
+                {"system", Json::array()}, {"party", Json::array()},
+                {"members", Json::array()}, {"lines", Json::array()}};
     for (int i = 0; i < aContext.GetNumDocuments(); ++i)
     {
         auto* document = aContext.GetDocument(i);
@@ -321,22 +372,9 @@ void ObserveSessionUi(Rml::Context& aContext)
             if (const auto* selected = picker->QuerySelector(".character.selected"))
                 result["selected"] = selected->GetId();
         if (auto* chat = document->GetElementById("chat"); chat && chat->IsVisible(true))
-        {
-            result["open"] = chat->IsClassSet("open");
-            if (auto* draft = chat->QuerySelector(".draft"))
-                result["draft"] = draft->GetInnerRML();
-            Rml::ElementList lines;
-            chat->QuerySelectorAll(lines, ".line.system .text");
-            for (const auto* line : lines)
-                result["system"].push_back(line->GetInnerRML());
-        }
+            ReadChat(result, *chat);
         if (auto* party = document->GetElementById("party"); party && party->IsVisible(true))
-        {
-            Rml::ElementList members;
-            party->QuerySelectorAll(members, ".member .name");
-            for (const auto* member : members)
-                result["party"].push_back(member->GetInnerRML());
-        }
+            ReadMembers(result, *party);
     }
     s_layout.store(std::make_shared<const Json>(std::move(result)));
 }
