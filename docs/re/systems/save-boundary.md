@@ -81,6 +81,14 @@ never starts a new write. At the SKSE callback the same check runs again without
 requesting any action from the script system. Freezing Papyrus may have run callbacks
 between the checks. Once a check fails, the rest of this write stays marked.
 
+Ordinary pickup input waits in [GameInput](../../../Code/sync/game/GameInput.cpp)
+or the guest connection until the host runs its next frame. The save callback
+does not pump either queue. The [transport tests](../../../Code/tests/games/play_session_flows.cpp)
+post each kind of pickup inside a write and observe one pickup after it. Separate
+cases inject a pending sight question, a skill grant or a modal question. Each
+interrupts the record when posted during the write. This establishes the boundary
+in tests. It does not establish how often a script crosses it in live play.
+
 **Recovery policy for the rewrite.** If the second check fails, keep the complete
 party bytes pinned before entering 35727. Set the high bit on the WRLD version
 (`0x80000001` for version 1). The native file may already exist. Return false to the
