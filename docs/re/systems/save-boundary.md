@@ -146,16 +146,26 @@ adapter logs once and disables only background upload. A guest with a busy link 
 own offset. Other guests continue. The first save can go out without a prefix. Once a base
 exists a guest who has yet to advertise any image does not force a full upload to everyone.
 
-An offline comparison used the two largest archived guest ESS and SKSE pairs in the
-20261212-084343-duo capture. The newer pair was 7,836,065 bytes. Three optimized Linux
-`SaveTransferBench` runs per level gave these median times. Peak RSS covers the entire benchmark
-including both inputs, both packed images and both encodings. It is not the cost of one job.
+Two consecutive **host** saves from `20261212-084343-duo` give a better estimate than two
+guest snapshots taken on opposite sides of a load. `transfers.log` shows the join snapshot
+`SkyrimCoop75939b5e8dcbac1d` followed 2.9 seconds later by the ordinary save
+`scb29a768deefb4ba392d9` in the same world. The newer ESS and SKSE total 2,770,518 bytes.
+`ShareWorld` removes private records and expands the save to 7,812,507 bytes for comparison.
+These files predate the queued-delete fix. Only the compression and reconstruction of the
+bytes were tested here. They do not establish that Skyrim can load either file.
 
-| zstd level | Alone | Against the older image | Delta encoding | Maximum peak RSS |
-|---|---:|---:|---:|---:|
-| 9 | 1,409,372 B | 937,564 B | 90.4 ms | 73,688 KiB |
-| 3 | 1,563,554 B | 1,138,172 B | 31.2 ms | 73,388 KiB |
+Run the optimized Linux `SaveTransferBench OLD.ess OLD.skse NEW.ess NEW.skse` with and
+without `--background`. Each run verifies both decodes. Seven alternating runs gave the
+following medians. The RSS column is the highest peak of the whole benchmark process,
+including both inputs, both images, the compressed results and verification.
 
-Use level 3 during play and level 9 for a foreground transfer. These captures bound neither
+| Mode | Alone | With previous image | Encode with previous | Decode with previous | Peak RSS |
+|---|---:|---:|---:|---:|---:|
+| Load, zstd 9 | 1,374,044 B | 53,757 B | 37.2 ms | 3.0 ms | 63,844 KiB |
+| Background, zstd 3 | 1,550,395 B | 93,101 B | 11.8 ms | 2.7 ms | 63,764 KiB |
+
+Creating each comparison image took about 50 ms on the worker. Reusing the previous
+image cut background bytes by 94% for this short interval. The level 3 upload consumes
+three 32 KiB chunks. Use level 3 during play and level 9 for a foreground transfer. These captures bound neither
 large modded saves nor Windows shutdown latency. The native-save scenario observes a completed
 upload and requires an exact reuse without retry or additional world bytes on the next load.

@@ -31,7 +31,8 @@ struct NetworkGame::HostConnections
     };
     NetworkGame& net;
     std::map<Peer, std::variant<Pending, Admitted>> connections;
-    // A refused guest still owns the Steam tunnel until ENet finishes delivering the refusal.
+    // Steam reports loss by port. A refused guest keeps this route until ENet delivers the refusal,
+    // even if the game already dropped the seat.
     std::map<uint16_t, Peer> tunnels;
     uint32_t nextPlayer{2};
     bool held{};
