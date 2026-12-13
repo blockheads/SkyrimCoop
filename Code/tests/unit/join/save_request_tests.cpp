@@ -127,7 +127,7 @@ TEST_CASE("A private capture needs no ordinary save publication and only reports
 TEST_CASE("An interrupted write warns even after an earlier refused autosave", "[save-freeze][req:features/session:R3]")
 {
     const auto message = ExplainRefusal(SaveRequest::Autosave, SaveFailure::Interrupted, true);
-    CHECK(message.notice.find("incomplete") != std::string::npos);
+    CHECK(message.notice.find("Save again") != std::string::npos);
     CHECK_FALSE(message.clearFade);
 }
 

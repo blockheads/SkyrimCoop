@@ -117,8 +117,9 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
     const auto saved = Runtime::SaveWrite::Run({pinned->records}, [&] {
         arrive();
         const auto record = Runtime::PinnedRecords();
-        CHECK(record.Status() == LoadStatus::Invalid);
-        CHECK(record.bytes != pinned->records);
+        CHECK(record.Status() == LoadStatus::Present);
+        CHECK(record.version == kInterruptedWorldVersion);
+        CHECK(record.bytes == pinned->records);
         if (record.bytes)
             Runtime::RecordWritten(true);
         return true;

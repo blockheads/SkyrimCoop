@@ -967,10 +967,24 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
     CHECK(refused.ordinary == LoadResult::Refused);
     CHECK(archive.Current() == original);
 
-    WorldRecord unreadable{original};
-    SECTION("An interrupted writer left an ESS and an explicit co-save marker")
+    SECTION("Late activity keeps the last complete party and warns only when loading the affected save")
     {
-        unreadable = WorldRecord::Interrupted();
+        const auto update = loads.Pump({{LoadEvent::Started, "Late.ess"}, {LoadEvent::Preparing},
+                                        {.kind = LoadEvent::Records, .record = {original, kInterruptedWorldVersion}},
+                                        {LoadEvent::World}, {LoadEvent::Finished, {}, true}}, {.ready = true});
+        REQUIRE(update.ordinary == LoadResult::Loaded);
+        CHECK(update.recoveredParty);
+        CHECK_FALSE(loads.Pump({}, {.ready = true}).recoveredParty);
+        CHECK_FALSE(loads.InvalidRecords());
+        CHECK(archive.Current() == original);
+        CHECK(archive.Open());
+        CHECK(archive.Solo().version == kWorldRecordVersion);
+        return;
+    }
+    WorldRecord unreadable{original};
+    SECTION("A marker cannot make a damaged record playable")
+    {
+        unreadable = {std::make_shared<const std::string>("broken"), kInterruptedWorldVersion};
     }
     SECTION("A future WRLD version, even with a readable payload")
     {

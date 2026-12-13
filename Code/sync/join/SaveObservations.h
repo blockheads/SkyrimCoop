@@ -20,6 +20,7 @@ struct LoadUpdate
 {
     LoadResult ordinary{LoadResult::Playing};
     std::optional<LoadObservation> transfer;
+    bool recoveredParty{};
 };
 
 struct SoloBackup

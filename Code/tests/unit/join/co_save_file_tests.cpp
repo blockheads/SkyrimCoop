@@ -95,6 +95,17 @@ TEST_CASE("A large world uses the full record length and reads as a view of the 
     CHECK(world->data() == std::string_view(*projected).substr(file.size() + 24).data());
 }
 
+TEST_CASE("A recoverable party still permits a private projection for the other players",
+          "[join][co-save][save-freeze][req:features/session:R3]")
+{
+    const auto file = Header(2) + Core() + Block("PCKS", 1, Block("DLRW", kInterruptedWorldVersion, "world"));
+    REQUIRE(ReadCoSave(file) == "world"sv);
+    const auto guest = ProjectCoSave(file, "guest");
+    REQUIRE(guest);
+    CHECK(ReadCoSave(*guest) == "guest"sv);
+    Reject(Header(2) + Core() + Block("PCKS", 1, Block("DLRW", kInterruptedWorldVersion, "")));
+}
+
 TEST_CASE("A world is usable only after validating every plugin and the end of the co-save", "[join][co-save]")
 {
     const auto ours = Block("PCKS", 1, Block("DLRW", 1, "world"));

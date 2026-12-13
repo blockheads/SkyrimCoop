@@ -380,7 +380,7 @@ TEST_CASE_METHOD(Serialization, "A solo save repeats a complete unsupported WRLD
     CHECK(records.front().bytes == bytes);
 }
 
-TEST_CASE_METHOD(Serialization, "A late refusal writes a recognizable marker instead of a fresh solo save",
+TEST_CASE_METHOD(Serialization, "A late change marks the complete pinned party record for recovery",
                  "[save-freeze][serialization][req:features/session:R3]")
 {
     callbacks.saving = &Runtime::PinnedRecords;
@@ -394,8 +394,21 @@ TEST_CASE_METHOD(Serialization, "A late refusal writes a recognizable marker ins
     CHECK(result == SaveFailure::Interrupted);
     REQUIRE(records.size() == 1);
     CHECK(records.front().type == kWorldRecordType);
-    CHECK(records.front().bytes != *party);
-    Read({records.front()}, LoadStatus::Invalid);
+    CHECK(records.front().version == kInterruptedWorldVersion);
+    CHECK(records.front().bytes == *party);
+    Read({records.front()}, LoadStatus::Present);
+}
+
+TEST_CASE("An interrupted save that cannot write its record reports the write failure",
+          "[save][save-freeze][req:features/session:R3]")
+{
+    const auto party = std::make_shared<const std::string>("party");
+    const auto result = Runtime::SaveWrite::Run({party}, [] {
+        static_cast<void>(Runtime::PinnedRecords());
+        Runtime::RecordWritten(false);
+        return true;
+    }, [] { return false; });
+    CHECK(result == SaveFailure::RecordFailed);
 }
 
 TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same save",
@@ -406,9 +419,11 @@ TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same
     const auto check = [&] { return ready; };
     const auto result = Runtime::SaveWrite::Run({party}, [&] {
         ready = false;
-        CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
+        CHECK(Runtime::PinnedRecords().version == kInterruptedWorldVersion);
+        CHECK(Runtime::PinnedRecords().bytes == party);
         ready = true;
-        CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
+        CHECK(Runtime::PinnedRecords().version == kInterruptedWorldVersion);
+        CHECK(Runtime::PinnedRecords().bytes == party);
         Runtime::RecordWritten(true);
         return true;
     }, check);
