@@ -264,7 +264,7 @@ TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then t
     const SightQuestion question{wall.target, direct.only};
     CHECK_FALSE(vm->sight.Read(*view, question, true).has_value());
     REQUIRE(vm->sight.Wait(stack, question) == ScriptPost::Queued);
-    away.visible.reset();
+    away.visible = false; // A live camera cannot see this target.
     Frames(5);
     REQUIRE(home.returns.size() == 1);
     CHECK(home.returns.front() == std::pair{stack, false});

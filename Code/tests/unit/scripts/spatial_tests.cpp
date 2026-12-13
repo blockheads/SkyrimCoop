@@ -266,6 +266,23 @@ TEST_CASE("Sight survives a delayed renewal until the camera reports loss or sto
     CHECK_FALSE(sight.Read(view, wall, false).has_value());
 }
 
+TEST_CASE("A report at the timeout can answer another waiting call but cannot revive the first", "[questions][sight]")
+{
+    const auto view = Party();
+    SightCallbacks sight;
+    constexpr WaitingStack early{1, 10, 12}, late{2, 20, 12};
+    REQUIRE(sight.Wait(early, wall) == ScriptPost::Queued);
+    const auto sent = sight.Refresh(view, 0);
+    REQUIRE(sent.requests.size() == 1);
+    REQUIRE(sight.Refresh(view, 900).results.empty());
+    REQUIRE(sight.Wait(late, wall) == ScriptPost::Queued);
+    sight.Report(guest, {second, guest, true, true}, {sent.requests.front().check, true, true});
+    const auto answer = sight.Refresh(view, 1000);
+    REQUIRE(answer.results.size() == 2);
+    CHECK_FALSE(answer.results.front().sees);
+    CHECK(answer.results.back().sees);
+}
+
 TEST_CASE("A viewer changing lives cannot extend a waiting stack's deadline", "[questions][sight]")
 {
     auto view = Party();
@@ -340,20 +357,25 @@ TEST_CASE("One camera samples locally and reports the first answer, changes and 
     CHECK_FALSE(watch.Sample(99));
     REQUIRE(watch.Sample(100));
     CHECK_FALSE(watch.Changed(100, false));
-    CHECK_FALSE(watch.Changed(200, {})); // Unloaded and obstructed both mean no.
+    CHECK_FALSE(watch.Changed(200, {})); // No measurement while the player camera is unavailable.
     const auto seen = watch.Changed(300, true);
     REQUIRE(seen);
     CHECK(seen->sees);
     CHECK(seen->check == check);
-    const auto lost = watch.Changed(400, {});
+    CHECK_FALSE(watch.Changed(400, {}));
+    const auto lost = watch.Changed(450, false);
     REQUIRE(lost);
     CHECK_FALSE(lost->sees);
     CHECK_FALSE(watch.Changed(500, false));
     CHECK_FALSE(SightIdle(3999, watch.renewed));
     CHECK(SightIdle(4000, watch.renewed));
     watch = SightWatch{{ActionId{48}, second, wall.target}};
-    CHECK(watch.Changed(10000, false));
+    CHECK_FALSE(watch.Changed(10000, {}));
     CHECK_FALSE(SightIdle(10000, watch.renewed));
+    CHECK_FALSE(watch.Sample(10050));
+    CHECK_FALSE(watch.Changed(10100, {}));
+    CHECK(SightIdle(14000, watch.renewed));
+    CHECK(watch.Changed(14100, false));
 }
 
 TEST_CASE("Two viewers watching thirty steady targets renew once per three seconds", "[questions][sight]")
