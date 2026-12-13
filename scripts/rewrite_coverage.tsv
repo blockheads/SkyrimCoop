@@ -2,7 +2,7 @@
 # Five tab-separated fields: kind, rule ID without req:, exact old title, exact active title, assertion or reason.
 # replaced = same acceptance under a new title. changed = explain the changed expectation (same title allowed).
 # retired and engine-only need a reason or native evidence reference, "-" for active title and optionally "-" for rule.
-# inherited uses feature path#bold bullet heading as old title and a general or party rule tagged by the active case.
+# inherited uses feature path#bold bullet heading and a cited rule, or a general or party rule if unnumbered.
 # One decision per source. A tag or a matching name alone never establishes equivalent assertions or a pass.
 
 # features/items

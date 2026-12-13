@@ -125,6 +125,7 @@ for target in UnitTests HostAuthorityTests TPTests GameTests; do
     fi
 done
 
+step "rewrite coverage" "$PY" scripts/rewrite_coverage.py --gate
 step "build coop_peer" native build -j8 coop_peer
 step "build SaveTransferBench" native build -j8 SaveTransferBench
 step "build UiWorkbench" native build -j8 UiWorkbench

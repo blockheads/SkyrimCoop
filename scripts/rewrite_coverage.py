@@ -14,6 +14,7 @@ import ast
 import io
 import posixpath
 import re
+import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass
@@ -37,7 +38,12 @@ class Case:
         return any(t.startswith(".") or t in {"hide", "!hide"} for t in self.tags)
 
 
-def baseline():
+def baseline(gate=False):
+    # Keep the current-case checks usable in source archives and shallow checkouts.
+    if gate and (not shutil.which("git") or subprocess.run(
+            ["git", "cat-file", "-e", f"{BASE}^{{commit}}"], cwd=ROOT, stderr=subprocess.DEVNULL).returncode):
+        print(f"No {BASE} available. Checking active cases and ledger destinations only.")
+        return {}
     # Read the original *.cpp glob even after files have been deleted or reused.
     data = subprocess.check_output(["git", "archive", BASE, "--", GAMES.as_posix()], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
@@ -120,7 +126,7 @@ def inventory(old, files, built):
 def cited_rules(key, item):
     """Collect numbered references such as [dialogue](dialogue.md) R1 to R5."""
     rules = set()
-    for path, numbers in re.findall(r"\]\(([^)]+)\.md\) (R\d+(?:(?:, | and | to )R\d+)*)", item):
+    for path, numbers in re.findall(r"\]\(([^)#]+)\.md(?:#[^)]*)?\)\s+(R\d+(?:(?:, | and | to )R\d+)*)", item):
         doc = posixpath.normpath(posixpath.join(posixpath.dirname(key), path))
         for start, end in re.findall(r"R(\d+)(?: to R(\d+))?", numbers):
             rules.update(f"{doc}:R{i}" for i in range(int(start), int(end or start) + 1))
@@ -168,7 +174,7 @@ def reviewed(lines, old, active, ids, bullets):
                 raise ValueError(f"{MAP.name}:{number} {source} cites {sorted(cited)}, got {rule}")
             valid = bool(cited) or rule.startswith(("general/", "party/"))
         else:
-            valid = source in old and kind in {"replaced", "changed", "retired", "engine-only"}
+            valid = (old is None or source in old) and kind in {"replaced", "changed", "retired", "engine-only"}
         if kind in {"retired", "engine-only"}:
             valid = valid and source not in active and target == "-" and (rule in ids or rule == "-")
         else:
@@ -199,9 +205,10 @@ def main():
     parser.add_argument("--requirements", action="store_true")
     parser.add_argument("--holes", action="store_true")
     parser.add_argument("--checked", action="store_true", help="list all documented GameTests tag filters")
+    parser.add_argument("--gate", action="store_true", help="check current links even without git history")
     args = parser.parse_args()
 
-    original = baseline()
+    original = baseline(args.gate)
     old = index(c for f, text in original.items() for c in declarations(f, text))
     folder = ROOT / GAMES
     files = {p.name: p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.cpp"))}
@@ -210,7 +217,8 @@ def main():
     docs = ROOT / "docs/requirements"
     ids, bullets, filters = documents({p.relative_to(docs).with_suffix("").as_posix(): p.read_text(encoding="utf-8")
                                        for p in docs.rglob("*.md")})
-    links = reviewed(MAP.read_text(encoding="utf-8").splitlines(), old, active, ids, bullets)
+    rows = MAP.read_text(encoding="utf-8").splitlines()
+    links = reviewed(rows, old if original else None, active, ids, bullets)
     evidence = {rule: [] for rule in ids}
     for case in active.values():
         rules = {tag[4:] for tag in case.tags if tag.startswith("req:")}
@@ -227,25 +235,26 @@ def main():
     if args.active:
         for case in active.values():
             print(f"  {case.where}  {case.name}  " + "".join(f"[{tag}]" for tag in sorted(case.tags)))
-    print(f"{BASE}: {len(old)} legacy declarations (same-name does not verify assertions)")
     groups = {state: [] for state in STATES}
-    for case in old.values():
-        state, detail = classify(case.name, active, parked, links)
-        groups[state].append((case, detail))
-    for state, rows in groups.items():
-        print(f"{state:12} {len(rows):4}")
-        if args.cases in ("all", state):
-            for case, detail in rows:
-                print(f"  {case.where}  {case.name}  {detail}".rstrip())
-    print(f"Legacy titles absent from original file (any status): {len(displaced)}")
-    if args.files or displaced:
-        open_titles = {c.name for kind in ("skipped", "missing") for c, _ in groups[kind]}
-        for file in sorted(original):
-            titles = {c.name for c in old.values() if c.where.startswith(file + ":")}
-            lost = titles & displaced
-            if lost or (args.files and titles):
-                print(f"  {file}  {len(titles & open_titles)}/{len(titles)} skipped or missing, "
-                      f"{len(lost)} displaced" + (" (deleted)" if file not in files else ""))
+    if original:
+        print(f"{BASE}: {len(old)} legacy declarations (same-name does not verify assertions)")
+        for case in old.values():
+            state, detail = classify(case.name, active, parked, links)
+            groups[state].append((case, detail))
+        for state, rows in groups.items():
+            print(f"{state:12} {len(rows):4}")
+            if args.cases in ("all", state):
+                for case, detail in rows:
+                    print(f"  {case.where}  {case.name}  {detail}".rstrip())
+        print(f"Legacy titles absent from original file (any status): {len(displaced)}")
+        if args.files or displaced:
+            open_titles = {c.name for kind in ("skipped", "missing") for c, _ in groups[kind]}
+            for file in sorted(original):
+                titles = {c.name for c in old.values() if c.where.startswith(file + ":")}
+                lost = titles & displaced
+                if lost or (args.files and titles):
+                    print(f"  {file}  {len(titles & open_titles)}/{len(titles)} skipped or missing, "
+                          f"{len(lost)} displaced" + (" (deleted)" if file not in files else ""))
 
     for letter, label in (("R", "requirements"), ("E", "engine facts")):
         keys = sorted(k for k in ids if f":{letter}" in k)

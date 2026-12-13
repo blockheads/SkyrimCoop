@@ -59,7 +59,7 @@ Checked by: `GameTests "[a][b]"` (movement), `"[c]"`, `UnitTests "[d]"`, `"[e]"`
         self.assertEqual(filters, {("features/a", "[a][b]"), ("features/a", "[c]")})
 
     def test_inherited_rule_must_match_one_of_the_bullets_citations(self):
-        item = "See [speech](speech.md) R2 to R4 and [paid](../party/gold.md) R1, R3."
+        item = "See [speech](speech.md#lines)\n R2 to R4 and [paid](../party/gold.md) R1, R3."
         cited = coverage.cited_rules("features/hire", item)
         self.assertEqual(cited, {"features/speech:R2", "features/speech:R3", "features/speech:R4",
                                  "party/gold:R1", "party/gold:R3"})
@@ -80,6 +80,10 @@ Checked by: `GameTests "[a][b]"` (movement), `"[c]"`, `UnitTests "[d]"`, `"[e]"`
                     [row.replace("Old", "Typo")], ["retired\t-\tOld\t-\t"]):
             with self.assertRaises(ValueError):
                 coverage.reviewed(bad, *args)
+        # An archive has no old checkout, but stale destinations must still fail.
+        coverage.reviewed([row], None, *args[1:])
+        with self.assertRaises(ValueError):
+            coverage.reviewed([row.replace("New", "Gone")], None, *args[1:])
         for state in ("retired", "engine-only"):
             links = coverage.reviewed([f"{state}\t-\tOld\t-\tSee fixture"], *args)
             self.assertEqual(coverage.classify("Old", active, {}, links)[0], state)

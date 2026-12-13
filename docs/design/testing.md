@@ -55,7 +55,9 @@ and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
 The [migration ledger](../../scripts/rewrite_coverage.tsv) and
 [`rewrite_coverage.py`](../../scripts/rewrite_coverage.py) compare source declarations with
 `dc4d621a2`. Preserve unported cases. A matching title alone cannot establish equivalent assertions
-or a passing run. Report coverage per target. Run `python3 scripts/rewrite_coverage.py --holes`
+or a passing run. Report coverage per target. The `rewrite coverage` step of `scripts/check.sh`
+validates the table, active cases and documentation. When the old commit is absent it reports
+that the historical comparison was skipped. Run `python3 scripts/rewrite_coverage.py --holes`
 to find unlinked rules, inherited bullets and stale GameTests filters in the requirements' original
 “Checked by” lists. Use `--requirements` for the case and evidence behind each inherited bullet.
 When a bullet cites numbered rules, use one of its own citations, including links to another
