@@ -15,7 +15,9 @@ extern "C"
     __declspec(dllexport) void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory);
     __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout();
     __declspec(dllexport) void* SkyrimCoop_MainLoopAddress();
-    __declspec(dllexport) bool SkyrimCoop_Unload();
+    // On the game thread. A null reason commits to unloading on this same frame.
+    __declspec(dllexport) const char* SkyrimCoop_PrepareUnload();
+    __declspec(dllexport) void SkyrimCoop_FinishUnload();
 
     // The loader's, for the client.
     __declspec(dllexport) void SkyrimCoopLoader_RequestReload();

@@ -11,6 +11,7 @@ namespace TestHarness
 void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryInterface)(uint32_t));
 // Every frame from boot, on the game's main loop, before the client's update.
 void Poll();
-// The plugin unloads (a hot reload).
-[[nodiscard]] bool Shutdown();
+// Keep serving commands until preparation returns null. Shutdown follows in that same frame.
+[[nodiscard]] const char* PrepareUnload();
+void Shutdown();
 } // namespace TestHarness

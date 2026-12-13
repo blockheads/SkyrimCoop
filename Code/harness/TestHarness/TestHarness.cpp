@@ -55,6 +55,7 @@
 #include <TestHarness/Play/CrimeFixture.h>
 #include <TestHarness/Play/ItemFixture.h>
 #include <TestHarness/Play/ScriptFixture.h>
+#include <TestHarness/Play/ScriptVM.h>
 #include <TestHarness/Play/BaselineFixture.h>
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
@@ -707,12 +708,22 @@ void Poll()
     s_files.WriteStatus(Status().dump(-1, ' ', false, Json::error_handler_t::replace));
 }
 
-bool Shutdown()
+const char* PrepareUnload()
+{
+    // A test may have deliberately suspended the job we need to drain.
+    ReleaseClipJob();
+    if (!Scripts::CallsReleased())
+        return "Papyrus callbacks";
+    if (!Play::Finish())
+        return "local departure or report export";
+    return Coop::Runtime::PrepareUnload();
+}
+
+void Shutdown()
 {
     StopClipProbe();
     StopWakeWatch();
-    if (!StopScriptFixture())
-        return false;
+    StopScriptFixture();
     StopGraphFixture();
     StopQuestStatus();
     StopStoryProbes();
@@ -720,9 +731,6 @@ bool Shutdown()
     Ui::g_layoutObserver.store(nullptr);
     StopControls();
     StopBodyFixture();
-    // Keep the command socket open if either frame driver needs another frame before reload.
-    if (!Play::Finish() || !Coop::Runtime::StopOnline())
-        return false;
     ObserveSession(nullptr);
     s_commands->Stop();
     Hooks::g_hudObserver.store(nullptr);
@@ -730,6 +738,5 @@ bool Shutdown()
     Profiling::StopSampler();
 #endif
     EngineCalls::EndConsolePauses();
-    return true;
 }
 } // namespace TestHarness

@@ -35,11 +35,17 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
     return s_mainLoop.GetPtr();
 }
 
-extern "C" bool SkyrimCoop_Unload()
+extern "C" const char* SkyrimCoop_PrepareUnload()
+{
+    if (!Coop::Runtime::Saves().Idle())
+        return "the current save or load";
+    return TestHarness::PrepareUnload();
+}
+
+extern "C" void SkyrimCoop_FinishUnload()
 {
     spdlog::info("Hot reload: unloading the plugin");
-    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::FinishNativeJobs())
-        return false;
+    TestHarness::Shutdown();
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();
 
@@ -54,5 +60,4 @@ extern "C" bool SkyrimCoop_Unload()
     g_plugin.reset();
     spdlog::info("Hot reload: unloaded");
     spdlog::shutdown();
-    return true;
 }

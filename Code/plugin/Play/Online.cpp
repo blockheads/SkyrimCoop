@@ -213,8 +213,6 @@ bool Online::Stop()
         return true;
     m_nextLobby = 0;
     m_menu.Stop();
-    m_play.BetweenFrames(m_menu.Creating());
-    m_menu.Observe();
     return !Busy();
 }
 } // namespace
@@ -253,16 +251,22 @@ bool OnlineBusy()
     return s_online && s_online->Busy();
 }
 
-bool StopOnline()
+const char* PrepareUnload()
 {
     if (s_online && !s_online->Stop())
-        return false;
-    // Either session's last frame can start an image read. Leave the old client pumping until it collects it.
+        return "online departure or report export";
+    if (!s_creator.Finish())
+        return "character creation";
+    // Either session's last frame can start an image read. Keep pumping until it collects it.
     if (!Saves().Idle())
-        return false;
-    if (!s_creator.Shutdown() || !Presentation::Shutdown())
-        return false;
+        return "the final save or load";
+    if (!FinishNativeJobs())
+        return "actor, mount, pair or animation cleanup";
+    // Closing admission to UI callbacks is the last operation that can require another frame.
+    if (!Presentation::Shutdown())
+        return "render or input callbacks";
+    s_creator.Uninstall();
     s_online.reset();
-    return true;
+    return nullptr;
 }
 } // namespace Coop::Runtime

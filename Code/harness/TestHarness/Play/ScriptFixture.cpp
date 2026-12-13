@@ -320,12 +320,9 @@ std::optional<nlohmann::json> ScriptFixture(std::string_view aCommand, const nlo
     return Inspect(*vm, aRequest, aCommand == "script_state");
 }
 
-bool StopScriptFixture()
+void StopScriptFixture()
 {
-    if (!Scripts::CallsReleased())
-        return false;
     Scripts::StopEvents();
     Scripts::ForgetCalls();
-    return true;
 }
 } // namespace TestHarness

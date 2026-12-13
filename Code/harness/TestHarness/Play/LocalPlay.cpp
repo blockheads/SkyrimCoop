@@ -439,9 +439,10 @@ void BetweenFrames()
 
 bool Finish()
 {
-    Disconnect();
-    BetweenFrames();
     auto& local = *s_local;
+    // The normal frame driver advances departure and restores the guest's original game.
+    if (local.session)
+        Disconnect();
     return !local.session && local.hud.FinishReports();
 }
 

@@ -169,7 +169,11 @@ bool Shutdown() noexcept
 {
     s_enabled = false;
     if (s_inFlight != 0)
+    {
+        // A reload can time out. Leave the overlay usable until a frame can retire it.
+        s_enabled = true;
         return false;
+    }
     s_pipeline.reset();
     return true;
 }

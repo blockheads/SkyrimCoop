@@ -188,9 +188,14 @@ void PollClipProbe()
         StopClipProbe();
 }
 
-void StopClipProbe()
+void ReleaseClipJob() noexcept
 {
     s_held.store(false);
+}
+
+void StopClipProbe()
+{
+    ReleaseClipJob();
     s_seen.clear();
     s_readers.clear();
 }

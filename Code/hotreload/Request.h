@@ -15,25 +15,29 @@ enum class Step : uint8_t
 class Request
 {
   public:
-    void Start(uint64_t)
+    void Start(uint64_t aNowMs)
     {
-        m_pending = true;
+        // Leave time for the harness to see a precise refusal before its 30 s wait expires.
+        if (!Pending())
+            m_deadline = aNowMs + 20'000;
     }
 
     [[nodiscard]] bool Pending() const
     {
-        return m_pending;
+        return m_deadline != 0;
     }
 
-    [[nodiscard]] Step Poll(uint64_t, bool aReady)
+    [[nodiscard]] Step Poll(uint64_t aNowMs, bool aReady)
     {
-        if (!m_pending)
+        if (!Pending())
             return Step::Idle;
-        m_pending = false;
+        if (!aReady && aNowMs < m_deadline)
+            return Step::Wait;
+        m_deadline = 0;
         return aReady ? Step::Swap : Step::Refuse;
     }
 
   private:
-    bool m_pending{};
+    uint64_t m_deadline{};
 };
 } // namespace CoopReload

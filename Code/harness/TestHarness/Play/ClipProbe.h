@@ -12,6 +12,7 @@ namespace TestHarness
 // Game thread. Only enable holds when the harness controls the 63980 job.
 [[nodiscard]] std::optional<nlohmann::json> ClipProbe(std::string_view aCommand, const nlohmann::json& aRequest);
 void PollClipProbe();
+void ReleaseClipJob() noexcept;
 void StopClipProbe();
 [[nodiscard]] bool ClipJobHeld() noexcept;
 

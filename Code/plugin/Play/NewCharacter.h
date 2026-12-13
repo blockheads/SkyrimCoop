@@ -18,8 +18,9 @@ class NewCharacter final
     {
         return m_run.Displaced();
     }
-    // With the naming hook quiescent. On false, keep the plugin alive and retry next frame.
-    [[nodiscard]] bool Shutdown();
+    // Keep the naming hook installed while cancellation drains native callbacks.
+    [[nodiscard]] bool Finish();
+    void Uninstall();
 
   private:
     Native::Creation m_creation;

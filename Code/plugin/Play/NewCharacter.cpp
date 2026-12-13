@@ -44,14 +44,18 @@ void NewCharacter::Cancel()
     m_run.Cancel();
 }
 
-bool NewCharacter::Shutdown()
+bool NewCharacter::Finish()
+{
+    Cancel();
+    return Pump() != State::Creating && Native::Creation::CallbacksIdle();
+}
+
+void NewCharacter::Uninstall()
 {
     if (s_creation == &m_creation)
     {
         Hooks::SetCreationCallback(nullptr);
         s_creation = nullptr;
     }
-    Cancel();
-    return Pump() != State::Creating && Native::Creation::CallbacksIdle();
 }
 } // namespace Coop::Runtime

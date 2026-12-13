@@ -8,7 +8,7 @@
 // The loader hooks the engine's main loop on top of the client's hook, so it runs before any client
 // code each frame. A reload (the client's "reload" command calls SkyrimCoopLoader_RequestReload)
 // happens there: no client frame is on the main thread's stack while the old copy unloads itself
-// (SkyrimCoop_Unload) and the new copy loads.
+// (SkyrimCoop_FinishUnload) and the new copy loads.
 //
 // The old copy is never freed. Its static CRT and rpmalloc keep fiber-local storage callbacks that
 // run when any thread exits, and engine threads may still be returning out of its hooks; leaving it
@@ -29,6 +29,7 @@
 #include <format>
 #include <map>
 #include <string>
+#include <utility>
 
 #define MAKE_EXE_VERSION_EX(major, minor, build, sub) \
     ((((major) & 0xFF) << 24) | (((minor) & 0xFF) << 16) | (((build) & 0xFFF) << 4) | ((sub) & 0xF))
@@ -81,7 +82,8 @@ struct Client
     decltype(&SKSEPlugin_Load) Load = nullptr;
     decltype(&SkyrimCoop_SetPluginDirectory) SetPluginDirectory = nullptr;
     decltype(&SkyrimCoop_ExtensionLayout) ExtensionLayout = nullptr;
-    decltype(&SkyrimCoop_Unload) Unload = nullptr;
+    decltype(&SkyrimCoop_PrepareUnload) PrepareUnload = nullptr;
+    decltype(&SkyrimCoop_FinishUnload) FinishUnload = nullptr;
     decltype(&SkyrimCoop_MainLoopAddress) MainLoopAddress = nullptr;
 };
 
@@ -89,6 +91,7 @@ HMODULE s_self = nullptr;
 const SKSEInterface* s_pSkse = nullptr;
 std::filesystem::path s_pluginDirectory;
 Client s_client;
+Client s_candidate;
 void* s_pMainLoop = nullptr;
 TMainLoop s_realMainLoop = nullptr;
 CoopReload::Request s_request;
@@ -136,7 +139,7 @@ void RemoveOldCopies(const std::filesystem::path& acDirectory, const std::string
 }
 
 // Loads a fresh copy of the client without starting it.
-bool LoadCopy(Client& aClient)
+bool LoadCopy(Client& aClient, uint32_t aGeneration)
 {
     const auto cDirectory = s_pluginDirectory / "SkyrimCoop" / "loaded";
     std::error_code error;
@@ -144,11 +147,11 @@ bool LoadCopy(Client& aClient)
     // Per instance: two test games share the install, and their Wine prefixes can hand out the
     // same process ids.
     const std::string cPrefix = "SkyrimCoop" + InstanceSuffix() + ".";
-    if (s_generation == 0)
+    if (aGeneration == 0)
         RemoveOldCopies(cDirectory, cPrefix);
 
     const auto cCopy = cDirectory / (cPrefix + std::to_string(GetCurrentProcessId()) + "." +
-                                     std::to_string(s_generation) + ".dll");
+                                     std::to_string(aGeneration) + ".dll");
     if (!std::filesystem::copy_file(ClientSource(), cCopy, std::filesystem::copy_options::overwrite_existing, error))
     {
         s_lastError = "could not copy " + Narrow(ClientSource()) + ": " + error.message();
@@ -165,9 +168,11 @@ bool LoadCopy(Client& aClient)
     aClient.Load = PROC_ADDRESS(aClient.Module, SKSEPlugin_Load);
     aClient.SetPluginDirectory = PROC_ADDRESS(aClient.Module, SkyrimCoop_SetPluginDirectory);
     aClient.ExtensionLayout = PROC_ADDRESS(aClient.Module, SkyrimCoop_ExtensionLayout);
-    aClient.Unload = PROC_ADDRESS(aClient.Module, SkyrimCoop_Unload);
+    aClient.PrepareUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_PrepareUnload);
+    aClient.FinishUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_FinishUnload);
     aClient.MainLoopAddress = PROC_ADDRESS(aClient.Module, SkyrimCoop_MainLoopAddress);
-    if (!aClient.Load || !aClient.SetPluginDirectory || !aClient.ExtensionLayout || !aClient.Unload || !aClient.MainLoopAddress)
+    if (!aClient.Load || !aClient.SetPluginDirectory || !aClient.ExtensionLayout ||
+        !aClient.PrepareUnload || !aClient.FinishUnload || !aClient.MainLoopAddress)
     {
         s_lastError = "the client does not export the hot reload interface";
         FreeLibrary(aClient.Module); // Never started: nothing of it runs.
@@ -223,33 +228,40 @@ bool HookOutermost()
     return true;
 }
 
+void RefuseReload()
+{
+    if (s_candidate.Module)
+        FreeLibrary(s_candidate.Module); // A candidate has never run its entry point.
+    s_candidate = {};
+    s_request = {};
+    Log(std::format("Refused: {}", s_lastError));
+}
+
 void Reload()
 {
-    Log(std::format("Reload {}", s_generation + 1));
-    if (!std::filesystem::exists(ClientSource()))
+    // Check the replacement once, before asking anyone to leave. The old client keeps its
+    // hooks, game frames and command socket until its final frame says it can unload.
+    if (!s_candidate.Module)
     {
-        s_lastError = "no client at " + Narrow(ClientSource());
-        Log(std::format("Refused: {}", s_lastError));
-        return;
+        Log(std::format("Reload {}", s_generation + 1));
+        if (!LoadCopy(s_candidate, s_generation + 1))
+            return RefuseReload();
+        if (s_candidate.ExtensionLayout() != s_client.ExtensionLayout())
+        {
+            s_lastError = "the actor extension layout changed: restart the game";
+            return RefuseReload();
+        }
     }
 
-    ++s_generation; // Names the copy.
-    Client next;
-    if (!LoadCopy(next))
+    const char* reason = s_client.PrepareUnload();
+    const auto step = s_request.Poll(GetTickCount64(), reason == nullptr);
+    if (step == CoopReload::Step::Refuse)
     {
-        --s_generation;
-        Log(std::format("Refused: {}", s_lastError));
-        return;
+        s_lastError = std::format("timed out waiting for {}", reason);
+        return RefuseReload();
     }
-    if (next.ExtensionLayout() != s_client.ExtensionLayout())
-    {
-        // Existing actors carry the old layout in their memory.
-        FreeLibrary(next.Module);
-        --s_generation;
-        s_lastError = "the actor extension layout changed: restart the game";
-        Log(std::format("Refused: {}", s_lastError));
+    if (step != CoopReload::Step::Swap)
         return;
-    }
 
     void* const cCrashLogger = AddVectoredExceptionHandler(1, &LogReloadCrash);
 
@@ -260,19 +272,9 @@ void Reload()
     s_realMainLoop = nullptr;
 
     Log("Unloading the old client");
-    if (s_request.Poll(GetTickCount64(), s_client.Unload()) == CoopReload::Step::Refuse)
-    {
-        // The old client still owns a physics body. Keep its hooks alive while it finishes cleanup.
-        FreeLibrary(next.Module);
-        --s_generation;
-        s_lastError = "the current client still has work in progress. Retry after the next few frames";
-        Log(std::format("Refused: {}", s_lastError));
-        if (!HookOutermost())
-            Log(std::format("Fatal: {}", s_lastError));
-        RemoveVectoredExceptionHandler(cCrashLogger);
-        return;
-    }
-    s_client = next;
+    s_client.FinishUnload();
+    s_client = std::exchange(s_candidate, {});
+    ++s_generation;
     s_lastError.clear();
     Log("Starting the new client");
     if (!StartClient(s_client))
@@ -287,10 +289,7 @@ void Reload()
 short HookMainLoop(void* apThis)
 {
     if (s_request.Pending())
-    {
         Reload();
-        s_request = {};
-    }
     return s_realMainLoop(apThis);
 }
 } // namespace
@@ -351,7 +350,7 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
         Log("MinHook did not initialize");
         return false;
     }
-    if (!LoadCopy(s_client))
+    if (!LoadCopy(s_client, s_generation))
     {
         Log(std::format("Not loaded: {}", s_lastError));
         return false;
