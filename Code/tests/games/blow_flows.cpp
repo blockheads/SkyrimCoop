@@ -357,6 +357,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
         REQUIRE(rest->latest.parts.size() == 2);
         CHECK(rest->latest.parts.front().position.x == expected);
         CHECK(rest->latest.parts.back().position.z == 17);
+        CHECK(viewer->bones.At(fallen).sample.root.x == expected);
         CHECK(viewer->bones.At(fallen).sample.parts == rest->latest.parts);
     }
 }

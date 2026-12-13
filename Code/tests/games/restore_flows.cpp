@@ -388,8 +388,8 @@ TEST_CASE_METHOD(BodyGames, "A saved body keeps its last position without revivi
     REQUIRE(saved->bodies.size() == 1);
     CHECK(saved->bodies.front().parts == home.native.At(fallen).sample.parts);
 
-    // The saved pose survives, but loading removes the old mouse springs.
-    home.native.At(fallen).held = false;
+    // Load an unheld ragdoll elsewhere so the saved bones must actually be presented.
+    home.native.Add(fallen, 295, BodyPhase::Dead);
     REQUIRE(host.Load(nextWorld, during));
     Frame(48);
     REQUIRE(host.World() == nextWorld);
@@ -399,6 +399,8 @@ TEST_CASE_METHOD(BodyGames, "A saved body keeps its last position without revivi
     CHECK(restored.dragger == ActorLife{});
     CHECK(restored.latest.root.x == 110);
     CHECK(restored.latest.parts == saved->bodies.front().parts);
+    CHECK(home.native.At(fallen).sample.root.x == 110);
+    CHECK(home.native.At(fallen).sample.parts == saved->bodies.front().parts);
 }
 
 TEST_CASE("Restoring a position from an earlier session accepts movement immediately",
