@@ -69,7 +69,6 @@ void SightCallbacks::Report(PlayerId aSender, const ActorFacts& aPlayer, const S
     if (camera.player != aSender || !AcceptSight(aSender, aPlayer, camera.check, aReply))
         return;
     // Reports on one reliable ticket are ordered. A game without the target cannot see it.
-    camera.confirmed = true;
     camera.answer = aReply.ready && aReply.sees;
 }
 
@@ -86,11 +85,8 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         return member == aView.party.end() || !question.Asks(*member) || !question.Current(aView) ||
                (check.ticket != ActionId{} && SightIdle(aNow, camera.sent));
     });
-    for (auto& [_, camera] : m_cameras)
-    {
-        if (camera.check.ticket != ActionId{} && !camera.confirmed && SightTimedOut(aNow, camera.sent))
-            camera.answer = false;
-    }
+    // Only the waiting Papyrus call has a deadline. Silence cannot establish a first
+    // answer or undo a camera's last observation while the watch remains active.
     std::erase_if(m_stacks, [&](const Pending& wait) {
         // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
         const auto answer = Observe(aView, wait.question, false);
@@ -106,7 +102,6 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
             continue;
         camera.check.ticket = ActionId{++m_next};
         camera.sent = aNow;
-        camera.confirmed = false;
         work.requests.push_back({camera.player, camera.check});
     }
     return work;
