@@ -64,8 +64,8 @@ BGSSaveLoadManager* Scratch::ReadyToSave() const
     const auto* vm = GameVM::Get();
     const auto* game = BGSSaveLoadGame::Get();
     auto* manager = BGSSaveLoadManager::Get();
-    if (m_files.Active() || !manager || !vm || !vm->virtualMachine || vm->isFrozen || !game || game->IsSavingOrLoading() ||
-        !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility())
+    if (m_files.Active() || !manager || !vm || !vm->virtualMachine || vm->isFrozen || !game ||
+        game->IsSavingOrLoading() || !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility())
         return nullptr;
     return canSave(manager) ? manager : nullptr;
 }
@@ -127,9 +127,7 @@ bool Scratch::CanSave() const
 std::optional<NativeSave> Scratch::Take()
 {
     auto* manager = ReadyToSave();
-    if (!manager)
-        return {};
-    if (!ReserveSlot(m_files))
+    if (!manager || !ReserveSlot(m_files))
         return {};
     m_submitting = true;
     const auto character = manager->currentCharacterId;

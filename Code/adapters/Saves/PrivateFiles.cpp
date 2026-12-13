@@ -65,11 +65,10 @@ struct File
                                         FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE)
             return false;
-        owned = true;
         BY_HANDLE_FILE_INFORMATION info{};
+        owned = Identify(file, info);
         DWORD count{};
-        const bool ok = Identify(file, info) &&
-                        WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
+        const bool ok = owned && WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
                         count == aBytes.size() && FlushFileBuffers(file);
         return CloseHandle(file) && ok;
     }
@@ -114,7 +113,8 @@ bool Stamp(File& aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
                                     FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (file == INVALID_HANDLE_VALUE)
         return false;
-    const bool verified = aFile.Identify(file, aInfo) && (aInfo.nFileIndexLow || aInfo.nFileIndexHigh);
+    const bool verified = aFile.Identify(file, aInfo) && (aInfo.nFileIndexLow || aInfo.nFileIndexHigh) &&
+                          !aInfo.nFileSizeHigh && aInfo.nFileSizeLow && aInfo.nFileSizeLow <= kMaxFile;
     if (!CloseHandle(file) || !verified)
         return false;
     aFile.owned = true;
@@ -144,7 +144,7 @@ bool RecoverPair(std::filesystem::path aMarker)
         File coSave{aMarker.replace_extension(".skse"), true, receipt.coSave, true};
         File staging{aMarker.replace_extension(".ess.tmp"), true, receipt.game, true};
         changed = game.Remove(true);
-        if (changed && staging.Remove(true) && coSave.Remove(true))
+        if (changed && coSave.Remove(true) && staging.Remove(true))
         {
             FILE_DISPOSITION_INFO remove{TRUE};
             SetFileInformationByHandle(marker, FileDispositionInfo, &remove, sizeof(remove));
@@ -176,7 +176,7 @@ struct PrivateFiles::Slot
     bool Remember(File& aWorld)
     {
         TransferReceipt ids;
-        if (!Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
+        if (receipt != INVALID_HANDLE_VALUE || !Stamp(aWorld, ids.game) || !Stamp(coSave, ids.coSave))
             return false;
         auto path = game.path;
         path.replace_extension(".slot");

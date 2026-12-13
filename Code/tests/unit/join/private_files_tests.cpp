@@ -88,6 +88,13 @@ TEST_CASE("Only the private pair identified by an unlocked receipt is removed", 
         CHECK(PrivateFiles::Recover(files.directory));
         CHECK(fs::is_empty(files.directory));
     }
+    SECTION("A second link was added during the interruption")
+    {
+        fs::create_hard_link(files.game, files.directory / "other.ess");
+        CHECK_FALSE(PrivateFiles::Recover(files.directory));
+        CHECK(fs::exists(files.game));
+        CHECK(fs::exists(files.coSave));
+    }
     SECTION("A player replaced the save with one of the same length")
     {
         fs::rename(files.game, files.directory / "original");
