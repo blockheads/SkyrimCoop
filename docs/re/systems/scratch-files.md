@@ -57,10 +57,16 @@ receives the name. On restart the same record covers either side of the rename.
 
 On output, 35773 publishes the file inside Skyrim. Keep the pair in `Saves\SkyrimCoop`, outside
 [Continue's top-level scan](save-game.md#continue-and-the-load-list-2026-11-27). The transfer reserves
-its `.slot` with exclusive creation **before** either writer runs. On a successful capture, record the
-final identities before reading the payload. A crash in Skyrim can leave a reservation with no proof.
-Keep such files outside the list and never delete them by matching the name. A player can replace a
-file, even with another save from the same party.
+its `.slot` with exclusive creation **before** either writer runs. A four-byte reservation says which
+writer owns it. A completed pair replaces that record with both file identities before the payload
+is read or published. A second completion cannot append another record.
+
+A live refusal or a crash inside the native save can leave partial output. Only a private capture
+reservation in the dedicated subfolder covers the generated stem's `.ess`, `.ess.tmp`, `.ess.bak`
+and `.skse`. Refuse files older than the reservation, another volume, reparse points and extra links.
+In the player folder an unfinished load reservation authorizes deleting only its own marker. Incomplete
+sidecars and temporary files can remain there, outside the save list. An empty or invalid marker
+proves nothing. Completed pairs in both directories still require matching stamps.
 
 [Steam 1.7.104 reads](../journal/1.7.104/rewrite-handlers.tsv) show 35727 passing the supplied name
 at +0x1ce to 35724. That call stores it at file +0xbb0. SKSE 2.3.1 takes this field in

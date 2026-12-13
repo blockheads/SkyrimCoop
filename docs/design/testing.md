@@ -175,6 +175,9 @@ cannot show acquisition age, establish a freed owner or prove the absence of a d
 Only the Windows `UnitTests` binary exercises `[private-files]`. The Windows tests step of
 `scripts/check.sh` runs it through `scripts/check_windows_tests.sh` on Linux. It uses disposable
 directories and real Windows file handles for transfer reservation, publication and cleanup.
+`check_layout.py` permits that single helper header to reach tests. It contains no engine types
+and is called by the save adapter. Pointing the adapter at a plugin helper would reverse the
+plugin's dependency on adapters.
 
 On Linux the full gate runs the suites first with ASan and UBSan, then with the Windows
 plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
@@ -849,6 +852,10 @@ process teardown. The quit flag does no work in the loader beyond the assignment
 `UnitTests "[join][exit]"` checks ownership during reset, normal destruction and simulated termination.
 It cannot prove loader behavior. A live check needs a player quitting during a visit, the process
 exiting without a crash report and the other player returning to a usable game. Check both directions.
+`scenario native-save --quit-to-desktop guest` and `scenario native-arrival --quit-to-desktop host`
+use separate fresh, loaded pairs. The harness confirms the active visit just before the last click.
+On Windows it checks the process exit code. Under Proton it requires the PID to exit within
+30 seconds, no new crash report and an intact surviving process. A zero exit code is unverified there.
 Likewise `test_hook_install.py` checks source ordering only. It never exercises MinHook failure.
 
 The solo process-lifecycle scenarios launch a fresh game, use native menu input to select Quit and confirm it,

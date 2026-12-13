@@ -180,7 +180,7 @@ bool ClearPartialCapture(std::filesystem::path aStem, HANDLE aMarker)
         File output;
         output.path = aStem;
         output.path += extension;
-        if (!Gone(output.Remove(true, &reservation)))
+        if (output.Remove(true, &reservation) == Removal::Busy)
             return false;
     }
     return true;
@@ -275,8 +275,8 @@ struct PrivateFiles::Slot
 
     bool Claim(const std::filesystem::path& aReservation)
     {
-        receipt = CreateFileW(aReservation.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
+        receipt = CreateFileW(aReservation.c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES | DELETE, 0, nullptr,
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (receipt == INVALID_HANDLE_VALUE)
             return false;
         const DWORD kind = use == PrivateUse::Capture ? TransferReceipt::kWriting : TransferReceipt::kReceiving;
@@ -376,16 +376,20 @@ bool PrivateFiles::Clear()
 {
     if (!m_slot)
         return true;
-    if (m_slot->use == PrivateUse::Capture && !m_slot->recorded &&
-        !ClearPartialCapture(m_slot->game.path, m_slot->receipt))
-        return false;
-
-    // Only an inaccessible file needs another attempt. A different file belongs to someone else.
-    const auto world = m_slot->game.Remove();
-    const auto coSave = m_slot->coSave.Remove();
-    const auto staging = m_slot->temporary.Remove();
-    if (world == Removal::Busy || coSave == Removal::Busy || staging == Removal::Busy)
-        return false;
+    if (m_slot->use == PrivateUse::Capture && !m_slot->recorded)
+    {
+        if (!ClearPartialCapture(m_slot->game.path, m_slot->receipt))
+            return false;
+    }
+    else
+    {
+        // Retry a busy file. A different file belongs to someone else.
+        const auto world = m_slot->game.Remove();
+        const auto coSave = m_slot->coSave.Remove();
+        const auto staging = m_slot->temporary.Remove();
+        if (world == Removal::Busy || coSave == Removal::Busy || staging == Removal::Busy)
+            return false;
+    }
     if (!Discard(m_slot->receipt))
         return false;
     m_slot.reset();
