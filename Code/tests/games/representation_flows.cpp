@@ -128,6 +128,61 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
     CHECK(shown.looks.tints.empty());
 }
 
+TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and comes off on return",
+                 "[copies][copy-looks][req:features/actors:E10][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t lord = 0x0200283a;
+    constexpr ItemId body{0x02011a84};
+    const auto human = Dressed(second);
+    guest.Actors().Report(human);
+    Settle();
+    auto& copy = home.actors.at(second.actor);
+    const auto original = copy.key;
+    auto beast = human;
+    beast.looks.race = lord;
+    beast.inventory.clear();
+    beast.hands = {};
+    beast.hands.leftSpell = 0x12744;
+    home.races[lord] = {.faceGenHead = false, .body = body};
+    home.refuse = BuildStep::Paint;
+    home.calls.clear();
+    guest.Actors().Report(beast);
+    Settle();
+    REQUIRE(copy.key.registration == original.registration);
+    REQUIRE(copy.key.model != original.model);
+    REQUIRE(copy.inventory == std::vector{Garment{body, 1, true}});
+    CHECK(copy.hands == beast.hands);
+    CHECK(copy.looks.tints.empty());
+    CHECK(std::ranges::count(home.calls, BuildStep::Paint) == 0);
+    CHECK(host.Actors().Status()->actors.at(second.actor).ready);
+    CHECK(host.Actors().Status()->actors.at(second.actor).record.actor.inventory.empty());
+
+    // The new model lost its body. The owner has made no further change.
+    const auto old = copy.key;
+    home.Rebuild(second.actor);
+    copy.inventory.clear();
+    home.calls.clear();
+    host.Actors().Changed({old, copy.key});
+    Settle();
+    REQUIRE(copy.inventory == std::vector{Garment{body, 1, true}});
+    CHECK(copy.hands == beast.hands);
+    CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 1);
+
+    // The owner's real equip catches up. A second equip would stack the same body.
+    home.calls.clear();
+    beast.inventory = copy.inventory;
+    guest.Actors().Report(beast);
+    Settle();
+    CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 0);
+    home.refuse.reset();
+    guest.Actors().Report(human);
+    Settle();
+    CHECK(copy.key.registration == original.registration);
+    CHECK(copy.looks == human.looks);
+    CHECK(copy.inventory == human.inventory);
+    CHECK(copy.hands == human.hands);
+}
+
 TEST_CASE("A registration replaced during an equip needs a new binding, even at the same form",
           "[copies][lifetime][req:general/arriving-later:R1]")
 {

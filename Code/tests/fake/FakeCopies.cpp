@@ -60,7 +60,11 @@ std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) co
     const auto it = actors.find(aId);
     if (it == actors.end() || it->second.key.world != aWorld)
         return {};
-    return it->second;
+    auto seen = it->second;
+    if (const auto kind = created.find(aId); kind != created.end() && kind->second == CopyKind::Player)
+        if (const auto race = races.find(seen.looks.race); race != races.end())
+            seen.raceModel = race->second;
+    return seen;
 }
 
 NativeActor* FakeCopies::Resolve(const PlaybackActor& aActor, BuildStep aCall)

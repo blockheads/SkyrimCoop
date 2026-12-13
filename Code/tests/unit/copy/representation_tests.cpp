@@ -93,6 +93,35 @@ TEST_CASE("Only well formed face data reaches a player's copies", "[copies][copy
     CHECK_FALSE(accepts());
 }
 
+TEST_CASE("A model's body is dressed once alongside the reported clothing", "[copies][copy-looks]")
+{
+    constexpr ItemId body{0x04011a84};
+    const RaceModel lord{.faceGenHead = false, .body = body};
+    const std::vector<Garment> worn{{ItemId{75}, 1, true}, {ItemId{0x05000800}, 1, true}};
+    const std::vector<Garment> dressed{worn.front(), {body, 1, true}, worn.back()};
+    CHECK(lord.Outfit(worn) == dressed);
+    CHECK(lord.Outfit(dressed) == dressed);
+    CHECK(RaceModel{}.Outfit(worn) == worn);
+
+    const ActorKey key{WorldId{1}, {SubjectId{2}, LifeId{3}}, 33, 4, 5, 6};
+    ActorReport target{key.body};
+    target.looks.tints.push_back({"skin.dds", 1.f, 12, 1});
+    target.inventory = worn;
+    NativeActor seen{key, true};
+    seen.inventory = worn;
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Paint);
+    seen.raceModel = {.faceGenHead = false};
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Ready);
+    seen.raceModel = lord;
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Inventory);
+    seen.inventory = dressed;
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Ready);
+    seen.raceModel.faceGenHead = true;
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Ready);
+    seen.raceModel.faceMaterial = true;
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Paint);
+}
+
 TEST_CASE("Only unannounced NPCs on a guest lose AI and 3D", "[copies][guest-own-npc]")
 {
     CHECK(DecideActorMode(false, false, false) == ActorMode::Local);

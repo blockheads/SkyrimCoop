@@ -536,6 +536,62 @@ TEST_CASE_METHOD(PlaybackGames, "Copy hands settle against the owner even if a g
     CHECK(away.operations.empty());
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A rebuilt Vampire Lord resumes the hovering graph without a second toggle",
+                 "[copies][animation][req:features/actors:E10][req:features/animation:R3]")
+{
+    auto owner = Dressed(first);
+    owner.looks.race = 0x0200283a;
+    owner.inventory.clear();
+    owner.hands = {};
+    awayActors.races[owner.looks.race] = {.faceMaterial = false, .body = ItemId{0x02011a84}};
+    awayActors.refuse = BuildStep::Paint;
+    host.Actors().Report(owner);
+    Frames(10);
+    home.recorder = std::make_unique<GraphRecorder>(home.local.at(first.actor));
+    auto& graph = *home.recorder;
+    constexpr uint16_t toggle = 41; // Stand-in for the owner's LevitationToggle event ID.
+    GraphState::Node loop;
+    loop.Id = 7;
+    loop.Activated = true;
+    loop.State = "Grounded";
+    auto point = Loop();
+    point.state = GraphState::Encode({loop});
+    const GraphVariables grounded{{0}};
+    const GraphVariables hovering{{1}};
+    RecordStep(graph, 900, .01f, grounded, point);
+    graph.Generate();
+    graph.Event(toggle, grounded);
+    RecordStep(graph, 910, .01f, hovering, {});
+    graph.Generate();
+    Frames(5);
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().first == toggle);
+
+    const auto& copy = awayActors.actors.at(first.actor);
+    REQUIRE(copy.inventory == std::vector{Garment{ItemId{0x02011a84}, 1, true}});
+    const auto old = copy.key;
+    awayActors.calls.clear();
+    awayActors.Rebuild(first.actor);
+    guest.Actors().Changed({old, copy.key});
+    Frames(12);
+    CHECK(std::ranges::count(awayActors.calls, BuildStep::Inventory) == 0);
+    REQUIRE(graph.WantsPoint());
+    loop.State = "Hover";
+    loop.Sync.IsCyclic = true;
+    loop.Sync.LocalTime = .25f;
+    point.state = GraphState::Encode({loop});
+    RecordStep(graph, 920, .01f, hovering, point);
+    graph.Generate();
+    Frames(5);
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.restores.back().state == point.state);
+    CHECK(away.restores.back().variables == hovering);
+    const auto played = guest.Graphs().Played();
+    REQUIRE(played.size() == 1);
+    CHECK(played.front().actor == copy.key);
+    CHECK(away.events.size() == 1);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A copy whose owner turns back from a werewolf plays no sheathe of its own",
                  "[copies][equipment][animation][req:features/actors:E5][req:general/same-on-every-game:R4]")
 {
