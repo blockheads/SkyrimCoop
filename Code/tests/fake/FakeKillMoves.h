@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeDeathEvents.h>
 #include <functional>
 #include <kill_moves/KillMovePort.h>
 #include <kill_moves/PairCallbacks.h>
@@ -19,6 +20,7 @@ struct FakeKillMoves final : KillMovePort
     std::vector<ActorKey> stopped;
     std::vector<Fatality> awards;
     std::vector<ActorKey> deaths;
+    std::map<SubjectId, FakeDeathEvents> events;
     std::vector<std::optional<ActorLife>> credits;
     std::map<SubjectId, PairEligibility> eligibility;
     uint64_t instance{};

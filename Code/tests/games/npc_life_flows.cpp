@@ -96,7 +96,11 @@ TEST_CASE_METHOD(Village, "A death without a player killer reaches the live NPC 
     CHECK(other.actors.actors.at(kActor).state.dead);
     CHECK(other.life.quiet == 1);
     CHECK(other.life.deaths == 0);
+    CHECK(other.life.events.dying == 0);
+    CHECK(other.life.events.terminal == 0);
     CHECK(guest.life.deaths == 1);
+    CHECK(guest.life.events.dying == 1);
+    CHECK(guest.life.events.terminal == 1);
 }
 
 TEST_CASE_METHOD(Village, "A placed corpse waits for confirmed resurrection and retries only on final death",

@@ -110,7 +110,11 @@ struct PairGame
         auto& actor = native.At(aJob.task.victim);
         const bool alive = !actor.dead;
         if (!aHeld && aJob.allowed && Input()->Permitted(aJob.task))
+        {
             actor.dead = true;
+            if (alive)
+                native.events[actor.key.body.actor].Begin();
+        }
         auto place = actor.place;
         place.lying = true;
         KillDelivery done{world, aJob.task.task, actor.key.body, alive, !actor.dead, place, native.tick};
@@ -172,6 +176,13 @@ struct PairGames
                 current->game.UpdateAt(now);
             for (auto* current : {&home, &guest, &observer})
                 current->game.BetweenFrames();
+            for (auto* current : {&home, &guest, &observer})
+            {
+                auto& native = current->native;
+                for (auto& [id, events] : native.events)
+                    if (events.pending && native.actors.contains(id) && native.eligibility.contains(id))
+                        events.Rest(native.eligibility.at(id).copy, native.actors.at(id).killFlag);
+            }
             // Advance the real playback clock through its minimum 60 ms interpolation delay.
             now += 33;
         }

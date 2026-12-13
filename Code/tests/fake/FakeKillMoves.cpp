@@ -187,6 +187,8 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
     deaths.push_back(aVictim);
     credits.push_back(aCredit);
     actor->dead = !holdDeath;
+    if (actor->dead)
+        events[aVictim.body.actor].Begin();
     return true;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <death/DeathPort.h>
 #include <death/rules/CriticalStage.h>
+#include <fake/FakeDeathEvents.h>
 #include <fake/FakeTravel.h>
 #include <functional>
 
@@ -173,6 +174,7 @@ struct FakeDeath final : DeathPort
             queuedRemoval = false;
         }
     }
+    FakeDeathEvents events;
     bool refuseKill{};
     bool ShowDeath(const ActorKey& aCopy, bool aLive) override
     {
@@ -182,6 +184,11 @@ struct FakeDeath final : DeathPort
         if (aLive && refuseKill)
             return false;
         ++(aLive ? deaths : quiet);
+        if (aLive)
+        {
+            events.Begin();
+            events.Rest(true, false);
+        }
         it->second.state.raised = false;
         it->second.state.dead = true;
         return true;
