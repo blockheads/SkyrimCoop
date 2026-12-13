@@ -6,38 +6,22 @@
 
 namespace Coop
 {
-void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort, std::optional<ActionId> aPresented)
-{
-    for (auto it = aLayers.begin(); it != aLayers.end();)
-    {
-        // An arrival can share the frame of a new Apply, before the host's first playback.
-        if (it->effect.op == ScreenOp::Image && (!aPresented || it->id <= *aPresented))
-        {
-            const auto elapsed = ImageElapsed(aPort.Image(it->effect.form));
-            if (!elapsed)
-            {
-                it = aLayers.erase(it);
-                continue;
-            }
-            it->effect.resume = *elapsed;
-        }
-        ++it;
-    }
-}
-
 void ScreenPlayback::Change(ScenePort& aPort, const ScreenChange& aChange)
 {
     if (m_detached)
         return;
-    if (aChange.effect.op == ScreenOp::Image)
-        RefreshImages(m_layers, aPort);
-    auto next = ChangeScreen(m_layers, aChange);
     const auto& call = aChange.effect;
-    const auto image = call.op == ScreenOp::Image && call.release ? aPort.Image(call.form) : std::nullopt;
-    const auto step = ScreenStep(m_layers, next, call, image);
+    ScreenImages images;
+    if (call.op == ScreenOp::Image)
+    {
+        images = aPort.Images();
+        m_layers = RefreshImages(std::move(m_layers), images, {});
+    }
+    auto next = ChangeScreen(m_layers, aChange);
+    const auto step = ScreenStep(m_layers, next, call, images);
     std::optional<ScreenEffect> perspective;
     if (aChange.effect.release && aChange.effect.op != ScreenOp::Perspective)
-        perspective = ScreenStep(m_layers, next, {.op = ScreenOp::Perspective, .release = true});
+        perspective = ScreenStep(m_layers, next, {.op = ScreenOp::Perspective, .release = true}, {});
     m_layers.swap(next);
     if (step && step->op != ScreenOp::Camera)
         Play(aPort, *step);
@@ -143,7 +127,7 @@ void ScreenPlayback::Detach(ScenePort* apOld)
     if (!apOld)
         return; // The replacement owns its own camera, controls and forms.
     ReturnCamera(*apOld);
-    RefreshImages(m_layers, *apOld);
+    m_layers = RefreshImages(std::move(m_layers), apOld->Images(), {});
     for (const auto& release : ReleaseScreen(std::exchange(m_layers, {})))
         Play(*apOld, release);
     if (m_taken.driven)

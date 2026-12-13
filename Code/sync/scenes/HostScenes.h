@@ -20,7 +20,8 @@ class HostScenes
     }
     void Show(ScreenCall aCall, std::span<const PlayerId> aPlayers);
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
-    void Join(GameLoop, PlayerId aPlayer);
+    [[nodiscard]] std::vector<uint32_t> CaptureImages(GameLoop) const;
+    void Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured);
     void Leave(GameLoop, PlayerId aPlayer);
     [[nodiscard]] std::vector<ScreenReply> Replies(bool aClosing);
 
@@ -32,7 +33,7 @@ class HostScenes
         WaitingStack stack;
     };
     void Send(PlayerId aAudience, const NotifyMessage& aMessage);
-    void RefreshSharedImages();
+    void RefreshSharedImages(const ScreenImages& aImages);
     HostOutput m_output;
     PlayerId m_host;
     const ScenePort* m_port;

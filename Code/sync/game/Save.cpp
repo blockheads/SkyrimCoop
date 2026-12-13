@@ -341,6 +341,7 @@ void Game::CaptureSave(Host& aHost)
     if (!records)
         return;
     const auto key = records->key;
+    const auto images = aHost.scenes.CaptureImages(loop);
     for (auto& [player, projection] : batch->guests)
     {
         auto& visitor = visits.visitors.at(player);
@@ -359,6 +360,7 @@ void Game::CaptureSave(Host& aHost)
         projection = ForGuest(*records, visitor.selected, visitor.status.key);
         projection.bodies = aHost.physics.PendingRests();
         visitor.journalRevision = aHost.quests.Revision();
+        visitor.screenImages = images;
         m_live->session.Retain(player);
     }
     // An earlier visitor may still be loading its own file. Keep everything after its key.

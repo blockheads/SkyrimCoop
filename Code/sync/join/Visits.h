@@ -30,7 +30,9 @@ struct Visitor
     SaveTransfer::Stream stream;
     size_t offset{};
     VisitPath path{VisitPath::Joining};
-    uint64_t journalRevision{}; // Runtime only, pinned to this visitor's native save.
+    // Runtime only, pinned to this visitor's native save.
+    uint64_t journalRevision{};
+    std::vector<uint32_t> screenImages;
 };
 
 struct Capture

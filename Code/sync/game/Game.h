@@ -382,7 +382,7 @@ class Game
                              uint64_t aThrough);
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
-        void Present(PlayerId aPlayer, bool aAtHost = true, uint64_t aJournalRevision = 0, ActionId aSave = {});
+        void Present(PlayerId aPlayer, const Visitor* apVisit);
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         [[nodiscard]] std::vector<RestActor> RestActors(bool aNeeded) const;
         void ReportRest(RestRefusal aResult);

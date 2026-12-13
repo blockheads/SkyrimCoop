@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Screen.h>
 #include <core/ActorTypes.h>
+#include <map>
 #include <scripts/ScriptTypes.h>
 
 namespace Coop
@@ -61,7 +62,9 @@ struct ImageTime
 {
     float elapsed{};
     std::optional<float> duration; // An unanimated modifier stays until removed.
+    bool excluded{};               // Skyrim omits this instance from a save.
 };
+using ScreenImages = std::map<uint32_t, ImageTime>;
 
 struct ScreenView
 {

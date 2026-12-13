@@ -25,7 +25,7 @@ class Scenes
     }
     void Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPlayers);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+    void BetweenFrames(GameLoop, HostScenes* apScenes, const CopyView& aView, std::span<const ActorSource> aSources,
                        const MotionState* apHost);
     void Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk);
     void Shutdown(GameLoop, HostScenes* apHost, bool aReplaced);

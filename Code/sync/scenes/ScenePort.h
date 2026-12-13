@@ -9,7 +9,7 @@ struct ScenePort
 {
     virtual ~ScenePort() = default;
     [[nodiscard]] virtual ScreenView Read() const = 0;
-    [[nodiscard]] virtual std::optional<ImageTime> Image(uint32_t aForm) const = 0;
+    [[nodiscard]] virtual ScreenImages Images() const = 0;
     [[nodiscard]] virtual ScenePlayer Stage(const Location& aHost) const = 0;
     [[nodiscard]] virtual std::optional<PackageSlot> StartPackage(uint32_t aForm) = 0;
     virtual void EndPackage(PackageSlot aSlot) = 0;

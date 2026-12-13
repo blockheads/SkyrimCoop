@@ -40,17 +40,17 @@ TEST_CASE("A second absorb can reapply the same image without duplicating a hold
     const auto held = ChangeScreen({}, first);
     const auto repeated = ChangeScreen(held, again);
     REQUIRE(repeated == ScreenLayers{again});
-    CHECK(ScreenStep(held, repeated, image) == image);
-    CHECK_FALSE(ScreenStep(repeated, ChangeScreen(repeated, again), image));
+    CHECK(ScreenStep(held, repeated, image, {}) == image);
+    CHECK_FALSE(ScreenStep(repeated, ChangeScreen(repeated, again), image, {}));
 
     const ScreenChange other{ActionId{3}, ActionId{3}, image};
     const auto both = ChangeScreen(repeated, other);
-    CHECK_FALSE(ScreenStep(repeated, both, image));
+    CHECK_FALSE(ScreenStep(repeated, both, image, {}));
     auto stop = image;
     stop.release = true;
     const auto remaining = ChangeScreen(both, {ActionId{4}, first.holder, stop});
-    CHECK_FALSE(ScreenStep(both, remaining, stop));
-    CHECK(ScreenStep(remaining, ChangeScreen(remaining, {ActionId{5}, other.holder, stop}), stop) == stop);
+    CHECK_FALSE(ScreenStep(both, remaining, stop, {}));
+    CHECK(ScreenStep(remaining, ChangeScreen(remaining, {ActionId{5}, other.holder, stop}), stop, {}) == stop);
 }
 
 TEST_CASE("An image is still live at its last key and a held fade has no playback time",
@@ -68,19 +68,32 @@ TEST_CASE("An image is still live at its last key and a held fade has no playbac
     const ScreenEffect partial{.op = ScreenOp::Image, .form = 123, .strength = .6f, .resume = .7f};
     const ScreenChange joined{ActionId{1}, ActionId{1}, partial};
     const auto held = ChangeScreen({}, joined);
-    CHECK(ScreenStep({}, held, partial) == partial);
+    CHECK(ScreenStep({}, held, partial, {}) == partial);
     auto fresh = partial;
     fresh.resume.reset();
     const auto both = ChangeScreen(held, {ActionId{2}, ActionId{2}, fresh});
-    CHECK_FALSE(ScreenStep(held, both, fresh));
+    CHECK_FALSE(ScreenStep(held, both, fresh, {}));
 
     auto remove = fresh;
     remove.release = true;
-    CHECK_FALSE(ScreenStep({}, {}, remove));
-    CHECK(ScreenStep({}, {}, remove, ImageTime{}) == remove);
-    CHECK_FALSE(ScreenStep(held, held, remove, ImageTime{}));
+    CHECK_FALSE(ScreenStep({}, {}, remove, {}));
+    CHECK(ScreenStep({}, {}, remove, {{123, {}}}) == remove);
+    CHECK_FALSE(ScreenStep(held, held, remove, {{123, {}}}));
     remove.resume = 0;
     CHECK_FALSE(ValidScreenEffect(remove));
+}
+
+TEST_CASE("Only images in the transferred save can need a late release",
+          "[screen][join][save-sync][req:general/arriving-later:R5]")
+{
+    const ScreenImages saved{{10, {}}, {11, {.excluded = true}}, {12, {.duration = 2.f}}, {13, {}}, {14, {}}};
+    const auto captured = CapturedImages(saved);
+    CHECK(captured == std::vector<uint32_t>{10, 12, 13, 14});
+    const ScreenImages now{{11, {}}, {12, {.elapsed = 2.1f, .duration = 2.f}}, {13, {}}};
+    const ScreenChange pending{ActionId{4}, ActionId{4}, {.op = ScreenOp::Image, .form = 14}};
+    CHECK(EndedImages(captured, now, {pending}) == std::vector<uint32_t>{10, 12});
+    CHECK(RefreshImages({pending}, now, ActionId{3}) == ScreenLayers{pending});
+    CHECK(RefreshImages({pending}, now, ActionId{4}).empty());
 }
 
 TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions",

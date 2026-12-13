@@ -1,7 +1,7 @@
 #include <Messages/SceneMessages.h>
 #include <algorithm>
 #include <scenes/HostScenes.h>
-#include <scenes/Playback.h>
+#include <scenes/ScenePort.h>
 #include <scenes/rules/Screen.h>
 #include <utility>
 
@@ -15,13 +15,11 @@ void HostScenes::Send(PlayerId aAudience, const NotifyMessage& aMessage)
         m_output.SendTo(aAudience, aMessage);
 }
 
-void HostScenes::RefreshSharedImages()
+void HostScenes::RefreshSharedImages(const ScreenImages& aImages)
 {
-    if (!m_port)
-        return;
     for (auto& [key, layers] : m_holders)
         if (key.first == PlayerId{})
-            RefreshImages(layers, *m_port, m_presented);
+            layers = RefreshImages(std::move(layers), aImages, m_presented);
     std::erase_if(m_holders, [](const auto& entry) { return entry.second.empty(); });
 }
 
@@ -79,8 +77,8 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
         }
         return;
     }
-    if (change.effect.op == ScreenOp::Image && player == PlayerId{})
-        RefreshSharedImages();
+    if (m_port && change.effect.op == ScreenOp::Image && player == PlayerId{})
+        RefreshSharedImages(m_port->Images());
     if (Lasting(change.effect.op))
     {
         const auto key = std::pair{player, aCall.source.owner};
@@ -105,9 +103,15 @@ void HostScenes::Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer)
     m_questions.erase(found);
 }
 
-void HostScenes::Join(GameLoop, PlayerId aPlayer)
+std::vector<uint32_t> HostScenes::CaptureImages(GameLoop) const
 {
-    RefreshSharedImages();
+    return m_port ? CapturedImages(m_port->Images()) : std::vector<uint32_t>{};
+}
+
+void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured)
+{
+    const auto images = m_port ? m_port->Images() : ScreenImages{};
+    RefreshSharedImages(images);
     ScreenLayers current;
     for (const auto& [key, layers] : m_holders)
         if (key.first == PlayerId{})
@@ -115,6 +119,12 @@ void HostScenes::Join(GameLoop, PlayerId aPlayer)
     std::ranges::sort(current, {}, &ScreenChange::id);
     for (const auto& held : current)
         m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>(JoinScene(held)));
+    for (const auto form : EndedImages(aCaptured, images, current))
+    {
+        const auto id = m_output.NewAction();
+        const ScreenEffect release{.op = ScreenOp::Image, .release = true, .form = form};
+        m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>({id, id, release}));
+    }
     for (const auto& [id, pending] : m_questions)
         if (pending.audience == PlayerId{})
             m_output.SendTo(aPlayer, MessageFrom<NotifyScreenQuestion>(pending.question));

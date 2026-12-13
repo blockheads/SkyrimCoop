@@ -98,11 +98,12 @@ std::vector<Packet> Game::Outgoing(const std::function<bool(PlayerId)>& aCanSend
     return m_load.Outgoing(m_live->session, m_now);
 }
 
-void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevision, ActionId aSave)
+void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
 {
+    const auto save = apVisit ? apVisit->status.key.action : ActionId{};
     const auto& player = inventory.Player(aPlayer);
     deaths.Life(aPlayer, player.body, player.alive);
-    travel.Join(loop, aPlayer, player.body, player.alive, aAtHost);
+    travel.Join(loop, aPlayer, player.body, player.alive, !apVisit || !apVisit->selected.position);
     for (const auto member : inventory.JoinOrder())
     {
         const auto& current = inventory.Player(member);
@@ -110,19 +111,19 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     }
     maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
-    objects.Join(loop, aPlayer, player.body, aSave);
+    objects.Join(loop, aPlayer, player.body, save);
     motion.WriteSnapshot(aPlayer);
-    physics.WriteSnapshot(aPlayer, aSave);
+    physics.WriteSnapshot(aPlayer, save);
     mounts.WriteSnapshot(aPlayer);
     followers.WriteSnapshot(aPlayer);
-    quests.WriteSnapshot(aPlayer, aJournalRevision);
+    quests.WriteSnapshot(aPlayer, apVisit ? apVisit->journalRevision : 0);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
     magic.WriteSnapshot(aPlayer);
     crime.Snapshot(loop, aPlayer);
     dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
-    scenes.Join(loop, aPlayer);
+    scenes.Join(loop, aPlayer, apVisit ? std::span(apVisit->screenImages) : std::span<const uint32_t>{});
 }
 
 bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const
@@ -146,7 +147,7 @@ bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId
     authority.inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     authority.actors.Join(aPlayer, aTaker.body, aTaker.alive);
     authority.tools.Join(loop, aPlayer, aTaker.body, aTaker.alive, progress.sheet, nullptr, true);
-    authority.Present(aPlayer);
+    authority.Present(aPlayer, nullptr);
     return true;
 }
 
@@ -558,7 +559,8 @@ void Game::BetweenFrames()
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
         const auto* leader = Find(m_live->tools.Members(), m_hostId);
-        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
+        m_live->scenes.BetweenFrames(loop, m_live->host ? &m_live->host->scenes : nullptr,
+                                     m_live->copies.View(loop), m_live->copies.Sources(loop),
                                      leader ? m_live->motion.Current(leader->body.actor) : nullptr);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
         if (m_ports.maps && m_live->session.AcceptingInput())

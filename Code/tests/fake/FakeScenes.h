@@ -1,5 +1,4 @@
 #pragma once
-#include <map>
 #include <scenes/ScenePort.h>
 #include <utility>
 
@@ -9,7 +8,7 @@ struct FakeScenes final : ScenePort
 {
     ScreenView view{.enabled = UINT32_MAX};
     std::vector<ScreenEffect> played;
-    std::map<uint32_t, ImageTime> images; // A timed effect can end without a script calling Remove.
+    ScreenImages images; // A timed effect can end without a script calling Remove.
     unsigned imageStarts{};
     std::vector<SceneTarget> targets;
     std::vector<ScreenQuestion> shown;
@@ -19,11 +18,9 @@ struct FakeScenes final : ScenePort
     bool refuse{}, busyPlayer{};
     unsigned attempts{};
 
-    [[nodiscard]] std::optional<ImageTime> Image(uint32_t aForm) const override
+    [[nodiscard]] ScreenImages Images() const override
     {
-        if (const auto it = images.find(aForm); it != images.end())
-            return it->second;
-        return {};
+        return images;
     }
     [[nodiscard]] ScreenView Read() const override
     {

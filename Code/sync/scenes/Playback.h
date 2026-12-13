@@ -5,8 +5,6 @@
 
 namespace Coop
 {
-void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort, std::optional<ActionId> aPresented = {});
-
 // Main loop only. The load hook can release the old player's screen before Skyrim reuses the slot.
 class ScreenPlayback
 {

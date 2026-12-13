@@ -237,6 +237,53 @@ std::optional<float> ImageElapsed(std::optional<ImageTime> aTime)
     return std::max(aTime->elapsed, 0.f);
 }
 
+namespace
+{
+std::optional<float> PlayingImage(const ScreenImages& aImages, uint32_t aForm)
+{
+    const auto it = aImages.find(aForm);
+    return it != aImages.end() ? ImageElapsed(it->second) : std::nullopt;
+}
+} // namespace
+
+ScreenLayers RefreshImages(ScreenLayers aLayers, const ScreenImages& aImages, std::optional<ActionId> aPresented)
+{
+    // A new Apply can still be waiting for its first host frame.
+    for (auto it = aLayers.begin(); it != aLayers.end();)
+    {
+        if (it->effect.op == ScreenOp::Image && (!aPresented || it->id <= *aPresented))
+        {
+            it->effect.resume = PlayingImage(aImages, it->effect.form);
+            if (!it->effect.resume)
+            {
+                it = aLayers.erase(it);
+                continue;
+            }
+        }
+        ++it;
+    }
+    return aLayers;
+}
+
+std::vector<uint32_t> CapturedImages(const ScreenImages& aImages)
+{
+    std::vector<uint32_t> forms;
+    for (const auto& [form, time] : aImages)
+        if (!time.excluded && form && form < 0xff000000)
+            forms.push_back(form);
+    return forms;
+}
+
+std::vector<uint32_t> EndedImages(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
+                                  const ScreenLayers& aCurrent)
+{
+    std::vector<uint32_t> ended;
+    for (const auto form : aCaptured)
+        if (!PlayingImage(aImages, form) && !Current(aCurrent, {.op = ScreenOp::Image, .form = form}))
+            ended.push_back(form);
+    return ended;
+}
+
 bool Lasting(ScreenOp aOp)
 {
     return aOp <= ScreenOp::Blend;
@@ -310,7 +357,7 @@ ScreenChange JoinScene(ScreenChange aActive)
 }
 
 std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const ScreenLayers& aAfter,
-                                       const ScreenEffect& aCall, std::optional<ImageTime> aImage)
+                                       const ScreenEffect& aCall, const ScreenImages& aImages)
 {
     if (!Lasting(aCall.op))
         return aCall;
@@ -319,7 +366,7 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
     if (next == old)
     {
         // Skyrim can restore an image before either game has seen its Apply.
-        if (!old && aCall.op == ScreenOp::Image && aCall.release && ImageElapsed(aImage))
+        if (!old && aCall.op == ScreenOp::Image && aCall.release && PlayingImage(aImages, aCall.form))
             return aCall;
         // A timed modifier can end without Remove (MQKillDragonScript). ChangeScreen appends the latest Apply.
         if (aCall.op == ScreenOp::Image && !aCall.release && !aAfter.empty())

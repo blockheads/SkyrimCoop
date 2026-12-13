@@ -100,8 +100,8 @@ void Scenes::ShowBox(const Conversation& aTalk)
     m_session.Send(MessageFrom<RequestScreenAnswer>(*choice));
 }
 
-void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                           const MotionState* apHost)
+void Scenes::BetweenFrames(GameLoop aLoop, HostScenes* apScenes, const CopyView& aView,
+                           std::span<const ActorSource> aSources, const MotionState* apHost)
 {
     if (!m_session.AcceptingInput())
         return;
@@ -114,6 +114,8 @@ void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
                 continue;
             m_screen->Change(*m_port, change);
         }
+        if (apScenes)
+            apScenes->Presented(aLoop, m_lastEffect);
         m_screen->Scene(*m_port, aView, apHost);
         m_screen->Camera(*m_port, aView, aSources);
     }
@@ -121,20 +123,17 @@ void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
         m_effects.clear();
 }
 
-void Scenes::Questions(GameLoop aLoop, HostScenes* apHost, const Conversation& aTalk)
+void Scenes::Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk)
 {
     if (!m_session.AcceptingInput())
         return;
     ShowBox(aTalk);
     if (apHost && m_port)
-    {
-        apHost->Presented(aLoop, m_lastEffect);
         for (const auto& reply : apHost->Replies(false))
         {
             m_port->Resume(reply.stack, reply.button);
             m_input->Resumed(reply.stack);
         }
-    }
 }
 
 void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
