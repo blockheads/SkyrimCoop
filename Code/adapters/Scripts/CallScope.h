@@ -1,10 +1,9 @@
 #pragma once
 #include <Misc/BSScript.h>
-#include <scripts/ScriptTypes.h>
+#include <scripts/ScriptCallbacks.h>
 
 namespace Coop::Native
 {
-class ScriptCallbacks;
 struct ScreenCapture;
 
 namespace Papyrus
