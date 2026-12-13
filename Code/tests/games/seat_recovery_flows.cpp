@@ -1,3 +1,4 @@
+#include <fake/LoadingHost.h>
 #include <fake/RideGames.h>
 
 using namespace Coop;
@@ -85,22 +86,34 @@ TEST_CASE_METHOD(RideGames, "A report of an NPC in the saddle can precede the ri
     Drive(benGame);
 }
 
-TEST_CASE_METHOD(RideGames, "A pending load cannot start another native ride in the old world",
+TEST_CASE_METHOD(LoadingHost, "A pending load cannot start another native ride in the old world",
                  "[mounts][load][req:features/session:R3]")
 {
-    Frame(4);
-    REQUIRE(home.files.Write(host.SavePoint()));
-    Frame(2);
-    home.files.result = LoadResult::Pending;
-    REQUIRE(host.Load(WorldId{78}, home.files.saved));
-    Frame(2);
-    REQUIRE(host.Loading() == LoadResult::Pending);
-    CHECK_FALSE(host.Rides().Inputs()->Begin(world, first, bay));
-    CHECK_FALSE(home.Press(bay));
-    CHECK(home.native.starts == 0);
-    host.Loaded({home.files.key, LoadResult::Refused});
-    Frame(2);
-    Drive(home);
+    Register(bay, 711);
+    auto& game = *net.Playing();
+    game.Rides().Report({bay, {}, {hall, 5}, now});
+    Frame(6);
+    const auto rides = native.input->RideCallbacks(true);
+    REQUIRE(rides);
+    const auto press = [&] { return native.input->RideCallbacks(true) && mounts.Activate(game, player, bay); };
+    Pending();
+    CHECK_FALSE(native.input->RideCallbacks(true));
+    CHECK_FALSE(press());
+    CHECK(mounts.starts == 0);
+    Refuse();
+    REQUIRE(native.input->RideCallbacks(true) == rides);
+    REQUIRE(press());
+    auto point = Loop(1, now);
+    point.next.stream.body = player;
+    point.state = "Saddle";
+    playback.captured = point;
+    playback.Emit(playback.local.at(player.actor), point);
+    Frame(8);
+    REQUIRE(mounts.starts == 1);
+    const auto* horse = game.Rides().Current(bay.actor);
+    REQUIRE(horse);
+    REQUIRE(std::holds_alternative<Driven>(horse->state));
+    CHECK(std::get<Driven>(horse->state).driver.body == player);
 }
 
 TEST_CASE("An old 37905 return cannot publish into a replacement game", "[mounts][lifetime][req:features/session:R3]")

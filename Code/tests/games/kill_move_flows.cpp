@@ -1,3 +1,4 @@
+#include <fake/LoadingHost.h>
 #include <fake/PairGames.h>
 #include <game/GameInput.h>
 #include <thread>
@@ -284,41 +285,48 @@ TEST_CASE_METHOD(PairGames, "A later unrelated instance survives cleanup when th
     CHECK(active.instance.id != replacement.id);
 }
 
-TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pending pair",
+TEST_CASE_METHOD(LoadingHost, "A paused native load cannot start a wind-up or a pending pair",
                  "[kill-move][load][req:features/session:R3]")
 {
+    const auto selection = pairs.input;
+    REQUIRE(selection);
+    REQUIRE(pairs.Pick(*selection, Swing(player)));
+    net.Update(now); // Selected on this frame, before the native playback pass.
+    REQUIRE_FALSE(net.Playing()->Kills().Settled());
+    Pending();
+    const SelectedSwing next{Swing(player, guard, 2), {pairs.At(player).key, pairs.At(guard).key}, true};
+    // As in 32803, consume the targeted selection without requesting a pair.
+    CHECK(selection->Select(next, PairSource::Selection, native.input->CanAct()));
     Frame(4);
-    REQUIRE(home.files.Write(host.SavePoint()));
-    REQUIRE(home.files.saves == 1);
-    Frame();
-    REQUIRE(home.Pick(Swing(first)));
-    host.UpdateAt(0);
-    home.files.result = LoadResult::Pending;
-    REQUIRE(host.Load(WorldId{991}, home.files.saved));
-    REQUIRE(home.Input()->Read());
-    CHECK_FALSE(home.Input()->Read()->accepting);
-    CHECK_FALSE(home.Pick(Swing(first, guard, 2)));
-    Frame(4);
-    CHECK(home.native.swings.size() == 1);
-    CHECK(home.native.calls.empty());
+    CHECK(pairs.swings.size() == 1);
+    CHECK(pairs.calls.empty());
+    native.nextWorld = WorldId{991};
+    native.frame.changingWorld = false;
+    native.frame.ordinary = LoadResult::Loaded;
+    Frame(6);
+    REQUIRE(net.Playing());
+    CHECK(net.Playing()->World() == native.nextWorld);
+    CHECK(pairs.input != selection);
+    CHECK(pairs.calls.empty());
 }
 
-TEST_CASE_METHOD(PairGames, "A refused native load reopens the original world's selection callback",
+TEST_CASE_METHOD(LoadingHost, "A refused native load reopens the original world's selection callback",
                  "[kill-move][load][req:features/session:R3]")
 {
-    Frame(4);
-    REQUIRE(home.files.Write(host.SavePoint()));
-    Frame();
-    const auto input = home.Input();
-    home.files.result = LoadResult::Refused;
-    REQUIRE(host.Load(WorldId{991}, home.files.saved));
-    CHECK_FALSE(home.Pick(Swing(first)));
-    Frame(4);
-    REQUIRE(home.Input() == input);
-    REQUIRE(home.Pick(Swing(first, guard, 2)));
+    const auto input = native.input;
+    const auto selection = pairs.input;
+    REQUIRE(selection);
+    Pending();
+    const SelectedSwing pick{Swing(player), {pairs.At(player).key, pairs.At(guard).key}, true};
+    CHECK(selection->Select(pick, PairSource::Selection, input->CanAct()));
+    CHECK(net.Playing()->Kills().Settled());
+    Refuse();
+    REQUIRE(native.input == input);
+    REQUIRE(pairs.input == selection);
+    REQUIRE(pairs.Pick(*selection, Swing(player, guard, 2)));
     Frame(6);
-    REQUIRE(home.native.calls.size() == 1);
-    CHECK(home.native.swings.size() == 1);
+    REQUIRE(pairs.calls.size() == 1);
+    CHECK(pairs.swings.size() == 1);
 }
 
 TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing after its ordinary hit",
