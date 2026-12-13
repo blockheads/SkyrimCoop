@@ -1,6 +1,27 @@
 #include <catch2/catch.hpp>
+#include <join/Images.h>
 #include <join/rules/Arrival.h>
+#include <string_view>
+
 using namespace Coop;
+
+TEST_CASE("The v23 reader keeps earlier quest binding and merchant records aligned",
+          "[save][records][req:features/session:R3]")
+{
+    // Captured with 0e0a583d4 before removing stock and trade packets. Keep the embedded zeros.
+    static constexpr char bytes[] = "\x17\x03\x07\x04\x00\x00\x00\x00\x01\x21\x09\x0c\x02"
+                                    "\x12\x18\x14\x04\x28\x00\x00\x00\x00\x00\x00\x00";
+    constexpr std::string_view recorded{bytes, sizeof(bytes) - 1};
+    const auto loaded = ReadRecords(recorded);
+    REQUIRE(loaded);
+    CHECK(loaded->version == 23);
+    CHECK(loaded->key == SaveKey{WorldId{3}, ActionId{7}});
+    CHECK(loaded->story == StoryId{4});
+    CHECK(loaded->inventory.legacyAliases == std::vector<AliasStack>{{SubjectId{33}, SubjectId{9}, ItemId{12}}});
+    CHECK(loaded->inventory.legacyStock == std::vector<SavedStock>{{SubjectId{9}, ItemId{12}, 10, 2, 20}});
+    CHECK(WriteRecords(*loaded) == recorded);
+}
+
 TEST_CASE("Restore refuses contradictory inventory before touching the native game", "[save][req:features/session:R3]")
 {
     WorldSave save;
