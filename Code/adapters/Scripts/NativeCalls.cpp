@@ -214,7 +214,7 @@ struct Dispatch::PapyrusCall
     const NativeCall call = Observe();
     const NativePlan plan = Plan();
 
-    NativePlan Plan() const
+    [[nodiscard]] NativePlan Plan() const
     {
         if (call.kind.task != NativeTask::Gift || invocation.cause.line.player != PlayerId{} || view.local != view.host)
             return invocation.Plan(call);
