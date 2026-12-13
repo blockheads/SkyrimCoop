@@ -269,11 +269,12 @@ def _walk_and_wait(ctx):
     started, before = time.monotonic(), _timers(ctx)
     ctx.press("guest", "forward")
     try:
-        walking = time.monotonic()
-
         def moved():
             current = ctx.my_position("guest")
-            return current and distance(position[:2], current[:2]) >= 64 and time.monotonic() - walking >= 1.5
+            if not current or distance(position[:2], current[:2]) < 64:
+                return False
+            now = _timers(ctx)
+            return all(now[who]["process"] - before[who]["process"] >= 1.5 for who in _PLAYERS)
 
         ctx.wait_for("the guest walks with the timed blessing", moved, 5)
     finally:
