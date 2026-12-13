@@ -31,7 +31,6 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     {
         return this;
     }
-    AliasObservation Transfer(const AliasWork& aWork) override;
     bool Mark(const StackKey& aItem) override;
     bool AliasGone(const StackKey& aItem) override;
     AliasAccess EditAlias(const AliasEdit& aEdit) override;

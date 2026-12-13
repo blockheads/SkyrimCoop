@@ -230,36 +230,4 @@ int32_t FakeInventory::Adjust(const StackKey& aItem, int32_t aObserved, int32_t 
         reenter();
     return aDelta;
 }
-
-AliasObservation FakeInventory::Transfer(const AliasWork& aWork)
-{
-    operations.push_back(aWork);
-    const auto& move = aWork.move;
-    const auto id = move.list.stack;
-    if (reader)
-        return {move, AliasAccess::ReadersBusy};
-    if (aWork.operation == AliasOperation::Move)
-    {
-        if (!refuse && holders.contains(id) && holders.at(id) == move.list.source)
-        {
-            if (const auto row = bound.find(id); row != bound.end())
-            {
-                const auto& stack = row->second;
-                if (stack.alias != id || stack.base != move.list.item || stack.worn || stack.wornLeft)
-                    return {move, AliasAccess::Cancelled};
-                ++bag[stack];
-            }
-            holders.erase(id);
-            holders.emplace(id, move.target.actor);
-            ++aliasEvents;
-        }
-        if (reenter)
-            reenter();
-    }
-    if (!holders.contains(id))
-        return {move, AliasAccess::Observed, {}, {}};
-    if (uncertain)
-        return {move, AliasAccess::Observed, false, {}};
-    return {move, AliasAccess::Observed, holders.at(id) == move.list.source, holders.at(id) == move.target.actor};
-}
 } // namespace Coop

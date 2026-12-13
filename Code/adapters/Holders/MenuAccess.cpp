@@ -7,7 +7,6 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
-#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Stacks.h>
 #include <atomic>
 #include <functional>
@@ -154,8 +153,7 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     if (!player || !apFrom || !apTo || !apBase || (apFrom == player) == (apTo == player) ||
         aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling)
         return {};
-    if (MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID) ||
-        MovingAlias(apFrom->formID, apTo->formID, apBase->formID) || !ui)
+    if (!ui || MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID))
         return {};
     const bool store = apFrom == player;
     const auto* holder = store ? apTo : apFrom;

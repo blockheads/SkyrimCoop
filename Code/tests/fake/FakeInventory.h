@@ -110,10 +110,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     }
     std::map<SubjectId, SubjectId> holders;
     std::map<SubjectId, StackKey> bound;
-    std::vector<AliasWork> operations;
-    bool refuse{}, uncertain{};
     int aliasEvents{};
-    AliasObservation Transfer(const AliasWork& aWork) override;
     std::optional<LooseItem> InspectLoose(SubjectId aObject) override;
     uint64_t nativePress{};
     std::optional<NativeGrip> Hand() override

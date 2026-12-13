@@ -7,7 +7,6 @@
 #include <Forms/TESWorldSpace.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
-#include <ScopedSet.h>
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
@@ -19,19 +18,7 @@ namespace Coop::Native
 namespace
 {
 AliasSelector s_select{};
-struct Move
-{
-    uint32_t source;
-    uint32_t target;
-    uint32_t base;
-};
-thread_local Move s_move{};
 } // namespace
-
-bool MovingAlias(uint32_t aSource, uint32_t aTarget, uint32_t aBase)
-{
-    return aSource && aSource == s_move.source && aTarget == s_move.target && aBase == s_move.base;
-}
 
 void SetAliasSelector(AliasSelector aSelect)
 {
@@ -69,16 +56,6 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
 
 namespace
 {
-TESObjectREFR* Source(SubjectId aId)
-{
-    if (aId == SubjectId{} || aId >= SubjectId{0xff000000})
-        return nullptr;
-    auto* ref = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(aId)));
-    if (!ref || ref == PlayerCharacter::Get() || ref->IsDeleted() || !ref->GetContainer())
-        return nullptr;
-    return ref;
-}
-
 struct Match
 {
     ExtraDataList* list{};
@@ -121,25 +98,6 @@ std::optional<bool> HasList(const TESObjectREFR* apHolder, const AliasStack& aWa
         return {};
     return match->list != nullptr;
 }
-
-bool MoveList(const AliasStack& aList)
-{
-    auto* player = PlayerCharacter::Get();
-    auto* source = Source(aList.source);
-    if (!player || !source || aList.item == ItemId{} || aList.item >= ItemId{0xff000000} || aList.stack == SubjectId{})
-        return false;
-    auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(aList.item)));
-    if (!base || base->IsDeleted() || HasList(player, aList) != false)
-        return false;
-    const auto match = Locate(source, aList);
-    if (!match || !match->list || match->stack.item.worn || match->stack.item.wornLeft)
-        return false;
-    // 16059 with a target moves the whole list (16053) and sends 16149 to its reference.
-    // No pointer into either holder is used after this call.
-    const ScopedSet moving(s_move, Move{source->formID, player->formID, base->formID});
-    source->RemoveItem(base, match->stack.count, ITEM_REMOVE_REASON::kStoreInContainer, match->list, player);
-    return true;
-}
 } // namespace
 
 uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
@@ -161,24 +119,6 @@ uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
     const NiPoint3 rotation(glm::vec3(aSite.rotation[0], aSite.rotation[1], aSite.rotation[2]));
     return player->RemoveItem(base, aStack.count, ITEM_REMOVE_REASON::kDropping, match->list, nullptr, &position,
                               &rotation).handle.iBits;
-}
-
-AliasObservation PlacedItems::Transfer(const AliasWork& aWork)
-{
-    const auto& move = aWork.move;
-    if (ReadingItems())
-        return {move, AliasAccess::ReadersBusy};
-    if (aWork.operation == AliasOperation::Move)
-    {
-        if (!Source(move.list.source))
-            return {move, AliasAccess::Unloaded};
-        if (!InWorld() || !MoveList(move.list))
-            return {move, AliasAccess::Cancelled};
-    }
-    if (ReadingItems())
-        return {move, AliasAccess::Observed};
-    return {move, AliasAccess::Observed, HasList(Source(move.list.source), move.list),
-            HasList(PlayerCharacter::Get(), move.list)};
 }
 
 bool PlacedItems::AliasGone(const StackKey& aItem)

@@ -219,7 +219,7 @@ TEST_CASE_METHOD(Party, "A held reference without a release operation waits for 
     CHECK(home.bag[plainMug] + away.bag[plainMug] == 1);
 }
 
-TEST_CASE_METHOD(ChestGames, "A game without alias transfer support rejects the move and leaves the source intact",
+TEST_CASE_METHOD(ChestGames, "A refused quest item transfer leaves its bound list in the chest",
                  "[items][stack][alias][req:general/once:R4]")
 {
     StackKey book{ItemId{0x39654}};

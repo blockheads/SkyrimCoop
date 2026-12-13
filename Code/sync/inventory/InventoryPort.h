@@ -7,8 +7,6 @@ namespace Coop
 struct AliasPort
 {
     virtual ~AliasPort() = default;
-    // Resolve the actual list and target, then read both holders afresh. Inspect never mutates.
-    virtual AliasObservation Transfer(const AliasWork& aWork) = 0;
     // Tag the existing bound list, preserving a quest's own name. False while a reader is active.
     virtual bool Mark(const StackKey& aItem) = 0;
     // An unsupported list omitted by ReadStacks is not a confirmed removal.
