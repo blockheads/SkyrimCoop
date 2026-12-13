@@ -12,12 +12,14 @@ using namespace Coop;
 TEST_CASE("Session admission requires both actor deletion and hit and death tracking",
           "[join][panel][req:features/session:R6]")
 {
-    CHECK(SessionRefusal(true, true).empty());
-    const auto deletion = SessionRefusal(false, true);
+    CHECK(SessionRefusal(true, true, 0).empty());
+    CHECK(SessionRefusal(true, true, 1).contains("restart Skyrim"));
+    CHECK(SessionRefusal(true, true, 21).contains("hooks"));
+    const auto deletion = SessionRefusal(false, true, 0);
     CHECK(deletion.contains("actor deletion"));
-    CHECK(SessionRefusal(false, false) == deletion);
+    CHECK(SessionRefusal(false, false, 0) == deletion);
 
-    const auto combat = SessionRefusal(true, false);
+    const auto combat = SessionRefusal(true, false, 0);
     CHECK(combat.contains("hits and deaths"));
     CHECK(combat.contains("plugin log"));
     CHECK(combat.contains("restart Skyrim"));

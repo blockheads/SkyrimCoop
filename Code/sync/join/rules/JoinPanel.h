@@ -51,7 +51,7 @@ enum class JoinReason : uint8_t
 };
 
 // Local prerequisites shared by hosting and joining. An empty result allows admission.
-[[nodiscard]] std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) noexcept;
+[[nodiscard]] std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady, uint32_t aMissingHooks) noexcept;
 
 // After admission checks, the remaining unverified sites allow play with limited features.
 [[nodiscard]] std::string SessionWarning(uint32_t aUnverifiedCallers);

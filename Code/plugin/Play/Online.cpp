@@ -219,7 +219,7 @@ bool Online::Stop()
 
 std::string_view SessionProblem() noexcept
 {
-    return SessionRefusal(Hooks::DeleteQueueReady(), Hooks::PairHooksReady());
+    return SessionRefusal(Hooks::DeleteQueueReady(), Hooks::PairHooksReady(), 0);
 }
 
 NewCharacter& Creator()

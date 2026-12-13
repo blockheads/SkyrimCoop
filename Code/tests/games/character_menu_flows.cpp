@@ -109,13 +109,13 @@ struct MenuFlow
 };
 } // namespace
 
-TEST_CASE("A local combat refusal can be dismissed and a later invite shows it again without touching solo play",
+TEST_CASE("A local hook refusal can be dismissed and a later invite shows it again without touching solo play",
           "[join][panel][req:features/session:R6]")
 {
     FakeCharacterMenu port;
     CharacterMenu menu(port);
     const auto panel = [&] { return DescribeJoin(menu.Facts(RoomState::Idle)); };
-    const auto problem = SessionRefusal(true, false);
+    const auto problem = GENERATE(SessionRefusal(true, false, 0), SessionRefusal(true, true, 21));
     REQUIRE_FALSE(problem.empty());
 
     menu.Notice(JoinReason::HostFailed, problem);

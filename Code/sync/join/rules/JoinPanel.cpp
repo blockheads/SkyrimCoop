@@ -3,7 +3,7 @@
 
 namespace Coop
 {
-std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) noexcept
+std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady, uint32_t /*aMissingHooks*/) noexcept
 {
     if (!aDeleteQueueReady)
         return "Co-op cannot track actor deletion. Check the plugin log and restart Skyrim before hosting or joining.";
