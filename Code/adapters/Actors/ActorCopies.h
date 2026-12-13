@@ -149,8 +149,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
 
-    // In subject order, including registrations waiting for 3D.
-    [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
+    // In subject order for this world, including registrations waiting for 3D.
+    [[nodiscard]] std::vector<RegisteredActor> Registrations(WorldId aWorld) const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool Trained(ActorLife aBody, const Actor& aCopy) const;
     [[nodiscard]] std::optional<uint32_t> SetPerks(ActorLife aBody, Actor& aCopy,

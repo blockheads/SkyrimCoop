@@ -273,12 +273,14 @@ bool RegisteredActor::Matches(Actor* apActor) const
     return apActor->GraphKey(0, &current) == graph->address && current == graph->manager;
 }
 
-std::vector<RegisteredActor> ActorCopies::Registrations() const
+std::vector<RegisteredActor> ActorCopies::Registrations(WorldId aWorld) const
 {
     std::vector<RegisteredActor> result;
     result.reserve(m_entries.size());
+    // The first animation capture after a load can precede retirement of the old copies.
     for (const auto& [id, entry] : m_entries)
-        result.push_back({entry.key, entry.handle, entry.body.identity, entry.model, entry.graph});
+        if (entry.key.world == aWorld)
+            result.push_back({entry.key, entry.handle, entry.body.identity, entry.model, entry.graph});
     return result;
 }
 

@@ -113,7 +113,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
 {
     auto view = std::make_shared<View>();
     std::vector<GraphRecording> result;
-    auto copies = m_copies.Registrations();
+    auto copies = m_copies.Registrations(aWorld);
     view->byGraph.reserve(copies.size() + aSources.size());
     if (InWorld())
         for (const auto& source : aSources)
@@ -121,7 +121,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
             // The driver's game can record a horse that is still registered as a copy.
             const auto it = std::ranges::lower_bound(copies, source.body.actor, {},
                                                      [](const RegisteredActor& aRow) { return aRow.key.body.actor; });
-            auto* copy = it != copies.end() && it->key.world == aWorld && it->key.body == source.body ? &*it : nullptr;
+            auto* copy = it != copies.end() && it->key.body == source.body ? &*it : nullptr;
             if (auto owner = Record(aWorld, source, aNow, copy))
             {
                 if (copy)
