@@ -885,6 +885,9 @@ command ends
   takeover, the MCP's hold, the keeper, leaving the queue, a stale head skipped, a live waiter kept, the cap) and
   `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge).
 
+On Linux both games use **your Steam account by default**. Check the [account settings](#two-steam-accounts)
+before launching the duo.
+
 ```bash
 python3 scripts/coop_test.py duo --keep-running
 python3 scripts/coop_test.py scenario player-equipment-guest npc-equipment-lifecycle
@@ -895,11 +898,11 @@ python3 scripts/coop_test.py stop
 
 `duo` deploys the current harness DLL and loader and records each player's home. Use `duo --save NAME --level N`
 for a saved story. `reload` swaps a rebuilt DLL into a running duo and reconnects it; it needs the resident loader.
-Games use their own Proton prefixes under `build/coop-test`, never ordinary player saves. This machine's paths
-(`SKYRIM_STEAM_LIBRARY`, `SKYRIM_STEAM_GAME_DIR`, `IDA_DIR`, `COOP_DUO_USER`) come from the environment or
-`~/.config/skyrimcoop/paths.env` (`KEY=value` lines), else Steam's default folder (`scripts/local_paths.py`).
-`COOP_DUO_USER` runs both games as another OS user with its own Steam (unset: yours). `SKYRIM_GAME_DIR`,
-`SKYRIM_PROTON_DIR`, `SKYRIM_RUNTIME_DIR` and `COOP_DLL` override installation paths. `--visible` shows the games on
+On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. To override
+`SKYRIM_STEAM_LIBRARY`, `SKYRIM_STEAM_GAME_DIR`, `IDA_DIR` or the account settings, use the environment
+or `~/.config/skyrimcoop/paths.env` (`KEY=value` lines). [Environment values](../../scripts/local_paths.py)
+take precedence, even when empty. `SKYRIM_GAME_DIR`, `SKYRIM_PROTON_DIR`, `SKYRIM_RUNTIME_DIR` and
+`COOP_DLL` override installation paths. `--visible` shows the games on
 the desktop. `watch --instance both`, `screenshot`, `look`, `status`, `desync` and `world-diff` inspect a live duo.
 
 To play by hand, `play [--control host|guest] [--cell CELL]` (default the Sleeping Giant Inn) boots the duo with only
@@ -1014,19 +1017,30 @@ The [original quit regression](../re/crashes/2026-11-01-quit-native-heap.md) rec
 
 ### Two Steam accounts
 
-Since 2026-10-31 (the user: keep the player's Steam free) both duo games run as Linux user `coop2` (`COOP_DUO_USER`)
-with its own Steam account in netns `coop2`, and from the duo's own game folder `build/coop-test/game` (the Steam
-install's files linked, its own `Data/SKSE/Plugins`): the player's Steam and Skyrim folder are never used. The
-client joins the host over loopback inside the namespace. `coop_peer` (stand-in hosts and joiners) runs there too, beside the host's game. `COOP_DUO_USER=` runs them as this user, on its Steam.
+The default Linux duo links files from the Steam install into `build/coop-test/game` and has its own
+`Data/SKSE/Plugins`. Both [user settings](../../scripts/coop_harness/common.py) default to empty.
+[The harness](../../scripts/coop_harness/runtime.py) uses each Linux user's Steam account.
+
+| Linux settings | Host | Guest |
+|---|---|---|
+| Both empty | Current user | Current user |
+| Only `COOP_DUO_USER=coop2` | `coop2` | `coop2` |
+| `COOP_CLIENT_USER=coop2` with any `COOP_DUO_USER` | Current user | `coop2` |
+
+Keep Steam running for the current user when either game uses it. The 2026-10-31 setup used
+`COOP_DUO_USER=coop2` alone to keep the player's Steam free. Both games shared one account and connected
+over loopback in the `coop2` network namespace. `coop_peer` runs in the host's namespace.
+
+Invite and lobby scenarios need `COOP_CLIENT_USER`, two signed-in Steam accounts and a guest prefix
+owned by the guest user. The harness prepares the `coop2` namespace as needed. Without `COOP_CLIENT_USER`,
+the [runner](../../scripts/coop_harness/runner.py) skips `two-accounts` scenarios unless named explicitly.
+Restore prefix ownership and test launch options afterwards.
+
 As `coop2` a game has no sound server, and Wine's ALSA driver took this user's sound card itself (2026-11-01). With
 no audio driver at all, though, Skyrim queues voice lines that never start, and every scenario waiting on one fails
 (`dive-*`, `copy-ends-voice-line`, 2026-11-03). So Wine's Pulse driver is off and its ALSA driver plays to ALSA's
 null device (`ALSA_CONFIG_PATH`, `/tmp/skyrimcoop-alsa-null.conf`, `game_env`): it discards the sound and keeps
 time, and never touches a sound card. The games are muted anyway.
-The ordinary duo uses one account and the session network. Invite/lobby flows need `COOP_CLIENT_USER=coop2`, that
-user's Steam account, a client prefix it owns and the existing `coop2` network namespace setup. The harness prepares
-the namespace when needed. Restore prefix ownership and test launch options afterwards. Those flows run only when
-named or when a second-account configuration is present; they are not part of an ordinary smoke test.
 
 ### The pack duo
 
