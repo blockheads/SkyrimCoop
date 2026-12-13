@@ -749,6 +749,34 @@ TEST_CASE_METHOD(SteamVisit, "A main menu Steam pick installs the kept or newly 
     CHECK(joined->account == kFriend);
 }
 
+TEST_CASE_METHOD(SteamVisit, "Steam ping belongs to the measured tunnel and can be unavailable independently of ENet",
+                 "[steam][visit][diagnostics][infrastructure]")
+{
+    Host();
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    Choose(other, retained, CharacterSourceRow::Host);
+    Until([&] { return other.net.InParty(); });
+    host.steam.pings.emplace(kGuest, 37);
+    other.steam.pings.emplace(kHost, 0);
+    const auto rows = host.net.Connections();
+    REQUIRE(rows.size() == 2);
+    const auto firstGuest = guest.net.Playing()->Actors().Status();
+    const auto secondGuest = other.net.Playing()->Actors().Status();
+    REQUIRE(firstGuest);
+    REQUIRE(secondGuest);
+    const auto measured = std::ranges::find(rows, firstGuest->here, &PlayerConnection::player);
+    REQUIRE(measured != rows.end());
+    CHECK(measured->steamPingMs == 37);
+    const auto missing = std::ranges::find(rows, secondGuest->here, &PlayerConnection::player);
+    REQUIRE(missing != rows.end());
+    CHECK_FALSE(missing->steamPingMs);
+    CHECK(missing->quality.Connection != 0);
+    const auto away = other.net.Connections();
+    REQUIRE(away.size() == 1);
+    CHECK(away.front().steamPingMs == 0);
+}
+
 TEST_CASE_METHOD(SteamVisit, "Only the congested guest yields its background save turn in a Steam room",
                  "[steam][visit][save-cache][req:features/session:R3]")
 {

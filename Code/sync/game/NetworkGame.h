@@ -5,8 +5,11 @@
 #include <join/AdmissionTypes.h>
 #include <join/rules/JoinFailure.h>
 #include <network/Link.h>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace Coop
 {
@@ -18,6 +21,14 @@ struct PacketView
     uint64_t tick{}, peer{};
     bool incoming{}, request{};
     std::string_view bytes;
+};
+
+struct PlayerConnection
+{
+    PlayerId player{};
+    std::string name;
+    Net::ConnectionQuality quality;
+    std::optional<int> steamPingMs;
 };
 
 // Assignment and all subsequent reliable gameplay use one ordered channel.
@@ -84,6 +95,8 @@ class NetworkGame final
     }
     [[nodiscard]] bool InParty() const;
     [[nodiscard]] Net::WireTotals Totals() const;
+    // On demand only. ENet counts the queued reliable commands and Steam may query its sockets.
+    [[nodiscard]] std::vector<PlayerConnection> Connections() const;
 
     // Successful gameplay sends and admitted gameplay deliveries. No save transfers.
     void ObservePackets(PacketObserver aObserver)

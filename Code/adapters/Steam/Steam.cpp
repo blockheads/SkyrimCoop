@@ -733,15 +733,19 @@ SteamPort::ConnectionInfo Steam::GetConnectionInfo(Connection aConnection) noexc
     return it->second.info;
 }
 
-bool Steam::CanSendBackground(Connection aConnection) noexcept
+SteamPort::ConnectionStatus Steam::GetConnectionStatus(Connection aConnection) noexcept
 {
     const auto& impl = *m_pImpl;
     if (!impl.sockets || !impl.api.ConnectionStatus)
-        return false;
+        return {};
     SteamNetConnectionRealTimeStatus_t status{};
+    if (impl.api.ConnectionStatus(impl.sockets, aConnection, &status, 0, nullptr) != k_EResultOK)
+        return {};
     // ENet owns reliability. Its datagrams are themselves sent as unreliable Steam messages.
-    return impl.api.ConnectionStatus(impl.sockets, aConnection, &status, 0, nullptr) == k_EResultOK &&
-           status.m_cbPendingReliable == 0 && status.m_cbPendingUnreliable == 0;
+    ConnectionStatus result{status.m_cbPendingReliable == 0 && status.m_cbPendingUnreliable == 0};
+    if (status.m_eState == k_ESteamNetworkingConnectionState_Connected && status.m_nPing >= 0)
+        result.pingMs = status.m_nPing;
+    return result;
 }
 
 bool Steam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept

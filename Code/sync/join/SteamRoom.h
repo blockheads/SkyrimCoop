@@ -59,7 +59,7 @@ class SteamRoom
         return m_user;
     }
     [[nodiscard]] uint64_t Account(uint16_t aPeerPort) const;
-    [[nodiscard]] bool CanSendBackground(uint16_t aPeerPort) const;
+    [[nodiscard]] SteamPort::ConnectionStatus StatusFor(uint16_t aPeerPort) const;
     // Host only, after ENet reports a completed disconnect or timeout.
     void Disconnect(uint16_t aPeerPort);
     [[nodiscard]] const Status& GetStatus() const

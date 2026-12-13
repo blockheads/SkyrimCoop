@@ -71,6 +71,28 @@ Net::WireTotals NetworkGame::Totals() const
     return m_line ? m_line->link->Totals() : Net::WireTotals{};
 }
 
+std::vector<PlayerConnection> NetworkGame::Connections() const
+{
+    std::vector<PlayerConnection> rows;
+    if (!Playing() || Finishing())
+        return rows;
+
+    // Match the current roster to the same routes used for sends. Guests only route to the host.
+    const auto& link = *m_line->link;
+    for (const auto& [player, profile] : m_game->Tools().Members())
+    {
+        const auto peer = std::visit([player](const auto& aSide) { return aSide.Destination(player); }, m_line->side);
+        if (!peer)
+            continue;
+        if (const auto quality = link.Quality(peer))
+        {
+            const auto ping = m_room ? m_room->StatusFor(link.PeerPort(peer)).pingMs : std::nullopt;
+            rows.push_back({player, profile.name, *quality, ping});
+        }
+    }
+    return rows;
+}
+
 bool NetworkGame::Send(Peer aPeer, const std::string& aBytes, bool aReliable)
 {
     return aBytes.size() <= std::numeric_limits<uint32_t>::max() &&
@@ -151,7 +173,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
         const auto peer = aSide.Destination(aPlayer);
         const auto& transport = *m_line->link;
         return peer && transport.CanSendBackground(peer) &&
-               (!m_room || m_room->CanSendBackground(transport.PeerPort(peer)));
+               (!m_room || m_room->StatusFor(transport.PeerPort(peer)).queueEmpty);
     };
     if (m_game)
         for (const auto& packet : m_game->Outgoing(canSendBackground))

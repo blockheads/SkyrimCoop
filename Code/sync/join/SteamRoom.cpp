@@ -127,10 +127,10 @@ uint64_t SteamRoom::Account(uint16_t aPeerPort) const
     return it == m_routes.end() ? 0 : it->second.tunnel.Account();
 }
 
-bool SteamRoom::CanSendBackground(uint16_t aPeerPort) const
+SteamPort::ConnectionStatus SteamRoom::StatusFor(uint16_t aPeerPort) const
 {
     const auto it = ByPort(aPeerPort);
-    return it != m_routes.end() && m_steam.CanSendBackground(it->first);
+    return it == m_routes.end() ? SteamPort::ConnectionStatus{} : m_steam.GetConnectionStatus(it->first);
 }
 
 void SteamRoom::Disconnect(uint16_t aPeerPort)

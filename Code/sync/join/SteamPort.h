@@ -72,6 +72,12 @@ struct SteamPort : SteamDirectory
         bool Relayed{};
     };
 
+    struct ConnectionStatus
+    {
+        bool queueEmpty{};
+        std::optional<int> pingMs;
+    };
+
     [[nodiscard]] virtual bool IsReady() noexcept = 0;
     [[nodiscard]] virtual LaunchArguments GetLaunchArguments() noexcept = 0;
     [[nodiscard]] virtual Events Poll() noexcept = 0;
@@ -96,7 +102,7 @@ struct SteamPort : SteamDirectory
     [[nodiscard]] virtual Connection Connect(SteamId aPeer) noexcept = 0;
     [[nodiscard]] virtual bool Accept(Connection aConnection) noexcept = 0;
     [[nodiscard]] virtual ConnectionInfo GetConnectionInfo(Connection aConnection) noexcept = 0;
-    [[nodiscard]] virtual bool CanSendBackground(Connection aConnection) noexcept = 0;
+    [[nodiscard]] virtual ConnectionStatus GetConnectionStatus(Connection aConnection) noexcept = 0;
     [[nodiscard]] virtual bool Send(Connection aConnection, const void* apData, size_t aSize,
                                     bool aReliable) noexcept = 0;
     [[nodiscard]] virtual std::vector<std::vector<uint8_t>> Receive(Connection aConnection) noexcept = 0;

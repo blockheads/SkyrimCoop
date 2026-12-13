@@ -1063,6 +1063,55 @@ struct NamedParty : TransportGames
 };
 } // namespace
 
+TEST_CASE_METHOD(NamedParty, "Connection measurements follow direct routes and the current character names",
+                 "[transport][diagnostics][infrastructure]")
+{
+    auto& other = Add(install);
+    Name(local, "Ana");
+    Name(visitor, "Ben");
+    Name(other, "Björn");
+    Host();
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    CHECK(host.Connections().empty());
+    CHECK(guest.Connections().empty());
+
+    Choose(visitor);
+    Until([&] { return guest.InParty(); });
+    Dial(other);
+    Choose(other);
+    Until([&] { return Named(); });
+    const auto rows = host.Connections();
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].quality.Connection != rows[1].quality.Connection);
+    for (const auto* owner : {&visitor, &other})
+    {
+        const auto id = owner->net.Playing()->Actors().Status()->here;
+        const auto row = std::ranges::find(rows, id, &PlayerConnection::player);
+        REQUIRE(row != rows.end());
+        CHECK(row->name == owner->copies.player->looks.name);
+        CHECK(row->quality.Connection != 0);
+        CHECK(row->quality.LossPercent >= 0);
+        CHECK(row->quality.LossPercent <= 100);
+        CHECK_FALSE(row->steamPingMs);
+
+        // The other guest is in the roster but has no connection to this game.
+        const auto away = owner->net.Connections();
+        REQUIRE(away.size() == 1);
+        CHECK(away.front().player == PlayerId{1});
+        CHECK(away.front().name == "Ana");
+        CHECK(away.front().quality.Connection != 0);
+        CHECK_FALSE(away.front().steamPingMs);
+    }
+
+    guest.Close();
+    CHECK(guest.Connections().empty());
+    Until([&] { return host.Playing()->Tools().Roster().size() == 1; });
+    const auto remaining = host.Connections();
+    REQUIRE(remaining.size() == 1);
+    CHECK(remaining.front().name == "Björn");
+}
+
 TEST_CASE_METHOD(NamedParty, "Three player lists and copies distinguish equal names and preserve UTF-8 at join",
                  "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]")
 {
@@ -1161,6 +1210,9 @@ TEST_CASE_METHOD(NamedParty, "The host's race menu rename survives a guest leavi
     visitor.play.Selected();
     Until([&] { return Named(); });
     CHECK(guest.Playing()->Tools().Name(PlayerId{1}) == "Rinara");
+    const auto rows = guest.Connections();
+    REQUIRE(rows.size() == 1);
+    CHECK(rows.front().name == "Rinara");
     CHECK(visitor.files.loads == 2);
 }
 
