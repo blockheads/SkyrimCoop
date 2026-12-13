@@ -1,4 +1,7 @@
+#include <Messages/CopyMessages.h>
+#include <Messages/StoryCallMessages.h>
 #include <array>
+#include <deque>
 #include <fake/ActorGames.h>
 #include <fake/FakeScenes.h>
 #include <fake/FakeScripts.h>
@@ -132,6 +135,58 @@ TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it sc
     CHECK(Ask() == false);
     CHECK(Ask(true) == true);
     CHECK(home.checks.empty());
+}
+
+TEST_CASE_METHOD(Watchers, "Continuous sight changes survive a round trip longer than every renewal",
+                 "[questions][conditions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible = true;
+    REQUIRE_FALSE(Ask().has_value());
+    Frames(4);
+    REQUIRE(Ask() == true);
+
+    // Hold every guest packet for 3.1 seconds on the ordered channel. A new request
+    // crosses each reply in flight. The last observed state must eventually change.
+    std::deque<std::vector<Packet>> replies;
+    for (const bool visible : {false, true, false})
+    {
+        away.visible = visible;
+        for (int i = 0; i < 140; ++i)
+        {
+            replies.push_back(guest.Outgoing());
+            if (replies.size() > 124)
+            {
+                for (auto& packet : replies.front())
+                    host.Bind(ben).Receive(std::move(packet.bytes));
+                replies.pop_front();
+            }
+            Frames(1, true);
+            static_cast<void>(Ask());
+        }
+        CHECK(Ask() == visible);
+    }
+}
+
+TEST_CASE_METHOD(Watchers, "A camera request can follow the new player life in the same batch",
+                 "[questions][conditions][sight][req:party/who-the-player-is:R3]")
+{
+    const ActorLife next{second.actor, LifeId{2}};
+    REQUIRE(next != second);
+    Session wire(world, ana, ana);
+    REQUIRE(wire.Admit(ana));
+    REQUIRE(wire.Admit(ben));
+    HostOutput out(wire);
+    out.SendTo(ben, MessageFrom<NotifyPlayerLife>(next));
+    out.SendTo(ben, MessageFrom<NotifyCheckSight>({ActionId{10}, second, {{}, 0x709d5}}));
+    out.SendTo(ben, MessageFrom<NotifyCheckSight>({ActionId{11}, next, wall.target}));
+    for (auto& packet : wire.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+
+    awayActors.player = Dressed(next);
+    away.visible = true;
+    guest.UpdateAt(now + 25);
+    guest.BetweenFrames();
+    CHECK(away.checks == std::vector{wall.target});
 }
 
 TEST_CASE_METHOD(Watchers, "A one-shot condition cannot replay an event when a guest's first sight reply arrives",
