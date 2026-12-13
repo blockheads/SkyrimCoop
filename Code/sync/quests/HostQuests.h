@@ -5,6 +5,7 @@
 #include <functional>
 #include <quests/QuestInput.h>
 #include <quests/QuestPort.h>
+#include <quests/QuestTypes.h>
 
 namespace Coop
 {
@@ -16,9 +17,9 @@ class HostQuests
     explicit HostQuests(Session& aSession) : m_out(aSession), m_here(aSession.Local()) {}
     [[nodiscard]] uint64_t Revision() const
     {
-        return m_initial ? 0 : m_revision;
+        return m_initial ? kNoJournalRevision : m_revision;
     }
-    void WriteSnapshot(PlayerId aPlayer, uint64_t aSaved = 0);
+    void WriteSnapshot(PlayerId aPlayer, uint64_t aSaved = kNoJournalRevision);
     void Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed, uint64_t aNow);
     void BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
                        const CopyView& aActors, const QuestObjectId& aObjects, uint64_t aNow);
@@ -45,7 +46,7 @@ class HostQuests
     bool m_watchChanged{};
     uint64_t m_nextCheck{};
     std::vector<Pending> m_deeds;
-    uint64_t m_revision{1};
+    uint64_t m_revision{kJournalBaseline};
     std::map<PlayerId, uint64_t> m_joining;
     std::map<uint32_t, Row> m_current;
     std::map<uint32_t, std::set<uint32_t>> m_roles, m_watched;

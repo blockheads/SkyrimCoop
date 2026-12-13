@@ -13,6 +13,10 @@ inline constexpr uint16_t kQuestShown = 0x20; // The start notice was shown, dis
 inline constexpr uint16_t kQuestStarted = kQuestRunning | kQuestStarting;
 inline constexpr uint16_t kStoryFlags = kQuestStarted | kQuestComplete | kQuestFailed | kQuestShown;
 
+// A save can predate the first scan. Only untouched quests start at the baseline.
+inline constexpr uint64_t kNoJournalRevision = 0;
+inline constexpr uint64_t kJournalBaseline = 1;
+
 struct JournalStart
 {
     uint16_t flags{};

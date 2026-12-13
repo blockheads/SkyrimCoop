@@ -173,7 +173,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             live.records.push_back(*next);
             included.insert(form);
         }
-        const auto changed = m_initial && !beforeScan.contains(form) ? 1 : ++m_revision;
+        const auto changed = m_initial && !beforeScan.contains(form) ? kJournalBaseline : ++m_revision;
         m_current[form] = {std::move(*next), changed};
     }
     if (m_watchChanged)

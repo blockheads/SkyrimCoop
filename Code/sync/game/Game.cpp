@@ -4,6 +4,7 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
 #include <inventory/rules/Pickup.h>
+#include <quests/QuestTypes.h>
 #include <utility>
 
 namespace Coop
@@ -112,7 +113,7 @@ void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
     physics.WriteSnapshot(aPlayer, save);
     mounts.WriteSnapshot(aPlayer);
     followers.WriteSnapshot(aPlayer);
-    quests.WriteSnapshot(aPlayer, apVisit ? apVisit->journalRevision : 0);
+    quests.WriteSnapshot(aPlayer, apVisit ? apVisit->journalRevision : kNoJournalRevision);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);

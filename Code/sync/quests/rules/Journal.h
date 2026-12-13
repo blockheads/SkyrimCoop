@@ -18,7 +18,6 @@ enum class JournalCopy : uint8_t
     State,
     WithLog
 };
-// Zero means the arrival has no known native save boundary.
 [[nodiscard]] JournalCopy CatchUp(const QuestRecord& aQuest, uint64_t aChanged, uint64_t aSaved);
 
 // A live quest can start, write its journal and stop between two samples.
