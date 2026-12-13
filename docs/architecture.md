@@ -247,7 +247,7 @@ will accept. A stale capture leaves the request pending. Both local and Steam se
 A rest request takes the current players, their lives and combat observations.
 [Rest](../Code/sync/time/rules/Rest.cpp) checks again while the menus open.
 A stale combat report belongs to the previous life. The feature returns a refusal
-to [Game](../Code/sync/game/Playback.cpp), which tells the starter.
+to [Game](../Code/sync/game/Requests.cpp), which tells the starter.
 [Fast travel](../Code/sync/travel/HostTravel.cpp) checks combat at departure and
 on each valid reply. A clear final reply still waits until the rest of that input
 batch has been read. This lets a combat report later in the same batch stop the trip.
