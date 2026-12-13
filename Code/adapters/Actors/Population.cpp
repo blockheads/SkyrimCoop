@@ -13,6 +13,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
+#include <core/ProfileTypes.h>
 #include <string_view>
 #include <utility>
 
@@ -152,7 +153,10 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         if (found != m_faces.end() && found->second.base == npc && found->second.model == model)
             face = std::move(found->second);
         else
+        {
+            const Profile::ActorCalls::Measure timer(Profile::ActorCalls::npcAppearance);
             face = {npc, model, NpcLooks(*npc)};
+        }
         if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
         {
             faces.erase(handle);

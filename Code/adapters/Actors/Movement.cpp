@@ -17,6 +17,7 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
+#include <core/ProfileTypes.h>
 
 namespace Coop::Native
 {
@@ -332,6 +333,7 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
     if (at.z == aPosition.z)
         return false;
     // As in the measured 19790 correction, leave the capsule on its own floor.
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::heightCorrection);
     const ScopedSet guard(writing, true);
     apActor->SetPosition(at, false);
     return true;

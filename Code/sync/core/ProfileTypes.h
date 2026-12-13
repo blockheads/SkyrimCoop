@@ -18,6 +18,7 @@ struct Counter
 #endif
 };
 inline Counter level, regenerate, value, witnesses, headObservation, sight, scriptMethod;
+inline Counter sceneRead, packageRead, npcAppearance, heightCorrection;
 
 #if COOP_PROFILER
 inline std::atomic<bool> measuring{};

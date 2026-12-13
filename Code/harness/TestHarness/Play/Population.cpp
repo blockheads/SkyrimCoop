@@ -75,7 +75,8 @@ Json Timings()
     };
     return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)},
             {"witnesses", read(witnesses)}, {"head_observation", read(headObservation)}, {"sight", read(sight)},
-            {"script_method", read(scriptMethod)}};
+            {"script_method", read(scriptMethod)}, {"scene_read", read(sceneRead)}, {"package_read", read(packageRead)},
+            {"npc_appearance", read(npcAppearance)}, {"height_correction", read(heightCorrection)}};
 #else
     return Json::object();
 #endif
