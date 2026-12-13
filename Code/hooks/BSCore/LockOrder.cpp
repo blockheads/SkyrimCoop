@@ -724,11 +724,12 @@ void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept
 
 Stats GetStats() noexcept
 {
-    // Initialization queues the detours. Check their actual trampoline slots once after commit.
-    static const bool s_installed = s_enabled && LockForRead::Installed() && LockForWrite::Installed() &&
-                                    UnlockForRead::Installed() && UnlockForWrite::Installed() &&
-                                    ListDestroyed::Installed() && HookDiagnostics::Get().CaptureStack;
-    return {s_installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
+    static LockOrderAttribution::TrackingHooks s_tracking;
+    const bool installed = s_tracking.Installed([] {
+        return s_enabled && HookDiagnostics::Get().CaptureStack != nullptr && LockForRead::Installed() &&
+               LockForWrite::Installed() && UnlockForRead::Installed() && UnlockForWrite::Installed() && ListDestroyed::Installed();
+    });
+    return {installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
             s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_disabledByRequest};
 }
 

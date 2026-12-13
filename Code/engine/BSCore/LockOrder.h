@@ -48,7 +48,7 @@ struct Stats
     uint32_t Unmeasured;      // IgnoreFrames calls not listed: their frames read as ours
     bool DisabledByRequest;   // SKYRIMCOOP_LOCKORDER=0
 };
-// Read after delayed hooks have been installed.
+// Early status reads return disabled until all delayed tracking hooks have been installed.
 [[nodiscard]] Stats GetStats() noexcept;
 // Each inversion pattern seen: its asks, how many found the lock held by another thread, how many from the reverse
 // order (live). One line each.

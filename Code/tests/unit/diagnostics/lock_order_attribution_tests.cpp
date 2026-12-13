@@ -126,3 +126,20 @@ TEST_CASE("Our update on two threads at once keeps nothing apart", "[locks]")
     CHECK_FALSE(frame.KeptApart(kOurUpdate, kOurUpdate));
     CHECK_FALSE(frame.KeptApart(kMainLoopTasks, kOurUpdate));
 }
+
+TEST_CASE("A status read before delayed lock hooks commit cannot disable the audit for the run", "[locks]")
+{
+    LockOrderAttribution::TrackingHooks tracking;
+    unsigned checks = 0;
+    bool installed = false;
+    const auto verify = [&] {
+        ++checks;
+        return installed;
+    };
+    CHECK_FALSE(tracking.Installed(verify));
+    CHECK_FALSE(tracking.Installed(verify));
+    installed = true;
+    CHECK(tracking.Installed(verify));
+    CHECK(tracking.Installed(verify));
+    CHECK(checks == 3); // Only a successful check stops the scans.
+}

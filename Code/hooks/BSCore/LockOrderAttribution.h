@@ -14,6 +14,24 @@ using Range = std::pair<uintptr_t, uintptr_t>;
 // LockOrder::IgnoreFrames' slots; test_coop_harness checks the calls fit.
 inline constexpr size_t kMaxPassThrough = 32;
 
+// Status can run before delayed installation. Only a complete set of hooks is stable for this DLL's lifetime.
+class TrackingHooks
+{
+  public:
+    template <class Check> [[nodiscard]] bool Installed(Check aCheck) noexcept
+    {
+        if (m_verified.load(std::memory_order_relaxed))
+            return true;
+        if (!aCheck())
+            return false;
+        m_verified.store(true, std::memory_order_relaxed);
+        return true;
+    }
+
+  private:
+    std::atomic<bool> m_verified{false};
+};
+
 // The frame that makes a stack ours: our DLL below an engine frame, not a pass-through hook; -1 when none.
 inline int OurFrame(std::span<const uintptr_t> aFrames, Range aModule, std::span<const Range> aPassThrough) noexcept
 {
