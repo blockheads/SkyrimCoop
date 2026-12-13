@@ -56,13 +56,18 @@ void Mounts::TryOffer()
     if (attempt.phase == OfferPhase::Waiting && !attempt.cancelled)
     {
         const auto* horse = Current(offer.horse.actor);
-        if (!horse || !CanUseOffer(offer, m_waiting ? &*m_waiting : nullptr, horse, m_local, seen))
+        if (!horse || OfferExpired(attempt, m_now) ||
+            !CanUseOffer(offer, m_waiting ? &*m_waiting : nullptr, horse, m_local, seen))
             attempt.cancelled = true;
         else
         {
             if (!seen.nodes || !ReadyToBoard(m_session.World(), offer.rider, *horse, seen) || Blocked(offer.rider) ||
                 Blocked(offer.horse) || !m_inputs->ReserveSeat())
+            {
+                if (!attempt.waitingSince)
+                    attempt.waitingSince = m_now;
                 return;
+            }
             attempt.phase = OfferPhase::Installing;
             m_pPort->PutOnMount(*seen.nodes, offer);
             seen = m_pPort->Observe(m_session.World(), offer.rider, offer.horse);

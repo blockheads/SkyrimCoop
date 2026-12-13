@@ -59,7 +59,8 @@ std::optional<SeatOutcome> ResolveDriver(const RideStart& aStart, const SeatView
         return SeatOutcome::Refused;
     if (aStart.phase != DriverPhase::Starting || aSeen.pending || aSeen.gettingOnOff || aSeen.riderPairClip)
         return {};
-    if (aStart.link && aStart.link == aSeen.link && aSeen.sitState == 3 && Installed(aSeen))
+    const bool seated = Installed(aSeen) || (aSeen.soloSeat && aSeen.seatedPose && aSeen.slot == aSeen.link);
+    if (aStart.link && aStart.link == aSeen.link && aSeen.sitState == 3 && seated)
         return SeatOutcome::Seated;
     return SeatOutcome::Refused;
 }
@@ -97,6 +98,20 @@ bool StillRiding(const RideLink& aRecord, const Horse* apHorse, const std::optio
 }
 } // namespace
 
+bool CanEndHorsePair(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
+                     const std::optional<RideStart>& aStart, bool aClosing)
+{
+    const auto& link = aRecord.link;
+    if (!aRecord.driverCopy || aRecord.ending || !apHorse || apHorse->body != link.horse || aSeen.link != link ||
+        (aSeen.slot && aSeen.slot != link) || (aStart && aStart->press.horse == link.horse))
+        return false;
+    // The former driver's stream may still own PairEnd. Closing can also precede the handback.
+    if (std::holds_alternative<Free>(apHorse->state))
+        return true;
+    const auto* ride = std::get_if<Driven>(&apHorse->state);
+    return aClosing && ride && ride->driver.body == link.rider && apHorse->ride == aRecord.action;
+}
+
 LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
                           const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt,
                           std::optional<ExitProgress> aReplay)
@@ -120,12 +135,7 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
         if (aReplay->since - aRecord.exit->since < kStalledExitMs)
             return {LinkStep::WaitForExit, rebuilt, false, aRecord.exit};
     }
-    // On handback the last PairEnd can still be in the former driver's graph stream.
-    const bool handback = aRecord.driverCopy && apHorse && apHorse->body == aRecord.link.horse &&
-                          std::holds_alternative<Free>(apHorse->state) &&
-                          (!aSeen.slot || aSeen.slot == aRecord.link) &&
-                          (!aStart || aStart->press.horse != apHorse->body);
     // A pending reader can delay StopRiding. Preserve the stall interval until the reader releases.
-    return {LinkStep::Stop, true, handback, aRecord.exit};
+    return {LinkStep::Stop, true, CanEndHorsePair(aRecord, aSeen, apHorse, aStart, false), aRecord.exit};
 }
 } // namespace Coop

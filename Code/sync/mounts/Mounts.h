@@ -39,6 +39,7 @@ class Mounts
     }
 
   private:
+    void Adopt(const HorseReport& aHorse);
     void PublishInputs();
     void DrainInputs();
     void OnStarted(const RideStart& aStart);

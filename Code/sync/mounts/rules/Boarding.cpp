@@ -1,4 +1,5 @@
 #include <mounts/rules/Boarding.h>
+#include <mounts/rules/Passenger.h>
 #include <party/rules/Activities.h>
 
 namespace Coop
@@ -95,6 +96,16 @@ Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts&
                                                                                                   : Resolution::Cancel;
 }
 
+bool OfferExpired(const SeatAttempt& aAttempt, uint64_t aNow)
+{
+    // Give a rebuilding driver the same grace as a stalled exit. Never time out a running 40358.
+    constexpr uint64_t kSeatWaitMs = 3000;
+    if (aAttempt.phase != OfferPhase::Waiting || !aAttempt.waitingSince)
+        return false;
+    const auto since = *aAttempt.waitingSince;
+    return aNow < since || aNow - since >= kSeatWaitMs;
+}
+
 bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse, ActorLife aLocal,
                  const SeatView& aSeen)
 {
@@ -112,6 +123,14 @@ bool CanApproach(const SeatView& aSeen)
 bool CanBeginRide(const Horse* apHorse, ActorLife aHorse, ActorLife aLocal, ActorLife aRider)
 {
     return aLocal == aRider && apHorse && apHorse->body == aHorse && std::holds_alternative<Free>(apHorse->state);
+}
+
+bool CanAdoptRide(WorldId aWorld, ActorLife aLocal, ActorLife aHorse, const SeatView& aSeen)
+{
+    return aSeen.nodes && MatchesNodes(aWorld, aLocal, aHorse, *aSeen.nodes) && aSeen.mounted && !aSeen.link &&
+           aSeen.slot && aSeen.slot->world == aWorld && aSeen.slot->rider == aLocal && aSeen.slot->horse == aHorse &&
+           !aSeen.slot->press && aSeen.slot->action == ActionId{} &&
+           aSeen.sitState == 3 && aSeen.seatedPose && !aSeen.pending && !aSeen.gettingOnOff && !aSeen.riderPairClip;
 }
 
 bool CanBoardRide(const Horse* apHorse, ActorLife aHorse, ActorLife aDriver, PlayerId aPlayer, ActorLife aLocal)

@@ -64,6 +64,13 @@ TEST_CASE("Hosting from the saddle keeps the original seat and lets a late guest
     CHECK(home.Ride().passengers.contains(ben));
     CHECK(native.slots.at(bay.actor).serial == serial);
     CHECK(native.stops.empty());
+    // Only the original model came with its own seat. A rebuild needs both fresh bindings on the same link.
+    ++home.playback.local.at(first.actor).model;
+    frames(3);
+    REQUIRE(native.controllers.contains(first.actor));
+    CHECK(native.controllers.at(first.actor).link.serial == serial);
+    CHECK(native.controllers.at(first.actor).nodes.rider == home.playback.local.at(first.actor));
+    CHECK(native.graphs.at(first.actor) == native.controllers.at(first.actor));
     home.Dismount();
     frames(8);
     CHECK(std::holds_alternative<Free>(guest.HorseAt().state));
@@ -106,6 +113,8 @@ TEST_CASE_METHOD(RideGames, "Closing the session during a guest's exit ends the 
     }
     CHECK(native.links.empty());
     CHECK(native.slots.empty());
+    REQUIRE(cyGame.game.ReleaseWorld());
+    CHECK(cyGame.native.horsePairs.empty());
 }
 
 TEST_CASE_METHOD(RideGames, "An expired seat offer cannot board a passenger when the horse reappears",

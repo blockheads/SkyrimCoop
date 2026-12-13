@@ -10,7 +10,9 @@ struct MountPort
     virtual ~MountPort() = default;
     virtual void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) = 0;
     [[nodiscard]] virtual std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const = 0;
-    [[nodiscard]] virtual std::vector<HorseReport> Horses() const = 0;
+    [[nodiscard]] virtual HorseSurvey Horses() const = 0;
+    // Register an existing reciprocal interaction without starting or seating the rider again.
+    [[nodiscard]] virtual std::optional<Interaction> Adopt(const MountNodes& aNodes, const RidePress& aPress) = 0;
     [[nodiscard]] virtual SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const = 0;
     virtual void EndPair(const Interaction& aLink) = 0;
     virtual void EndHorsePair(const Interaction& aDriver) = 0;

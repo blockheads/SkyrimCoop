@@ -49,10 +49,27 @@ void Mounts::Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t a
     m_hosting = aHosting;
     m_now = aNow;
     m_pPort->Publish(m_session.World(), aSources, aNow);
-    if (aHosting && m_session.AcceptingInput())
-        for (const auto& report : m_pPort->Horses())
-            if (HorseChanged(Current(report.horse.actor), report))
-                Report(report);
+    if (!aHosting || !m_session.AcceptingInput())
+        return;
+    const auto survey = m_pPort->Horses();
+    for (const auto& report : survey.horses)
+        if (HorseChanged(Current(report.horse.actor), report))
+            Report(report);
+    if (survey.solo)
+        Adopt(*survey.solo);
+}
+
+void Mounts::Adopt(const HorseReport& aHorse)
+{
+    const auto world = m_session.World();
+    const auto seen = m_pPort->Observe(world, m_local, aHorse.horse);
+    if (!seen.nodes || !CanAdoptRide(world, m_local, aHorse.horse, seen))
+        return;
+    // Discover the horse first. Its empty period supplies the same authority check as a new ride.
+    if (HorseChanged(Current(aHorse.horse.actor), aHorse))
+        return Report(aHorse);
+    if (const auto press = m_inputs->Begin(world, m_local, aHorse.horse))
+        m_inputs->Started(world, *press, false, m_pPort->Adopt(*seen.nodes, *press));
 }
 
 void Mounts::Report(const HorseReport& aHorse)

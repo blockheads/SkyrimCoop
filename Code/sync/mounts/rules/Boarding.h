@@ -26,11 +26,13 @@ struct HorseUpdate
                                          const ActorFacts& aRider, const BoardingResult& aResult);
 [[nodiscard]] Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts& aRider,
                                       const BoardingResult& aResult);
+[[nodiscard]] bool OfferExpired(const SeatAttempt& aAttempt, uint64_t aNow);
 [[nodiscard]] bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse,
                                ActorLife aLocal, const SeatView& aSeen);
 [[nodiscard]] bool MatchesStart(const RidePress& aPress, const Interaction& aLink);
 [[nodiscard]] bool CanApproach(const SeatView& aSeen);
 [[nodiscard]] bool CanBeginRide(const Horse* apHorse, ActorLife aHorse, ActorLife aLocal, ActorLife aRider);
+[[nodiscard]] bool CanAdoptRide(WorldId aWorld, ActorLife aLocal, ActorLife aHorse, const SeatView& aSeen);
 [[nodiscard]] bool CanBoardRide(const Horse* apHorse, ActorLife aHorse, ActorLife aDriver, PlayerId aPlayer,
                                 ActorLife aLocal);
 [[nodiscard]] bool RideStarted(WorldId aWorld, const RidePress& aPress, bool aStarted,

@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Riding.h>
 #include <core/ActorTypes.h>
+#include <vector>
 
 namespace Coop
 {
@@ -37,6 +38,12 @@ struct DriveChange
     ActorLife driver;
     bool begin{};
     std::optional<ActorSample> last;
+};
+
+struct HorseSurvey
+{
+    std::vector<HorseReport> horses;
+    std::optional<HorseReport> solo;
 };
 
 // The native interaction survives a renderer rebuild. Its controller and graph bindings do not.
@@ -88,6 +95,7 @@ struct SeatAttempt
     Boarding offer;
     OfferPhase phase{OfferPhase::Waiting};
     bool cancelled{};
+    std::optional<uint64_t> waitingSince;
 };
 struct ExitProgress
 {
@@ -118,6 +126,7 @@ struct SeatView
     std::optional<Saddle> graph;
     bool pending{};
     bool nativeStarted{};
+    bool soloSeat{};
     bool gettingOnOff{};
     bool riderPairClip{};
     bool mounted{};

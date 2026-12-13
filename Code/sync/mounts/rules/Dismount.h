@@ -31,6 +31,8 @@ struct LinkCleanup
 [[nodiscard]] std::optional<SeatOutcome> ResolveDriver(const RideStart& aStart, const SeatView& aSeen);
 [[nodiscard]] RefusedStep DecideRefusedRide(const RidePress& aPress, const std::optional<Interaction>& aOriginal,
                                             const SeatView& aSeen, bool aEnded);
+[[nodiscard]] bool CanEndHorsePair(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
+                                   const std::optional<RideStart>& aStart, bool aClosing);
 [[nodiscard]] LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
                                         const std::optional<RideStart>& aStart,
                                         const std::optional<SeatAttempt>& aAttempt,

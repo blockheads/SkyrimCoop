@@ -121,8 +121,21 @@ void Mounts::Shutdown(GameLoop, bool aReplaced)
         Release(record);
     m_pPort->DrainReaders();
     if (!aReplaced)
+    {
+        // A passenger detach can clear the driver's slot. Check it before stopping any rider.
+        if (m_hosting)
+            for (const auto& [id, record] : m_links)
+            {
+                if (!record.driverCopy)
+                    continue;
+                const auto& link = record.link;
+                const auto seen = m_pPort->Observe(link.world, link.rider, link.horse);
+                if (CanEndHorsePair(record, seen, Current(link.horse.actor), m_start, true))
+                    m_pPort->EndHorsePair(link);
+            }
         for (const auto& link : m_pPort->Links(m_session.World()))
             m_pPort->StopRiding(link);
+    }
     m_pPort->Retire(m_session.World());
     m_pPort = nullptr;
     m_links.clear();

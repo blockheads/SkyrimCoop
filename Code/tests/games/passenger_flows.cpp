@@ -203,6 +203,10 @@ TEST_CASE_METHOD(RideGames, "A pending quick seat waits for native completion an
     CHECK(home.Ride().passengers.empty());
     SECTION("Completion confirms this offer once")
     {
+        now += 5000;
+        Frame(2);
+        CHECK(home.Ride().passengers.empty());
+        CHECK(native.quick == 1);
         native.pending = false;
         Frame(6);
         CHECK(home.Ride().passengers.contains(ben));

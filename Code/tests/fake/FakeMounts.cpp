@@ -5,6 +5,14 @@
 
 namespace Coop::Tests
 {
+namespace
+{
+bool Unregistered(const Interaction& aLink)
+{
+    return !aLink.press && aLink.action == ActionId{};
+}
+} // namespace
+
 std::optional<ActorKey> FakeMounts::Key(ActorLife aBody) const
 {
     if (hidden.contains(aBody.actor))
@@ -22,6 +30,41 @@ bool FakeMounts::Live(const MountNodes& aNodes) const
     return Key(aNodes.rider.body) == aNodes.rider && Key(aNodes.horse.body) == aNodes.horse;
 }
 
+HorseSurvey FakeMounts::Horses() const
+{
+    HorseSurvey result;
+    for (const auto& horse : horses)
+    {
+        const auto slot = slots.find(horse.horse.actor);
+        if (slot == slots.end())
+        {
+            result.horses.push_back(horse);
+            continue;
+        }
+        const auto& link = slot->second;
+        if (Unregistered(link) && link.horse == horse.horse && playback.local.contains(link.rider.actor) &&
+            links.contains(link.rider.actor) && links.at(link.rider.actor) == link)
+            result.solo = horse;
+    }
+    return result;
+}
+
+std::optional<Interaction> FakeMounts::Adopt(const MountNodes& aNodes, const RidePress& aPress)
+{
+    const auto rider = links.find(aPress.rider.actor);
+    const auto slot = slots.find(aPress.horse.actor);
+    if (!Live(aNodes) || rider == links.end() || slot == slots.end())
+        return {};
+    auto& link = rider->second;
+    if (!Unregistered(link) || link.world != aNodes.rider.world || link.rider != aPress.rider ||
+        link.horse != aPress.horse || slot->second != link)
+        return {};
+    link.press = aPress.number;
+    slot->second = link;
+    m_soloSeat = Saddle{link, aNodes};
+    return link;
+}
+
 SeatView FakeMounts::Observe(WorldId, ActorLife aRider, ActorLife aHorse) const
 {
     SeatView view;
@@ -30,8 +73,10 @@ SeatView FakeMounts::Observe(WorldId, ActorLife aRider, ActorLife aHorse) const
     if (rider && horse)
         view.nodes = MountNodes{*rider, *horse};
     const auto id = aRider.actor;
-    if (links.contains(id))
+    if (links.contains(id) && !Unregistered(links.at(id)))
         view.link = links.at(id);
+    if (view.link && view.nodes)
+        view.soloSeat = m_soloSeat == Saddle{*view.link, *view.nodes};
     if (slots.contains(aHorse.actor))
         view.slot = slots.at(aHorse.actor);
     if (controllers.contains(id))
@@ -137,6 +182,8 @@ void FakeMounts::SeatOnMount(const Saddle& aSeat)
 Interaction FakeMounts::Remove(SubjectId aRider)
 {
     auto link = links.at(aRider);
+    if (m_soloSeat && m_soloSeat->link == link)
+        m_soloSeat.reset();
     slots.erase(link.horse.actor);
     links.erase(aRider);
     steering.erase(aRider);
@@ -152,7 +199,8 @@ void FakeMounts::EndPair(const Interaction& aLink)
 
 void FakeMounts::EndHorsePair(const Interaction& aDriver)
 {
-    if (slots.contains(aDriver.horse.actor) && slots.at(aDriver.horse.actor) == aDriver)
+    if (links.contains(aDriver.rider.actor) && links.at(aDriver.rider.actor) == aDriver &&
+        (!slots.contains(aDriver.horse.actor) || slots.at(aDriver.horse.actor) == aDriver))
         horsePairs.push_back(aDriver);
 }
 
@@ -214,7 +262,7 @@ std::vector<Interaction> FakeMounts::Links(WorldId aWorld) const
 {
     std::vector<Interaction> result;
     for (const auto& [id, link] : links)
-        if (link.world == aWorld)
+        if (link.world == aWorld && !Unregistered(link))
             result.push_back(link);
     return result;
 }

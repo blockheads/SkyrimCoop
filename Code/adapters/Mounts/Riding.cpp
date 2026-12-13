@@ -187,9 +187,9 @@ std::optional<ActorSource> Riding::Source(WorldId aWorld, ActorLife aHorse) cons
     return ActorSource{aHorse, row->key.form, row->handle};
 }
 
-std::vector<HorseReport> Riding::Horses() const
+HorseSurvey Riding::Horses() const
 {
-    std::vector<HorseReport> reports;
+    HorseSurvey reports;
     const auto frame = m_state ? m_state->frame.Read() : nullptr;
     if (!frame)
         return reports;
@@ -205,16 +205,21 @@ std::vector<HorseReport> Riding::Horses() const
         if (const auto slot = HeldBy(horse))
         {
             const auto* driver = frame->ByHandle(slot->actorHandle);
-            if (!driver || slot->targetHandle != row.handle || driver->key.body == frame->player ||
-                m_state->Find(slot.get()))
+            if (!driver || slot->targetHandle != row.handle || m_state->Find(slot.get()))
                 continue;
             const Reference rider(driver->handle, driver->identity, driver->key.form);
             if (!rider.Get() || HeldBy(rider.Get()) != slot)
                 continue;
+            if (driver->key.body == frame->player)
+            {
+                if (const auto where = m_copies.ReadLocation(source))
+                    reports.solo = HorseReport{row.key.body, {}, *where, frame->tick};
+                continue;
+            }
             npc = driver->key.body;
         }
         if (const auto where = m_copies.ReadLocation(source))
-            reports.push_back({row.key.body, npc, *where, frame->tick});
+            reports.horses.push_back({row.key.body, npc, *where, frame->tick});
     }
     return reports;
 }
@@ -255,11 +260,15 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
         view.link = link->id;
         view.pending = link->pending;
         view.nativeStarted = link->started;
+        // The original bindings predate our callbacks. A new model needs its own installation.
+        view.soloSeat = link->soloSeat && view.nodes == MountNodes{link->rider.key, link->horse.key};
     }
     if (const auto slot = HeldBy(mount))
     {
         // An unrecognised native slot is occupied. It must never authorize boarding or repair.
-        view.slot = Interaction{aWorld, {}, aHorse};
+        const bool local = slot == native && aRider == frame->player && slot->actorHandle == rider->handle &&
+                           slot->targetHandle == horse->handle;
+        view.slot = Interaction{aWorld, local ? aRider : ActorLife{}, aHorse};
         if (const auto driver = m_state->Find(slot.get()); driver && driver->id.horse == aHorse &&
                                                            driver->id.world == aWorld &&
                                                            driver->rider.handle == slot->actorHandle)

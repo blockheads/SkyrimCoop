@@ -12,6 +12,21 @@ std::atomic<uint64_t> s_serial;
 // The local start updates this hint. A hit still needs the registration and current press.
 std::atomic<const Actor*> s_localHorse;
 
+std::shared_ptr<NativeLink> ReadLink(const RegisteredActor& aRider, const RegisteredActor& aHorse)
+{
+    auto link = std::make_shared<NativeLink>();
+    link->references = std::make_unique<RidePair>(aRider, aHorse);
+    link->native = HeldBy(link->references->rider.Get());
+    const auto* mount = link->references->horse.Get();
+    if (!link->native || !mount || !mount->IsMount())
+        return {};
+    if (const auto slot = HeldBy(mount); slot != link->native)
+        link->driver = slot;
+    link->rider = aRider;
+    link->horse = aHorse;
+    return link;
+}
+
 bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
 {
     if (!apTarget || apTarget->formType != Actor::Type)
@@ -118,17 +133,32 @@ void Riding::Attached(RefrInteraction* apLink)
     const auto* horse = frame->ByHandle(apLink->targetHandle);
     if (!rider || !horse || (!g_attaching && rider->key.body != frame->player))
         return;
-    auto link = std::make_shared<NativeLink>();
-    link->references = std::make_unique<RidePair>(*rider, *horse);
-    link->native = HeldBy(link->references->rider.Get());
-    const auto* mount = link->references->horse.Get();
-    if (link->native.get() != apLink || !mount || !mount->IsMount())
-        return;
-    if (const auto slot = HeldBy(mount); slot != link->native)
-        link->driver = slot;
-    link->rider = *rider;
-    link->horse = *horse;
-    state->Register(std::move(link));
+    if (auto link = ReadLink(*rider, *horse); link && link->native.get() == apLink)
+        state->Register(std::move(link));
+}
+
+std::optional<Interaction> Riding::Adopt(const MountNodes& aNodes, const RidePress& aPress)
+{
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
+    if (!frame || m_state->closing || frame->world != aNodes.rider.world || frame->player != aPress.rider)
+        return {};
+    const auto* rider = frame->Find(aPress.rider);
+    const auto* horse = frame->Find(aPress.horse);
+    if (!rider || !horse || rider->key != aNodes.rider || horse->key != aNodes.horse)
+        return {};
+    const auto link = ReadLink(*rider, *horse);
+    if (!link || link->driver || !link->references->Matches(*link))
+        return {};
+    auto* const player = link->references->rider.Get();
+    auto* const mount = link->references->horse.Get();
+    if (player != PlayerCharacter::Get() || player->IsDead() || mount->IsDead() || !rider->Matches(player) ||
+        !horse->Matches(mount) || HeldBy(mount) != link->native)
+        return {};
+    m_state->Register(link, aPress.number);
+    if (!link->id.serial)
+        return {};
+    s_localHorse.store(mount, std::memory_order_relaxed);
+    return link->id;
 }
 
 uint64_t Riding::Detach(RefrInteraction* apLink, bool aFlag, Engine::SignatureOf<41539>* apOriginal)
@@ -148,15 +178,22 @@ uint64_t Riding::Detach(RefrInteraction* apLink, bool aFlag, Engine::SignatureOf
 
 thread_local const Interaction* g_attaching;
 
-void RideState::Register(std::shared_ptr<NativeLink> aLink)
+void RideState::Register(std::shared_ptr<NativeLink> aLink, uint64_t aSoloPress)
 {
     const std::lock_guard guard(lock);
     const auto current = frame.Read();
     if (closing || !current || current->world != aLink->rider.key.world || links.contains(aLink->native.get()))
         return; // 38699 resumes the interaction installed by 41532.
     Interaction id{aLink->rider.key.world, aLink->rider.key.body, aLink->horse.key.body, ++s_serial};
-    if (g_attaching && g_attaching->world == id.world && g_attaching->rider == id.rider &&
-        g_attaching->horse == id.horse)
+    if (aSoloPress)
+    {
+        if (approach || g_attaching || id.rider != current->player)
+            return;
+        aLink->soloSeat = true;
+        id.press = aSoloPress;
+    }
+    else if (g_attaching && g_attaching->world == id.world && g_attaching->rider == id.rider &&
+             g_attaching->horse == id.horse)
     {
         id.press = g_attaching->press;
         id.action = g_attaching->action;

@@ -74,6 +74,63 @@ TEST_CASE("Seat permission and its result belong to one driver, rider and press"
     CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Ignore);
 }
 
+TEST_CASE("Only the original seated driver can bring a solo interaction into the party", "[mounts][ride-recovery]")
+{
+    constexpr WorldId world{9};
+    const MountNodes nodes{{world, rider, 1, 2, 3, 4}, {world, horse, 4, 5, 6, 7}};
+    SeatView seen;
+    seen.nodes = nodes;
+    seen.mounted = true;
+    seen.sitState = 3;
+    seen.seatedPose = true;
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    seen.slot = Interaction{world, driver, horse};
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    seen.slot = Interaction{world, rider, horse, 44, press.number};
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    seen.slot = Interaction{world, rider, horse};
+    CHECK(CanAdoptRide(world, rider, horse, seen));
+    CHECK_FALSE(CanAdoptRide(WorldId{5}, rider, horse, seen));
+    seen.riderPairClip = true;
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    seen.riderPairClip = false;
+    seen.pending = true;
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    seen.pending = false;
+
+    const Interaction link{world, rider, horse, 44, press.number};
+    const RideStart start{press, link, permission};
+    const Seat seat{horse, rider, rider, permission, permission, 12, press.number};
+    seen.slot = seen.link = link;
+    CHECK_FALSE(CanAdoptRide(world, rider, horse, seen));
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Refused);
+    seen.soloSeat = true;
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Seated);
+    CHECK(DecidePassengerSeat(seat, seen, 12, nullptr) == SeatStep::Done);
+    seen.slot.reset();
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Refused);
+    seen.slot = link;
+    seen.soloSeat = false;
+    auto rebuilt = nodes;
+    ++rebuilt.horse.model;
+    seen.nodes = rebuilt;
+    CHECK(DecidePassengerSeat(seat, seen, 12, nullptr) == SeatStep::Seat);
+}
+
+TEST_CASE("Only the wait for a seat before native installation expires", "[mounts][passengers][ride-recovery]")
+{
+    SeatAttempt attempt{offer};
+    CHECK_FALSE(OfferExpired(attempt, 5000));
+    attempt.waitingSince = 5000;
+    CHECK_FALSE(OfferExpired(attempt, 7999));
+    CHECK(OfferExpired(attempt, 8000));
+    CHECK(OfferExpired(attempt, 4999));
+    attempt.phase = OfferPhase::Installing;
+    CHECK_FALSE(OfferExpired(attempt, 9000));
+    attempt.phase = OfferPhase::Reported;
+    CHECK_FALSE(OfferExpired(attempt, 9000));
+}
+
 TEST_CASE("A refused get-on cannot end another interaction even on the same horse", "[mounts][one-rider]")
 {
     const Interaction original{WorldId{9}, rider, horse, 44, 8};
@@ -212,6 +269,13 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     RideLink copy{link, ride};
     copy.driverCopy = true;
     CHECK(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    const Horse driven{horse, ride, Driven{{ana, driver, 4}}};
+    CHECK_FALSE(CanEndHorsePair(copy, seen, &driven, {}, false));
+    CHECK(CanEndHorsePair(copy, seen, &driven, {}, true));
+    CHECK_FALSE(CanEndHorsePair(copy, seen, &free, RideStart{press}, true));
+    const Horse replacement{horse, ActionId{32}, Driven{{ana, driver, 5}}};
+    CHECK_FALSE(CanEndHorsePair(copy, seen, &replacement, {}, true));
+    CHECK_FALSE(CanEndHorsePair(RideLink{link, ride}, seen, &driven, {}, true));
     seen.exitPlaying = true;
     auto plan = DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{100, 7});
     REQUIRE(plan.step == LinkStep::WaitForExit);
@@ -224,6 +288,7 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     CHECK(DecideCleanup(copy, seen, &free, {}, {}).step == LinkStep::WaitForExit);
     seen.exitPlaying = false;
     seen.slot->serial++;
+    CHECK_FALSE(CanEndHorsePair(copy, seen, &driven, {}, true));
     CHECK_FALSE(DecideReins(seat, rider, seen).steering.has_value());
     CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
 }

@@ -95,7 +95,7 @@ SeatStep DecidePassengerSeat(const Seat& aSeat, const SeatView& aView, std::opti
     if ((aView.link->action != aSeat.action && !HoldsSlot(aSeat, *aView.link)) || aView.link->rider != aSeat.rider ||
         aView.link->horse != aSeat.horse)
         return SeatStep::Wait;
-    if (Installed(aView))
+    if (Installed(aView) || aView.soloSeat)
         return SeatStep::Done;
     if (apLastAttempt && *apLastAttempt == Saddle{*aView.link, *aView.nodes})
         return SeatStep::Wait;

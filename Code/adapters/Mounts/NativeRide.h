@@ -34,6 +34,7 @@ struct NativeLink
     std::unique_ptr<RidePair> references;
     RegisteredActor rider;
     RegisteredActor horse;
+    bool soloSeat{};
     std::atomic<bool> pending;
     std::atomic<bool> started;
     std::atomic<bool> detached;
@@ -62,7 +63,7 @@ struct RideState
     std::vector<std::shared_ptr<Installation>> seats;
     [[nodiscard]] std::shared_ptr<NativeLink> Find(RefrInteraction* apLink);
     [[nodiscard]] std::shared_ptr<NativeLink> Find(const Interaction& aLink);
-    void Register(std::shared_ptr<NativeLink> aLink);
+    void Register(std::shared_ptr<NativeLink> aLink, uint64_t aSoloPress = 0);
     void Bindings(SeatView& aView, WorldId aWorld, ActorLife aRider, ActorLife aHorse);
     void Reap();
 };

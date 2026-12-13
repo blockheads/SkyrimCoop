@@ -37,10 +37,8 @@ struct FakeMounts final : MountPort
             return ActorSource{aHorse, key->form, key->form};
         return {};
     }
-    [[nodiscard]] std::vector<HorseReport> Horses() const override
-    {
-        return horses;
-    }
+    [[nodiscard]] HorseSurvey Horses() const override;
+    [[nodiscard]] std::optional<Interaction> Adopt(const MountNodes& aNodes, const RidePress& aPress) override;
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     [[nodiscard]] bool Activate(Game& aGame, ActorLife aRider, ActorLife aHorse);
     [[nodiscard]] bool Start(const RidePress& aPress);
@@ -62,6 +60,7 @@ struct FakeMounts final : MountPort
     [[nodiscard]] Interaction Remove(SubjectId aRider);
 
   private:
+    std::optional<Saddle> m_soloSeat;
     [[nodiscard]] std::optional<ActorKey> Key(ActorLife aBody) const;
     [[nodiscard]] bool Live(const MountNodes& aNodes) const;
     void Attach(const MountNodes& aNodes, ActionId aAction, uint64_t aPress);

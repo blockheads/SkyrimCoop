@@ -35,7 +35,8 @@ class Riding final : public MountPort
     static void DetachJobs();
     void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
     [[nodiscard]] std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const override;
-    [[nodiscard]] std::vector<HorseReport> Horses() const override;
+    [[nodiscard]] HorseSurvey Horses() const override;
+    [[nodiscard]] std::optional<Interaction> Adopt(const MountNodes& aNodes, const RidePress& aPress) override;
     [[nodiscard]] static bool Driving(const Actor* apActor);
 
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
