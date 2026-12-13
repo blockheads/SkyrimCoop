@@ -261,18 +261,6 @@ struct AliasStack
     bool operator==(const AliasStack&) const = default;
 };
 
-struct AliasTake
-{
-    ActorLife actor{};
-    SubjectId source{};
-    SubjectId stack{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(actor, source, stack);
-    }
-    bool operator==(const AliasTake&) const = default;
-};
-
 // One existing quest list, never an instruction to mint a new item. No after value means consumption.
 struct AliasEdit
 {

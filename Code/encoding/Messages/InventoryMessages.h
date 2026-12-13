@@ -6,8 +6,6 @@ namespace Payloads
 {
 using Coop::AliasEdit;
 using Coop::AliasMoved;
-using Coop::AliasStack;
-using Coop::AliasTake;
 using Coop::Amount;
 using Coop::DressItem;
 using Coop::Grab;
@@ -31,7 +29,6 @@ struct RequestTake final : MessageOf<Payloads::Take, kRequestTake> {};
 struct RequestGrab final : MessageOf<Payloads::Grab, kRequestGrab> {};
 struct RequestRelease final : MessageOf<Payloads::Release, kRequestRelease> {};
 struct RequestPose final : MessageOf<Payloads::Pose, kRequestPose> {};
-struct RequestAlias final : MessageOf<Payloads::AliasTake, kRequestAlias> {};
 struct RequestTrade final : MessageOf<Payloads::Trade, kRequestTrade> {};
 struct RequestAmount final : MessageOf<Payloads::Report, kRequestAmount> {};
 struct NotifyLooseItem final : MessageOf<Payloads::LooseItem, kNotifyLooseItem> {};
@@ -40,7 +37,6 @@ struct NotifyUnavailable final : MessageOf<Payloads::Unavailable, kNotifyUnavail
 struct NotifyQuantity final : MessageOf<Payloads::Quantity, kNotifyQuantity> {};
 struct NotifyAmount final : MessageOf<Payloads::Amount, kNotifyAmount> {};
 struct NotifyPose final : MessageOf<Payloads::Pose, kNotifyPose> {};
-struct NotifyAlias final : MessageOf<Payloads::AliasStack, kNotifyAlias> {};
 struct NotifyAliasMoved final : MessageOf<Payloads::AliasMoved, kNotifyAliasMoved> {};
 struct NotifyStock final : MessageOf<Payloads::Stock, kNotifyStock> {};
 // clang-format on
