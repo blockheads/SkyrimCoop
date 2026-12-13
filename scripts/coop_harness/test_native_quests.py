@@ -1,0 +1,108 @@
+"""Exercise the quest scenarios with observations from their existing command boundaries."""
+import unittest
+from unittest.mock import Mock, patch
+
+from .errors import TestFailure as Failure
+from .scenarios import native_quests, party_items
+from .test_live_oracles import wait
+
+
+def arrival(handle, location, *, visited=False, started=False, guest=0, done=True):
+    return dict(handle=handle, location=location, visited=visited, started=started, guest=guest, done=done)
+
+
+class NativeQuests(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Mock(failure=Failure, wait_for=wait)
+        self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
+
+    def test_quiet_admission_requires_stage_15_in_both_the_current_stage_and_done_list(self):
+        before = {"host": dict(stage=15, done=[15], stages=1), "guest": dict(stage=0, done=[])}
+        for stage, done in ((0, []), (15, []), (0, [15])):
+            with self.subTest(stage=stage, done=done):
+                row = dict(stage=stage, done=done, snapshot_pages=1, stages=0, fragments=0,
+                           flags=1, objectives=[], roles=[], history=[])
+                joined = dict(host=row, guest=row)
+                self.ctx.player_command.side_effect = AssertionError("Reached the census without stage 15")
+                with (patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect"),
+                      patch.object(native_quests, "read", side_effect=[{}, before, joined, joined, joined, {}])):
+                    with self.assertRaisesRegex(Failure, "guest loads stage 15"):
+                        native_quests.run(self.ctx)
+
+    def test_the_current_stage_must_match_the_live_objective(self):
+        self.assertTrue(native_quests.at_stage(dict(stage=20, done=[15, 20]), 20))
+        self.assertFalse(native_quests.at_stage(dict(stage=15, done=[15, 20]), 20))
+        self.assertFalse(native_quests.at_stage(dict(stage=20, done=[15]), 20))
+
+    def story(self, home, away, *, host_location=80, guest_location=80):
+        rows = {"host": dict(player_handle=11, copies=[22], player_location=host_location, arrivals=home),
+                "guest": dict(player_handle=33, player_location=guest_location, arrivals=away)}
+        self.ctx.player_command.return_value = {"player_id": 2}
+        armed = {who: dict(player_location=0) for who in rows}
+        with (patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect"),
+              patch.object(native_quests, "read", side_effect=[armed, rows, rows, rows, {}])):
+            native_quests.arrivals(self.ctx)
+
+    def test_transit_cannot_pass_for_the_destination_or_hide_a_later_guest_win(self):
+        transit = [arrival(11, 70, visited=True, started=True), arrival(22, 70)]
+        with self.assertRaisesRegex(Failure, "arrival"):
+            self.story(transit, [arrival(33, 70)])
+        self.story([arrival(11, 70), arrival(22, 70), arrival(11, 80),
+                    arrival(22, 80, visited=True, started=True, guest=2)],
+                   [arrival(33, 70), arrival(33, 80)])
+
+    def test_every_guest_ticket_at_the_destination_must_finish_without_a_visit_or_start(self):
+        host = [arrival(11, 80, visited=True, started=True), arrival(22, 80)]
+        self.story(host, [arrival(33, 80), arrival(33, 80)])
+        for extra in (arrival(33, 80, done=False), arrival(33, 80, visited=True), arrival(33, 80, started=True)):
+            with self.subTest(extra=extra), self.assertRaisesRegex(Failure, "arrival"):
+                self.story(host, [arrival(33, 80), extra])
+        with self.assertRaisesRegex(Failure, "arrival"):
+            self.story(host, [arrival(33, 80)], guest_location=70)
+        with self.assertRaisesRegex(Failure, "arrival"):
+            self.story(host, [arrival(33, 80)], host_location=0)
+
+    def test_only_one_matching_host_ticket_can_start_the_story(self):
+        local = arrival(11, 80, visited=True, started=True)
+        for host in ([local], [local, arrival(22, 80, done=False)],
+                     [local, arrival(22, 80, visited=True, started=True)],
+                     [arrival(11, 80), arrival(22, 80, visited=True, started=True, guest=3)]):
+            with self.subTest(host=host), self.assertRaisesRegex(Failure, "arrival"):
+                self.story(host, [arrival(33, 80)])
+
+
+class ArvelsJournal(unittest.TestCase):
+    book = dict(item=0x39654, name="[Q] Arvel's Journal", count=1)
+
+    def loot(self, guest_stacks, count=1, *, host_stacks=None):
+        ctx = Mock(failure=Failure, wait_for=wait)
+        ctx.player_copy.side_effect = AssertionError("A visual copy is not a player inventory")
+        bags = {"": [self.book] if host_stacks is None else host_stacks, "client": guest_stacks}
+        ctx.item_stacks.side_effect = lambda game, holder: bags[game]
+        ctx.item_count.side_effect = lambda game, holder, item: 0 if not ctx.take.called else (
+            count if game == "client" else 1)
+        party_items.scenario_arvels_journal_guest_loots(ctx)
+        return ctx
+
+    def test_both_local_bags_and_the_real_host_alias_are_required(self):
+        ctx = self.loot([self.book])
+        ctx.take.assert_called_once_with("client", "arvel")
+        ctx.expect_stack_extra.assert_called_once_with("", 0x14, 0x39654, party_items.ALIAS_EXTRA)
+        self.assertEqual({call.args for call in ctx.item_stacks.call_args_list}, {("", 0x14), ("client", 0x14)})
+        with self.assertRaisesRegex(Failure, "Arvel's Journal"):
+            self.loot([self.book], host_stacks=[dict(self.book, name="")])
+
+    def test_already_held_journal_cannot_prove_a_new_transfer(self):
+        ctx = Mock(failure=Failure, wait_for=wait)
+        ctx.item_count.return_value = 1
+        with self.assertRaisesRegex(Failure, "Arvel's Journal"):
+            party_items.scenario_arvels_journal_guest_loots(ctx)
+        ctx.take.assert_not_called()
+        ctx.console_on.assert_not_called()
+
+    def test_missing_duplicate_or_mistagged_guest_journal_fails(self):
+        for stacks, count in (([], 0), ([self.book], None), ([self.book], 2),
+                              ([dict(self.book, name="[Q] Other")], 1), ([dict(self.book, count=2)], 2),
+                              ([self.book, dict(self.book, name="")], 2)):
+            with self.subTest(stacks=stacks, count=count), self.assertRaisesRegex(Failure, "Arvel's Journal"):
+                self.loot(stacks, count)
