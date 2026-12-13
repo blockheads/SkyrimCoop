@@ -25,6 +25,12 @@ A collection recognized by the quest filter clears that mark. A fetch script wit
 matching filter can look like a sale.
 
 If the picker leaves, a child query passing PlayerRef still belongs to that departed player.
+Calls confined to a chest and an NPC can still run. A script that cached a copy before
+a wait can also keep its form ID. The party rules match it to the original query, reject
+a number reclaimed by a live actor and allow a substitute receiver only for a shared
+operation. An absent form ID gives no proof. The fake checks the case where the ID
+survives. Whether a particular suspended Papyrus call still has it needs a live read.
+
 The next sale payment uses up the seller mark without crediting another player. A later
 story grant can still reach everyone. The host checks the job's world, item, count and
 direction and rejects a destination belonging to another player. A retired recipient can

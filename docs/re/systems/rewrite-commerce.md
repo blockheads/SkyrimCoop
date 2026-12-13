@@ -55,10 +55,17 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   native removal. [RemoveItem](../../../Code/hooks/Intercepts/Holders.cpp) returns
   without calling the original for that press. An accepted transfer changes the
   guest bag through the normal amount message. A refusal leaves its contents alone.
+  A UI job can select and close after the game has already drained its input. Keep the
+  offer's ticket through the first input drain after the window disappears. This puts
+  the last selection ahead of dismissal. On cancellation the host rejects a late press
+  carrying the old ticket, even while the window is still closing.
 - For an NPC offering supplies, the picker registers a temporary holder list. The
   copy must match the host's contents before Show because actor reports carry
   equipment only and a visible menu borrows the item lists. The temporary viewer
   closes when the menu opens or the offer ends.
+  With protocol 59 the host sends `NotifyHolderOpened` after publishing the contents.
+  The guest waits for its own opening press and at least that revision before checking
+  the local list. An older broadcast for the same NPC cannot open the gift menu.
   A refused or unmatched list ends the offer without a container notice.
   The reverse direction is covered in the fake. We have no live result for an
   NPC giving supplies to a guest.
