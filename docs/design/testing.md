@@ -833,6 +833,20 @@ flow cleaned up its actors before returning. `report`, `crash` and the original 
 
 ### Quitting to desktop
 
+A disconnect destroys the session while Skyrim is still running. A harness unload must also drain
+native jobs and explicitly stop its workers before the DLL goes away. Quitting the process uses a
+different path. [DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain) marks process
+termination only on detach with a non-null reserved argument.
+[The Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/build/run-time-library-behavior?view=msvc-170)
+calls this entry point before global destructors. `PluginOwner` then leaves resources that need live
+game services or other threads to the OS. In particular, a rider must never detach a graph during
+process teardown. The quit flag does no work in the loader beyond the assignment.
+
+`UnitTests "[join][exit]"` checks ownership during reset, normal destruction and simulated termination.
+It cannot prove loader behavior. A live check needs a player quitting during a visit, the process
+exiting without a crash report and the other player returning to a usable game. Check both directions.
+Likewise `test_hook_install.py` checks source ordering only. It never exercises MinHook failure.
+
 The solo process-lifecycle scenarios launch a fresh game, use native menu input to select Quit and confirm it,
 and require Skyrim itself to exit without a new crash report. Wine helpers are stopped during cleanup:
 

@@ -54,3 +54,13 @@ polls outside profiling intervals. The player build fetches this detail on deman
 delivery. The sample ends at the time of the command and spans up to ten seconds. When
 the message buffer fills, the next complete millisecond after the last eviction starts the
 sample. The HUD shows the measured interval.
+
+## Player copy readback
+
+The carry probe compares the observed copy with the representation sent to that game. It checks the outfit
+and hands separately. `state` uses `SameCondition`, the same rule that schedules a correction. Health,
+magicka and stamina each tolerate the larger of 0.0001 and four float epsilons scaled by the largest
+absolute target component in that pool. The comparison ignores an unspecified mount owner and a dead
+actor's draw state. Gaze, biped, furniture and seated state have their own playback paths. A passing
+`state` flag provides no evidence for those paths. A copy's outfit also says nothing about the owner's
+unequipped quest items. Arvel's journal must be checked in each player's own inventory.
