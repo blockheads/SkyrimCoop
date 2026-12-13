@@ -111,7 +111,7 @@ struct SendInputChain : Hooks::Detour<68655>
         const auto route = s_callbacks.takeInput ? s_callbacks.takeInput(*appChain) : Hooks::InputRoute::Forward;
 #if COOP_TEST_HARNESS
         if (const auto observe = Hooks::g_inputObserver.load())
-            observe(*appChain, route != Hooks::InputRoute::Forward);
+            observe(*appChain, route);
 #endif
         return route;
     }
