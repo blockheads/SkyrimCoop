@@ -30,6 +30,16 @@ TEST_CASE("Returning from a private load requires id zero and the exact safe bac
     CHECK(CanRestoreIdentity({0, false}, {0, true}, false));
 }
 
+TEST_CASE("Only an explicit write can dismiss the gift picker", "[save][gift-menu][req:features/dialogue:R5]")
+{
+    for (const auto request : {SaveRequest::Save, SaveRequest::Console, SaveRequest::Quicksave})
+        CHECK(MayCloseGift(request));
+    for (const auto request : {SaveRequest::Autosave, SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave,
+                               SaveRequest::Load, SaveRequest::QueuedLoad, SaveRequest::Private})
+        CHECK_FALSE(MayCloseGift(request));
+    CHECK_FALSE(MayCloseGift({}));
+}
+
 TEST_CASE("One autosave warning belongs to the visit across changing worlds", "[save][req:features/session:R3]")
 {
     SavePublication gate;

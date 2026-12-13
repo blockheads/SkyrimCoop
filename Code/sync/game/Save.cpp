@@ -25,7 +25,7 @@ SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublicati
     const auto scripts = apInput->scripts.load();
     if (!scripts || scripts->SavePending())
     {
-        if (scripts && aRequest && !IsAutosave(*aRequest))
+        if (scripts && MayCloseGift(aRequest))
             scripts->RequestGiftClose();
         return {SaveFailure::NotReady};
     }

@@ -70,6 +70,7 @@ enum class SaveFailure : uint8_t
 
 [[nodiscard]] SaveFailure DeniedSave(SaveRequest aRequest, SaveMode aMode) noexcept;
 [[nodiscard]] SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten) noexcept;
+[[nodiscard]] bool MayCloseGift(std::optional<SaveRequest> aRequest) noexcept;
 [[nodiscard]] bool IsAutosave(SaveRequest aRequest) noexcept;
 
 struct SaveRefusal

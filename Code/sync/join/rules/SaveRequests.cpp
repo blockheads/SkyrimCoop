@@ -60,6 +60,11 @@ SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bo
     return SaveFailure::None;
 }
 
+bool MayCloseGift(std::optional<SaveRequest> aRequest) noexcept
+{
+    return aRequest == SaveRequest::Save || aRequest == SaveRequest::Console || aRequest == SaveRequest::Quicksave;
+}
+
 bool IsAutosave(SaveRequest aRequest) noexcept
 {
     return aRequest == SaveRequest::Autosave || aRequest == SaveRequest::QueueAutosave;

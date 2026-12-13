@@ -73,7 +73,9 @@ A successful return from 35727 alone cannot prove either a successful SKSE recor
 
 [CheckHostSave](../../../Code/sync/game/Save.cpp) checks the current publication,
 the host's live input, unanswered questions and unfinished script work before 35727.
-A manual save can ask to [dismiss an existing guest gift](rewrite-commerce.md#a-guest-gives-valdr-a-potion).
+A manual save, console save or quicksave can ask to
+[dismiss an existing guest gift](rewrite-commerce.md#a-guest-gives-valdr-a-potion).
+A queued or private check leaves the picker alone. An actual join handles it at its own save point.
 The first press reports that the party is not ready. A refusal before entering Skyrim
 never starts a new write. At the SKSE callback the same check runs again without
 requesting any action from the script system. Freezing Papyrus may have run callbacks
