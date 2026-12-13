@@ -39,6 +39,15 @@ struct GridCellArray
 
 static_assert(offsetof(GridCellArray, arr) == 0x18);
 
+struct TESImageSpaceModifier : TESForm
+{
+    bool animated;
+    uint8_t pad21[3];
+    float duration;
+};
+static_assert(offsetof(TESImageSpaceModifier, animated) == 0x20);
+static_assert(offsetof(TESImageSpaceModifier, duration) == 0x24);
+
 struct ImageSpaceModifierInstanceForm;
 
 // An image-space modifier running (CommonLibSSE-NG ImageSpaceModifierInstance, an NiObject).
@@ -56,9 +65,13 @@ struct ImageSpaceModifierInstance
 
 struct ImageSpaceModifierInstanceForm : ImageSpaceModifierInstance
 {
-    uint8_t pad8[0x28 - 0x8];
-    TESForm* pImod; // 28, TESImageSpaceModifier
+    static constexpr float kNotStarted = -10001.f; // 18567 writes the clock on the first render.
+    uint8_t pad8[0x20 - 0x8];
+    float started;
+    uint32_t pad24;
+    TESImageSpaceModifier* pImod;
 };
+static_assert(offsetof(ImageSpaceModifierInstanceForm, started) == 0x20);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, pImod) == 0x28);
 
 struct TES

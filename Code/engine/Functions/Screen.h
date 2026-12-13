@@ -5,6 +5,7 @@
 
 struct BSFixedString;
 struct IMessageBoxCallback;
+struct ImageSpaceModifierInstanceForm;
 struct TESForm;
 struct TESObjectREFR;
 template <class T> struct GameArray;
@@ -39,7 +40,8 @@ ENGINE_SIGNATURE(55498, void(void*, uint32_t, void*, bool));                    
 ENGINE_SIGNATURE(55568, bool());                                 // IsActivateControlsEnabled
 ENGINE_SIGNATURE(55569, bool());                                 // IsJournalControlsEnabled
 ENGINE_SIGNATURE(55584, void(void*, uint32_t, void*, uint32_t)); // TriggerScreenBlood
-ENGINE_SIGNATURE(55936, void(void*, uint32_t, TESForm*, float)); // ImageSpaceModifier.Apply
+// Apply tail-calls Trigger (18570), returning the new instance.
+ENGINE_SIGNATURE(55936, ImageSpaceModifierInstanceForm*(void*, uint32_t, TESForm*, float));
 ENGINE_SIGNATURE(55937, void(void*, uint32_t, TESForm*, float)); // ApplyCrossFade
 ENGINE_SIGNATURE(55939, void(void*, uint32_t, TESForm*));        // Remove
 ENGINE_SIGNATURE(55949, void(void*, uint32_t, void*, float));    // RemoveCrossFade

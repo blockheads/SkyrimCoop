@@ -13,10 +13,13 @@
 #include <Interface/UI.h>
 #include <Misc/GameVM.h>
 #include <RTTI.h>
+#include <TES.h>
+#include <VersionDb.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Scenes/PlayerScreen.h>
 #include <bit>
+#include <cmath>
 
 namespace Coop::Native
 {
@@ -49,6 +52,46 @@ TESForm* ResolveForm(uint32_t aId, FormType aType)
 {
     auto* form = aId ? TESForm::GetById(aId) : nullptr;
     return form && form->formType == aType && !form->IsDeleted() ? form : nullptr;
+}
+
+const float* ImageClock()
+{
+    POINTER_SKYRIMSE(float, clock, 400912);
+    return clock.Get();
+}
+
+ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
+{
+    auto* world = TES::Get();
+    if (!world)
+        return nullptr;
+    ImageSpaceModifierInstanceForm* latest{};
+    for (auto* instance : world->activeImageSpaceModifiers)
+        if (auto* image = instance ? instance->AsForm() : nullptr;
+            image && image->pImod && image->pImod->formID == aForm)
+            latest = image; // 18570 appends on each Apply.
+    return latest;
+}
+
+bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
+{
+    std::optional<float> start;
+    if (aEffect.elapsed > 0)
+    {
+        const auto* now = ImageClock();
+        if (!now || !aImage.animated || aEffect.elapsed > aImage.duration)
+            return false;
+        start = *now - aEffect.elapsed;
+        if (!std::isfinite(*start) || *start <= ImageSpaceModifierInstanceForm::kNotStarted)
+            return false;
+    }
+    ENGINE_FUNCTION(apply, 55936);
+    auto* instance = apply(nullptr, 0, &aImage, aEffect.strength);
+    if (!instance || instance != LatestImage(aImage.formID))
+        return false;
+    if (start)
+        instance->started = *start;
+    return true;
 }
 
 MenuInput ReadMenuInput(UI& aUi)
@@ -126,6 +169,20 @@ ScreenView PlayerScreen::Read() const
         seen.first = camera->state && camera->state->id == TESCameraState::kFirstPerson;
     }
     return seen;
+}
+
+std::optional<ImageTime> PlayerScreen::Image(uint32_t aForm) const
+{
+    const auto* image = LatestImage(aForm);
+    if (!image)
+        return {};
+    if (!image->pImod->animated)
+        return ImageTime{};
+    const auto* now = ImageClock();
+    if (!now)
+        return {};
+    const float elapsed = image->started > ImageSpaceModifierInstanceForm::kNotStarted ? *now - image->started : 0.f;
+    return ImageTime{elapsed, image->pImod->duration};
 }
 
 ScenePlayer PlayerScreen::Stage(const Location& aHost) const
@@ -244,7 +301,6 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
     }
     case ScreenOp::Image:
     case ScreenOp::Blend: {
-        ENGINE_FUNCTION(apply, 55936);
         ENGINE_FUNCTION(remove, 55939);
         ENGINE_FUNCTION(blend, 55937);
         ENGINE_FUNCTION(stop, 55949);
@@ -261,7 +317,7 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
         else if (aEffect.release)
             remove(nullptr, 0, image);
         else
-            apply(nullptr, 0, image, aEffect.strength);
+            return ApplyImage(*static_cast<TESImageSpaceModifier*>(image), aEffect);
         break;
     }
     case ScreenOp::Shake: {
