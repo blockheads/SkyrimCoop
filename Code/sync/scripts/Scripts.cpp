@@ -218,8 +218,9 @@ bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
     {
         const auto view = m_input->View();
         const auto member = std::ranges::find(view->party, order.player, &ScriptMember::player);
+        // OrderScript checked travel at acceptance. Starting a trip afterwards does not undo a deed.
         if (!m_port || !m_session.AcceptingInput() || member == view->party.end() || !member->alive ||
-            member->travelling || member->body != order.character || !m_input->BodyQuest(order.stage.source) ||
+            member->body != order.character || !m_input->BodyQuest(order.stage.source) ||
             m_input->BodyQuest(order.stage.quest))
             continue;
         ScriptCause story{view->world, {{}, {}, order.player, order.character}};

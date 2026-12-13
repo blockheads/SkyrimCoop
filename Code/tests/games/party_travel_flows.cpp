@@ -280,12 +280,25 @@ TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast trave
     ScriptAction order{ScriptOp::Stage, ben, second};
     order.stage = stage;
     Session sender(world, ben, ana);
-    sender.Send(MessageFrom<RequestScriptAction>(order));
-    for (auto& packet : sender.Outgoing())
-        host.Bind(ben).Receive(std::move(packet.bytes));
+    const auto request = [&] {
+        sender.Send(MessageFrom<RequestScriptAction>(order));
+        for (auto& packet : sender.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+    };
+    request();
+    Frames(1);
+    REQUIRE(home.scripts.advanced == std::vector{stage});
+
+    // The trip has now started. A new stage from the same guest must wait until arrival.
+    order.stage.stage = 30;
+    home.scripts.stages.insert({stage.quest, 30});
+    request();
     Frames(24);
     Together(road);
     CHECK(home.scripts.advanced == std::vector{stage});
+    request();
+    Frames(1);
+    CHECK(home.scripts.advanced == std::vector{stage, order.stage});
 }
 
 TEST_CASE_METHOD(TravelGames, "A dead guest neither blocks fast travel nor stays behind",
