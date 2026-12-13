@@ -1,3 +1,4 @@
+#include <Messages/CopyMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <algorithm>
 #include <array>
@@ -1836,6 +1837,36 @@ TEST_CASE("A deed reaches a mod's personal helper only on a guest that owns that
         CHECK_FALSE(games.guest.ScriptInput()->BodyQuest(method.quest));
         CHECK(games.guest.ScriptInput()->PersonalStatus().Count(BodyDrop::Owner) == 1);
     }
+}
+
+TEST_CASE_METHOD(ScriptGames, "A personal method queued with a respawn starts on the new player life",
+                 "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const ActorLife next{second.actor, LifeId{2}};
+    const BodyMethod feed{kVampireQuest, "PlayerVampireQuestScript", "VampireFeed", {}};
+    const auto receiver = guest.ScriptInput();
+    constexpr uint64_t quest = 0xffff00000000ULL | kVampireQuest;
+    REQUIRE(receiver->BodyQuest(quest));
+    // DispatchMethodCall creates the VM query immediately. Its stack can start on a later frame.
+    away.onInvoke = [&](const BodyMethod& method) { receiver->Query(1, {}, quest, {}, method.name); };
+    Session wire(world, ana, ana);
+    REQUIRE(wire.Admit(ana));
+    REQUIRE(wire.Admit(ben));
+    HostOutput out(wire);
+    out.SendTo(ben, MessageFrom<NotifyPlayerLife>(next));
+    out.SendTo(ben, MessageFrom<NotifyBodyCall>({second, feed}));
+    out.SendTo(ben, MessageFrom<NotifyBodyCall>({next, feed}));
+    for (auto& packet : wire.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    awayActors.player = Dressed(next);
+    guest.UpdateAt(now + 16);
+    guest.BetweenFrames();
+    REQUIRE(away.actions == std::vector{feed});
+    receiver->Start(1, 2);
+    const auto call = receiver->Native(2, quest);
+    CHECK(call.cause.personal);
+    CHECK(call.cause.line.character == next);
+    receiver->End(2);
 }
 
 TEST_CASE_METHOD(ScriptGames, "An unsupported guest call affects neither body and a refused delivery is counted once",

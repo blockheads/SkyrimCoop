@@ -24,6 +24,7 @@ struct FakeScripts final : ScriptPort
     explicit FakeScripts(Installed aRecords) : installed(std::move(aRecords)) {}
     std::vector<BodyMethod> actions;
     bool acceptMethod{true};
+    std::function<void(const BodyMethod&)> onInvoke;
     std::vector<BodyDrop> warnings;
     void WarnScript(BodyDrop aReason) override
     {
@@ -41,6 +42,8 @@ struct FakeScripts final : ScriptPort
     {
         if (!acceptMethod)
             return false;
+        if (onInvoke)
+            onInvoke(aMethod);
         actions.push_back(aMethod);
         return true;
     }

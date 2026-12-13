@@ -137,6 +137,42 @@ TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it sc
     CHECK(home.checks.empty());
 }
 
+TEST_CASE_METHOD(Watchers, "Two scripts waiting on the same camera keep their own deadlines",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    constexpr WaitingStack firstCall{71, 1, 12}, later{72, 2, 12};
+    away.visible = true;
+    REQUIRE_FALSE(Ask().has_value());
+    REQUIRE(vm->sight.Wait(firstCall, wall) == ScriptPost::Queued);
+    Frames(36, true);
+    REQUIRE(vm->sight.Wait(later, wall) == ScriptPost::Queued);
+    Frames(3, true);
+    REQUIRE(home.returns.empty());
+    Frames(1); // The shared reply arrives at the first call's deadline.
+    REQUIRE(home.returns.size() == 2);
+    CHECK(home.returns[0] == std::pair{firstCall, false});
+    CHECK(home.returns[1] == std::pair{later, true});
+    CHECK(Ask() == true);
+}
+
+TEST_CASE_METHOD(Watchers, "An unavailable viewer does not report losing sight of a wall",
+                 "[questions][conditions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible.reset(); // No live player camera in this sample.
+    REQUIRE_FALSE(Ask().has_value());
+    Frames(8);
+    CHECK_FALSE(Ask().has_value());
+    away.visible = true;
+    Frames(8);
+    REQUIRE(Ask() == true);
+    away.visible.reset();
+    Frames(8);
+    CHECK(Ask() == true);
+    away.visible = false;
+    Frames(8);
+    CHECK(Ask() == false);
+}
+
 TEST_CASE_METHOD(Watchers, "Continuous sight changes survive a round trip longer than every renewal",
                  "[questions][conditions][sight][req:party/who-the-player-is:R3]")
 {
