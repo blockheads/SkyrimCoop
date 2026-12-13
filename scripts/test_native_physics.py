@@ -14,6 +14,19 @@ def row():
 
 
 class NativePhysicsTests(unittest.TestCase):
+    def test_the_lift_never_starts_during_an_arrival_fade(self):
+        ctx = Mock()
+        ctx.game.return_value.read_status.return_value = dict(player_id=2)
+        ctx.game_window.return_value = ({}, "window")
+        ctx.takes_input.return_value = False
+        ctx.wait_for.side_effect = lambda label, check, timeout, **kw: check() or self.fail("not ready")
+        ctx.player_command.return_value = dict(row(), cell=carry.INN)
+        with (patch.object(native_physics.pickup, "connect"), patch.object(carry, "aim"),
+              patch.object(native_physics, "subprocess") as inputs, self.assertRaisesRegex(AssertionError, "not ready")):
+            native_physics.run(ctx)
+        ctx.takes_input.assert_called_with("guest")
+        inputs.run.assert_not_called()
+
     def test_lift_checks_the_grip_through_the_turn_and_releases_e_on_failure(self):
         ctx = Mock(failure=RuntimeError)
         ctx.game.return_value.read_status.return_value = dict(player_id=2)

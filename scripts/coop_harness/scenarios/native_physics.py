@@ -54,6 +54,7 @@ def run(ctx):
     wait("Both games see the same loose tankard", lambda r: pickup.available(r, 1)
          and all(row.get("body") for row in r.values()))
     before = dict(rows)
+    ctx.wait_for("guest takes input before the lift", lambda: ctx.takes_input("guest"), 10)
     carry.aim(ctx, "guest")
     env, window = ctx.game_window("guest")
     subprocess.run(["xdotool", "windowfocus", window], env=env, check=True)
