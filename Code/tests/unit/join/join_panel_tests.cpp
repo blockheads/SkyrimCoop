@@ -144,7 +144,9 @@ TEST_CASE("Only a connected guest with an authenticated offer can open the picke
     const auto offer = DescribeJoin(facts);
     REQUIRE(offer.choices.size() == 2);
     CHECK(DecideJoinAction(offer, 1, 0).character == rows.front());
-    CHECK(DecideJoinCommand(facts, JoinCommand::Join).action == JoinAction::Notify);
+    const auto duringPick = DecideJoinCommand(facts, JoinCommand::Join);
+    CHECK(duringPick.action == JoinAction::Notify);
+    CHECK(duringPick.notice.contains("cancel"));
     CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Cancel);
 
     facts.hasOffer = false;
