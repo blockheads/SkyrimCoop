@@ -39,9 +39,9 @@ void HostMounts::Publish(const Horse& aHorse)
     m_out.Broadcast(MessageFrom<NotifyHorse>(aHorse));
 }
 
-void HostMounts::Refuse(PlayerId aPlayer, const RidePress& aPress, RideReason aReason)
+void HostMounts::Refuse(PlayerId aPlayer, const RideRefusal& aReply)
 {
-    m_out.SendTo(aPlayer, MessageFrom<NotifyRideRefused>({aPress, aReason}));
+    m_out.SendTo(aPlayer, MessageFrom<NotifyRideRefused>(aReply));
 }
 
 bool HostMounts::Report(PlayerId aSender, const HorseReport& aReport, const ActorFacts& aMount, const ActorFacts& aNpc,
@@ -81,7 +81,7 @@ void HostMounts::Cancel(PlayerId aPlayer)
         return;
     const auto& seat = offer.mapped();
     m_uses.Release(seat.rider, seat.id);
-    Refuse(aPlayer, {seat.horse, seat.rider, seat.ride, seat.press}, RideReason::Cancelled);
+    Refuse(aPlayer, {{seat.horse, seat.rider, seat.ride, seat.press}, RideReason::Cancelled});
 }
 
 void HostMounts::Press(PlayerId aSender, const RidePress& aPress, const ActorFacts& aMount, ActorFacts aRider)
@@ -91,16 +91,16 @@ void HostMounts::Press(PlayerId aSender, const RidePress& aPress, const ActorFac
         return;
     last = aPress.number;
     auto* horse = Find(m_horses, aPress.horse.actor);
-    const auto decision = DecideBoard(horse, aMount, aRider, aSender, aPress, Find(m_offers, aSender));
-    if (!horse || decision == Board::Refuse)
-        return Refuse(aSender, aPress,
-                      horse && horse->ride != aPress.rideSeen ? RideReason::Changed : RideReason::Unavailable);
+    const auto result = DecideBoard(horse, aMount, aRider, aSender, aPress, Find(m_offers, aSender));
+    if (const auto* refusal = std::get_if<RideRefusal>(&result))
+        return Refuse(aSender, *refusal);
 
+    const auto decision = std::get<Board>(result);
     const auto id = m_out.NewAction();
     if (decision == Board::Join)
     {
         if (!m_uses.Hold(aRider.body, {Role::Boarding, id}))
-            return Refuse(aSender, aPress, RideReason::Unavailable);
+            return Refuse(aSender, {aPress, RideReason::Unavailable});
         const Boarding offer{id, horse->ride, horse->body, aRider.body, aSender, aPress.number};
         m_offers.emplace(aSender, offer);
         return m_out.SendTo(aSender, MessageFrom<NotifySeatOffer>(offer));
@@ -111,7 +111,7 @@ void HostMounts::Press(PlayerId aSender, const RidePress& aPress, const ActorFac
         aRider.use.reset();
     }
     if (!m_uses.Start(aMount, Role::Ridden, aRider, Role::Driving, id))
-        return Refuse(aSender, aPress, RideReason::Unavailable);
+        return Refuse(aSender, {aPress, RideReason::Unavailable});
     horse->ride = id;
     horse->state = Starting{{aSender, aRider.body, aPress.number}};
     Publish(*horse);

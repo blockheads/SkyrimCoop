@@ -5,13 +5,6 @@
 
 namespace Coop
 {
-enum class Board : uint8_t
-{
-    Refuse,
-    Drive,
-    ReplaceOfferAndDrive,
-    Join
-};
 enum class Resolution : uint8_t
 {
     Ignore,

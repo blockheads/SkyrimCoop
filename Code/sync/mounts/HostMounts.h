@@ -24,7 +24,7 @@ class HostMounts
 
   private:
     void Publish(const Horse& aHorse);
-    void Refuse(PlayerId aPlayer, const RidePress& aPress, RideReason aReason);
+    void Refuse(PlayerId aPlayer, const RideRefusal& aReply);
     void Cancel(PlayerId aPlayer);
     [[nodiscard]] std::optional<DriveChange> Clear(Horse& aHorse, bool aRemoved = false);
     HostOutput m_out;

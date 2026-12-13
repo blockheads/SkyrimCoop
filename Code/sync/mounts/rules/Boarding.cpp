@@ -49,12 +49,15 @@ HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apC
     return {HorseStep::Replace, aNpc};
 }
 
-Board DecideBoard(const Horse* apHorse, const ActorFacts& aMount, const ActorFacts& aRider, PlayerId aSender,
-                  const RidePress& aPress, const Boarding* apOffer)
+std::variant<Board, RideRefusal> DecideBoard(const Horse* apHorse, const ActorFacts& aMount, const ActorFacts& aRider,
+                                            PlayerId aSender, const RidePress& aPress, const Boarding* apOffer)
 {
-    if (!apHorse || apHorse->body != aPress.horse || aMount.body != aPress.horse || apHorse->ride != aPress.rideSeen ||
-        aRider.body != aPress.rider || !aRider.player || aRider.owner != aSender || !aMount.alive || !aRider.alive)
-        return Board::Refuse;
+    if (apHorse && apHorse->ride != aPress.rideSeen)
+        return RideRefusal{aPress, RideReason::Changed};
+    const RideRefusal unavailable{aPress, RideReason::Unavailable};
+    if (!apHorse || apHorse->body != aPress.horse || aMount.body != aPress.horse || aRider.body != aPress.rider ||
+        !aRider.player || aRider.owner != aSender || !aMount.alive || !aRider.alive)
+        return unavailable;
     if (std::holds_alternative<Free>(apHorse->state))
     {
         auto rider = aRider;
@@ -63,13 +66,13 @@ Board DecideBoard(const Horse* apHorse, const ActorFacts& aMount, const ActorFac
         if (replace)
             rider.use.reset();
         if (!CanStartTogether(aMount, rider))
-            return Board::Refuse;
+            return unavailable;
         return replace ? Board::ReplaceOfferAndDrive : Board::Drive;
     }
     const auto* ride = std::get_if<Driven>(&apHorse->state);
     if (!ride || aRider.use || ride->driver.player == aSender || ride->passengers.contains(aSender) ||
         aMount.use != Claim{Role::Ridden, apHorse->ride})
-        return Board::Refuse;
+        return unavailable;
     return Board::Join;
 }
 

@@ -21,25 +21,33 @@ TEST_CASE("An empty period cannot become permission to board a later ride", "[mo
     Horse free{horse, ride};
     auto use = mount;
     auto guest = player;
-    CHECK(DecideBoard(&free, use, guest, ben, press, nullptr) == Board::Drive);
-    CHECK(DecideBoard(nullptr, use, guest, ben, press, nullptr) == Board::Refuse);
-    CHECK(DecideBoard(&free, use, guest, ana, press, nullptr) == Board::Refuse);
+    CHECK(std::get<Board>(DecideBoard(&free, use, guest, ben, press, nullptr)) == Board::Drive);
+    CHECK(std::get<RideRefusal>(DecideBoard(nullptr, use, guest, ben, press, nullptr)) ==
+          RideRefusal{press, RideReason::Unavailable});
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ana, press, nullptr)) ==
+          RideRefusal{press, RideReason::Unavailable});
     guest.use = Claim{Role::Boarding, permission};
-    CHECK(DecideBoard(&free, use, guest, ben, press, &offer) == Board::Refuse);
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ben, press, &offer)) ==
+          RideRefusal{press, RideReason::Unavailable});
     auto fresh = press;
     ++fresh.number;
-    CHECK(DecideBoard(&free, use, guest, ben, fresh, &offer) == Board::ReplaceOfferAndDrive);
+    CHECK(std::get<Board>(DecideBoard(&free, use, guest, ben, fresh, &offer)) == Board::ReplaceOfferAndDrive);
     guest.use = Claim{Role::Passenger, permission};
-    CHECK(DecideBoard(&free, use, guest, ben, fresh, &offer) == Board::Refuse);
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ben, fresh, &offer)) ==
+          RideRefusal{fresh, RideReason::Unavailable});
     guest.use.reset();
     free.state = Driven{{ana, driver, 1}};
     free.ride = ActionId{15};
     use.use = Claim{Role::Ridden, free.ride};
-    CHECK(DecideBoard(&free, use, guest, ben, press, nullptr) == Board::Refuse);
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ben, press, nullptr)) ==
+          RideRefusal{press, RideReason::Changed});
     fresh.rideSeen = free.ride;
-    CHECK(DecideBoard(&free, use, guest, ben, fresh, nullptr) == Board::Join);
+    CHECK(std::get<Board>(DecideBoard(&free, use, guest, ben, fresh, nullptr)) == Board::Join);
     guest.alive = false;
-    CHECK(DecideBoard(&free, use, guest, ben, fresh, nullptr) == Board::Refuse);
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ben, fresh, nullptr)) ==
+          RideRefusal{fresh, RideReason::Unavailable});
+    CHECK(std::get<RideRefusal>(DecideBoard(&free, use, guest, ben, press, nullptr)) ==
+          RideRefusal{press, RideReason::Changed});
     CHECK_FALSE(CanStartTogether(player, player));
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <mounts/MountTypes.h>
 #include <party/ActivityTypes.h>
+#include <variant>
 
 namespace Coop
 {
@@ -15,13 +16,20 @@ struct HorseUpdate
     HorseStep step{};
     std::optional<ActorFacts> rider;
 };
+enum class Board : uint8_t
+{
+    Drive,
+    ReplaceOfferAndDrive,
+    Join
+};
 [[nodiscard]] PlayerId HorseWriter(const Horse* apHorse, ActorLife aBody, PlayerId aOwner);
 [[nodiscard]] bool HorseChanged(const Horse* apCurrent, const HorseReport& aReport);
 [[nodiscard]] HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apCurrent,
                                             const HorseReport& aReport, ActorFacts aMount, ActorFacts aNpc,
                                             bool aNpcRetired);
-[[nodiscard]] Board DecideBoard(const Horse* apHorse, const ActorFacts& aMount, const ActorFacts& aRider,
-                                PlayerId aSender, const RidePress& aPress, const Boarding* apOffer);
+[[nodiscard]] std::variant<Board, RideRefusal> DecideBoard(const Horse* apHorse, const ActorFacts& aMount,
+                                                          const ActorFacts& aRider, PlayerId aSender,
+                                                          const RidePress& aPress, const Boarding* apOffer);
 [[nodiscard]] Resolution ResolveBoarding(PlayerId aSender, const Boarding& aOffer, const Horse& aHorse,
                                          const ActorFacts& aRider, const BoardingResult& aResult);
 [[nodiscard]] Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts& aRider,
