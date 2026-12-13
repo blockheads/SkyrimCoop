@@ -121,7 +121,8 @@ class Pairs final : public KillMovePort
         QueuedKill queued;
         uint32_t handle{};
         const Actor* identity{};
-        const MiddleProcess* middle{}; // Equality key only. The process owns the flag, not the graph.
+        // Equality key for the queued flag only. An address can be reused, so this cannot authorize playback.
+        const MiddleProcess* middle{};
         std::shared_ptr<PairCallbacks> input;
         KillPermission permission;
         bool delivered{};

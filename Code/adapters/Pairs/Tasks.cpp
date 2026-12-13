@@ -99,6 +99,7 @@ void Pairs::Push(TaskQueueInterface* apQueue, const BSPackedTask* apTask, Engine
             return;
         unused = m_jobs.extract(it);
     }
+    // Still on the caller that set the flag through 37319. No node or inline dispatch took it.
     if (unused.mapped().input->Read())
         ReleaseQueued(unused.mapped());
     Cancel(unused.mapped());
