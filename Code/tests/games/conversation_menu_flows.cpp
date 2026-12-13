@@ -277,12 +277,13 @@ TEST_CASE("A spoken barter fragment opens on its picker and advances only that c
 
     // FavorDialogueScript.Persuade is personal even though the host runs the fragment.
     const StoryReward practice{.kind = Award::AdvanceSkill, .amount = remote ? 12.f : 10.f, .name = "Speechcraft"};
-    const auto grant =
-        fragment.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, practice);
-    REQUIRE(grant.has_value() == remote);
-    if (grant)
-        vm->Granted(*grant);
-    else
+    const auto award =
+        fragment.PlanAward({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, practice);
+    REQUIRE(award.grant.has_value() == remote);
+    CHECK(award.runNative == !remote);
+    if (award.grant)
+        vm->Granted(*award.grant);
+    if (award.runNative)
         REQUIRE(games.home.native.Apply(practice, false, std::make_shared<std::atomic_bool>(false)));
     games.Frame(12);
     REQUIRE(picker.native.applied == std::vector{practice});

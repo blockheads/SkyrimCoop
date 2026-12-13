@@ -569,7 +569,7 @@ TEST_CASE_METHOD(ScriptGames, "A picker leaves between the dialogue choice and t
                       NativeCall{{"Actor", "OpenInventory"}, innkeeper},
                       NativeCall{{"Game", "ShowTrainingMenu"}, 0, innkeeper}})
     {
-        CAPTURE(call.kind.task);
+        CAPTURE(static_cast<unsigned>(call.kind.task));
         call.forceInventory = true;
         const auto plan = fragment.Plan(call);
         REQUIRE(plan.cause.departed);
@@ -578,13 +578,14 @@ TEST_CASE_METHOD(ScriptGames, "A picker leaves between the dialogue choice and t
     }
 
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
-    const auto practice = fragment.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech);
-    const bool runNative = !practice || practice->only == PlayerId{};
-    CHECK_FALSE(runNative);
-    CHECK_FALSE(practice);
-    const auto shared = fragment.Grant({.self = 0x14, .script = "TIF__00036A32", .function = "Fragment_0"}, speech);
-    REQUIRE(shared);
-    CHECK(shared->only == PlayerId{});
+    const auto practice =
+        fragment.PlanAward({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech);
+    CHECK_FALSE(practice.runNative);
+    CHECK_FALSE(practice.grant);
+    const auto shared = fragment.PlanAward({.self = 0x14, .script = "TIF__00036A32", .function = "Fragment_0"}, speech);
+    CHECK(shared.runNative);
+    REQUIRE(shared.grant);
+    CHECK(shared.grant->only == PlayerId{});
 }
 
 TEST_CASE_METHOD(ScriptGames, "A picker waits briefly for the trainer and never replays an expired menu",

@@ -31,13 +31,13 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     const ScriptInvocation turnIn{host.ScriptInput()->View(),
                                   {world, {{}, {}, guestTurnIn ? ben : ana, guestTurnIn ? second : first}, 40}};
     const StoryReward award{.kind = Award::AdvanceSkill, .amount = 10, .name = "Alteration"};
-    const auto grant = turnIn.Grant({.self = 0x14}, award);
+    const auto grant = turnIn.PlanAward({.self = 0x14}, award).grant;
     REQUIRE(grant);
     REQUIRE(home.native.Apply(award, false, std::make_shared<std::atomic_bool>(false)));
     host.ScriptInput()->Granted(*grant);
     const auto direct = [&](const StoryReward& aReward) {
         const ScriptInvocation call{host.ScriptInput()->View(), {world}};
-        const auto shared = call.Grant({.self = 0x14}, aReward);
+        const auto shared = call.PlanAward({.self = 0x14}, aReward).grant;
         REQUIRE(shared);
         REQUIRE(home.native.Apply(aReward, false, std::make_shared<std::atomic_bool>(false)));
         host.ScriptInput()->Granted(*shared);
@@ -68,8 +68,10 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     CHECK_FALSE(away.native.quiet.front());
 
     const ScriptInvocation picked{host.ScriptInput()->View(), {world, {{}, {}, ben, second}}};
-    const auto personal = picked.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"},
-                                       {.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"});
+    const auto personal = picked
+                              .PlanAward({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"},
+                                         {.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"})
+                              .grant;
     REQUIRE(personal);
     host.ScriptInput()->Granted(*personal);
     Story({Award::Relationship, 0x1414D, 4});
@@ -106,7 +108,7 @@ TEST_CASE_METHOD(RewardGames, "One teaching and one soul reach all three players
         script.cause.line = {{}, {}, ben, second};
     for (const auto& award : {StoryReward{Award::TeachWord, learned}, soul})
     {
-        const auto gift = script.Grant({.self = 0x14}, award);
+        const auto gift = script.PlanAward({.self = 0x14}, award).grant;
         REQUIRE(gift);
         REQUIRE(gift->only == PlayerId{});
         Story(gift->reward);
@@ -151,7 +153,7 @@ TEST_CASE_METHOD(RewardGames, "Harbinger and Beast Form are shared, transformati
     const StoryReward harbinger{Award::AddToFaction, 0x1070DD};
     const StoryReward beast{Award::AddSpell, 0x92C48};
     ScriptInvocation line{host.ScriptInput()->View(), {world, {{}, {}, ben, second}}};
-    const auto gift = line.Grant({.self = 0x14}, harbinger);
+    const auto gift = line.PlanAward({.self = 0x14}, harbinger).grant;
     REQUIRE(gift);
     REQUIRE(gift->only == PlayerId{});
     Story(gift->reward);
@@ -162,9 +164,9 @@ TEST_CASE_METHOD(RewardGames, "Harbinger and Beast Form are shared, transformati
     REQUIRE(away.save.sheet);
     CHECK(away.save.sheet->spells == std::vector{beast.form});
     CHECK(home.save.sheet->spells == away.save.sheet->spells);
-    CHECK_FALSE(line.Grant({.self = 0x14, .body = true}, {Award::AddToFaction, 0x91822}));
+    CHECK_FALSE(line.PlanAward({.self = 0x14, .body = true}, {Award::AddToFaction, 0x91822}).grant);
     line.cause.personal = true;
-    CHECK_FALSE(line.Grant({.self = 0x14}, harbinger));
+    CHECK_FALSE(line.PlanAward({.self = 0x14}, harbinger).grant);
     Frame(10);
     CHECK(away.native.applied == std::vector{harbinger, beast});
     CHECK(home.native.applied == away.native.applied);
@@ -421,8 +423,8 @@ TEST_CASE_METHOD(RewardGames, "A speaker's persuasion and a body effect stay per
     const StoryReward health{.kind = Award::ModActorValue, .amount = 10, .name = "Health"};
     REQUIRE(home.native.Apply(speech, false, std::make_shared<std::atomic_bool>(false)));
     REQUIRE(home.native.Apply(health, false, std::make_shared<std::atomic_bool>(false)));
-    CHECK_FALSE(local.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech));
-    CHECK_FALSE(local.Grant({.self = 0x14, .body = true}, health));
+    CHECK_FALSE(local.PlanAward({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech).grant);
+    CHECK_FALSE(local.PlanAward({.self = 0x14, .body = true}, health).grant);
     Frame(10);
     CHECK(home.save.sheet->skills[11].experience == 10);
     CHECK(home.save.sheet->permanent.at(24) == 110);

@@ -345,7 +345,7 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         target = Named(aName, "RemoteCast") ? 2 : 1;
 }
 
-std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryReward aReward) const
+AwardPlan ScriptInvocation::PlanAward(RewardSource aSource, StoryReward aReward) const
 {
     if (view->local != view->host || cause.world != view->world || cause.personal || aSource.body ||
         aSource.equipment || !ValidAward(aReward))
@@ -359,13 +359,16 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
     if (aReward.kind == Award::AdvanceSkill && Named(aReward.name, "Speechcraft") &&
         Named(aSource.script, "FavorDialogueScript") && Named(aSource.function, "Persuade"))
     {
-        const auto* picker = Addressed(*view, cause);
-        if (!picker || picker->player == view->local || picker->player != cause.line.player ||
+        const auto deed = CurrentDeed(*view, cause);
+        if (deed.departed)
+            return {.runNative = false};
+        const auto* picker = Addressed(*view, deed);
+        if (!picker || picker->player == view->local || picker->player != deed.line.player ||
             (aSource.self != kLocalPlayer && picker != target))
             return {};
-        return ScriptGrant{std::move(aReward), picker->player, picker->body};
+        return {.runNative = false, .grant = ScriptGrant{std::move(aReward), picker->player, picker->body}};
     }
-    return ScriptGrant{std::move(aReward)};
+    return {.grant = ScriptGrant{std::move(aReward)}};
 }
 
 std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
@@ -445,11 +448,14 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
                         (plan.remote && !RemoteOwner(aView, aCause.line.player, aCause.line.character));
         return plan;
     }
+    const bool menu =
+        plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training;
+    if (aCause.departed && (menu || plan.task == NativeTask::Gift))
+        plan.suppress = true;
     // The remote picker opens the container directly. The host must first apply OpenInventory's gate.
     if (plan.remote && plan.task == NativeTask::Inventory && !aCall.teammate && !aCall.forceInventory)
         plan.suppress = true;
-    plan.open = plan.remote && !plan.suppress &&
-                (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training);
+    plan.open = menu && plan.remote && !plan.suppress;
     if (plan.task == NativeTask::Remove && aView.local == aView.host && !plan.suppress && !aCause.personal &&
         !aCause.departed && aCall.form && ItemId{aCall.form} != kGold)
     {

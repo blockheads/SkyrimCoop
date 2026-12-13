@@ -239,6 +239,12 @@ struct ScriptGrant
     ActorLife body{};
 };
 
+struct AwardPlan
+{
+    bool runNative{true};
+    std::optional<ScriptGrant> grant;
+};
+
 struct RewardSource
 {
     uint32_t self{};
@@ -286,7 +292,7 @@ struct ScriptInvocation
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,
                                                  std::optional<ActorKey> aTarget = {}) const;
-    [[nodiscard]] std::optional<ScriptGrant> Grant(RewardSource aSource, StoryReward aReward) const;
+    [[nodiscard]] AwardPlan PlanAward(RewardSource aSource, StoryReward aReward) const;
 };
 
 // The engine resolves the job handles at run time. Only AddItem has no source.

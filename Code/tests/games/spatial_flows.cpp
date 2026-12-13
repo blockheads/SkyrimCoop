@@ -338,7 +338,8 @@ TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player 
     const auto script = vm->Native(11, dragonHandle);
     const auto killer = script.Plan({{"Game", "GetPlayer"}}).cause.line.character;
     REQUIRE(killer == player);
-    const auto soul = script.Grant({killerForm}, {.kind = Award::ModActorValue, .amount = 1.f, .name = "DragonSouls"});
+    const auto soul =
+        script.PlanAward({killerForm}, {.kind = Award::ModActorValue, .amount = 1.f, .name = "DragonSouls"}).grant;
     REQUIRE(soul);
     CHECK(soul->only == PlayerId{});
     vm->End(11);

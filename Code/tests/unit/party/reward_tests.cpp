@@ -76,10 +76,9 @@ TEST_CASE("Only the dialogue picker can receive personal speech practice",
     for (const auto& cause : {line.cause, CurrentDeed(*view, line.cause)})
     {
         line.cause = cause;
-        const auto practice = line.Grant(persuade, speech);
-        const bool runNative = !practice || practice->only == PlayerId{};
-        CHECK_FALSE(runNative);
-        CHECK_FALSE(practice);
+        const auto practice = line.PlanAward(persuade, speech);
+        CHECK_FALSE(practice.runNative);
+        CHECK_FALSE(practice.grant);
         CHECK(line.Plan({{"Actor", "ShowGiftMenu"}, 0x13486}).suppress);
     }
 }
@@ -97,7 +96,7 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     ScriptInvocation script{vm.View(), picked};
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
     const RewardSource persuade{.self = 0x14, .script = "favorDialogueSCRIPT", .function = "Persuade"};
-    const auto personal = script.Grant(persuade, speech);
+    const auto personal = script.PlanAward(persuade, speech).grant;
     REQUIRE(personal);
     CHECK(personal->only == guest);
     CHECK(personal->body == remote);
@@ -105,27 +104,29 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     for (const auto& grant : {speech, StoryReward{Award::AddSpell, 42}, StoryReward{Award::AddToFaction, 11},
                               StoryReward{Award::RemoveSpell, 42}, StoryReward{Award::RemoveFromFaction, 11}})
     {
-        const auto shared = script.Grant(topic, grant);
+        const auto shared = script.PlanAward(topic, grant).grant;
         REQUIRE(shared);
         CHECK(shared->only == PlayerId{});
     }
     script.cause.line = {{}, {}, host, local};
-    CHECK_FALSE(script.Grant(persuade, speech));
+    const auto own = script.PlanAward(persuade, speech);
+    CHECK(own.runNative);
+    CHECK_FALSE(own.grant);
     script.cause = picked;
     script.cause.stage = 10;
-    const auto stage = script.Grant({0x14}, speech);
+    const auto stage = script.PlanAward({0x14}, speech).grant;
     REQUIRE(stage);
     CHECK(stage->only == PlayerId{});
     script.cause = picked;
-    const auto perk = script.Grant({copy}, {Award::AddPerk, 0xabc});
+    const auto perk = script.PlanAward({copy}, {Award::AddPerk, 0xabc}).grant;
     REQUIRE(perk);
     CHECK(perk->only == PlayerId{});
     const StoryReward capacity{.kind = Award::ModActorValue, .amount = 25.f, .name = "CarryWeight"};
-    const auto permanent = script.Grant({copy}, capacity);
+    const auto permanent = script.PlanAward({copy}, capacity).grant;
     REQUIRE(permanent);
     CHECK(permanent->only == PlayerId{});
-    CHECK_FALSE(script.Grant({.self = copy, .body = true}, capacity));
-    CHECK_FALSE(script.Grant({.self = copy, .equipment = true}, capacity));
+    CHECK_FALSE(script.PlanAward({.self = copy, .body = true}, capacity).grant);
+    CHECK_FALSE(script.PlanAward({.self = copy, .equipment = true}, capacity).grant);
     const auto rank = script.Plan({{"Actor", "SetRelationshipRank"}, 99, copy});
     CHECK(rank.rankPlayer == copy);
     CHECK(rank.rankOther == 99);
@@ -134,26 +135,26 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     CHECK(inverse.rankPlayer == 0x14);
     CHECK(inverse.rankOther == 99);
     CHECK_FALSE(script.Plan({{"Actor", "SetRelationshipRank"}, 88, 99}).rankPlayer);
-    const auto wall = script.Grant({0x14}, {Award::TeachWord, 0x13e22});
+    const auto wall = script.PlanAward({0x14}, {Award::TeachWord, 0x13e22}).grant;
     REQUIRE(wall);
     CHECK(wall->only == PlayerId{});
-    CHECK_FALSE(script.Grant({copy + 1}, {Award::AddPerk, 0xabc}));
-    CHECK_FALSE(script.Grant({.self = copy, .equipment = true}, {Award::AddPerk, 0xabc}));
+    CHECK_FALSE(script.PlanAward({copy + 1}, {Award::AddPerk, 0xabc}).grant);
+    CHECK_FALSE(script.PlanAward({.self = copy, .equipment = true}, {Award::AddPerk, 0xabc}).grant);
     StoryReward souls{.kind = Award::ModActorValue, .amount = 1, .name = "DragonSouls"};
-    const auto dragon = script.Grant({copy}, souls);
+    const auto dragon = script.PlanAward({copy}, souls).grant;
     REQUIRE(dragon);
     CHECK(dragon->only == PlayerId{});
     souls.amount = -1;
-    CHECK_FALSE(script.Grant({copy}, souls));
-    CHECK_FALSE(script.Grant({.self = 0x14, .body = vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}));
-    CHECK(script.Grant({.self = 0x14, .body = vm.BodyQuest(56)}, {Award::AddToFaction, 0xabc}));
+    CHECK_FALSE(script.PlanAward({copy}, souls).grant);
+    CHECK_FALSE(script.PlanAward({.self = 0x14, .body = vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}).grant);
+    CHECK(script.PlanAward({.self = 0x14, .body = vm.BodyQuest(56)}, {Award::AddToFaction, 0xabc}).grant);
     script.cause.personal = true;
-    CHECK_FALSE(script.Grant({0x14}, {Award::AddSpell, 77}));
+    CHECK_FALSE(script.PlanAward({0x14}, {Award::AddSpell, 77}).grant);
     script.cause.personal = false;
     view.local = guest;
     vm.Publish(view);
     script.view = vm.View();
-    CHECK_FALSE(script.Grant({0x14}, speech));
+    CHECK_FALSE(script.PlanAward({0x14}, speech).grant);
     for (const auto& entry : kRewardNatives)
     {
         const NativeKind native(entry.type, entry.function);

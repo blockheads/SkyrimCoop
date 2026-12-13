@@ -1016,7 +1016,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         return BSScript::CallResult::kCompleted;
     }
 
-    std::optional<ScriptGrant> grant;
+    AwardPlan award;
     if (plan.rankPlayer)
     {
         if (plan.rankPlayer != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, plan.rankPlayer))
@@ -1028,7 +1028,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             if (rank && rank->type == BSScript::Variable::kInteger && other && other->baseForm)
             {
                 const auto source = SourceOf(*calls, top.pPrevious ? caller : 0, plan.rankPlayer);
-                grant = invocation.Grant(source, {Award::Relationship, other->baseForm->formID, rank->data.i});
+                award = invocation.PlanAward(source, {Award::Relationship, other->baseForm->formID, rank->data.i});
             }
         }
     }
@@ -1041,14 +1041,17 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             source.script = Text(origin.GetObjectTypeName());
             source.function = Text(origin.GetName());
         }
-        grant = invocation.Grant(source, ReadAward(frame, kind.award));
-        if (grant && grant->only != PlayerId{})
-        {
+        award = invocation.PlanAward(source, ReadAward(frame, kind.award));
+        if (award.runNative && award.grant && kind.method && self != kPlayer &&
+            !frame.Substitute(PlayerCharacter::Get(), apVm, self))
+            return Empty(*stack);
+    }
+    auto& grant = award.grant;
+    if (!award.runNative)
+    {
+        if (grant)
             calls->Granted(std::move(*grant));
-            return Empty(*stack);
-        }
-        if (grant && kind.method && self != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, self))
-            return Empty(*stack);
+        return Empty(*stack);
     }
 
     const auto* member = plan.remote && !grant ? calls->Character(*view, plan.cause) : nullptr;
