@@ -83,12 +83,10 @@ HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRe
     return row;
 }
 
-HolderResult HostHolders::MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove,
-                                            const std::optional<GiftOffer>& aOffer)
+HolderResult HostHolders::MoveBinding(PlayerId aSender, const HolderTarget& aTarget, const HolderMove& aMove,
+                                      ItemId aOwner, const std::optional<GiftOffer>& aOffer)
 {
-    auto edit = BindingEdit(aMove);
-    if (aOffer)
-        edit.giftFilter = aOffer->filter;
+    const auto edit = BindingEdit(aMove, aOffer);
     auto after = m_pPort->Change(aTarget, edit);
     if (!after)
         return {true};
@@ -99,8 +97,8 @@ HolderResult HostHolders::MoveBinding(const HolderTarget& aTarget, const HolderM
     if (!amount)
         return {};
     m_out.Publish(MessageFrom<NotifyHolderBinding>({aTarget.id, aMove}));
-    m_out.Broadcast(MessageFrom<NotifyAliasMoved>({m_out.NewAction(), edit.item.alias, m_pending.front().sender}));
-    HolderResult result{.amount = amount, .source = aTarget, .action = aMove.action};
+    m_out.Broadcast(MessageFrom<NotifyAliasMoved>({m_out.NewAction(), edit.item.alias, aSender}));
+    HolderResult result{.amount = amount, .source = aTarget, .owner = aOwner, .action = aMove.action};
     if (aOffer)
         result.selection = GiftProgress{aOffer->ticket, AddGiftValue(0, unit, amount->delta)};
     return result;
@@ -198,16 +196,15 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     {
         if (!CanMoveBinding(*request.move, *seen, aBag))
             return reject(Reason::Insufficient);
-        auto result = MoveBinding(*target, *request.move, aOffer);
+        auto result = MoveBinding(sender, *target, *request.move, seen->owner, aOffer);
         if (result.waiting)
             return result;
         if (!result.amount)
             return reject(Reason::TransferFailed);
-        result.owner = seen->owner;
         m_pending.pop_front();
         return result;
     }
-    auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag);
+    const auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag, aOffer);
     if (!plan)
     {
         Remember(*target, std::move(*seen), sender);
@@ -216,8 +213,6 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
     const auto action = request.move->action;
     const auto owner = seen->owner;
-    if (aOffer)
-        plan->edit.giftFilter = aOffer->filter;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
     if (progress.remaining && !progress.moved)
         return {true};

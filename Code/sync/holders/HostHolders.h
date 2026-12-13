@@ -128,8 +128,8 @@ class HostHolders
         int32_t submitted{};
     };
     Payment m_fee;
-    [[nodiscard]] HolderResult MoveBinding(const HolderTarget& aTarget, const HolderMove& aMove,
-                                           const std::optional<GiftOffer>& aOffer);
+    [[nodiscard]] HolderResult MoveBinding(PlayerId aSender, const HolderTarget& aTarget, const HolderMove& aMove,
+                                           ItemId aOwner, const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);

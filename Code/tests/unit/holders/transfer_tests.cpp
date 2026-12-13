@@ -226,6 +226,27 @@ TEST_CASE("A replaced copy with the same form cannot receive its predecessor's m
     CHECK(SameMenu(original, original));
 }
 
+TEST_CASE("Gift edits distinguish an unrestricted gift from ordinary loot", "[container-transfer][gifts]")
+{
+    const HolderRead holder{24, {}, {{ring, 2}}};
+    const HolderMove receive{HolderActions::Receive, {ring, 1}};
+    auto bound = ring;
+    bound.alias = SubjectId{0x123400000005};
+    const HolderMove gift{HolderActions::Receive, {bound, 1}};
+    for (const uint32_t filter : {0u, 0x240u})
+    {
+        const GiftOffer offer{7, {}, {}, filter};
+        const auto plan = PlanHolderMove(guest, host, receive, holder, {}, offer);
+        REQUIRE(plan);
+        CHECK(plan->edit == HolderEdit{ring, 2, -1, {}, nullptr, filter});
+        CHECK(BindingEdit(gift, offer) == HolderEdit{bound, 1, -1, HolderActions::Receive, &BindingFits, filter});
+    }
+    const auto loot = PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, holder, {});
+    REQUIRE(loot);
+    CHECK_FALSE(loot->edit.giftFilter);
+    CHECK_FALSE(BindingEdit({HolderActions::Take, {bound, 1}}).giftFilter);
+}
+
 TEST_CASE("Only a complete matching host binding may take the native alias path",
           "[container-transfer][party-items][req:features/items:E4]")
 {

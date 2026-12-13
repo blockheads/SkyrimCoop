@@ -65,7 +65,7 @@ enum class GiftQueueStep : uint8_t
 [[nodiscard]] std::string_view BarterRefusal(Reason aReason);
 [[nodiscard]] std::string_view HolderRefusal(Reason aReason);
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
-[[nodiscard]] HolderEdit BindingEdit(const HolderMove& aMove);
+[[nodiscard]] HolderEdit BindingEdit(const HolderMove& aMove, const std::optional<GiftOffer>& aOffer = {});
 [[nodiscard]] bool MovableBinding(const Quantity& aStack);
 [[nodiscard]] bool ValidBinding(const HolderBinding& aReceipt);
 [[nodiscard]] bool CanMoveBinding(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag);
@@ -87,7 +87,8 @@ struct HolderTransfer
     StackKey carried;
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
-                                                           const HolderRead& aHolder, const Bag& aBag);
+                                                           const HolderRead& aHolder, const Bag& aBag,
+                                                           const std::optional<GiftOffer>& aOffer = {});
 enum class HolderBlock : uint8_t
 {
     Reader,

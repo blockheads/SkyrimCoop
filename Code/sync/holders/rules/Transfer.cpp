@@ -31,6 +31,11 @@ bool IndependentChest(const ScriptAction& aBlocked, PlayerId aSender, const Hold
 
 namespace
 {
+std::optional<uint32_t> GiftFilter(const std::optional<GiftOffer>& aOffer)
+{
+    return aOffer ? std::optional{aOffer->filter} : std::nullopt;
+}
+
 int32_t Count(const Bag& aBag, const StackKey& aItem)
 {
     const auto row = aBag.find(aItem);
@@ -97,11 +102,11 @@ bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest)
     return aPlayer.body == aRequest.actor && aPlayer.alive && !aPlayer.controlsLocked && aRequest.press;
 }
 
-HolderEdit BindingEdit(const HolderMove& aMove)
+HolderEdit BindingEdit(const HolderMove& aMove, const std::optional<GiftOffer>& aOffer)
 {
     const auto count = aMove.stack.count;
     const bool store = aMove.action.store;
-    return {aMove.stack.item, store ? 0 : count, store ? count : -count, aMove.action, &BindingFits};
+    return {aMove.stack.item, store ? 0 : count, store ? count : -count, aMove.action, &BindingFits, GiftFilter(aOffer)};
 }
 
 bool MovableBinding(const Quantity& aStack)
@@ -175,7 +180,8 @@ HolderCredit CreditHolderTake(const Amount& aAmount, const std::optional<HolderT
 }
 
 std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
-                                             const HolderRead& aHolder, const Bag& aBag)
+                                             const HolderRead& aHolder, const Bag& aBag,
+                                             const std::optional<GiftOffer>& aOffer)
 {
     const auto& [item, count] = aMove.stack;
     const bool store = aMove.action.store;
@@ -207,7 +213,8 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
         return {};
     const auto n = std::min({count, available, INT32_MAX - destination});
     const auto player = aSender == aHost ? std::optional{aMove.action} : std::nullopt;
-    return HolderTransfer{{std::move(source), held, store ? n : -n, player}, std::move(carried)};
+    return HolderTransfer{{std::move(source), held, store ? n : -n, player, nullptr, GiftFilter(aOffer)},
+                          std::move(carried)};
 }
 
 std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
