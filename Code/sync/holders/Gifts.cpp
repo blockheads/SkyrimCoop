@@ -76,7 +76,12 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
         return;
     case GiftAction::Hide:
         m_pPort->CloseGift();
-        break;
+        window.step = GiftStep::Hiding;
+        return;
+    case GiftAction::Drain:
+        // Job_UI can select and close after GameInput::Deliver. Keep this ticket through the next Send.
+        window.step = GiftStep::Draining;
+        return;
     case GiftAction::Finish:
         break;
     }

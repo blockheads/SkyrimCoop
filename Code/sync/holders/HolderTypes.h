@@ -72,7 +72,9 @@ enum class GiftStep : uint8_t
     WaitingForStock,
     StockRefused,
     Opening,
-    Open
+    Open,
+    Hiding,
+    Draining
 };
 
 struct GiftWindow

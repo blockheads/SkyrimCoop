@@ -343,6 +343,9 @@ TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
                           HolderMove{HolderActions::Give, {ring, 1}}, {}, 48};
     CHECK(MatchesGift(request, offer));
     CHECK_FALSE(MatchesGift(request, {}));
+    request.gift = 0;
+    CHECK_FALSE(MatchesGift(request, offer));
+    CHECK(MatchesGift(request, {}));
     request.gift = 49;
     CHECK_FALSE(MatchesGift(request, offer));
     request.gift = 48;
@@ -384,7 +387,24 @@ TEST_CASE("A delayed GiftMenu may open once and can stay visible as long as the 
     menu.step = GiftStep::Open;
     CHECK(NextGiftStep(menu, GiftReady::Copy, true, 150000) == GiftAction::Showing);
     CHECK(NextGiftStep(menu, GiftReady::Missing, true, 150000) == GiftAction::Hide);
-    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 150000) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 150000) == GiftAction::Drain);
+}
+
+TEST_CASE("A gift keeps its ticket until the movie closes and the guest drains the last press",
+          "[gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8]")
+{
+    GiftWindow menu{{.giving = true}, GiftStep::Open, 20};
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 30) == GiftAction::Drain);
+    CHECK(NextGiftStep(menu, GiftReady::Missing, false, 30) == GiftAction::Drain);
+    menu.offer.cancelled = true;
+    CHECK(NextGiftStep(menu, GiftReady::Copy, true, 30) == GiftAction::Hide);
+    menu.step = GiftStep::Hiding;
+    CHECK(NextGiftStep(menu, GiftReady::Missing, true, 3000) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Missing, false, 3000) == GiftAction::Drain);
+    menu.step = GiftStep::Draining;
+    CHECK(NextGiftStep(menu, GiftReady::Missing, false, 3000) == GiftAction::Finish);
+    menu.offer.cancelled = false;
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 3000) == GiftAction::Finish);
 }
 
 TEST_CASE("A guest can choose an NPC gift only from a fresh host list", "[gift-menu][req:features/dialogue:R5]")

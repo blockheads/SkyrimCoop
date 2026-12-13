@@ -35,8 +35,9 @@ enum class GiftAction : uint8_t
     ReadStock,
     Open,
     Showing,
-    Finish,
-    Hide
+    Hide,
+    Drain,
+    Finish
 };
 [[nodiscard]] GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow);
 [[nodiscard]] bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer);

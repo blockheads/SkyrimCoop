@@ -6,27 +6,28 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
 {
     constexpr uint64_t kOpenTimeoutMs = 2000;
     const bool expired = aWindow.since && aNow - *aWindow.since >= kOpenTimeoutMs;
-    const bool ours = aWindow.step == GiftStep::Opening || aWindow.step == GiftStep::Open;
-    if (aWindow.step == GiftStep::StockRefused)
+    if (aWindow.step == GiftStep::StockRefused || aWindow.step == GiftStep::Draining)
         return GiftAction::Finish;
-    if (aWindow.offer.cancelled || (ours && aReady == GiftReady::Missing))
-        return aWindow.step == GiftStep::Opening || (ours && aVisible) ? GiftAction::Hide : GiftAction::Finish;
-    if (!ours)
+    if (aWindow.step == GiftStep::Hiding)
+        return aVisible ? GiftAction::Wait : GiftAction::Drain;
+    if (aWindow.step == GiftStep::Open && !aVisible)
+        return GiftAction::Drain;
+    if (aWindow.step == GiftStep::Opening || aWindow.step == GiftStep::Open)
     {
-        if (expired)
-            return GiftAction::Finish;
-        if (aVisible || aReady == GiftReady::Missing)
-            return GiftAction::Wait;
-        if (aWindow.offer.giving || aReady == GiftReady::Stock)
-            return GiftAction::Open;
-        return aWindow.step == GiftStep::WaitingForCopy ? GiftAction::ReadStock : GiftAction::Wait;
+        if (aWindow.offer.cancelled || aReady == GiftReady::Missing)
+            return GiftAction::Hide;
+        if (aVisible)
+            return GiftAction::Showing;
+        // Even an expired Show may still be in the UI queue. Put its Hide behind it.
+        return expired ? GiftAction::Hide : GiftAction::Wait;
     }
-    if (aVisible)
-        return GiftAction::Showing;
-    if (aWindow.step == GiftStep::Open)
+    if (aWindow.offer.cancelled || expired)
         return GiftAction::Finish;
-    // Even an expired Show may still be in the UI queue. Put its Hide behind it.
-    return expired ? GiftAction::Hide : GiftAction::Wait;
+    if (aVisible || aReady == GiftReady::Missing)
+        return GiftAction::Wait;
+    if (aWindow.offer.giving || aReady == GiftReady::Stock)
+        return GiftAction::Open;
+    return aWindow.step == GiftStep::WaitingForCopy ? GiftAction::ReadStock : GiftAction::Wait;
 }
 
 bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer)
