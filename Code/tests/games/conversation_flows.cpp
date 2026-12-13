@@ -251,45 +251,58 @@ TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases a
     CHECK(home.Current() == Conversation{});
 }
 
-TEST_CASE_METHOD(ConversationGames, "Forced dialogue retires old offers and lets a slow screen miss a choice",
-                 "[dialogue][force-greet][req:features/dialogue:R8]")
+TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choice",
+          "[dialogue][force-greet][barter][req:features/dialogue:R8]")
 {
-    auto& inventory = *host.HostItems();
-    const OfferKey key{plate, mug};
-    InventoryOrders::Restock(inventory, key, 2, 100);
-    InventoryOrders::Quote(inventory, ben, key, {4, 1});
-    Frame();
-    InventoryOrders::TradeAt(guest.game.Items(), guest.game.Items().Status()->offers.at(key), Side::Buy);
-    Frame();
-    const auto offer = guest.game.Items().Status()->offers.at(key);
+    ConversationGames games{true};
+    auto& home = games.home;
+    auto& guest = games.guest;
+    auto& inventory = *games.host.HostItems();
+    constexpr uint32_t merchant = 0x13486;
+    home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
+    home.holders.objects[merchant] = {22, {}, {{plainMug, 2}, {goldStack, 100}}};
+    guest.holders.objects[merchant].handle = 72;
+    games.Frame(12);
+    const HolderMenu counter{merchant, 72, true};
+    guest.game.Holders().Use({counter, {}, false, BarterPrice{}});
+    games.Frame();
+    const auto buy = [&](int till) {
+        guest.game.Holders().Use({counter, HolderMove{HolderActions::Take, {plainMug, 1}}, false,
+                                  BarterPrice{{}, 4, till}, 2.f});
+    };
+    buy(100);
+    games.Frame(8);
+    REQUIRE(inventory.CountItem(ben, mug) == 1);
+    REQUIRE(guest.holders.speech.size() == 1);
     guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
     home.Ask(guard, true);
-    InventoryOrders::TradeAt(guest.game.Items(), offer, Side::Buy);
-    Frame();
+    buy(104);
+    games.Frame(8);
     CHECK(inventory.CountItem(ben, mug) == 1);
     CHECK(inventory.CountItem(ben, kGold) == 6);
-    CHECK(guest.game.Items().Status()->offers.empty());
+    CHECK(home.holders.objects.at(merchant).items.at(goldStack) == 104);
+    CHECK(guest.holders.speech.size() == 1);
     CHECK(home.menu.looking == ben);
     CHECK(home.menu.closes == 1);
     CHECK(guest.menu.closes == 1);
     CHECK(guest.menu.drawn.empty());
     REQUIRE_FALSE(home.menu.drawn.empty());
     home.Press(DialogueAction::Pick);
-    Frame();
+    games.Frame();
     CHECK(home.menu.looking == ana);
     guest.menu.screen.otherMenu = false;
-    Frame();
+    games.Frame();
     CHECK(guest.menu.answer == "Work?");
     CHECK(guest.menu.drawn.empty());
 
     home.menu.screen.otherMenu = true;
     home.menu.reading.lines = {{ana, {22, 23, 24, "Next"}}};
-    Frame();
+    games.Frame();
     CHECK_FALSE(home.menu.screen.open);
     CHECK(home.menu.closes == 1);
     CHECK_FALSE(guest.menu.drawn.empty());
     home.menu.screen.otherMenu = false;
-    Frame();
+    games.Frame();
     CHECK(home.menu.drawn == guest.menu.drawn);
 }
 
