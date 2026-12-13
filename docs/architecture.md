@@ -4,6 +4,19 @@ The host runs the world. Each player's game runs its character. The host orders 
 shared state, including its own player's inputs. [Requirements](requirements/README.md) define the results.
 The [rewrite design](design/rewrite.md) explains the engine constraints and gives worked examples.
 
+## The order of one frame
+
+Start in [Game.cpp](../Code/sync/game/Game.cpp). Two functions show when each feature runs.
+
+- `UpdateAt` puts local input in the same queue as remote requests. The host drains one batch,
+  settles it and publishes the frame. A reload can replace the world during that loop.
+  [Session](../Code/sync/core/Session.cpp) keeps subsequent packets for the next drain.
+- `BetweenFrames` applies changes that need Skyrim. For example, a forced greeting gets a chance
+  to close a shop before a queued purchase goes through. Riders and paired actors are identified
+  before a copy can be retired. Scripts run after the world changes and before save capture.
+
+Keep those ordering decisions visible here. A feature's rules decide what its next action means.
+
 ## Follow a pickup
 
 Ana holds a cup. Ben taps it while another player reaches for the same cup. Follow one input from Skyrim
@@ -131,6 +144,11 @@ A bound quest object waits for Skyrim to confirm the change.
 frame. [Game](../Code/sync/game/Game.cpp) sends those facts to party chat before
 processing later requests. Inventory supplies the display name. A key copied to other
 bags or a reward delivered to a late arrival has already been announced.
+
+For a chest, [RecordTransfer](../Code/sync/game/Transfers.cpp) accounts for the quantity Skyrim
+actually moved. [CreditHolderTake](../Code/sync/holders/rules/Transfer.cpp) distinguishes the first
+part of a take from the rest. A quest key bound to a particular reference stays unique. An ordinary
+key goes to each player missing it. Transfers between players do not trigger a discovery message.
 
 ### When a player chooses a gift
 
