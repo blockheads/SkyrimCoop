@@ -1107,6 +1107,11 @@ TEST_CASE_METHOD(AdmissionGames,
     const bool hostVampire = GENERATE(false, true);
     home.player = Dressed({});
     away.player = Dressed({});
+    // The actor and save ports both see Bryn's ten-point pools from Record.
+    away.player->state.health = {10, 0, 7};
+    away.player->state.magicka = {10, 0, 8};
+    away.player->state.stamina = {10, 0, 9};
+    carried.sheet->personal.damage = {-3, -2, -1};
     home.player->looks.race = hostVampire ? 0x88794 : 0x13746;
     away.player->looks.race = 0x13745;
     local.sheet->base = hostVampire ? "Nord vampire" : "Nord";
@@ -1140,6 +1145,7 @@ TEST_CASE_METHOD(AdmissionGames,
     }
     const auto expected = ReadCharacter(reader).sheet;
     REQUIRE(expected);
+    CHECK(host.Playing()->PlayingCharacter(PlayerId{2})->sheet == expected);
     CHECK(host.Playing()->PlayingCharacter(PlayerId{1})->sheet == local.sheet);
     guest.Close();
     Until([&] { return guest.Closed() && !host.HasGuests(); });
