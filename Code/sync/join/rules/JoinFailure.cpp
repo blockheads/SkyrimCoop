@@ -30,6 +30,11 @@ std::string HostRefusalNotice(const JoinFailure& aFailure)
     return "A guest couldn't join. " + text.substr(0, text.find('\n'));
 }
 
+std::string_view InterruptedJoinNotice() noexcept
+{
+    return "A guest couldn't join because you loaded a save.";
+}
+
 JoinFailure CharacterUnavailable()
 {
     return {JoinReason::Refused, "This character is unavailable. Choose another character."};

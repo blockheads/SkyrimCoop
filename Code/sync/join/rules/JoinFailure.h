@@ -13,6 +13,7 @@ struct JoinFailure
 [[nodiscard]] JoinFailure DescribeFailure(JoinReason aReason, std::string_view aDetail = {});
 [[nodiscard]] JoinFailure EntryFailure(EntryPhase aPhase, std::string_view aProblem);
 [[nodiscard]] std::string HostRefusalNotice(const JoinFailure& aFailure);
+[[nodiscard]] std::string_view InterruptedJoinNotice() noexcept;
 [[nodiscard]] JoinFailure CharacterUnavailable();
 [[nodiscard]] JoinFailure CharacterOccupied();
 [[nodiscard]] JoinFailure HostBusy();

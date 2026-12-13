@@ -42,7 +42,7 @@ void Game::LeaveWorld(Live& aNext, const CharacterRoster& aRoster)
             {
                 previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
                 if (visitor.path == VisitPath::Joining)
-                    aNext.tools.Refuse(HostRefusalNotice(EntryFailure(EntryPhase::Failed, {})));
+                    aNext.tools.Refuse(InterruptedJoinNotice());
             }
     for (const auto& [player, record] : aRoster)
         if (player != m_hostId)
