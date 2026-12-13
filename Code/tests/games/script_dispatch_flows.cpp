@@ -376,6 +376,47 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         replicas.gift = false;
         checkResult(0);
     }
+    SECTION("The script offers another gift before the cancelled movie has finished closing")
+    {
+        replicas.delayHide = true;
+        vm->InterruptGifts();
+        Frames();
+        REQUIRE(home.numberReturns.size() == 1);
+        REQUIRE(replicas.gift);
+        constexpr WaitingStack next{78, 402, 12};
+        REQUIRE(vm->WaitForGift(next, plan.cause, innkeeper, request) == ScriptPost::Queued);
+        Frames();
+        REQUIRE(replicas.offers.size() == 1);
+        REQUIRE(home.numberReturns.size() == 1);
+        SECTION("A late press belongs to the closing movie")
+        {
+            guestInput.holders.Post({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+            replicas.gift = false;
+            Frames();
+            REQUIRE(replicas.offers.size() == 2);
+            REQUIRE(replicas.gift);
+            CHECK(awayBag.bag[potion] == 3);
+            guestInput.holders.Post({menu, HolderMove{HolderActions::Give, {potion, 2}}});
+            replicas.gift = false;
+            Frames(12);
+            REQUIRE(home.numberReturns.size() == 2);
+            CHECK(home.numberReturns.back().first == next);
+            CHECK(home.numberReturns.back().second == 34);
+            CHECK(awayBag.bag[potion] == 1);
+        }
+        SECTION("The second invitation can itself be cancelled before it appears")
+        {
+            vm->InterruptGifts();
+            Frames();
+            replicas.gift = false;
+            Frames();
+            REQUIRE(home.numberReturns.size() == 2);
+            CHECK(home.numberReturns.back().first == next);
+            CHECK(home.numberReturns.back().second == 0);
+            CHECK(replicas.offers.size() == 1);
+        }
+        CHECK_FALSE(vm->SavePending());
+    }
     SECTION("A manual save cannot dismiss a later invitation to choose another gift")
     {
         vm->RequestGiftClose();
@@ -581,6 +622,37 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         Frames();
         REQUIRE(replicas.gift);
         CHECK(replicas.objects.at(provider.form).items[item] == 1);
+        replicas.gift = false;
+        checkResult(0);
+    }
+    SECTION("A slow read of the NPC inventory can outlast the native movie timeout")
+    {
+        holders.reading = true;
+        Frames();
+        now += 2100;
+        Frames();
+        REQUIRE(home.numberReturns.empty());
+        REQUIRE(replicas.offers.empty());
+        holders.reading = false;
+        Frames(12);
+        REQUIRE(replicas.gift);
+        REQUIRE(replicas.objects.at(provider.form).items[item] == 1);
+        replicas.gift = false;
+        checkResult(0);
+    }
+    SECTION("An ordinary inventory stays open as long as its owner needs before the gift")
+    {
+        guestInput.loot = LootWorld::Guest;
+        guestInput.OpenHolder({{provider.form, 88, true}});
+        Frames();
+        now += 35000;
+        Frames();
+        REQUIRE(replicas.offers.empty());
+        REQUIRE(home.numberReturns.empty());
+        guestInput.OpenHolder({});
+        Frames(12);
+        REQUIRE(replicas.gift);
+        REQUIRE(replicas.objects.at(provider.form).items[item] == 1);
         replicas.gift = false;
         checkResult(0);
     }
