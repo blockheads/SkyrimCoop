@@ -98,6 +98,21 @@ adjustments. It waits for a busy reader and fails arrival if the inventory stays
 [native equipment operations](../Code/adapters/Saves/Equipment.cpp). Offline games use
 [FakeSave](../Code/tests/fake/FakeSave.cpp).
 
+### What an ordinary save pins
+
+The host reuses the party record while character sheets, bags and floor objects stay the same.
+[Samples](../Code/sync/game/Save.cpp) captures each guest's position, resource damage, elapsed effect
+time and the pose of a carried drop outside the host's loaded cells. [ApplyGuestSamples](../Code/sync/join/rules/Restore.cpp)
+matches the character, account and life at write time. Each resource keeps its saved value until the
+owner reports a compatible permanent maximum. A held object must still be present and unplaced.
+The [guest pool](../Code/tests/games/guest_pool_flows.cpp) and [drop](../Code/tests/games/drop_flows.cpp)
+cases check that later reports leave an earlier save intact.
+
+[ItemForSave](../Code/sync/inventory/rules/Drops.cpp) distinguishes an ordinary party record, a new
+transfer and a projection onto a previously loaded file. Reuse that file only while its saved floor
+references and bound items agree with the current world. The [catalogue check](re/systems/save-boundary.md#choosing-a-solo-catalogue-entry)
+runs before both hosting and backing up the guest's solo world.
+
 ### Which finds appear in chat
 
 The host returns a key pickup from [OnTake](../Code/sync/inventory/HostInventory.cpp).
