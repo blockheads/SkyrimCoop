@@ -106,10 +106,8 @@ bool Containers::OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer)
 
 void Containers::CloseGift()
 {
-    auto* ui = UI::Get();
-    auto* queue = UIMessageQueue::Get();
     // Only case 3 in 92ED20 completes the latent gift callback.
-    if (ui && queue && ui->GetMenuOpen("GiftMenu"))
+    if (auto* queue = UIMessageQueue::Get(); queue && UI::Get())
         queue->AddMessage("GiftMenu", UIMessage::kHide, nullptr);
 }
 

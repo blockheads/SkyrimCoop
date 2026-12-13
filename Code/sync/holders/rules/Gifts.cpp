@@ -17,12 +17,7 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
     const bool expired = aWindow.since && aNow - *aWindow.since >= kOpenTimeoutMs;
     const bool ours = aWindow.step == GiftStep::Opening || aWindow.step == GiftStep::Open;
     if (aWindow.offer.cancelled || (ours && aReady == GiftReady::Missing))
-    {
-        // A posted Show can arrive one UI pass after the stack was destroyed.
-        if (aWindow.step == GiftStep::Opening && !aVisible && !expired)
-            return GiftAction::Wait;
-        return ours && aVisible ? GiftAction::Hide : GiftAction::Finish;
-    }
+        return aWindow.step == GiftStep::Opening || (ours && aVisible) ? GiftAction::Hide : GiftAction::Finish;
     if (!ours)
     {
         if (expired)
@@ -35,7 +30,10 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
     }
     if (aVisible)
         return GiftAction::Showing;
-    return aWindow.step == GiftStep::Open || expired ? GiftAction::Finish : GiftAction::Wait;
+    if (aWindow.step == GiftStep::Open)
+        return GiftAction::Finish;
+    // Even an expired Show may still be in the UI queue. Put its Hide behind it.
+    return expired ? GiftAction::Hide : GiftAction::Wait;
 }
 
 bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer)

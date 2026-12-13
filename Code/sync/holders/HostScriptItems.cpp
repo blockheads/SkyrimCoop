@@ -29,7 +29,7 @@ HolderResult HostHolders::BlockedScript(ScriptMove& aMove, HolderBlock aReason, 
         aMove.waitingSince = aNow;
         // A GiftMenu holds its list across frames and cannot rebuild. Ordinary menu
         // readers release after one UI pass and the list change refreshes them.
-        if (aReason == HolderBlock::Reader)
+        if (aReason == HolderBlock::Reader && m_pPort->GiftOpen())
             m_pPort->CloseGift();
     }
     if (!RetryHolder(aReason, aNow - *aMove.waitingSince))
