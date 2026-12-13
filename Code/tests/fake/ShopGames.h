@@ -8,12 +8,17 @@ namespace Coop::Tests
 struct ShopGames
 {
     static constexpr HolderMenu counter{0x13486, 22, true}, copy{counter.form, 72, true};
-    FakeCopies here, there;
+    static FakeCopies Merchant()
+    {
+        FakeCopies actors;
+        actors.population = std::vector<NpcObservation>{{counter.form, counter.handle, Dressed({})}};
+        return actors;
+    }
+    FakeCopies here = Merchant(), there;
     Party party;
 
     ShopGames(const Bag& aHome, const Bag& aAway) : party(aHome, aAway, &here, &there)
     {
-        here.population = std::vector<NpcObservation>{{counter.form, counter.handle, Dressed({})}};
         party.awayHolders.objects[copy.form].handle = copy.handle;
         party.Settle();
     }
