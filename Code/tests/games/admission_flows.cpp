@@ -1,3 +1,4 @@
+#include <Messages/ArrivalMessages.h>
 #include <fake/FakeCharacterMenu.h>
 #include <fake/SaveGames.h>
 #include <game/NetworkGame.h>
@@ -84,6 +85,17 @@ struct AdmissionGames
             Step(apOther);
         CAPTURE(host.Problem(), guest.Problem());
         REQUIRE(aDone());
+    }
+    void HostNotice(const NotifyMessage& aNotice)
+    {
+        Session sender(world, PlayerId{1}, PlayerId{1});
+        REQUIRE(sender.Admit(PlayerId{1}));
+        REQUIRE(sender.Admit(PlayerId{2}));
+        HostOutput(sender).SendTo(PlayerId{2}, aNotice);
+        for (auto& packet : sender.Outgoing())
+            guest.Playing()->Bind(PlayerId{1}).Receive(std::move(packet.bytes));
+        Step();
+        REQUIRE(guest.Playing());
     }
     void Open()
     {
@@ -333,6 +345,22 @@ TEST_CASE_METHOD(AdmissionGames, "The guest refuses a well-formed save assigned 
     CHECK(there.bag == carried.bag);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "An ordinary first entry cannot be redirected by a reload notice",
+                 "[transport][join][load][req:features/session:R2]")
+{
+    writer.available = false;
+    Connect();
+    Until([&] { return guest.Playing() && host.Playing()->Saving() == SaveResult::Busy; });
+    const auto seat = guest.Playing()->Actors().Status()->local;
+    HostNotice(MessageFrom<NotifyReload>({rewindWorld, seat}));
+    REQUIRE(guest.Playing()->World() == world);
+    CHECK(reader.loads == 0);
+    writer.available = true;
+    Until([&] { return guest.InParty(); });
+    CHECK(reader.loads == 1);
+    CHECK(reader.sheet == carried.sheet);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A wipe waiter keeps the chosen identity when an older save changes its sheet",
                  "[transport][join][load][req:features/session:R2][req:features/respawn:R4]")
 {
@@ -349,6 +377,12 @@ TEST_CASE_METHOD(AdmissionGames, "A wipe waiter keeps the chosen identity when a
     const auto view = guest.Playing()->Actors().Status();
     REQUIRE(view);
     const auto seat = view->local;
+
+    // Chat is open. Neither a transfer of the wiped game nor a different life can start entry.
+    HostNotice(MessageFrom<NotifyEntry>({{world, ActionId{8}}, EntryPhase::Transfer, std::string(32, 'a')}));
+    CHECK(guest.Playing()->Entry().phase == EntryPhase::Waiting);
+    HostNotice(MessageFrom<NotifyReload>({rewindWorld, {seat.actor, LifeId{2}}}));
+    REQUIRE(guest.Playing()->World() == world);
 
     auto earlier = Record(guestId, account, "Bryn", 7);
     earlier.body = {SubjectId{88}, LifeId{34}};

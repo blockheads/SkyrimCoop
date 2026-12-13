@@ -40,6 +40,7 @@ class WorldLoad
     }
     [[nodiscard]] bool Paused() const;
     [[nodiscard]] bool CanEnter(WorldId aWorld) const;
+    [[nodiscard]] bool CanFollow(const Session& aSession, const Reload& aOrder, ActorLife aLocal) const;
     [[nodiscard]] LoadResult Result() const
     {
         return m_loading;

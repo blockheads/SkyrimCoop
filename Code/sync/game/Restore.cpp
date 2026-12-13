@@ -45,7 +45,7 @@ void Game::Adopt(std::unique_ptr<Live> aFresh)
 
 void Game::Reload(const Coop::Reload& aReload)
 {
-    if (m_live->host || !m_load.CanEnter(aReload.world) || aReload.body != m_live->copies.View(loop).local)
+    if (!m_load.CanFollow(m_live->session, aReload, m_live->copies.View(loop).local))
         return;
     Replace(aReload.world, aReload.body);
     m_load.AwaitImage(m_live->session, aReload.body);

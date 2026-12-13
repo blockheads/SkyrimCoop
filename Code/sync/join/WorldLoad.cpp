@@ -24,6 +24,27 @@ bool WorldLoad::CanEnter(WorldId aWorld) const
     return (queued || !Paused()) && aWorld != WorldId{} && !m_used.contains(aWorld);
 }
 
+bool WorldLoad::CanFollow(const Session& aSession, const Reload& aOrder, ActorLife aLocal) const
+{
+    if (m_host || !CanEnter(aOrder.world) || aOrder.body != aLocal)
+        return false;
+    if (!m_choice)
+        return true;
+    // The seat stays fixed. A respawn may advance its life only after admission.
+    if (aLocal.actor != m_body.actor || aLocal.life == LifeId{})
+        return false;
+    if (m_entry.phase == EntryPhase::Ready)
+        return true;
+    if (aLocal != m_body)
+        return false;
+    // The host can accept Installed and move on before Ready reaches the guest.
+    if (m_entry.phase == EntryPhase::Installed)
+        return true;
+    // Before installation only wipe waiters and guests already following a load can change worlds.
+    return (m_entry.phase == EntryPhase::Waiting || m_entry.phase == EntryPhase::Transfer) &&
+           (aSession.ChatOnly() || aSession.World() != m_choice->world);
+}
+
 bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
                         ReloadContext aContext)
 {
@@ -196,7 +217,7 @@ void WorldLoad::Respond(Session& aSession, EntryPhase aPhase)
 
 void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
 {
-    if (m_host)
+    if (m_host || aSession.ChatOnly())
         return;
     switch (DecideEntry(aSession.World(), m_entry, aStatus))
     {
@@ -282,7 +303,7 @@ void WorldLoad::FinishAhead(Session& aSession)
 
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 {
-    if (m_host)
+    if (m_host || aSession.ChatOnly())
         return;
     if (aChunk.Ahead)
     {

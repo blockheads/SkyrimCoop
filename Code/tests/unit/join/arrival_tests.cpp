@@ -91,6 +91,16 @@ TEST_CASE("The guest checks the chosen character and current life before accepti
     {
         save.player = {};
     }
+    SECTION("Two private rows")
+    {
+        auto extra = row;
+        extra.id = CharacterId{10};
+        save.characters.push_back(extra);
+    }
+    SECTION("A different displayed name")
+    {
+        row.sheet->name = "Ria";
+    }
     SECTION("Another character on the same account")
     {
         save.player = row.id = CharacterId{10};
