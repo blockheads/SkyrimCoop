@@ -492,14 +492,22 @@ TEST_CASE_METHOD(ConversationGames, "Two highlights in one delivery can return t
 }
 
 TEST_CASE_METHOD(ConversationGames, "A blocked game resumes the active forced step without replaying missed audio",
-                 "[dialogue][voice][join][force-greet][req:features/dialogue:R8]")
+                 "[dialogue][voice][join][force-greet][req:features/dialogue:R8][req:general/arriving-later:R2]")
 {
     home.Ask(guard, true);
     Frame();
+    REQUIRE(home.Current().forced);
+    REQUIRE(home.menu.starts.size() == 1);
+    CHECK(home.menu.starts.front().player == ben);
+    REQUIRE_FALSE(home.menu.drawn.empty());
+    CHECK(guest.menu.drawn == home.menu.drawn);
     guest.menu.accepting = false;
     host.Spoken({guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\line.wav"});
     home.Press(DialogueAction::Pick);
     Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().player == ana);
+    const auto turn = home.Current().turn;
     REQUIRE(host.Join(cy, {third}));
     guest.menu.accepting = true;
     Frame();
@@ -507,7 +515,14 @@ TEST_CASE_METHOD(ConversationGames, "A blocked game resumes the active forced st
     CHECK(witness.menu.heard.empty());
     CHECK(guest.menu.answer == "Work?");
     CHECK(witness.menu.answer == "Work?");
+    CHECK(home.Current().turn == turn);
+    CHECK(guest.Current() == home.Current());
     CHECK(witness.Current() == home.Current());
+    CHECK(home.menu.starts.size() == 1);
+    home.menu.reading.active = false;
+    Frame();
+    for (const auto* side : {&home, &guest, &witness})
+        CHECK_FALSE(side->menu.screen.open);
 }
 
 TEST_CASE_METHOD(ConversationGames, "A leave and rejoin in one delivery do not latch the menu closed",

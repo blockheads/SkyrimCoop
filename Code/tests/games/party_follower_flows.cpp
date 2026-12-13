@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/ConversationGames.h>
+#include <fake/FakeCombat.h>
 #include <fake/FixtureGame.h>
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
@@ -92,6 +93,121 @@ TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyri
     CHECK_FALSE(witness.game.Companions().FindMember(guard));
     CHECK_FALSE(witness.followers.tracked.contains(guard.actor));
     CHECK(home.followers.targets.size() == 1);
+}
+
+TEST_CASE_METHOD(ConversationGames, "All three players see the same order and a guest can stop the host's follower",
+                 "[dialogue][followers][req:party/the-partys:R9]")
+{
+    JoinThird();
+    auto& npc = home.followers.Add(kPlaced, guard);
+    host.FollowerChanged(Order(npc, FollowerWrite::Follow, ana, first));
+    Frame();
+    REQUIRE(guest.game.Companions().FindMember(guard));
+    REQUIRE(guest.game.Companions().FindMember(guard)->leader == first);
+
+    home.menu.reading.lines = {{ana, {10, 11, 12, "Wait here."}},
+                               {ben, {10, 13, 12, "Wait here."}},
+                               {cy, {10, 15, 12, "Wait here."}}};
+    for (auto* side : {&home, &guest, &witness})
+        side->Ask();
+    Frame();
+    REQUIRE(home.menu.starts.size() == 1);
+    for (const auto* side : {&home, &guest, &witness})
+    {
+        REQUIRE(side->menu.screen.open);
+        REQUIRE(side->menu.drawn.size() == 1);
+        CHECK(side->menu.drawn.front().line.text == "Wait here.");
+        CHECK(side->menu.drawn.front().eligible == std::vector<PlayerId>{ana, ben, cy});
+    }
+    witness.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    const auto& order = home.menu.picks.front();
+    REQUIRE(order.player == cy);
+    CHECK(order.info == 15);
+    npc.waiting = true;
+    host.FollowerChanged({kPlaced, npc.ref.handle, FollowerWrite::Wait, order});
+    Frame();
+    CHECK_FALSE(home.followers.targets.contains(kPlaced));
+    for (auto* side : {&home, &guest, &witness})
+    {
+        const auto* follower = side->game.Companions().FindMember(guard);
+        REQUIRE(follower);
+        CHECK(follower->waiting);
+    }
+}
+
+TEST_CASE("A guest hires a follower from both purses and a host load restores the paid hire",
+          "[dialogue][followers][join][req:party/party-payment:R4][req:features/followers:R3]")
+{
+    FakeConversation talk, mirror;
+    SaveGames games(nullptr, nullptr, &talk, &mirror);
+    games.brought.bag[goldStack] = 9;
+    games.Arrive();
+    REQUIRE(games.homeBag.CountStack(goldStack) == 12);
+    REQUIRE(games.awayBag.CountStack(goldStack) == 9);
+    const ActorLife body{NpcSubject(kPlaced), LifeId{1}};
+    auto& npc = games.followers.Add(kPlaced, body);
+    npc.teammate = false;
+    games.host.Actors().Report(Dressed(body));
+    games.Frame(8);
+    talk.reading.lines = {{ben, {10, 13, 12, "Hire for 16 gold"}}};
+    // Supply the hire fragment's calls only for a line the host actually runs.
+    talk.onSay = [&](const LineCause& line) {
+        REQUIRE(line.player == ben);
+        REQUIRE(line.speaker == body);
+        REQUIRE(line.info == 13);
+        const auto vm = games.host.ScriptInput();
+        const ScriptInvocation fragment{vm->View(), {world, line}};
+        constexpr auto gold = static_cast<uint32_t>(kGold);
+        const auto count = fragment.Plan({{"ObjectReference", "GetItemCount"}, 0x14, gold});
+        REQUIRE(count.answer == 21);
+        const auto price = fragment.Plan({{"ObjectReference", "RemoveItem"}, 0x14, gold});
+        REQUIRE(price.debit);
+        vm->Removed(price.cause, kGold, 16);
+        npc.teammate = true;
+        games.host.FollowerChanged({kPlaced, npc.ref.handle, FollowerWrite::Recruit, line});
+    };
+    auto& dialog = games.guest.Conversations();
+    dialog.Vote({DialogueAction::Talk, second, body});
+    games.Frame(6);
+    REQUIRE(mirror.screen.open);
+    REQUIRE(mirror.drawn.size() == 1);
+    const auto pick = MakeVote(dialog.Current(), second, DialogueAction::Pick);
+    dialog.Vote(pick);
+    dialog.Vote(pick);
+    games.Frame(10);
+    talk.reading.active = false;
+    games.Frame(6);
+
+    const auto checkHire = [&] {
+        CHECK(talk.picks.size() == 1);
+        CHECK(mirror.picks.empty());
+        CHECK(games.homeBag.CountStack(goldStack) == 4);
+        CHECK(games.awayBag.CountStack(goldStack) == 1);
+        const auto* follower = games.guest.Companions().FindMember(body);
+        REQUIRE(follower);
+        CHECK(follower->leader == games.host.HostItems()->Player(ben).body);
+        CHECK(games.followers.targets.at(kPlaced).leader == static_cast<uint32_t>(ben));
+    };
+    checkHire();
+    const auto save = games.SaveNow();
+    const auto records = ReadRecords(save);
+    REQUIRE(records);
+    CHECK(records->followers == std::vector<SavedCompanion>{{kPlaced, npc.ref.base, guestId}});
+
+    // Change both the order and the balances so keeping the live state cannot pass as a reload.
+    games.host.FollowerChanged(Order(npc, FollowerWrite::Follow, ana, first));
+    games.host.ScriptInput()->Removed({world}, kGold, 2);
+    games.Frame(8);
+    REQUIRE(games.followers.targets.at(kPlaced).leader == 14);
+    REQUIRE(games.homeBag.CountStack(goldStack) == 3);
+    REQUIRE(games.awayBag.CountStack(goldStack) == 0);
+    games.Resume(rewindWorld, save);
+    games.Frame(32);
+    REQUIRE(games.guest.World() == rewindWorld);
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    checkHire();
 }
 
 TEST_CASE_METHOD(TravelGames, "A guest presses one spawned dog once and takes no saved dog into the party",
@@ -265,8 +381,73 @@ TEST_CASE_METHOD(TravelGames, "A story Follow loses its last living target and p
     CHECK(ai.restarts.size() == restarts);
 }
 
+TEST_CASE("A guest hitting the host leaves the host's follower fighting the party's enemy",
+          "[combat][followers][friendly-fire][req:party/between-players:R3]")
+{
+    FakeInventory hostBag, guestBag;
+    FakeCopies hostActors, guestActors;
+    FakeCombat home, away;
+    FakeFollowers ai;
+    FixtureGame host{world, ana, ana, first,
+                     {.inventory = hostBag, .copies = &hostActors, .combat = &home, .followers = &ai}};
+    Game guest{world, ben, ana, second, {.inventory = guestBag, .copies = &guestActors, .combat = &away}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    uint64_t now = 1000;
+    const auto settle = [&] {
+        for (int i = 0; i < 12; ++i)
+        {
+            now += 50;
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+        }
+    };
+
+    constexpr ActorLife wolf{SubjectId{0x7334}, LifeId{8}};
+    constexpr ActorLife follower{NpcSubject(kPlaced), LifeId{1}};
+    host.Actors().Report(Dressed(first));
+    host.Actors().Report(Dressed(follower));
+    host.Actors().Report(Dressed(wolf));
+    guest.Actors().Report(Dressed(second));
+    auto& npc = ai.Add(kPlaced, follower);
+    host.FollowerChanged(Order(npc, FollowerWrite::Follow, ana, first));
+    settle();
+    REQUIRE(guest.Companions().FindMember(follower));
+    REQUIRE(guest.Companions().FindMember(follower)->leader == first);
+
+    // Skyrim chose the wolf. Even a remembered injury from the guest must not make the follower pursue players.
+    npc.combat = true;
+    home.local[wolf.actor] = {wolf, 1, 17, second, {second}};
+    home.local[follower.actor] = {follower, 1, 18, wolf, {wolf}};
+    REQUIRE(home.input);
+    home.input->LostHealth(follower, second, 1);
+    settle();
+    REQUIRE(guest.InCombat(ben));
+    REQUIRE(away.copies.at(follower.actor).target == wolf);
+    REQUIRE(away.input);
+    away.input->Landed({second, first, 7});
+    settle();
+    CHECK(home.hits == std::vector{Strike{second, first, 7, 0, 1}});
+    CHECK(home.retaliated.empty());
+    CHECK(home.enemies.at(wolf.actor).hostile);
+    const auto& ally = home.enemies.at(follower.actor);
+    REQUIRE(ally.injuries.size() == 1);
+    CHECK(ally.injuries.front().player == second);
+    CHECK_FALSE(ally.hostile);
+    CHECK(away.copies.at(follower.actor).target == wolf);
+    CHECK(away.copies.at(follower.actor).enemies == std::vector{wolf});
+    CHECK_FALSE(guest.InCombat(ana));
+}
+
 TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and leaves an idle follower alone",
-                 "[followers][death][req:features/followers:R2][req:features/followers:R3]")
+                 "[followers][death][req:features/followers:R2][req:features/followers:R3]"
+                 "[req:party/who-the-player-is:R5]")
 {
     auto& ai = home.followers;
     auto& npc = ai.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
@@ -283,6 +464,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
     host.SetPlayer(ben, {second, false});
     Frames(18);
     CHECK(npc.target == 14);
+    CHECK_FALSE(ai.targets.at(kCreated).sneaking);
     const auto saved = host.SavePoint();
     REQUIRE(saved);
     REQUIRE(saved->followers.size() == 1);
@@ -290,6 +472,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
     host.SetPlayer(ben, {{second.actor, LifeId{8}}, true});
     Frames(18);
     CHECK(npc.target == static_cast<uint32_t>(ben));
+    CHECK(ai.targets.at(kCreated).sneaking);
     Frames(70);
     REQUIRE(ai.restarts.size() == 3);
     const auto reads = ai.reads;
@@ -304,7 +487,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
 }
 
 TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one keep their character across a reload",
-                 "[followers][death][join][req:features/followers:R3]")
+                 "[followers][death][join][req:features/followers:R3][req:general/arriving-later:R1]")
 {
     Arrive();
     auto& temporary = followers.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
@@ -337,6 +520,14 @@ TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one 
     REQUIRE(followers.targets.size() == 2);
     CHECK(followers.targets.at(kCreated).leader == static_cast<uint32_t>(ben));
     CHECK(followers.targets.at(kPlaced).leader == static_cast<uint32_t>(ben));
+    const auto& members = guest.Companions().Members();
+    REQUIRE(members.size() == 2);
+    for (const auto form : {kCreated, kPlaced})
+    {
+        const auto& member = members.at(NpcSubject(form));
+        CHECK(member.leader == host.HostItems()->Player(ben).body);
+        CHECK_FALSE(member.waiting);
+    }
 }
 
 TEST_CASE_METHOD(RideGames, "Only a confirmed driver adds an owned horse to the fast travel list",
@@ -478,8 +669,9 @@ TEST_CASE_METHOD(SaveGames, "A removed character loses its claims without strand
 }
 
 TEST_CASE_METHOD(TravelGames, "The existing census finds a mod teammate on load and wakes only on relevant changes",
-                 "[followers][actors][req:features/followers:R2]")
+                 "[followers][actors][req:features/followers:R2][req:general/same-on-every-game:R3]")
 {
+    away.followers.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
     auto& ai = home.followers;
     auto& npc = ai.Add(kCreated, {});
     home.copies.population = std::vector<NpcObservation>{{kCreated, npc.ref.handle, Dressed({}), true}};
@@ -496,6 +688,8 @@ TEST_CASE_METHOD(TravelGames, "The existing census finds a mod teammate on load 
     CHECK(away.copies.hidden.contains(kCreated));
     CHECK(away.copies.actors.at(id).key == copy);
     CHECK(guest.Companions().Members().size() == 1);
+    CHECK_FALSE(host.Companions().Members().contains(NpcSubject(kPlaced)));
+    CHECK(away.followers.reads == 0);
     CHECK(ai.targets.size() == 1);
     const auto reads = ai.reads;
     home.copies.population->front().actor->state.health.current -= 5;
@@ -543,7 +737,8 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
 }
 
 TEST_CASE("The trade picker takes a follower's item once without changing who it follows",
-          "[followers][items][dialogue][req:features/followers:R1][req:features/followers:R2][req:features/items:R1]")
+          "[followers][items][dialogue][req:features/followers:R1][req:features/followers:R2][req:features/items:R1]"
+          "[req:party/each-players-own:R8][req:party/each-players-own:R3]")
 {
     ConversationGames party{true};
     auto& home = party.home;
@@ -579,7 +774,11 @@ TEST_CASE("The trade picker takes a follower's item once without changing who it
     REQUIRE(cause.info == 21);
     const auto vm = party.host.ScriptInput();
     REQUIRE(vm);
-    vm->Open({world, cause, 1}, NativeTask::Inventory, kPlaced);
+    const ScriptInvocation fragment{vm->View(), {world, cause, 1}};
+    const auto plan = fragment.Plan({{"Actor", "OpenInventory"}, kPlaced});
+    REQUIRE(plan.open);
+    REQUIRE(plan.task == NativeTask::Inventory);
+    vm->Open(plan.cause, plan.task, kPlaced);
     party.Frame();
     CHECK(home.scripts.menus.empty());
     CHECK(leader.scripts.menus.empty());
@@ -604,6 +803,24 @@ TEST_CASE("The trade picker takes a follower's item once without changing who it
     CHECK_FALSE(home.bag.bag.contains(pick));
     CHECK_FALSE(leader.bag.bag.contains(pick));
     CHECK(party.host.HostItems()->CountStack(ben, pick) == 1);
+
+    buyer.game.Holders().Use({firstMenu, HolderMove{HolderActions::Store, {pick, 1}}});
+    party.Frame(12);
+    REQUIRE(inventory.items == Bag{{pick, 1}});
+    CHECK(buyer.bag.CountStack(pick) == 0);
+    CHECK(buyer.holders.objects.at(firstMenu.form).items == inventory.items);
+    REQUIRE(leader.holders.objects.at(secondMenu.form).items == inventory.items);
+    leader.game.Holders().Use({secondMenu, HolderMove{HolderActions::Take, {pick, 1}}});
+    party.Frame(12);
+    CHECK(home.holders.writes == 3);
+    CHECK(inventory.items.empty());
+    CHECK(buyer.holders.objects.at(firstMenu.form).items.empty());
+    CHECK(leader.holders.objects.at(secondMenu.form).items.empty());
+    CHECK(home.bag.CountStack(pick) == 0);
+    CHECK(buyer.bag.CountStack(pick) == 0);
+    CHECK(leader.bag.CountStack(pick) == 1);
+    CHECK(party.host.HostItems()->CountStack(ben, pick) == 0);
+    CHECK(party.host.HostItems()->CountStack(cy, pick) == 1);
     CHECK(home.followers.targets.at(kPlaced).leader == static_cast<uint32_t>(cy));
 
     home.menu.reading.lines = {{ben, {31, 34, 12, "Follow me."}}};

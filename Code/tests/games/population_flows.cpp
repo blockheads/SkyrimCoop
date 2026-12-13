@@ -949,6 +949,7 @@ TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without star
     sourceState.scene = 0;
     Scan();
     CHECK(copy.state.scene == 0);
+    CHECK(awayActors.CurrentScene(kInnkeeper) == 0);
     CHECK(copy.state.package == package);
     CHECK(awayActors.localScene[kInnkeeper] == 0);
     sourceState.package = 0;

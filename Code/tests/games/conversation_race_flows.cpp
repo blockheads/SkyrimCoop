@@ -126,9 +126,42 @@ TEST_CASE_METHOD(ConversationGames, "A resting cursor cannot vote when the party
     CHECK(home.menu.screen.highlight == home.Current().highlight);
 }
 
-TEST_CASE_METHOD(ConversationGames, "A guest coming back to the answer sees its subtitle and hears the voice once",
-                 "[dialogue][voice][dialogue-race][req:features/dialogue:R1][req:features/dialogue:R6]")
+TEST_CASE_METHOD(ConversationGames, "Only the host supplies the guard's greeting and reply to a guest's choice",
+                 "[dialogue][voice][req:general/same-on-every-game:R5]")
 {
+    JoinThird();
+    const NpcSpeech greeting{guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\hello.wav"};
+    guest.game.Spoken(answer); // The guest's copy spoke out of turn.
+    host.Spoken(greeting);
+    Frame();
+    for (const auto* side : {&guest, &witness})
+        REQUIRE(side->menu.heard == std::vector<NpcSpeech>{greeting});
+
+    // Same topic and wording, different INFO on the host for this picker.
+    home.menu.reading.lines[1].line.info = 90;
+    home.menu.onSay = [&](const LineCause& line) {
+        CHECK(line.player == ben);
+        CHECK(line.info == 90);
+        host.Spoken(answer);
+    };
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    CHECK(home.menu.picks.size() == 1);
+    CHECK(home.menu.heard.empty());
+    for (const auto* side : {&guest, &witness})
+    {
+        CHECK(side->menu.picks.empty());
+        CHECK(side->menu.heard == std::vector<NpcSpeech>{greeting, answer});
+    }
+}
+
+TEST_CASE_METHOD(ConversationGames, "A guest coming back to the answer sees its subtitle and hears the voice once",
+                 "[dialogue][voice][dialogue-race][req:features/dialogue:R1][req:features/dialogue:R6]"
+                 "[req:general/once:R2]")
+{
+    JoinThird();
     home.Ask();
     guest.Ask();
     Frame();
@@ -159,6 +192,9 @@ TEST_CASE_METHOD(ConversationGames, "A guest coming back to the answer sees its 
     guest.Press(DialogueAction::Leave);
     Frame();
     CHECK_FALSE(guest.menu.screen.open);
+    CHECK(witness.menu.heard == std::vector<NpcSpeech>{answer, text});
+    CHECK(home.menu.heard.empty());
+    CHECK(home.menu.picks.size() == 1);
     CHECK(home.menu.skips == 0);
     CHECK(home.menu.reading.active);
 }
