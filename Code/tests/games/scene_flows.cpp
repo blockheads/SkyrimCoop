@@ -780,6 +780,39 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
     CHECK(late.view.enabled == UINT32_MAX);
 }
 
+TEST_CASE_METHOD(SceneGames, "An expired dragon absorb stays over while a held fade reaches a late guest",
+                 "[screen][join][dragonborn][req:general/arriving-later:R2][req:general/arriving-later:R3]")
+{
+    const ScreenEffect absorb{.op = ScreenOp::Image, .form = 0x280be, .strength = 1.f};
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    REQUIRE(vm->Post(quest, absorb));
+    REQUIRE(vm->Post(quest, dark));
+    Frames();
+    REQUIRE(home.images.size() == 2);
+    REQUIRE(away.images.size() == 2);
+    home.images.erase(absorb.form);
+    away.images.erase(absorb.form);
+    Frames();
+
+    FakeInventory bag;
+    FakeScenes late;
+    Game arrival{world, cy, ana, third, {.inventory = bag, .scenes = &late}};
+    otherGuest = &arrival;
+    REQUIRE(host.Join(cy, {third}));
+    Frames();
+    arrival.BetweenFrames();
+    CHECK(late.played == std::vector{dark});
+    CHECK(home.played == std::vector{absorb, dark});
+    CHECK(away.played == home.played);
+
+    REQUIRE(vm->Post(other, absorb));
+    Frames();
+    arrival.BetweenFrames();
+    CHECK(home.played == std::vector{absorb, dark, absorb});
+    CHECK(away.played == home.played);
+    CHECK(late.played == std::vector{dark, absorb});
+}
+
 TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",
                  "[screen][questions][req:party/the-partys:R10]")
 {

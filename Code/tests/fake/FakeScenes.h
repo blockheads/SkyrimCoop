@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <scenes/ScenePort.h>
 #include <utility>
 
@@ -8,6 +9,7 @@ struct FakeScenes final : ScenePort
 {
     ScreenView view{.enabled = UINT32_MAX};
     std::vector<ScreenEffect> played;
+    std::map<uint32_t, float> images; // A timed effect can end without a script calling Remove.
     std::vector<SceneTarget> targets;
     std::vector<ScreenQuestion> shown;
     std::vector<ActionId> closed;
@@ -53,6 +55,12 @@ struct FakeScenes final : ScenePort
         played.push_back(aEffect);
         switch (aEffect.op)
         {
+        case ScreenOp::Image:
+            if (aEffect.release)
+                images.erase(aEffect.form);
+            else
+                images[aEffect.form] = 0;
+            break;
         case ScreenOp::Controls:
             if (aEffect.release)
                 view.enabled |= aEffect.flags;
