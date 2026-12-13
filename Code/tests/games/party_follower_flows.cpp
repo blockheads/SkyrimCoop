@@ -751,7 +751,9 @@ TEST_CASE("The trade picker takes a follower's item once without changing who it
     const auto vm = party.host.ScriptInput();
     REQUIRE(vm);
     const ScriptInvocation fragment{vm->View(), {world, cause, 1}};
-    const auto plan = fragment.Plan({{"Actor", "OpenInventory"}, kPlaced});
+    NativeCall open{{"Actor", "OpenInventory"}, kPlaced};
+    open.teammate = npc.teammate;
+    const auto plan = fragment.Plan(open);
     REQUIRE(plan.open);
     REQUIRE(plan.task == NativeTask::Inventory);
     vm->Open(plan.cause, plan.task, kPlaced);

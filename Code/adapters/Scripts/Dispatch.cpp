@@ -696,6 +696,12 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto invocation = calls->Native(Key(stack), caller);
     const auto& view = invocation.view;
     NativeCall call{kind, self};
+    if (kind.task == NativeTask::Inventory)
+    {
+        const auto* receiver = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
+        call.teammate = receiver && (receiver->flags1 & Actor::kPlayerTeammate) != 0;
+        call.forceInventory = frame.Flag(0);
+    }
     if (kind.task == NativeTask::Story && self)
         call.bodyQuest = calls->BodyQuest(self);
     if (kind.weather && *kind.weather != WeatherAction::Release)

@@ -278,10 +278,17 @@ TEST_CASE("A guest inventory request observes the same teammate requirement as t
 {
     const auto view = Party();
     const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
-    const NativeCall open{{"Actor", "OpenInventory"}, 99};
-    const auto denied = PlanNative(view, cause, open);
-    CHECK_FALSE(denied.open);
-    CHECK(denied.suppress);
+    NativeCall open{{"Actor", "OpenInventory"}, 99};
+    open.teammate = GENERATE(false, true);
+    open.forceInventory = GENERATE(false, true);
+    const auto plan = PlanNative(view, cause, open);
+    const bool allowed = open.teammate || open.forceInventory;
+    CHECK(plan.open == allowed);
+    CHECK(plan.suppress == !allowed);
+
+    const auto local = PlanNative(view, {world}, open);
+    CHECK_FALSE(local.open);
+    CHECK_FALSE(local.suppress); // Skyrim checks the host's own call.
 }
 
 TEST_CASE("Only the story asks the whole party for gold, the addressee keeps personal goods and skills",

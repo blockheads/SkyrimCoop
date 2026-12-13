@@ -257,6 +257,7 @@ struct NativeCall
     std::optional<RewardSource> origin;
     bool preventRemoval{};
     bool bodyQuest{};
+    bool teammate{}, forceInventory{};
 };
 
 struct NativePlan

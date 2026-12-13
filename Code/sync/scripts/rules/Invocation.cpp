@@ -424,8 +424,11 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
                         (plan.remote && !StatOwner(aView, aCause.line.player, aCause.line.character));
         return plan;
     }
-    plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
-                                plan.task == NativeTask::Training);
+    // The remote picker opens the container directly. The host must first apply OpenInventory's gate.
+    if (plan.remote && plan.task == NativeTask::Inventory && !aCall.teammate && !aCall.forceInventory)
+        plan.suppress = true;
+    plan.open = plan.remote && !plan.suppress &&
+                (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training);
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
     if (plan.remote && plan.task == NativeTask::Gift)
         plan.answer = 0;

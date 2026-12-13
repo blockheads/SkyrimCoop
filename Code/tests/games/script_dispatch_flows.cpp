@@ -297,7 +297,10 @@ TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its 
     if (operation == ScriptOp::Training)
         open = {{"Game", "ShowTrainingMenu"}, 0, innkeeper};
     if (operation == ScriptOp::Inventory)
+    {
         open.kind = {"Actor", "OpenInventory"};
+        open.forceInventory = true; // The innkeeper is not a teammate.
+    }
     vm->Query(10, cause, 42, {});
     Frames();
     vm->Start(10, 30);
