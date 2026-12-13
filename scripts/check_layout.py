@@ -170,6 +170,13 @@ def is_feature(place):
     return place.startswith("sync/") and place not in ("sync/core", "sync/game")
 
 
+# A forward declaration does not establish ownership. Test-only friends used to give
+# fixtures a second input path even though production never included a test header.
+STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
+DEFINED_TYPE = re.compile(r"\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?(?:\{|:(?!:))")
+FRIEND_TYPE = re.compile(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:::)?(?:Coop::)?(\w+(?:::\w+)*)\s*;")
+
+
 # Only top-level feature headers advertise values or native interfaces.
 RULE = re.compile(r"sync/[^/]+/rules/")
 VALUE = re.compile(r"sync/[^/]+/[^/]*(?:Types|Values)\.h$")
@@ -330,6 +337,7 @@ def main(argv):
     files = collect()
     findings = collections.defaultdict(lambda: collections.defaultdict(list))
     features = collections.defaultdict(list)
+    definitions_by_feature = collections.defaultdict(set)
     friends = []
     detours = collections.defaultdict(list)
     gates = []
@@ -344,8 +352,10 @@ def main(argv):
             definitions = COMMENTS.sub("", text)
             for _, site in hook_sites(definitions, constants):
                 detours[site].append(source)
-        if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
-            friends.append(source)
+        if is_feature(origin):
+            declarations = COMMENTS.sub("", STRING.sub("", text))
+            definitions_by_feature[origin].update(DEFINED_TYPE.findall(declarations))
+            friends.extend((source, origin, name) for name in FRIEND_TYPE.findall(declarations))
         for include in INCLUDE.findall(text):
             if origin.startswith("sync/") and include in FILE_HEADERS:
                 findings["sync opens files (must be 0)"][origin, "file I/O"].append((source, include))
@@ -363,16 +373,19 @@ def main(argv):
     print(f"{len(duplicates):5}  duplicate native detour sites (must be 0)")
     for site, sources in sorted(duplicates.items()):
         print(f"         {site}: {', '.join(sorted(sources))}")
-    failed = bool(findings or friends or duplicates)
+    external_friends = [(source, name) for source, origin, name in friends
+                        if name == "Game" or name not in definitions_by_feature[origin]]
+    failed = bool(findings or external_friends or duplicates)
     print(f"{len(gates):5}  production harness gates (limit {HARNESS_LIMIT})")
     failed |= len(gates) > HARNESS_LIMIT
     for source, line, allowed in gates:
         if not allowed:
             print(f"         {source}:{line}: expected a single observer call or reviewed harness setup")
             failed = True
-    print(f"{len(friends):5}  features granting Game private access (must be 0)")
-    for source in sorted(friends):
-        print(f"         {source} (use GameLoop for lifecycle methods)")
+    print(f"{len(external_friends):5}  features granting private access outside the feature (must be 0)")
+    for source, name in sorted(external_friends):
+        advice = "use GameLoop for lifecycle methods" if name == "Game" else "use the public feature interface"
+        print(f"         {source} grants access to {name} ({advice})")
     findings["two features use each other"] = {pair: uses for pair, uses in features.items()
                                                if (pair[1], pair[0]) in features}
     unplaced = sorted(name for name, target in files.items() if target is None)

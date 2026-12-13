@@ -190,6 +190,20 @@ class HandlerLayout(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("sync/copy/Copies.h", text)
 
+    def test_feature_private_access_stays_with_its_own_types(self):
+        files = {"sync/inventory/Inventory.h": "class Inventory { friend class Coop::HostInventory; };",
+                 "sync/inventory/HostInventory.h": "class HostInventory final : public Store {};",
+                 "sync/inventory/Notes.cpp": '// friend class Foreign;\nconst char* example = "friend class Example;";'}
+        result, text = strict(files)
+        self.assertEqual(result, 0, text)
+        files["sync/inventory/Inventory.h"] = "struct Orders; class Inventory { friend struct Orders; };"
+        for owner in ("tests/fake/Orders.h", "sync/crime/Orders.h", "harness/Orders.h"):
+            with self.subTest(owner=owner):
+                result, text = strict({**files, owner: "struct Orders {};"})
+                self.assertEqual(result, 1, text)
+                self.assertIn("sync/inventory/Inventory.h", text)
+                self.assertIn("Orders", text)
+
     def assert_forbidden(self, source, header, include=None):
         code, printed = strict({source: f'#include "{include or header}"\n', header: ""}, "--list")
         self.assertEqual(code, 1, printed)

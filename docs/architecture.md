@@ -85,6 +85,10 @@ customer's funds. The customer's Skyrim supplies the unit price after Speech mod
 applies the list changes and credits the customer only after both sides have moved. An interrupted
 write queues the matching returns. A forced conversation retires open menus and pending presses
 while preserving earned Speech, completed transfers and outstanding returns.
+[Talk](../Code/sync/game/Dialogue.cpp) observes the current speaker before
+[DecideVote](../Code/sync/dialogue/rules/Conversation.cpp) judges the greeting. A second call
+from the same NPC can start a new conversation in the frame Skyrim ends the previous one.
+A menu opening already on its way to the host gets its matching close in the same ordered stream.
 
 For an amount already spent locally [Amounts](../Code/sync/inventory/rules/Amounts.cpp) computes
 the correction the host returns and any payment due to a trainer. [Party payment](../Code/sync/party/rules/Payment.cpp)
@@ -305,12 +309,15 @@ exercise the implementation.
 Hooks can import engine, hook support, common and base headers. The plugin connects the callbacks.
 Adapters can use engine types, other adapters, the narrow interfaces, values and a few common helpers.
 `plugin/Play/` cannot include the harness. Production never includes tests. The
-[observer guards and inventory fixture access](design/testing.md#harness-observers) are counted separately.
+[observer guards](design/testing.md#harness-observers) are checked separately.
 
 Features expose inputs and read-only observations. Reserve delivery, publication, presentation and
 teardown for the game loop. Only `Game` can create a [GameLoop key](../Code/sync/core/GameLoop.h).
-Pass it first, as in `void OnNotice(GameLoop, const NotifyMessage&)`. The layout check rejects blanket
-friendship with `Game`.
+Pass it first, as in `void OnNotice(GameLoop, const NotifyMessage&)`. The layout check accepts a feature's
+named friend classes only when the same feature defines them. It rejects friendship with
+`Game` and with test helpers. Forward declarations alone grant no exception. The check
+recognizes ordinary C++ class and struct declarations. It cannot see through a macro or
+resolve type aliases.
 
 Construct host-only writers on the host. A guest cannot ask a port for a shared edit. Deliver accepted results to
 local presentation on the host as well. Only one serial update per game writes gameplay state. A synchronous
