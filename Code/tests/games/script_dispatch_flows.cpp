@@ -555,6 +555,38 @@ TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its 
     CHECK(away.menus.size() == 1);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A picker leaves between the dialogue choice and the native call",
+                 "[scripts][gift-menu][rewards][req:features/dialogue:R5][req:party/each-players-own:R5]")
+{
+    const auto cause = Pick();
+    vm->Query(10, cause, 42, {});
+    vm->Start(10, 30);
+    host.Leave(ben);
+    Frames();
+    const auto fragment = vm->Native(30, 42);
+    for (auto call : {NativeCall{{"Actor", "ShowGiftMenu"}, innkeeper},
+                      NativeCall{{"Actor", "ShowBarterMenu"}, innkeeper},
+                      NativeCall{{"Actor", "OpenInventory"}, innkeeper},
+                      NativeCall{{"Game", "ShowTrainingMenu"}, 0, innkeeper}})
+    {
+        CAPTURE(call.kind.task);
+        call.forceInventory = true;
+        const auto plan = fragment.Plan(call);
+        REQUIRE(plan.cause.departed);
+        CHECK(plan.suppress);
+        CHECK_FALSE(plan.open);
+    }
+
+    const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
+    const auto practice = fragment.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, speech);
+    const bool runNative = !practice || practice->only == PlayerId{};
+    CHECK_FALSE(runNative);
+    CHECK_FALSE(practice);
+    const auto shared = fragment.Grant({.self = 0x14, .script = "TIF__00036A32", .function = "Fragment_0"}, speech);
+    REQUIRE(shared);
+    CHECK(shared->only == PlayerId{});
+}
+
 TEST_CASE_METHOD(ScriptGames, "A picker waits briefly for the trainer and never replays an expired menu",
                  "[scripts][req:features/dialogue:R5][req:party/each-players-own:R8]")
 {
