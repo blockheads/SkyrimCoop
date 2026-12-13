@@ -45,6 +45,13 @@ node. Remember the node **before** pop. Both 36890 and 36891 pass that same outp
 handler after the lock is released. A discard through 36669 has no dispatch. The adapter transfers one
 local task ID from input to node to output without touching Skyrim's payload.
 
+On Steam 1.7.104, 36911 sets the victim's queued bit through 37319 at RVA 0x66810A, **before** calling
+36993 at 0x668117. The matching clear runs in 36991 at 0x669F94, before reading the killer at 0x669F9F.
+37316 refuses a second request while that bit is set (0x6779F4). 37319 delegates to the actor's current
+process when present. If a disconnect suppresses dispatch, release this bit on the surviving victim of
+that pending task. A world replacement forbids this write, even when the incoming handle is identical.
+See the [additional reads](../journal/1.7.104/rewrite-handlers.tsv).
+
 The task lock protects only node transfers. Allocate before pushing. Neither the actor map nor the inbox
 uses that lock. A discard moves the node into a separate list for the frame thread to report on the next
 publication. Detaching withdraws the old inbox. Any linked job still follows its own node to dispatch or

@@ -209,3 +209,7 @@ time	op	id	rva	item
 2026-12-13T10:06:33Z	read	51834	0x942320	{"name":"sub_140942320"}
 2026-12-13T10:06:33Z	read	51818	0x940d00	{"name":"sub_140940D00"}
 2026-12-13T10:06:33Z	read	14258	0x1d8a50	{"name":"TESForm::GetKeywordForm"}
+2026-12-13T11:31:47Z	read	37319	0x677c70	{"name":"Character::sub_37319"}
+2026-12-13T11:31:47Z	read	37316	0x6779c0	{"name":"Actor::QueueKill"}
+2026-12-13T11:31:47Z	read	36911	0x668030	{"name":"TaskQueueInterface::QueueKillActor"}
+2026-12-13T11:32:05Z	name	37319	0x677c70	{"addr":"0x140677c70","name":"Actor::SetKillQueued"}
