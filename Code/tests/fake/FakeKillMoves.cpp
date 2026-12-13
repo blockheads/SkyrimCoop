@@ -10,12 +10,24 @@ void FakeKillMoves::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTic
     tick = aTick;
 }
 
+bool FakeKillMoves::OwnsTask(const PendingTask& aTask) const
+{
+    const auto& target = aTask.target;
+    const auto id = target.body.actor;
+    const auto it = actors.find(id);
+    if (it == actors.end() || it->second.dead)
+        return false;
+    const auto& current = it->second.key;
+    return current.body == target.body && current.world == target.world && current.form == target.form &&
+           aTask.process == processes.at(id);
+}
+
 void FakeKillMoves::Clear(const PairCallbacks& aInput, bool aReplaced)
 {
     if (input.get() == &aInput)
     {
         if (!aReplaced)
-            std::erase_if(queued, [this](const auto& row) { return Resolve(row.second.target) != nullptr; });
+            std::erase_if(queued, [this](const auto& row) { return OwnsTask(row.second); });
         input.reset();
         m_selected.clear();
     }

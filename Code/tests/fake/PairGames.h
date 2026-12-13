@@ -109,9 +109,13 @@ struct PairGame
     KillDelivery Execute(const Job& aJob, bool aHeld = false)
     {
         auto& actor = native.At(aJob.task.victim);
-        native.queued.erase(actor.key.body.actor);
+        const auto& target = aJob.task.instance.actors.victim;
+        const auto it = native.queued.find(target.body.actor);
+        const bool owned = it != native.queued.end() && it->second.target == target && native.OwnsTask(it->second);
+        if (owned)
+            native.queued.erase(it);
         const bool alive = !actor.dead;
-        if (!aHeld && aJob.allowed && Input()->Permitted(aJob.task))
+        if (owned && actor.key == target && !aHeld && aJob.allowed && Input()->Permitted(aJob.task))
         {
             actor.dead = true;
             if (alive)

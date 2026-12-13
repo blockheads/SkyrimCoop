@@ -11,6 +11,8 @@
 #include <mutex>
 #include <span>
 
+struct MiddleProcess;
+
 namespace Coop::Native
 {
 class ActorCopies;
@@ -119,6 +121,7 @@ class Pairs final : public KillMovePort
         QueuedKill queued;
         uint32_t handle{};
         const Actor* identity{};
+        const MiddleProcess* middle{}; // Equality key only. The process owns the flag, not the graph.
         std::shared_ptr<PairCallbacks> input;
         KillPermission permission;
         bool delivered{};
@@ -138,8 +141,9 @@ class Pairs final : public KillMovePort
     [[nodiscard]] static Location Position(const Actor& aActor);
     static void Place(Actor& aActor, const Location& aPlace);
     void Cancel(const Job& aJob) const;
-    void ReleasePending(const Entry& aEntry);
-    void DrainDiscarded();
+    static void ReleaseQueued(const Job& aJob);
+    void ReleasePending(const PairCallbacks& aLeaving);
+    void DrainDiscarded(const PairCallbacks* apLeaving = nullptr);
 
     static thread_local Job* s_pending;
     static thread_local Job* s_dispatch;

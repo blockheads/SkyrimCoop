@@ -15,6 +15,11 @@ namespace
 {
 thread_local Actor* s_playback{};
 thread_local Actor* s_player{};
+
+const MiddleProcess* ProcessOf(const Actor& aVictim)
+{
+    return aVictim.currentProcess ? aVictim.currentProcess->middleProcess : nullptr;
+}
 } // namespace
 
 void Pairs::ReleaseHold(const Entry& aEntry, Actor& aActor)
@@ -75,6 +80,7 @@ void Pairs::Push(TaskQueueInterface* apQueue, const BSPackedTask* apTask, Engine
 
     // 36911 accepted this kill. Allocate before acquiring the lock used by Skyrim's queue.
     ++m_pendingJobs;
+    job->middle = ProcessOf(*job->identity);
     job->queued.task = TaskId{++m_nextTask};
     job->permission = job->input->Queued(job->queued);
     std::map<const void*, Job> pending;
@@ -93,6 +99,8 @@ void Pairs::Push(TaskQueueInterface* apQueue, const BSPackedTask* apTask, Engine
             return;
         unused = m_jobs.extract(it);
     }
+    if (unused.mapped().input->Read())
+        ReleaseQueued(unused.mapped());
     Cancel(unused.mapped());
     --m_pendingJobs;
 }
@@ -129,30 +137,39 @@ void Pairs::Unlink(const void* apNode, const BSPackedTask* apOutput, bool aDispa
     --m_pendingJobs;
 }
 
-void Pairs::ReleasePending(const Entry& aEntry)
+void Pairs::ReleaseQueued(const Job& aJob)
 {
-    const auto& binding = aEntry.binding;
-    const auto matches = [&](const auto& row) {
-        const auto& job = row.second;
-        return job.input == aEntry.input && job.identity == aEntry.identity && job.handle == binding.handle &&
-               job.queued.instance.actors.victim == binding.key;
-    };
-    {
-        std::lock_guard guard(m_taskLock);
-        if (!std::ranges::any_of(m_jobs, matches) && !std::ranges::any_of(m_discarded, matches))
-            return;
-    }
-    // We suppress the old node at dispatch, including 36991's usual clear. Keep its identity in the
-    // queue so that a later ordinary task on this actor can never consume its permission.
-    const Reference victim(binding.handle, aEntry.identity, binding.key.form);
+    if (!aJob.middle)
+        return;
+    const Reference victim(aJob.handle, aJob.identity, aJob.queued.instance.actors.victim.form);
     auto* actor = victim.Get();
-    if (!actor || actor->IsDead() || actor->GetNiNode() != aEntry.model)
+    if (!actor || actor->IsDead() || ProcessOf(*actor) != aJob.middle)
         return;
     ENGINE_FUNCTION(setQueued, 37319);
     setQueued(actor, false);
 }
 
-void Pairs::DrainDiscarded()
+void Pairs::ReleasePending(const PairCallbacks& aLeaving)
+{
+    // Claim one flag under the queue lock. The node itself must still reach Dispatch or Unlink.
+    for (;;)
+    {
+        Job owned;
+        {
+            std::lock_guard guard(m_taskLock);
+            const auto it = std::ranges::find_if(m_jobs, [&](const auto& row) {
+                return row.second.input.get() == &aLeaving && row.second.middle;
+            });
+            if (it == m_jobs.end())
+                return;
+            owned = it->second;
+            it->second.middle = nullptr;
+        }
+        ReleaseQueued(owned);
+    }
+}
+
+void Pairs::DrainDiscarded(const PairCallbacks* apLeaving)
 {
     std::multimap<const void*, Job> dropped;
     {
@@ -160,7 +177,11 @@ void Pairs::DrainDiscarded()
         dropped.swap(m_discarded);
     }
     for (const auto& [address, job] : dropped)
+    {
+        if (job.input.get() == apLeaving || job.input->Read())
+            ReleaseQueued(job);
         Cancel(job);
+    }
 }
 
 void Pairs::Cancel(const Job& aJob) const
@@ -188,11 +209,19 @@ void Pairs::Dispatch(const BSPackedTask* apTask, Engine::SignatureOf<36991>* apR
     if (!job)
         return apReal(apTask);
     const auto& key = job->queued.instance.actors.victim;
-    const auto current = Read(key.body);
-    if (apTask->handle == job->handle && current && current->input == job->input && job->input->Read() &&
-        current->binding.key.world == key.world && current->binding.handle == job->handle &&
-        current->identity == job->identity)
-        apReal(apTask);
+    if (job->input->Read())
+    {
+        const auto current = Read(key);
+        if (apTask->handle == job->handle && current && current->input == job->input &&
+            current->binding.handle == job->handle && current->identity == job->identity)
+        {
+            const Reference victim(job->handle, job->identity, key.form);
+            if (const auto* actor = victim.Get(); actor && ProcessOf(*actor) == job->middle)
+                apReal(apTask);
+        }
+        else
+            ReleaseQueued(*job);
+    }
     if (!job->delivered)
         Cancel(*job);
     --m_pendingJobs;

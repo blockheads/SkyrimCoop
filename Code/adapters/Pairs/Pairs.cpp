@@ -121,9 +121,8 @@ void Pairs::Clear(const PairCallbacks& aInput, bool aReplaced)
         m_detached = false;
     }
     if (!aReplaced)
-        for (const auto& [id, entry] : retired)
-            ReleasePending(entry);
-    DrainDiscarded();
+        ReleasePending(aInput);
+    DrainDiscarded(aReplaced ? nullptr : &aInput);
 }
 
 InstanceId Pairs::ReserveInstance()
