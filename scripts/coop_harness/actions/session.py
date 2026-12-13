@@ -67,8 +67,8 @@ class SessionActions:
 
 
     def system_chat(ctx, instance):
-        """The system lines (session events) the game's chat received."""
-        return [line["text"] for line in (ctx.game_state(instance).get("chat") or {}).get("lines", []) if line["system"]]
+        """System lines currently rendered in the party chat, in display order."""
+        return ctx.session_ui(instance)["system"]
 
 
     def peer_namespace(ctx):

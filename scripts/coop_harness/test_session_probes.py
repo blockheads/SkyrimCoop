@@ -5,9 +5,9 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .actions import join as join_actions
+from .actions import Actions, join as join_actions
 from .actions.join import JoinActions
-from .common import BODY_CATEGORY, NEW_CHARACTER_NAME, RACE_MENU
+from .common import BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, RACE_MENU
 from .scenarios import join
 
 
@@ -24,6 +24,54 @@ class SaveProbes(unittest.TestCase):
         self.ctx.wait_for.side_effect = observe
         self.identity = dict(character="0BADF00D", modded=True, game_modded=True)
         self.reuse = dict(outcome="joined", world=42, from_store=True, retried=False, payload_bytes=0)
+
+    def test_system_chat_reads_the_matching_rendered_lines_in_order(self):
+        ctx = Actions()
+        ctx.game = Mock()
+        ctx.game_state = Mock(return_value={})
+        ctx.wait_for = observe
+        line = join.LOAD_REFUSAL.replace("'", "&#39;")
+        ctx.game.return_value.rpc.side_effect = [
+            dict(ok=True, request=17, pending=True),
+            dict(ok=True, request=17, open=False, draft="", party=["Rin"], system=[line, "A &amp; B", line])]
+        with patch.object(join_actions.time, "monotonic_ns", return_value=17):
+            self.assertEqual(ctx.system_chat("client"), [join.LOAD_REFUSAL, "A & B", join.LOAD_REFUSAL])
+        ctx.game.assert_called_once_with("client")
+        self.assertEqual(ctx.game.return_value.rpc.call_args_list, [call(dict(cmd="session_ui", request=17))] * 2)
+        ctx.game_state.assert_not_called()
+
+    def test_guest_chat_waits_for_open_history_and_a_new_refusal_after_scroll(self):
+        ctx = self.ctx
+        closed = dict(open=False, system=[])
+        before = [join.LOAD_REFUSAL, "joined"]
+        after = ["joined", join.LOAD_REFUSAL]
+        ctx.session_ui.side_effect = [closed, closed, dict(open=True, system=before),
+                                      dict(open=True, system=after), dict(open=True, system=after), closed]
+        self.assertEqual(join._guest_chat(ctx, "quickload", before, join.LOAD_REFUSAL), after)
+        self.assertEqual(ctx.tap_key.call_args_list, [call("client", ENTER_KEY), call("client", ESCAPE_KEY)])
+        ctx.player_command.assert_not_called()
+
+    def test_expired_closed_chat_cannot_hide_a_second_autosave_notice(self):
+        ctx = self.ctx
+        closed = dict(open=False, system=[])
+        before = [join.SAVE_REFUSAL] * 3
+        for lines in (before + [join.SAVE_REFUSAL], []):
+            history = dict(open=True, system=lines)
+            ctx.session_ui.side_effect = [closed, history, history, closed]
+            ctx.tap_key.reset_mock()
+            with self.subTest(lines=lines), self.assertRaisesRegex(AssertionError, "second door"):
+                join._guest_chat(ctx, "second door", before, join.SAVE_REFUSAL, expected=0)
+            self.assertEqual(ctx.tap_key.call_args_list, [call("client", ENTER_KEY), call("client", ESCAPE_KEY)])
+
+    def test_stale_chat_alone_cannot_explain_a_new_save(self):
+        ctx = self.ctx
+        closed = dict(open=False, system=[])
+        history = dict(open=True, system=[join.SAVE_REFUSAL])
+        ctx.session_ui.side_effect = [closed, *([history] * 7), closed]
+        with self.assertRaisesRegex(AssertionError, "quicksave"):
+            join._guest_chat(ctx, "quicksave", history["system"], join.SAVE_REFUSAL)
+        ctx.tap_key.assert_called_with("client", ESCAPE_KEY)
+        ctx.player_command.assert_not_called()
 
     def test_catalogue_ids_and_flags_are_read_without_a_setter(self):
         ctx = self.ctx

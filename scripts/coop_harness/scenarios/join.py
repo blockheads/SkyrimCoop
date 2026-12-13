@@ -9,11 +9,14 @@ from contextlib import ExitStack, contextmanager
 from uuid import uuid4
 
 from . import native_save, solo_save
+from .inventory import lines_since
 from ..actions.join import _party_visit, _save_sync
 from ..common import (
     ARMSMAN,
     BODY_CATEGORY,
     DOWN_KEY,
+    ENTER_KEY,
+    ESCAPE_KEY,
     FIREBOLT_SPELL,
     HOME_CELL,
     INN,
@@ -147,29 +150,53 @@ def scenario_loaded_save_hosts_then_joins_friend(ctx):
         _steam_departure(ctx, visit)
 
 
+def _guest_chat(ctx, step, before=None, refusal=None, *, expected=1):
+    """Compare open chat pages. Closed chat drops lines after ten seconds, including during door loads."""
+    ctx.wait_for("[guest] ready to read chat", lambda: ctx.takes_input("client"), 10)
+    if ctx.session_ui("client")["open"]:
+        raise ctx.failure(f"[guest] chat already open after {step}")
+
+    def history():
+        view = ctx.session_ui("client")
+        if not view["open"]:
+            return None
+        if before is not None:
+            added = lines_since(before, view["system"])
+            if expected == 0 and len(added) == len(view["system"]):
+                raise ctx.failure(f"[guest] chat lost the previous page during {step}")
+            count = added.count(refusal)
+            if count > expected:
+                raise ctx.failure(f"[guest] {step} added {count} refusal lines, expected {expected}")
+            if count < expected:
+                return None
+        return view
+
+    ctx.tap_key("client", ENTER_KEY)
+    try:
+        return ctx.wait_for(f"[guest] chat for {step}", history, 10)["system"]
+    finally:
+        if ctx.session_ui("client")["open"]:
+            ctx.tap_key("client", ESCAPE_KEY)
+            ctx.wait_for("[guest] chat closes", lambda: not ctx.session_ui("client")["open"], 5)
+
+
 def scenario_guest_cannot_save(ctx):
-    """A guest's game refuses every save while it is in the host's session (Save_Impl's hook, SaveService) and its chat
-    says why: the console's `save`, the quicksave key (F5) and the engine's autosave at a load door write nothing (the
-    autosave says so once a session). The host's game saves."""
-    _game = ctx.game()
+    """Console save, F5 and door autosaves write nothing for a guest. Chat explains each refusal,
+    with one autosave explanation per visit. The host can still save."""
     ctx.disconnect_client()
     ctx.rejoin_client()  # a new session: the autosave's notice is due again
     before = ctx.save_files("client")
-    refusals = ctx.system_chat("client").count(SAVE_REFUSAL)
+    chat = _guest_chat(ctx, "the start of the visit")
     ctx.console_on("client", "save SkyrimCoopGuestSave")
-    ctx.wait_for("[client] its chat says only the host saves (console save)",
-             lambda: ctx.system_chat("client").count(SAVE_REFUSAL) == refusals + 1, 10, _game=_game)
+    chat = _guest_chat(ctx, "console save", chat, SAVE_REFUSAL)
     ctx.press_key("client", QUICKSAVE_KEY)
-    ctx.wait_for("[client] its chat says only the host saves (quicksave)",
-             lambda: ctx.system_chat("client").count(SAVE_REFUSAL) == refusals + 2, 10, _game=_game)
+    chat = _guest_chat(ctx, "quicksave", chat, SAVE_REFUSAL)
     try:
         ctx.both_go(INN)
         ctx.travel("client", lambda: ctx.activate_on("client", INN_DOOR_INSIDE), ctx.player_cell("client"))
-        ctx.wait_for("[client] its chat says only the host saves (the load door's autosave)",
-                 lambda: ctx.system_chat("client").count(SAVE_REFUSAL) == refusals + 3, 10, _game=_game)
+        chat = _guest_chat(ctx, "first door autosave", chat, SAVE_REFUSAL)
         ctx.travel("client", lambda: ctx.activate_on("client", INN_DOOR_OUTSIDE), ctx.player_cell("client"))
-        if (told := ctx.system_chat("client").count(SAVE_REFUSAL)) != refusals + 3:
-            raise ctx.failure(f"[client] its chat told the autosave's refusal again ({told - refusals} lines, expected 3)")
+        _guest_chat(ctx, "second door autosave", chat, SAVE_REFUSAL, expected=0)
     finally:
         ctx.both_go(HOME_CELL)
     if written := ctx.save_files("client") - before:
@@ -185,7 +212,7 @@ def scenario_guest_cannot_save(ctx):
         host_save.with_suffix(".skse").unlink(missing_ok=True)
 
 def scenario_guest_cannot_load(ctx):
-    """A guest's load is refused in chat (console/quickload) and the Journal's Load lists no saves or characters
+    """Chat explains why console load and quickload are refused. The Journal's Load lists no saves or characters
     (`SaveList::Limit::kNothing`), even when a real save exists."""
     _game = ctx.game()
     ctx.disconnect_client()
@@ -206,14 +233,12 @@ def scenario_guest_cannot_load(ctx):
         if not destination.exists():
             shutil.copy2(source, destination)
             copied.append(destination)
-    before = ctx.system_chat("client").count(LOAD_REFUSAL)
     try:
+        chat = _guest_chat(ctx, "the start of the load checks")
         ctx.console_on("client", f"load {name}")
-        ctx.wait_for("the guest's chat explains its refused load",
-                 lambda: ctx.system_chat("client").count(LOAD_REFUSAL) == before + 1, 10)
+        chat = _guest_chat(ctx, "console load", chat, LOAD_REFUSAL)
         ctx.press_key("client", QUICKLOAD_KEY)
-        ctx.wait_for("the guest's chat explains its refused quickload",
-                 lambda: ctx.system_chat("client").count(LOAD_REFUSAL) == before + 2, 10)
+        _guest_chat(ctx, "quickload", chat, LOAD_REFUSAL)
         listed = ctx.journal_character_rows("client")
         if listed["rows"] or listed["saves"]:
             raise ctx.failure(f"the guest's Journal Load still lists {listed['saves']} saves and characters {listed['rows']}")
