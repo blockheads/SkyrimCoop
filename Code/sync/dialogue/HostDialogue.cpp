@@ -6,15 +6,6 @@
 
 namespace Coop
 {
-bool HostDialogue::Request(GameLoop, PlayerId aSender, const DialogueVote& aVote, const ActorFacts& aSpeaker)
-{
-    const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == aVote.speaker && aSpeaker.owner == m_host;
-    // Retire pending menu work in host order. A repeated greeting can become a fresh
-    // start when Observe sees Skyrim has already ended the previous conversation.
-    m_pending.push_back({aSender, aVote});
-    return InterruptsMenus(m_current, m_pending.back(), m_host, valid);
-}
-
 void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
 {
     if (m_current.turn.conversation == ActionId{})
@@ -161,8 +152,8 @@ void HostDialogue::Reply(DialoguePort& aPort, std::span<Talker> aParty, PlayerId
     Refresh(aPort, aParty);
 }
 
-void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest,
-                       const ActorFacts& aSpeaker)
+VoteResult HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest,
+                             const ActorFacts& aSpeaker)
 {
     const auto& [sender, vote] = aRequest;
     const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == vote.speaker && aSpeaker.owner == m_host;
@@ -184,9 +175,10 @@ void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, 
     case VoteResult::Restore:
         Restore(sender);
         break;
+    case VoteResult::Force:
+        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
+        [[fallthrough]];
     case VoteResult::Start:
-        if (vote.action == DialogueAction::Force)
-            m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
         Begin(aPort, aParty, aRequest);
         break;
     case VoteResult::Join:
@@ -212,6 +204,7 @@ void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, 
         break;
     }
     Publish();
+    return decision.result;
 }
 
 void HostDialogue::Speech(GameLoop, NpcSpeech aSpeech, const ActorFacts& aSpeaker)

@@ -14,9 +14,13 @@ void Game::Spoken(NpcSpeech aSpeech)
 
 void Game::Live::Talk(DialoguePort* apPort)
 {
-    const auto requests = host ? host->dialogue.Drain(loop) : std::vector<DialogueRequest>{};
     const auto& view = copies.View(loop);
-    if (!apPort || !session.AcceptingInput() || !apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
+    // A transient native miss leaves requests queued for the next observation.
+    const bool playing = apPort && session.AcceptingInput();
+    if (playing && !apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
+        return dialogue.MissedFrame(loop);
+    const auto requests = host ? host->dialogue.Drain(loop) : std::vector<DialogueRequest>{};
+    if (!playing)
         return dialogue.MissedFrame(loop);
     if (host && (!requests.empty() || host->dialogue.Current().turn.conversation != ActionId{}))
     {
@@ -30,7 +34,11 @@ void Game::Live::Talk(DialoguePort* apPort)
         auto& writer = host->dialogue;
         writer.Observe(loop, *apPort, party, host->Facts(writer.Current().speaker.actor));
         for (const auto& request : requests)
-            writer.Act(loop, *apPort, party, request, host->Facts(request.vote.speaker.actor));
+        {
+            const auto speaker = host->Facts(request.vote.speaker.actor);
+            if (writer.Act(loop, *apPort, party, request, speaker) == VoteResult::Force)
+                host->holders.InterruptMenus(loop);
+        }
     }
     if (dialogue.Present(loop, view.local, host ? &host->dialogue.Current() : nullptr))
         tools.Refuse("Dialogue is waiting. Close any open menus to see the current choices.");

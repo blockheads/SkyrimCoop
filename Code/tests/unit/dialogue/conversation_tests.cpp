@@ -78,6 +78,7 @@ TEST_CASE("A click names its life, conversation, step, list and topic", "[dialog
     CHECK(allowed() != VoteResult::Pick);
     CHECK(allowed() != VoteResult::Skip);
     CHECK(allowed() != VoteResult::Start);
+    CHECK(allowed() != VoteResult::Force);
 }
 
 TEST_CASE("The nearest living participant serves until a claim replaces them", "[dialogue][req:features/dialogue:R7]")
@@ -119,15 +120,15 @@ TEST_CASE("Only a valid forced greeting from the host interrupts everyone's menu
           "[dialogue][force-greet][req:features/dialogue:R8]")
 {
     const DialogueVote greet{DialogueAction::Force, first, npc};
-    CHECK(InterruptsMenus({}, {host, greet}, host, true));
     auto active = Talking();
     active.forced = true;
-    CHECK_FALSE(InterruptsMenus(active, {host, greet}, host, true));
     CHECK(DecideVote(active, {}, {host, greet}, party, host, true, false).result == VoteResult::Ignore);
-    CHECK(DecideVote({}, {}, {host, greet}, party, host, true, false).result == VoteResult::Start);
-    CHECK_FALSE(InterruptsMenus({}, {guest, greet}, host, true));
-    CHECK_FALSE(InterruptsMenus({}, {host, greet}, host, false));
-    CHECK_FALSE(InterruptsMenus({}, {host, {DialogueAction::Talk, first, npc}}, host, true));
+    CHECK(DecideVote({}, {}, {host, greet}, party, host, true, false).result == VoteResult::Force);
+    CHECK(DecideVote({}, {}, {guest, greet}, party, host, true, false).result == VoteResult::Ignore);
+    CHECK(DecideVote({}, {}, {host, greet}, party, host, false, false).result == VoteResult::Ignore);
+    CHECK(DecideVote({}, {}, {host, greet}, {}, host, true, false).result == VoteResult::Ignore);
+    CHECK(DecideVote({}, {}, {host, {DialogueAction::Talk, first, npc}}, party, host, true, false).result ==
+          VoteResult::Start);
 }
 
 TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-greet][req:features/dialogue:R8]")

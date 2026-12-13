@@ -15,15 +15,18 @@ class HostDialogue
     {
     }
 
-    [[nodiscard]] bool Request(GameLoop, PlayerId aSender, const DialogueVote& aVote, const ActorFacts& aSpeaker);
+    void Request(GameLoop, PlayerId aSender, const DialogueVote& aVote)
+    {
+        m_pending.push_back({aSender, aVote});
+    }
     [[nodiscard]] std::vector<DialogueRequest> Drain(GameLoop)
     {
         return std::exchange(m_pending, {});
     }
     void Present(GameLoop, PlayerId aPlayer, bool aAlive);
     void Observe(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const ActorFacts& aSpeaker);
-    void Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest,
-             const ActorFacts& aSpeaker);
+    [[nodiscard]] VoteResult Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty,
+                                 const DialogueRequest& aRequest, const ActorFacts& aSpeaker);
     void Speech(GameLoop, NpcSpeech aSpeech, const ActorFacts& aSpeaker);
     [[nodiscard]] const Conversation& Current() const
     {

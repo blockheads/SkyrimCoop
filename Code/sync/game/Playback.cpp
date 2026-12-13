@@ -85,11 +85,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* answer = MessageAs<RequestScreenAnswer>(aRequest))
         return scenes.Answer(loop, aSender, *answer);
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))
-    {
-        if (dialogue.Request(loop, aSender, *vote, Facts(vote->speaker.actor)))
-            holders.InterruptMenus(loop);
-        return;
-    }
+        return dialogue.Request(loop, aSender, *vote);
     if (const auto* fall = MessageAs<RequestPlayerFall>(aRequest))
         return Fall(aSender, *fall);
     if (const auto* edit = MessageAs<RequestMapChange>(aRequest))

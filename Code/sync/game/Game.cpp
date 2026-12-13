@@ -533,6 +533,8 @@ void Game::BetweenFrames()
                 return m_live->host ? m_live->host->objects.Id(form) : m_live->objects.Shared(form);
             });
         }
+        // Judge a forced greeting against the current speaker before a pending menu press can commit.
+        m_live->Talk(m_ports.dialogue);
         if (m_ports.holders || (m_live->host && m_live->host->holders.Next(loop)))
             TransferItems();
         m_live->CaptureMotion(m_now);
@@ -606,7 +608,6 @@ void Game::BetweenFrames()
             m_live->QuestsBetweenFrames(*m_ports.quests, m_now);
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
-        m_live->Talk(m_ports.dialogue);
         m_live->scenes.Questions(loop, m_live->host ? &m_live->host->scenes : nullptr, m_live->dialogue.Current());
         if (m_live->host)
             CaptureSave(*m_live->host);

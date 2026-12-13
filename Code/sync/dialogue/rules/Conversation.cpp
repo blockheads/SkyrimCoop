@@ -4,13 +4,6 @@
 
 namespace Coop
 {
-bool InterruptsMenus(const Conversation& aCurrent, const DialogueRequest& aRequest, PlayerId aHost, bool aValidSpeaker)
-{
-    const auto& [sender, vote] = aRequest;
-    return sender == aHost && vote.action == DialogueAction::Force && aValidSpeaker &&
-           (!vote.greeting || PluginLine(vote.greeting)) && !(aCurrent.forced && aCurrent.speaker == vote.speaker);
-}
-
 bool Participating(const Conversation& aCurrent, PlayerId aPlayer)
 {
     return std::ranges::find(aCurrent.participants, aPlayer) != aCurrent.participants.end();
@@ -40,9 +33,10 @@ VoteDecision DecideVote(const Conversation& aCurrent, std::span<const JudgedRow>
     const bool same = aCurrent.speaker == vote.speaker;
     if (vote.action == DialogueAction::Force)
     {
-        if (!InterruptsMenus(aCurrent, aRequest, aHost, aSpeakerAlive) || aParty.empty())
+        if (sender != aHost || !aSpeakerAlive || aParty.empty() || (same && aCurrent.forced) ||
+            (vote.greeting && !PluginLine(vote.greeting)))
             return {};
-        return {VoteResult::Start};
+        return {VoteResult::Force};
     }
     const auto member = std::ranges::find(aParty, sender, &Talker::player);
     if (member == aParty.end() || vote.player != member->body)
