@@ -65,15 +65,17 @@ struct RemoveItem : Detour<19689>
     }
 };
 
-// An actor reset with no process can discard the worn list inside 19694. 16059 calls itself with
-// that same pointer. Only remember the address until the enclosing removal returns.
+// During a reset 19694 can free an actor's worn list before its process exists. Input may already
+// be disconnected. Preserve the result: one caller in 16059 needs it to continue removing by count.
 struct UnequipForRemove : Detour<19694>
 {
     static bool Hook(TESObjectREFR* apOwner, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)
     {
         const bool result = Real(apOwner, apItem, aCount, apList);
-        if (apList && apOwner && s_callbacks.holds && Active())
-            s_freed.Unequipped(apList, s_callbacks.holds(*apOwner, apItem, apList));
+        s_freed.Unequipped(apList, [&] {
+            return apOwner && apItem && s_callbacks.holds && apOwner->formType == FormType::Character &&
+                   !s_callbacks.holds(*apOwner, apItem, apList);
+        });
         return result;
     }
 };
@@ -89,21 +91,8 @@ struct RemoveFromChanges : Detour<16059>
                         TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apList,
                         TESObjectREFR* apTo, const NiPoint3* apDrop, TESObjectREFR* apDropped)
     {
-        struct Depth
-        {
-            Depth()
-            {
-                s_freed.Enter();
-            }
-            ~Depth()
-            {
-                s_freed.Leave();
-            }
-            NO_COPY_MOVE(Depth);
-        };
-        const Depth depth;
-        if (s_freed.IsFreed(apList))
-            apList = nullptr;
+        const FreedWornList::Removal removal(s_freed);
+        apList = removal.Forward(apList);
         auto* owner = apRef;
         if (!owner && apChanges)
             owner = apChanges->parent;

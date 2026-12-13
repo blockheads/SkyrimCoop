@@ -3,72 +3,95 @@
 #include <FreedWornList.h>
 #include <WornStacks.h>
 
+#include <array>
+#include <optional>
 #include <vector>
 
 TEST_CASE("A worn list the unequip freed is not handed on to RemoveItem", "[inventory][freed-worn-list]")
 {
+    using Removal = FreedWornList::Removal;
     FreedWornList freed;
-    int list = 0, twin = 0, other = 0;
+    const int list = 0, twin = 0, other = 0;
     using Lists = std::vector<const int*>;
     struct Entry
     {
         const int* form;
         const Lists* dataList;
     };
+    int reads = 0;
     const auto unequip = [&](const int* removed, const Lists& remaining) {
-        const int item = 1, unrelated = 2;
-        const Lists elsewhere{removed};
-        const Entry empty{&item, nullptr}, wrong{&unrelated, &elsewhere}, live{&item, &remaining};
-        const std::vector<const Entry*> entries{nullptr, &empty, &wrong, &live};
-        freed.Unequipped(removed, WornStacks::Holds(entries, &item, removed));
+        freed.Unequipped(removed, [&] {
+            ++reads;
+            const int item = 1, unrelated = 2;
+            const Lists elsewhere{removed};
+            const Entry empty{&item, nullptr}, wrong{&unrelated, &elsewhere}, live{&item, &remaining};
+            const std::vector<const Entry*> entries{nullptr, &empty, &wrong, &live};
+            return !WornStacks::Holds(entries, &item, removed);
+        });
     };
-    freed.Enter(); // the RemoveItem that unequips
+    const auto forwarded = [&](const int* requested) {
+        const Removal call(freed);
+        return call.Forward(requested);
+    };
 
-    SECTION("merged into its equal twin: every nested RemoveItem sees it as freed, until the outer one returns")
+    SECTION("a reset without a session removes by count and the worn list merges into its twin")
     {
-        unequip(&list, Lists{&twin});
-        // 16059 calls itself twice with the same list (0x14022f51d, 0x1402305e0).
-        for (int nested = 0; nested < 2; ++nested)
         {
-            freed.Enter();
-            CHECK(freed.IsFreed(&list));
-            freed.Leave();
+            const Removal outer(freed);
+            const int* byCount = nullptr;
+            CHECK(outer.Forward(byCount) == nullptr);
+            unequip(&list, Lists{&twin});
+            // Both recursive calls in 16059 (0x14022f51d, 0x1402305e0) pass the old address.
+            CHECK(forwarded(&list) == nullptr);
+            CHECK(forwarded(&other) == &other);
+            CHECK(forwarded(nullptr) == nullptr);
+            CHECK(forwarded(&list) == nullptr);
         }
-        freed.Leave();
-        freed.Enter(); // a later removal: the address may be a new list's
-        CHECK_FALSE(freed.IsFreed(&list));
+        CHECK(reads == 1);
+        CHECK(forwarded(&list) == &list); // the next removal may reuse that address
     }
-    SECTION("beside an unequal list it is still the entry's: handed on")
+    SECTION("beside an unequal list the worn list survives")
     {
+        const Removal outer(freed);
         unequip(&list, Lists{&list, &other});
-        freed.Enter();
-        CHECK_FALSE(freed.IsFreed(&list));
+        CHECK(forwarded(&list) == &list);
+        CHECK(reads == 1);
     }
-    SECTION("another list, or none, is not the freed one")
+    SECTION("reentrant removals forget only their own lists")
     {
-        unequip(&list, Lists{});
-        freed.Enter();
-        CHECK_FALSE(freed.IsFreed(&other));
-        CHECK_FALSE(freed.IsFreed(nullptr));
-        CHECK(freed.IsFreed(&list));
-    }
-    SECTION("a nested removal's own unequip between the two calls keeps the outer one's freed list")
-    {
+        const Removal outer(freed);
         unequip(&list, Lists{&twin});
-        freed.Enter(); // the first nested call unequips a second worn stack, which survives
-        unequip(&other, Lists{&other});
-        freed.Leave();
-        freed.Enter(); // the second nested call, handed the first list again
-        CHECK(freed.IsFreed(&list));
+        {
+            const Removal inner(freed);
+            unequip(&other, Lists{});
+            CHECK(forwarded(&other) == nullptr);
+            CHECK(forwarded(&list) == nullptr);
+        }
+        CHECK(forwarded(&other) == &other);
+        {
+            const Removal inner(freed);
+            unequip(&other, Lists{&other});
+        }
+        CHECK(forwarded(&list) == nullptr);
     }
-    SECTION("deeper than tracked: nothing is remembered, nothing breaks")
+    SECTION("ordinary removals, unrelated unequips and null lists never walk the inventory")
     {
-        for (int depth = 0; depth < 12; ++depth)
-            freed.Enter();
+        CHECK(forwarded(&list) == &list);
         unequip(&list, Lists{});
-        CHECK_FALSE(freed.IsFreed(&list));
-        for (int depth = 0; depth < 12; ++depth)
-            freed.Leave();
-        CHECK_FALSE(freed.IsFreed(&list));
+        const Removal outer(freed);
+        unequip(nullptr, Lists{});
+        CHECK(reads == 0);
+        CHECK(forwarded(&list) == &list);
+    }
+    SECTION("a removal beyond eight nested calls still protects its list until it returns")
+    {
+        {
+            std::array<std::optional<Removal>, 12> calls{};
+            for (auto& call : calls)
+                call.emplace(freed);
+            unequip(&list, Lists{});
+            CHECK(forwarded(&list) == nullptr);
+        }
+        CHECK(forwarded(&list) == &list);
     }
 }

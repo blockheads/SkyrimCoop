@@ -1,44 +1,47 @@
 #pragma once
 
-#include <algorithm>
-#include <array>
-#include <cstdint>
+#include <ScopedSet.h>
 
-// Worn stacks' lists that 19694's unequip freed while InventoryChanges::RemoveItem (16059) still holds them: 19694
-// always answers "survived", and 16059 hands the list to its nested calls, the first of which frees it again
-// (docs/re/systems/inventory-changes.md, "the list freed twice"). One per thread.
+// One per thread. 16059 can call itself twice with the list freed by its own unequip.
+// See docs/re/systems/inventory-changes.md, "the list freed twice".
 class FreedWornList
 {
-public:
-    // RemoveItem entered and returned (it calls itself): each running one has its own freed list.
-    void Enter() noexcept
+    struct Frame
     {
-        if (m_depth < m_freed.size())
-            m_freed[m_depth] = nullptr;
-        ++m_depth;
-    }
-    void Leave() noexcept
+        Frame* previous;
+        const void* freed{};
+    };
+
+  public:
+    class Removal
     {
-        --m_depth;
-        if (m_depth < m_freed.size())
-            m_freed[m_depth] = nullptr; // the address may be a new list's by the next removal
+      public:
+        explicit Removal(FreedWornList& aLists) noexcept
+            : m_frame{aLists.m_current}
+            , m_hold(aLists.m_current, &m_frame)
+        {
+        }
+
+        template <class List> [[nodiscard]] List* Forward(List* apList) const noexcept
+        {
+            for (const auto* call = m_frame.previous; apList && call; call = call->previous)
+                if (call->freed == apList)
+                    return nullptr;
+            return apList;
+        }
+
+      private:
+        mutable Frame m_frame; // 19694 records its result in the enclosing removal.
+        ScopedSet<Frame*> m_hold;
+    };
+
+    // Read the entry once after 19694. Even a removal by count can pass a list to its nested calls.
+    template <class Missing> void Unequipped(const void* apList, const Missing& aMissing)
+    {
+        if (m_current && apList)
+            m_current->freed = aMissing() ? apList : nullptr;
     }
 
-    // 19694 can remove the list. Compare the address against a fresh read before reporting it.
-    void Unequipped(const void* apList, bool aHeld) noexcept
-    {
-        if (m_depth && m_depth <= m_freed.size())
-            m_freed[m_depth - 1] = aHeld ? nullptr : apList;
-    }
-
-    // Whether a list handed to a RemoveItem is one a running RemoveItem's unequip freed.
-    [[nodiscard]] bool IsFreed(const void* apList) const noexcept
-    {
-        const auto cEnd = m_freed.begin() + static_cast<ptrdiff_t>(std::min<size_t>(m_depth, m_freed.size()));
-        return apList && std::find(m_freed.begin(), cEnd, apList) != cEnd;
-    }
-
-private:
-    std::array<const void*, 8> m_freed{};
-    uint32_t m_depth = 0;
+  private:
+    Frame* m_current{};
 };
