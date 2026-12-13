@@ -419,9 +419,9 @@ accepting another invitation leaves the picker intact. A chat line asks the play
 current join. A retryable backup refusal ends with the offer so it cannot hide a later disconnect.
 
 Once the host assigns a seat, a second invitation asks the guest to leave first. The seat
-persists through the initial transfer and host reloads. A host with guests must end the session first. When a solo host accepts,
-[PlaySession](../Code/sync/game/PlaySession.cpp) keeps the destination until cleanup ends.
-A newer invitation accepted during cleanup replaces it.
+persists through the initial transfer and host reloads. A host with guests must end the session
+first. When a solo host accepts, [PlaySession](../Code/sync/game/PlaySession.cpp) keeps the
+destination until cleanup ends. A newer invitation accepted during cleanup replaces it.
 
 Only the harness builds
 [local admission](../Code/harness/TestHarness/Play/LocalPlay.cpp), which supplies loopback identities

@@ -44,12 +44,6 @@ same provider failed without sending a close event. A co-op picker has an empty 
 the provider handle until 35272 reports the close. Consume a late press on that picker after the
 session ends because the hold has already been cancelled. The close is asynchronous.
 
-On a normal Hide (message 3), [the 1.7.104 menu handler](../journal/1.7.104/rewrite-commerce.tsv)
-at RVA 92ED20 calls the callback with the accumulated value at menu +70h (92F20A), reads
-the slot again (92F20D), clears it (92F21D), then drops the reference (92F231).
-A later co-op picker can open after this solo close. This read does not establish when
-the separate menu-close notification reaches a listener or what happens if Show fails.
-
 While the host selects, leave both borrowed actor lists alone. Only an ordinary guest chest may
 pass adjacent, uncredited selections from that gift. The host still checks the guest's bag and
 the chest's contents. A payment, script, binding, different actor, partial credit or menu close
@@ -57,9 +51,14 @@ keeps its place in the queue. A script waiting on borrowed lists requests a clos
 The [named-item case](../../../Code/tests/games/holder_transfer_flows.cpp) follows the same item
 through two different guests' menus, each with its own host script.
 
-Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4 to the menu
-unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn (92F20A, 92F21D).
-A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks leaving the callback live.
+Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4
+to the menu unchanged at 116A02A. Only case 3 in the [1.7.104 handler](../journal/1.7.104/rewrite-commerce.tsv)
+at RVA 92ED20 calls the callback with the accumulated value at menu +70h (92F20A).
+A0C350 sends that integer to VM slot +158h. The handler reads the slot again (92F20D),
+clears it (92F21D), then drops the reference (92F231). A later co-op picker can open after
+this solo close. A force-hide alone risks leaving the callback live. This read does not establish
+when the separate menu-close notification arrives or what happens if Show fails.
+
 [CloseForDialogue](../../../Code/sync/dialogue/rules/Intercept.cpp) distinguishes a normal gift close
 from closing a shop. [Conversations](../../../Code/adapters/Dialogue/Menu.cpp) keeps that decision
 with the menu name. In `native-gift-interrupt`, Lydia interrupts the host's potion offer to
