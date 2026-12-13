@@ -543,8 +543,8 @@ TEST_CASE_METHOD(SaveGames, "An unloaded roll awaiting a new tap does not hold a
     Frame(3);
     REQUIRE(host.Items().Status()->refusal);
     REQUIRE(host.Items().Status()->refusal->roll);
-    REQUIRE(host.Save());
     Frame(5);
+    REQUIRE(writer.Write(host.SavePoint()));
     CHECK(writer.saves == 1);
     CHECK(homeBag.pickups.empty());
 }

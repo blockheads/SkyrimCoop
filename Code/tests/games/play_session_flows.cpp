@@ -110,9 +110,10 @@ TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the re
     CHECK(local.native.reads == 2);
     if (!leaves)
     {
-        REQUIRE(host.Playing()->Saving() != SaveResult::TimedOut);
+        REQUIRE(host.HasGuests());
         Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
     }
+    CHECK(local.files.saves == (leaves ? 1 : 2));
     CHECK(visitor.files.loads == (leaves ? 1 : 2));
     CHECK(host.HasGuests() == !leaves);
 }

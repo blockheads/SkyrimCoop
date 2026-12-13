@@ -240,7 +240,7 @@ TEST_CASE_METHOD(PairGames, "Save capture waits for the host claim, late task an
     REQUIRE(home.native.calls.empty());
     CHECK_FALSE(host.SavePoint());
     CHECK_FALSE(host.SavingRecords());
-    REQUIRE(host.Save());
+    REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
     const auto active = guest.Active();
     const auto job = guest.Queue(active);
     guest.Input()->Ended(active);

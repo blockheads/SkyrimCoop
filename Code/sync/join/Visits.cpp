@@ -169,7 +169,6 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
     const SaveKey key{m_session.World(), m_out.NewAction()};
     capture = Capture{key, aNow};
     capture->guests.try_emplace(aPlayer);
-    saving = SaveResult::Waiting;
     auto& visitor = visitors[aPlayer];
     visitor = {{key, EntryPhase::Waiting}, std::move(aSelected), aNow};
     m_out.SendTo(aPlayer, MessageFrom<NotifyEntry>(visitor.status));
@@ -184,16 +183,12 @@ void Visits::Cancel(PlayerId aPlayer)
     if (m_upload.recipients.empty())
         m_upload.stream = {};
     if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
-    {
         capture.reset();
-        saving = SaveResult::Failed;
-    }
 }
 
-void Visits::Abort(SaveResult aResult, EntryPhase aReason)
+void Visits::Abort(EntryPhase aReason)
 {
     auto batch = std::exchange(capture, {});
-    saving = aResult;
     if (!batch)
         return;
     for (const auto& [player, _] : batch->guests)
@@ -277,19 +272,15 @@ void Visits::Transfer(uint64_t aNow)
 void Visits::Stage(SharedImage aImage)
 {
     if (!aImage || !capture)
-        return Abort(SaveResult::Failed, EntryPhase::Failed);
+        return Abort(EntryPhase::Failed);
     const auto completed = std::move(capture->guests);
     capture.reset();
-    saving = SaveResult::Saved;
     for (const auto& [player, projection] : completed)
     {
         if (ValidSave(projection))
             visitors.at(player).target = {aImage, WriteRecords(projection)};
         else
-        {
-            saving = SaveResult::Failed;
             Reject(player, EntryPhase::Failed);
-        }
     }
     m_library.Keep(std::move(aImage));
 }
@@ -377,22 +368,15 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
         batch->since = aNow;
     for (const auto& result : aFiles)
     {
-        if (!batch || saving != SaveResult::Writing || result.key != batch->key)
+        if (!batch || batch->records.empty() || result.key != batch->key)
             continue;
         if (!result.files)
-            return Abort(SaveResult::Failed, EntryPhase::Failed);
+            return Abort(EntryPhase::Failed);
         if (!MatchesPickup(batch->key, result, batch->records))
             continue;
-        if (batch->guests.empty())
-        {
-            // This is a private capture. Only an ordinary completed save goes through Distribute.
-            saving = SaveResult::Saved;
-            batch.reset();
-        }
-        else
-            Stage(ShareWorld(*result.files));
+        return Stage(ShareWorld(*result.files));
     }
     if (batch && batch->since && Expired(*batch->since, aNow))
-        Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
+        Abort(EntryPhase::TimedOut);
 }
 } // namespace Coop

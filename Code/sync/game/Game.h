@@ -210,9 +210,9 @@ class Game
     // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
     [[nodiscard]] std::shared_ptr<const std::string> SavingRecords();
     [[nodiscard]] GuestSamples SaveSamples() const;
+    // A private image also pins the state of the running world at the native save boundary.
     [[nodiscard]] std::optional<WorldSave> SavePoint();
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
-    [[nodiscard]] bool Save();
     [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
     void Distribute(PreparedWorld aSave);
     [[nodiscard]] std::optional<SharedImage> Distribution() const;
@@ -226,7 +226,6 @@ class Game
     {
         m_load.Observe(aObservation);
     }
-    [[nodiscard]] SaveResult Saving() const;
     [[nodiscard]] std::string_view LoadProblem() const
     {
         return m_load.Problem();
@@ -445,7 +444,7 @@ class Game
         return m_load.Paused();
     }
     [[nodiscard]] bool NativeChangesPending() const;
-    [[nodiscard]] std::optional<WorldSave> SaveBase(const Host& aHost);
+    [[nodiscard]] bool ReadyToSave(const Capture* apCapture = nullptr) const;
     void CaptureSave(Host& aHost);
     void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
     void Adopt(std::unique_ptr<Live> aFresh);

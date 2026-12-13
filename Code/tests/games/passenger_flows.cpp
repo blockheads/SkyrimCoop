@@ -223,7 +223,7 @@ TEST_CASE_METHOD(RideGames, "A guest joining while a passenger rides along sees 
     guests.push_back(&late);
     REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
     Frame(3);
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(home.files.key == late.game.Entry().key);
     host.Files({home.files.key, home.files.saved});
     Frame();
     REQUIRE(late.game.Entry().phase == EntryPhase::Transfer);
@@ -359,7 +359,7 @@ TEST_CASE_METHOD(RideGames, "A late guest finds a guest driver already in the sa
     guests.push_back(&late);
     REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
     Frame(3);
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(home.files.key == late.game.Entry().key);
     host.Files({home.files.key, home.files.saved});
     Frame(28);
     REQUIRE(late.game.Entry().phase == EntryPhase::Ready);

@@ -67,16 +67,25 @@ struct SaveGames
     }
     void PickUp()
     {
-        REQUIRE(host.Saving() == SaveResult::Writing);
+        REQUIRE(guest.Entry().phase == EntryPhase::Waiting);
+        REQUIRE(writer.key == guest.Entry().key);
+        REQUIRE_FALSE(writer.saved.game.empty());
         host.Files({writer.key, writer.saved});
     }
     NativeSave SaveNow()
     {
-        REQUIRE(host.Save());
-        Frame(5);
-        PickUp();
-        Frame();
-        REQUIRE(host.Saving() == SaveResult::Saved);
+        const auto before = writer.saves;
+        std::optional<WorldSave> point;
+        int remaining = 5;
+        while (!point && remaining > 0)
+        {
+            Frame();
+            point = host.SavePoint();
+            --remaining;
+        }
+        REQUIRE(writer.Write(point));
+        Frame(remaining + 1);
+        REQUIRE(writer.saves == before + 1);
         return writer.saved;
     }
     void Arrive()

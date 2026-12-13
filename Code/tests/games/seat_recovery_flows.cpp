@@ -88,9 +88,8 @@ TEST_CASE_METHOD(RideGames, "A report of an NPC in the saddle can precede the ri
 TEST_CASE_METHOD(RideGames, "A pending load cannot start another native ride in the old world",
                  "[mounts][load][req:features/session:R3]")
 {
-    REQUIRE(host.Save());
     Frame(4);
-    host.Files({home.files.key, home.files.saved});
+    REQUIRE(home.files.Write(host.SavePoint()));
     Frame(2);
     home.files.result = LoadResult::Pending;
     REQUIRE(host.Load(WorldId{78}, home.files.saved));

@@ -17,7 +17,8 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
 
     REQUIRE(host.Enter(ben, brought));
     REQUIRE_FALSE(host.Enter(cy, brought));
-    REQUIRE_FALSE(guest.Save());
+    REQUIRE_FALSE(guest.SavingRecords());
+    REQUIRE_FALSE(guest.SavePoint());
     REQUIRE(host.Grant({token, 2}));
     // An already-applied effect travelled through the host inbox after its serial update.
     homeBag.bag[goldStack] += 7;
@@ -34,6 +35,15 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     CHECK(captured->inventory.objects.front().present);
     REQUIRE(captured->graphs == std::vector{loop});
     REQUIRE(captured->motion.front().latest == sample);
+    const auto published = host.SavingRecords();
+    REQUIRE(published);
+    const auto party = ReadRecords(*published);
+    REQUIRE(party);
+    CHECK(party->characters == captured->characters);
+    CHECK(party->rewards == captured->rewards);
+    CHECK(party->inventory.objects.empty());
+    CHECK(party->graphs.empty());
+    CHECK(party->motion.empty());
 
     // Between save and file pickup, already past the immutable view.
     REQUIRE(host.Grant({token, 3}));
@@ -170,10 +180,12 @@ TEST_CASE_METHOD(SaveGames, "A join that cannot finish says why and discards its
     {
         writer.available = false;
         Frame(2);
-        CHECK(host.Saving() == SaveResult::Busy);
+        CHECK(guest.Entry().phase == EntryPhase::Waiting);
+        CHECK_FALSE(host.SavePoint());
+        CHECK(host.SavingRecords());
+        CHECK(writer.saves == 0);
         now += 180001;
         Frame(2);
-        CHECK(host.Saving() == SaveResult::TimedOut);
         CHECK(guest.Entry().phase == EntryPhase::TimedOut);
         CHECK(writer.saves == 0);
     }
@@ -181,7 +193,8 @@ TEST_CASE_METHOD(SaveGames, "A join that cannot finish says why and discards its
     {
         writer.refuse = true;
         Frame(3);
-        CHECK(host.Saving() == SaveResult::Refused);
+        CHECK(writer.saves == 1);
+        CHECK(writer.saved.game.empty());
         CHECK(guest.Entry().phase == EntryPhase::Refused);
     }
     SECTION("The native file callback reports failure")
@@ -189,7 +202,7 @@ TEST_CASE_METHOD(SaveGames, "A join that cannot finish says why and discards its
         Frame();
         host.Files({writer.key, {}});
         Frame(2);
-        CHECK(host.Saving() == SaveResult::Failed);
+        CHECK(writer.saves == 1);
         CHECK(guest.Entry().phase == EntryPhase::Failed);
     }
     SECTION("Leaving cuts off delayed success")
@@ -198,11 +211,16 @@ TEST_CASE_METHOD(SaveGames, "A join that cannot finish says why and discards its
         host.Leave(ben);
         host.Files({writer.key, writer.saved});
         Frame(5);
-        CHECK(host.Saving() == SaveResult::Failed);
+        CHECK_FALSE(host.PlayingCharacter(ben));
     }
     CHECK(host.HostItems()->CountStack(ben, goldStack) == 0);
     CHECK(reader.loads == 0);
-    CHECK(host.Save());
+    writer.refuse = false;
+    writer.available = true;
+    const auto attempts = writer.saves;
+    REQUIRE(host.Enter(cy, {brought.id, third}));
+    host.BetweenFrames();
+    CHECK(writer.saves == attempts + 1);
 }
 
 TEST_CASE_METHOD(SaveGames, "File pickup requires the same world, request and co-save",
@@ -219,7 +237,10 @@ TEST_CASE_METHOD(SaveGames, "File pickup requires the same world, request and co
     malformed.coSave.pop_back();
     host.Files({writer.key, malformed});
     Frame(5);
-    CHECK(host.Saving() == SaveResult::Writing);
+    CHECK(writer.saves == 2);
+    CHECK(writer.key == guest.Entry().key);
+    CHECK_FALSE(host.SavePoint());
+    CHECK(host.SavingRecords());
     CHECK(guest.Entry().phase == EntryPhase::Waiting);
     CHECK(reader.loads == 0);
     PickUp();
@@ -416,6 +437,7 @@ TEST_CASE("New and returning guests land at the host with its player, placed com
     host.Actors().Report(fallen);
     home.Frame(now);
 
+    home.files.onSave = [&] { host.Files({home.files.key, home.files.saved}); };
     for (const auto& [id, body] : {std::pair{ben, second}, std::pair{cy, third}})
     {
         // The same character comes back on a new connection, with another local cell and body.
@@ -432,8 +454,6 @@ TEST_CASE("New and returning guests land at the host with its player, placed com
                 host.Bind(id).Receive(std::move(packet.bytes));
             now += 16;
             home.Frame(now);
-            if (host.Saving() == SaveResult::Writing)
-                host.Files({home.files.key, home.files.saved});
             for (auto& packet : host.Outgoing())
             {
                 REQUIRE(packet.destination == id);

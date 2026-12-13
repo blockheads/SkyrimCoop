@@ -532,10 +532,8 @@ TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion wi
         REQUIRE(away.native.applied.at(bucket.subject) == setting);
     };
     script(hanging);
-    REQUIRE(host.Save());
     Frame(5);
-    REQUIRE(host.Saving() == SaveResult::Writing);
-    host.Files({home.files.key, home.files.saved});
+    REQUIRE(home.files.Write(host.SavePoint()));
     Frame(2);
     script(falling);
     constexpr WorldId before{199};

@@ -593,7 +593,8 @@ TEST_CASE_METHOD(SaveGames, "The guest applies a quest list edit made after its 
     Frame(5);
     REQUIRE(host.Enter(ben, brought));
     Frame(4);
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(writer.saves == 1);
+    REQUIRE(writer.key == guest.Entry().key);
 
     const bool consumed = GENERATE(false, true);
     auto better = sword;

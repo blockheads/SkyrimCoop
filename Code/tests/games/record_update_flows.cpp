@@ -210,6 +210,16 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
     const auto files = games.SaveNow();
     CHECK(timers(ReadRecords(files)) == saved);
 
+    SECTION("A private capture for the next arrival ages the same reported sheet once")
+    {
+        const auto before = games.writer.saves;
+        REQUIRE(games.host.Enter(cy, {CharacterId{803}, third}));
+        games.host.BetweenFrames();
+        REQUIRE(games.writer.saves == before + 1);
+        CHECK(timers(ReadRecords(games.writer.saved)) == saved);
+        CHECK(read(publish()) == saved);
+    }
+
     SECTION("A shared wait advances the guest once by the native wait step")
     {
         games.host.Time().Choose({1});

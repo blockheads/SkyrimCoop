@@ -136,7 +136,8 @@ TEST_CASE("A native save covers an old journal while transfer catches repeats an
     REQUIRE(host.Enter(ben, {CharacterId{802}, second}));
     for (int i = 0; i < 4; ++i)
         frame();
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(writer.saves == 1);
+    REQUIRE(writer.key == guest.Entry().key);
     home.log.push_back(firstItem);
     host.JournalInput()->Notice(firstItem);
     home.records[radiant] = {radiant};

@@ -153,6 +153,7 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
     FakeCopies actors;
     FakeSave port(bag, actors);
     Game fresh{world, cy, ana, third, {.inventory = bag, .saves = &port}};
+    writer.onSave = [&] { host.Files({writer.key, writer.saved}); };
     REQUIRE(host.Enter(cy, choice));
     for (int i = 0; i < 20; ++i)
     {
@@ -167,10 +168,9 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
         fresh.UpdateAt(now);
         host.BetweenFrames();
         fresh.BetweenFrames();
-        if (host.Saving() == SaveResult::Writing)
-            PickUp();
     }
     REQUIRE(fresh.Entry().phase == EntryPhase::Ready);
+    CHECK(port.loads == 1);
     CHECK(bag.bag[StackKey{token}] == expected);
     CHECK(host.HostItems()->CountStack(cy, StackKey{token}) == expected);
 }
@@ -215,7 +215,8 @@ TEST_CASE_METHOD(SaveGames, "Refusing a load resumes the old world but a failed 
         Frame(3);
         CHECK(host.Loading() == LoadResult::Failed);
         CHECK_FALSE(host.HostItems());
-        CHECK_FALSE(host.Save());
+        CHECK_FALSE(host.SavingRecords());
+        CHECK_FALSE(host.SavePoint());
         CHECK_FALSE(host.Load(nextWorld, earlier));
         CHECK_FALSE(host.Items().PickUp(cup));
         CHECK_FALSE(homeBag.held);
@@ -250,7 +251,8 @@ TEST_CASE_METHOD(SaveGames, "A guest whose load fails leaves the rest of the par
     Tap(host);
     Frame(4);
     CHECK(homeBag.bag[plainMug] == 1);
-    CHECK(host.Save());
+    CHECK(host.SavingRecords());
+    CHECK(host.Enter(cy, {CharacterId{803}, third}));
 }
 
 TEST_CASE_METHOD(SaveGames, "A newer rewind supersedes even a complete image still queued for native load",
@@ -310,7 +312,8 @@ TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits a
     REQUIRE(host.World() == rewindWorld);
     CHECK(host.Items().Status()->objects.at(cup).present);
     CHECK(homeBag.bag[plainMug] == 0);
-    CHECK(host.Save());
+    CHECK(host.SavingRecords());
+    CHECK(host.Enter(cy, {CharacterId{803}, third}));
 }
 
 TEST_CASE_METHOD(SaveGames, "A save assigning the same actor to two current players is refused before native load",

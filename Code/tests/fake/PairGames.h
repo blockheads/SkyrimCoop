@@ -159,8 +159,9 @@ struct PairGames
             {
                 if (watch && packet.destination == watch->Local())
                     watch->Bind(ana).Receive(packet.bytes);
-                const auto& target = packet.destination == ben ? guest : observer;
-                target.game.Bind(ana).Receive(std::move(packet.bytes));
+                for (auto* target : {&guest, &observer})
+                    if (packet.destination == target->player)
+                        target->game.Bind(ana).Receive(std::move(packet.bytes));
             }
             for (auto* current : {&guest, &observer})
                 current->game.UpdateAt(now);

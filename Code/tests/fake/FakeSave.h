@@ -48,6 +48,8 @@ struct FakeSave final : SavePort, CharacterPort
         return available;
     }
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
+    // In-process rewinds need the whole image that a real join captures, including the simulated world.
+    [[nodiscard]] bool Write(const std::optional<WorldSave>& aPoint);
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
     bool refuseEquipment{}, refusePersonal{}, deferPerkRemoval{};
     int equipmentCalls{};

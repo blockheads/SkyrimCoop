@@ -287,10 +287,9 @@ TEST_CASE_METHOD(PairGames, "A later unrelated instance survives cleanup when th
 TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pending pair",
                  "[kill-move][load][req:features/session:R3]")
 {
-    REQUIRE(host.Save());
     Frame(4);
+    REQUIRE(home.files.Write(host.SavePoint()));
     REQUIRE(home.files.saves == 1);
-    host.Files({home.files.key, home.files.saved});
     Frame();
     REQUIRE(home.Pick(Swing(first)));
     host.UpdateAt(0);
@@ -307,9 +306,8 @@ TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pe
 TEST_CASE_METHOD(PairGames, "A refused native load reopens the original world's selection callback",
                  "[kill-move][load][req:features/session:R3]")
 {
-    REQUIRE(host.Save());
     Frame(4);
-    host.Files({home.files.key, home.files.saved});
+    REQUIRE(home.files.Write(host.SavePoint()));
     Frame();
     const auto input = home.Input();
     home.files.result = LoadResult::Refused;

@@ -55,8 +55,8 @@ TEST_CASE_METHOD(BodyGames, "A sleeping hold excludes both other hands until the
     }
     CHECK(holder.native.Count(BodyWrite::Steer) == 0);
     CHECK(holder.native.Count(BodyWrite::Place) == 0);
-    REQUIRE(host.Save());
     Frame(5);
+    REQUIRE(home.files.Write(host.SavePoint()));
     const auto saved = ReadRecords(home.files.saved);
     REQUIRE(saved);
     REQUIRE(saved->inventory.objects.size() == 1);

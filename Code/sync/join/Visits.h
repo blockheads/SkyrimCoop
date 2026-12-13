@@ -38,7 +38,7 @@ struct Capture
 {
     SaveKey key;
     std::optional<uint64_t> since;
-    std::string records;
+    std::string records; // Nonempty from submission until the matching pair arrives.
     SharedImage loaded;
     // One fresh ESS, with a private projection for each guest following that save.
     std::map<PlayerId, WorldSave> guests;
@@ -116,7 +116,7 @@ struct Visits
     void Ready(PlayerId aPlayer, Visitor& aVisitor);
     void Reject(PlayerId aPlayer, EntryPhase aReason);
     void Cancel(PlayerId aPlayer);
-    void Abort(SaveResult aResult, EntryPhase aReason);
+    void Abort(EntryPhase aReason);
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);
     void AdvanceBackground(uint64_t aNow, const std::function<bool(PlayerId)>& aCanSend);
@@ -134,7 +134,6 @@ struct Visits
     CharacterRoster waiting;
     std::map<PlayerId, Visitor> visitors;
     std::optional<Capture> capture;
-    SaveResult saving{SaveResult::Waiting};
     PartyRecords records;
     [[nodiscard]] bool Playing(PlayerId aPlayer) const
     {

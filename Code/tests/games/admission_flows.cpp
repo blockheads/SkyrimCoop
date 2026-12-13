@@ -517,7 +517,7 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot a
     for (int frame = 0; frame < 1000 && (reader.loads == loads || !guest.InParty()); ++frame)
         Step();
     INFO(guest.Problem());
-    CAPTURE(writer.saves, reader.loads, host.HasGuests(), static_cast<int>(game.Saving()));
+    CAPTURE(writer.saves, reader.loads, host.HasGuests());
     REQUIRE(guest.Playing());
     CAPTURE(static_cast<int>(guest.Playing()->Entry().phase), static_cast<int>(guest.Playing()->Loading()));
     REQUIRE(guest.InParty());
@@ -647,7 +647,8 @@ TEST_CASE_METHOD(AdmissionGames, "A host load holds new admissions and refreshes
     const auto original = *guest.Offer();
     const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
     REQUIRE(owner);
-    REQUIRE(host.Playing()->Save());
+    // A different arrival has requested a capture, but Skyrim has not taken it yet.
+    REQUIRE(host.Playing()->Enter(cy, {CharacterId{803}, third}));
     REQUIRE(host.HoldHost());
     const auto clicked = GENERATE(true, false);
     if (clicked)
@@ -951,7 +952,9 @@ TEST_CASE_METHOD(AdmissionGames, "A guest sees why the host cannot save and join
 {
     writer.available = false;
     Connect();
-    Until([&] { return guest.Playing() && host.Playing()->Saving() == SaveResult::Busy; });
+    Until([&] { return guest.Playing() && guest.Playing()->Entry().key.action != ActionId{}; });
+    REQUIRE(guest.Playing()->Entry().phase == EntryPhase::Waiting);
+    REQUIRE(writer.saves == 0);
     now += 60000;
     Step();
     REQUIRE(guest.Playing());

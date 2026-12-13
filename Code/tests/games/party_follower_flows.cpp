@@ -405,10 +405,8 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     REQUIRE(home.travel.Here() == road);
     REQUIRE(ai.moved.size() == 1);
     CHECK(horse.place.space == road.space);
-    REQUIRE(host.Save());
     games.Frame(6);
-    REQUIRE(host.Saving() == SaveResult::Writing);
-    host.Files({home.files.key, home.files.saved});
+    REQUIRE(home.files.Write(host.SavePoint()));
     games.Frame(2);
     REQUIRE(host.Load(rewindWorld, home.files.saved));
     games.Frame(60);

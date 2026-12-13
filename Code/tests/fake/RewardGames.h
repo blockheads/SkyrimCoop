@@ -201,9 +201,11 @@ struct RewardGames
     void Begin(RewardPlayer& aPeer)
     {
         guests.emplace(aPeer.seat, &aPeer);
+        const auto before = home.save.saves;
         REQUIRE(host.Enter(aPeer.seat, aPeer.profile));
         Frame(5);
-        REQUIRE(host.Saving() == SaveResult::Writing);
+        REQUIRE(home.save.saves == before + 1);
+        REQUIRE(home.save.key == aPeer.game.Entry().key);
         // ApplyBase reads player-knows flags from the transferred world before installing personal unlocks.
         aPeer.save.shouts.learnedWords.assign(home.native.learned.begin(), home.native.learned.end());
     }

@@ -173,24 +173,32 @@ bool Game::NativeChangesPending() const
     return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
-std::optional<WorldSave> Game::SaveBase(const Host& aHost)
+bool Game::ReadyToSave(const Capture* apCapture) const
 {
-    if (!aHost.visits.Playing(m_hostId) || !aHost.inventory.Accounted(loop, m_live->inventory) || NativeChangesPending())
-        return {};
-    auto records = aHost.Party({World(), HostOutput(m_live->session).NewAction()});
-    if (!ValidSave(records))
-        return {};
-    return records;
+    if (!m_live->host || Paused() || m_leaveAfterTransfer || !m_live->host->visits.Playing(m_hostId))
+        return false;
+    if (apCapture && !apCapture->records.empty())
+        return false;
+    // Only a fresh private capture needs Skyrim's scratch slot. Visits expires the wait on the serial update.
+    const SaveBoundary boundary{!m_live->host->inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
+                                !apCapture || apCapture->loaded || m_ports.saves->CanSave()};
+    return DecideSave(boundary, apCapture ? apCapture->since.value_or(m_now) : m_now, m_now) == SaveStep::Capture;
 }
 
 std::optional<WorldSave> Game::SavePoint()
 {
-    if (!m_live->host || Paused() || m_leaveAfterTransfer)
+    if (!m_live->host)
         return {};
-    const auto& host = *m_live->host;
-    auto point = SaveBase(host);
-    if (point)
-        (void)ApplyGuestSamples(*point, host.Samples(false));
+    auto& host = *m_live->host;
+    const auto& batch = host.visits.capture;
+    if (!ReadyToSave(batch ? &*batch : nullptr))
+        return {};
+    auto point = host.Snapshot(batch ? batch->key : SaveKey{World(), HostOutput(m_live->session).NewAction()});
+    if (!ValidSave(point))
+    {
+        host.visits.Abort(EntryPhase::Failed);
+        return {};
+    }
     return point;
 }
 
@@ -252,67 +260,32 @@ bool PartyArchive::KeepTimers(const SaveAccess& aLast)
 
 std::shared_ptr<const std::string> Game::SavingRecords()
 {
-    if (!m_live->host || Paused() || m_leaveAfterTransfer)
+    if (!ReadyToSave())
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;
     const auto version = host.inventory.RosterVersion();
     if (auto cached = records.Cached(version))
-    {
-        if (!NativeChangesPending() && host.inventory.Accounted(loop, m_live->inventory))
-            return cached;
-        return {};
-    }
+        return cached;
     // Movement and elapsed time are pinned separately. The cache always holds the reported timers.
-    auto point = SaveBase(host);
-    if (!point)
+    auto point = host.Party({World(), HostOutput(m_live->session).NewAction()});
+    if (!ValidSave(point))
         return {};
-    for (auto& character : point->characters)
+    for (auto& character : point.characters)
         character.position.reset();
-    return records.Publish(version, WriteRecords(*point));
-}
-
-SaveResult Game::Saving() const
-{
-    return m_live->host ? m_live->host->visits.saving : SaveResult::Refused;
-}
-
-bool Game::Save()
-{
-    if (!m_live->host || Paused() || !m_ports.saves)
-        return false;
-    auto& visits = m_live->host->visits;
-    if (visits.capture || !visits.Playing(m_hostId))
-        return false;
-    const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
-    visits.capture = Capture{key, m_now};
-    visits.saving = SaveResult::Waiting;
-    return true;
+    return records.Publish(version, WriteRecords(point));
 }
 
 void Game::CaptureSave(Host& aHost)
 {
     auto& visits = aHost.visits;
     auto& batch = visits.capture;
-    if (!batch || visits.saving == SaveResult::Writing)
+    if (!batch)
         return;
-    const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
-                                batch->loaded || m_ports.saves->CanSave()};
-    switch (DecideSave(boundary, batch->since.value_or(m_now), m_now))
-    {
-    case SaveStep::Wait:
-        visits.saving = SaveResult::Busy;
+    const auto records = SavePoint();
+    if (!records)
         return;
-    case SaveStep::Expire:
-        return visits.Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
-    case SaveStep::Capture:
-        break;
-    }
-
-    const auto key = batch->key;
-    const auto records = aHost.Snapshot(key);
-    if (!ValidSave(records))
-        return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
+    const auto key = records->key;
     for (auto& [player, projection] : batch->guests)
     {
         auto& visitor = visits.visitors.at(player);
@@ -323,30 +296,26 @@ void Game::CaptureSave(Host& aHost)
             if (!item.HasBinding() && m_ports.inventory.IsKey(item.base))
                 keys.insert(item.base);
         RetainKeys(selected.bag, saved ? &saved->bag : nullptr,
-                   std::span(records.rewards).first(selected.receivedThrough), std::move(keys));
+                   std::span(records->rewards).first(selected.receivedThrough), std::move(keys));
         auto bag = ArrivalBag(std::move(selected.bag), aHost.inventory.Contents(m_hostId), saved != nullptr);
         if (!bag)
-            return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
+            return visits.Abort(EntryPhase::Failed);
         visitor.selected.bag = std::move(*bag);
-        projection = ForGuest(records, visitor.selected, visitor.status.key);
+        projection = ForGuest(*records, visitor.selected, visitor.status.key);
         projection.bodies = aHost.physics.PendingRests();
         visitor.journalRevision = aHost.quests.Revision();
         m_live->session.Retain(player);
     }
-    if (!batch->guests.empty())
-    {
-        // An earlier visitor may still be loading its own file. Keep everything after its key.
-        auto oldest = key.action;
-        for (const auto& [_, visitor] : visits.visitors)
-            if (visitor.status.key.action < oldest)
-                oldest = visitor.status.key.action;
-        aHost.objects.Saved(loop, oldest);
-    }
+    // An earlier visitor may still be loading its own file. Keep everything after its key.
+    auto oldest = key.action;
+    for (const auto& [_, visitor] : visits.visitors)
+        if (visitor.status.key.action < oldest)
+            oldest = visitor.status.key.action;
+    aHost.objects.Saved(loop, oldest);
     if (batch->loaded)
         return visits.Stage(std::move(batch->loaded));
-    batch->records = WriteRecords(records);
-    visits.saving = SaveResult::Writing;
+    batch->records = WriteRecords(*records);
     if (!m_ports.saves->Save(key, batch->records) && batch && batch->key == key)
-        visits.Abort(SaveResult::Refused, EntryPhase::Refused);
+        visits.Abort(EntryPhase::Refused);
 }
 } // namespace Coop

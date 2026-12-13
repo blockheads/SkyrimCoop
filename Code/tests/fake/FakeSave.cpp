@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <fake/FakeSave.h>
 #include <join/Images.h>
+#include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Personal.h>
 #include <random>
@@ -26,6 +27,14 @@ PendingImage FakeSave::UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBa
     else
         ready.set_value(OpenWorld(aStream, aBase));
     return result;
+}
+
+bool FakeSave::Write(const std::optional<WorldSave>& aPoint)
+{
+    if (!aPoint || !CanSave())
+        return false;
+    const auto bytes = WriteRecords(*aPoint);
+    return Save(aPoint->key, bytes) && MatchesPickup(aPoint->key, {key, saved}, bytes);
 }
 
 bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)

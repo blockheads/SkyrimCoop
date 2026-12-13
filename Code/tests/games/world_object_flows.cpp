@@ -1399,7 +1399,7 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     games.Frame(2);
     REQUIRE(games.host.Enter(ben, games.brought));
     games.Frame(4);
-    REQUIRE(games.host.Saving() == SaveResult::Writing);
+    REQUIRE(games.writer.key == games.guest.Entry().key);
     CHECK(games.host.CountObjects().records == 3);
     for (int i = 1; i <= 40; ++i)
     {
@@ -1435,7 +1435,7 @@ TEST_CASE_METHOD(RideGames, "A newer guest file cannot prune the edit still owed
         guests.push_back(&visitor);
         REQUIRE(host.Enter(visitor.player, {id, visitor.body}));
         Frame(4);
-        REQUIRE(host.Saving() == SaveResult::Writing);
+        REQUIRE(home.files.key == visitor.game.Entry().key);
         host.Files({home.files.key, home.files.saved});
         Frame(30);
     };

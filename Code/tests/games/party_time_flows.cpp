@@ -876,12 +876,10 @@ TEST_CASE_METHOD(ClockGames, "Membership changes and stalled native menus releas
 TEST_CASE_METHOD(ClockGames, "A host load retires the old countdown on both games",
                  "[time][wait][load][req:features/time:R1]")
 {
-    REQUIRE(host.Save());
     Settle();
-    REQUIRE(host.Saving() == SaveResult::Writing);
-    host.Files({writer.key, writer.saved});
+    REQUIRE(writer.Write(host.SavePoint()));
     Settle();
-    REQUIRE(host.Saving() == SaveResult::Saved);
+    REQUIRE(ReadRecords(writer.saved));
     guest.Time().Choose({2, true});
     Settle();
     REQUIRE(home.driver);

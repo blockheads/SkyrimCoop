@@ -66,16 +66,6 @@ struct SaveIdentity
     bool operator==(const SaveIdentity&) const = default;
 };
 
-enum class SaveResult : uint8_t
-{
-    Waiting,
-    Busy,
-    Refused,
-    Writing,
-    Saved,
-    Failed,
-    TimedOut
-};
 enum class LoadResult : uint8_t
 {
     Playing,

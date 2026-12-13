@@ -322,7 +322,7 @@ TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
         REQUIRE(saved);
         REQUIRE(games.host.ResumeHost(rewindWorld, games.home.profile, &*saved));
         games.Frame(5);
-        REQUIRE(games.host.Saving() == SaveResult::Writing);
+        REQUIRE(games.home.save.key.world == rewindWorld);
         games.Finish(games.away);
     }
     SECTION("The host requested the earlier image")

@@ -27,7 +27,7 @@ TEST_CASE_METHOD(BodyGames, "Arrival uses the saved pile plus a pending rest and
     REQUIRE(host.Enter(cy, {CharacterId{912}, third, {}, StoryId{77}}));
     joined = true;
     Frame(6);
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(home.files.key == observer.game.Entry().key);
     const auto image = ReadRecords(home.files.saved);
     REQUIRE(image);
     REQUIRE(image->bodies.size() == 1);
@@ -103,15 +103,13 @@ TEST_CASE_METHOD(BodyGames, "Loading a held cup restores its position without re
     REQUIRE(away.items.TryGrab(id));
     Frame(12);
     REQUIRE(home.items.supported.contains(id));
-    REQUIRE(host.Save());
     Frame(5);
-    REQUIRE(host.Saving() == SaveResult::Writing);
+    REQUIRE(home.files.Write(host.SavePoint()));
     const auto image = ReadRecords(home.files.saved);
     REQUIRE(image);
     REQUIRE(image->inventory.objects.size() == 1);
     REQUIRE(image->inventory.objects.front().grip);
     CHECK(image->inventory.objects.front().pose.z == 90);
-    host.Files({home.files.key, home.files.saved});
     Frame(2);
 
     away.items.positions[id].z = 144;
