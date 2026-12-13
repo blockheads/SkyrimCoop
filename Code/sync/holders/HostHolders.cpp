@@ -190,6 +190,10 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return {};
     }
 
+    // The UI owns both lists until Hide. This also covers a gift that needs a bound list.
+    if (aOffer && sender == m_host && m_pPort->GiftOpen())
+        return {.waiting = !ServeChestDuringGift(*aOffer)};
+
     if (request.move->stack.item.HasBinding())
     {
         if (!CanMoveBinding(*request.move, *seen, aBag))
@@ -216,11 +220,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         plan->edit.giftFilter = aOffer->filter;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
     if (progress.remaining && !progress.moved)
-    {
-        if (aOffer && sender == m_host && m_pPort->GiftOpen() && ServeChestDuringGift(*aOffer))
-            return {};
         return {true};
-    }
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
     if (!progress.moved)

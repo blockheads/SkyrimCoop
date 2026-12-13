@@ -43,7 +43,8 @@ GiftQueueStep DuringGift(PlayerId aHost, const GiftOffer& aOffer, PlayerId aSend
     const auto& move = apRequest->move;
     if (aSender == aHost)
         return move && MatchesGift(*apRequest, aOffer) ? GiftQueueStep::SkipSelection : GiftQueueStep::Stop;
-    if (apRequest->gift || apRequest->holder.life != LifeId{} || apRequest->holder.object == SubjectId{})
+    if (apRequest->gift || apRequest->holder.life != LifeId{} || apRequest->holder.object == SubjectId{} ||
+        apRequest->holder.object == aOffer.provider.actor)
         return GiftQueueStep::Stop;
     if (move && (move->action.gift || move->stack.item.HasBinding()))
         return GiftQueueStep::Stop;

@@ -88,6 +88,9 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         target = HostTarget({other.actor, other.life}, apRole, aSources);
         if (!target || !m_pPort)
             return finish();
+        // A script may follow this edit with a change to either party inventory. Keep the script ordered.
+        if (m_pPort->GiftOpen())
+            return BlockedScript(aMove, HolderBlock::Reader, aNow);
         const bool placed = other.life == LifeId{} && !aMove.handle;
         auto read = placed ? m_pPort->PrepareHolder(*target) : m_pPort->Read(*target);
         if (!read)

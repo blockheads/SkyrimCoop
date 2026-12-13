@@ -378,7 +378,9 @@ TEST_CASE("A borrowed gift list only lets the adjacent independent guest chest p
     CHECK(DuringGift(host, offer, host, &press, false) == GiftQueueStep::Stop);
     CHECK(DuringGift(host, offer, guest, nullptr, false) == GiftQueueStep::Stop);
 
-    HolderRequest chest{.holder = {SubjectId{0x1a003}}};
+    HolderRequest chest{.holder = {provider.actor}};
+    CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::Stop);
+    chest.holder = {SubjectId{0x1a003}};
     CHECK(DuringGift(host, offer, guest, &chest, false) == GiftQueueStep::ServeChest);
     CHECK(DuringGift(host, offer, host, &chest, false) == GiftQueueStep::Stop);
     chest.barter.emplace();

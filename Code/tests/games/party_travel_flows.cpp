@@ -283,6 +283,7 @@ TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast trave
     sender.Send(MessageFrom<RequestScriptAction>(order));
     for (auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(std::move(packet.bytes));
+    away.native.loading = true;
     Frames(1);
     REQUIRE(home.scripts.advanced == std::vector{stage});
 
@@ -293,10 +294,14 @@ TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast trave
     const StageRequest next{stage.source, stage.quest, 30};
     home.scripts.stages.insert({next.quest, next.stage});
     calls->RequestStage(*cause, next.source, next.quest, next.stage);
-    Frames(2);
+    Frames(10);
+    REQUIRE(away.native.Here() == inn);
+    REQUIRE(host.ScriptInput()->View()->party.at(1).travelling);
     CHECK(home.scripts.advanced == std::vector{stage});
+    away.native.loading = false;
     Frames(22);
     Together(road);
+    REQUIRE_FALSE(host.ScriptInput()->View()->party.at(1).travelling);
     CHECK(home.scripts.advanced == std::vector{stage, next});
 }
 
