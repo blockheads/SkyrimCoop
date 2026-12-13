@@ -29,6 +29,11 @@ On Linux the gate and Windows runner share a per-checkout lock.
   must print a completion line with a positive case count and zero failures. A nonzero exit fails too.
   The old 1.5–3 minute estimate used eight `GameTests` shards with separate `GAMETESTS_PORT` values.
   Use the gate's printed timings for the current unsharded run.
+- The gate reporter records each registered case and the sections Catch2 entered. [`check_sections.py`](../../scripts/check_sections.py)
+  checks the source lines against the four logs. Keep the test case macro and its opening brace at column zero.
+  An early return inside the first section can prevent Catch2 from discovering the others. Group the paths
+  under separate sections or give each one its own check. Every complete path must assert something.
+  A section can set up a condition and share assertions later in the case.
 - [`check_game_requirements.py`](../../scripts/check_game_requirements.py) asks the native `GameTests`
   binary for its cases and tags. See `build/check/game-requirements.log`. Link each gameplay case to
   the exact rules it exercises, e.g. `[req:features/physics:R2]`. Use `[infrastructure]` only for cases

@@ -27,20 +27,30 @@ struct GateReporter final : Catch::ConsoleReporter
         m_visited.emplace(aSection.lineInfo.file, aSection.lineInfo.line);
     }
 
+    void sectionEnded(const Catch::SectionStats& aSection) override
+    {
+        // Each run of a case includes the shared assertions after its chosen SECTION.
+        if (m_sectionStack.size() == 1 && !aSection.assertions.total())
+            m_unchecked.emplace(aSection.sectionInfo.lineInfo.file, aSection.sectionInfo.lineInfo.line);
+        ConsoleReporter::sectionEnded(aSection);
+    }
+
     void testRunEnded(const Catch::TestRunStats& aRun) override
     {
         ConsoleReporter::testRunEnded(aRun);
         const auto& totals = aRun.totals;
         // The network logger shares stdout on Windows. Emit complete records once the fixtures are gone.
-        if (!totals.testCases.failed)
+        for (const auto& [file, line] : m_unchecked)
+            stream << file << ':' << line << ": error: test path completed without an assertion\n";
+        if (!totals.testCases.failed && m_unchecked.empty())
             for (const auto& [file, line] : m_visited)
                 stream << "Visited " << file << ':' << line << '\n';
         stream << "Gate " << aRun.runInfo.name << " cases=" << totals.testCases.total()
-               << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed << '\n';
+               << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed + m_unchecked.size() << '\n';
     }
 
   private:
-    std::set<std::pair<std::string_view, size_t>> m_visited;
+    std::set<std::pair<std::string_view, size_t>> m_visited, m_unchecked;
 };
 CATCH_REGISTER_REPORTER("coop", GateReporter)
 
