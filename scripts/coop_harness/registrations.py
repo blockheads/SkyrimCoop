@@ -18,6 +18,7 @@ from .scenarios import (
     mounts,
     npc_choices,
     movement,
+    native_barter,
     native_death,
     native_followers,
     native_images,
@@ -116,6 +117,7 @@ def register_flows(registry):
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
     registry.add("join-wait", ["join", "session"], join_wait.run, fixture="loaded")  # hand-written: test the cancel prompt while Orgnar's dialogue blocks a host save
     registry.add("native-images", ["join", "scripts"], native_images.run, fixture="loaded")  # hand-written: measure actual modifier ages across a native world load
+    registry.add("native-barter", ["inventory", "barter", "menus"], native_barter.run, fixture="loaded")  # hand-written: compare the real till and personal balances across four presses without reopening
     registry.add("native-tools", ["dev-commands", "time", "npc"], native_tools.run, fixture="loaded")  # hand-written: count rendered actors after chat commands return through the native console
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body

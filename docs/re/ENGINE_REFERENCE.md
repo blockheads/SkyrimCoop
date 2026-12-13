@@ -2181,7 +2181,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 39769 | `0x71e7c0` | `?` | - | call | `send` | [ControlActors.cpp:99](../../Code/harness/TestHarness/Play/ControlActors.cpp#L99) | **undocumented** |
 | 40454 | `0x746e00` | `PlayerCharacter::DropObject` | meh | call | `drop` | [ItemFixture.cpp:178](../../Code/harness/TestHarness/Play/ItemFixture.cpp#L178) |  |
 | 40498 | `0x74a350` | `PlayerCharacter::unk_DialogueLook_40498` | meh | call | `angle` | [DialogueStatus.cpp:67](../../Code/harness/TestHarness/Play/DialogueStatus.cpp#L67) |  |
-| 40563 | `0x754640` | `?` | - | call | `choose` | [MenuProbe.cpp:96](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L96) | **undocumented** |
+| 40563 | `0x754640` | `?` | - | call | `choose` | [MenuProbe.cpp:103](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L103) | **undocumented** |
 | 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `playerGold` | [CrimeReads.cpp:113](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L113) |  |
 | 40659 | `0x75a660` | `PlayerCharacter::PayFine` | meh | call | `pay` | [CrimeFixture.cpp:64](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L64) |  |
 | 40669 | `0x75b060` | `PlayerCharacter::GetOwnerFriendship` | IDA | call | `friendship` | [CrimeReads.cpp:166](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L166) |  |
@@ -2197,8 +2197,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 51509 | `0x92ab70` | `?` | IDA | call | `click` | [DialogueFixture.cpp:149](../../Code/harness/TestHarness/Play/DialogueFixture.cpp#L149) |  |
 | 51968 | `0x94f0c0` | `LockpickingMenu::Unlock` | IDA meh | call | `unlock` | [CrimeFixture.cpp:83](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L83) |  |
 | 51981 | `0x950420` | `LockpickingMenu::CheckLockpickCrime` | IDA meh | call | `check` | [CrimeFixture.cpp:80](../../Code/harness/TestHarness/Play/CrimeFixture.cpp#L80) |  |
-| 52004 | `0x951050` | `MagicFavorites::SetFavorite` | CL | call | `favorite` | [MenuProbe.cpp:142](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L142) |  |
-| 52011 | `0x9513d0` | `MagicFavorites::PruneUnknown` | IDA | call | `prune` | [MenuProbe.cpp:143](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L143) |  |
+| 52004 | `0x951050` | `MagicFavorites::SetFavorite` | CL | call | `favorite` | [MenuProbe.cpp:149](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L149) |  |
+| 52011 | `0x9513d0` | `MagicFavorites::PruneUnknown` | IDA | call | `prune` | [MenuProbe.cpp:150](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L150) |  |
 | 63564 | `0xbcae00` | `coop_BShkbAnimationGraph_HasRagdoll` | IDA meh | call | `listed` | [BodyParts.cpp:114](../../Code/harness/TestHarness/Play/BodyParts.cpp#L114) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `s_mapUserEvents` | [Menus.cpp:39](../../Code/harness/TestHarness/Play/Menus.cpp#L39) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `map` | [PlayerInput.cpp:176](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L176) |  |

@@ -596,6 +596,7 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
 | Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |
 | `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
+| `native-barter` | Open Belethor's shop in both games from `WhiterunBelethorsGeneralGoods`. Buy twice as the guest, once as the host, then once as the guest without reopening. Compare each native till, both bags, the guest record and Belethor's actual stock. |
 | `native-gift` | Follow Valdr's potion line through stage 20. Check Back without selecting, interruption with Hide and a host save while the picker transfers. |
 | `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
