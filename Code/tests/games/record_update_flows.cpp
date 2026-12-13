@@ -968,6 +968,10 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
     CHECK(archive.Current() == original);
 
     WorldRecord unreadable{original};
+    SECTION("An interrupted writer left an ESS and an explicit co-save marker")
+    {
+        unreadable = WorldRecord::Interrupted();
+    }
     SECTION("A future WRLD version, even with a readable payload")
     {
         ++unreadable.version;

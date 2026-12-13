@@ -121,7 +121,7 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
             Runtime::RecordWritten(true);
         return true;
     }, check);
-    CHECK(saved == (work == 2 ? SaveFailure::Question : SaveFailure::Busy));
+    CHECK(saved == SaveFailure::Interrupted);
     CHECK_FALSE(Runtime::SaveWrite::Active());
     CHECK(local.native.archive.Current() == pinned->records);
 }

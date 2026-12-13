@@ -6,6 +6,7 @@
 #include <PluginOwner.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
+#include <Utils.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Equipment.h>
 #include <atomic>
@@ -331,7 +332,11 @@ LoadResult Storage::Pump(Game* apGame)
                                        .mainMenu = settled && Native::Creation::MainMenu(),
                                        .attached = apGame != nullptr});
         if (update.ordinary == LoadResult::Failed && InvalidRecords())
-            spdlog::warn("Party records are unreadable. This save can only be played alone.");
+        {
+            if (Archive().Solo().version == kInterruptedWorldVersion)
+                Utils::ShowHudMessage("This save was interrupted. Load a different save before playing.");
+            spdlog::warn("Party records are unreadable. This save cannot host a party.");
+        }
         if (apGame && update.transfer)
             apGame->Loaded(*update.transfer);
     }

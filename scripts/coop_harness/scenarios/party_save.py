@@ -8,7 +8,7 @@ from ..utilities import log
 
 
 REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
-           "missing_record", "cleaning_up", "question")
+           "missing_record", "cleaning_up", "question", "interrupted")
 
 
 def check_folder(ctx, folder, owned):

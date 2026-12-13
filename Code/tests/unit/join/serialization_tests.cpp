@@ -391,7 +391,7 @@ TEST_CASE_METHOD(Serialization, "A late refusal writes a recognizable marker ins
         save(&skse);
         return true;
     }, [] { return SaveFailure::NotReady; });
-    CHECK(result != SaveFailure::None);
+    CHECK(result == SaveFailure::Interrupted);
     REQUIRE(records.size() == 1);
     CHECK(records.front().type == kWorldRecordType);
     CHECK(records.front().bytes != *party);
@@ -406,13 +406,13 @@ TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same
     const auto check = [&] { return answer; };
     const auto result = Runtime::SaveWrite::Run({party}, [&] {
         answer = SaveFailure::Busy;
-        CHECK_FALSE(Runtime::PinnedRecords().bytes);
+        CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
         answer = SaveFailure::None;
-        CHECK_FALSE(Runtime::PinnedRecords().bytes);
+        CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
         Runtime::RecordWritten(true);
         return true;
     }, check);
-    CHECK(result == SaveFailure::Busy);
+    CHECK(result == SaveFailure::Interrupted);
     CHECK_FALSE(Runtime::SaveWrite::Active());
 
     CHECK(Runtime::SaveWrite::Run({party}, [&] {

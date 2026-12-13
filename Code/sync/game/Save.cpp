@@ -23,7 +23,7 @@ SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublicati
             return {SaveFailure::Question, *chooser};
     const auto scripts = apInput->scripts.load();
     if (!scripts || scripts->SavePending(aRequest && !IsAutosave(*aRequest)))
-        return {SaveFailure::Busy};
+        return {SaveFailure::NotReady};
     return {};
 }
 

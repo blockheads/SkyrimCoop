@@ -51,7 +51,8 @@ bool IsAutosave(SaveRequest aRequest) noexcept
 
 SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave, std::string_view aChooser)
 {
-    if (aToldAutosave && IsAutosave(aRequest))
+    // An earlier quiet autosave refusal must not hide a file that Skyrim may already have written.
+    if (aReason != SaveFailure::Interrupted && aToldAutosave && IsAutosave(aRequest))
         return {};
     switch (aReason)
     {
@@ -76,6 +77,8 @@ SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aTold
         return {false, "SkyrimCoop couldn't write the party record. Try saving again."};
     case SaveFailure::MissingRecord:
         return {false, "SkyrimCoop couldn't confirm the party record. Try saving again."};
+    case SaveFailure::Interrupted:
+        return {false, "That save is incomplete. Save again before leaving, and load only the new save."};
     case SaveFailure::None:
     case SaveFailure::Count:
         return {};

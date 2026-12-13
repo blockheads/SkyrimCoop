@@ -756,8 +756,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (plan.task == NativeTask::Gift && (plan.remote || plan.suppress))
     {
         const auto* list = frame.Argument(1);
-        GiftOffer offer{.filter = Form(list), .giving = frame.Flag(0), .showStolen = frame.Flag(2),
-                        .useFavorPoints = frame.Flag(3)};
+        const GiftOffer offer{.filter = Form(list),
+                              .giving = frame.Flag(0),
+                              .showStolen = frame.Flag(2),
+                              .useFavorPoints = frame.Flag(3)};
         const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
         if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
             !BeginWait(apVm, waiting))

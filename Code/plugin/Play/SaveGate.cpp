@@ -170,18 +170,13 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     }
 
     // The VM can create more work while Skyrim freezes it. Check this exact world twice.
-    PlayerId chooser{};
     SaveWrite::Check check;
     if (view->mode == SaveMode::Host)
     {
         const auto pending = CheckHostSave(s_access, view, ActionInput().get(), request);
         if (pending.reason != SaveFailure::None)
             return Refuse(request, *view, pending.reason, pending.chooser);
-        check = [&] {
-            const auto block = CheckHostSave(s_access, view, ActionInput().get());
-            chooser = block.chooser;
-            return block.reason;
-        };
+        check = [&] { return CheckHostSave(s_access, view, ActionInput().get()).reason; };
     }
     if (action == SaveAction::Refuse)
         return Refuse(request, *view, DeniedSave(request, view->mode));
@@ -221,7 +216,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         }
     }
     if (reason != SaveFailure::None)
-        return Refuse(request, *view, reason, chooser);
+        return Refuse(request, *view, reason);
     if (transfer)
         s_private->written = true;
     return true;

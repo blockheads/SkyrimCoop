@@ -137,7 +137,7 @@ Json SaveRefusals()
             {"unsettled", counts(NotReady)},          {"busy", counts(Busy)},
             {"native_failure", counts(NativeFailed)}, {"record_failure", counts(RecordFailed)},
             {"missing_record", counts(MissingRecord)}, {"cleaning_up", counts(CleaningUp)},
-            {"question", counts(Question)}};
+            {"question", counts(Question)},           {"interrupted", counts(Interrupted)}};
 }
 
 Json DeathStatus()

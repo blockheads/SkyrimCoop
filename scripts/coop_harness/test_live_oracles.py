@@ -24,7 +24,7 @@ class LiveOracles(unittest.TestCase):
 
     def test_party_save_starts_with_the_full_native_refusal_report(self):
         reasons = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
-                   "missing_record", "cleaning_up", "question")
+                   "missing_record", "cleaning_up", "question", "interrupted")
         counts = {who: {reason: dict(total=0, autosaves=0) for reason in reasons} for who in ("host", "guest")}
         self.ctx.player_command.side_effect = lambda who, request: {"session": {"save_refusals": counts[who]}}
         with patch.object(party_save, "log"):

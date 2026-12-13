@@ -109,6 +109,13 @@ TEST_CASE("Destructive preparation withdraws host records before the next frame"
     CHECK(saves.Publish(replacement, bytes));
 }
 
+TEST_CASE("An interrupted write warns even after an earlier refused autosave", "[save-freeze][req:features/session:R3]")
+{
+    const auto message = ExplainRefusal(SaveRequest::Autosave, SaveFailure::Interrupted, true);
+    CHECK(message.notice.find("incomplete") != std::string::npos);
+    CHECK_FALSE(message.clearFade);
+}
+
 TEST_CASE("Only the host console can defer and replay needs a fresh publication in the same world",
           "[save][req:features/session:R3]")
 {

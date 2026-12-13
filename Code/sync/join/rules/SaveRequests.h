@@ -60,6 +60,7 @@ enum class SaveFailure : uint8_t
     MissingRecord,
     CleaningUp,
     Question,
+    Interrupted,
     Count
 };
 
