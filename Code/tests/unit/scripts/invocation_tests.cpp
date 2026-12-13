@@ -507,6 +507,44 @@ TEST_CASE("A departed picker keeps the origin of a child query, sale and story g
     CHECK(PlanNative(view, gone, dress).suppress);
 }
 
+TEST_CASE("A guest reference carried across a wait keeps only its proven party operations",
+          "[departed-deed][script-items][req:party/the-partys:R2][req:party/the-partys:R5]")
+{
+    auto view = Party();
+    const auto picked = Invocation(view, ScriptCause{world, {{}, npc, guest, second}}, lever, 0);
+    view.party.pop_back();
+    const ScriptInvocation line{std::make_shared<const ScriptView>(view), picked};
+    const StoryReward reward{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
+    const RewardSource story{.self = copy, .questFragment = true};
+    const auto award = line.PlanAward(story, reward);
+    REQUIRE(award.grant);
+    CHECK(award.grant->only == PlayerId{});
+    CHECK_FALSE(line.PlanAward({.self = copy, .script = "FavorDialogueScript", .function = "Persuade"}, reward)
+                    .runNative);
+    NativeCall gift{{"ObjectReference", "AddItem"}, copy, 15};
+    gift.origin = story;
+    const auto shared = line.Plan(gift);
+    REQUIRE(shared.items);
+    CHECK(shared.items->operation == ScriptOp::Gift);
+    CHECK_FALSE(shared.remote);
+    CHECK(PlanNative(view, picked, gift, guest).suppress);
+    CHECK(line.Plan({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 11);
+    CHECK(line.Plan({{"ObjectReference", "RemoveItem"}, copy, 15}).debit);
+    CHECK(line.Plan({{"ObjectReference", "RemoveItem"}, copy, 26}).suppress);
+    NativeCall move{{"ObjectReference", "RemoveItem"}, 0x13486, 26};
+    move.destination = copy;
+    CHECK(line.Plan(move).suppress);
+    gift.self = 0x13486;
+    CHECK_FALSE(line.Plan(gift).suppress);
+    CHECK_FALSE(line.Plan(gift).items);
+    gift.self = copy;
+    view.targets[copy] = npc;
+    const ScriptInvocation replaced{std::make_shared<const ScriptView>(view), picked};
+    CHECK_FALSE(replaced.PlanAward(story, reward).grant);
+    CHECK_FALSE(replaced.Plan(gift).items);
+    CHECK_FALSE(replaced.Plan({{"ObjectReference", "RemoveItem"}, copy, 15}).debit);
+}
+
 TEST_CASE("Only a host story job can outlive its addressee, never its world or resolved destination",
           "[departed-deed][script-items][req:party/the-partys:R4]")
 {
