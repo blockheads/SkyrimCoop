@@ -86,6 +86,7 @@ struct ScriptCause
     bool story{}, setup{};
     bool untracked{}; // No query observed for this stack, e.g. it was restored from the host's save.
     StatKind guestStat{}; // Only the guest's own queued static call.
+    bool awaitingKiller{}; // From SendEvent until the query supplies the death's argument.
 };
 
 struct ScriptMember

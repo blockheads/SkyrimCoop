@@ -30,6 +30,11 @@ const ScriptMember* Owner(const ScriptView& aView, uint64_t aHandle)
     return CharacterHandle(aHandle) ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle)) : nullptr;
 }
 
+bool DeathEvent(std::string_view aName)
+{
+    return Named(aName, "OnDeath") || Named(aName, "OnDying");
+}
+
 ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPersonal)
 {
     ScriptCause cause{aView.world};
@@ -254,10 +259,12 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
         return {};
     auto cause = aParent.value_or(ScriptCause{aView.world});
     cause.personal = false;
+    cause.awaitingKiller = !aParent && DeathEvent(aEvent.name);
     return MarkSetup(cause, aEvent.name);
 }
 
-ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent, uint64_t aSelf, uint32_t aArgument)
+ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent, uint64_t aSelf, uint32_t aArgument,
+                       std::string_view aName)
 {
     if (aParent && aParent->line.player != PlayerId{})
         return *aParent;
@@ -266,10 +273,13 @@ ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aPare
     if (const auto* actor = ScriptPlayer(aView, aArgument))
     {
         auto result = For(aView, actor, false);
-        result.story = aParent && aParent->story;
+        // The killer remains PlayerRef even when the death shares its screen. A direct query has no SendEvent.
+        result.story = aParent ? aParent->story || aParent->awaitingKiller : DeathEvent(aName);
         result.setup = aParent && aParent->setup;
         return result;
     }
+    if (aParent)
+        aParent->awaitingKiller = false;
     return aParent.value_or(ScriptCause{aView.world});
 }
 

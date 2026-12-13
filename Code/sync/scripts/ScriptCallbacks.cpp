@@ -76,7 +76,7 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
     const bool local = BodyQuest(aSelf) || Named(aName, "OnPlayerLoadGame") ||
                        (ScriptMethod{{}, aName}.Equipment() && !aArguments.empty() && aArguments.front() == 0x14);
     const auto cause = local ? LocalScript(*view, aName)
-                             : MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
+                             : MarkSetup(Invocation(*view, aParent, aSelf, actor, aName), aName);
     std::lock_guard lock(m_lock);
     m_queries.insert_or_assign(aQuery, cause);
 }

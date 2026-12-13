@@ -17,7 +17,7 @@ namespace Coop
                                                       std::optional<ScriptCause> aParent,
                                                       std::optional<ScriptCause> aTimer);
 [[nodiscard]] ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent,
-                                     uint64_t aSelf, uint32_t aArgument);
+                                     uint64_t aSelf, uint32_t aArgument, std::string_view aName = {});
 [[nodiscard]] NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, const ScriptMember* apDoer,
                                          NativePlan aPlan, PlayerId aSeller);
 [[nodiscard]] std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const DelayedScript& aJob,
