@@ -167,17 +167,26 @@ TEST_CASE("Give the same key only to those who lack it and refuse an overflowing
 TEST_CASE("A carried player shares the host's arrival position without inheriting a different character's graph",
           "[join][load][req:features/session:R2]")
 {
-    const Character host{CharacterId{1}, {SubjectId{2}, LifeId{1}}};
-    const Character guest{CharacterId{3}, {SubjectId{4}, LifeId{1}}};
+    const Character host{
+        CharacterId{1}, {SubjectId{2}, LifeId{1}}, {}, {}, 0, true, 100, CharacterSheet{.name = "A", .base = "a"}};
+    const PlayerId peer{2};
+    Character guest{CharacterId{3}, {SubjectId{4}, LifeId{1}}};
+    guest.position = Location{SubjectId{6}, 55};
     WorldSave saved;
+    saved.key = {WorldId{4}, ActionId{3}};
+    saved.story = StoryId{7};
+    saved.player = host.id;
     saved.characters.push_back(host);
     saved.motion.push_back({{host.body, {}, 100, {SubjectId{9}, 320}}});
     saved.graphs.push_back({{{guest.body, 2}, 5, 3}, 100, 5, "OtherIdle"});
-    const auto placement = PlaceOnLoad(saved, guest, nullptr, host);
-    REQUIRE(placement.position);
-    CHECK(placement.position->latest.body == guest.body);
-    CHECK(placement.position->latest.place == saved.motion.front().latest.place);
-    CHECK_FALSE(placement.graph);
+    const auto following = FollowHost(&saved, host, {{peer, guest}}, StoryId{8});
+    REQUIRE(following);
+    const auto image = ForGuest(saved, following->at(peer), {WorldId{8}, ActionId{1}});
+    REQUIRE(image.characters.size() == 1);
+    CHECK(image.characters.front().body == guest.body);
+    CHECK_FALSE(image.characters.front().position); // Keep the player's place from Skyrim's loaded ESS.
+    CHECK(image.motion.empty());
+    CHECK(image.graphs.empty());
 }
 
 TEST_CASE("Admission requires the installed image, and terminal replies cannot restart a transfer", "[join][save]")
@@ -411,29 +420,33 @@ TEST_CASE("A rewind follows a saved character across seats and never borrows the
     saved.motion.push_back({{other.body, {}, 100, *other.position}});
     saved.graphs.push_back({{{other.body, 2}, 5, 3}, 100, 5, "OtherIdle"});
     const PlayerId peer{2};
-    const auto following = FollowHost(&saved, host, {{peer, current}}, StoryId{8});
+    const Character missingGuest{CharacterId{13}, earlier.body};
+    const CharacterRoster connected{{peer, current}, {PlayerId{3}, missingGuest}};
+    const auto following = FollowHost(&saved, host, connected, StoryId{8});
     REQUIRE(following);
     const auto& selected = following->at(peer);
     CHECK(selected.body == current.body);
     CHECK(selected.position == earlier.position);
-    const auto restored = PlaceOnLoad(saved, selected, nullptr, host);
-    REQUIRE(restored.position);
-    CHECK(restored.position->latest.place == *earlier.position);
-    CHECK(restored.position->latest.body == current.body);
-    CHECK_FALSE(restored.graph);
+    CHECK_FALSE(following->at(PlayerId{3}).position);
+    const auto image = ForGuest(saved, selected, {WorldId{8}, ActionId{1}});
+    REQUIRE(image.characters.size() == 1);
+    CHECK(image.characters.front().position == earlier.position);
+    CHECK(image.characters.front().body == current.body);
+    CHECK(image.graphs.empty());
 
-    const Character missingGuest{CharacterId{13}, earlier.body};
-    const auto simulation = ResolveRoster(saved, {{peer, current}, {PlayerId{3}, missingGuest}});
-    REQUIRE(simulation);
-    CHECK(simulation->at(peer).body == current.body);
-    CHECK(simulation->at(peer).position == earlier.position);
-    CHECK_FALSE(simulation->at(PlayerId{3}).position);
+    // A real conflict with the live host's seat rejects only the conflicting guest.
+    auto duplicate = current;
+    duplicate.body = host.body;
+    const auto conflicted = FollowHost(&saved, host, {{peer, duplicate}, {PlayerId{3}, missingGuest}}, StoryId{8});
+    REQUIRE(conflicted);
+    CHECK_FALSE(conflicted->contains(peer));
+    CHECK(conflicted->contains(PlayerId{3}));
 
     saved.characters.pop_back();
     const auto missing = FollowHost(&saved, host, {{peer, selected}}, StoryId{8});
     REQUIRE(missing);
     CHECK_FALSE(missing->at(peer).position);
-    CHECK_FALSE(PlaceOnLoad(saved, missing->at(peer), nullptr, host).position);
+    CHECK(missing->at(peer).body == current.body);
 }
 
 TEST_CASE("A position belongs to one saved character even when an offline character shares the body",
@@ -510,19 +523,23 @@ TEST_CASE("A wiped party returns alive and a first entry gets the loaded world's
     const ItemId gift{67};
     Character dead{CharacterId{40}, {SubjectId{4}, LifeId{8}}, {}, StoryId{18}, 0, false};
     Character newcomer{CharacterId{41}, {SubjectId{5}, LifeId{1}}, {}, StoryId{70}, 19, true};
+    const Character host{
+        CharacterId{1}, {SubjectId{1}, LifeId{1}}, {}, {}, 0, true, 100, CharacterSheet{.name = "A", .base = "a"}};
     WorldSave save;
+    save.key = {WorldId{4}, ActionId{3}};
     save.story = StoryId{18};
+    save.player = host.id;
     save.rewards = {{gift, 2, false}};
-    save.characters.push_back(dead);
+    save.characters = {host, dead};
     const CharacterRoster atWipe{{waiting, newcomer}};
     const CharacterRoster all{{returning, dead}, {waiting, newcomer}};
-    const auto restored = ResolveRoster(save, all, {true, &atWipe});
+    const auto restored = FollowHost(&save, host, all, StoryId{19}, {true, &atWipe});
     REQUIRE(restored);
     CHECK(restored->at(returning).alive);
     CHECK(restored->at(waiting).alive);
     CHECK(restored->at(waiting).bag.at(StackKey{gift}) == 2);
     CHECK(restored->at(waiting).receivedThrough == 1);
-    const auto ordinary = ResolveRoster(save, {{returning, dead}});
+    const auto ordinary = FollowHost(&save, host, {{returning, dead}}, StoryId{19});
     REQUIRE(ordinary);
     CHECK_FALSE(ordinary->at(returning).alive);
 }
@@ -531,19 +548,24 @@ TEST_CASE("A waiting player gets the selected character at the host, even if the
           "[death][load][join][req:features/respawn:R4]")
 {
     const PlayerId waiting{2};
-    Character host{CharacterId{43}, {SubjectId{1}, LifeId{2}}};
+    const Character host{
+        CharacterId{43}, {SubjectId{1}, LifeId{2}}, {}, {}, 0, true, 100, CharacterSheet{.name = "A", .base = "a"}};
     Character earlier{CharacterId{44}, {SubjectId{2}, LifeId{1}}};
     earlier.position = Location{SubjectId{71}, 55};
     WorldSave saved;
+    saved.key = {WorldId{4}, ActionId{3}};
     saved.story = StoryId{12};
+    saved.player = host.id;
     saved.characters = {host, earlier};
     saved.motion.push_back({{host.body, {}, 10, {SubjectId{32}, 24}}});
     const CharacterRoster queue{{waiting, earlier}};
-    const auto following = ResolveRoster(saved, queue, {true, &queue});
+    const auto following = FollowHost(&saved, host, queue, StoryId{13}, {true, &queue});
     REQUIRE(following);
     const auto& selected = following->at(waiting);
     CHECK_FALSE(selected.position);
-    const auto placed = PlaceOnLoad(saved, selected, nullptr, host);
-    REQUIRE(placed.position);
-    CHECK(placed.position->latest.place == saved.motion.front().latest.place);
+    const auto image = ForGuest(saved, selected, {WorldId{8}, ActionId{1}});
+    REQUIRE(image.characters.size() == 1);
+    CHECK(image.characters.front().id == earlier.id);
+    CHECK_FALSE(image.characters.front().position);
+    CHECK(image.motion.empty());
 }

@@ -58,7 +58,9 @@ void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)
 {
     for (const auto& [item, count] : aIntroduced)
     {
-        m_view.amounts[item] = count;
+        // OpenHost seeded the bag before NetworkGame's first free read. A grant may already
+        // have changed this stack while a menu held the reader.
+        m_view.amounts.try_emplace(item, count);
         if (item.HasBinding() && count)
             m_marks.insert(item);
     }

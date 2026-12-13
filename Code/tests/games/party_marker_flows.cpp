@@ -394,13 +394,15 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     const auto before = games.SaveNow();
     games.Arrive();
     CHECK(away.pin == west);
-    games.guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 51}}});
+    games.away.player = Location{hall, 51};
+    games.now += 100;
     games.guest.Actors().Report(Dressed(second));
     away.places[discovered.reference] = discovered;
     games.guest.Maps().Changed(discovered.reference);
     games.guest.Maps().Pick(east);
     games.Frame(12);
     REQUIRE(home.shown.contains(ben));
+    CHECK(home.shown.at(ben).at.place.x == Approx(51));
     CHECK(home.pin == east);
     CHECK(home.places.at(discovered.reference) == discovered);
 
