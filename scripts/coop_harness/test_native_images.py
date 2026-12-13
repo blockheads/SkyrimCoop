@@ -1,5 +1,6 @@
 """The two native clocks must describe a single running image and one held fade."""
 import unittest
+from unittest.mock import Mock
 
 from .common import FADE_TO_BLACK_IMOD
 from .registrations import register_flows
@@ -17,6 +18,21 @@ class NativeImages(unittest.TestCase):
         self.assertEqual(runner.registry[name].fixture, "loaded")
         self.assertNotIn(name, runner.scenario_names([], "scripts"))
         self.assertEqual(runner.scenario_names([name], None), [name])
+
+    def test_a_late_replacement_cannot_pass_as_a_restored_instance(self):
+        ctx = Mock(failure=ValueError)
+        counts = {"session pump us": {"count": 1}, "sent NotifyEntry bytes": {"count": 6},
+                  "sent NotifySaveChunk bytes": {"count": 71}}
+        ctx.player_command.return_value = {"counters": counts}
+        before = images.sent(ctx)
+        self.assertFalse(images.transferring(ctx, before))
+        counts["sent NotifyEntry bytes"]["count"] += 2
+        counts["sent NotifySaveChunk bytes"]["count"] += 1
+        self.assertTrue(images.transferring(ctx, before))
+        counts["sent NotifyEntry bytes"]["count"] += 1
+        with self.assertRaisesRegex(ValueError, "Missed the image transfer window"):
+            images.transferring(ctx, before)
+        ctx.player_command.assert_called_with("host", {"cmd": "counters", "reset": False})
 
     def test_missing_duplicate_and_finished_instances_are_not_alignment(self):
         hold = dict(form=images.HOLD, animated=False, strength=0.25)

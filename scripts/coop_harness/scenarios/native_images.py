@@ -2,6 +2,7 @@
 import math
 
 from . import pickup, population
+from .. import probes
 from ..common import FADE_TO_BLACK_IMOD, HOME_CELL
 from ..utilities import log
 
@@ -29,6 +30,22 @@ def age(rows, held_strength):
     return None
 
 
+def sent(ctx):
+    counts = probes.read(ctx, "host")["counters"]
+    return (counts.get("sent NotifyEntry bytes", {}).get("count", 0),
+            counts.get("sent NotifySaveChunk bytes", {}).get("count", 0))
+
+
+def transferring(ctx, start):
+    entries, chunks = sent(ctx)
+    if chunks <= start[1]:
+        return False
+    # This clean join has Waiting and Transfer. Ready would let ordinary live playback pass the check.
+    if entries - start[0] != 2:
+        raise ctx.failure(f"Missed the image transfer window after {entries - start[0]} entry notifications")
+    return True
+
+
 def run(ctx):
     """Observe a short fade expiring, then join mid-sequence and remove each survivor on both games."""
     population.fresh(ctx, HOME_CELL)
@@ -51,13 +68,17 @@ def run(ctx):
     log(f"Images before arrival {last}")
 
     # The first chunk proves that the file is fixed. Change the same form while the guest loads it.
+    start = sent(ctx)
     ctx.start_session(f"join {session['port']}", _game=ctx.guest, until="joining")
-    ctx.wait_for("host sending the save with the original fade",
-                 lambda: ctx.player_command("host", {"cmd": "population"})["sent"].get("NotifySaveChunk"), 60)
+    ctx.wait_for("host sending the save with the original fade", lambda: transferring(ctx, start), 60)
     ctx.script_call("host", "ImageSpaceModifier", "Remove", on=HOLD)
     ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.25], on=HOLD)
     ctx.wait_for("host playback at the new strength", lambda: age(sample("host"), 0.25), 5,
                  explain=lambda: str(last))
+
+    if not transferring(ctx, start):
+        raise ctx.failure("Host transfer counters reset before the new fade appeared")
+    log("Host replaced the fade after transfer began and before guest admission")
 
     def installed():
         state = (ctx.guest.read_status() or {}).get("session", {})
@@ -67,6 +88,8 @@ def run(ctx):
 
     ctx.wait_for("guest loaded the original fade", installed, 195, _game=ctx.guest)
     pickup.connect(ctx)
+    if sent(ctx)[0] - start[0] != 3:
+        raise ctx.failure("Expected one Ready after the replacement fade")
 
     def aligned():
         host, guest = (age(sample(who), 0.25) for who in pickup.PLAYERS)
