@@ -56,9 +56,10 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::function<void()> reenter;
     std::set<ItemId> keys;
     std::map<ItemId, std::string> names{{kGold, "Gold"}};
-    std::map<ItemId, int> formReads;
+    std::map<ItemId, int> formReads, nameReads;
     ItemInfo DescribeItem(ItemId aBase) override
     {
+        ++nameReads[aBase];
         const auto name = names.find(aBase);
         return {IsKey(aBase), name != names.end() ? name->second : std::string{}};
     }

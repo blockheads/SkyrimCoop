@@ -58,6 +58,8 @@ TEST_CASE_METHOD(Party, "A guest finding a key is named at the take, once despit
     CHECK(home.bag.at(key) == 1);
     CHECK(host.StoryRewardCount() == 1);
     CHECK(home.formReads[key.base] == 1);
+    CHECK(home.nameReads[key.base] == 1);
+    CHECK_FALSE(home.nameReads.contains(mug));
     CheckChat(*this, {{{}, {}, "Ria found Key to Breezehome for the party", true}});
 }
 
