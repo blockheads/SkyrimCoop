@@ -251,6 +251,27 @@ TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases a
     CHECK(home.Current() == Conversation{});
 }
 
+TEST_CASE("An arrest ends the guest's gift and lets the script resume before any late selection",
+          "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
+{
+    ConversationGames games{true};
+    auto& guest = games.guest;
+    constexpr uint32_t merchant = 0x13486;
+    games.home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
+    games.Frame(12);
+    const ScriptCause give{world, {{}, {}, ben, second}};
+    const auto calls = games.host.ScriptInput();
+    REQUIRE(calls->WaitForGift({77, 401, 12}, give, merchant, {.giving = true}) == ScriptPost::Queued);
+    games.Frame();
+    REQUIRE(guest.holders.gift);
+    games.home.Ask({SubjectId{merchant}, LifeId{1}}, true);
+    games.Frame(10);
+    CHECK_FALSE(guest.holders.gift);
+    CHECK_FALSE(calls->SavePending());
+    REQUIRE(games.home.scripts.numberReturns.size() == 1);
+    CHECK(games.home.scripts.numberReturns.front().second == 0);
+}
+
 TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choice",
           "[dialogue][force-greet][barter][req:features/dialogue:R8]")
 {
@@ -274,14 +295,30 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
     games.Frame(8);
     REQUIRE(inventory.CountItem(ben, mug) == 1);
     REQUIRE(guest.holders.speech.size() == 1);
+    const auto queued = GENERATE(false, true);
+    if (queued)
+    {
+        home.holders.reading = true;
+        buy(104);
+        games.Frame();
+        REQUIRE(inventory.CountItem(ben, mug) == 1);
+    }
     guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
     home.Ask({SubjectId{merchant}, LifeId{1}}, true);
-    buy(104);
+    if (!queued)
+    {
+        buy(104);
+        guest.game.BetweenFrames(); // The packet was sent before the guest saw the interrupt.
+    }
+    home.holders.reading = false;
     games.Frame(8);
     CHECK(inventory.CountItem(ben, mug) == 1);
     CHECK(inventory.CountItem(ben, kGold) == 6);
     CHECK(home.holders.objects.at(merchant).items.at(goldStack) == 104);
     CHECK(guest.holders.speech.size() == 1);
+    buy(104); // A slow movie is still visible on the guest.
+    games.Frame();
+    CHECK(inventory.CountItem(ben, mug) == 1);
     CHECK(home.menu.looking == ben);
     CHECK(home.menu.closes == 1);
     CHECK(guest.menu.closes == 1);
