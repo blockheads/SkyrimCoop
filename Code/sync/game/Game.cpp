@@ -349,7 +349,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->tools.OnNotice(loop, aNotice);
     if (m_live->session.ChatOnly())
         return;
-    m_live->scripts.OnNotice(loop, aNotice);
+    m_live->scripts.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->rewards.OnNotice(loop, aNotice);
     m_live->quests.OnNotice(loop, aNotice);
     m_live->scenes.OnNotice(loop, aNotice);

@@ -98,9 +98,12 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     m_waiting = !m_stacks.empty();
     for (auto& [_, camera] : m_cameras)
     {
-        if (camera.check.ticket != ActionId{} && !RenewSight(aNow, camera.sent, camera.used))
+        // Renew the same watch. A slow camera can still be answering the previous
+        // request on the ordered channel when the next one goes out.
+        if (camera.check.ticket == ActionId{})
+            camera.check.ticket = ActionId{++m_next};
+        else if (!RenewSight(aNow, camera.sent, camera.used))
             continue;
-        camera.check.ticket = ActionId{++m_next};
         camera.sent = aNow;
         work.requests.push_back({camera.player, camera.check});
     }

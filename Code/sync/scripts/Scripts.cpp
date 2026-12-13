@@ -155,13 +155,13 @@ void Scripts::Submit(GameLoop)
             m_session.Send(MessageFrom<RequestScriptAction>(order));
 }
 
-void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
+void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
+    // A life assignment earlier in this batch is already in Copies. The VM view updates between frames.
+    const bool guest = aView.here != aView.host && m_session.AcceptingInput();
     if (const auto* stat = MessageAs<NotifyPlayerStat>(aNotice))
     {
-        const auto view = m_input->View();
-        if (m_session.AcceptingInput() && view->local != view->host && stat->ticket > m_lastStat &&
-            !view->party.empty() && stat->body == view->party.front().body && ValidStat(*stat))
+        if (guest && stat->ticket > m_lastStat && stat->body == aView.local && ValidStat(*stat))
         {
             m_lastStat = stat->ticket;
             if (m_stats.size() < kMaxStatCalls)
@@ -173,9 +173,7 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     if (const auto* call = MessageAs<NotifyBodyCall>(aNotice))
     {
-        const auto view = m_input->View();
-        if (!m_session.AcceptingInput() || view->local == view->host || view->party.empty() ||
-            view->party.front().body != call->body || !m_input->BodyQuest(call->method.quest))
+        if (!guest || call->body != aView.local || !m_input->BodyQuest(call->method.quest))
             m_input->Dropped(BodyDrop::Owner);
         else if (!ValidMethod(call->method))
             m_input->Dropped(BodyDrop::Argument);
@@ -196,15 +194,11 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_open = *menu;
         m_waiting.reset();
     }
-    if (const auto* check = MessageAs<NotifyCheckSight>(aNotice); check && m_session.AcceptingInput())
+    if (const auto* check = MessageAs<NotifyCheckSight>(aNotice); check && guest && CanCheckSight(*check, aView.local))
     {
-        const auto view = m_input->View();
-        if (view->local != view->host && !view->party.empty() && CanCheckSight(*check, view->party.front().body))
-        {
-            auto& watch = m_watches[{check->viewer, check->target}];
-            if (check->ticket > watch.check.ticket)
-                watch = SightWatch{*check};
-        }
+        auto& watch = m_watches[{check->viewer, check->target}];
+        if (check->ticket >= watch.check.ticket)
+            watch = SightWatch{*check};
     }
 }
 

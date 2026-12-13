@@ -63,8 +63,11 @@ both running and latent entries under [104807's lock](rewrite-scenes.md#one-form
 Exit answers false. World replacement drops the wait, including a post racing shutdown.
 
 The reliable ticket is now a subscription. Guests sample locally every 100 ms and send only the first
-answer and changes. A fresh ticket every three seconds of demand confirms liveness even with no change.
-A late reply updates later reads only while its ticket is current. A finished VM call stays finished.
+answer and changes. After three seconds of continued demand the host renews the same ticket. The
+guest samples again even if nothing changed. An ordered reply that took longer than three seconds
+still applies while that watch is active. A new player life, departure or expiry ends the watch.
+The guest reads the life assigned earlier in the same batch even before the VM view catches up.
+A finished VM call stays finished.
 Both sides retire an unrenewed ticket at four seconds, measured from the send or first sample
 respectively. The reliable channel preserves order within a ticket. The leaf lock covers lookup,
 stack retirement and outgoing work only. VM access, camera reads and transport happen outside it.

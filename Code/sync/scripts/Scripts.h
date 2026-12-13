@@ -35,7 +35,7 @@ class Scripts
                  std::span<const ScriptProfile> aProfiles, uint64_t aVersion, int64_t aGold);
     void Submit(GameLoop);
     void RequestStage(GameLoop, const ScriptAction& aRequest);
-    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
     void Leave(GameLoop, PlayerId aPlayer);
     void RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aRequest, uint64_t aNow);
