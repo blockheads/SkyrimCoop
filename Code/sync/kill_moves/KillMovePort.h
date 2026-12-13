@@ -17,7 +17,8 @@ struct KillMovePort
     virtual ~KillMovePort() = default;
     virtual void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
                          const CopyView& aActors) = 0;
-    virtual void Clear(const PairCallbacks& aInput) = 0;
+    // Withdraw jobs in both cases. Only a surviving world can release an actor's queued bit.
+    virtual void Clear(const PairCallbacks& aInput, bool aReplaced) = 0;
     [[nodiscard]] virtual std::optional<PairEligibility> Eligibility(ActorLife aBody) const = 0;
     [[nodiscard]] virtual InstanceId ReserveInstance() = 0;
     [[nodiscard]] virtual std::optional<SwingState> ReadSwing(const Attack& aAttack) const = 0;

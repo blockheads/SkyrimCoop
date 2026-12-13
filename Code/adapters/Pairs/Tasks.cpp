@@ -3,6 +3,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
+#include <algorithm>
 #include <utility>
 
 namespace Coop::Native
@@ -126,6 +127,29 @@ void Pairs::Unlink(const void* apNode, const BSPackedTask* apOutput, bool aDispa
     // 36669 can discard several tasks and immediately reuse the node addresses.
     m_discarded.insert(std::move(job));
     --m_pendingJobs;
+}
+
+void Pairs::ReleasePending(const Entry& aEntry)
+{
+    const auto& binding = aEntry.binding;
+    const auto matches = [&](const auto& row) {
+        const auto& job = row.second;
+        return job.input == aEntry.input && job.identity == aEntry.identity && job.handle == binding.handle &&
+               job.queued.instance.actors.victim == binding.key;
+    };
+    {
+        std::lock_guard guard(m_taskLock);
+        if (!std::ranges::any_of(m_jobs, matches) && !std::ranges::any_of(m_discarded, matches))
+            return;
+    }
+    // We suppress the old node at dispatch, including 36991's usual clear. Keep its identity in the
+    // queue so that a later ordinary task on this actor can never consume its permission.
+    const Reference victim(binding.handle, aEntry.identity, binding.key.form);
+    auto* actor = victim.Get();
+    if (!actor || actor->IsDead() || actor->GetNiNode() != aEntry.model)
+        return;
+    ENGINE_FUNCTION(setQueued, 37319);
+    setQueued(actor, false);
 }
 
 void Pairs::DrainDiscarded()

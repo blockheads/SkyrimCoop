@@ -38,7 +38,7 @@ struct FakeKillMoves final : KillMovePort
 
     void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource>,
                  const CopyView&) override;
-    void Clear(const PairCallbacks& aInput) override;
+    void Clear(const PairCallbacks& aInput, bool aReplaced) override;
     [[nodiscard]] bool Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource = PairSource::Selection);
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] InstanceId ReserveInstance() override

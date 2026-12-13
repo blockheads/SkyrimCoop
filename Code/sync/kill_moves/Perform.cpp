@@ -177,10 +177,10 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
     Publish();
 }
 
-void KillMoves::Shutdown(GameLoop)
+void KillMoves::Shutdown(GameLoop, bool aReplaced)
 {
     // After PrepareForLoad no old actor can be touched, even if its handle still resolves.
-    if (m_pPort && m_input->Read())
+    if (!aReplaced && m_pPort && m_input->Read())
     {
         // Keep ordinary damage blocked during reentrant native cleanup, but close kill admission first.
         for (auto& [id, run] : m_runs)
@@ -195,8 +195,10 @@ void KillMoves::Shutdown(GameLoop)
             RevokePermission(run);
         }
     }
+    // A native stop can itself start a load and withdraw the old view.
+    const bool abandon = aReplaced || !m_input->Read();
     m_input->Detach();
     if (m_pPort)
-        m_pPort->Clear(*m_input);
+        m_pPort->Clear(*m_input, abandon);
 }
 } // namespace Coop

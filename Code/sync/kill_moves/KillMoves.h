@@ -36,7 +36,7 @@ class KillMoves
     {
         return m_paired;
     }
-    void Shutdown(GameLoop);
+    void Shutdown(GameLoop, bool aReplaced);
 
   private:
     friend class HostPairs;

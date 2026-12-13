@@ -59,7 +59,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     combat.Shutdown(loop);
     scenes.Shutdown(loop, host ? &host->scenes : nullptr, aReplaced);
     dialogue.Shutdown(loop, aReplaced);
-    kills.Shutdown(loop);
+    kills.Shutdown(loop, aReplaced);
     mounts.Shutdown(loop, aReplaced);
     // Stop riders first. A guest can adopt the next session before Skyrim replaces the old world.
     if (aDisconnecting && !aReplaced)

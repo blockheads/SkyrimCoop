@@ -10,10 +10,12 @@ void FakeKillMoves::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTic
     tick = aTick;
 }
 
-void FakeKillMoves::Clear(const PairCallbacks& aInput)
+void FakeKillMoves::Clear(const PairCallbacks& aInput, bool aReplaced)
 {
     if (input.get() == &aInput)
     {
+        if (!aReplaced)
+            std::erase_if(queued, [this](const auto& row) { return Resolve(row.second) != nullptr; });
         input.reset();
         m_selected.clear();
     }

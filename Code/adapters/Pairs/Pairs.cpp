@@ -105,7 +105,7 @@ void Pairs::Forget(const void* apManager)
     std::erase_if(m_actors, [apManager](const auto& aRow) { return aRow.second.manager == apManager; });
 }
 
-void Pairs::Clear(const PairCallbacks& aInput)
+void Pairs::Clear(const PairCallbacks& aInput, bool aReplaced)
 {
     // A linked task keeps its detached inbox until dispatch or discard. Its identity
     // must still be consumed if the replacement world reuses the victim's handle.
@@ -117,8 +117,12 @@ void Pairs::Clear(const PairCallbacks& aInput)
         retired.swap(m_actors);
         m_input.reset();
         m_graphReader.Reset();
+        aReplaced = aReplaced || m_detached;
         m_detached = false;
     }
+    if (!aReplaced)
+        for (const auto& [id, entry] : retired)
+            ReleasePending(entry);
     DrainDiscarded();
 }
 

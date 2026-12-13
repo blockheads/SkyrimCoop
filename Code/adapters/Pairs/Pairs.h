@@ -38,7 +38,7 @@ class Pairs final : public KillMovePort
                  const CopyView& aActors) override;
     void DetachJobs();
     void Forget(const void* apManager);
-    void Clear(const PairCallbacks& aInput) override;
+    void Clear(const PairCallbacks& aInput, bool aReplaced) override;
     [[nodiscard]] bool HasPending() const;
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] bool OwnsGraph(const ActorKey& aKey) const;
@@ -138,6 +138,7 @@ class Pairs final : public KillMovePort
     [[nodiscard]] static Location Position(const Actor& aActor);
     static void Place(Actor& aActor, const Location& aPlace);
     void Cancel(const Job& aJob) const;
+    void ReleasePending(const Entry& aEntry);
     void DrainDiscarded();
 
     static thread_local Job* s_pending;
