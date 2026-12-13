@@ -13,6 +13,13 @@
 
 namespace Coop
 {
+enum class VisitPath : uint8_t
+{
+    Joining,
+    AwaitingWorld,
+    Following
+};
+
 struct Visitor
 {
     EntryStatus status;
@@ -22,7 +29,7 @@ struct Visitor
     std::vector<std::string> held;
     SaveTransfer::Stream stream;
     size_t offset{};
-    bool awaitingWorld{};
+    VisitPath path{VisitPath::Joining};
     RestoredBody body;
     uint64_t journalRevision{}; // Runtime only, pinned to this visitor's native save.
 };
@@ -102,6 +109,7 @@ struct Visits
         : records(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession), m_library(aLibrary)
     {
     }
+    [[nodiscard]] CharacterRoster Following() const;
     [[nodiscard]] bool Wait(PlayerId aPlayer, const Character& aChoice);
     [[nodiscard]] bool Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow);
     [[nodiscard]] Visitor* Reply(PlayerId aPlayer, const EntryStatus& aReply);
@@ -122,7 +130,7 @@ struct Visits
     }
     void Distribute(PreparedWorld aSave);
 
-    // Keep the original choice. Rewards and bindings must be resolved in the world the host loads.
+    // Until Ready, a wipe waiter joins from the original choice even if the host loads twice.
     CharacterRoster waiting;
     std::map<PlayerId, Visitor> visitors;
     std::optional<Capture> capture;

@@ -118,6 +118,12 @@ void NetworkGame::GuestConnection::Advance(uint64_t aNow)
         since.reset();
         return;
     }
+    if (net.m_game && receiving != net.m_game->World())
+    {
+        // Only an accepted transition starts another transfer budget, never a repeated status.
+        receiving = net.m_game->World();
+        since = aNow;
+    }
     if (!since)
         since = aNow;
     if (net.m_game)

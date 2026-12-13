@@ -74,12 +74,13 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     auto* visitor = Find(visitors, aPlayer);
     if (!visitor)
         return nullptr;
-    switch (DecideReply(visitor->status, visitor->awaitingWorld, visitor->offset, visitor->stream.Data.size(), aReply))
+    const bool awaiting = visitor->path == VisitPath::AwaitingWorld;
+    switch (DecideReply(visitor->status, awaiting, visitor->offset, visitor->stream.Data.size(), aReply))
     {
     case ReplyStep::Ignore:
         break;
     case ReplyStep::BeginTransfer:
-        visitor->awaitingWorld = false;
+        visitor->path = VisitPath::Following;
         if (visitor->status.phase != EntryPhase::Waiting)
             Reject(aPlayer, visitor->status.phase);
         break;
@@ -115,6 +116,7 @@ void Visits::Ready(PlayerId aPlayer, Visitor& aVisitor)
                                std::move(aVisitor.selected.sheet)};
     aVisitor.status.phase = EntryPhase::Ready;
     m_out.SendTo(aPlayer, MessageFrom<NotifyEntry>(aVisitor.status));
+    waiting.erase(aPlayer);
     visitors.erase(aPlayer);
 }
 
@@ -132,6 +134,19 @@ std::optional<Character> Visits::Preview(const Character& aCharacter) const
     const auto& roster = records.Read();
     return ResolveCharacter(aCharacter, Find(roster.offline, aCharacter.id), roster.story, roster.rewards,
                             CharacterSource::Joining);
+}
+
+CharacterRoster Visits::Following() const
+{
+    CharacterRoster guests = waiting;
+    for (const auto& [player, visitor] : visitors)
+    {
+        if (visitor.path == VisitPath::Joining)
+            continue;
+        if (visitor.status.phase == EntryPhase::Waiting || visitor.status.phase == EntryPhase::Transfer)
+            guests.try_emplace(player, visitor.selected);
+    }
+    return guests;
 }
 
 bool Visits::Wait(PlayerId aPlayer, const Character& aChoice)
@@ -188,9 +203,9 @@ void Visits::Abort(SaveResult aResult, EntryPhase aReason)
 void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
 {
     Cancel(aPlayer);
-    // A new-world refusal sent alongside the old-world Reload would be discarded by the
-    // recipient's current drain. Wait for its first reply on the replacement connection.
-    if (auto* pending = Find(visitors, aPlayer); pending && pending->awaitingWorld && aReason != EntryPhase::TimedOut)
+    // Keep the connection until the guest acknowledges the world that owns this refusal.
+    if (auto* pending = Find(visitors, aPlayer);
+        pending && pending->path == VisitPath::AwaitingWorld && aReason != EntryPhase::TimedOut)
     {
         pending->status.phase = aReason;
         return;
@@ -240,7 +255,7 @@ void Visits::Transfer(uint64_t aNow)
             expired.push_back(player);
             continue;
         }
-        if (visitor.awaitingWorld || !visitor.target.world)
+        if (visitor.path == VisitPath::AwaitingWorld || !visitor.target.world)
             continue;
         if (visitor.stream.Data.empty() && !Start(player, visitor))
         {

@@ -12,7 +12,7 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
     if (!m_live->host || !m_live->host->visits.Playing(m_hostId))
         return false;
     const auto& host = *m_live->host;
-    CharacterRoster playing = host.visits.waiting;
+    auto playing = host.visits.Following();
     for (const auto player : m_live->host->inventory.JoinOrder())
         playing.emplace(player, m_live->host->Current(player));
     if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing,
@@ -37,6 +37,8 @@ void Game::Adopt(std::unique_ptr<Live> aFresh)
 {
     m_live->Shutdown(m_cleanup != CopyCleanup::Leave);
     aFresh->session.ContinueConnections(m_live->session);
+    if (aFresh->host && m_live->host)
+        aFresh->host->visits.waiting = std::move(m_live->host->visits.waiting);
     m_live.swap(aFresh);
     m_load.Replaced(World());
 }
@@ -69,7 +71,8 @@ void Game::LeaveWorld(WorldId aNext, const CharacterRoster& aRoster)
     HostOutput previous(m_live->session);
     if (m_live->host)
         for (const auto& [player, visitor] : m_live->host->visits.visitors)
-            previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
+            if (!aRoster.contains(player))
+                previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
     for (const auto& [player, record] : aRoster)
         if (player != m_hostId)
             previous.SendTo(player, MessageFrom<NotifyReload>({aNext, record.body}));
@@ -81,7 +84,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     if (!m_live->host || !m_ports.saves || !m_load.CanEnter(aNext))
         return false;
     const auto& previous = *m_live->host;
-    CharacterRoster guests = previous.visits.waiting;
+    auto guests = previous.visits.Following();
     for (const auto player : previous.inventory.JoinOrder())
         if (player != m_hostId)
             guests.emplace(player, previous.Current(player));
@@ -115,7 +118,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     {
         auto& visitor = visits.visitors[player];
         visitor.status = {key, EntryPhase::Waiting};
-        visitor.awaitingWorld = true;
+        visitor.path = VisitPath::AwaitingWorld;
         const auto returning = following->extract(player);
         if (returning.empty())
         {
@@ -145,7 +148,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     // A member may have left during the load. No one else can enter while paused.
     for (const auto& [player, selected] : aJob.roster)
     {
-        if (!aPrevious.visits.Playing(player) && !aPrevious.visits.waiting.contains(player))
+        if (!HasSeat(player))
             continue;
         auto& returning = roster[player];
         returning.selected = selected;
@@ -204,7 +207,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
         visitor.status = {key, EntryPhase::Waiting};
         visitor.since = m_now;
-        visitor.awaitingWorld = true;
+        visitor.path = VisitPath::AwaitingWorld;
         auto& staged = host.visits.visitors[player] = std::move(visitor);
         auto projection = ForGuest(restored, staged.selected, key);
         projection.bodies = host.physics.PendingRests();

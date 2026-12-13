@@ -55,6 +55,7 @@ struct NetworkGame::GuestConnection
     std::optional<Catalogue> offer;
     std::optional<GuestChoice> selected;
     std::optional<Connection> incoming;
+    WorldId receiving{};
     std::optional<uint64_t> since;
 
     bool Start(Peer aPeer, uint64_t aNow);

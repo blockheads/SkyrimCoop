@@ -497,6 +497,110 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot a
     CHECK(host.HasGuests());
 }
 
+TEST_CASE_METHOD(AdmissionGames, "A returning guest follows a second host load without choosing again",
+                 "[transport][join][load][req:features/session:R3]")
+{
+    Connect();
+    Until([&] { return guest.InParty(); });
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    const auto current = host.Playing()->PlayingCharacter(PlayerId{2});
+    REQUIRE(owner);
+    REQUIRE(current);
+    auto earlier = *current;
+    earlier.sheet->level = 7;
+    earlier.bag[goldStack] = 40;
+    earlier.body = {SubjectId{88}, LifeId{34}};
+    WorldSave records;
+    records.key = {world, ActionId{8}};
+    records.story = StoryId{56};
+    records.player = owner->id;
+    records.characters = {*owner, earlier};
+    REQUIRE(host.ResumeHost(rewindWorld, *owner, &records));
+
+    SECTION("Both transitions are queued before the next transport update")
+    {
+        REQUIRE(guest.Playing()->World() == world);
+    }
+    SECTION("The guest has acknowledged the first world but capture is still busy")
+    {
+        writer.available = false;
+        Until([&] { return guest.Playing() && guest.Playing()->World() == rewindWorld; });
+        for (int i = 0; i < 5; ++i)
+            Step();
+        REQUIRE(host.Playing()->Saving() == SaveResult::Busy);
+        now += 120000;
+        Step();
+    }
+    SECTION("Skyrim has already accepted the first load")
+    {
+        reader.result = LoadResult::Pending;
+        Until([&] { return reader.loads == 2; });
+        REQUIRE_FALSE(guest.InParty());
+    }
+
+    // With no row in the next save, carry the host's last accepted character on the current seat.
+    const int submitted = reader.loads;
+    REQUIRE(host.ResumeHost(nextWorld, *owner, nullptr));
+    if (!writer.available)
+    {
+        Until([&] { return guest.Playing() && guest.Playing()->World() == nextWorld; });
+        now += 61000; // Past the first transfer's deadline, well within the second.
+        Step();
+        REQUIRE_FALSE(guest.Closed());
+        writer.available = true;
+    }
+    if (reader.result == LoadResult::Pending)
+    {
+        Step();
+        REQUIRE(reader.loads == submitted);
+        REQUIRE(guest.Playing());
+        const auto done = reader.FinishLoad();
+        REQUIRE(done.transfer);
+        guest.Playing()->Loaded(*done.transfer);
+        reader.result = LoadResult::Loaded;
+    }
+    Until([&] { return guest.InParty() && guest.Playing()->World() == nextWorld; });
+    CHECK(reader.loads == submitted + 1);
+    CHECK(reader.sheet == earlier.sheet);
+    CHECK(there.bag.at(goldStack) == 40);
+    const auto restored = host.Playing()->PlayingCharacter(PlayerId{2});
+    REQUIRE(restored);
+    CHECK(restored->id == current->id);
+    CHECK(restored->account == current->account);
+    CHECK(restored->body == current->body);
+    CHECK(restored->bag.at(goldStack) == 40);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A wipe waiter's first entry grants only the final world's rewards",
+                 "[transport][join][load][req:features/session:R2][req:features/respawn:R4]")
+{
+    Open();
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    host.Playing()->SetPlayer(PlayerId{1}, {owner->body, false});
+    Select();
+    Until([&] { return guest.Playing() && guest.Playing()->Life().Waiting(); });
+
+    WorldSave records;
+    records.key = {world, ActionId{8}};
+    records.story = StoryId{56};
+    records.player = owner->id;
+    records.characters = {*owner};
+    records.rewards = {{token, 3}};
+    writer.available = false;
+    REQUIRE(host.ResumeHost(rewindWorld, *owner, &records));
+    Until([&] { return guest.Playing() && guest.Playing()->World() == rewindWorld; });
+    REQUIRE(reader.loads == 0);
+    records.rewards = {{token, 7}};
+    REQUIRE(host.ResumeHost(nextWorld, *owner, &records));
+    writer.available = true;
+    Until([&] { return guest.InParty(); });
+    CHECK(guest.Playing()->World() == nextWorld);
+    CHECK(reader.loads == 1);
+    CHECK(there.bag.at(StackKey{token}) == 7);
+    CHECK(there.bag.at(goldStack) == 13);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A host load holds new admissions and refreshes the open picker for the new save",
                  "[transport][join][load][pick][req:features/session:R3]")
 {

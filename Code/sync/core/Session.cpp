@@ -3,6 +3,7 @@
 #include <Wire/RequestMessageFactory.h>
 #include <algorithm>
 #include <core/Session.h>
+#include <iterator>
 #include <mutex>
 #include <utility>
 
@@ -116,8 +117,9 @@ std::vector<Delivery> Session::Drain()
         batch.swap(m_inbox->arrivals);
     }
     std::vector<Delivery> result;
-    for (const auto& entry : batch)
+    for (auto it = batch.begin(); it != batch.end(); ++it)
     {
+        const auto& entry = *it;
         Wire::Buffer::Reader reader(entry.bytes);
         WorldId world{};
         Wire::Read(reader, world);
@@ -137,8 +139,19 @@ std::vector<Delivery> Session::Drain()
         }
         else
             message.notice = NotifyMessageFactory{}.Extract(reader);
-        if ((message.request || message.notice) && reader.BitsLeft() < 8)
-            result.push_back(std::move(message));
+        if ((!message.request && !message.notice) || reader.BitsLeft() >= 8)
+            continue;
+        result.push_back(std::move(message));
+        const auto& notice = result.back().notice;
+        if (m_local != m_host && notice && notice->GetOpcode() == kNotifyReload && it + 1 != batch.end())
+        {
+            // The next packet may be another transition, stamped with the replacement world.
+            // Leave it for that session's normal world and sender checks, ahead of later arrivals.
+            std::lock_guard lock(m_inbox->mutex);
+            m_inbox->arrivals.insert(m_inbox->arrivals.begin(), std::make_move_iterator(it + 1),
+                                     std::make_move_iterator(batch.end()));
+            break;
+        }
     }
     return result;
 }

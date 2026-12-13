@@ -19,7 +19,9 @@ bool WorldLoad::Paused() const
 
 bool WorldLoad::CanEnter(WorldId aWorld) const
 {
-    return !Paused() && aWorld != WorldId{} && !m_used.contains(aWorld);
+    // A later transition in the same receive pass can still replace an unsubmitted guest image.
+    const bool queued = !m_host && m_loading == LoadResult::Requested;
+    return (queued || !Paused()) && aWorld != WorldId{} && !m_used.contains(aWorld);
 }
 
 bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
@@ -108,7 +110,9 @@ std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
 
 void WorldLoad::Depart(Session& aSession)
 {
-    m_departing = aSession.Outgoing();
+    // Two host loads can finish before the transport sends either world transition.
+    for (auto& packet : aSession.Outgoing())
+        m_departing.push_back(std::move(packet));
 }
 
 std::vector<Packet> WorldLoad::Outgoing(Session& aSession, uint64_t aNow)
@@ -151,6 +155,7 @@ void WorldLoad::Begin(Session& aSession, const std::optional<GuestChoice>& aChoi
 
 void WorldLoad::AwaitImage(Session& aSession, ActorLife aBody)
 {
+    m_load.reset();
     m_body = aBody;
     Offer(aSession);
     m_loading = LoadResult::Playing;

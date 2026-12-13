@@ -252,6 +252,45 @@ TEST_CASE_METHOD(SaveGames, "A guest whose load fails leaves the rest of the par
     CHECK(host.Save());
 }
 
+TEST_CASE_METHOD(SaveGames, "A newer rewind supersedes even a complete image still queued for native load",
+                 "[join][load][save-sync][req:features/session:R3]")
+{
+    Arrive();
+    const auto earlier = SaveNow();
+    REQUIRE(host.Load(rewindWorld, earlier));
+    for (int i = 0; i < 20 && guest.World() != rewindWorld; ++i)
+        Frame();
+    REQUIRE(guest.World() == rewindWorld);
+    REQUIRE(guest.Entry().phase == EntryPhase::Waiting);
+
+    // Let the host see the acknowledgement and queue every chunk. Hold the guest's next receive pass.
+    for (auto& packet : guest.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    const auto hostFrame = [&] {
+        host.UpdateAt(now++);
+        for (auto& packet : host.Outgoing())
+            guest.Bind(ana).Receive(std::move(packet.bytes));
+        host.BetweenFrames();
+        homeActors.Render();
+    };
+    for (int i = 0; i < 20; ++i)
+        hostFrame();
+    REQUIRE(host.AcceptingInput());
+    REQUIRE(host.Load(nextWorld, earlier));
+    for (int i = 0; i < 20 && host.World() != nextWorld; ++i)
+        hostFrame();
+    REQUIRE(host.World() == nextWorld);
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    REQUIRE(guest.World() == nextWorld);
+    CHECK(reader.loads == 1);
+    Frame(25);
+    CHECK(reader.loads == 2);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().fromStore); // The first image finished decoding before the second transition.
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 41);
+}
+
 TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits and late files from the old world",
                  "[join][load][save-sync][req:features/session:R3]")
 {
