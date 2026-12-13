@@ -343,6 +343,54 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
     CHECK(home.menu.drawn == guest.menu.drawn);
 }
 
+TEST_CASE("A menu opening in flight during a forced greeting leaves no live viewer",
+          "[dialogue][force-greet][barter][container-transfer][req:features/dialogue:R8]")
+{
+    ConversationGames games{true};
+    auto& home = games.home;
+    auto& guest = games.guest;
+    constexpr uint32_t merchant = 0x13486;
+    home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
+    home.holders.objects[merchant] = {22, {}, {{plainMug, 1}, {goldStack, 20}}};
+    guest.holders.objects[merchant].handle = 72;
+    games.Frame(8);
+
+    home.Ask({SubjectId{merchant}, LifeId{1}}, true);
+    HolderInput open{{merchant, 72, true}};
+    if (GENERATE(false, true))
+        open.barter.emplace();
+    guest.game.Holders().Use(open);
+    guest.game.BetweenFrames(); // The opening crossed the forced greeting on the wire.
+    games.Frame(8);
+    REQUIRE(guest.Current().forced);
+    const auto reads = home.holders.reads;
+    home.holders.objects.at(merchant).items[goldStack] += 10;
+    home.game.Holders().Changed(merchant);
+    games.Frame();
+    CHECK(home.holders.reads == reads);
+    CHECK(guest.holders.objects.at(merchant).items.empty());
+}
+
+TEST_CASE_METHOD(ConversationGames, "A guard can greet again on the frame the old conversation ends",
+                 "[dialogue][force-greet][req:features/dialogue:R8]")
+{
+    home.Ask(guard, true);
+    Frame();
+    const auto previous = guest.Current().turn.conversation;
+    REQUIRE(previous != ActionId{});
+    home.Ask(guard, true);
+    Frame();
+    CHECK(home.menu.starts.size() == 1);
+    CHECK(guest.Current().turn.conversation == previous);
+
+    home.menu.reading.active = false;
+    home.Ask(guard, true);
+    Frame();
+    CHECK(home.menu.starts.size() == 2);
+    CHECK(guest.Current().turn.conversation != previous);
+    CHECK(guest.Current().forced);
+}
+
 TEST_CASE_METHOD(ConversationGames, "Invisible Continue shows no choices and a goodbye cannot reopen the menu",
                  "[dialogue][force-greet][req:features/dialogue:R5]")
 {

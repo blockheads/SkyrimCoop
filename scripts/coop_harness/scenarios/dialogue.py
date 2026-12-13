@@ -987,7 +987,7 @@ def scenario_dialogue_refused_start(ctx):
 
 def scenario_dialogue_npc_starts(ctx):
     """Lydia greets both players. A second forced greeting interrupts the host's journal and the guest's
-    conversation with Hulda. Both players see Lydia's current choices."""
+    conversation with Hulda. After both players leave, Lydia can greet them again."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     other, _, other_copy = ctx.spawn_host_npc(HULDA, restrained=True)
     try:
@@ -1027,6 +1027,12 @@ def scenario_dialogue_npc_starts(ctx):
 
         ctx.wait_for("the journal closes and Lydia replaces Hulda on both games", switched, 15)
         ctx.client_shows_hosts_list("after the forced interruption")
+        previous = ctx.dialogue("")["shared"]["id"]
+        ctx.close_dialogues()
+        if not ctx.force_greet("", npc):
+            raise ctx.failure(f"[host] {npc:08X} could not greet the party again")
+        ctx.wait_for("Lydia starts a fresh conversation on both games", switched, 15)
+        ctx.client_shows_hosts_list("after the same NPC greets the party again")
         ctx.hold()
     finally:
         if "Journal Menu" in ctx.menus(""):
