@@ -638,6 +638,7 @@ TEST_CASE_METHOD(MenuFlow, "A refusal to save the solo character expires with th
     Frame();
     // Online reports the connection failure only if no local notice is still pending.
     CHECK(menu.Reason() == JoinReason::None);
+    port.status.leaving = false;
     CHECK(DescribeJoin(menu.Facts(RoomState::Failed)).reason == JoinReason::Unreachable);
 }
 

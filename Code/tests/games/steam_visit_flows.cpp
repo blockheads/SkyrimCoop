@@ -733,6 +733,7 @@ TEST_CASE_METHOD(SteamVisit, "A guest waiting for a host reload gets an answer t
     REQUIRE(other.visit.Room().Invite(kGuest));
     guest.steam.ChooseJoin(other.visit.Room().GetStatus().lobby);
     Until([&] { return !guest.events.joinRequests.empty(); });
+    CAPTURE(guest.visit.Problem(), host.visit.Problem(), guest.net.Reason(), host.files.busyChecks);
     REQUIRE(guest.net.Playing());
     const JoinFacts facts{
         .room = guest.visit.Room().GetStatus().state, .hasGame = true, .entry = guest.net.Playing()->Entry().phase};
