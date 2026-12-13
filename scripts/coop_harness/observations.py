@@ -491,7 +491,7 @@ class Observations:
         """A repro step: a console command, or @show / @hide a menu."""
         _game = ctx.game(_game)
         if step.startswith(("@show ", "@hide ")):
-            _game.rpc({"cmd": "menu", "name": step[6:], "show": step.startswith("@show")})
+            ctx.menu(_game.name, step[6:], show=step.startswith("@show "))
             log(f"Menu: {step}")
         else:
             ctx.run_console(step, _game=_game)

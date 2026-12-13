@@ -451,7 +451,7 @@ def scenario_party_item_sold(ctx, seller, buyer=None):
                 close_barter(ctx, game)
             except TestFailure as error:
                 log(f"cleanup: {error}; menus {ctx.menus(game)}")
-                ctx.player_command(game, {"cmd": "menu", "name": BARTER, "show": False})
+                ctx.menu(game, BARTER, show=False)
         for game in ("", "client"):
             if (swords := sum(st["count"] for st in ctx.item_stacks(game, 0x14) if st["item"] == SWORD and tagged(st))) > 0:
                 try:

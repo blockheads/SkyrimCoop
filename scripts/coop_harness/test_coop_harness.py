@@ -1,4 +1,5 @@
 """Harness controls, native save observations and file ownership, without running Skyrim."""
+import ast
 import io
 import json
 import re
@@ -257,6 +258,35 @@ class NativeSave(unittest.TestCase):
         return paths
 
 
+HARNESS = Path(__file__).resolve().parents[2] / "Code/harness/TestHarness"
+
+
+def native_commands():
+    commands = set()
+    for source in [HARNESS / "TestHarness.cpp", *(HARNESS / "Play").glob("*.cpp")]:
+        commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', source.read_text(encoding="utf-8")))
+    return commands
+
+
+def requested_commands(source):
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    # The local line-delay ownership check takes a request-shaped argument but never sends it.
+    local = {call.args[0] for call in ast.walk(tree) if isinstance(call, ast.Call) and call.args
+             and isinstance(call.func, ast.Attribute) and call.func.attr == "check_duo_held"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict) and node not in local:
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and key.value == "cmd" and isinstance(value, ast.Constant):
+                    yield value.value, node.lineno
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "dict" and node not in local:
+                for arg in node.keywords:
+                    if arg.arg == "cmd" and isinstance(arg.value, ast.Constant):
+                        yield arg.value.value, node.lineno
+            if node.func.id == "_session_sample" and len(node.args) >= 3 and isinstance(node.args[2], ast.Constant):
+                yield node.args[2].value, node.lineno
+
+
 class HarnessControls(unittest.TestCase):
     def setUp(self):
         self.ctx = Session()
@@ -271,16 +301,33 @@ class HarnessControls(unittest.TestCase):
 
     def test_dispatch_literals_have_a_native_policy(self):
         # No second command table in Python. A new literal in a dispatch group needs a native classification.
-        root = Path(__file__).resolve().parents[2] / "Code/harness/TestHarness"
-        commands = set()
-        for source in [root / "TestHarness.cpp", *(root / "Play").glob("*.cpp")]:
-            commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', source.read_text()))
+        commands = native_commands()
         self.assertIn("store", commands)
         # The crime action of the same name cannot serve ingredient and enchantment requests.
         self.assertIn("knowledge", commands)
         self.assertIn("knowledge", READ_COMMANDS)
-        labels = set(re.findall(r'"(\w+)"', (root / "CommandUse.h").read_text()))
+        labels = set(re.findall(r'"(\w+)"', (HARNESS / "CommandUse.h").read_text(encoding="utf-8")))
         self.assertEqual(commands - labels, set())
+
+    def test_harness_command_literals_have_native_dispatch(self):
+        # A CommandUse label alone does not implement a command.
+        folder = Path(__file__).resolve().parent
+        commands = native_commands()
+        missing = [f"{path.relative_to(folder)}:{line} {cmd}" for path in sorted(folder.rglob("*.py"))
+                   if not path.name.startswith("test_") for cmd, line in requested_commands(path) if cmd not in commands]
+        self.assertEqual(missing, [])
+
+    def test_repro_menu_steps_verify_the_requested_game_and_report_refusal(self):
+        ctx = self.ctx
+        ctx.menu = Mock()
+        ctx.run_step("@show Journal Menu", _game=ctx.guest)
+        ctx.menu.assert_called_once_with("client", "Journal Menu", show=True)
+        ctx.menu.side_effect = AssertionError("menu still open")
+        with self.assertRaisesRegex(AssertionError, "menu still open"):
+            ctx.run_step("@hide ContainerMenu", _game=ctx.host)
+        ctx.menu.assert_called_with("", "ContainerMenu", show=False)
+        for game in ctx.games:
+            game._rpc.assert_not_called()
 
     def test_direct_and_wrapped_calls_preserve_the_reply_and_record_the_actual_route(self):
         host, guest = self.ctx.games

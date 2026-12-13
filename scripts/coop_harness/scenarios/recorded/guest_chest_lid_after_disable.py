@@ -20,6 +20,6 @@ def run(ctx):
         ctx.expect('chest', 'agree', within=5.0, seconds=0.0)
     finally:
         if "ContainerMenu" in ctx.menus("client"):
-            ctx.player_command("client", {"cmd": "menu", "name": "ContainerMenu", "show": False})
+            ctx.menu("client", "ContainerMenu", show=False)
         ctx.console_on('', 'C2CE8.enable')
         ctx.unstage()

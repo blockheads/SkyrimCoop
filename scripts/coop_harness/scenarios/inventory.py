@@ -95,7 +95,7 @@ def scenario_chest_take_all(ctx):
         passed = sys.exc_info()[0] is None  # a failed step's name is the failure, not the clean-up's
         for name in ("", "client"):
             if "ContainerMenu" in ctx.menus(name):
-                ctx.player_command(name, {"cmd": "menu", "name": "ContainerMenu", "show": False})
+                ctx.menu(name, "ContainerMenu", show=False)
                 ctx.wait_for(f"[{'guest' if name else 'host'}] the container menu is closed after cleanup",
                          lambda name=name: "ContainerMenu" not in ctx.menus(name), 5)
             for item, count in held[name].items():
@@ -178,7 +178,7 @@ def scenario_income_shared_spend_own(ctx):
         ctx.hold()
     finally:
         if "ContainerMenu" in ctx.menus("client"):
-            ctx.player_command("client", {"cmd": "menu", "name": "ContainerMenu", "show": False})
+            ctx.menu("client", "ContainerMenu", show=False)
         for item, count in held.items():
             if (taken := (ctx.item_count("client", 0x14, item) or 0) - count) > 0:
                 ctx.console_on("client", f"player.removeitem {item:X} {taken}")

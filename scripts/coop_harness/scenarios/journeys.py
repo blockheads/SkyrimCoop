@@ -173,7 +173,7 @@ def scenario_journey_first_session(ctx):
                 raise ctx.failure(f"{error}: {differences}") from None
     finally:
         if "ContainerMenu" in ctx.menus("client"):
-            ctx.player_command("client", {"cmd": "menu", "name": "ContainerMenu", "show": False})
+            ctx.menu("client", "ContainerMenu", show=False)
         if (extra := (ctx.item_count("", SMALL_CHEST, SWEETROLL) or 0) - chest_before.get(SWEETROLL, 0)) > 0:
             ctx.console_on("", f"{SMALL_CHEST:X}.removeitem {SWEETROLL:X} {extra}")
         if ctx.game_state("client").get("online"):
@@ -367,7 +367,7 @@ def scenario_journey_dungeon_trip(ctx):
             ctx.release("client", "forward")
         for g in ("", "client"):
             if "ContainerMenu" in ctx.menus(g):
-                ctx.player_command(g, {"cmd": "menu", "name": "ContainerMenu", "show": False})
+                ctx.menu(g, "ContainerMenu", show=False)
             state = ctx.player_snapshot(g).get("state") or {}
             if state.get("weapon_drawn"):
                 with contextlib.suppress(TestFailure):
@@ -535,7 +535,7 @@ def scenario_journey_town_visit(ctx):
     finally:
         for g in ("", "client"):
             if BARTER_MENU in ctx.menus(g):
-                ctx.player_command(g, {"cmd": "menu", "name": BARTER_MENU, "show": False})
+                ctx.menu(g, BARTER_MENU, show=False)
         if any(ctx.dialogue(g).get("speaker") for g in ("", "client")):
             with contextlib.suppress(TestFailure):
                 ctx.close_dialogues()
