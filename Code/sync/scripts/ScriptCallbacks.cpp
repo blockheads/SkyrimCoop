@@ -419,14 +419,23 @@ std::vector<ScriptGrant> ScriptCallbacks::DrainGrants()
     return std::exchange(m_grants, {});
 }
 
-bool ScriptCallbacks::SavePending() const
+bool ScriptCallbacks::PendingWork() const
+{
+    return !m_placing.empty() || !m_places.empty() || !m_stats.empty() || !m_grants.empty() ||
+           std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
+}
+
+bool ScriptCallbacks::SavePending(bool aManual)
 {
     // A suspended remote call has no native functor to finish it after load.
     if (sight.Waiting())
         return true;
     const std::lock_guard lock(m_lock);
-    return !m_placing.empty() || !m_places.empty() || !m_gifts.empty() || !m_stats.empty() || !m_grants.empty() ||
-           std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
+    if (PendingWork())
+        return true;
+    if (aManual && !m_gifts.empty())
+        m_saveThrough = m_ticket;
+    return !m_gifts.empty();
 }
 
 std::vector<ScriptAction> ScriptCallbacks::Drain()

@@ -4,6 +4,7 @@
 #include <party/rules/Payment.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Invocation.h>
+#include <utility>
 
 namespace Coop
 {
@@ -28,11 +29,31 @@ ScriptPost ScriptCallbacks::WaitForGift(WaitingStack aStack, const ScriptCause& 
     return ScriptPost::Queued;
 }
 
+bool ScriptCallbacks::PreparePublication(bool aReady)
+{
+    const bool ready = aReady && !sight.Waiting();
+    const std::lock_guard lock(m_lock);
+    const auto through = std::exchange(m_saveThrough, 0);
+    if (!ready || PendingWork())
+        return false;
+    // Honor an explicit request only when these windows are the last obstacle.
+    if (through)
+        CloseGiftsThrough(through);
+    return m_gifts.empty();
+}
+
 void ScriptCallbacks::InterruptGifts()
 {
     const std::lock_guard lock(m_lock);
+    CloseGiftsThrough(m_ticket);
+}
+
+void ScriptCallbacks::CloseGiftsThrough(uint64_t aTicket)
+{
     for (auto& [_, wait] : m_gifts)
     {
+        if (wait.offer.ticket > aTicket)
+            continue;
         if (wait.step == GiftStep::Pending)
             wait.step = GiftStep::Closed;
         else if (wait.step == GiftStep::Showing)

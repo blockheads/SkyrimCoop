@@ -69,7 +69,9 @@ class ScriptCallbacks
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
     // A requested save, private join capture or departure may interrupt a picker. Routine publication must not.
     void InterruptGifts();
-    [[nodiscard]] bool SavePending() const;
+    [[nodiscard]] bool SavePending(bool aManual = false);
+    // Consume a manual request on the next capture. Discard it if anything else prevents the save.
+    [[nodiscard]] bool PreparePublication(bool aReady);
     [[nodiscard]] std::vector<ScriptAction> Drain();
 
   private:
@@ -120,6 +122,9 @@ class ScriptCallbacks
         int32_t value{};
     };
     std::map<PlayerId, GiftWait> m_gifts;
+    uint64_t m_saveThrough{};
+    [[nodiscard]] bool PendingWork() const; // under m_lock, excluding gift windows
+    void CloseGiftsThrough(uint64_t aTicket);
     struct StatWait
     {
         WaitingStack stack;

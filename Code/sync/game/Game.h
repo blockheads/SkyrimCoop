@@ -389,7 +389,7 @@ class Game
         void RunScripts(uint64_t aNow, WorldPort* apObjects);
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);
-        [[nodiscard]] bool Settled() const;
+        [[nodiscard]] bool NativeSettled() const;
         void EndActivities(bool aReplaced, bool aDisconnecting = false);
         void Shutdown(bool aReplaced);
         Session session;

@@ -174,14 +174,14 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     SaveWrite::Check check;
     if (view->mode == SaveMode::Host)
     {
+        const auto pending = CheckHostSave(s_access, view, ActionInput().get(), request);
+        if (pending.reason != SaveFailure::None)
+            return Refuse(request, *view, pending.reason, pending.chooser);
         check = [&] {
             const auto block = CheckHostSave(s_access, view, ActionInput().get());
             chooser = block.chooser;
             return block.reason;
         };
-        const auto pending = check();
-        if (pending != SaveFailure::None)
-            return Refuse(request, *view, pending, chooser);
     }
     if (action == SaveAction::Refuse)
         return Refuse(request, *view, DeniedSave(request, view->mode));

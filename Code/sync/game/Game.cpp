@@ -35,12 +35,11 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
-bool Game::Live::Settled() const
+bool Game::Live::NativeSettled() const
 {
     return inventory.Settled(loop) && scripts.Settled() && kills.Settled() && !scenes.Input()->WaitingFor() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() &&
-                      host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
-                      !scripts.Input()->SavePending()));
+                      host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
@@ -303,7 +302,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             host.physics.Tick(m_now);
             host.visits.Transfer(m_now);
         }
-        m_load.Finish(m_live->session, m_live->Settled());
+        const bool settled = m_live->NativeSettled() && (!m_live->host || !m_live->scripts.Input()->SavePending());
+        m_load.Finish(m_live->session, settled);
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);

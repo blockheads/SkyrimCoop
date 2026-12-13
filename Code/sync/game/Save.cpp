@@ -13,7 +13,7 @@
 namespace Coop
 {
 SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublication::View& aPinned,
-                        const GameInput* apInput)
+                        const GameInput* apInput, std::optional<SaveRequest> aRequest)
 {
     if (!aPinned || aPinned->mode != SaveMode::Host || !aPinned->world || aPublication.Read() != aPinned ||
         !apInput || !apInput->CanAct())
@@ -22,7 +22,7 @@ SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublicati
         if (const auto chooser = screens->WaitingFor())
             return {SaveFailure::Question, *chooser};
     const auto scripts = apInput->scripts.load();
-    if (!scripts || scripts->SavePending())
+    if (!scripts || scripts->SavePending(aRequest && !IsAutosave(*aRequest)))
         return {SaveFailure::Busy};
     return {};
 }
@@ -187,7 +187,7 @@ void Game::Host::DeliverRewards()
 
 bool Game::NativeChangesPending() const
 {
-    return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
+    return !m_live->NativeSettled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
 bool Game::ReadyToSave(const Host& aHost, const Capture* apCapture) const
@@ -209,7 +209,7 @@ std::optional<WorldSave> Game::SavePoint()
     m_live->scripts.Input()->InterruptGifts();
     auto& host = *m_live->host;
     const auto& batch = host.visits.capture;
-    if (!ReadyToSave(host, batch ? &*batch : nullptr))
+    if (!ReadyToSave(host, batch ? &*batch : nullptr) || m_live->scripts.Input()->SavePending())
         return {};
     auto point = host.Snapshot(batch ? batch->key : SaveKey{World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(point))
@@ -280,7 +280,7 @@ bool PartyArchive::KeepTimers(const SaveAccess& aLast)
 
 std::shared_ptr<const std::string> Game::SavingRecords()
 {
-    if (!m_live->host || !ReadyToSave(*m_live->host))
+    if (!m_live->host || !m_live->scripts.Input()->PreparePublication(ReadyToSave(*m_live->host)))
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;

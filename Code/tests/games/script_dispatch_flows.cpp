@@ -9,6 +9,7 @@
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
 #include <game/GameInput.h>
+#include <game/Save.h>
 #include <party/rules/Ownership.h>
 #include <scripts/DirectTypes.h>
 #include <utility>
@@ -350,6 +351,27 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK(holders.objects.at(innkeeper).items[goldStack] == 0);
         replicas.gift = false;
         expected = 3;
+    }
+    SECTION("An autosave, blocked manual save or routine publication leaves the picker alone")
+    {
+        SavePublication access;
+        const auto view = access.Begin(SaveMode::Host, static_cast<uint64_t>(world));
+        REQUIRE_FALSE(host.SavingRecords());
+        CHECK(CheckHostSave(access, view, &input, SaveRequest::Autosave).reason == SaveFailure::Busy);
+        REQUIRE_FALSE(host.SavingRecords());
+        Frames();
+        CHECK(replicas.gift);
+        vm->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+        CHECK(CheckHostSave(access, view, &input, SaveRequest::Save).reason == SaveFailure::Busy);
+        REQUIRE_FALSE(host.SavingRecords());
+        CHECK(vm->DrainGrants().size() == 1);
+        Frames();
+        REQUIRE(replicas.gift);
+        CHECK(CheckHostSave(access, view, &input, SaveRequest::Save).reason == SaveFailure::Busy);
+        REQUIRE_FALSE(host.SavingRecords());
+        Frames();
+        CHECK_FALSE(replicas.gift);
+        CHECK(host.SavingRecords());
     }
     SECTION("A private world request interrupts an idle gift but a routine save publication leaves it alone")
     {

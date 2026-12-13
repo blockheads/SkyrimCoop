@@ -10,7 +10,7 @@ struct SaveBlock
     PlayerId chooser{};
 };
 
-// Read only the published boundary and the live inbox. Safe during the VM freeze.
+// Only a fresh request can ask to end existing gift windows. A writer always observes.
 [[nodiscard]] SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublication::View& aPinned,
-                                      const GameInput* apInput);
+                                      const GameInput* apInput, std::optional<SaveRequest> aRequest = {});
 } // namespace Coop
