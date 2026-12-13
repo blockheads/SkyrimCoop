@@ -493,25 +493,55 @@ TEST_CASE("A living guest's damage is measured below the fortified maximum of ea
     state.health = {100, 40, 120};
     state.magicka = {110, -10, 0};
     state.stamina = {120, 35, 155};
-    const auto read = [&] { return GuestDamage(owner, body, &record); };
+    CharacterSheet sheet;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}};
+    sheet.personal.damage = {-60, -30, -5};
+    const auto read = [&] { return GuestDamage(owner, body, sheet, &record); };
     const std::array<float, 3> damage{-20, -100, 0};
     REQUIRE(read() == damage);
-    CHECK_FALSE(GuestDamage(owner, body, nullptr));
+    CHECK_FALSE(GuestDamage(owner, body, sheet, nullptr));
     SECTION("A different owner") { record.owner = PlayerId{3}; }
     SECTION("An NPC") { record.player = false; }
     SECTION("A different actor") { record.actor.body.actor = SubjectId{5}; }
     SECTION("A retired life") { record.actor.body.life = LifeId{5}; }
     SECTION("A dead player") { state.dead = true; }
     SECTION("A lethal hit before death is confirmed") { state.health.current = 0; }
+    SECTION("Unreadable health") { state.health.current = std::numeric_limits<float>::quiet_NaN(); }
+    SECTION("No damage changed") { sheet.personal.damage = damage; }
+    CHECK_FALSE(read());
+}
+
+TEST_CASE("A guest pool keeps its own damage when the actor reading cannot be restored on the saved sheet",
+          "[join][guest-pools][save][req:features/session:R2][req:party/each-players-own:R1]")
+{
+    CharacterSheet sheet;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}};
+    sheet.personal.damage = {-45, -20, -10};
+    constexpr ActorLife body{SubjectId{3}, LifeId{4}};
+    ActorRecord record{PlayerId{2}, true, {body}};
+    auto& state = record.actor.state;
+    state.health = {100, 0, 55};
+    state.magicka = {110, 0, 90};
+    state.stamina = {120, 10, 65};
+    SECTION("The actor has a different permanent health value") { state.health = {200, 0, 80}; }
+    SECTION("Rounding would turn a living player into one with zero health") { state.health.current = 1e-6f; }
     SECTION("An unread pool") { state.magicka = {}; }
-    SECTION("A negative current value") { state.stamina.current = -1; }
-    SECTION("A non-finite current value") { state.stamina.current = std::numeric_limits<float>::quiet_NaN(); }
+    SECTION("A zero maximum")
+    {
+        sheet.permanent[25] = 0;
+        state.magicka = {};
+    }
+    SECTION("A negative current value") { state.magicka.current = -1; }
+    SECTION("A non-finite current value") { state.magicka.current = std::numeric_limits<float>::quiet_NaN(); }
     SECTION("An overflowing maximum")
     {
-        state.health.permanent = state.health.temporary = std::numeric_limits<float>::max();
+        constexpr float largest = std::numeric_limits<float>::max();
+        sheet.permanent[25] = largest;
+        state.magicka = {largest, largest, 90};
     }
-    SECTION("A positive damage modifier") { state.stamina.current = 156; }
-    CHECK_FALSE(read());
+    SECTION("A positive damage modifier") { state.magicka.current = 111; }
+    const PoolDamage expected{-45, -20, -65};
+    CHECK(GuestDamage(record.owner, body, sheet, &record) == expected);
 }
 
 TEST_CASE("Only a matching live guest's sheet receives the pinned damage",

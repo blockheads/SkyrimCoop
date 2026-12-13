@@ -52,8 +52,7 @@ std::optional<PoolDamage> Game::Host::SampleDamage(PlayerId aPlayer, const Taker
 {
     if (!aProgress.actorPoolsNewer || !aProgress.sheet || !aActor.alive || aPlayer == session.Local())
         return {};
-    const auto damage = GuestDamage(aPlayer, aActor.body, actors.Record(aActor.body.actor));
-    return damage == aProgress.sheet->personal.damage ? std::nullopt : damage;
+    return GuestDamage(aPlayer, aActor.body, *aProgress.sheet, actors.Record(aActor.body.actor));
 }
 
 Character Game::Host::Current(PlayerId aPlayer) const

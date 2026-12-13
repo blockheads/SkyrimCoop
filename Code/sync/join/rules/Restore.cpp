@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <core/rules/Location.h>
 #include <join/rules/Arrival.h>
@@ -63,24 +64,35 @@ bool HasActorTimers(const CharacterSheet& aSheet)
     return !aSheet.personal.effects.empty() || !aSheet.personal.cooldowns.empty();
 }
 
-std::optional<PoolDamage> GuestDamage(PlayerId aOwner, ActorLife aBody, const ActorRecord* apActor)
+std::optional<PoolDamage> GuestDamage(PlayerId aOwner, ActorLife aBody, const CharacterSheet& aSheet,
+                                      const ActorRecord* apActor)
 {
     if (!apActor || !apActor->player || apActor->owner != aOwner || apActor->actor.body != aBody)
         return {};
     const auto& state = apActor->actor.state;
-    if (state.dead || state.health.current <= 0)
+    if (state.dead || !std::isfinite(state.health.current) || state.health.current <= 0)
         return {};
-    // RestoreCondition applies DAMAGE after equipment and spells have restored the temporary modifiers.
-    PoolDamage damage{};
-    size_t index = 0;
-    for (const auto& pool : {state.health, state.magicka, state.stamina})
+    // SetSkills restores the sheet's permanent values before RestoreCondition applies DAMAGE.
+    auto damage = aSheet.personal.damage;
+    constexpr std::array<uint8_t, 3> poolIds{24, 25, 26};
+    const std::array pools{state.health, state.magicka, state.stamina};
+    for (size_t i = 0; i < pools.size(); ++i)
     {
+        const auto& pool = pools[i];
+        const auto permanent = aSheet.permanent.find(poolIds[i]);
+        if (permanent == aSheet.permanent.end() || permanent->second != pool.permanent)
+            continue;
         const float maximum = pool.permanent + pool.temporary;
         const float delta = pool.current - maximum;
         if (maximum <= 0 || pool.current < 0 || !Personal::ValidDamage(delta))
-            return {};
-        damage[index++] = delta;
+            continue;
+        // A small positive remainder can round away when subtracted from a much larger maximum.
+        if (pool.current > 0 && delta == -maximum)
+            continue;
+        damage[i] = delta;
     }
+    if (damage == aSheet.personal.damage)
+        return {};
     return damage;
 }
 
