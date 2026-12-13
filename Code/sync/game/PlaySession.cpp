@@ -159,9 +159,10 @@ ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aB
 
 void PlaySession::Leave(GuestDeparture aCause, uint64_t aNextLobby)
 {
-    m_nextLobby = aNextLobby;
     if (!Idle() && !Leaving())
     {
+        if (aNextLobby)
+            m_nextLobby = aNextLobby;
         m_exit.cause = aCause;
         if (const auto input = m_network.Callbacks())
             input->playing = false;
