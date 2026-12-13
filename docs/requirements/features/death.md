@@ -52,9 +52,10 @@ stated in a note that does not say how.
   references owned by the player (20198). *Read (IDA, 1.7.104, 2026-11-05, `death-drops.md`). Measured the same day:
   a player's death left one sword on each game, still there after it stood up.*
 - **E6. A body is searched only once its life state is dead.** An actor that dies is dying first, and the upkeep in
-  its AI update (`Character::UpdateAI` 37347) takes a lying body on to dead (the state `Actor::SetLifeState` 37612
-  sets); a body still dying does not open to Activate. *Stated in a comment in `Code/hooks/Copy/Movement.cpp`, not
-  said how.*
+  its AI update takes it on to dead. For a high process, 37347 calls 39108, then 39637 checks for life 1 and an
+  absent or expired timer before calling `Actor::KillImmediate` 37735. That sends the final death event and sets
+  life 2. *Read (IDA, 1.7.104, 2026-12-12, [dying copies](../../re/systems/rewrite-pairs.md#finishing-a-dying-copy)).*
+  A body still dying does not open to Activate. *Reported in the former `Code/hooks/Copy/Movement.cpp`.*
 
 Not listed: the fall's push at death (38630) and a lying body's layer (physics), how a kill move queues its kill
 (kill moves), what a frozen actor's death does (a harness case). Those belong to other files or constrain nothing here.

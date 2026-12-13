@@ -1052,7 +1052,8 @@ harness thaws a frozen actor at its death (`harness/TestHarness/FrozenActors.h`,
 Read 2026-12-11: `Character::UpdateAI` (37347) itself never writes life state 2. Its two `SetLifeState` calls write 0,
 from 7 (essential down: `0x14067A65F`, `0x14067A6F0`), and it tests the dead state (`0x400000`) only to read it.
 Of `SetLifeState`'s other callers with 2: `InitItemImpl`, `FinishLoadGame`, `KillImmediate`, 41311 and 41313. So
-the dying-to-dead write for a loaded actor is still not found (a callee of 37347, or a direct write of the bits).
+the dying-to-dead write for a loaded actor remained unknown until the
+[high process update and terminal death event](rewrite-pairs.md#finishing-a-dying-copy) were traced on 2026-12-12.
 
 
 ### Empty copied packages (2026-11-02 review, Steam 1.7.104)

@@ -189,6 +189,38 @@ victim. Verify the actual stat, other side effects and player crime separately i
    a scripted hold waits for observation or retirement. Controls and camera can recover while an
    accepted native task still awaits dispatch.
 
+## Finishing a dying copy
+
+Steam 1.7.104, IDA, 2026-12-12. The two notifications are separate. `Actor::KillImpl`
+(37896) dispatches the first TESDeathEvent with `isDead = false` at RVA `6AAD14`, then
+sets life to dying at `6AADC8`. The high process AI update (39637) checks life 1 at
+`705169` and calls `Actor::KillImmediate` (37735 at `6A1170`) when its timer expires
+or is absent. 37347 calls 39108 at `67A6B5` and 39108 calls 39637 at `6E6803`.
+39368 and 39638 can also call 37735.
+The essential recovery branches in 37347 write life 0. The ragdoll repair in 37359
+can write life 1.
+
+37735 tests and sets bit 23 of the actor's flags at +E8. On first completion it
+resolves the recorded killer, dispatches the terminal TESDeathEvent at `6A12F2`
+with `isDead = true`, then sets life 2 at `6A138F` and performs process cleanup.
+When that bit was already set it just writes life 2. Calling 37612 directly misses
+the notification and cleanup. Calling 37896 again would repeat the initial kill.
+Keep the quiet projection of a death already in the past separate.
+
+| Branch in 37735 | Treatment on a live copy |
+|---|---|
+| First completion flag, killer handle and terminal event (38319) | Keep. The authorized blow supplied the killer. A guest wolf has a null killer. |
+| Murder alarm (bit 2) calls 37426, and for the local killer also 14412 on the actor base | Clear the alarm on the copy before completion. Only the owner handles crime and base changes. |
+| Teammate (bit 26) decrements the local player's follower count | Clear this bit on the copy before completion. A representation has no place in that count. |
+| Life 2, graph and process cleanup | Keep the native cleanup. It resets greeting and sit state, ends interrupt and run-once packages, calls 39150 and frees process entries through 39339. It also updates the actor's own secondary flags. |
+| Kill rewards, loot, factions and story | No second call to 37896, no additional reward or drop and no direct faction or quest changes in 37735. The event can still be heard by local listeners. |
+
+In `20261212-210141-duo` on `e79a71b06`, both wolves reached life 2 with the
+same root and 22 sleeping bodies. Only the host recorded the terminal event.
+Both reported one dying event. The guest delivered one job with null native
+credit, and its award sink ran once. This is why a dead-looking body alone
+does not pass the [guest kill move check](../../design/testing.md#guest-kill-move-on-steam-17104).
+
 ## Saving and leaving
 
 `Game::Live::Settled` checks inventory, local kill work and the host's claims for capture and

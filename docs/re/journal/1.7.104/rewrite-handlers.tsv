@@ -170,3 +170,17 @@ time	op	id	rva	item
 2026-12-13T02:05:45Z	read	35799	0x62a9c0	{"name":"sub_14062A9C0"}
 2026-12-13T02:05:45Z	read	109284	0x159aa60	{"name":"BSWin32SaveDataSystemUtility::sub_109284"}
 2026-12-13T02:05:45Z	read	109357	0x159cac0	{"name":"BSWin32SaveDataSystemUtility::PrepareFileSavePath"}
+2026-12-13T03:10:30Z	read	37612	0x693200	{"name":"Actor::SetLifeState"}
+2026-12-13T03:10:30Z	read	37347	0x679d50	{"name":"Character::UpdateAI"}
+2026-12-13T03:10:30Z	read	37896	0x6a9e50	{"name":"Actor::KillImpl"}
+2026-12-13T03:10:30Z	read	37359	0x67d3a0	{"name":"Actor::PotentiallyFixRagdollState"}
+2026-12-13T03:10:30Z	read	37735	0x6a1170	{"name":"Actor::KillImmediate"}
+2026-12-13T03:10:30Z	read	39637	0x704c70	{"name":"AIProcess::UpdateHighProcessAI"}
+2026-12-13T03:10:30Z	read	39368	0x6f5ec0	{"name":"sub_1406F5EC0"}
+2026-12-13T03:10:30Z	read	39638	0x706e90	{"name":"sub_140706E90"}
+2026-12-13T03:16:00Z	read	37426	0x683550	{"name":"Character::sub_37426"}
+2026-12-13T03:16:00Z	read	39108	0x6e67c0	{"name":"AIProcess::UpdatePackageAndProcess"}
+2026-12-13T03:16:00Z	read	14412	0x1dddd0	{"name":"sub_1401DDDD0"}
+2026-12-13T03:16:00Z	read	39150	0x6e99e0	{"name":"sub_1406E99E0"}
+2026-12-13T03:16:00Z	read	39339	0x6f4b40	{"name":"sub_1406F4B40"}
+2026-12-13T03:16:00Z	read	38319	0x6bfdb0	{"name":"sub_1406BFDB0"}
