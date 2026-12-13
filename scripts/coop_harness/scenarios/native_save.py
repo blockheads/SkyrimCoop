@@ -66,7 +66,7 @@ def expect_counts(ctx, expected, *, archive=False):
             last = ctx.player_command("host", {"cmd": "save_records"})
             players = party(last)
         else:
-            last = {who: ctx.player_command(who, {"cmd": "character"}) for who in PLAYERS}
+            last = {who: ctx.player_command(who, {"cmd": "character"}) for who in expected}
             players = last
         if all(players.get(who, {}).get(key) == value for who, row in expected.items() for key, value in row.items()):
             return players
