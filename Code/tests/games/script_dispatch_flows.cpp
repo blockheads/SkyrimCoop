@@ -365,6 +365,18 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK(host.SavePoint());
         expected = 1;
     }
+    SECTION("A speaker dying in the same body ends the wait with the value already accepted")
+    {
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+        Frames();
+        REQUIRE(host.HostItems()->CountStack(ben, potion) == 2);
+        auto& actor = homeActors.population->front().actor;
+        REQUIRE(actor);
+        actor->state.dead = true;
+        Frames(10);
+        CHECK_FALSE(replicas.gift);
+        expected = 1;
+    }
     SECTION("Back cancels without advancing the quest")
     {
         replicas.gift = false;
@@ -399,7 +411,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
     StackKey item{ItemId{0x1cf2b}};
     item.name = "A keepsake";
     holders.objects[innkeeper] = {22, {}, {{item, 1}}};
-    replicas.objects[provider.form] = {88, {}, {{item, 1}}};
+    replicas.objects[provider.form] = {88}; // The actor report carries worn gear, not these supplies.
     holders.values[item] = 71;
     constexpr WaitingStack stack{77, 401, 12};
     const auto cause = Pick();
@@ -416,8 +428,13 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
     }
     SECTION("Only one of two requested supplies exists")
     {
+        holders.reading = true;
         Frames();
+        CHECK_FALSE(replicas.gift);
+        holders.reading = false;
+        Frames(10);
         REQUIRE(replicas.gift);
+        REQUIRE(replicas.objects.at(provider.form).items[item] == 1);
         CHECK_FALSE(replicas.offers.front().giving);
         guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 2}}});
         replicas.gift = false;
