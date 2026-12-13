@@ -109,6 +109,21 @@ TEST_CASE("Destructive preparation withdraws host records before the next frame"
     CHECK(saves.Publish(replacement, bytes));
 }
 
+TEST_CASE("A private capture needs no ordinary save publication and only reports through the join",
+          "[save][save-freeze][req:features/session:R1][req:features/session:R3]")
+{
+    for (const auto mode : {SaveMode::Solo, SaveMode::Host})
+        CHECK(DecideSaveRequest(SaveRequest::Private, {mode, 23}) == SaveAction::Write);
+    CHECK(DecideSaveRequest(SaveRequest::Private, {SaveMode::Guest, 23}) == SaveAction::Cancel);
+    for (const auto reason : {SaveFailure::Interrupted, SaveFailure::NativeFailed, SaveFailure::Busy,
+                              SaveFailure::CleaningUp, SaveFailure::Question, SaveFailure::NotReady})
+    {
+        const auto message = ExplainRefusal(SaveRequest::Private, reason, false);
+        CHECK(message.notice.empty());
+        CHECK_FALSE(message.clearFade);
+    }
+}
+
 TEST_CASE("An interrupted write warns even after an earlier refused autosave", "[save-freeze][req:features/session:R3]")
 {
     const auto message = ExplainRefusal(SaveRequest::Autosave, SaveFailure::Interrupted, true);

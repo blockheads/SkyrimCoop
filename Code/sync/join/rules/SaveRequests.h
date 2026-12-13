@@ -34,7 +34,8 @@ enum class SaveRequest : uint8_t
     QueueAutosave,
     QueueQuicksave,
     Load,
-    QueuedLoad
+    QueuedLoad,
+    Private // A join image or solo backup in the current scratch slot.
 };
 enum class SaveAction : uint8_t
 {
