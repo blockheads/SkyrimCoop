@@ -1,11 +1,16 @@
 """Scenarios v1 for the co-op harness."""
-from . import followers
+import argparse
 import functools
+import time
+from contextlib import ExitStack
+
+from . import followers, solo_save
 from .combat import scenario_death_wipe_host_loads
 from ..common import (
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     ACTIVATE_KEY,
+    BLUE_MOUNTAIN_FLOWER,
     DOWN_KEY,
     FIRE_DAMAGE_ENCHANTMENT,
     HEIRLOOM,
@@ -20,15 +25,13 @@ from ..common import (
     SMALL_CHEST,
     TAB_KEY,
     UP_KEY,
+    WHEAT,
     WOLF,
     WINDOWS,
     WINDOW_SIZE,
 )
 from ..errors import TestFailure
 from ..utilities import log
-
-import argparse
-import time
 
 
 def move_quit_cursor(ctx, instance, point):
@@ -161,102 +164,104 @@ def host_cannot_loot_guest(ctx):
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.rejoin_client()
 
-def knowledge(ctx, instance, form):
-    return ctx.player_command(instance, {"cmd": "knowledge", "form": form})
 
-def learn_ingredient(ctx, instance):
+def knowledge(ctx, form):
+    return ctx.player_command("host", {"cmd": "knowledge", "form": form})
+
+
+def learn_ingredient(ctx):
     """Eat an ingredient whose first effect the player has not learned yet."""
-    for form in (0x77E1C, 0x4B0BA, 0x727E0, 0x59B86):
-        before = knowledge(ctx, instance, form)
-        if not before["effects"] & 1 and (not instance or not knowledge(ctx, "", form)["effects"] & 1):
+    for form in (BLUE_MOUNTAIN_FLOWER, WHEAT, 0x727E0, 0x59B86):
+        before = knowledge(ctx, form)
+        if not before["effects"] & 1:
             break
     else:
         raise ctx.failure("The fixture needs an ingredient with an unknown first effect")
-    ctx.console_on(instance, f"player.additem {form:x} 1")
-    ctx.tap_key(instance, TAB_KEY)
-    ctx.wait_for("the character menu opens", lambda: "TweenMenu" in ctx.menus(instance), 5)
-    ctx.tap_key(instance, MENU_RIGHT_KEY)
-    ctx.tap_key(instance, ACTIVATE_KEY)
-    ctx.wait_for("Inventory opens", lambda: "InventoryMenu" in ctx.menus(instance), 5)
-    root = "_root.Menu_mc.InventoryLists_mc"
-    ctx.select_entry(instance, "InventoryMenu", root + ".CategoriesList", "$Ingredients")
-    ctx.tap_key(instance, MENU_RIGHT_KEY)
-    ctx.wait_for("the ingredient list opens",
-                lambda: ctx.menu_var(instance, "InventoryMenu", root + ".currentState") == 2, 5)
-    ctx.select_entry(instance, "InventoryMenu", root + ".ItemsList", before["name"])
-    ctx.tap_key(instance, ACTIVATE_KEY)
-    ctx.wait_for("eating teaches the first ingredient effect", lambda: knowledge(ctx, instance, form)["effects"] & 1, 10)
-    ctx.tap_key(instance, 0x0F)
-    ctx.wait_for("Inventory closes", lambda: "InventoryMenu" not in ctx.menus(instance), 5)
-    return form, knowledge(ctx, instance, form)["effects"]
+    ctx.player_command("host", {"cmd": "give_item", "item": form, "count": 1})
+    ctx.open_inventory("host", "$Ingredients")
+    ctx.select_entry("host", "InventoryMenu", ITEM_LISTS + ".ItemsList", before["name"])
+    ctx.tap_key("host", ACTIVATE_KEY)
+    ctx.wait_for("eating teaches the first ingredient effect", lambda: knowledge(ctx, form)["effects"] & 1, 10)
+    ctx.tap_key("host", TAB_KEY)
+    ctx.wait_for("Inventory closes", lambda: "InventoryMenu" not in ctx.menus("host"), 5)
+    learned = knowledge(ctx, form)["effects"]
+    required = before["effects"] | 1
+    if learned & required != required:
+        raise ctx.failure(f"Ingredient {form:X} lost effects on closing Inventory, expected {required:#x}, got {learned:#x}")
+    return form, learned
 
 
 def ingredient_host_control(ctx):
     """The same native ingredient knowledge survives the host's own save/load."""
-    _game = ctx.game()
-    form, learned = learn_ingredient(ctx, "")
-    name = "SkyrimCoopIngredientControl"
-    save = ctx.save_game("", name)
-    ctx.wait_for("the host control save is written", ctx.saves_written(save), 15)
-    reload_host_save(ctx, name)
-    after = knowledge(ctx, "", form)["effects"]
-    if after & learned != learned:
-        raise ctx.failure(f"Host ingredient knowledge lost: {learned:#x} -> {after:#x}")
+    form, learned = learn_ingredient(ctx)
+    for when, row in reload_host_save(ctx, form):
+        if row["effects"] & learned != learned:
+            raise ctx.failure(f"Host ingredient {form:X} lost effects {when}, {learned:#x} -> {row['effects']:#x}")
 
-def learn_enchantment(ctx, instance):
+
+def learn_enchantment(ctx):
     form = FIRE_DAMAGE_ENCHANTMENT
-    if knowledge(ctx, instance, form)["known"] or (instance and knowledge(ctx, "", form)["known"]):
+    before = knowledge(ctx, form)
+    if before["known"] is not False:
         raise ctx.failure("The fixture needs an unknown Fire Damage enchantment")
-    ctx.player_command(instance, {"cmd": "give_item", "item": IRON_SWORD, "count": 1,
+    ctx.player_command("host", {"cmd": "give_item", "item": IRON_SWORD, "count": 1,
                                 "enchantment": form, "enchant_charge": 1000, "name": "V1 Fire Sword"})
-    ctx.place_before(instance, 0x101971, 110)
-    ctx.activate_on(instance, 0x101971)
-    ctx.wait_for("the enchanter opens", lambda: "Crafting Menu" in ctx.menus(instance), 10)
+    ctx.place_before("host", 0x101971, 110)
+    ctx.activate_on("host", 0x101971)
+    ctx.wait_for("the enchanter opens", lambda: "Crafting Menu" in ctx.menus("host"), 10)
     root = "_root.Menu.InventoryLists"
     ctx.wait_for("the enchanting categories take input",
-                lambda: ctx.menu_var(instance, "Crafting Menu", root + ".currentState") == 1, 10)
-    ctx.select_entry(instance, "Crafting Menu", root + ".CategoriesList", "$Disenchant")
-    ctx.tap_key(instance, MENU_RIGHT_KEY)
+                lambda: ctx.menu_var("host", "Crafting Menu", root + ".currentState") == 1, 10)
+    ctx.select_entry("host", "Crafting Menu", root + ".CategoriesList", "$Disenchant")
+    ctx.tap_key("host", MENU_RIGHT_KEY)
     ctx.wait_for("the disenchantment items take input",
-                lambda: ctx.menu_var(instance, "Crafting Menu", root + ".currentState") == 2, 5)
-    ctx.select_entry(instance, "Crafting Menu", root + ".ItemsList", "V1 Fire Sword")
-    ctx.tap_key(instance, ACTIVATE_KEY)
-    ctx.wait_for("the disenchantment confirmation opens", lambda: "MessageBoxMenu" in ctx.menus(instance), 5)
-    ctx.presses_box_button(instance, 0)
-    ctx.wait_for("disenchanting teaches Fire Damage", lambda: knowledge(ctx, instance, form)["known"], 10)
+                lambda: ctx.menu_var("host", "Crafting Menu", root + ".currentState") == 2, 5)
+    ctx.select_entry("host", "Crafting Menu", root + ".ItemsList", "V1 Fire Sword")
+    ctx.tap_key("host", ACTIVATE_KEY)
+    ctx.wait_for("the disenchantment confirmation opens", lambda: "MessageBoxMenu" in ctx.menus("host"), 5)
+    ctx.presses_box_button("host", 0)
+
+    def learned():
+        row = knowledge(ctx, form)
+        return row["form"] == before["form"] and row["known"] is True
+
+    ctx.wait_for("disenchanting teaches Fire Damage", learned, 10)
     ctx.wait_for("the learned-enchantment notice opens",
-                lambda: "MessageBoxMenu" in ctx.menus(instance) and
-                "You learned" in (ctx.menu_var(instance, "MessageBoxMenu", "_root.MessageMenu.MessageText.text") or ""), 5)
-    ctx.presses_box_button(instance, 0)
-    ctx.wait_for("the learned-enchantment notice closes", lambda: "MessageBoxMenu" not in ctx.menus(instance), 5)
-    ctx.tap_key(instance, TAB_KEY)
-    ctx.wait_for("the enchanter closes", lambda: "Crafting Menu" not in ctx.menus(instance), 10)
-    ctx.wait_for("the player leaves the enchanter", lambda: ctx.sit_state(instance, 0x14) == 0, 10)
-    return form
+                lambda: "MessageBoxMenu" in ctx.menus("host") and
+                "You learned" in (ctx.menu_var("host", "MessageBoxMenu", "_root.MessageMenu.MessageText.text") or ""), 5)
+    ctx.presses_box_button("host", 0)
+    ctx.wait_for("the learned-enchantment notice closes", lambda: "MessageBoxMenu" not in ctx.menus("host"), 5)
+    ctx.tap_key("host", TAB_KEY)
+    ctx.wait_for("the enchanter closes", lambda: "Crafting Menu" not in ctx.menus("host"), 10)
+    ctx.wait_for("the player leaves the enchanter", lambda: ctx.sit_state("host", 0x14) == 0, 10)
+    if not learned():
+        raise ctx.failure("Host lost the learned base enchantment on closing the enchanter")
+    return form, before["form"]
 
 
 def enchantment_host_control(ctx):
     """The host learns by disenchanting and retains that knowledge across its own save/load."""
-    _game = ctx.game()
-    form = learn_enchantment(ctx, "")
-    name = "SkyrimCoopEnchantmentControl"
-    save = ctx.save_game("", name)
-    ctx.wait_for("the host control save is written", ctx.saves_written(save), 15)
-    reload_host_save(ctx, name)
-    if not knowledge(ctx, "", form)["known"]:
-        raise ctx.failure("Host Fire Damage enchantment knowledge lost on load")
+    form, base = learn_enchantment(ctx)
+    for when, row in reload_host_save(ctx, form):
+        if row["form"] != base or row["known"] is not True:
+            raise ctx.failure(f"Expected the host to know Fire Damage {base:X} {when}, got {row}")
 
-def reload_host_save(ctx, name):
-    _game = ctx.game()
-    if ctx.game_state("client").get("online"):
-        ctx.disconnect_client()
-    _game = ctx.game('')
-    ctx.stop_game(_game=_game)
-    ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
-              ctx.new_run_dir("knowledge-host-control"), _game=_game)
-    _game = ctx.game('')
-    ctx.start_session("", _game=_game)
-    ctx.joins_with_world("rejoins the host's saved control world")
+
+def reload_host_save(ctx, form):
+    """Observe the fresh process before hosting as well as after the guest returns."""
+    with ExitStack() as files:
+        name = solo_save.console_save(ctx, files, "host")
+        if ctx.game_state("client").get("online"):
+            ctx.disconnect_client()
+        if not ctx.stop_game(_game=ctx.host):
+            raise ctx.failure("Could not stop the host for the knowledge check")
+        ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
+                   ctx.new_run_dir("knowledge-host-control"), _game=ctx.host)
+        loaded = knowledge(ctx, form)
+        ctx.start_session("", _game=ctx.host)
+        ctx.joins_with_world("rejoins the host's saved control world")
+        return ("on load", loaded), ("after rejoin", knowledge(ctx, form))
+
 
 def save_does_not_update_frozen_world(ctx):
     """Saving drains a frozen VM: that drain must not run the full co-op world update."""

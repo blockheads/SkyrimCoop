@@ -2,6 +2,7 @@
 import os
 import stat
 from contextlib import ExitStack
+from uuid import uuid4
 
 from . import arrival, native_save
 from ..common import ACTIVATE_KEY, DOWN_KEY, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
@@ -28,6 +29,14 @@ def verify_only_save(ctx, expected, before, rows):
         now = path.lstat()
         if not os.path.samestat(now, old) or now.st_size != old.st_size or now.st_mtime_ns != old.st_mtime_ns:
             raise ctx.failure(f"Save changed under the overwrite prompt: {path}")
+
+
+def console_save(ctx, files, instance, name=None):
+    path = native_save.save_path(ctx, instance, name or "Session" + uuid4().hex[:16])
+    native_save.unused(ctx, path)
+    ctx.console_on(instance, f"save {path.stem}")
+    own(ctx, files, path)
+    return path.stem
 
 
 def own(ctx, files, path):

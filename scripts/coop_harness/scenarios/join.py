@@ -6,7 +6,6 @@ import shutil
 import time
 from collections import Counter
 from contextlib import ExitStack, contextmanager
-from uuid import uuid4
 
 from . import native_save, solo_save
 from .inventory import lines_since
@@ -52,14 +51,6 @@ def _solo_from_menu(ctx, instance, command):
                  lambda: between_visits(game.read_status() or {}) and ctx.takes_input(instance), 120)
 
 
-def _checkpoint(ctx, files, instance, name=None):
-    path = native_save.save_path(ctx, instance, name or "Session" + uuid4().hex[:16])
-    native_save.unused(ctx, path)
-    ctx.console_on(instance, f"save {path.stem}")
-    solo_save.own(ctx, files, path)
-    return path.stem
-
-
 @contextmanager
 def _steam_games(ctx, *, menu=False, cold=False):
     """Local admission owns different accounts. Save that party before handing both games to Steam."""
@@ -70,7 +61,7 @@ def _steam_games(ctx, *, menu=False, cold=False):
     host = ctx.player_record("")["key"]
     own = ctx.current_character("")
     with ExitStack() as files:
-        saved = _checkpoint(ctx, files, "", _save_name(903, own["character"], own["modded"]))
+        saved = solo_save.console_save(ctx, files, "", _save_name(903, own["character"], own["modded"]))
         if cold or menu:
             ctx.restart_client_at_main_menu()
         else:
@@ -136,7 +127,7 @@ def scenario_steam_join_sends_save_fast(ctx):
 def scenario_loaded_save_hosts_then_joins_friend(ctx):
     """A player loads a save, invites a friend to host alone, then accepts the friend's invite instead."""
     with _steam_games(ctx) as files:
-        saved = _checkpoint(ctx, files, "client")
+        saved = solo_save.console_save(ctx, files, "client")
         _solo_from_menu(ctx, "client", f"load {saved}")
         solo = ctx.invite_steam_friend("client", "")
         if solo.get("players") != [] or solo.get("player_id") != 1:
@@ -407,7 +398,7 @@ def scenario_guest_makes_character_then_joins(ctx):
         key = ctx.player_record("client")["key"]
         _check_created(ctx, appearance, key, ctx.client_on_host())
         with ExitStack() as files:
-            _checkpoint(ctx, files, "")
+            solo_save.console_save(ctx, files, "")
             ctx.restart_client_at_main_menu()
             ctx.joins_picking("the next invite loads the kept character", "kept", key=key)
             _check_return(ctx)
@@ -421,7 +412,7 @@ def scenario_first_time_join_by_invite(ctx):
     with _steam_games(ctx, menu=True) as files:
         visit = ctx.client_accepts_steam_invite("new")
         _check_created(ctx, visit["appearance"], visit["key"], visit["copy"])
-        _checkpoint(ctx, files, "")
+        solo_save.console_save(ctx, files, "")
         _steam_departure(ctx, visit)
         ctx.restart_client_at_main_menu(steam=True)
         ctx.client_accepts_steam_invite("kept", key=visit["key"])
@@ -655,7 +646,7 @@ def scenario_guest_quicksaves_after_loading_unflagged_save(ctx):
             ctx.console_on("guest", f"player.additem f {extra}")
             ctx.wait_for("the solo inventory has distinct gold",
                          lambda: ctx.player_record("guest")["items"].get("0:F") == gold + extra, 15)
-            _checkpoint(ctx, files, "guest", name)
+            solo_save.console_save(ctx, files, "guest", name)
             _solo_from_menu(ctx, "guest", f"load {name}")
             loaded = ctx.current_character("guest")
             if loaded != dict(character=character, modded=False, game_modded=True):
