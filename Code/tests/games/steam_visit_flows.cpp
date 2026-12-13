@@ -726,8 +726,10 @@ TEST_CASE_METHOD(SteamVisit, "A guest waiting for a host reload gets an answer t
     Until([&] { return guest.net.InParty(); });
     REQUIRE(other.visit.Host(WorldId{544}, retained));
     Until([&] { return other.visit.Room().GetStatus().state == RoomState::Hosting; });
+    const auto owner = host.net.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
     host.files.available = false;
-    REQUIRE(host.net.ResumeHost(nextWorld, Hero(hostId, first, kHost, "Ana", 22), nullptr));
+    REQUIRE(host.net.ResumeHost(nextWorld, *owner, nullptr));
     Until([&] { return guest.net.Playing() && guest.net.Playing()->Entry().phase == EntryPhase::Waiting; });
 
     REQUIRE(other.visit.Room().Invite(kGuest));
