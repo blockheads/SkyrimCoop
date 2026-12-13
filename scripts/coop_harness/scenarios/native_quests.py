@@ -210,9 +210,18 @@ def potions(ctx):
     return tuple(ctx.item_count(player, 0x14, HEALING) for player in pickup.PLAYERS)
 
 
+def valdr_can_speak(quest):
+    # The potion dialogue requires the original Valdr in quest alias 3.
+    return bool(quest["flags"] & 1 and [3, False, VALDR] in quest["native_roles"])
+
+
 def prepare_valdr(ctx, who):
     population.fresh(ctx, HOME_CELL)
-    ctx.console_on("host", "setstage dunMossMotherQST 10")
+    ctx.console_on("host", f"startquest {MOSS_MOTHER:X}")
+    wait_for(ctx, "host fills the Valdr role", MOSS_MOTHER, lambda h, g: valdr_can_speak(h))
+    ctx.console_on("host", f"setstage {MOSS_MOTHER:X} 10")
+    wait_for(ctx, "host starts the potion offer before admission", MOSS_MOTHER,
+             lambda h, g: valdr_can_speak(h) and at_stage(h, 10) and 20 not in h["done"])
     copy = guest_speaker(ctx, VALDR)
     wait_for(ctx, "Valdr still needs help", MOSS_MOTHER,
              lambda h, g: all(at_stage(row, 10) and 20 not in row["done"] for row in (h, g)))
