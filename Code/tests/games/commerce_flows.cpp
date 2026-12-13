@@ -20,6 +20,33 @@ TEST_CASE("The seller alone receives the price and every open list follows stock
     CHECK(shop.Shown() == shop.Stock());
 }
 
+TEST_CASE("The seller can retry an equipped item after unequipping it",
+          "[barter][item-menu][req:party/each-players-own:R4]")
+{
+    auto equipped = plainMug;
+    equipped.wornLeft = GENERATE(false, true);
+    equipped.worn = !equipped.wornLeft;
+    ShopGames shop({}, {{equipped, 1}});
+    auto& p = shop.party;
+    shop.Open({{goldStack, 10}});
+    shop.Press(p.guest, HolderActions::Store, 3, 10, equipped);
+    p.Settle();
+    REQUIRE(p.awayHolders.notices == std::vector<std::string>{"Unequip this item before selling it."});
+    CHECK(p.awayHolders.speech.empty());
+    CHECK(p.homeHolders.notices.empty());
+    CHECK(shop.Stock() == Bag{{goldStack, 10}});
+    CHECK(p.away.bag == Bag{{equipped, 1}});
+
+    p.away.bag = {{plainMug, 1}};
+    p.guest.Items().StackChanged(mug);
+    p.Settle();
+    shop.Press(p.guest, HolderActions::Store, 3, 10);
+    p.Settle();
+    CHECK(p.away.bag.at(goldStack) == 3);
+    CHECK(p.awayHolders.speech.size() == 1);
+    CHECK(shop.Stock() == Bag{{plainMug, 1}, {goldStack, 7}});
+}
+
 TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][req:general/own-game-first:R4]")
 {
     ShopGames shop({{goldStack, 10}}, {{goldStack, 10}});
