@@ -114,6 +114,8 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
         const auto peer = event.Connection;
         if (event.Type == Kind::kDisconnect || event.Type == Kind::kTimeout)
         {
+            if (auto* host = std::get_if<HostConnections>(&m_line->side); host && m_room)
+                host->EndTunnel(peer);
             aSide.Drop(peer);
             continue;
         }
@@ -237,13 +239,18 @@ void NetworkGame::Lost(uint16_t aPort, std::string_view aReason)
         return;
     auto* host = std::get_if<HostConnections>(&m_line->side);
     if (!host)
+    {
+        // Steam can report the close before ENet receives the final unreliable ACK.
+        if (Finishing())
+            return Close();
         return Close(aReason);
-    for (const auto& [peer, state] : host->connections)
-        if (m_line->link->PeerPort(peer) == aPort)
-        {
-            m_line->link->Reset(peer);
-            return host->Drop(peer);
-        }
+    }
+    const auto route = host->tunnels.extract(aPort);
+    if (!route.empty())
+    {
+        m_line->link->Reset(route.mapped());
+        host->Drop(route.mapped());
+    }
 }
 
 void NetworkGame::Close(std::string_view aProblem)

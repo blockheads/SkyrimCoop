@@ -1,6 +1,7 @@
 #pragma once
 #include <game/AdmissionWire.h>
 #include <game/NetworkGame.h>
+#include <map>
 #include <variant>
 
 namespace Coop
@@ -30,6 +31,8 @@ struct NetworkGame::HostConnections
     };
     NetworkGame& net;
     std::map<Peer, std::variant<Pending, Admitted>> connections;
+    // A refused guest still owns the Steam tunnel until ENet finishes delivering the refusal.
+    std::map<uint16_t, Peer> tunnels;
     uint32_t nextPlayer{2};
     bool held{};
 
@@ -37,6 +40,7 @@ struct NetworkGame::HostConnections
     bool Receive(Peer aPeer, std::span<const uint8_t> aData, uint64_t aNow);
     void Advance(uint64_t aNow);
     void CloseRejected();
+    void EndTunnel(Peer aPeer);
     [[nodiscard]] Peer Destination(PlayerId aPlayer) const;
     void Drop(Peer aPeer);
     void Close();

@@ -1,6 +1,7 @@
 #include <PartySize.h>
 #include <algorithm>
 #include <game/Connections.h>
+#include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Compatibility.h>
 #include <join/rules/Picker.h>
@@ -102,6 +103,12 @@ uint64_t NetworkGame::HostConnections::Account(Peer aPeer) const
 
 bool NetworkGame::HostConnections::Start(Peer aPeer, uint64_t aNow)
 {
+    if (net.m_room)
+    {
+        const auto port = net.m_line->link->PeerPort(aPeer);
+        if (!net.m_room->Account(port) || !tunnels.try_emplace(port, aPeer).second)
+            return false;
+    }
     return connections.try_emplace(aPeer, Pending{aNow}).second;
 }
 
@@ -256,6 +263,16 @@ NetworkGame::Peer NetworkGame::HostConnections::Destination(PlayerId aPlayer) co
         if (const auto* route = std::get_if<Admitted>(&state); route && route->player == aPlayer)
             return peer;
     return 0;
+}
+
+void NetworkGame::HostConnections::EndTunnel(Peer aPeer)
+{
+    // Match the original binding even after ENet has reset the peer.
+    const auto route = std::ranges::find_if(tunnels, [aPeer](const auto& aRow) { return aRow.second == aPeer; });
+    if (route == tunnels.end())
+        return;
+    net.m_room->Disconnect(route->first);
+    tunnels.erase(route);
 }
 
 void NetworkGame::HostConnections::Drop(Peer aPeer)

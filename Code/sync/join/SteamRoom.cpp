@@ -135,12 +135,11 @@ bool SteamRoom::CanSendBackground(uint16_t aPeerPort) const
 void SteamRoom::Disconnect(uint16_t aPeerPort)
 {
     const auto it = ByPort(aPeerPort);
-    if (it == m_routes.end())
+    if (m_status.state != State::Hosting || it == m_routes.end() || !it->second.closing.empty())
         return;
-    if (m_status.state == State::Hosting)
-        Remove(it->first);
-    else
-        Stop();
+    // ENet has already queued its last ACK on loopback. Forward it before releasing this one tunnel.
+    (void)m_routes.at(it->first).tunnel.Poll();
+    Remove(it->first);
 }
 
 void SteamRoom::LobbyResult(uint64_t aNowMs)

@@ -427,6 +427,60 @@ TEST_CASE_METHOD(SteamVisit, "The host quitting during the guest's native load e
     CHECK_FALSE(guest.files.sheet);
 }
 
+TEST_CASE_METHOD(SteamVisit, "The host retires the departing guest's Steam tunnel as soon as ENet finishes",
+                 "[steam][visit][session-exit][req:features/session:R4]")
+{
+    Host();
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    Choose(other, retained, CharacterSourceRow::Host);
+    Until([&] { return other.net.InParty(); });
+    const auto seat = guest.net.Playing()->Actors().Status()->here;
+    auto& game = *host.net.Playing();
+    REQUIRE(game.PlayingCharacter(seat));
+
+    // Pause the guest after sending its ENet goodbye, before it can close Steam itself.
+    guest.net.FinishGuest(now);
+    for (int i = 0; i < 1000 && game.PlayingCharacter(seat); ++i)
+    {
+        (void)guest.visit.Update(++now);
+        (void)host.visit.Update(now);
+    }
+    REQUIRE_FALSE(game.PlayingCharacter(seat));
+    REQUIRE(guest.net.Finishing());
+    auto& room = guest.visit.Room();
+    CHECK(room.Update(++now).closed.empty());
+    for (int i = 0; i < 1000 && guest.net.Finishing(); ++i)
+        guest.net.Update(now);
+    CHECK_FALSE(guest.net.Finishing()); // The host forwarded ENet's final ACK before closing Steam.
+    const auto ended = room.Update(++now);
+    REQUIRE(ended.closed.size() == 1);
+    CHECK(ended.closed.front().account == kHost);
+    CHECK(guest.visit.Problem().empty());
+
+    Until([&] { return guest.net.Closed(); });
+    REQUIRE(other.net.InParty());
+    Choose(guest, brought, CharacterSourceRow::Host);
+    Until([&] { return guest.net.InParty(); });
+    CHECK(guest.net.Playing()->Actors().Status()->here != seat);
+    CHECK(other.net.InParty());
+}
+
+TEST_CASE_METHOD(SteamVisit, "A Steam close during the guest's voluntary exit does not report another loss",
+                 "[steam][visit][session-exit][req:features/session:R4]")
+{
+    Host();
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    guest.net.FinishGuest(now);
+    REQUIRE(guest.net.Finishing());
+    host.visit.Close(); // Steam closes before the unreliable disconnect ACK can arrive.
+    Until([&] { return guest.net.Closed(); });
+    CHECK(guest.net.Reason() == JoinReason::None);
+    CHECK(guest.visit.Problem().empty());
+    CHECK(guest.visit.Room().GetStatus().state == RoomState::Idle);
+}
+
 TEST_CASE_METHOD(SteamVisit, "A lost guest retires on both games and rejoins while the friend keeps playing",
                  "[steam][visit][session-exit][req:features/session:R2][req:features/session:R4]")
 {
