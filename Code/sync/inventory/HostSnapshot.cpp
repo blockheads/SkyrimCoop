@@ -16,8 +16,6 @@ SavedInventory HostInventory::Snapshot(GameLoop, InventoryImage aImage) const
         if (auto saved = ItemForSave(item, aImage, form ? *form : 0))
             result.objects.push_back(std::move(*saved));
     }
-    if (aImage == InventoryImage::Ordinary)
-        return result;
     return result;
 }
 

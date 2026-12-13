@@ -88,7 +88,7 @@ struct HolderTransfer
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag,
-                                                           const std::optional<GiftOffer>& aOffer = {});
+                                                           const std::optional<GiftOffer>& aOffer);
 enum class HolderBlock : uint8_t
 {
     Reader,

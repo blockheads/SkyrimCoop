@@ -1,4 +1,5 @@
 #include <core/Lookup.h>
+#include <vector>
 #include <world/WorldObjects.h>
 #include <world/rules/Visuals.h>
 

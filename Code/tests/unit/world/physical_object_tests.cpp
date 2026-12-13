@@ -11,6 +11,36 @@
 
 using namespace Coop;
 
+TEST_CASE("Only a guest activating an unblocked plant gets a harvest offer", "[objects][world]")
+{
+    ObjectFacts plant{{0x1200}, 0x800, ObjectKind::Plant};
+    const ObjectUse use{{}, {plant.address.form}, ObjectVerb::Activate, {}, plant.base};
+    CHECK(DecideUse(use, plant, {}, false, false).step == UseStep::OfferPlant);
+    CHECK(DecideUse(use, plant, {}, true, false).step == UseStep::Activate);
+    plant.blocked = true;
+    CHECK(DecideUse(use, plant, {}, false, false).step == UseStep::Activate);
+    plant.state.harvested = true;
+    CHECK(DecideUse(use, plant, {}, false, false).step == UseStep::Reject);
+}
+
+TEST_CASE("Unlocking a moving or open door leaves its opening state alone", "[objects][world]")
+{
+    ObjectFacts door{{0x1200}, 0x800, ObjectKind::Door};
+    door.state.lock = {true, 25};
+    const ObjectUse use{{}, {door.address.form}, ObjectVerb::Unlock, {}, door.base, true, 25};
+    for (bool open : {false, true})
+    {
+        door.state.open = open;
+        door.moving = !open;
+        const auto plan = DecideUse(use, door, {}, false, false);
+        CHECK(plan.step == UseStep::Apply);
+        CHECK(plan.edit.fields == ObjectLocked);
+        CHECK_FALSE(plan.edit.state.lock.locked);
+        CHECK(plan.edit.state.open == open);
+        CHECK(plan.capture == ObjectLocked);
+    }
+}
+
 TEST_CASE("A lid writes only open state and damage also checks for destruction", "[objects][world]")
 {
     const ActionId last{9};

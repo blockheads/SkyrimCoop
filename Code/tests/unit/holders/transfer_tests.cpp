@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 #include <holders/rules/Transfer.h>
 #include <inventory/StackTypes.h>
+#include <optional>
 #include <party/rules/Payment.h>
 
 namespace
@@ -129,15 +130,15 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     const HolderMove take{HolderActions::Take, {named, 4}};
     const HolderMove put{HolderActions::Store, {named, 4}};
     const HolderAction receive{false, HolderReason::Container};
-    const auto actual = PlanHolderMove(host, host, {receive, {ring, 1}}, chest, {});
+    const auto actual = PlanHolderMove(host, host, {receive, {ring, 1}}, chest, {}, std::nullopt);
     REQUIRE(actual);
     CHECK(actual->edit.player == receive);
-    REQUIRE_FALSE(PlanHolderMove(guest, host, put, chest, {{ring, 8}}));
-    REQUIRE_FALSE(PlanHolderMove(guest, host, take, chest, {{named, INT32_MAX}}));
-    const auto transfer = PlanHolderMove(guest, host, take, chest, {});
+    REQUIRE_FALSE(PlanHolderMove(guest, host, put, chest, {{ring, 8}}, std::nullopt));
+    REQUIRE_FALSE(PlanHolderMove(guest, host, take, chest, {{named, INT32_MAX}}, std::nullopt));
+    const auto transfer = PlanHolderMove(guest, host, take, chest, {}, std::nullopt);
     REQUIRE(transfer);
     CHECK_FALSE(transfer->edit.player);
-    const auto local = PlanHolderMove(host, host, take, chest, {});
+    const auto local = PlanHolderMove(host, host, take, chest, {}, std::nullopt);
     REQUIRE(local);
     CHECK(local->edit.player == HolderActions::Take);
     CHECK(transfer->edit.before == 2);
@@ -153,27 +154,27 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
 TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change either holder", "[container-transfer]")
 {
     HolderRead chest{31, {}, {{ring, 2}}};
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {ring, -1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {ring, -1}}, chest, {}, std::nullopt));
     CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction{false, std::bit_cast<HolderReason>(uint8_t{9})}, {ring, 1}},
-                               chest, {}));
+                               chest, {}, std::nullopt));
     auto bound = ring;
     bound.quest = true;
     chest.items[bound] = 1;
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {bound, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {bound, 1}}, chest, {}, std::nullopt));
     auto worn = ring;
     worn.wornLeft = true;
     chest.items[worn] = 1;
     const HolderMove take{HolderActions::Take, {worn, 1}};
-    CHECK_FALSE(PlanHolderMove(guest, host, take, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, take, chest, {}, std::nullopt));
     chest.process = true;
-    const auto plan = PlanHolderMove(guest, host, take, chest, {});
+    const auto plan = PlanHolderMove(guest, host, take, chest, {}, std::nullopt);
     REQUIRE(plan);
     CHECK(plan->carried == ring);
     const auto fromCopy =
-        PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
+        PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {}, std::nullopt);
     REQUIRE(fromCopy);
     CHECK(fromCopy->edit.item == worn);
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Store, {worn, 1}}, chest, {{worn, 1}}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Store, {worn, 1}}, chest, {{worn, 1}}, std::nullopt));
     // Unequipped but still there. Losing the worn key alone is not a removal.
     CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}, true, 1}) == 0);
 }
@@ -210,7 +211,7 @@ TEST_CASE("A move belongs to its live opener and current target handle", "[conta
     REQUIRE(target);
     CHECK(target->handle == 51);
     const auto store = HolderMove{HolderActions::Store, {ring, 3}};
-    const auto plan = PlanHolderMove(guest, host, store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}});
+    const auto plan = PlanHolderMove(guest, host, store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}}, std::nullopt);
     REQUIRE(plan);
     CHECK(plan->edit.delta == 1);
 }
@@ -241,7 +242,7 @@ TEST_CASE("Gift edits distinguish an unrestricted gift from ordinary loot", "[co
         CHECK(plan->edit == HolderEdit{ring, 2, -1, {}, nullptr, filter});
         CHECK(BindingEdit(gift, offer) == HolderEdit{bound, 1, -1, HolderActions::Receive, &BindingFits, filter});
     }
-    const auto loot = PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, holder, {});
+    const auto loot = PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, holder, {}, std::nullopt);
     REQUIRE(loot);
     CHECK_FALSE(loot->edit.giftFilter);
     CHECK_FALSE(BindingEdit({HolderActions::Take, {bound, 1}}).giftFilter);
@@ -262,7 +263,7 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     CHECK_FALSE(CanMoveBinding({HolderActions::Take, {key, 1}}, holder, {}));
     CHECK_FALSE(CanMoveBinding(take, holder, {{key, 1}}));
     CHECK_FALSE(CanMoveBinding(store, holder, {{key, 2}}));
-    CHECK_FALSE(PlanHolderMove(guest, host, store, holder, {{key, 2}}));
+    CHECK_FALSE(PlanHolderMove(guest, host, store, holder, {{key, 2}}, std::nullopt));
     holder.bindings.clear();
     CHECK(CanMoveBinding(store, holder, {{key, 2}}));
     const HolderEdit edit{key, 2, -2, HolderActions::Steal};
