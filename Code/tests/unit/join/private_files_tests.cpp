@@ -98,6 +98,41 @@ TEST_CASE("Only the private pair identified by an unlocked receipt is removed", 
     }
 }
 
+TEST_CASE("A transfer only cleans files it still owns", "[session][private-files]")
+{
+    const SaveDirectory files;
+    PrivateFiles transfer;
+    REQUIRE(transfer.Reserve(files.game));
+
+    SECTION("A player save appeared before the download was published")
+    {
+        Write(files.game, "solo");
+        CHECK_FALSE(transfer.StageLoad("world", "mods"));
+        CHECK(transfer.Clear());
+        CHECK(fs::file_size(files.game) == 4);
+        CHECK_FALSE(fs::exists(files.staging));
+    }
+    SECTION("A file was overwritten in place during a load")
+    {
+        REQUIRE(transfer.StageLoad("world", "mods"));
+        Write(files.game, "new game");
+        CHECK(transfer.Clear());
+        CHECK(fs::exists(files.game));
+        CHECK_FALSE(fs::exists(files.coSave));
+    }
+    SECTION("Skyrim completed its write and a new temporary file appeared")
+    {
+        Write(files.game, "host");
+        Write(files.coSave, "mods");
+        Write(files.staging, "other");
+        std::string game;
+        std::string coSave;
+        REQUIRE(transfer.ReadCapture(game, coSave));
+        CHECK(transfer.Clear());
+        CHECK(fs::exists(files.staging));
+    }
+}
+
 TEST_CASE("A private capture cannot reuse a player's save stem", "[session][private-files]")
 {
     const SaveDirectory files;
