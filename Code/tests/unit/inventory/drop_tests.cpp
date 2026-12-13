@@ -99,7 +99,7 @@ TEST_CASE("A drop's form belongs only to the image that actually contains it",
 {
     const auto id = DropId(ActionId{3});
     const Grip held{PlayerId{1}, ActionId{7}};
-    LooseItem item{id, StackKey{ItemId{21}}, true, held, {id, held.action, 4, 10, 20, 30}, 1, DropOrigin{{42}}};
+    const LooseItem item{id, StackKey{ItemId{21}}, true, held, {id, held.action, 4, 10, 20, 30}, 1, DropOrigin{{42}}};
     constexpr uint32_t form = 0xff003077;
     const auto loaded = ItemForSave(item, InventoryImage::Loaded, form);
     REQUIRE(loaded);

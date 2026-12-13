@@ -59,7 +59,7 @@ Character Game::Host::Current(PlayerId aPlayer) const
 {
     auto result = Reported(aPlayer);
     const auto& progress = visits.records.Read().playing.at(aPlayer);
-    if (const auto damage = SampleDamage(aPlayer, inventory.Player(aPlayer), progress))
+    if (const auto damage = SampleDamage(aPlayer, inventory.Player(aPlayer), progress); damage && result.sheet)
         result.sheet->personal.damage = *damage;
     (void)AdvanceActorTimers(result, time.PlayedSinceSheet(aPlayer));
     return result;

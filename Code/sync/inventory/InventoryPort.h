@@ -39,7 +39,7 @@ struct DropPort
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
 };
 
-enum class ItemNames
+enum class ItemNames : uint8_t
 {
     None,
     Keys,

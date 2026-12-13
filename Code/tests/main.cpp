@@ -60,7 +60,7 @@ struct GateReporter final : Catch::ConsoleReporter
 
   private:
     using Site = std::pair<std::string_view, size_t>;
-    Site m_path{};
+    Site m_path;
     bool m_checked{};
     std::set<Site> m_visited, m_unchecked;
 };
