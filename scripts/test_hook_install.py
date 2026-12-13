@@ -15,6 +15,12 @@ class HookInstall(unittest.TestCase):
         self.assertLess(install.index("if (created != MH_OK)"), install.index("MH_EnableHook("))
         self.assertLess(install.index("*appOriginal = apTarget;"), install.index("MH_RemoveHook("))
 
+    def test_live_workers_have_unlock_observers_before_acquisitions_are_recorded(self):
+        hooks = (CODE / "hooks/BSCore/LockOrder.cpp").read_text()
+        for mode in ("Read", "Write"):
+            self.assertLess(hooks.index(f"Hooks::Install<UnlockFor{mode}>();"),
+                            hooks.index(f"Hooks::Install<LockFor{mode}>();"))
+
     def test_gameplay_hooks_claim_their_targets_before_optional_probes(self):
         plugin = (CODE / "plugin/Plugin.cpp").read_text()
         install = plugin.partition("void Plugin::InstallHooks()")[2].partition("\n}")[0]

@@ -738,10 +738,12 @@ Hooks::Initializer s_lockOrderHooks([] {
     ModuleRange(GetModuleHandleW(nullptr), s_engineBase, s_engineEnd);
     ModuleRange(reinterpret_cast<HMODULE>(&__ImageBase), s_ourBase, s_ourEnd);
 
-    Hooks::Install<LockForRead>();
-    Hooks::Install<LockForWrite>();
+    // Reload installs the detours one at a time while Skyrim workers run. An unobserved
+    // acquire is safe to release. Missing its release would leave a stale entry on that thread.
     Hooks::Install<UnlockForRead>();
     Hooks::Install<UnlockForWrite>();
+    Hooks::Install<LockForRead>();
+    Hooks::Install<LockForWrite>();
     Hooks::Install<ListDestroyed>();
     LockOrder::IgnoreFrames(Hooks::EntryOf<ListDestroyed>());
     s_enabled = true;
