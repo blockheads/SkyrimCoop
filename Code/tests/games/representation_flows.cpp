@@ -131,8 +131,9 @@ TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
 TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and comes off on return",
                  "[copies][copy-looks][req:features/actors:E10][req:general/arriving-later:R1]")
 {
-    constexpr uint32_t lord = 0x0200283a;
-    constexpr ItemId body{0x02011a84};
+    const bool custom = GENERATE(false, true);
+    const uint32_t lord = custom ? 0x05000810 : 0x0200283a;
+    const auto body = custom ? ItemId{0x05000812} : ItemId{0x02011a84};
     const auto human = Dressed(second);
     guest.Actors().Report(human);
     Settle();
@@ -143,19 +144,26 @@ TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and
     beast.inventory.clear();
     beast.hands = {};
     beast.hands.leftSpell = 0x12744;
-    home.races[lord] = {.faceGenHead = false, .body = body};
+    home.racesWithoutFaceMaterial.insert(lord);
     home.refuse = BuildStep::Paint;
     home.calls.clear();
     guest.Actors().Report(beast);
     Settle();
     REQUIRE(copy.key.registration == original.registration);
     REQUIRE(copy.key.model != original.model);
-    REQUIRE(copy.inventory == std::vector{Garment{body, 1, true}});
+    // The race can arrive before StartTracking equips the actual body. Do not invent equipment.
+    REQUIRE(copy.inventory.empty());
+    beast.inventory = {{body, 1, true}};
+    home.calls.clear();
+    guest.Actors().Report(beast);
+    Settle();
+    REQUIRE(copy.inventory == beast.inventory);
+    CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 1);
     CHECK(copy.hands == beast.hands);
     CHECK(copy.looks.tints.empty());
     CHECK(std::ranges::count(home.calls, BuildStep::Paint) == 0);
     CHECK(host.Actors().Status()->actors.at(second.actor).ready);
-    CHECK(host.Actors().Status()->actors.at(second.actor).record.actor.inventory.empty());
+    CHECK(host.Actors().Status()->actors.at(second.actor).record.actor.inventory == beast.inventory);
 
     // The new model lost its body. The owner has made no further change.
     const auto old = copy.key;
@@ -168,9 +176,8 @@ TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and
     CHECK(copy.hands == beast.hands);
     CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 1);
 
-    // The owner's real equip catches up. A second equip would stack the same body.
+    // A repeated report must not equip the same body twice.
     home.calls.clear();
-    beast.inventory = copy.inventory;
     guest.Actors().Report(beast);
     Settle();
     CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 0);

@@ -541,9 +541,9 @@ TEST_CASE_METHOD(PlaybackGames, "A rebuilt Vampire Lord resumes the hovering gra
 {
     auto owner = Dressed(first);
     owner.looks.race = 0x0200283a;
-    owner.inventory.clear();
+    owner.inventory = {{ItemId{0x02011a84}, 1, true}};
     owner.hands = {};
-    awayActors.races[owner.looks.race] = {.faceMaterial = false, .body = ItemId{0x02011a84}};
+    awayActors.racesWithoutFaceMaterial.insert(owner.looks.race);
     awayActors.refuse = BuildStep::Paint;
     host.Actors().Report(owner);
     Frames(10);

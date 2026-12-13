@@ -61,9 +61,8 @@ std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) co
     if (it == actors.end() || it->second.key.world != aWorld)
         return {};
     auto seen = it->second;
-    if (const auto kind = created.find(aId); kind != created.end() && kind->second == CopyKind::Player)
-        if (const auto race = races.find(seen.looks.race); race != races.end())
-            seen.raceModel = race->second;
+    if (racesWithoutFaceMaterial.contains(seen.looks.race))
+        seen.faceMaterial = false;
     return seen;
 }
 

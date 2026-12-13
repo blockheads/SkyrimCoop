@@ -473,7 +473,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             m_pPort->Revive(actor, apTarget->state.raised);
             break;
         case BuildStep::Inventory:
-            m_pPort->Dress(actor, seen->raceModel.Outfit(apTarget->inventory));
+            m_pPort->Dress(actor, apTarget->inventory);
             break;
         case BuildStep::Hands:
             m_pPort->Equip(actor, apTarget->hands);

@@ -35,7 +35,7 @@ struct FakeCopies final : CopyPort
         uint16_t level{1};
     };
     std::map<uint32_t, Base> bases;
-    std::map<uint32_t, RaceModel> races;
+    std::set<uint32_t> racesWithoutFaceMaterial;
     std::map<uint32_t, uint32_t> placedBase;
     std::map<std::string, std::string> names;
     std::map<uint32_t, std::string> aliasMessages; // A transferred save can still own the old quest name.

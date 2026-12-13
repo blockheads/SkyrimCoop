@@ -427,18 +427,6 @@ NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
     return result;
 }
 
-std::vector<Garment> RaceModel::Outfit(std::vector<Garment> aWorn) const
-{
-    if (body != ItemId{})
-    {
-        // A transformation can precede its equip. Keep the same single body on either report.
-        std::erase_if(aWorn, [this](const Garment& aItem) { return aItem.item == body; });
-        aWorn.push_back({body, 1, true});
-        std::ranges::sort(aWorn, {}, &Garment::item);
-    }
-    return aWorn;
-}
-
 BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                       const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
                                     bool aStartingNpc)
@@ -469,15 +457,11 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
     if (aStartingNpc && !apTarget->state.dead &&
         (aSeen->state.dead || (apTarget->state.raised && !aSeen->state.raised)))
         return aSeen->awaitingDeath ? BuildStep::Wait : BuildStep::Revive;
-    const auto& model = aSeen->raceModel;
-    const bool needsBody = model.body != ItemId{};
-    if (needsBody && aSeen->inventory != model.Outfit(apTarget->inventory))
-        return BuildStep::Inventory;
-    // Human tints can outlive the change of race. Do not hold a beast's graph for
-    // a missing face material. A material arriving later wakes this copy again.
-    if (model.faceGenHead && (!needsBody || model.faceMaterial) && seen.tints != want.tints)
+    // A transformation can leave human tints on a model with no paint target. A material
+    // appearing later wakes the copy again, independently of its outfit and graph.
+    if (aSeen->faceMaterial && seen.tints != want.tints)
         return BuildStep::Paint;
-    if (!needsBody && aSeen->inventory != apTarget->inventory)
+    if (aSeen->inventory != apTarget->inventory)
         return BuildStep::Inventory;
     if (!aSeen->process)
         return BuildStep::Wait;

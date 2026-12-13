@@ -129,15 +129,6 @@ struct FurnitureBodies
     [[nodiscard]] std::vector<FurnitureStep> Steps(BipedState aTarget) const;
 };
 
-// Local properties of the player's current race. The body piece is for presentation only.
-struct RaceModel
-{
-    bool faceGenHead{true};
-    bool faceMaterial{};
-    ItemId body{};
-    [[nodiscard]] std::vector<Garment> Outfit(std::vector<Garment> aWorn) const;
-};
-
 struct NativeActor
 {
     ActorKey key;
@@ -150,7 +141,7 @@ struct NativeActor
     bool weaponChanging{};
     uint32_t npcBase{}; // The actual local base. looks.base is the portable face.
     bool loading{};
-    RaceModel raceModel{};
+    bool faceMaterial{true};
 };
 
 struct NpcChoice

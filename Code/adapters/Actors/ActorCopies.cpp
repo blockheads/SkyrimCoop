@@ -2,7 +2,6 @@
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
-#include <Forms/TESRace.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <Memory.h>
@@ -314,25 +313,6 @@ void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
 
 namespace
 {
-RaceModel PlayerModel(const TESRace* apRace, bool aFaceMaterial)
-{
-    if (!apRace)
-        return {};
-    RaceModel model{.faceGenHead = (apRace->raceFlags & TESRace::kFaceGenHead) != 0, .faceMaterial = aFaceMaterial};
-    // Dawnguard's Vampire Lord race and body (actors E10). Resolve the installed plugin slot.
-    constexpr uint32_t lord = 0x283a;
-    if ((apRace->formID & 0xffffff) != lord)
-        return model;
-    const auto* mods = ModManager::Get();
-    const auto* dlc = mods ? mods->GetByName("Dawnguard.esm") : nullptr;
-    if (!dlc || !dlc->IsLoaded() || dlc->IsLite() || apRace->formID != dlc->GetFormId(lord))
-        return model;
-    const auto* armor = TESForm::GetById(dlc->GetFormId(0x11a84));
-    if (armor && armor->formType == FormType::Armor && !armor->IsDeleted() && !armor->IsStillLoading())
-        model.body = ItemId{armor->formID};
-    return model;
-}
-
 bool CanReplaceBase()
 {
     const auto* game = BGSSaveLoadGame::Get();
@@ -450,7 +430,7 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
                        actor->actorState.IsWeaponChanging(),
                        player ? 0U : npc->formID,
                        false,
-                       player ? PlayerModel(actor->race, entry.material) : RaceModel{}};
+                       entry.material};
 }
 
 void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)
