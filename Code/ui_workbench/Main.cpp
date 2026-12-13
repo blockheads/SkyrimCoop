@@ -383,8 +383,13 @@ bool CheckPartyBindings(Workbench& aApp)
             return false;
         for (size_t i = 0; i < partyNames.size(); ++i)
         {
-            const auto* pHost = partyNames[i]->GetParentNode()->QuerySelector(".host");
-            if (aApp.Party.Members[i].IsHost != (pHost && pHost->IsVisible(true)))
+            auto* row = partyNames[i]->GetParentNode();
+            const auto* pHost = row->QuerySelector(".host");
+            const auto* pLevel = row->QuerySelector(".level");
+            const auto& member = aApp.Party.Members[i];
+            if (!pLevel || !pLevel->IsVisible(true) || pLevel->GetInnerRML() != "Level " + std::to_string(member.Level))
+                return false;
+            if (member.IsHost != (pHost && pHost->IsVisible(true)))
                 return false;
             const auto color = partyNames[i]->GetProperty<Rml::Colourb>("color");
             for (size_t j = i + 1; j < partyNames.size(); ++j)

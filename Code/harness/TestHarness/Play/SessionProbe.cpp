@@ -297,13 +297,7 @@ void ReadMembers(Json& aResult, Rml::Element& aParty)
         const auto name = VisibleText(*member, ".name");
         const auto* icon = member->QuerySelector(".mood");
         const auto mood = icon && icon->IsVisible(true) ? icon->GetAttribute<Rml::String>("src", "") : Rml::String{};
-        // The level shares its container with the host badge and loading status.
-        Rml::String level;
-        Rml::ElementList labels;
-        member->QuerySelectorAll(labels, ".level span");
-        for (const auto* label : labels)
-            if (label->IsVisible(true) && !label->IsClassSet("host") && !label->IsClassSet("status"))
-                level += label->GetInnerRML();
+        const auto level = VisibleText(*member, ".level");
         aResult["party"].push_back(name);
         aResult["members"].push_back({{"name", name}, {"badge", VisibleText(*member, ".host")}, {"level", level},
                                       {"mood", mood}, {"away", member->IsClassSet("away")},
