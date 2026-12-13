@@ -44,6 +44,7 @@ class Holders
     void FinishGift(const GiftOffer& aOffer);
     std::optional<GiftWindow> m_gift;
     uint64_t m_lastGift{};
+    bool m_closingGift{};
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;

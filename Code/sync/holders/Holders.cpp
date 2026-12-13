@@ -65,6 +65,7 @@ void Holders::RefuseList(Reason aReason)
 void Holders::InterruptMenus(GameLoop, ActorLife aViewer)
 {
     m_inputs.clear();
+    m_closingGift = true;
     m_speech.clear(); // Accepted replies have already moved their practice to m_earned.
     // A request to open can still be in flight. The ordinary ordered close retires it too.
     RequestList(aViewer, {}, {}, false);
@@ -353,6 +354,13 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
 {
     if (!m_pPort)
         return {};
+    if (m_closingGift)
+    {
+        // ForceHide is queued. The host's native gift has no ticket to revoke, so
+        // discard presses through the frame that first observes the old window gone.
+        std::erase_if(m_inputs, [](const HolderInput& aInput) { return aInput.move && IsGift(aInput.move->action); });
+        m_closingGift = m_pPort->GiftOpen();
+    }
     Send(aView, aSources, aCreated);
     if (apHost)
     {

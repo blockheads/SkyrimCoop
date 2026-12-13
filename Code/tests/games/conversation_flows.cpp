@@ -265,18 +265,27 @@ TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
     REQUIRE(games.host.HostItems()->CountStack(ana, plainMug) == 1);
     const auto give = [&] { home.game.Holders().Use({merchant, HolderMove{HolderActions::Give, {plainMug, 1}}}); };
     const auto arrest = [&] { home.Ask({SubjectId{merchant.form}, LifeId{1}}, true); };
-    bool force = true;
+    const auto checkMug = [&](int32_t kept) {
+        CHECK(home.bag.CountStack(plainMug) == kept);
+        CHECK(games.host.HostItems()->CountStack(ana, plainMug) == kept);
+        CHECK(home.holders.objects.at(merchant.form).items.contains(plainMug) == (kept == 0));
+    };
     SECTION("Without an arrest the native host gift reaches the NPC")
     {
-        force = false;
         give();
+        games.Frame(8);
+        CHECK_FALSE(home.Current().forced);
+        checkMug(0);
     }
     SECTION("The arrest and the gift reach the host together")
     {
         give();
         arrest();
+        games.Frame(8);
+        CHECK(home.Current().forced);
+        checkMug(1);
     }
-    SECTION("The old window accepts one last press after Skyrim receives Hide")
+    SECTION("Retire the last press before Hide without swallowing the next gift")
     {
         home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = true;
         arrest();
@@ -284,12 +293,13 @@ TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
         REQUIRE(home.menu.closes == 1);
         give();
         home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = false;
+        games.Frame(8);
+        CHECK(home.Current().forced);
+        checkMug(1);
+        give();
+        games.Frame(8);
+        checkMug(0);
     }
-    games.Frame(8);
-    CHECK(home.Current().forced == force);
-    CHECK(home.bag.CountStack(plainMug) == (force ? 1 : 0));
-    CHECK(games.host.HostItems()->CountStack(ana, plainMug) == (force ? 1 : 0));
-    CHECK(home.holders.objects.at(merchant.form).items.contains(plainMug) == !force);
 }
 
 TEST_CASE("An arrest ends the guest's gift and lets the script resume before any late selection",
