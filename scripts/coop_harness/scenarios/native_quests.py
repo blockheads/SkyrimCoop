@@ -1,6 +1,6 @@
 """Read Skyrim's player journal, roles, stage dispatch and actual story-manager outcomes."""
 from . import native_followers, pickup, population
-from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, TAB_KEY
+from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, SWEETROLL, TAB_KEY
 
 
 def read(ctx, quest=LUTE_QUEST, **options):
@@ -126,6 +126,40 @@ def arrivals(ctx):
 
 
 MOSS_MOTHER, VALDR, HEALING = 0x376EE, 0x411B9, 0x3EADD
+RIVERWOOD, ALVOR = 0x2BF9C, 0x13482
+
+
+def guest_speaker(ctx, form):
+    ctx.console_on("host", f"{form:X}.moveto player")
+    ctx.console_on("host", f"{form:X}.setrestrained 1")
+    pickup.connect(ctx)
+    ctx.wait_for("guest can speak after arrival", lambda: ctx.takes_input("guest"), 15)
+
+    def ready(host, guest):
+        return population.representative(host, guest, population.one(host, "form", form))
+
+    actors = population.observe(ctx, f"{form:X} is alive with one ready copy", ready, timeout=20)
+    return ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]
+
+
+def gift_list(ctx):
+    ctx.wait_for("the guest sees the gift list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
+                 explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
+    if "GiftMenu" in ctx.menus("host"):
+        raise ctx.failure("The host opened the guest's gift menu")
+    print(f"Guest gift list {ctx.menu_entries('guest', 'GiftMenu')}")
+
+
+def choose_gift(ctx, item):
+    name = ctx.player_command("guest", {"cmd": "form", "form": item})["name"]
+    ctx.select_entry("guest", "GiftMenu", ITEM_LISTS + ".ItemsList", name)
+    ctx.tap_key("guest", ACTIVATE_KEY)
+    ctx.held_a_frame("guest")
+    still_open = "GiftMenu" in ctx.menus("guest")
+    print(f"Guest picked {name}. GiftMenu open after selection = {still_open}")
+    if still_open:
+        ctx.tap_key("guest", TAB_KEY)
+    ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
 
 
 def gift_finished(host, guest, before, after):
@@ -138,16 +172,7 @@ def gift(ctx):
     """A guest picks the healing line and gives Valdr one potion. Its value lets the host set stage 20."""
     population.fresh(ctx, HOME_CELL)
     ctx.console_on("host", "setstage dunMossMotherQST 10")
-    ctx.console_on("host", f"{VALDR:X}.moveto player")
-    ctx.console_on("host", f"{VALDR:X}.setrestrained 1")
-    pickup.connect(ctx)
-    ctx.wait_for("guest can speak after arrival", lambda: ctx.takes_input("guest"), 15)
-
-    def ready(host, guest):
-        return population.representative(host, guest, population.one(host, "form", VALDR))
-
-    actors = population.observe(ctx, "Valdr is alive with one ready copy", ready, timeout=20)
-    copy = ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]
+    copy = guest_speaker(ctx, VALDR)
     wait_for(ctx, "Valdr still needs help", MOSS_MOTHER,
              lambda h, g: all(at_stage(row, 10) and 20 not in row["done"] for row in (h, g)))
 
@@ -169,19 +194,59 @@ def gift(ctx):
         ctx.activate_on("guest", copy)
         native_followers.pick_line(ctx, "guest", copy, 0xB31F1, 0xB8C94)
         native_followers.pick_line(ctx, "guest", copy, 0xB31F0, 0x40F7E)
-        ctx.wait_for("the guest sees the potion list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
-                     explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
-        if "GiftMenu" in ctx.menus("host") or any(20 in r["done"] for r in read(ctx, MOSS_MOTHER).values()):
-            raise ctx.failure("The host opened the gift menu or Valdr healed before the guest chose")
-        name = ctx.player_command("guest", {"cmd": "form", "form": HEALING})["name"]
-        ctx.select_entry("guest", "GiftMenu", ITEM_LISTS + ".ItemsList", name)
-        ctx.tap_key("guest", ACTIVATE_KEY)
-        ctx.held_a_frame("guest")
-        if "GiftMenu" in ctx.menus("guest"):
-            ctx.tap_key("guest", TAB_KEY)
-        ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
+        gift_list(ctx)
+        if any(20 in r["done"] for r in read(ctx, MOSS_MOTHER).values()):
+            raise ctx.failure("Valdr healed before the guest chose")
+        choose_gift(ctx, HEALING)
         wait_for(ctx, "only the host resumes Valdr's script after one transfer", MOSS_MOTHER,
                  lambda h, g: gift_finished(h, g, before, counts()))
         print(f"Valdr reached stage 20 on both games. Player potion counts {before} -> {counts()}")
     finally:
         read(ctx, MOSS_MOTHER, stop=True)
+
+
+def supplies_ready(quest):
+    return bool(quest["flags"] & 1 and 40 in quest["done"] and 50 not in quest["done"]
+                and [3, False, ALVOR] in quest["native_roles"])
+
+
+def supplies_finished(host, guest, before, after):
+    """Stage 47 runs before the menu opens. It says nothing about the player's selection."""
+    return (47 in host["done"] and 47 in guest["done"] and not guest["fragments"]
+            and after == (before[0], before[1] + 1, before[2] - 1))
+
+
+def supplies(ctx):
+    """A guest asks Alvor for supplies and takes an item added on the host after arrival."""
+    population.fresh(ctx, HOME_CELL)
+    ctx.console_on("host", "startquest MQ102A")
+    ctx.console_on("host", "setstage MQ102A 40")
+    quest = lambda: ctx.player_command("host", {"cmd": "quest_status", "quest": RIVERWOOD})
+    ctx.wait_for("Alvor fills the Riverwood quest alias", lambda: supplies_ready(quest()), 15,
+                 explain=lambda: f"host quest {quest()}")
+    copy = guest_speaker(ctx, ALVOR)
+
+    def counts():
+        return (ctx.item_count("host", 0x14, SWEETROLL), ctx.item_count("guest", 0x14, SWEETROLL),
+                ctx.item_count("host", ALVOR, SWEETROLL))
+
+    old = counts()
+    if None in old:
+        raise ctx.failure(f"Cannot read original sweetroll counts {old}")
+    ctx.console_on("host", f"{ALVOR:X}.additem {SWEETROLL:X} 1")
+    before = (old[0], old[1], old[2] + 1)
+    ctx.wait_for("Alvor alone has the extra sweetroll", lambda: counts() == before, 10,
+                 explain=lambda: f"expected {before}, got {counts()}")
+    read(ctx, RIVERWOOD, arm=True)
+    try:
+        ctx.activate_on("guest", copy)
+        native_followers.pick_line(ctx, "guest", copy, 0x2D74B)
+        gift_list(ctx)
+        if counts() != before or ctx.item_count("guest", copy, SWEETROLL) != before[2]:
+            raise ctx.failure(f"Alvor's gift list opened without the host stock {before}. Got {counts()}")
+        choose_gift(ctx, SWEETROLL)
+        wait_for(ctx, "one sweetroll moved from Alvor to the guest", RIVERWOOD,
+                 lambda h, g: supplies_finished(h, g, before, counts()))
+        print(f"Host, guest and Alvor sweetroll counts {before} -> {counts()}")
+    finally:
+        read(ctx, RIVERWOOD, stop=True)

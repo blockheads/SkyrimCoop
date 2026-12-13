@@ -26,6 +26,25 @@ class NativeQuests(unittest.TestCase):
         self.assertEqual(read.call_count, 3)
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
+    def test_alvors_line_requires_the_right_active_alias_and_the_original_offer(self):
+        good = dict(flags=1, done=[40], native_roles=[[3, False, native_quests.ALVOR]])
+        self.assertTrue(native_quests.supplies_ready(good))
+        for changed in (dict(flags=0), dict(done=[]), dict(done=[40, 50]), dict(native_roles=[]),
+                        dict(native_roles=[[4, False, native_quests.ALVOR]]),
+                        dict(native_roles=[[3, True, native_quests.ALVOR]])):
+            self.assertFalse(native_quests.supplies_ready(good | changed))
+
+    def test_the_supplies_line_needs_a_transfer_even_when_its_begin_fragment_ran(self):
+        host = dict(done=[40, 47], fragments=1)
+        guest = dict(done=[40, 47], fragments=0)
+        before, after = (2, 5, 1), (2, 6, 0)
+        self.assertTrue(native_quests.supplies_finished(host, guest, before, after))
+        for wrong in (before, (3, 5, 0), (2, 6, 1), (2, 7, 0), (2, 6, None)):
+            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong))
+        for changed in (dict(done=[40]), dict(fragments=1)):
+            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after))
+        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after))
+
     def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
         before = (4, 2)
         host = dict(done=[10, 20], fragments=1)
