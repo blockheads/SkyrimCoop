@@ -148,6 +148,30 @@ class Cache(unittest.TestCase):
     def key(self):
         return self.inputs().key("Code/a/A.cpp")
 
+    def test_target_order_does_not_change_the_key_but_include_order_does(self):
+        source = "Code/a/A.cpp"
+        first = {"directory": str(self.root), "file": source, "arguments": ["clang++", "-ICode/b", "-ICode/c"]}
+        second = {"directory": str(self.root), "file": source, "arguments": ["clang++", "-DOTHER"]}
+        key = lint.Inputs([first, second]).key(source)
+        self.assertEqual(key, lint.Inputs([second, first]).key(source))
+        self.assertNotEqual(key, lint.Inputs([first]).key(source))
+        first["arguments"] = ["clang++", "-ICode/c", "-ICode/b"]
+        self.assertNotEqual(key, lint.Inputs([first, second]).key(source))
+
+    def test_a_shared_source_depends_on_each_targets_own_headers(self):
+        source = "Code/a/A.cpp"
+        other = self.root / "Code/c/B.h"
+        other.parent.mkdir()
+        other.write_text("int other;\n")
+        commands = [{"directory": str(self.root), "file": source, "arguments": ["clang++", f"-ICode/{folder}"]}
+                    for folder in ("b", "c")]
+        inputs = lint.Inputs(commands)
+        self.assertEqual(inputs.reads(source), {self.root / source, other, self.root / "Code/b/B.h",
+                                               self.root / "Code/b/C.h"})
+        before = inputs.key(source)
+        other.write_text("int changed;\n")
+        self.assertNotEqual(before, lint.Inputs(commands).key(source))
+
     def test_a_forced_include_changes_the_key(self):
         before = self.key()
         (self.root / "Code/b/Pch.h").write_text("int q;\n")

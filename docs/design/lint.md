@@ -58,7 +58,9 @@ optional access check because tidy cannot see that `REQUIRE` ends the case. Docu
 on its line with `// NOLINT(<check>): <why>`. A tool crash or parse failure is a finding.
 
 The cache (`build/lint/clean.json`) depends on source, included and forced headers, compiler arguments,
-rules and tool version. The original measurements were 2–35 s per file, about 70% in the analyzer.
+rules and tool version. For a source shared by several targets, lint follows each target's include
+paths separately. The cache ignores the order in which Xmake lists targets and preserves the order
+of arguments within each command. The original measurements were 2–35 s per file, about 70% in the analyzer.
 The scheduler budgets 1.2 GB per job, up to eight jobs, with two when memory information is unavailable.
 
 ## AST rules

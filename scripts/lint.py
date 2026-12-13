@@ -330,9 +330,10 @@ class Inputs:
     the #if around it: a superset is safe), and the lint's own rules."""
 
     def __init__(self, database):
-        self.commands = {}  # a file built twice (two targets) is checked under both commands' inputs
+        self.commands = {}
         for entry in database:
-            self.commands.setdefault(relative(Path(entry["directory"]) / entry["file"]), []).extend(entry["arguments"])
+            file = relative(Path(entry["directory"]) / entry["file"])
+            self.commands.setdefault(file, []).append(entry["arguments"])
         self.texts, self.found = {}, {}
         rules = sorted((ROOT / "Code").rglob(".clang-tidy")) + [RULES, Path(__file__)]
         tools = str((LLVM / "clang-tidy").stat().st_mtime_ns).encode()  # a new LLVM checks more
@@ -373,8 +374,13 @@ class Inputs:
         return self.found[key]
 
     def reads(self, file):
-        """The file and every header of ours it includes, through other headers too."""
-        arguments = self.commands.get(file, [])
+        """Two targets can resolve the same include to different headers."""
+        paths = set()
+        for arguments in self.commands.get(file, [[]]):
+            paths.update(self.command_reads(file, arguments))
+        return paths
+
+    def command_reads(self, file, arguments):
         directories = self.directories(arguments)
         seen, pending = set(), [ROOT / file] + [found for name in self.forced(arguments)
                                                 if (found := self.resolve(name, ROOT, directories))]
@@ -389,7 +395,9 @@ class Inputs:
         return seen
 
     def key(self, file):
-        digest = hashlib.sha256(self.rules + json.dumps(self.commands.get(file, [])).encode())
+        # Xmake can list the targets in any order. Keep the arguments inside each command in order.
+        commands = sorted(self.commands.get(file, []))
+        digest = hashlib.sha256(self.rules + json.dumps(commands).encode())
         for path in sorted(self.reads(file)):
             digest.update(str(path).encode() + self.text(path))
         return digest.hexdigest()
