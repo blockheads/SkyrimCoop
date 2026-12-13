@@ -1,6 +1,7 @@
 #pragma once
 #include <fake/FakeCombat.h>
 #include <fake/FakeDeath.h>
+#include <fake/FakeFollowers.h>
 #include <fake/FakeMagic.h>
 #include <fake/FakeStealth.h>
 #include <fake/FakeTracking.h>
@@ -16,6 +17,7 @@ struct Fighter
     FakeInventory bag;
     FakeCopies actors;
     FakeCombat native;
+    FakeFollowers followers;
     FakeMagic magic;
     FakeWorld refs;
     FakeStealth stealth;
@@ -29,7 +31,8 @@ struct Fighter
           game(world, id, ana, body,
                {.inventory = bag, .copies = &actors, .movement = aMovement ? &playback : nullptr,
                 .animation = aAnimation ? &playback : nullptr, .combat = &native, .death = &life,
-                .objects = &refs, .magic = &magic, .stealth = &stealth, .tracking = &tracking})
+                .objects = &refs, .magic = &magic, .followers = &followers, .stealth = &stealth,
+                .tracking = &tracking})
     {
         magic.player = body;
     }

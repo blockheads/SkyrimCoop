@@ -1,6 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/ConversationGames.h>
-#include <fake/FakeCombat.h>
+#include <fake/FightGames.h>
 #include <fake/FixtureGame.h>
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
@@ -381,68 +381,40 @@ TEST_CASE_METHOD(TravelGames, "A story Follow loses its last living target and p
     CHECK(ai.restarts.size() == restarts);
 }
 
-TEST_CASE("A guest hitting the host leaves the host's follower fighting the party's enemy",
-          "[combat][followers][friendly-fire][req:party/between-players:R3]")
+TEST_CASE_METHOD(FightGames, "A guest hitting the host leaves the host's follower fighting the party's enemy",
+                 "[combat][followers][friendly-fire][req:party/between-players:R3]")
 {
-    FakeInventory hostBag, guestBag;
-    FakeCopies hostActors, guestActors;
-    FakeCombat home, away;
-    FakeFollowers ai;
-    FixtureGame host{world, ana, ana, first,
-                     {.inventory = hostBag, .copies = &hostActors, .combat = &home, .followers = &ai}};
-    Game guest{world, ben, ana, second, {.inventory = guestBag, .copies = &guestActors, .combat = &away}};
-    REQUIRE(host.Join(ana, {first}));
-    REQUIRE(host.Join(ben, {second}));
-    uint64_t now = 1000;
-    const auto settle = [&] {
-        for (int i = 0; i < 12; ++i)
-        {
-            now += 50;
-            for (auto& packet : guest.Outgoing())
-                host.Bind(ben).Receive(std::move(packet.bytes));
-            host.UpdateAt(now);
-            for (auto& packet : host.Outgoing())
-                guest.Bind(ana).Receive(std::move(packet.bytes));
-            guest.UpdateAt(now);
-            host.BetweenFrames();
-            guest.BetweenFrames();
-        }
-    };
-
     constexpr ActorLife wolf{SubjectId{0x7334}, LifeId{8}};
     constexpr ActorLife follower{NpcSubject(kPlaced), LifeId{1}};
-    host.Actors().Report(Dressed(first));
     host.Actors().Report(Dressed(follower));
     host.Actors().Report(Dressed(wolf));
-    guest.Actors().Report(Dressed(second));
-    auto& npc = ai.Add(kPlaced, follower);
+    auto& npc = home.followers.Add(kPlaced, follower);
     host.FollowerChanged(Order(npc, FollowerWrite::Follow, ana, first));
-    settle();
-    REQUIRE(guest.Companions().FindMember(follower));
-    REQUIRE(guest.Companions().FindMember(follower)->leader == first);
+    Frames(12);
+    REQUIRE(guest.game.Companions().FindMember(follower));
+    REQUIRE(guest.game.Companions().FindMember(follower)->leader == first);
 
     // Skyrim chose the wolf. Even a remembered injury from the guest must not make the follower pursue players.
     npc.combat = true;
-    home.local[wolf.actor] = {wolf, 1, 17, second, {second}};
-    home.local[follower.actor] = {follower, 1, 18, wolf, {wolf}};
-    REQUIRE(home.input);
-    home.input->LostHealth(follower, second, 1);
-    settle();
-    REQUIRE(guest.InCombat(ben));
-    REQUIRE(away.copies.at(follower.actor).target == wolf);
-    REQUIRE(away.input);
-    away.input->Landed({second, first, 7});
-    settle();
-    CHECK(home.hits == std::vector{Strike{second, first, 7, 0, 1}});
-    CHECK(home.retaliated.empty());
-    CHECK(home.enemies.at(wolf.actor).hostile);
-    const auto& ally = home.enemies.at(follower.actor);
+    home.native.local[wolf.actor] = {wolf, 1, 17, second, {second}};
+    home.native.local[follower.actor] = {follower, 1, 18, wolf, {wolf}};
+    REQUIRE(home.native.input);
+    home.native.input->LostHealth(follower, second, 1);
+    Frames(12);
+    REQUIRE(guest.game.InCombat(ben));
+    REQUIRE(guest.native.copies.at(follower.actor).target == wolf);
+    guest.StrikeAt(first, 7);
+    Frames(12);
+    CHECK(home.native.hits == std::vector{Strike{second, first, 7, 0, 1}});
+    CHECK(home.native.retaliated.empty());
+    CHECK(home.native.enemies.at(wolf.actor).hostile);
+    const auto& ally = home.native.enemies.at(follower.actor);
     REQUIRE(ally.injuries.size() == 1);
     CHECK(ally.injuries.front().player == second);
     CHECK_FALSE(ally.hostile);
-    CHECK(away.copies.at(follower.actor).target == wolf);
-    CHECK(away.copies.at(follower.actor).enemies == std::vector{wolf});
-    CHECK_FALSE(guest.InCombat(ana));
+    CHECK(guest.native.copies.at(follower.actor).target == wolf);
+    CHECK(guest.native.copies.at(follower.actor).enemies == std::vector{wolf});
+    CHECK_FALSE(guest.game.InCombat(ana));
 }
 
 TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and leaves an idle follower alone",
