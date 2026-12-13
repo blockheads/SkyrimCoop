@@ -780,7 +780,7 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
     CHECK(late.view.enabled == UINT32_MAX);
 }
 
-TEST_CASE_METHOD(SceneGames, "An expired dragon absorb stays over while a held fade reaches a late guest",
+TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and the held fade",
                  "[screen][join][dragonborn][req:general/arriving-later:R2][req:general/arriving-later:R3]")
 {
     const ScreenEffect absorb{.op = ScreenOp::Image, .form = 0x280be, .strength = 1.f};
@@ -790,8 +790,14 @@ TEST_CASE_METHOD(SceneGames, "An expired dragon absorb stays over while a held f
     Frames();
     REQUIRE(home.images.size() == 2);
     REQUIRE(away.images.size() == 2);
-    home.images.erase(absorb.form);
-    away.images.erase(absorb.form);
+    const bool running = GENERATE(false, true);
+    if (running)
+        home.images.at(absorb.form) = {.elapsed = 1.75f, .duration = 2.f};
+    else
+    {
+        home.images.erase(absorb.form);
+        away.images.erase(absorb.form);
+    }
     Frames();
 
     FakeInventory bag;
@@ -801,9 +807,16 @@ TEST_CASE_METHOD(SceneGames, "An expired dragon absorb stays over while a held f
     REQUIRE(host.Join(cy, {third}));
     Frames();
     arrival.BetweenFrames();
-    CHECK(late.played == std::vector{dark});
     CHECK(home.played == std::vector{absorb, dark});
     CHECK(away.played == home.played);
+    if (running)
+    {
+        auto partial = absorb;
+        partial.elapsed = 1.75f;
+        CHECK(late.played == std::vector{partial, dark});
+        return;
+    }
+    CHECK(late.played == std::vector{dark});
 
     REQUIRE(vm->Post(other, absorb));
     Frames();

@@ -1,6 +1,7 @@
 #include <Messages/SceneMessages.h>
 #include <algorithm>
 #include <scenes/HostScenes.h>
+#include <scenes/Playback.h>
 #include <scenes/rules/Screen.h>
 #include <utility>
 
@@ -12,6 +13,14 @@ void HostScenes::Send(PlayerId aAudience, const NotifyMessage& aMessage)
         m_output.Broadcast(aMessage);
     else
         m_output.SendTo(aAudience, aMessage);
+}
+
+void HostScenes::RefreshSharedImages(const ScenePort& aPort)
+{
+    for (auto& [key, layers] : m_holders)
+        if (key.first == PlayerId{})
+            RefreshImages(layers, aPort);
+    std::erase_if(m_holders, [](const auto& entry) { return entry.second.empty(); });
 }
 
 void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)

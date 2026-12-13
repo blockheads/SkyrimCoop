@@ -9,7 +9,7 @@ struct FakeScenes final : ScenePort
 {
     ScreenView view{.enabled = UINT32_MAX};
     std::vector<ScreenEffect> played;
-    std::map<uint32_t, float> images; // A timed effect can end without a script calling Remove.
+    std::map<uint32_t, ImageTime> images; // A timed effect can end without a script calling Remove.
     std::vector<SceneTarget> targets;
     std::vector<ScreenQuestion> shown;
     std::vector<ActionId> closed;
@@ -18,6 +18,12 @@ struct FakeScenes final : ScenePort
     bool refuse{}, busyPlayer{};
     unsigned attempts{};
 
+    [[nodiscard]] std::optional<ImageTime> Image(uint32_t aForm) const override
+    {
+        if (const auto it = images.find(aForm); it != images.end())
+            return it->second;
+        return {};
+    }
     [[nodiscard]] ScreenView Read() const override
     {
         return view;
@@ -59,7 +65,7 @@ struct FakeScenes final : ScenePort
             if (aEffect.release)
                 images.erase(aEffect.form);
             else
-                images[aEffect.form] = 0;
+                images[aEffect.form] = {.elapsed = aEffect.elapsed};
             break;
         case ScreenOp::Controls:
             if (aEffect.release)

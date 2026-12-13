@@ -6,10 +6,30 @@
 
 namespace Coop
 {
+void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort)
+{
+    for (auto it = aLayers.begin(); it != aLayers.end();)
+    {
+        if (it->effect.op == ScreenOp::Image)
+        {
+            const auto elapsed = ImageElapsed(aPort.Image(it->effect.form));
+            if (!elapsed)
+            {
+                it = aLayers.erase(it);
+                continue;
+            }
+            it->effect.elapsed = *elapsed;
+        }
+        ++it;
+    }
+}
+
 void ScreenPlayback::Change(ScenePort& aPort, const ScreenChange& aChange)
 {
     if (m_detached)
         return;
+    if (aChange.effect.op == ScreenOp::Image)
+        RefreshImages(m_layers, aPort);
     auto next = ChangeScreen(m_layers, aChange);
     const auto step = ScreenStep(m_layers, next, aChange.effect);
     std::optional<ScreenEffect> perspective;
@@ -120,6 +140,7 @@ void ScreenPlayback::Detach(ScenePort* apOld)
     if (!apOld)
         return; // The replacement owns its own camera, controls and forms.
     ReturnCamera(*apOld);
+    RefreshImages(m_layers, *apOld);
     for (const auto& release : ReleaseScreen(std::exchange(m_layers, {})))
         Play(*apOld, release);
     if (m_taken.driven)

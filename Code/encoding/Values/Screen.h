@@ -35,10 +35,13 @@ struct ScreenEffect
     uint32_t flags{}, form{};
     ActorLife target{};
     float strength{}, second{}, duration{};
+    float elapsed{}; // Age of an image already playing when a guest arrives.
     std::string text;
     template <class T> void Fields(T& a) noexcept
     {
         a(op, release, flags, form, target, strength, second, duration, Wire::Blob(text, kScreenText));
+        if (op == ScreenOp::Image)
+            a(elapsed);
     }
     bool operator==(const ScreenEffect&) const = default;
 };

@@ -11,6 +11,9 @@ void Scenes::Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPla
 {
     if (!m_session.AcceptingInput())
         return;
+    // Read last frame's effects before posting any that have yet to play.
+    if (apHost && m_port)
+        apHost->RefreshSharedImages(*m_port);
     for (auto& call : m_input->Drain(false))
     {
         if (apHost)

@@ -53,6 +53,28 @@ TEST_CASE("A second absorb can reapply the same image without duplicating a hold
     CHECK(ScreenStep(remaining, ChangeScreen(remaining, {ActionId{5}, other.holder, stop}), stop) == stop);
 }
 
+TEST_CASE("An image is still live at its last key and a held fade has no playback time",
+          "[screen][join][req:general/arriving-later:R2][req:general/arriving-later:R3]")
+{
+    CHECK_FALSE(ImageElapsed(std::nullopt));
+    CHECK(ImageElapsed(ImageTime{.elapsed = 15.f}) == 0.f);
+    CHECK(ImageElapsed(ImageTime{.elapsed = 1.25f, .duration = 1.25f}) == 1.25f);
+    CHECK_FALSE(ImageElapsed(ImageTime{.elapsed = 1.26f, .duration = 1.25f}));
+    CHECK_FALSE(ImageElapsed(ImageTime{.elapsed = std::numeric_limits<float>::infinity(), .duration = 1.f}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .elapsed = -1.f}));
+    CHECK_FALSE(
+        ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .elapsed = std::numeric_limits<float>::quiet_NaN()}));
+
+    const ScreenEffect partial{.op = ScreenOp::Image, .form = 123, .strength = .6f, .elapsed = .7f};
+    const ScreenChange joined{ActionId{1}, ActionId{1}, partial};
+    const auto held = ChangeScreen({}, joined);
+    CHECK(ScreenStep({}, held, partial) == partial);
+    auto fresh = partial;
+    fresh.elapsed = 0;
+    const auto both = ChangeScreen(held, {ActionId{2}, ActionId{2}, fresh});
+    CHECK_FALSE(ScreenStep(held, both, fresh));
+}
+
 TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions",
           "[messages][req:party/who-the-player-is:R7]")
 {

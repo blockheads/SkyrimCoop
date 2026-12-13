@@ -140,6 +140,9 @@ std::optional<ScreenEffect> Current(const ScreenLayers& aLayers, const ScreenEff
             else
                 result = layer.effect;
         }
+    // A playback offset positions a newly joined image once. It doesn't change the hold.
+    if (result)
+        result->elapsed = 0;
     return result;
 }
 } // namespace
@@ -163,6 +166,7 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
     case ScreenOp::Cart:
         return true;
     case ScreenOp::Image:
+        return aEffect.form && std::isfinite(aEffect.elapsed) && aEffect.elapsed >= 0;
     case ScreenOp::Music:
     case ScreenOp::Help:
         return aEffect.form != 0;
@@ -218,6 +222,17 @@ bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAn
 {
     return aBox.id == aAnswer.id && aBox.chooser == aSender && aAnswer.button < aBox.box.buttons.size() &&
            Offered(aBox.box.buttons[aAnswer.button]);
+}
+
+std::optional<float> ImageElapsed(std::optional<ImageTime> aTime)
+{
+    if (!aTime)
+        return {};
+    if (!aTime->duration)
+        return 0.f;
+    if (!std::isfinite(aTime->elapsed) || !std::isfinite(*aTime->duration) || aTime->elapsed > *aTime->duration)
+        return {};
+    return std::max(aTime->elapsed, 0.f);
 }
 
 bool Lasting(ScreenOp aOp)
@@ -277,7 +292,7 @@ std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers)
         }
         auto& stop = stops.emplace_back(layer.effect);
         stop.release = true;
-        stop.duration = stop.strength = 0;
+        stop.duration = stop.strength = stop.elapsed = 0;
     }
     return stops;
 }
@@ -318,7 +333,7 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
         return step;
     }
     if (next)
-        return next;
+        return aCall.op == ScreenOp::Image && !aCall.release ? aCall : *next;
     auto stop = aCall;
     stop.release = true;
     return stop;

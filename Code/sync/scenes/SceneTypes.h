@@ -57,6 +57,12 @@ struct ScenePlayer
     MenuInput menu{};
 };
 
+struct ImageTime
+{
+    float elapsed{};
+    std::optional<float> duration; // An unanimated modifier stays until removed.
+};
+
 struct ScreenView
 {
     uint32_t enabled{};

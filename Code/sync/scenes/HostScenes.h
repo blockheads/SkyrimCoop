@@ -5,12 +5,15 @@
 
 namespace Coop
 {
+struct ScenePort;
+
 class HostScenes
 {
   public:
     explicit HostScenes(Session& aSession) : m_output(aSession), m_host(aSession.Local())
     {
     }
+    void RefreshSharedImages(const ScenePort& aPort);
     void Show(ScreenCall aCall, std::span<const PlayerId> aPlayers);
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
     void Join(GameLoop, PlayerId aPlayer);
