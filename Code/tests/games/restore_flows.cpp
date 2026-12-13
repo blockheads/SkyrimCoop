@@ -144,9 +144,16 @@ TEST_CASE_METHOD(SaveGames, "A merchant reopens from the loaded native inventory
     auto& vendor = homeHolders.objects[counter.form];
     vendor = {22, {}, {{StackKey{boots}, 4}, {goldStack, 36}}};
     awayHolders.objects[counter.form].handle = counter.handle;
+    now += 100; // Let the next NPC scan see the merchant.
     Frame(8);
-    const auto earlier = SaveNow();
+    auto earlier = SaveNow();
     const auto nativeStock = vendor.items;
+    auto records = ReadRecords(earlier);
+    REQUIRE(records);
+    REQUIRE(records->inventory.legacyStock.empty());
+    // A v23 listing can be stale. The loaded merchant's real lists take precedence.
+    records->inventory.legacyStock.push_back({SubjectId{counter.form}, boots, 1, 99, 1});
+    earlier.coSave = ProjectCoSave(earlier.coSave, WriteRecords(*records)).value();
     const auto open = [&] {
         guest.Holders().Use({counter, {}, false, BarterPrice{}});
         Frame(8);
@@ -169,6 +176,9 @@ TEST_CASE_METHOD(SaveGames, "A merchant reopens from the loaded native inventory
     CHECK(awayBag.bag.at(goldStack) == 41);
     open();
     CHECK(awayHolders.objects.at(counter.form).items == nativeStock);
+    const auto after = ReadRecords(SaveNow());
+    REQUIRE(after);
+    CHECK(after->inventory.legacyStock.empty());
 }
 
 TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled one or a new one",
