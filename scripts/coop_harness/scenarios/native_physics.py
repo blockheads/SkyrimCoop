@@ -1,6 +1,5 @@
 """Drop a guest-held tankard on both games using the normal keyboard handler."""
 import math
-import subprocess
 import time
 
 from . import carry, pickup
@@ -33,7 +32,7 @@ def resting(rows, flight, high):
 
 
 def run(ctx):
-    """Use fresh RiverwoodSleepingGiantInn games. Hold E through the lift, then release it once."""
+    """Use fresh RiverwoodSleepingGiantInn games. Hold E to grab, lift, then tap E to drop."""
     pickup.connect(ctx)
     player = ctx.game("guest").read_status()["player_id"]
     rows = {}
@@ -56,26 +55,23 @@ def run(ctx):
     before = dict(rows)
     ctx.wait_for("guest takes input before the lift", lambda: ctx.takes_input("guest"), 10)
     carry.aim(ctx, "guest")
-    env, window = ctx.game_window("guest")
-    subprocess.run(["xdotool", "windowfocus", window], env=env, check=True)
-    try:
-        subprocess.run(["xdotool", "keydown", "e"], env=env, check=True)
-        wait("Guest holds the tankard", lambda r: carry.carrying(r, before, player))
-        # A sudden turn can break the grip. Share the lift deadline with the two-game readback.
-        deadline = time.monotonic() + 10
-        action = ctx.act_start("guest", {
-            "name": "lift the tankard", "turn": {"pitch": -24, "rate": 30},
-            "keep": [{"holding": carry.TANKARD}], "until": ["aimed"], "seconds": 10,
-        })
-        outcome = ctx.act_finish("guest", action, max(0, deadline - time.monotonic()))
-        if outcome["status"] != "done":
-            raise ctx.failure(f"Guest tankard lift failed {outcome}")
-        wait("Both bodies lift", lambda r: carry.carrying(r, before, player)
-             and r["guest"]["body"][2] > before["guest"]["body"][2] + 20,
-             seconds=max(0, deadline - time.monotonic()))
-        high = rows["guest"]["body"][2]
-    finally:
-        subprocess.run(["xdotool", "keyup", "e"], env=env, check=True)
+    carry.key(ctx, "guest", "e", 1.0)
+    wait("Guest holds the tankard", lambda r: carry.carrying(r, before, player))
+    # A sudden turn can break the grip. Share the lift deadline with the two-game readback.
+    deadline = time.monotonic() + 10
+    action = ctx.act_start("guest", {
+        "name": "lift the tankard", "turn": {"pitch": -24, "rate": 30},
+        "keep": [{"holding": carry.TANKARD}], "until": ["aimed"], "seconds": 10,
+    })
+    outcome = ctx.act_finish("guest", action, max(0, deadline - time.monotonic()))
+    if outcome["status"] != "done":
+        raise ctx.failure(f"Guest tankard lift failed {outcome}")
+    wait("Both bodies lift", lambda r: carry.carrying(r, before, player)
+         and r["guest"]["body"][2] > before["guest"]["body"][2] + 20,
+         seconds=max(0, deadline - time.monotonic()))
+    high = rows["guest"]["body"][2]
+    # Releasing the grab key leaves the item in hand. The next activation lets it go.
+    carry.key(ctx, "guest", "e", 0.12)
 
     wait("Guest writes the released flight", lambda r: released(r, player), 4)
     flight = rows["guest"]["physics"]["action"]
