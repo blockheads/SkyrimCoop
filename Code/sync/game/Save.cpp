@@ -173,14 +173,14 @@ bool Game::NativeChangesPending() const
     return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
-bool Game::ReadyToSave(const Capture* apCapture) const
+bool Game::ReadyToSave(const Host& aHost, const Capture* apCapture) const
 {
-    if (!m_live->host || Paused() || m_leaveAfterTransfer || !m_live->host->visits.Playing(m_hostId))
+    if (Paused() || m_leaveAfterTransfer || !aHost.visits.Playing(m_hostId))
         return false;
     if (apCapture && !apCapture->records.empty())
         return false;
     // Only a fresh private capture needs Skyrim's scratch slot. Visits expires the wait on the serial update.
-    const SaveBoundary boundary{!m_live->host->inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
+    const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
                                 !apCapture || apCapture->loaded || m_ports.saves->CanSave()};
     return DecideSave(boundary, apCapture ? apCapture->since.value_or(m_now) : m_now, m_now) == SaveStep::Capture;
 }
@@ -191,7 +191,7 @@ std::optional<WorldSave> Game::SavePoint()
         return {};
     auto& host = *m_live->host;
     const auto& batch = host.visits.capture;
-    if (!ReadyToSave(batch ? &*batch : nullptr))
+    if (!ReadyToSave(host, batch ? &*batch : nullptr))
         return {};
     auto point = host.Snapshot(batch ? batch->key : SaveKey{World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(point))
@@ -260,7 +260,7 @@ bool PartyArchive::KeepTimers(const SaveAccess& aLast)
 
 std::shared_ptr<const std::string> Game::SavingRecords()
 {
-    if (!ReadyToSave())
+    if (!m_live->host || !ReadyToSave(*m_live->host))
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;

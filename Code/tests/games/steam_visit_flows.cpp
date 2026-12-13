@@ -470,7 +470,7 @@ TEST_CASE_METHOD(SteamVisit, "The host retires the departing guest's Steam tunne
     Choose(other, retained, CharacterSourceRow::Host);
     Until([&] { return other.net.InParty(); });
     const auto before = guest.net.Playing()->Actors().Status();
-    auto& game = *host.net.Playing();
+    const auto& game = *host.net.Playing();
     REQUIRE(game.PlayingCharacter(before->here));
 
     auto updated = brought;
