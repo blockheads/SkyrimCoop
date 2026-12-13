@@ -270,6 +270,9 @@ TEST_CASE_METHOD(TravelGames, "A guest stage accepted before the last fast trave
         Frames(1);
     REQUIRE(away.native.checks == 1);
     REQUIRE(other.native.checks == 1);
+    if (!home.native.checks)
+        Frames(1);
+    REQUIRE(home.native.checks == 1);
 
     const StageRequest stage{kVampireQuest, 0x5c625, 25};
     home.scripts.links.insert({stage.source, stage.quest});
