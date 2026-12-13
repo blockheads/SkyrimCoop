@@ -275,6 +275,10 @@ TEST_CASE("A directed spell keeps its doer or chooses the nearest comparable liv
     const ScriptCause pulled{world, {{}, npc, host, first}};
     CHECK(view.Directed(pulled, ranges)->player == host);
     CHECK(view.Directed(worldAct, ranges)->player == guest);
+    view.party.front().travelling = true;
+    CHECK(view.Directed(pulled, ranges)->player == host); // Travel does not transfer the original player's deed.
+    CHECK(view.Directed(worldAct, ranges)->player == guest);
+    view.party.front().travelling = false;
     const std::array withoutOrigin{ScriptRange{host}, ScriptRange{guest}};
     CHECK_FALSE(view.Directed(worldAct, {}));
     CHECK(view.Directed(worldAct, withoutOrigin)->player == host);
