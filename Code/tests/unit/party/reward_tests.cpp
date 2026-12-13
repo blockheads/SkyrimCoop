@@ -69,7 +69,7 @@ TEST_CASE("Only the dialogue picker can receive personal speech practice",
     constexpr WorldId world{31};
     constexpr PlayerId host{8}, guest{13};
     constexpr ActorLife local{SubjectId{2}, LifeId{6}}, remote{SubjectId{3}, LifeId{7}};
-    auto view = std::make_shared<ScriptView>(ScriptView{world, host, host, {{host, local}}});
+    const auto view = std::make_shared<const ScriptView>(ScriptView{world, host, host, {{host, local}}});
     const RewardSource persuade{.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"};
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
     const ScriptCause picked{world, {.player = guest, .character = remote}};

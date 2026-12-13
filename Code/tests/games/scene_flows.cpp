@@ -928,7 +928,7 @@ TEST_CASE("Only continuing party fades survive entry from the host save",
         }
     };
     const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
-    enum class Fade { Solo, Shared, Private };
+    enum class Fade : uint8_t { Solo, Shared, Private };
     const auto source = GENERATE(Fade::Solo, Fade::Shared, Fade::Private);
     if (source == Fade::Solo)
         home.images[dark.form] = {};

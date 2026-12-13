@@ -159,7 +159,7 @@ JoinStage Entering(EntryPhase aEntry, LoadResult aLoading) noexcept
     switch (aEntry)
     {
     case EntryPhase::Waiting:
-        return {JoinState::ReceivingWorld, "Waiting for the host's game to save. Joining as soon as it can."};
+        return {JoinState::ReceivingWorld, "Waiting for the host's game to save."};
     case EntryPhase::MissingBase:
     case EntryPhase::Transfer:
         if (aLoading == LoadResult::Refused || aLoading == LoadResult::Failed)
