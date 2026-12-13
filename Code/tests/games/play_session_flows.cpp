@@ -139,6 +139,44 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
     CHECK(local.native.archive.Current() == pinned->records);
 }
 
+TEST_CASE_METHOD(TransportGames, "A pickup arriving during a save waits for the next host frame",
+                 "[play][transport][save-freeze][req:features/session:R3]")
+{
+    here.objects[cup] = true;
+    here.stacks[cup] = {plainMug, 1};
+    Connect();
+    const auto pinned = local.native.access.Read();
+    REQUIRE(pinned->records);
+    REQUIRE(ManualSave(local) == SaveAction::Write);
+    const bool remote = GENERATE(false, true);
+    const auto check = [&] {
+        return CheckHostSave(local.native.access, pinned, local.native.input.get()).reason == SaveFailure::None;
+    };
+    const auto saved = Runtime::SaveWrite::Run(
+        {pinned->records},
+        [&] {
+            (remote ? guest : host).Callbacks()->pickups.Post(cup);
+            // The guest can flush its request while the host is inside Skyrim's save call.
+            visitor.Frame(++now);
+            visitor.Frame(++now);
+            CHECK(here.objects.at(cup));
+            CHECK(here.pickups.empty());
+            CHECK(there.pickups.empty());
+            const auto record = Runtime::PinnedRecords();
+            CHECK(record.version == kWorldRecordVersion);
+            CHECK(record.bytes == pinned->records);
+            Runtime::RecordWritten(true);
+            return true;
+        },
+        check);
+    REQUIRE(saved == SaveFailure::None);
+    Until([&] { return !here.objects.at(cup) && !there.objects.at(cup); });
+    const auto& winner = remote ? there : here;
+    const auto& other = remote ? here : there;
+    CHECK(winner.pickups == std::vector{Quantity{plainMug, 1}});
+    CHECK(other.pickups.empty());
+}
+
 TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the replacement with a new input",
                  "[play][transport][load][req:features/session:R3]")
 {
