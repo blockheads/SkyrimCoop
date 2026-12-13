@@ -472,6 +472,70 @@ TEST_CASE("A departed picker leaves the party charge but no personal operations"
     CHECK_FALSE(line.Plan(remove).suppress);
 }
 
+TEST_CASE("A departed picker keeps the origin of a child query, sale and story grant distinct",
+          "[departed-deed][scripts][req:party/the-partys:R5][req:party/each-players-own:R4]")
+{
+    auto view = Party();
+    view.party.pop_back();
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    const auto gone = CurrentDeed(view, picked);
+    const auto child = Invocation(view, gone, lever, 0x14);
+    CHECK(child.departed);
+    CHECK(child.line.player == PlayerId{});
+    const auto sell = PlanNative(view, gone, {{"ObjectReference", "RemoveItem"}, 0x14, 26});
+    CHECK(sell.suppress);
+    CHECK(sell.nextSeller == guest);
+    NativeCall pay{{"ObjectReference", "AddItem"}, 0x14, 15};
+    pay.origin = RewardSource{.self = 0x14, .questFragment = true};
+    const auto sale = PlanNative(view, gone, pay, guest);
+    CHECK(sale.suppress);
+    CHECK_FALSE(sale.items);
+    CHECK(sale.nextSeller == PlayerId{});
+    const auto reward = PlanNative(view, gone, pay);
+    REQUIRE(reward.items);
+    CHECK(reward.items->operation == ScriptOp::Gift);
+    CHECK_FALSE(reward.suppress);
+    pay.origin->equipment = true;
+    CHECK(PlanNative(view, gone, pay).suppress);
+    NativeCall dress{{"Actor", "EquipItem"}, 0x14, 0xcee80};
+    dress.kind.task = NativeTask::Dress;
+    dress.origin = RewardSource{.self = 0x14, .questFragment = true};
+    const auto outfit = PlanNative(view, gone, dress);
+    REQUIRE(outfit.items);
+    CHECK(outfit.items->operation == ScriptOp::Dress);
+    dress.preventRemoval = true;
+    CHECK(PlanNative(view, gone, dress).suppress);
+}
+
+TEST_CASE("Only a host story job can outlive its addressee, never its world or resolved destination",
+          "[departed-deed][script-items][req:party/the-partys:R4]")
+{
+    auto view = Party();
+    view.party.pop_back();
+    ScriptAction gift{ScriptOp::Gift, guest, second, {}, kGold, 40};
+    DelayedScript job{72, {world}, false, {}, false, gift};
+    const ScriptItemRun retired{kGold, 40, {}, 0};
+    CHECK(CompletedItem(view, job, retired) == gift);
+    CHECK_FALSE(CompletedItem(view, job, {kGold, 40, {}, 0x14}));
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 40, {}, 0}));
+    CHECK_FALSE(CompletedItem(view, job, {kGold, 40, copy, 0}));
+    job.cause.world = WorldId{99};
+    CHECK_FALSE(CompletedItem(view, job, retired));
+    CHECK(DecideScriptOrder(host, host, gift, {}, {}).items);
+    CHECK_FALSE(DecideScriptOrder(host, guest, gift, {}, {}).items);
+    auto invalid = gift;
+    invalid.count = 0;
+    CHECK_FALSE(DecideScriptOrder(host, host, invalid, {}, {}).items);
+    invalid = gift;
+    invalid.target = npc;
+    CHECK_FALSE(DecideScriptOrder(host, host, invalid, {}, {}).items);
+    gift.operation = ScriptOp::Add;
+    job.cause.world = world;
+    job.items = gift;
+    CHECK_FALSE(CompletedItem(view, job, retired));
+    CHECK_FALSE(DecideScriptOrder(host, host, gift, {}, {}).items);
+}
+
 TEST_CASE("Only a matched filter on the calling quest groups a player's goods", "[scripts][req:party/party-payment:R5]")
 {
     auto view = Party();
