@@ -15,6 +15,7 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
         for (const auto* peer : {&away, &other})
         {
             REQUIRE(peer->clock.local.calendar);
+            CHECK(peer->clock.advances == 0);
             auto seen = *peer->clock.local.calendar;
             const auto& expected = *home.clock.local.calendar;
             CHECK(seen.Time >= expected.Time);
@@ -23,6 +24,7 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
             CHECK(seen == expected);
         }
     };
+    REQUIRE(home.clock.local.calendar == TimeModel{20, 22.5f, 201, 11, 31, 83});
     away.native.markers.emplace(88, road);
     away.native.skippedHours = 2.75f;
     other.native.skippedHours = 4; // Even if a following engine reports elapsed time.
@@ -42,6 +44,16 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
     Together(inn);
     CHECK(home.clock.advances == 2);
     CHECK(home.clock.local.calendar == TimeModel{20, 2.75f, 202, 0, 1, 84});
+    followsHost();
+
+    // Each native advance counts at most one midnight. Keep both days and the remainder.
+    const auto before = home.clock.advances;
+    away.native.skippedHours = 48.5f;
+    away.native.queue = QueuedMove{{}, 88};
+    Frames(15);
+    Together(road);
+    CHECK(home.clock.advances == before + 3);
+    CHECK(home.clock.local.calendar == TimeModel{20, 3.25f, 202, 0, 3, 86});
     followsHost();
 }
 
@@ -83,6 +95,26 @@ TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, th
     CHECK(other.native.nativeMoves == 1);
     Frames(20);
     CHECK(home.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "Either player's door takes both followers while the leader is still loading",
+                 "[travel][req:general/own-game-first:R5][req:features/travel:R1]")
+{
+    const bool hostLeads = GENERATE(false, true);
+    auto& leader = hostLeads ? home.native : away.native;
+    const auto& follower = hostLeads ? away.native : home.native;
+    leader.loading = true;
+    leader.queue = QueuedMove{cave, 0, true};
+    Frames(10);
+    CHECK(leader.Here() == inn);
+    CHECK(leader.follows.empty());
+    CHECK(follower.Here() == cave);
+    CHECK(other.native.Here() == cave);
+    leader.loading = false;
+    Frames(15);
+    Together(cave);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->native.nativeMoves == 1);
 }
 
 TEST_CASE_METHOD(TravelGames, "A host still loading can follow a guest whose marker changed cells",
@@ -175,7 +207,7 @@ TEST_CASE_METHOD(TravelGames, "The later of two simultaneous trips wins even wit
 }
 
 TEST_CASE_METHOD(TravelGames, "Fast travel asks every living owner exactly once and names a blocker",
-                 "[travel][fast-travel][req:features/travel:R1]")
+                 "[travel][fast-travel][req:features/travel:R1][req:party/the-partys:R7]")
 {
     away.native.markers.emplace(88, road);
     away.native.queue = QueuedMove{{}, 88};
@@ -214,12 +246,17 @@ TEST_CASE_METHOD(TravelGames, "Fast travel asks every living owner exactly once 
         Together(inn);
         CHECK(away.native.cancelled == 1);
         CHECK(away.native.nativeMoves == 0);
+        CHECK(home.native.nativeMoves == 0);
+        CHECK(other.native.nativeMoves == 0);
         CHECK(home.native.follows.empty());
+        CHECK(other.native.follows.empty());
         const auto lines = host.Tools().DrainChat();
         REQUIRE_FALSE(lines.empty());
         CHECK(lines.back().system);
         CHECK(lines.back().text.find("fast travel") != std::string::npos);
         CHECK(lines.back().text.find(host.Tools().Name(blocker)) != std::string::npos);
+        if (blocker == cy)
+            CHECK(lines.back().text.find("combat") != std::string::npos);
     }
 }
 
@@ -266,6 +303,10 @@ TEST_CASE_METHOD(TravelGames, "A gather brings both players onto the caller and 
     Frames(24);
     for (const auto* game : {&home, &away, &other})
         CHECK(game->overlaps.groups.size() == 1);
+    home.playback.player->x -= 150;
+    Frames(24);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->overlaps.groups.empty());
 }
 
 TEST_CASE_METHOD(TravelGames, "A joining guest follows the host's current position without moving anyone else",
@@ -601,14 +642,15 @@ TEST_CASE_METHOD(TravelGames, "The guest queues an exterior cell only between fr
 }
 
 TEST_CASE_METHOD(TravelGames, "A copy never steps towards the old room after the first frame in the new room",
-                 "[travel][copy-step][req:features/movement:R1]")
+                 "[travel][copy-step][req:features/movement:R1][req:general/close-enough:R2]")
 {
     DressPlayers();
     const bool far = GENERATE(false, true);
     home.playback.player->x = far ? 3000.f : -930.f;
     home.playback.player->y = far ? 0.f : 500.f;
     Frames(24);
-    REQUIRE(away.playback.positions.at(first.actor) == *home.playback.player);
+    const auto start = *home.playback.player;
+    REQUIRE(away.playback.positions.at(first.actor) == start);
 
     auto target = cave;
     target.place.x = -1000;
@@ -624,6 +666,8 @@ TEST_CASE_METHOD(TravelGames, "A copy never steps towards the old room after the
             CHECK(copy == target.place);
             ++seen;
         }
+        else
+            CHECK(copy == start);
     }
     CHECK(seen >= 60);
     Together(target);
@@ -779,7 +823,8 @@ TEST_CASE_METHOD(TravelGames, "A follower appearing on a guest leader's landing 
 }
 
 TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the guest can join the next speaker",
-                 "[travel][dialogue][req:features/travel:R1][req:features/dialogue:R5]")
+                 "[travel][dialogue][req:features/travel:R1][req:features/dialogue:R5]"
+                 "[req:party/who-the-player-is:R7]")
 {
     DressPlayers();
     host.Actors().Report(Dressed(guard));
@@ -791,6 +836,7 @@ TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the gu
     REQUIRE_FALSE(away.menu.drawn.empty());
     REQUIRE(home.menu.reading.active);
     REQUIRE_FALSE(home.menu.screen.open);
+    REQUIRE(guest.Conversations().Current().participants == std::vector{ben});
     const auto old = away.menu.display.turn.conversation;
 
     // Even if the host's native dialogue manager has not cleared yet, a guest leaves at departure.
@@ -826,4 +872,13 @@ TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the gu
     CHECK(away.menu.drawn == home.menu.drawn);
     CHECK(guest.Conversations().Current().participants == std::vector{ana, ben});
     CHECK(home.menu.starts.size() == 2);
+
+    away.native.queue = QueuedMove{cave, 0, true};
+    Frames(16);
+    Together(cave);
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK_FALSE(away.menu.screen.open);
+    CHECK_FALSE(home.menu.reading.active);
+    CHECK(guest.Conversations().Current().participants.empty());
+    CHECK(home.menu.ends == 2);
 }

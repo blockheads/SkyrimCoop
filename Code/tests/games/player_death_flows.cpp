@@ -843,7 +843,8 @@ TEST_CASE_METHOD(DeathGames, "Losing the last fighting NPC starts a fresh ten se
 }
 
 TEST_CASE_METHOD(DeathGames, "A fallen guest and both dead copies follow a door during combat without reviving",
-                 "[travel][death][req:features/travel:R1][req:features/spectating:R3]")
+                 "[travel][death][req:features/travel:R1][req:features/spectating:R3]"
+                 "[req:general/same-on-every-game:R1]")
 {
     host.Actors().Report(Dressed(guard));
     Frames(12);
@@ -879,4 +880,14 @@ TEST_CASE_METHOD(DeathGames, "A fallen guest and both dead copies follow a door 
     CHECK(away.death.reloadHeld);
     CHECK(away.death.revives == 0);
     CHECK_FALSE(host.PlayingCharacter(ben)->alive);
+
+    host.Actors().RetireNpc(guard);
+    Frames(4);
+    now += 10100;
+    Frames(24);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.stood == cave);
+    CHECK(away.death.stood == home.travel.Here());
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
 }

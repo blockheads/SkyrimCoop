@@ -479,6 +479,7 @@ TEST_CASE("New and returning guests land at the host with its player, placed com
         CHECK(visitor.files.loads == 1);
         CHECK(visitor.native.Here() == destination);
         CHECK(visitor.native.nativeMoves == 1);
+        CHECK(home.native.Here() == destination);
         CHECK(home.native.nativeMoves == 0);
         REQUIRE(visitor.copies.actors.size() == 3);
         CHECK(visitor.copies.actors.at(first.actor).key.body == first);

@@ -894,6 +894,8 @@ TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three gue
         Dial(player);
         Choose(player);
         Until([&] { return player.net.InParty(); });
+        CHECK(player.playback.player == anchor);
+        CHECK(local.playback.player == anchor);
         places[i] = together ? anchor : Location{anchor.cell, static_cast<float>(i + 1) * 500};
         player.playback.player = places[i];
     }

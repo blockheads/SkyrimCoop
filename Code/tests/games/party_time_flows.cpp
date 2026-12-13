@@ -128,7 +128,7 @@ TEST_CASE_METHOD(ClockGames, "A guest weather spell orders a real sky change and
 }
 
 TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from the host",
-                 "[time][world][weather][join][req:features/tools:R6]")
+                 "[time][world][weather][join][req:features/tools:R6][req:general/same-on-every-game:R4]")
 {
     CHECK(away.local.calendar == home.local.calendar);
     CHECK(away.held == 101);
@@ -216,16 +216,22 @@ TEST_CASE_METHOD(ClockGames, "A returning guest takes the newer date and the rem
     host.Leave(ben);
     guests.erase(ben);
     REQUIRE(guest.ReleaseWorld());
-    home.Advance(24);
+    const bool sameHour = GENERATE(false, true);
+    home.Advance(sameHour ? 24.f : 21.f);
+    home.local.sky = {11, 202};
     home.local.rate = .25f;
     Settle();
     CHECK(away.local.calendar == TimeModel{20, 7, 201, 8, 18, 231});
+    CHECK(away.held == 0);
+    CHECK(away.local.sky.shown == 101);
     // The connection has a fresh seat, the player brings the same character.
     Game back{world, cy, ana, thirdPlayer, {.inventory = b, .time = &away}};
     REQUIRE(host.Join(cy, {thirdPlayer}, {}, static_cast<CharacterId>(second.actor)));
     guests.emplace(cy, &back);
     Settle();
-    CHECK(away.local.calendar == TimeModel{20, 7, 201, 8, 19, 232});
+    CHECK(away.local.calendar == TimeModel{20, sameHour ? 7.f : 4.f, 201, 8, 19, 232});
+    CHECK(away.held == 202);
+    CHECK(away.local.sky.shown == 202);
     CHECK(away.limit == .25f);
     home.local.rate = 1;
     Settle();
@@ -263,6 +269,18 @@ TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
     CHECK(host.Outgoing().empty());
     guest.UpdateAt(now);
     guest.BetweenFrames();
+    CHECK(away.local.calendar == home.local.calendar);
+
+    // Projection stops at midnight until the host supplies the new date.
+    home.local.calendar->Time = 23.5f;
+    Settle();
+    now += 60000;
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    CHECK(away.local.calendar == TimeModel{60, 24, 201, 11, 31, 83});
+    home.Advance(1);
+    Settle();
+    CHECK(away.local.calendar == TimeModel{60, .5f, 202, 0, 1, 84});
     CHECK(away.local.calendar == home.local.calendar);
 }
 
@@ -303,9 +321,10 @@ TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases
 }
 
 TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and everyone gets the chosen rest",
-                 "[time][world][wait][party-rest][req:features/time:R1]")
+                 "[time][world][wait][party-rest][req:features/time:R1][req:general/once:R1]")
 {
     JoinThird();
+    REQUIRE(home.local.calendar == TimeModel{20, 22.5f, 201, 11, 31, 83});
     const auto steps = GENERATE(std::vector<uint32_t>(12, 900), std::vector<uint32_t>(6, 1800),
                                 std::vector<uint32_t>({900, 600, 3900, 5400}));
     bool sleeping{};
@@ -351,6 +370,7 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
         CHECK(last.local.calendar == home.local.calendar);
     }
     CHECK(home.local.calendar == TimeModel{20, 1.5f, 202, 0, 1, 84});
+    CHECK(home.advances == static_cast<int>(steps.size()));
     CHECK(away.advances == 0);
     CHECK(last.advances == 0);
     for (const auto* game : {&home, &away, &last})
@@ -757,8 +777,35 @@ TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelli
     CHECK(last.local.calendar == home.local.calendar);
 }
 
+TEST_CASE_METHOD(ClockGames, "Either player's wait holds for the other player's menu",
+                 "[time][wait][req:general/own-game-first:R5][req:features/time:R1]")
+{
+    const bool hostStarts = GENERATE(false, true);
+    auto& follower = hostStarts ? away : home;
+    follower.ready = false;
+    (hostStarts ? host.Time() : guest.Time()).Choose({2});
+    Settle();
+    now += 1900;
+    Settle();
+    for (const auto* menu : {&home, &away})
+    {
+        CHECK(menu->open);
+        CHECK(menu->starts == 0);
+        CHECK(menu->elapsed == 0);
+    }
+    follower.ready = true;
+    Settle();
+    REQUIRE(home.driver);
+    CHECK_FALSE(home.manual);
+    for (const auto* menu : {&home, &away})
+    {
+        CHECK(menu->starts == 1);
+        CHECK(menu->remaining == 7200);
+    }
+}
+
 TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated request order",
-                 "[time][wait][req:features/time:R1]")
+                 "[time][wait][req:features/time:R1][req:party/the-partys:R7]")
 {
     SECTION("The host cannot start while the guest fights")
     {
