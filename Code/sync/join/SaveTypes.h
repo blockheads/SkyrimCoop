@@ -24,7 +24,7 @@ struct EquipmentRead
 
 using CharacterRoster = std::map<PlayerId, Character>;
 
-// Borrowed only while selecting the roster before a host load.
+// The previous roster is borrowed while selecting who follows a completed host load.
 struct ReloadContext
 {
     bool wiped{};
@@ -41,13 +41,6 @@ struct GuestSample
 };
 
 using GuestSamples = std::vector<GuestSample>;
-
-struct RestoredBody
-{
-    std::optional<ActorReport> appearance;
-    std::optional<MotionState> position;
-    std::optional<GraphPoint> graph;
-};
 
 // The transfer limit applies to the complete pair, including the SKSE container, and is
 // smaller than SKSE's per-record limit. SaveTransfer::kMaxSave controls transfer admission.

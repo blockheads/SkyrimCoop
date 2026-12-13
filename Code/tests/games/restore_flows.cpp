@@ -478,6 +478,8 @@ TEST_CASE_METHOD(TransportGames, "A host resumes grants after a deferred bag ins
                  "[transport][load][rewards][req:features/session:R3]")
 {
     here.bag[goldStack] = 12;
+    const StackKey removed{keepsake};
+    here.bag[removed] = 1;
     Connect();
     auto& frame = local.native.frame;
     frame.ordinary = LoadResult::Reverting;
@@ -503,13 +505,19 @@ TEST_CASE_METHOD(TransportGames, "A host resumes grants after a deferred bag ins
         Step();
     CHECK(visitor.files.loads == 1);
     CHECK(here.bag.at(goldStack) == 12);
-    here.bag[plainMug] = 1; // A native change after the host read must survive reconciliation too.
+    // The native bag changed before its first free read. Neither removal can undo the
+    // queued grant, and no old count should reappear when the menu closes.
+    here.bag[goldStack] -= 2;
+    here.bag.erase(removed);
+    here.bag[plainMug] = 1;
     here.reader = false;
     Until([&] { return guest.InParty() && guest.Playing()->World() == nextWorld; });
     if (!during)
         REQUIRE(host.Playing()->Grant({kGold, 5}));
-    Until([&] { return here.bag[goldStack] == 17 && there.bag[goldStack] == 5; });
-    CHECK(host.Playing()->HostItems()->CountItem(player, kGold) == 17);
+    Until([&] { return here.bag[goldStack] == 15 && there.bag[goldStack] == 5; });
+    CHECK(host.Playing()->HostItems()->CountItem(player, kGold) == 15);
+    CHECK(host.Playing()->HostItems()->CountStack(player, removed) == 0);
+    CHECK_FALSE(here.bag.contains(removed));
     CHECK(host.Playing()->HostItems()->CountStack(player, plainMug) == 1);
     CHECK(here.bag.at(plainMug) == 1);
     CHECK(visitor.files.loads == 2);

@@ -30,7 +30,6 @@ struct Visitor
     SaveTransfer::Stream stream;
     size_t offset{};
     VisitPath path{VisitPath::Joining};
-    RestoredBody body;
     uint64_t journalRevision{}; // Runtime only, pinned to this visitor's native save.
 };
 
