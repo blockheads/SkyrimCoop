@@ -1114,7 +1114,8 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
     stale.name = "Another journal";
     p.one.Move(HolderActions::Take, 1, stale);
     p.Settle();
-    CHECK(p.host.items.operations.empty());
+    CHECK(p.host.items.aliasEvents == 0);
+    CHECK(p.host.items.holders.at(book.alias) == SubjectId{chest.form});
     CHECK(p.host.menus.writes == 0);
 
     p.host.items.reader = true;

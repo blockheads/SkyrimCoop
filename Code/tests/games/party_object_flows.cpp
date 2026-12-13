@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <fake/ChestGames.h>
 #include <fake/SaveGames.h>
 #include <join/Images.h>
 #include <party/rules/Ownership.h>
@@ -150,26 +151,25 @@ TEST_CASE_METHOD(Party, "Refusing the real pickup leaves the quest reference ava
     CHECK(away.bag.at(book) == 1);
 }
 
-TEST_CASE_METHOD(Party, "A targeted take moves the exact journal and leaves personal copies alone",
+TEST_CASE_METHOD(ChestGames, "A targeted take moves the exact journal and leaves personal copies alone",
                  "[container-transfer][party-items][req:party/the-partys:R4]")
 {
     const auto book = Bound(journal, 16);
     const auto other = Bound(journal, 4);
-    for (auto* game : {&home, &away})
-    {
-        game->holders[book.alias] = arvel;
-        game->holders[other.alias] = arvel;
-        game->bound[book.alias] = book;
-        game->bound[other.alias] = other;
-    }
-    authority.RegisterAlias({book.alias, arvel, journal});
+    PutList(book);
+    PutList(other);
     home.bag[StackKey{journal}] = 2;
     host.Items().StackChanged(journal);
-    InventoryOrders::TakeAlias(guest.Items(), arvel, book.alias);
+    OpenChest();
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, {book, 1}}});
     Settle();
     CHECK(home.aliasEvents == 1);
-    CHECK(home.holders.at(book.alias) == first.actor);
-    CHECK(home.holders.at(other.alias) == arvel);
+    CHECK(away.aliasEvents == 1);
+    for (const auto* bag : {&home, &away})
+    {
+        CHECK(bag->holders.at(book.alias) == SubjectId{0x14});
+        CHECK(bag->holders.at(other.alias) == SubjectId{here.form});
+    }
     CHECK(home.bag.at(book) == 1);
     CHECK(home.bag.at(StackKey{journal}) == 2);
     CHECK(away.bag.at(book) == 1);

@@ -1,5 +1,6 @@
 #include <Messages/InventoryMessages.h>
 #include <algorithm>
+#include <fake/ChestGames.h>
 #include <fake/FakeWorn.h>
 #include <fake/SaveGames.h>
 #include <join/Images.h>
@@ -218,15 +219,23 @@ TEST_CASE_METHOD(Party, "A held reference without a release operation waits for 
     CHECK(home.bag[plainMug] + away.bag[plainMug] == 1);
 }
 
-TEST_CASE_METHOD(Party, "A game without alias transfer support rejects the move and leaves the source intact",
+TEST_CASE_METHOD(ChestGames, "A game without alias transfer support rejects the move and leaves the source intact",
                  "[items][stack][alias][req:general/once:R4]")
 {
-    home.aliases = false;
-    authority.RegisterAlias({plate, cup, mug});
-    InventoryOrders::TakeAlias(guest.Items(), cup, plate);
+    StackKey book{ItemId{0x39654}};
+    book.alias = SubjectId{0x3964500000010};
+    PutList(book);
+    OpenChest();
+    homeHolders.refuseBinding = true;
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, {book, 1}}});
     Settle();
-    CHECK(home.operations.empty());
-    CHECK_FALSE(guest.Items().Status()->aliases.at(plate).inParty);
+    for (const auto* bag : {&home, &away})
+    {
+        CHECK(bag->aliasEvents == 0);
+        CHECK(bag->holders.at(book.alias) == SubjectId{here.form});
+        CHECK_FALSE(bag->bag.contains(book));
+    }
+    CHECK_FALSE(guest.Items().Status()->lastMove);
     REQUIRE(guest.Items().Status()->refusal);
     CHECK(guest.Items().Status()->refusal->reason == Reason::TransferFailed);
 }

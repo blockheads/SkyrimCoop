@@ -1,8 +1,10 @@
 #include <catch2/catch.hpp>
+#include <holders/rules/Transfer.h>
 #include <inventory/rules/Alias.h>
 #include <join/rules/Equipment.h>
 #include <party/rules/Ownership.h>
 #include <party/rules/Payment.h>
+#include <vector>
 
 using namespace Coop;
 
@@ -96,14 +98,18 @@ TEST_CASE("A guest can rekey an existing binding, never establish one for the ho
     CHECK_FALSE(invalid.WellFormed());
 }
 
-TEST_CASE("Only a holder transition needs a native move in another game", "[party-items][ownership]")
+TEST_CASE("Only a holder transition needs a native move in another game",
+          "[party-items][ownership][req:features/items:E4]")
 {
-    const AliasStack source{AliasId(0x39645, 16), SubjectId{0x39655}, ItemId{0x39654}};
-    auto held = source;
-    held.inParty = true;
-    CHECK(NewlyHeld(&source, held));
-    CHECK_FALSE(NewlyHeld(nullptr, held));
-    CHECK_FALSE(NewlyHeld(&held, held));
-    held.source = SubjectId{99};
-    CHECK_FALSE(NewlyHeld(&source, held));
+    StackKey book{ItemId{0x39654}};
+    book.alias = AliasId(0x39645, 16);
+    const HolderMove take{HolderActions::Take, {book, 1}};
+    const std::vector lists{take.stack};
+    CHECK(BindingFits(take, lists, {}));
+    CHECK_FALSE(BindingFits(take, {}, {}));
+    CHECK_FALSE(BindingFits(take, {}, lists));
+    CHECK_FALSE(BindingFits(take, lists, lists));
+    const HolderRead after{.handle = 88, .attempted = 1, .playerBindings = lists};
+    CHECK(MovedBinding(BindingEdit(take), 88, after) == Amount{book, 1});
+    CHECK_FALSE(MovedBinding(BindingEdit(take), 99, after));
 }

@@ -33,11 +33,6 @@ void InventoryOrders::TradeAt(const Inventory& aItems, const Stock& aOffer, Side
     aItems.m_session.Send(MessageFrom<RequestTrade>(order));
 }
 
-void InventoryOrders::TakeAlias(const Inventory& aItems, SubjectId aSource, SubjectId aStack)
-{
-    aItems.m_session.Send(MessageFrom<RequestAlias>({aItems.m_actor, aSource, aStack}));
-}
-
 std::optional<GroundStack> FakeInventory::InspectDrop(NativeDrop aRef)
 {
     if (loose.contains(aRef))

@@ -252,22 +252,34 @@ TEST_CASE_METHOD(SaveGames, "File pickup requires the same world, request and co
 TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record before capture",
                  "[join][save-sync][req:general/arriving-later:R1]")
 {
-    const AliasStack claw{SubjectId{142}, plate, boots, false};
-    host.HostItems()->RegisterAlias(claw);
-    homeBag.holders[claw.stack] = claw.source;
-    homeBag.uncertain = true;
-    InventoryOrders::TakeAlias(host.Items(), claw.source, claw.stack);
+    constexpr HolderMenu chest{0x1a001, 71};
+    StackKey claw{ItemId{0x39647}};
+    claw.alias = SubjectId{0x396450000000b};
+    claw.quest = true;
+    homeBag.holders[claw.alias] = SubjectId{chest.form};
+    homeBag.bound[claw.alias] = claw;
+    homeHolders.objects[chest.form].handle = chest.handle;
+    // The list moved, but a menu still holds the player's bag during the required readback.
+    homeHolders.duringWrite = [&] { homeBag.reader = true; };
+    host.Holders().Use({chest});
+    host.Holders().Use({chest, HolderMove{HolderActions::Take, {claw, 1}}});
+    host.BetweenFrames();
     REQUIRE(host.Enter(ben, brought));
     Frame(5);
     CHECK(homeBag.aliasEvents == 1);
+    CHECK_FALSE(host.SavingRecords());
     CHECK(writer.saves == 0);
-    homeBag.uncertain = false;
-    host.Items().Appeared(world, claw.source);
+    homeBag.reader = false;
+    host.Items().ReadersFinished();
     Frame(3);
     PickUp();
     Frame(15);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(guest.Items().Status()->aliases.at(claw.stack).inParty);
+    CHECK(reader.inherited.at(claw) == 1);
+    CHECK(awayBag.holders.at(claw.alias) == SubjectId{0x14});
+    CHECK(awayBag.bag.at(claw) == 1);
+    CHECK(awayBag.aliasEvents == 0);
+    CHECK(host.HostItems()->CountStack(ben, claw) == 1);
     CHECK_FALSE(guest.Items().Status()->lastMove);
     CHECK(homeBag.aliasEvents == 1);
 }

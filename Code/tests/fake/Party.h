@@ -1,5 +1,6 @@
 #pragma once
 #include <catch2/catch.hpp>
+#include <fake/FakeHolders.h>
 #include <fake/FakeInventory.h>
 #include <game/Game.h>
 
@@ -30,8 +31,9 @@ inline bool Hold(Game& aGame, FakeInventory& aNative)
 struct Party
 {
     FakeInventory home, away;
-    Game host{world, ana, ana, first, {.inventory = home}};
-    Game guest{world, ben, ana, second, {.inventory = away}};
+    FakeHolders homeHolders{home}, awayHolders{away};
+    Game host{world, ana, ana, first, {.inventory = home, .holders = &homeHolders}};
+    Game guest{world, ben, ana, second, {.inventory = away, .holders = &awayHolders}};
     HostInventory& authority = *host.HostItems();
 
     explicit Party(const Bag& aHome = {}, const Bag& aAway = {})

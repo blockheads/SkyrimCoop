@@ -1,5 +1,7 @@
+#include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
-#include <fake/Party.h>
+#include <fake/ChestGames.h>
+#include <party/rules/Ownership.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -106,21 +108,45 @@ TEST_CASE("Only the full host stack can transfer, and a failed transfer leaves i
 
 TEST_CASE("Disconnect between approval and execution cancels a queued alias move", "[Items][req:general/once:R4]")
 {
-    Party p;
-    const AliasStack list{plate, cup, mug};
-    p.authority.RegisterAlias(list);
-    p.home.holders[plate] = cup;
-    InventoryOrders::TakeAlias(p.guest.Items(), cup, plate);
+    ChestGames p;
+    StackKey item{ItemId{0x39654}};
+    item.alias = AliasId(0x39645, 16);
+    const bool placed = GENERATE(false, true);
+    if (placed)
+    {
+        p.home.objects[plate] = p.away.objects[plate] = true;
+        p.home.stacks[plate] = p.away.stacks[plate] = {item, 1};
+        REQUIRE(p.guest.Items().PickUp(plate));
+    }
+    else
+    {
+        p.PutList(item);
+        p.OpenChest();
+        p.guest.Holders().Use({p.there, HolderMove{HolderActions::Take, {item, 1}}});
+        p.guest.BetweenFrames();
+    }
     p.Receive();
     p.host.UpdateAt(0);
     p.host.Leave(ben);
     p.host.BetweenFrames();
     p.host.UpdateAt(0);
-    CHECK(p.home.operations.empty());
-    CHECK(p.home.holders.at(plate) == cup);
-    InventoryOrders::TakeAlias(p.host.Items(), cup, plate);
+    CHECK(p.home.pickupAttempts == 0);
+    CHECK(p.home.aliasEvents == 0);
+    CHECK_FALSE(p.home.bag.contains(item));
+    if (placed)
+    {
+        CHECK(p.home.objects.at(plate));
+        REQUIRE(p.host.Items().PickUp(plate));
+    }
+    else
+    {
+        CHECK(p.home.holders.at(item.alias) == SubjectId{p.here.form});
+        p.host.Holders().Use({p.here, HolderMove{HolderActions::Take, {item, 1}}});
+    }
     p.Settle();
-    CHECK(p.home.aliasEvents == 1);
+    CHECK(p.home.aliasEvents == (placed ? 0 : 1));
+    CHECK(p.home.pickupAttempts == (placed ? 1 : 0));
+    CHECK(p.authority.CountStack(ana, item) == 1);
 }
 
 TEST_CASE("After capture a visitor gets durable edits in order and skips past effects",
@@ -133,9 +159,12 @@ TEST_CASE("After capture a visitor gets durable edits in order and skips past ef
     out.Publish(MessageFrom<NotifyLooseItem>({cup, plainMug, true}));
     host.Retain(ben);
     out.Publish(MessageFrom<NotifyTaken>({cup}));
-    out.Broadcast(MessageFrom<NotifyAliasMoved>({ActionId{1}, plate, ana}));
+    StackKey book{ItemId{0x39654}};
+    book.alias = AliasId(0x39645, 16);
+    const HolderBinding receipt{{SubjectId{0x1a001}}, {HolderActions::Take, {book, 1}}};
+    out.Publish(MessageFrom<NotifyHolderBinding>(receipt));
+    out.Broadcast(MessageFrom<NotifyAliasMoved>({ActionId{1}, book.alias, ana}));
     out.RelayPose(MessageFrom<NotifyPose>({plate, ActionId{2}, 7}));
-    out.Publish(MessageFrom<NotifyAlias>({plate, cup, mug, true}));
     CHECK(host.Outgoing().empty());
     CHECK(host.Drain().size() == 5);
 
@@ -151,5 +180,8 @@ TEST_CASE("After capture a visitor gets durable edits in order and skips past ef
     REQUIRE(changes[0].notice);
     REQUIRE(changes[1].notice);
     CHECK(MessageAs<NotifyTaken>(*changes[0].notice));
-    CHECK(MessageAs<NotifyAlias>(*changes[1].notice));
+    const auto* binding = MessageAs<NotifyHolderBinding>(*changes[1].notice);
+    REQUIRE(binding);
+    CHECK(binding->holder == receipt.holder);
+    CHECK(binding->move == receipt.move);
 }

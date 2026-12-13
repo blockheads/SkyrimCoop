@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <fake/ChestGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <join/Images.h>
@@ -253,20 +254,21 @@ TEST_CASE_METHOD(Party, "A temporary removal-event alias leaves a dropped sword 
     CHECK(away.marked.empty());
 }
 
-TEST_CASE_METHOD(Party, "Arvel's journal goes to the floor and back with the original alias",
+TEST_CASE_METHOD(ChestGames, "Arvel's journal goes to the floor and back with the original alias",
                  "[container-transfer][party-items][drops][req:features/items:E7][req:party/the-partys:R4]")
 {
     StackKey journal{ItemId{0x39654}};
     journal.alias = SubjectId{0x123400000005};
     const Quantity book{journal, 1};
-    const AliasStack list{journal.alias, SubjectId{0x39655}, journal.base};
-    home.holders[list.stack] = away.holders[list.stack] = list.source;
-    home.bound[list.stack] = away.bound[list.stack] = journal;
-    authority.RegisterAlias(list);
+    PutList(journal);
+    OpenChest();
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, book}});
     Settle();
-    InventoryOrders::TakeAlias(guest.Items(), list.source, list.stack);
+    guest.Holders().Use({});
+    host.Holders().Use({});
     Settle();
-    Settle();
+    REQUIRE(home.aliasEvents == 1);
+    REQUIRE(away.aliasEvents == 1);
     REQUIRE(authority.CountStack(ana, journal) == 1);
     REQUIRE(authority.CountStack(ben, journal) == 1);
     home.marked.clear();
