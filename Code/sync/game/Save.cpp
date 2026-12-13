@@ -331,15 +331,14 @@ std::shared_ptr<const std::string> Game::SavingRecords()
 
 // The journal and screen describe the ESS the guest will open. A reused save can
 // predate the first host update. Projection can wait for native changes to settle.
-void Game::Host::RememberStory(const Capture& aSave)
+void Game::Host::RememberStory(const Capture& aSave, const std::vector<uint32_t>& aImages)
 {
     const auto revision = quests.Revision();
-    const auto images = scenes.CaptureImages(loop);
     for (const auto& [player, _] : aSave.guests)
     {
         auto& visitor = visits.visitors.at(player);
         visitor.journalRevision = revision;
-        visitor.screenImages = images;
+        visitor.screenImages = aImages;
     }
 }
 
@@ -358,7 +357,7 @@ void Game::CaptureSave(Host& aHost)
         return;
     const auto key = records->key;
     if (!batch->loaded)
-        aHost.RememberStory(*batch);
+        aHost.RememberStory(*batch, aHost.scenes.CaptureImages(loop));
     for (auto& [player, projection] : batch->guests)
     {
         auto& visitor = visits.visitors.at(player);

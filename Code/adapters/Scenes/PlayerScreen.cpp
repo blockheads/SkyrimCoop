@@ -192,6 +192,11 @@ ScreenView PlayerScreen::Read() const
 
 ScreenImages PlayerScreen::Images() const
 {
+    return ReadScreenImages();
+}
+
+ScreenImages ReadScreenImages()
+{
     auto* world = TES::Get();
     const auto* now = ImageClock();
     if (!world || !now)

@@ -6,6 +6,7 @@
 #include <fake/TransportGames.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
+#include <scenes/rules/Screen.h>
 #include <scripts/DirectTypes.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -828,6 +829,7 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     games.Arrive();
     games.held->Keep(ShareWorld(saved));
     const auto savedImages = screen.images;
+    games.writer.justLoaded.screenImages = CapturedImages(savedImages);
     const bool early = GENERATE(false, true);
     if (early)
         screen.images.erase(fade); // The native load returned, but the loading menu is still open.

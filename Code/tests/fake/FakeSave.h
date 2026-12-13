@@ -70,11 +70,11 @@ struct FakeSave final : SavePort, CharacterPort, SaveCataloguePort
     // An ordinary host load is driven by Skyrim. Only guests submit private loads to SavePort.
     int ordinaryLoads{};
     std::optional<Location>* playerPlace{};
-    SharedImage justLoaded;
+    LoadedWorldImage justLoaded;
     void OpenHost(Game& aHost, CharacterId aId = {}, const Bag& aBag = {});
     void Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles);
     void ObservePlaced(Game& aHost, SubjectId aObject);
-    [[nodiscard]] SharedImage LoadedWorld() override
+    [[nodiscard]] LoadedWorldImage LoadedWorld() override
     {
         return std::exchange(justLoaded, {});
     }

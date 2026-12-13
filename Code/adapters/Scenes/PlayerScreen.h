@@ -6,6 +6,7 @@
 namespace Coop::Native
 {
 class ActorCopies;
+[[nodiscard]] ScreenImages ReadScreenImages();
 
 class PlayerScreen final : public ScenePort
 {

@@ -9,12 +9,14 @@
 #include <Utils.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Equipment.h>
+#include <adapters/Scenes/PlayerScreen.h>
 #include <atomic>
 #include <chrono>
 #include <core/Posted.h>
 #include <game/Game.h>
 #include <join/Images.h>
 #include <join/rules/Ordinary.h>
+#include <scenes/rules/Screen.h>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -70,7 +72,7 @@ void WatchStorage()
                            PreparingLoad(true);
                            s_events.Post({LoadEvent::Preparing});
                        },
-                       [](bool aSuccess) { s_events.Post({LoadEvent::Finished, {}, aSuccess}); }});
+                       [](bool aSuccess) { Saves().FinishedLoad(aSuccess); }});
 }
 
 void ObservedWorld()
@@ -92,6 +94,14 @@ void Storage::StartingLoad(std::string_view aFile)
     m_loading = Loading{std::move(*files)};
     Collect(nullptr, 0);
     ReadLoading();
+}
+
+void Storage::FinishedLoad(bool aSuccess)
+{
+    // 442580 has restored the image list on the main thread. A hold can end before Ready().
+    if (aSuccess && m_loading)
+        m_loading->screenImages = CapturedImages(Native::ReadScreenImages());
+    s_events.Post({LoadEvent::Finished, {}, aSuccess});
 }
 
 void Storage::ReadLoading()
@@ -192,7 +202,7 @@ void Storage::Collect(Game* apGame, uint64_t aHost)
         m_loading->read = std::move(result.source);
 }
 
-SharedImage Storage::LoadedWorld()
+LoadedWorldImage Storage::LoadedWorld()
 {
     if (!std::exchange(m_resumed, false) || !m_loading || InvalidRecords() || ChangingWorld() || Transferring())
         return {};
@@ -200,7 +210,7 @@ SharedImage Storage::LoadedWorld()
     auto loaded = std::exchange(m_loading, {});
     if (!loaded || !loaded->files.Unchanged())
         return {};
-    return loaded->read.Match(Archive().Current().get());
+    return {loaded->read.Match(Archive().Current().get()), std::move(loaded->screenImages)};
 }
 
 bool Storage::Idle() const

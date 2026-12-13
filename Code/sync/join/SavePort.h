@@ -3,6 +3,7 @@
 #include <join/SaveTypes.h>
 #include <join/TransferTypes.h>
 #include <optional>
+#include <vector>
 
 namespace Coop
 {
@@ -14,12 +15,19 @@ struct SaveCataloguePort
     [[nodiscard]] virtual bool SelectIdentity(SaveIdentity aExpected, SaveIdentity aIdentity) = 0;
 };
 
+// A host may play several frames between the native load returning and the party resuming.
+struct LoadedWorldImage
+{
+    SharedImage world;
+    std::vector<uint32_t> screenImages;
+};
+
 // Called at the main loop boundary. File pickup and later load observations carry the original key.
 struct SavePort
 {
     virtual ~SavePort() = default;
     // The ordinary pair Skyrim just loaded. An absent or uncertain match requires a fresh capture.
-    [[nodiscard]] virtual SharedImage LoadedWorld()
+    [[nodiscard]] virtual LoadedWorldImage LoadedWorld()
     {
         return {};
     }

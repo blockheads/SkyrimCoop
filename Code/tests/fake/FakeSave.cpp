@@ -53,10 +53,10 @@ void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)
     const auto bag = inventory.ReadStacks({});
     REQUIRE(bag);
     const Character local{owner->id, first, *bag, owner->story, 0, true, 101, player.sheet};
-    justLoaded = image.Match(observations.Archive().Current().get());
-    REQUIRE(justLoaded);
+    justLoaded.world = image.Match(observations.Archive().Current().get());
+    REQUIRE(justLoaded.world);
     REQUIRE(aHost.ResumeHost(aNext, local, &*records));
-    justLoaded.reset();
+    justLoaded = {};
 }
 
 void FakeSave::ObservePlaced(Game& aHost, SubjectId aObject)

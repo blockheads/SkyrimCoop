@@ -21,8 +21,9 @@ class Storage final : public SavePort
   public:
     [[nodiscard]] PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) override;
     [[nodiscard]] bool CanSave() const override;
-    [[nodiscard]] SharedImage LoadedWorld() override;
+    [[nodiscard]] LoadedWorldImage LoadedWorld() override;
     void StartingLoad(std::string_view aFile);
+    void FinishedLoad(bool aSuccess);
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
     [[nodiscard]] CharacterPort& Player() override
@@ -91,6 +92,7 @@ class Storage final : public SavePort
     {
         Native::Ordinary files;
         PrivateImage read;
+        std::vector<uint32_t> screenImages;
         bool attempted{};
     };
 
