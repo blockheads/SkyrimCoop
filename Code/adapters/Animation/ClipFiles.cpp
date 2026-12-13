@@ -104,13 +104,8 @@ ActorAnimation::ActorAnimation(ActorCopies& aCopies, EngineGraphCalls aEngine)
 {
 }
 
-ActorAnimation::~ActorAnimation()
-{
-    // A hot unload checks Reap first. At process exit the engine and its allocators
-    // may have gone away. Never run a file callback destructor against a dead engine.
-    if (!m_files->pending.empty() || !m_files->movement.empty())
-        (void)m_files.release(); // NOLINT(bugprone-unused-return-value): OS reclamation only at process exit
-}
+// The plugin owner skips process teardown. Explicit unload drains both file collections first.
+ActorAnimation::~ActorAnimation() = default;
 
 uint64_t ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
@@ -172,7 +167,7 @@ bool ActorAnimation::ReapAndCheckIdle()
         const auto channel = Find(key.world, key.body);
         return !channel || channel->binding.key != key;
     });
-    return m_files->pending.empty();
+    return m_files->pending.empty() && m_files->movement.empty();
 }
 
 bool ActorAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet)
