@@ -498,13 +498,11 @@ def scenario_journey_town_visit(ctx):
                          lambda: ctx.kept_records("").get(key, {}).get("items", {}).get(f"0:{SWEETROLL:X}") == saved_rolls, 15)
             positions = {inst: ctx.player_rests(inst) for inst in ("", "client")}
 
-            worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
-            held = set(worlds.glob("*.world"))
             name = f"JourneyTown_{int(time.time())}"
             save_names.append(name)
-            checkpoint = ctx.save_game("", name)
-            ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(checkpoint), 15)
-            ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
+            with ctx.guest_receives_save():
+                checkpoint = ctx.save_game("", name)
+                ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(checkpoint), 15)
 
             ctx.moves_past_save(guest_level)
             ctx.console_on("client", f"player.additem {SWEETROLL:X} 2")
