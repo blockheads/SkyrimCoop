@@ -11,6 +11,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <atomic>
 #include <functional>
@@ -113,10 +114,7 @@ void Containers::CloseGift()
 
 std::string Containers::ItemName(ItemId aItem)
 {
-    if (auto* base = TESForm::GetById(static_cast<uint32_t>(aItem)))
-        if (const auto* name = base->GetName())
-            return name;
-    return {};
+    return ReadItem(aItem).name;
 }
 
 void Containers::Notify(std::string_view aMessage)

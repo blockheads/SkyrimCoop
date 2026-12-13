@@ -111,7 +111,7 @@ bool Game::Grant(Gift aGift)
     return Grant(std::move(aGift), GrantCause::Story);
 }
 
-bool Game::Grant(Gift aGift, GrantCause aCause)
+bool Game::Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aFormName)
 {
     if (!m_live->host || Paused())
         return false;
@@ -167,7 +167,11 @@ bool Game::Grant(Gift aGift, GrantCause aCause)
         ++cursor;
     }
     if (AnnounceGift(aCause, stack.base, *credits))
-        host.PartyItem(stack);
+    {
+        if (!aFormName)
+            aFormName = m_ports.inventory.DescribeItem(stack.base).name;
+        host.tools.PartyItem(loop, stack, *aFormName, {});
+    }
     return true;
 }
 

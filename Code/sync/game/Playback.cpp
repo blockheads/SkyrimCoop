@@ -121,9 +121,13 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     }
     if (const auto* tap = MessageAs<RequestTake>(aRequest))
     {
-        if (const auto grant = inventory.OnTake(loop, aSender, *tap, aLocal))
-            crime.TakenBy(loop, *grant, tap->actor);
-        return;
+        const auto result = inventory.OnTake(loop, aSender, *tap, aLocal);
+        if (!result)
+            return;
+        const auto& taken = result->taken;
+        if (result->foundKey)
+            tools.PartyItem(loop, taken.stack.item, result->name, taken.winner);
+        return crime.TakenBy(loop, taken, tap->actor);
     }
     if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
     {

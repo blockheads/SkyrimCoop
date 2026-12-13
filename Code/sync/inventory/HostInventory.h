@@ -2,25 +2,29 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
-#include <functional>
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
 #include <party/rules/Payment.h>
 #include <set>
 #include <span>
-#include <utility>
+#include <string>
+#include <vector>
 
 namespace Coop
 {
 class Inventory;
 struct SavedInventory;
+struct TakeResult
+{
+    Taken taken;
+    bool foundKey{};
+    std::string name;
+};
+
 class HostInventory
 {
   public:
-    // Report the commit before the next request can change the finder's name or the audience.
-    using Found = std::function<void(PlayerId, const StackKey&)>;
-    HostInventory(Session& aSession, Found aFound)
-        : m_out(aSession), m_host(aSession.Local()), m_found(std::move(aFound))
+    explicit HostInventory(Session& aSession) : m_out(aSession), m_host(aSession.Local())
     {
     }
     void InterruptOffers(GameLoop);
@@ -70,7 +74,7 @@ class HostInventory
     void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
-    [[nodiscard]] std::optional<Taken> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal);
+    [[nodiscard]] std::optional<TakeResult> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                    bool aDragging = false, uint64_t aNow = 0);
     void ExpireHands(uint64_t aNow);
@@ -126,7 +130,8 @@ class HostInventory
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
     friend struct InventoryOrders;
     friend class Inventory;
-    void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared);
+    [[nodiscard]] std::vector<Taken> Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
+                                              std::span<const SubjectId> aAppeared);
     void BetweenFrames(Inventory& aLocal);
     void WriteSnapshot(PlayerId aRecipient);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
@@ -161,10 +166,9 @@ class HostInventory
         AliasStep step{AliasStep::Ready};
     };
     [[nodiscard]] bool EligibleMove(const AliasMove& aMove) const;
-    void Finish(SubjectId aStack);
+    [[nodiscard]] std::optional<Taken> Finish(SubjectId aStack);
     HostOutput m_out;
     PlayerId m_host;
-    Found m_found;
     std::vector<ItemId> m_keys;
     std::deque<Tuition> m_payments;
     struct GoldChanges

@@ -272,12 +272,25 @@ bool PlacedItems::Dress(const Quantity& aCarried)
     return EquipStack(aCarried, worn) != EquipmentAccess::Busy;
 }
 
-bool PlacedItems::IsKey(ItemId aBase)
+ItemInfo ReadItem(ItemId aBase, bool aWithName)
 {
     if (aBase == ItemId{} || aBase >= ItemId{0xff000000})
-        return false;
+        return {};
     const auto* form = TESForm::GetById(static_cast<uint32_t>(aBase));
-    return form && form->formType == FormType::Key;
+    if (!form)
+        return {};
+    const auto* name = aWithName ? form->GetName() : nullptr;
+    return {form->formType == FormType::Key, name ? name : ""};
+}
+
+bool PlacedItems::IsKey(ItemId aBase)
+{
+    return ReadItem(aBase, false).key;
+}
+
+ItemInfo PlacedItems::DescribeItem(ItemId aBase)
+{
+    return ReadItem(aBase);
 }
 
 std::optional<LooseItem> PlacedItems::InspectLoose(SubjectId aObject)

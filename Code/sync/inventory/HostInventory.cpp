@@ -163,9 +163,9 @@ bool HostInventory::PendingPickup(SubjectId aObject) const
     return false;
 }
 
-std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal)
+std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal)
 {
-    const auto refuse = [&](const Unavailable& aReply) -> std::optional<Taken> {
+    const auto refuse = [&](const Unavailable& aReply) -> std::optional<TakeResult> {
         m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(aReply));
         return {};
     };
@@ -191,7 +191,9 @@ std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Tak
     }
     auto taken = std::get<Taken>(result);
     taken.winner = aSender;
-    const auto grant = ClassifyGrant({item->item, aLocal.m_port.IsKey(item->item.base)});
+    // Bindings take precedence over keys. Resolve their names only after the native move commits.
+    auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base);
+    const auto grant = ClassifyGrant({item->item, form.key});
     if (grant == Grant::Shared)
     {
         const auto* host = FindPlayer(m_host);
@@ -215,12 +217,10 @@ std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Tak
     m_images.erase(aTap.object);
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
-    if (grant == Grant::MissingKey)
-    {
+    const bool foundKey = grant == Grant::MissingKey;
+    if (foundKey)
         m_keys.push_back(taken.stack.item.base);
-        m_found(aSender, taken.stack.item);
-    }
-    return taken;
+    return TakeResult{std::move(taken), foundKey, std::move(form.name)};
 }
 
 void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow)

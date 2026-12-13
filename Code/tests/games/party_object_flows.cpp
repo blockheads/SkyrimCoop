@@ -57,6 +57,7 @@ TEST_CASE_METHOD(Party, "A guest finding a key is named at the take, once despit
     CHECK(away.bag.at(key) == 1);
     CHECK(home.bag.at(key) == 1);
     CHECK(host.StoryRewardCount() == 1);
+    CHECK(home.formReads[key.base] == 1);
     CheckChat(*this, {{{}, {}, "Ria found Key to Breezehome for the party", true}});
 }
 
@@ -82,6 +83,7 @@ TEST_CASE_METHOD(Party, "Only the confirmed quest pickup names its guest finder 
     Settle();
     REQUIRE(home.bag.at(item) == 1);
     CHECK(away.pickups.empty());
+    CHECK(home.formReads.empty());
     CheckChat(*this, {});
     home.unreadable = {};
     host.Items().Appeared(world, plate);
@@ -124,6 +126,9 @@ TEST_CASE_METHOD(ActorGames, "Two quest finds confirmed together keep both finde
     CHECK(host.Tools().Name(ben) == "Runa");
     CHECK(awayBag.bag.at(golden) == 1);
     CHECK(awayBag.bag.at(book) == 1);
+    CHECK(homeBag.formReads[claw] == 1);
+    CHECK(homeBag.formReads[journal] == 1);
+    CHECK(awayBag.formReads.empty());
     const std::vector<ChatLine> lines{{{}, {}, "Ria found Golden Claw for the party", true},
                                       {{}, {}, "Lydia found Arvel's Journal for the party", true}};
     CHECK(host.Tools().DrainChat() == lines);
@@ -164,6 +169,8 @@ TEST_CASE_METHOD(ChestGames, "A split key take and a quest list each say who too
     guest.Holders().Use({there, HolderMove{HolderActions::Store, {book, 1}}});
     Settle();
     CHECK(home.holders.at(book.alias) == SubjectId{here.form});
+    CHECK(home.formReads[key.base] == 1);
+    CHECK(home.formReads[journal] == 1);
     CheckChat(*this, {});
 }
 
@@ -199,6 +206,7 @@ TEST_CASE_METHOD(Party, "A story gift for two gets one chat line even when one b
     CHECK_FALSE(host.Grant({skooma.base, INT32_MAX}));
     REQUIRE(host.Grant({kGold, 25}));
     Settle();
+    CHECK(home.formReads[skooma.base] == 1);
     CheckChat(*this, {});
 }
 

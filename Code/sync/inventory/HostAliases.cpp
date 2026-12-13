@@ -4,6 +4,7 @@
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
+#include <utility>
 
 namespace Coop
 {
@@ -56,9 +57,10 @@ void HostInventory::BetweenFrames(Inventory& aLocal)
     }
 }
 
-void HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
-                             std::span<const SubjectId> aAppeared)
+std::vector<Taken> HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
+                                           std::span<const SubjectId> aAppeared)
 {
+    std::vector<Taken> committed;
     for (auto it = m_pending.begin(); it != m_pending.end();)
     {
         auto& [id, transfer] = *it++;
@@ -78,22 +80,27 @@ void HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aCha
             transfer.work.operation = AliasOperation::Inspect;
             step = AliasStep::Ready;
         }
-        if (step == AliasStep::Commit || step == AliasStep::Reject)
-            Finish(id);
+        if (step != AliasStep::Commit && step != AliasStep::Reject)
+            continue;
+        auto taken = Finish(id);
+        if (taken)
+            committed.push_back(std::move(*taken));
     }
+    return committed;
 }
 
-void HostInventory::Finish(SubjectId aStack)
+std::optional<Taken> HostInventory::Finish(SubjectId aStack)
 {
-    const auto finished = m_pending.extract(aStack);
-    const auto& move = finished.mapped().work.move;
+    auto finished = m_pending.extract(aStack);
+    auto& move = finished.mapped().work.move;
     auto& item = m_objects.at(move.list.source);
     if (finished.mapped().step != AliasStep::Commit)
     {
         m_out.Publish(MessageFrom<NotifyLooseItem>(item));
-        return m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({item.object, Reason::TransferFailed}));
+        m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({item.object, Reason::TransferFailed}));
+        return {};
     }
-    const Taken taken{item.object, item.grip, move.finder, move.stack};
+    Taken taken{item.object, item.grip, move.finder, std::move(move.stack)};
     if (item.grip)
         m_hands.at(item.grip->writer).holding = {};
     item.grip.reset();
@@ -103,6 +110,6 @@ void HostInventory::Finish(SubjectId aStack)
         item.drop->image = {};
     // Only the native bag change accounts for a binding. The receipt tells other games what to move.
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
-    m_found(move.finder, move.stack.item);
+    return taken;
 }
 } // namespace Coop

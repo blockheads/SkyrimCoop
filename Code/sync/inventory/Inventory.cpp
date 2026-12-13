@@ -153,13 +153,14 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
     m_presenting = false;
 }
 
-void Inventory::Complete(GameLoop, HostInventory* apHost)
+std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
 {
     const bool readersFinished = m_readersFinished.exchange(false);
     // A source may appear inside the same native call that found a holder unavailable.
     const auto appeared = m_appeared.Drain();
+    std::vector<Taken> committed;
     if (apHost)
-        apHost->Complete(readersFinished, m_changed, appeared);
+        committed = apHost->Complete(readersFinished, m_changed, appeared);
     for (auto& [id, mirror] : m_mirrors)
         if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
             (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
@@ -169,5 +170,6 @@ void Inventory::Complete(GameLoop, HostInventory* apHost)
     if (readersFinished)
         for (auto& [key, adjustment] : m_adjustments)
             adjustment.waiting = false;
+    return committed;
 }
 } // namespace Coop

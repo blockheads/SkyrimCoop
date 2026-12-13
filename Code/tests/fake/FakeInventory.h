@@ -56,10 +56,11 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::function<void()> reenter;
     std::set<ItemId> keys;
     std::map<ItemId, std::string> names{{kGold, "Gold"}};
-    std::string ItemName(ItemId aItem) const
+    std::map<ItemId, int> formReads;
+    ItemInfo DescribeItem(ItemId aBase) override
     {
-        const auto name = names.find(aItem);
-        return name != names.end() ? name->second : std::string{};
+        const auto name = names.find(aBase);
+        return {IsKey(aBase), name != names.end() ? name->second : std::string{}};
     }
     std::set<SubjectId> forbidden;
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
@@ -68,6 +69,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     }
     bool IsKey(ItemId aBase) override
     {
+        ++formReads[aBase];
         return keys.contains(aBase);
     }
     std::function<void(ItemId)> dressed;

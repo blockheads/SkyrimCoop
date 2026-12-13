@@ -8,7 +8,6 @@
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
 #include <scripts/rules/Orders.h>
-#include <string>
 #include <utility>
 
 namespace Coop
@@ -237,7 +236,15 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     if (!Paused())
     {
         auto& live = *m_live;
-        live.inventory.Complete(loop, HostItems());
+        const auto bindings = live.inventory.Complete(loop, HostItems());
+        // Announce committed bindings before later requests can change the finder or audience.
+        if (live.host)
+            for (const auto& taken : bindings)
+            {
+                const auto& item = taken.stack.item;
+                const auto form = m_ports.inventory.DescribeItem(item.base);
+                live.host->tools.PartyItem(loop, item, form.name, taken.winner);
+            }
         live.copies.Update(loop, aNow);
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
@@ -393,11 +400,6 @@ void Game::Trained(const Lesson& aLesson)
         live.inventory.StackChanged(kGold);
 }
 
-void Game::Host::PartyItem(const StackKey& aItem, PlayerId aFinder)
-{
-    tools.PartyItem(loop, aItem, itemNames ? itemNames->ItemName(aItem.base) : std::string{}, aFinder);
-}
-
 void Game::TransferItems()
 {
     auto& live = *m_live;
@@ -436,8 +438,9 @@ void Game::TransferItems()
             }
             else if (auto gift = result.gift)
             {
-                gift->key = m_ports.inventory.IsKey(gift->item);
-                static_cast<void>(Grant(*gift));
+                auto form = m_ports.inventory.DescribeItem(gift->item);
+                gift->key = form.key;
+                static_cast<void>(Grant(*gift, GrantCause::Story, std::move(form.name)));
             }
             else if (!result.purchase.empty())
                 host.inventory.BoughtOrSold(loop, player, result.purchase);
@@ -448,11 +451,12 @@ void Game::TransferItems()
                     host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
                                        result.owner, *amount);
                 const auto base = amount->item.base;
-                const bool key = FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited);
+                const auto form = credited || amount->delta <= 0 ? ItemInfo{} : m_ports.inventory.DescribeItem(base);
+                const bool key = FoundHolderKey(*amount, form.key, credited);
                 const bool binding = FoundHolderBinding(*amount, result.source.has_value(), credited);
                 // An exchange between two players stays inside the party.
                 if (result.other == PlayerId{} && (key || binding))
-                    host.PartyItem(amount->item, player);
+                    host.tools.PartyItem(loop, amount->item, form.name, player);
                 if (key)
                     static_cast<void>(Grant({base, 1, true}, GrantCause::Personal));
             }

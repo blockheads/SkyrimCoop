@@ -8,6 +8,7 @@
 #include <memory>
 #include <set>
 #include <span>
+#include <vector>
 
 struct NotifyMessage;
 namespace Coop
@@ -54,7 +55,8 @@ class Inventory
     {
         m_published.store(nullptr);
     }
-    void Complete(GameLoop, HostInventory* apHost);
+    // Only the host returns new binding receipts. A guest applying a mirror never reports a find.
+    [[nodiscard]] std::vector<Taken> Complete(GameLoop, HostInventory* apHost);
     void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow);
 
   private:

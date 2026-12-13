@@ -1,6 +1,7 @@
 #pragma once
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
+#include <string>
 
 namespace Coop
 {
@@ -38,6 +39,12 @@ struct DropPort
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
 };
 
+struct ItemInfo
+{
+    bool key{};
+    std::string name;
+};
+
 struct InventoryPort
 {
     virtual ~InventoryPort() = default;
@@ -55,6 +62,8 @@ struct InventoryPort
     }
     [[nodiscard]] virtual bool WouldSteal(SubjectId aObject) const = 0;
     virtual bool IsKey(ItemId aBase) = 0;
+    // Read both facts from the same form when a transfer can name the item.
+    [[nodiscard]] virtual ItemInfo DescribeItem(ItemId aBase) = 0;
     // Equip the observed garment without a wear lock. False only while the call must wait.
     virtual bool Dress(const Quantity& aCarried) = 0;
     // The host reads the placed reference on the serial thread before awarding it.

@@ -42,6 +42,7 @@
 #include <scripts/Scripts.h>
 #include <stealth/HostStealth.h>
 #include <stealth/Stealth.h>
+#include <string>
 #include <string_view>
 #include <time/HostTime.h>
 #include <time/PartyTime.h>
@@ -317,9 +318,7 @@ class Game
     struct Host
     {
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
-            : session(aSession), itemNames(aPorts.holders),
-              inventory(aSession, [this](PlayerId finder, const StackKey& item) { PartyItem(item, finder); }),
-              actors(aSession), motion(aSession), graphs(aSession),
+            : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
               time(aSession), combat(aSession), magic(aSession), stealth(aSession),
@@ -331,8 +330,6 @@ class Game
         {
         }
         Session& session;
-        HolderPort* itemNames;
-        void PartyItem(const StackKey& aItem, PlayerId aFinder = {});
         HostInventory inventory;
         HostActors actors;
         HostMotion motion;
@@ -463,7 +460,7 @@ class Game
 
   private:
     void Notice(const NotifyMessage& aNotice);
-    [[nodiscard]] bool Grant(Gift aGift, GrantCause aCause);
+    [[nodiscard]] bool Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aFormName = {});
     void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
