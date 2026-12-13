@@ -15,7 +15,7 @@ namespace Coop
 [[nodiscard]] TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions);
 struct FastTravelDecision
 {
-    TravelOrder order;
+    TravelOrder order{TravelOrder::Check};
     PlayerId blocker{};
     TravelBlock block{};
 };
