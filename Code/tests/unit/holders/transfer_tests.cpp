@@ -377,7 +377,10 @@ TEST_CASE("A delayed GiftMenu may open once and can stay visible as long as the 
     menu.step = GiftStep::Opening;
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 46) == GiftAction::Wait);
     CHECK(NextGiftStep(menu, GiftReady::Copy, true, 47) == GiftAction::Showing);
-    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Hide);
+    menu.offer.cancelled = true;
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 47) == GiftAction::Hide);
+    menu.offer.cancelled = false;
     menu.step = GiftStep::Open;
     CHECK(NextGiftStep(menu, GiftReady::Copy, true, 150000) == GiftAction::Showing);
     CHECK(NextGiftStep(menu, GiftReady::Missing, true, 150000) == GiftAction::Hide);

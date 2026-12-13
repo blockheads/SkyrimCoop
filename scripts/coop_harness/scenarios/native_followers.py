@@ -88,14 +88,14 @@ def pick_line(ctx, who, speaker, topic, info=None):
         movie = state["swf"]
         if (state["menu"] and state["speaker"] == speaker and not state["speaker_talking"]
                 and movie["state"] == 1 and movie["allow_progress"] == 1 and movie["cursor_index"] >= 0):
-            return state["options"]
+            # The previous list can still accept input while the NPC starts the next line.
+            for index, option in enumerate(state["options"]):
+                if option["topic"] == topic and (info is None or option["info"] == info):
+                    return index, len(state["options"])
 
-    options = ctx.wait_for(f"[{who}] dialogue takes input", choices, 15, explain=lambda: str(dialog(ctx, who)))
-    index = next((i for i, option in enumerate(options)
-                  if option["topic"] == topic and info in (None, option["info"])), None)
-    if index is None:
-        raise ctx.failure(f"[{who}] no {topic:X} in {options}")
-    for _ in range(len(options) + 1):
+    index, count = ctx.wait_for(f"[{who}] dialogue offers topic {topic:X} (INFO {info})", choices, 15,
+                                explain=lambda: str(dialog(ctx, who)))
+    for _ in range(count + 1):
         swf = dialog(ctx, who)["swf"]
         if swf["cursor"] == topic and (info is None or swf["cursor_index"] == index):
             ctx.tap_key(who, ACTIVATE_KEY)
