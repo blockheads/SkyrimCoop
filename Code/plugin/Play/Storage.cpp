@@ -3,6 +3,7 @@
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
+#include <PluginOwner.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
 #include <adapters/Saves/Creation.h>
@@ -20,7 +21,7 @@ namespace Coop::Runtime
 {
 namespace
 {
-Storage s_storage;
+auto s_storage = MakePluginOwner<Storage>();
 Posted<LoadEvent> s_events;
 std::atomic_bool s_started{};
 
@@ -46,7 +47,7 @@ void Records(WorldRecord aRecord)
 
 Storage& Saves()
 {
-    return s_storage;
+    return *s_storage;
 }
 
 CoSave::Callbacks Serialization()

@@ -181,8 +181,9 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
 // NOLINTNEXTLINE(misc-use-internal-linkage): the CRT calls it (clang-cl gives it C linkage)
 BOOL WINAPI DllMain(HINSTANCE aInstance, DWORD aReason, LPVOID apReserved)
 {
-    (void)apReserved;
     if (aReason == DLL_PROCESS_ATTACH)
         s_dllInstance = aInstance;
+    else if (aReason == DLL_PROCESS_DETACH && apReserved)
+        Coop::PluginDelete::terminating = true; // VCRuntime calls DllMain before global destructors.
     return TRUE;
 }

@@ -9,8 +9,8 @@
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
-#include <Play/SessionExit.h>
 #include <Play/Storage.h>
+#include <PluginOwner.h>
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/Install.h>
 #include <adapters/Steam/Steam.h>
@@ -55,8 +55,7 @@ class Online
 };
 
 NewCharacter s_creator;
-std::unique_ptr<Online> s_online;
-const SessionExit<Online> s_exit{s_online};
+PluginOwner<Online> s_online;
 
 void Online::Join(uint64_t aLobby)
 {
@@ -239,7 +238,7 @@ void InstallOnline()
 void OnlineFrame()
 {
     if (!s_online && (Native::MainMenuOpen() || Ready()))
-        s_online = std::make_unique<Online>(s_creator);
+        s_online = MakePluginOwner<Online>(s_creator);
     if (s_online)
         s_online->Frame();
     else

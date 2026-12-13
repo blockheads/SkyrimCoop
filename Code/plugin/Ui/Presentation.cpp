@@ -1,5 +1,6 @@
 #include <Intercepts/Ui.h>
 #include <NoCopyMove.h>
+#include <PluginOwner.h>
 #include <Ui/Presentation.h>
 #include <Ui/UiService.h>
 #include <adapters/Interface/Presentation.h>
@@ -30,7 +31,7 @@ struct Pipeline
     std::atomic_flag drawing;
 };
 
-std::unique_ptr<Pipeline> s_pipeline;
+PluginOwner<Pipeline> s_pipeline;
 std::atomic<bool> s_enabled{};
 std::atomic_uint s_inFlight{};
 
@@ -110,7 +111,7 @@ void Initialize() noexcept
 {
     if (s_pipeline)
         return;
-    s_pipeline = std::make_unique<Pipeline>();
+    s_pipeline = MakePluginOwner<Pipeline>();
     // Hot reload misses renderer creation. Keep RmlUi initialization on the first draw.
     s_pipeline->Attach(Adapter::ExistingWindow());
     Hooks::SetUiCallbacks({.requestClose = &RequestClose,

@@ -7,8 +7,8 @@
 #include <Play/PlaySession.h>
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
-#include <Play/SessionExit.h>
 #include <Play/Storage.h>
+#include <PluginOwner.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/PairStatus.h>
@@ -31,8 +31,7 @@ namespace Coop::LocalPlay
 {
 namespace
 {
-std::unique_ptr<NetworkGame> s_session;
-const Runtime::SessionExit<NetworkGame> s_exit{s_session};
+PluginOwner<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
 CopyProgress s_motion;
 // Keep evidence after a scenario reloads, changes worlds or leaves the session.
@@ -57,7 +56,7 @@ std::optional<Runtime::PlaySession> s_play;
 constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
 std::optional<Runtime::CharacterMenu> s_menu;
-Runtime::PartyHud s_hud;
+auto s_hud = MakePluginOwner<Runtime::PartyHud>();
 TestHarness::SessionPicker s_picker;
 PickMode s_mode{};
 JoinPanel s_panel;
@@ -111,7 +110,7 @@ void Retire()
     s_session.reset();
 }
 
-std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
+PluginOwner<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
 {
     if (InSession() || Runtime::OnlineBusy() || !CanStart(aAllowMenu))
         return {};
@@ -128,14 +127,14 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     s_motion = {};
     s_objectStates = 0;
     s_journal = {};
-    s_hud.Clear();
+    s_hud->Clear();
     const auto local = aHost ? kHostAccount : kGuestAccount;
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto ports = Runtime::Ports();
     if (!aHost)
         ports.saves = &TestHarness::BaselineGuestSaves();
     auto session =
-        std::make_unique<NetworkGame>(ports, Native::ReadInstall(), local, [other](uint16_t) { return other; });
+        MakePluginOwner<NetworkGame>(ports, Native::ReadInstall(), local, [other](uint16_t) { return other; });
     session->ObservePackets([](const PacketView& aPacket) {
         Runtime::ObserveTraffic(aPacket);
         if (!aPacket.incoming)
@@ -394,7 +393,7 @@ void BetweenFrames()
     const JoinPanel hidden{.revision = s_panel.revision};
     const auto* session = s_session->InParty() || waiting ? s_session.get() : nullptr;
     std::vector<Ui::Intent> inputs;
-    for (const auto& command : s_hud.Draw(session, waiting ? hidden : s_panel, inputs))
+    for (const auto& command : s_hud->Draw(session, waiting ? hidden : s_panel, inputs))
         if (command.action == ChatAction::Leave && InSession())
             Disconnect();
     if (!waiting)
@@ -413,7 +412,7 @@ bool Finish()
 {
     Disconnect();
     BetweenFrames();
-    return !s_session && s_hud.FinishReports();
+    return !s_session && s_hud->FinishReports();
 }
 
 bool Connecting()

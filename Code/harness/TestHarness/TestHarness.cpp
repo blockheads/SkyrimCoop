@@ -24,6 +24,7 @@
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
 #include <PlayerCharacter.h>
+#include <PluginOwner.h>
 #include <ProcAddress.h>
 #include <RTTI.h>
 #include <SaveLoadManager.h>
@@ -107,7 +108,7 @@ uint64_t s_frames{};
 Clock::time_point s_firstFrame;
 
 ControlFiles s_files;
-CommandServer s_commands;
+auto s_commands = Coop::MakePluginOwner<CommandServer>();
 LocalSession s_session;
 bool s_started{};
 Clock::time_point s_nextPoll;
@@ -691,10 +692,10 @@ void Poll()
     if (!s_started)
     {
         s_started = true;
-        if (!s_commands.Start(s_files.Directory().string(), &Dispatch))
+        if (!s_commands->Start(s_files.Directory().string(), &Dispatch))
             spdlog::warn("Harness socket unavailable");
     }
-    s_commands.Poll();
+    s_commands->Poll();
     const auto now = Clock::now();
     if (now < s_nextPoll)
         return;
@@ -723,7 +724,7 @@ bool Shutdown()
     if (!Play::Finish() || !Coop::Runtime::StopOnline())
         return false;
     ObserveSession(nullptr);
-    s_commands.Stop();
+    s_commands->Stop();
     Hooks::g_hudObserver.store(nullptr);
 #if COOP_PROFILER
     Profiling::StopSampler();
