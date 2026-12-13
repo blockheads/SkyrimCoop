@@ -790,7 +790,14 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
     Frames();
     REQUIRE(home.images.size() == 2);
     REQUIRE(away.images.size() == 2);
-    const bool running = GENERATE(false, true);
+    enum class AtJoin : uint8_t
+    {
+        Finished,
+        Playing,
+        Restored
+    };
+    const auto state = GENERATE(AtJoin::Finished, AtJoin::Playing, AtJoin::Restored);
+    const bool running = state != AtJoin::Finished;
     if (running)
         home.images.at(absorb.form) = {.elapsed = 1.75f, .duration = 2.f};
     else
@@ -802,6 +809,9 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
 
     FakeInventory bag;
     FakeScenes late;
+    const bool restored = state == AtJoin::Restored;
+    if (restored)
+        late.images[absorb.form] = {.elapsed = .25f, .duration = 2.f};
     Game arrival{world, cy, ana, third, {.inventory = bag, .scenes = &late}};
     otherGuest = &arrival;
     REQUIRE(host.Join(cy, {third}));
@@ -816,6 +826,8 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
         auto partial = absorb;
         partial.resume = 1.75f;
         CHECK(late.played == std::vector{partial, held});
+        CHECK(late.images.at(absorb.form).elapsed == 1.75f);
+        CHECK(late.imageStarts == (restored ? 1 : 2));
         return;
     }
     CHECK(late.played == std::vector{held});
@@ -864,6 +876,27 @@ TEST_CASE_METHOD(SceneGames, "A held fade restored by Skyrim has one instance an
     CHECK(home.images.empty());
     CHECK(away.images.empty());
     CHECK(late.images.empty());
+}
+
+TEST_CASE_METHOD(SceneGames, "A join in the frame of Apply inherits the image before the host can play it",
+                 "[screen][join][req:general/arriving-later:R5]")
+{
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    REQUIRE(vm->Post(quest, dark));
+    host.UpdateAt(0);
+    REQUIRE(home.images.empty());
+
+    FakeInventory bag;
+    FakeScenes late;
+    Game arrival{world, cy, ana, third, {.inventory = bag, .scenes = &late}};
+    otherGuest = &arrival;
+    REQUIRE(host.Join(cy, {third}));
+    host.BetweenFrames();
+    Frames();
+    arrival.BetweenFrames();
+    CHECK(late.played == std::vector{dark});
+    CHECK(away.played == late.played);
+    CHECK(home.played == late.played);
 }
 
 TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",

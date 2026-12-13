@@ -405,7 +405,7 @@ main loop   check lifetime, resolve handles, act and report
 | Context | Rule |
 |---|---|
 | Skyrim callback, possibly a worker | Use its live arguments and one immutable view. Run the protected original if directed. Never wait for a host decision or take a gameplay lock. |
-| Serial gameplay update | Sole writer of gameplay records and sender of messages. Today `plugin/SkyrimVM64.cpp` normally runs it in VM job 53926. Skip frozen drains. The main-menu fallback runs only when there was no VM update. |
+| Serial gameplay update | Sole writer of gameplay records and sender of messages. Both the player and harness sessions run this from the main-loop callback at 36564. Skip frozen drains. The 53926 VM hook handles window activity and profiling. |
 | Main loop between frames | Drain native tasks at 36564 before the next update job. Save, load, exterior cell loads, quest alias writes and rebuilding a representation belong here. A save inside the VM job can wait on itself. Keep the scheduling constraint of `sync/core/MainLoopTasks.h`. |
 
 Each native operation has a required context. Queue values and a lifetime token. Recheck world and identity before touching Skyrim. Post completion, refusal or cancellation to the serial update. A retired recipient can drop the result.

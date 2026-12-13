@@ -114,11 +114,21 @@ ordinary Apply, the last matching instance gives the current playback position.
   35656 writes the strength, age, flags and form for eligible images. 35657 calls
   18570 and restores the start and flags. An image may already exist when a guest
   loads the host's save. Cross-fades also retain their own pointers.
-* Before new screen calls, the host samples last frame's party images. It drops missing
-  and finished ones and retains each running age. A joining game subtracts the age from
-  its own clock on the new instance. Held images keep normal startup. Local playback
-  forgets finished images before comparing holds or cleaning up on exit. Cross-fades
-  still use the separate Blend path.
+* On another image call or a join, the host checks party holds that reached playback.
+  An Apply in this same frame can still be waiting. Drop missing and finished holds.
+  A snapshot carries the elapsed seconds, including zero for a held fade. The guest
+  resumes a saved instance if present or starts one otherwise. A script can remove
+  an image that was loaded before the session had any holders. Local playback
+  forgets finished images before comparing holds or cleaning up on exit.
+  The two cross-fade flag bits belong to the separate Blend path.
+
+The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
+and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).
+This is true of both OnlineFrame and the harness session. The [VM callback](../../../Code/adapters/Scripts/Dispatch.cpp)
+at 104651 posts the recognized Apply, PopTo and Remove arguments and returns without
+running the originals. List access stays off the VM job. Neither the 18570 append nor
+the 36587 pass provides a general list lock. This assumes other plugins respect the
+engine's frame boundary.
 
 The [smoke case](../../../Code/tests/games/scene_flows.cpp) checks arrival during and
 after playback, a simultaneous held fade and a new absorb by another script. The
