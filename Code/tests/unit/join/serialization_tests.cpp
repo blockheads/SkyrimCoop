@@ -390,7 +390,7 @@ TEST_CASE_METHOD(Serialization, "A late refusal writes a recognizable marker ins
     const auto result = Runtime::SaveWrite::Run({party}, [&] {
         save(&skse);
         return true;
-    }, [] { return SaveFailure::NotReady; });
+    }, [] { return false; });
     CHECK(result == SaveFailure::Interrupted);
     REQUIRE(records.size() == 1);
     CHECK(records.front().type == kWorldRecordType);
@@ -402,12 +402,12 @@ TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same
           "[save][save-freeze][req:features/session:R3]")
 {
     const auto party = std::make_shared<const std::string>("party");
-    auto answer = SaveFailure::None;
-    const auto check = [&] { return answer; };
+    bool ready = true;
+    const auto check = [&] { return ready; };
     const auto result = Runtime::SaveWrite::Run({party}, [&] {
-        answer = SaveFailure::Busy;
+        ready = false;
         CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
-        answer = SaveFailure::None;
+        ready = true;
         CHECK(Runtime::PinnedRecords().Status() == LoadStatus::Invalid);
         Runtime::RecordWritten(true);
         return true;

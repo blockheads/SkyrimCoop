@@ -111,7 +111,9 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
         CHECK(ManualSave(local) == SaveAction::Refuse);
         return;
     }
-    const auto check = [&] { return CheckHostSave(local.native.access, pinned, input.get()).reason; };
+    const auto check = [&] {
+        return CheckHostSave(local.native.access, pinned, input.get()).reason == SaveFailure::None;
+    };
     const auto saved = Runtime::SaveWrite::Run({pinned->records}, [&] {
         arrive();
         const auto record = Runtime::PinnedRecords();

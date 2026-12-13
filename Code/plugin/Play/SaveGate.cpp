@@ -149,11 +149,11 @@ bool Forward(Hooks::SaveCall aCall, const char* apName)
 bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::optional<uint64_t> aDeferredWorld)
 {
     const auto view = s_access.Read();
-    const auto request = Request(aCall);
     const auto* name = aSave.FileName();
     const bool transfer = aCall == Hooks::SaveCall::Manual && s_private && s_private->records && name &&
                           s_private->slot.BaseName() == name;
-    const auto action = transfer ? SaveAction::Write : DecideSaveRequest(request, *view, aDeferredWorld);
+    const auto request = transfer ? SaveRequest::Private : Request(aCall);
+    const auto action = DecideSaveRequest(request, *view, aDeferredWorld);
     if (action == SaveAction::Cancel)
         return false;
     // The last party may already have ended. This also protects ordinary solo saves.
@@ -176,7 +176,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         const auto pending = CheckHostSave(s_access, view, ActionInput().get(), request);
         if (pending.reason != SaveFailure::None)
             return Refuse(request, *view, pending.reason, pending.chooser);
-        check = [&] { return CheckHostSave(s_access, view, ActionInput().get()).reason; };
+        check = [&] { return CheckHostSave(s_access, view, ActionInput().get()).reason == SaveFailure::None; };
     }
     if (action == SaveAction::Refuse)
         return Refuse(request, *view, DeniedSave(request, view->mode));

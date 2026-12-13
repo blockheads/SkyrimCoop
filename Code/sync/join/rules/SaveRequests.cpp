@@ -9,6 +9,8 @@ SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
     if (aDeferredWorld &&
         (aRequest != SaveRequest::Console || aAccess.mode != SaveMode::Host || *aDeferredWorld != aAccess.world))
         return SaveAction::Cancel;
+    if (aRequest == SaveRequest::Private)
+        return aAccess.mode == SaveMode::Guest ? SaveAction::Cancel : SaveAction::Write;
     if (aAccess.mode == SaveMode::Solo)
         return SaveAction::Forward;
     if (aAccess.mode == SaveMode::Guest)
@@ -51,6 +53,9 @@ bool IsAutosave(SaveRequest aRequest) noexcept
 
 SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave, std::string_view aChooser)
 {
+    // A failed scratch pair is discarded. Only the join or backup can explain what the player should do.
+    if (aRequest == SaveRequest::Private)
+        return {};
     // An earlier quiet autosave refusal must not hide a file that Skyrim may already have written.
     if (aReason != SaveFailure::Interrupted && aToldAutosave && IsAutosave(aRequest))
         return {};

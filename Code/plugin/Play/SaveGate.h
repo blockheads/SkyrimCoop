@@ -56,7 +56,7 @@ void RecordWritten(bool aWritten);
 class SaveWrite
 {
   public:
-    using Check = std::function<SaveFailure()>;
+    using Check = std::function<bool()>;
 
     template <class Save>
     [[nodiscard]] static SaveFailure Run(WorldRecord aRecords, Save aSave, Check aCheck = {})
@@ -105,7 +105,7 @@ inline WorldRecord PinnedRecords()
         return {};
     // Freezing Papyrus can run more callbacks after the initial save request.
     if (call->m_check && !call->m_interrupted)
-        call->m_interrupted = call->m_check() != SaveFailure::None;
+        call->m_interrupted = !call->m_check();
     // Skyrim may already have written the ESS. Mark this pair unusable even if the outer call returns false.
     return call->m_interrupted ? WorldRecord::Interrupted() : call->m_records;
 }
