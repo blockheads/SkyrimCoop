@@ -63,7 +63,7 @@ Plugin::Plugin()
         logger->set_level(spdlog::level::from_str(level));
     // Readable while the game runs (test harness, hangs); errors land before a crash dump.
     logger->flush_on(spdlog::level::warn);
-    spdlog::flush_every(std::chrono::seconds(1));
+    logger->flush();
 
     // After a crash the zip to send is ready without starting a game (docs/design/bug-reports.md).
     if (cLastRun)
@@ -108,6 +108,13 @@ void BetweenFrames()
     const auto start = Clock::now();
     static auto previous = start;
     CrashHandler::OnMainLoopTick();
+    // Keep the log readable during play without a periodic worker that joins on DLL teardown.
+    static auto lastFlush = start;
+    if (start - lastFlush >= std::chrono::seconds(1))
+    {
+        spdlog::default_logger_raw()->flush();
+        lastFlush = start;
+    }
     (void)Coop::Runtime::FinishNativeJobs();
     kPoll();
     const auto end = Clock::now();

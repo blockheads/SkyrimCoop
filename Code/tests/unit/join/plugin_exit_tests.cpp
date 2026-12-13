@@ -2,36 +2,26 @@
 #include <ScopedSet.h>
 #include <catch2/catch.hpp>
 
-namespace
-{
-struct NativeVisit
-{
-    unsigned& stops;
-    ~NativeVisit()
-    {
-        ++stops;
-    }
-};
-} // namespace
-
 TEST_CASE("Only process termination skips the normal plugin destructor", "[join][exit]")
 {
-    unsigned stops{};
-    auto visit = Coop::MakePluginOwner<NativeVisit>(stops);
+    using Lifetime = std::shared_ptr<int>;
+    const auto alive = std::make_shared<int>();
+    auto visit = Coop::MakePluginOwner<Lifetime>(alive);
+    CHECK(alive.use_count() == 2);
     visit.reset(); // Session disconnect.
-    CHECK(stops == 1);
+    CHECK(alive.use_count() == 1);
     {
-        const auto unload = Coop::MakePluginOwner<NativeVisit>(stops);
+        const auto unload = Coop::MakePluginOwner<Lifetime>(alive);
     }
-    CHECK(stops == 2);
+    CHECK(alive.use_count() == 1);
 
-    NativeVisit* abandoned{};
+    Lifetime* abandoned{};
     {
         const ScopedSet terminating(Coop::PluginDelete::terminating, true);
-        const auto quitting = Coop::MakePluginOwner<NativeVisit>(stops);
+        const auto quitting = Coop::MakePluginOwner<Lifetime>(alive);
         abandoned = quitting.get();
     }
-    REQUIRE(stops == 2);
+    REQUIRE(alive.use_count() == 2);
     // Reclaim the inert test double for the leak checker.
-    const std::unique_ptr<NativeVisit> reclaim{abandoned};
+    const std::unique_ptr<Lifetime> reclaim{abandoned};
 }

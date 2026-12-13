@@ -1,5 +1,6 @@
 
 #include <MinHook.h>
+#include <PluginOwner.h>
 
 #include <cstring>
 #include <initializer_list>
@@ -149,7 +150,7 @@ namespace Hooks
 
     FunctionHook::~FunctionHook() noexcept
     {
-        if (m_ppDetourFunction != nullptr)
+        if (m_ppDetourFunction != nullptr && !Coop::PluginDelete::terminating)
         {
             MH_DisableHook(m_pSystemFunction);
             MH_RemoveHook(m_pSystemFunction);
@@ -181,7 +182,8 @@ namespace Hooks
     {
         UninstallHooks();
 
-        MH_Uninitialize();
+        if (!Coop::PluginDelete::terminating)
+            MH_Uninitialize();
     }
 
     void FunctionHookManager::InstallDelayedHooks() noexcept

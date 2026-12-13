@@ -28,6 +28,7 @@
 #include <Play/Quests.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
+#include <PluginOwner.h>
 #include <SaveLoad.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Tools/Developer.h>
@@ -83,11 +84,13 @@ bool CanAct();
 
 bool Paired(const ActorKey& aKey);
 
-Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
+const auto s_actorOwner = MakePluginOwner<Native::ActorCopies>(&DecideActorMode, &DecideOverlaps);
+auto& s_actors = *s_actorOwner;
 Native::Developer s_developer(s_actors);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
                                               &Riding::Driving, &Paired});
-Riding s_riding(s_actors, s_animation);
+const auto s_rideOwner = MakePluginOwner<Riding>(s_actors, s_animation);
+auto& s_riding = *s_rideOwner;
 Native::Pairs s_pairs{s_actors, s_animation, &CanAct};
 Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
                             [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },

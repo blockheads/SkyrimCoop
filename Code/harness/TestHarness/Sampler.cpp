@@ -2,6 +2,7 @@
 
 #if COOP_PROFILER
 #include <CrashHandler.h>
+#include <PluginOwner.h>
 #include <ProcAddress.h>
 #include <nlohmann/json.hpp>
 
@@ -50,7 +51,7 @@ uint64_t s_run{};
 std::filesystem::path s_file;
 std::atomic<bool> s_running{};
 const char* s_error{};
-std::jthread s_thread;
+Coop::PluginOwner<std::jthread> s_thread;
 
 uint64_t CpuOf(HANDLE aThread) noexcept
 {
@@ -195,8 +196,7 @@ nlohmann::json Sample(const std::filesystem::path& aDirectory, const nlohmann::j
 {
     if (s_running)
         return {{"ok", false}, {"error", "a sampling run is still going"}};
-    if (s_thread.joinable())
-        s_thread.join();
+    s_thread.reset();
 
     const double seconds = std::clamp(aRequest.value("seconds", 20.0), 0.1, 600.0);
     const DWORD interval = std::clamp(aRequest.value("interval_ms", 1u), 0u, 1000u);
@@ -205,7 +205,7 @@ nlohmann::json Sample(const std::filesystem::path& aDirectory, const nlohmann::j
     s_running = true;
     try
     {
-        s_thread = std::jthread([file, seconds, interval, mainThread](const std::stop_token& aStop) {
+        s_thread = Coop::MakePluginOwner<std::jthread>([file, seconds, interval, mainThread](const std::stop_token& aStop) {
             s_error = Run(aStop, file, seconds, interval, mainThread);
             s_running = false;
         });
@@ -224,8 +224,7 @@ nlohmann::json SampleResult()
 {
     if (s_running)
         return {{"ok", true}, {"running", true}, {"finished", s_run - 1}};
-    if (s_thread.joinable())
-        s_thread.join();
+    s_thread.reset();
     if (s_error)
         return {{"ok", false}, {"error", s_error}, {"running", false}, {"finished", s_run}};
     return {{"ok", true}, {"running", false}, {"finished", s_run}, {"file", s_file.string()}};
@@ -233,11 +232,7 @@ nlohmann::json SampleResult()
 
 void StopSampler() noexcept
 {
-    if (s_thread.joinable())
-    {
-        s_thread.request_stop();
-        s_thread.join();
-    }
+    s_thread.reset(); // jthread requests stop and joins.
 }
 } // namespace TestHarness::Profiling
 #endif
