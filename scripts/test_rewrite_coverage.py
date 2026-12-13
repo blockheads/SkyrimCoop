@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_game_requirements import check_rule_links, check_titles  # noqa: E402
+from check_game_requirements import check_rule_links, check_titles, listing  # noqa: E402
 import rewrite_coverage as coverage  # noqa: E402
 
 
@@ -27,6 +27,17 @@ class Coverage(unittest.TestCase):
             check_titles(files, {"A"})
         with self.assertRaisesRegex(SystemExit, "Deleted"):
             check_titles(files, {"A", "Scenario: A second rider", "Deleted"})
+
+    def test_case_and_scenario_cannot_register_the_same_title(self):
+        files = {"first.cpp": 'SCENARIO("A")', "second.cpp": 'TEST_CASE("Scenario: A")'}
+        with self.assertRaisesRegex(SystemExit, "first.cpp:1.*second.cpp:1"):
+            check_titles(files, {"Scenario: A"})
+
+    def test_title_from_the_executable_is_utf8(self):
+        command = r'import sys; sys.stdout.buffer.write(b"Bj\xc3\xb6rn\r\n"); sys.exit(1)'
+        names = listing(sys.executable, "-c", command)
+        self.assertEqual(names, ["Björn"])
+        check_titles({"actors.cpp": 'TEST_CASE("Björn")'}, set(names))
 
     def test_only_a_recursive_glob_includes_nested_cases(self):
         cases = {"first.cpp", "actors/second.cpp"}

@@ -50,9 +50,12 @@ def check_titles(files, names):
     titles = {}
     for path, source in files.items():
         for case in declarations(path, source):
-            if not case.hidden:
-                title = "Scenario: " + case.name if case.scenario else case.name
-                titles[title] = case.where
+            if case.hidden:
+                continue
+            title = "Scenario: " + case.name if case.scenario else case.name
+            if title in titles:
+                raise SystemExit(f"Duplicate Catch2 title at {titles[title]} and {case.where}: {title}")
+            titles[title] = case.where
     missing = sorted(titles.keys() - names)
     if missing:
         raise SystemExit("Game cases absent from the binary\n" + "\n".join(f"{titles[n]}  {n}" for n in missing))
@@ -63,7 +66,7 @@ def check_titles(files, names):
 
 def listing(binary, option, *filters):
     # Catch2 v2 returns the number listed (the low byte on Unix).
-    result = subprocess.run([binary, option, *filters], text=True, stdout=subprocess.PIPE)
+    result = subprocess.run([binary, option, *filters], encoding="utf-8", stdout=subprocess.PIPE)
     lines = result.stdout.splitlines()
     if option == "--list-tags":
         lines = [tag for line in lines for tag in re.findall(r"\[([^]]+)\]", line)]
@@ -87,7 +90,7 @@ def check(binary):
     docs = root / "docs" / "requirements"
     known = {f"req:{file.relative_to(docs).with_suffix('').as_posix()}:{number}"
              for file in docs.rglob("*.md")
-             for number in re.findall(r"\*\*([RE]\d+)\.", file.read_text())}
+             for number in re.findall(r"\*\*([RE]\d+)\.", file.read_text(encoding="utf-8"))}
     tags = [tag for tag in listing(binary, "--list-tags") if tag.startswith("req:")]
     if not tags:
         raise SystemExit("No requirement tags in GameTests")

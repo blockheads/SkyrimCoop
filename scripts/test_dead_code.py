@@ -67,12 +67,15 @@ class PluginObjects(unittest.TestCase):
         source = "Code/harness/TestHarness/Fixture.cpp"
         self.write(source, 100)
         self.add("SkyrimCoopObjects", "Code/plugin/Main.cpp")
-        self.entries[-1]["arguments"].append("-DCOOP_TEST_HARNESS=0")
+        base = self.entries[-1]["arguments"]
+        self.entries[-1]["arguments"] = [*base, "-DCOOP_TEST_HARNESS=0"]
         self.selected()
-        for flag in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1"):
-            self.entries[-1]["arguments"][-1] = flag
-            with self.assertRaisesRegex(ValueError, source):
-                self.selected()
+        for flag in ("-D", "/D"):
+            for args in ([flag + "COOP_TEST_HARNESS=1"], [flag, "COOP_TEST_HARNESS=1"]):
+                with self.subTest(args=args):
+                    self.entries[-1]["arguments"] = base + args
+                    with self.assertRaisesRegex(ValueError, source):
+                        self.selected()
         self.add("SkyrimCoopObjects", source)
         self.selected()
 

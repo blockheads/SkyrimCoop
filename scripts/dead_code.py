@@ -37,6 +37,16 @@ def arguments(entry):
     return entry.get("arguments") or shlex.split(entry.get("command", "").replace("\\", "/"))
 
 
+def uses_harness(entry):
+    args = arguments(entry)
+    for i, arg in enumerate(args):
+        if arg in ("-D", "/D") and i + 1 < len(args):
+            arg += args[i + 1]
+        if arg in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1"):
+            return True
+    return False
+
+
 def object_name(entry):
     if entry.get("output"):
         return entry["output"]
@@ -69,8 +79,7 @@ def plugin_objects(entries, objects, map_path, root=ROOT):
         parts = obj.relative_to(objects).parts
         if len(parts) < 5 or parts[0] not in TARGETS or parts[1:4] != ("windows", "x64", "dev"):
             continue
-        if parts[0] == "SkyrimCoopObjects" and any(
-                arg in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1") for arg in arguments(entry)):
+        if parts[0] == "SkyrimCoopObjects" and uses_harness(entry):
             layers.add("harness")
         rule = path.parts[0] == "sync" and len(path.parts) >= 4 and path.parts[2] == "rules"
         if rule and parts[0] != "SkyrimCoopRules":
