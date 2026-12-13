@@ -405,6 +405,7 @@ class Game
         void ObjectsBetweenFrames(WorldPort& aPort, uint64_t aNow);
         void UpdateStory(const GamePorts& aPorts, uint64_t aNow);
         void Talk(DialoguePort* apPort);
+        void PublishScripts();
         void RunScripts(uint64_t aNow, WorldPort* apObjects);
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);

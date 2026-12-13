@@ -7,12 +7,8 @@
 
 namespace Coop
 {
-void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
+void Game::Live::PublishScripts()
 {
-    if (!scripts.Present(loop, copies.View(loop), aNow))
-        tools.Refuse("The character is unavailable. Try talking to them again.");
-    if (!session.AcceptingInput())
-        return;
     std::vector<ScriptProfile> profiles;
     uint64_t version{};
     int64_t gold{};
@@ -40,6 +36,17 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
+}
+
+void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
+{
+    // A delivered method captures its player when Skyrim queues the VM query.
+    if (session.AcceptingInput())
+        PublishScripts();
+    if (!scripts.Present(loop, copies.View(loop), aNow))
+        tools.Refuse("The character is unavailable. Try talking to them again.");
+    if (!session.AcceptingInput())
+        return;
     scripts.Stats(loop, copies.View(loop), aNow);
     if (host)
         scripts.Gifts(loop, holders.Available() ? &copies.View(loop) : nullptr);
