@@ -60,9 +60,18 @@ def run(ctx):
     try:
         subprocess.run(["xdotool", "keydown", "e"], env=env, check=True)
         wait("Guest holds the tankard", lambda r: carry.carrying(r, before, player))
-        ctx.console_on("guest", "player.setangle x -24")
+        # A sudden turn can break the grip. Share the lift deadline with the two-game readback.
+        deadline = time.monotonic() + 10
+        action = ctx.act_start("guest", {
+            "name": "lift the tankard", "turn": {"pitch": -24, "rate": 30},
+            "keep": [{"holding": carry.TANKARD}], "until": ["aimed"], "seconds": 10,
+        })
+        outcome = ctx.act_finish("guest", action, max(0, deadline - time.monotonic()))
+        if outcome["status"] != "done":
+            raise ctx.failure(f"Guest tankard lift failed {outcome}")
         wait("Both bodies lift", lambda r: carry.carrying(r, before, player)
-             and r["guest"]["body"][2] > before["guest"]["body"][2] + 20)
+             and r["guest"]["body"][2] > before["guest"]["body"][2] + 20,
+             seconds=max(0, deadline - time.monotonic()))
         high = rows["guest"]["body"][2]
     finally:
         subprocess.run(["xdotool", "keyup", "e"], env=env, check=True)

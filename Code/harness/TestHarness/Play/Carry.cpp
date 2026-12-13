@@ -8,6 +8,7 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <cmath>
+#include <copy/rules/Representation.h>
 #include <game/Game.h>
 #include <nlohmann/json.hpp>
 
@@ -49,7 +50,7 @@ Json ReadCopy(const Coop::Representation& aRow, Coop::SubjectId aId, Coop::World
         copy["tints"] = {seen->looks.tints.size(), expected.looks.tints.size()};
         copy["outfit"] = seen->inventory == expected.inventory;
         copy["hands"] = seen->hands == expected.hands;
-        copy["state"] = seen->state == expected.state;
+        copy["state"] = Coop::SameCondition(seen->state, expected.state);
     }
     return copy;
 }
