@@ -25,6 +25,40 @@ bool Gone(Removal aResult)
     return aResult == Removal::Absent || aResult == Removal::Removed;
 }
 
+bool Discard(HANDLE aFile)
+{
+    FILE_DISPOSITION_INFO remove{TRUE};
+    return SetFileInformationByHandle(aFile, FileDispositionInfo, &remove, sizeof(remove));
+}
+
+bool SingleFile(const BY_HANDLE_FILE_INFORMATION& aInfo)
+{
+    return !(aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && aInfo.nNumberOfLinks == 1;
+}
+
+// Check and remove through the same handle. An unreadable file is busy, never proof of a replacement.
+Removal RemoveMatching(const std::filesystem::path& aPath, DWORD aShare, const auto& aMatches)
+{
+    const HANDLE file = CreateFileW(aPath.c_str(), DELETE | FILE_READ_ATTRIBUTES, aShare, nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        const auto error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? Removal::Absent : Removal::Busy;
+    }
+    BY_HANDLE_FILE_INFORMATION info{};
+    auto result = Removal::Busy;
+    if (GetFileInformationByHandle(file, &info))
+    {
+        if (!SingleFile(info) || !aMatches(info))
+            result = Removal::Different;
+        else if (Discard(file))
+            result = Removal::Removed;
+    }
+    CloseHandle(file);
+    return result;
+}
+
 struct File
 {
     std::filesystem::path path;
@@ -36,8 +70,7 @@ struct File
     {
         if (!GetFileInformationByHandle(aFile, &aInfo))
             return false;
-        if ((aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || aInfo.nNumberOfLinks != 1 ||
-            (identity && !Matches(aInfo)))
+        if (!SingleFile(aInfo) || (identity && !Matches(aInfo)))
         {
             identity.reset();
             return false;
@@ -46,9 +79,9 @@ struct File
         return true;
     }
 
-    bool Matches(const BY_HANDLE_FILE_INFORMATION& aInfo) const
+    [[nodiscard]] bool Matches(const BY_HANDLE_FILE_INFORMATION& aInfo) const
     {
-        if (identity->dwVolumeSerialNumber != aInfo.dwVolumeSerialNumber ||
+        if (!identity || identity->dwVolumeSerialNumber != aInfo.dwVolumeSerialNumber ||
             identity->nFileIndexHigh != aInfo.nFileIndexHigh || identity->nFileIndexLow != aInfo.nFileIndexLow)
             return false;
         return !stamped ||
@@ -88,41 +121,15 @@ struct File
         return CloseHandle(file) && ok;
     }
 
-    Removal Remove(bool aRecovering = false, const BY_HANDLE_FILE_INFORMATION* apReservation = nullptr)
+    Removal Remove(bool aRecovering = false)
     {
-        if (!identity && !apReservation)
+        if (!identity)
             return Removal::Absent;
-        const HANDLE file = CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES,
-                                        aRecovering ? 0 : FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (file == INVALID_HANDLE_VALUE)
-        {
-            const auto error = GetLastError();
-            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
-                return Removal::Busy;
+        const DWORD share = aRecovering ? 0 : FILE_SHARE_READ | FILE_SHARE_DELETE;
+        const auto result = RemoveMatching(path, share, [this](const auto& aInfo) { return Matches(aInfo); });
+        if (result != Removal::Busy)
             identity.reset();
-            return Removal::Absent;
-        }
-        BY_HANDLE_FILE_INFORMATION info{};
-        if (!Identify(file, info))
-        {
-            CloseHandle(file);
-            return identity ? Removal::Busy : Removal::Different;
-        }
-        // An unfinished native capture has no final stamp. Even in its reserved folder, reject older files.
-        if (apReservation && (info.dwVolumeSerialNumber != apReservation->dwVolumeSerialNumber ||
-                              CompareFileTime(&info.ftCreationTime, &apReservation->ftCreationTime) < 0))
-        {
-            CloseHandle(file);
-            return Removal::Different;
-        }
-        FILE_DISPOSITION_INFO remove{TRUE};
-        const bool removed = SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
-        CloseHandle(file);
-        if (!removed)
-            return Removal::Busy;
-        identity.reset();
-        return Removal::Removed;
+        return result;
     }
 };
 
@@ -162,25 +169,23 @@ bool Publish(File& aSource, File& aDestination)
     return Stamp(aDestination, info);
 }
 
-bool Discard(HANDLE aFile)
-{
-    FILE_DISPOSITION_INFO remove{TRUE};
-    return SetFileInformationByHandle(aFile, FileDispositionInfo, &remove, sizeof(remove));
-}
-
 // Only a capture reservation in the plugin's own directory permits partial output. Never use this in Saves.
 bool ClearPartialCapture(std::filesystem::path aStem, HANDLE aMarker)
 {
     BY_HANDLE_FILE_INFORMATION reservation{};
     if (!GetFileInformationByHandle(aMarker, &reservation))
         return false;
+    // An older file moved into the directory after reservation still belongs to its original owner.
+    const auto ours = [&](const BY_HANDLE_FILE_INFORMATION& aInfo) {
+        return aInfo.dwVolumeSerialNumber == reservation.dwVolumeSerialNumber &&
+               CompareFileTime(&aInfo.ftCreationTime, &reservation.ftCreationTime) >= 0;
+    };
     aStem.replace_extension();
     for (const auto* extension : {".ess", ".ess.tmp", ".skse", ".ess.bak"})
     {
-        File output;
-        output.path = aStem;
-        output.path += extension;
-        if (output.Remove(true, &reservation) == Removal::Busy)
+        auto output = aStem;
+        output += extension;
+        if (RemoveMatching(output, 0, ours) == Removal::Busy)
             return false;
     }
     return true;
@@ -196,8 +201,7 @@ bool RecoverPair(std::filesystem::path aMarker, PrivateUse aUse)
     BY_HANDLE_FILE_INFORMATION info{};
     TransferReceipt receipt;
     DWORD read{};
-    const bool valid = GetFileInformationByHandle(marker, &info) && info.nNumberOfLinks == 1 &&
-                       !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && !info.nFileSizeHigh &&
+    const bool valid = GetFileInformationByHandle(marker, &info) && SingleFile(info) && !info.nFileSizeHigh &&
                        (info.nFileSizeLow == sizeof(receipt) || info.nFileSizeLow == sizeof(DWORD)) &&
                        ReadFile(marker, &receipt, info.nFileSizeLow, &read, nullptr) && read == info.nFileSizeLow;
     bool changed = false;
