@@ -52,7 +52,10 @@ NativePlan PlanTransfer(const ScriptView& aView, const NativeCall& aCall, const 
     }
     if (aPlan.cause.departed)
     {
-        aPlan.suppress = true;
+        // A world script can still move stock between a chest and an NPC.
+        const auto to = aCall.destination;
+        aPlan.suppress =
+            self || aCall.self == kPlayerRef || (to && (to == kPlayerRef || to == aPlan.cause.copyForm || player(to)));
         return aPlan;
     }
     if (dress)

@@ -276,6 +276,8 @@ Result Dispatch::PapyrusCall::Run()
     if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
         return Suppress();
 
+    if (plan.itemPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, plan.itemPlayer, true))
+        return Empty(stack);
     RecordPersonalCall();
     if (kind.race)
         if (const auto result = ChangeRace())

@@ -527,9 +527,12 @@ TEST_CASE("A guest reference carried across a wait keeps only its proven party o
     REQUIRE(shared.items);
     CHECK(shared.items->operation == ScriptOp::Gift);
     CHECK_FALSE(shared.remote);
+    CHECK(shared.itemPlayer == copy);
     CHECK(PlanNative(view, picked, gift, guest).suppress);
     CHECK(line.Plan({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 11);
-    CHECK(line.Plan({{"ObjectReference", "RemoveItem"}, copy, 15}).debit);
+    const auto price = line.Plan({{"ObjectReference", "RemoveItem"}, copy, 15});
+    CHECK(price.debit);
+    CHECK(price.itemPlayer == copy);
     CHECK(line.Plan({{"ObjectReference", "RemoveItem"}, copy, 26}).suppress);
     NativeCall move{{"ObjectReference", "RemoveItem"}, 0x13486, 26};
     move.destination = copy;

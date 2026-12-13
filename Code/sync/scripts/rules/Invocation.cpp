@@ -43,8 +43,21 @@ ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPer
     {
         cause.line.player = apPlayer->player;
         cause.line.character = apPlayer->body;
+        if (apPlayer->copy)
+            cause.copyForm = apPlayer->copy->form;
     }
     return cause;
+}
+
+// A fragment can hold Game.GetPlayer() across a wait. Only a proven, unclaimed old form
+// can stand for PlayerRef in party accounting. A number reused by a live actor is ambiguous.
+std::optional<uint32_t> PartyReceiver(const ScriptView& aView, const ScriptCause& aCause, uint32_t aSelf)
+{
+    if (!aCause.departed || !aSelf || aSelf != aCause.copyForm)
+        return aSelf;
+    if (aCause.world != aView.world || aView.targets.contains(aSelf) || ScriptPlayer(aView, aSelf))
+        return {};
+    return kLocalPlayer;
 }
 
 NativeTask Task(std::string_view aType, std::string_view aName)
@@ -143,6 +156,8 @@ ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
         if (member.player == aCause.line.player)
         {
             aCause.line.character = member.body;
+            if (member.copy)
+                aCause.copyForm = member.copy->form;
             return aCause;
         }
     aCause.departed = aCause.line.player;
@@ -269,7 +284,7 @@ ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aPare
 {
     // A nested PlayerRef argument must not assign the departed parent's deed to the host.
     if (aParent && (aParent->line.player != PlayerId{} || aParent->departed))
-        return *aParent;
+        return CurrentDeed(aView, *aParent);
     if (const auto* owner = Owner(aView, aSelf))
         return For(aView, owner, true);
     if (const auto* actor = ScriptPlayer(aView, aArgument))
@@ -358,7 +373,10 @@ AwardPlan ScriptInvocation::PlanAward(RewardSource aSource, StoryReward aReward)
     if (view->local != view->host || cause.world != view->world || cause.personal || aSource.body ||
         aSource.equipment || !ValidAward(aReward))
         return {};
-    const auto* target = ScriptPlayer(*view, aSource.self);
+    const auto receiver = PartyReceiver(*view, cause, aSource.self);
+    if (!receiver)
+        return {.runNative = false};
+    const auto* target = ScriptPlayer(*view, *receiver);
     if (!target)
         return {}; // A real NPC's progression belongs to that NPC.
 
@@ -446,7 +464,23 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
         plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training;
     if (plan.task == NativeTask::Add || plan.task == NativeTask::Dress || plan.task == NativeTask::Count ||
         plan.task == NativeTask::Remove)
-        return PlanScriptItems(party, aCall, actor, plan, seller);
+    {
+        const auto receiver = PartyReceiver(party, cause, aCall.self);
+        if (!receiver)
+        {
+            plan.suppress = true;
+            return plan;
+        }
+        if (*receiver == aCall.self)
+            return PlanScriptItems(party, aCall, actor, plan, seller);
+
+        auto restored = aCall;
+        restored.self = *receiver;
+        plan = PlanScriptItems(party, restored, actor, plan, seller);
+        if (plan.debit || (plan.task == NativeTask::Add && plan.items))
+            plan.itemPlayer = aCall.self;
+        return plan;
+    }
     if (cause.departed && (menu || plan.task == NativeTask::Gift || aCall.kind.stat != StatKind::None))
     {
         plan.suppress = true;

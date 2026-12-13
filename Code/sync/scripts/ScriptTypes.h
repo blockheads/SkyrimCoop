@@ -89,6 +89,7 @@ struct ScriptCause
     bool untracked{}; // No query observed for this stack, e.g. it was restored from the host's save.
     StatKind guestStat{}; // Only the guest's own queued static call.
     bool awaitingKiller{}; // From SendEvent until the query supplies the death's argument.
+    uint32_t copyForm{};   // The doer's local reference in this query. No engine pointer survives a wait.
 };
 
 struct ScriptMember
@@ -278,6 +279,7 @@ struct NativePlan
     bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
     std::optional<ScriptAction> items;
     uint32_t rankPlayer{}, rankOther{};
+    uint32_t itemPlayer{}; // Substitute PlayerRef for this retired receiver only when staging a shared job.
     // A personal hand-in earmarks the next gold payment on this VM stack for its seller.
     std::optional<PlayerId> nextSeller;
 };
