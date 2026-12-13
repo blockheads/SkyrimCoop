@@ -692,27 +692,27 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 38959 | `0x6e0420` | `?` | - | call | `clear` | [PlayerScreen.cpp:265](../../Code/adapters/Scenes/PlayerScreen.cpp#L265) | **undocumented** |
-| 52933 | `0x991a30` | `SendHUDMessage::ShowHUDMessage` | CL meh | call | `notice` | [PlayerScreen.cpp:376](../../Code/adapters/Scenes/PlayerScreen.cpp#L376) |  |
-| 54732 | `0xa01930` | `papyrus::Actor::PlayIdle` | meh | call | `play` | [PlayerScreen.cpp:280](../../Code/adapters/Scenes/PlayerScreen.cpp#L280) |  |
-| 55256 | `0xa19ff0` | `papyrus::Message::ShowAsHelpMessage` | meh | call | `help` | [PlayerScreen.cpp:384](../../Code/adapters/Scenes/PlayerScreen.cpp#L384) |  |
-| 55272 | `0xa1b010` | `papyrus::Message::ResetHelpMessage` | meh | call | `reset` | [PlayerScreen.cpp:390](../../Code/adapters/Scenes/PlayerScreen.cpp#L390) |  |
-| 55273 | `0xa1b020` | `papyrus::MusicType::Add` | meh | call | `add` | [PlayerScreen.cpp:327](../../Code/adapters/Scenes/PlayerScreen.cpp#L327) |  |
-| 55274 | `0xa1b040` | `papyrus::MusicType::Remove` | meh | call | `remove` | [PlayerScreen.cpp:328](../../Code/adapters/Scenes/PlayerScreen.cpp#L328) |  |
+| 38959 | `0x6e0420` | `?` | - | call | `clear` | [PlayerScreen.cpp:270](../../Code/adapters/Scenes/PlayerScreen.cpp#L270) | **undocumented** |
+| 52933 | `0x991a30` | `SendHUDMessage::ShowHUDMessage` | CL meh | call | `notice` | [PlayerScreen.cpp:381](../../Code/adapters/Scenes/PlayerScreen.cpp#L381) |  |
+| 54732 | `0xa01930` | `papyrus::Actor::PlayIdle` | meh | call | `play` | [PlayerScreen.cpp:285](../../Code/adapters/Scenes/PlayerScreen.cpp#L285) |  |
+| 55256 | `0xa19ff0` | `papyrus::Message::ShowAsHelpMessage` | meh | call | `help` | [PlayerScreen.cpp:389](../../Code/adapters/Scenes/PlayerScreen.cpp#L389) |  |
+| 55272 | `0xa1b010` | `papyrus::Message::ResetHelpMessage` | meh | call | `reset` | [PlayerScreen.cpp:395](../../Code/adapters/Scenes/PlayerScreen.cpp#L395) |  |
+| 55273 | `0xa1b020` | `papyrus::MusicType::Add` | meh | call | `add` | [PlayerScreen.cpp:332](../../Code/adapters/Scenes/PlayerScreen.cpp#L332) |  |
+| 55274 | `0xa1b040` | `papyrus::MusicType::Remove` | meh | call | `remove` | [PlayerScreen.cpp:333](../../Code/adapters/Scenes/PlayerScreen.cpp#L333) |  |
 | 55454 | `0xa23ee0` | `papyrus::Game::DisablePlayerControls` | meh | call | `disable` | [PlayerScreen.cpp:34](../../Code/adapters/Scenes/PlayerScreen.cpp#L34) |  |
 | 55455 | `0xa23fc0` | `papyrus::Game::EnablePlayerControls` | meh | call | `enable` | [PlayerScreen.cpp:33](../../Code/adapters/Scenes/PlayerScreen.cpp#L33) |  |
-| 55456 | `0xa24070` | `papyrus::Game::FadeOutGame` | meh | call | `fade` | [PlayerScreen.cpp:319](../../Code/adapters/Scenes/PlayerScreen.cpp#L319) |  |
-| 55488 | `0xa252e0` | `papyrus::Game::PlayBink` | meh | call | `film` | [PlayerScreen.cpp:371](../../Code/adapters/Scenes/PlayerScreen.cpp#L371) |  |
-| 55494 | `0xa25500` | `papyrus::Game::shakeCamera` | meh | call | `shake` | [PlayerScreen.cpp:354](../../Code/adapters/Scenes/PlayerScreen.cpp#L354) |  |
-| 55495 | `0xa25590` | `papyrus::Game::shakeController` | meh | call | `rumble` | [PlayerScreen.cpp:361](../../Code/adapters/Scenes/PlayerScreen.cpp#L361) |  |
-| 55498 | `0xa25650` | `papyrus::Game::SetHudCartMode` | meh | call | `cart` | [PlayerScreen.cpp:314](../../Code/adapters/Scenes/PlayerScreen.cpp#L314) |  |
+| 55456 | `0xa24070` | `papyrus::Game::FadeOutGame` | meh | call | `fade` | [PlayerScreen.cpp:324](../../Code/adapters/Scenes/PlayerScreen.cpp#L324) |  |
+| 55488 | `0xa252e0` | `papyrus::Game::PlayBink` | meh | call | `film` | [PlayerScreen.cpp:376](../../Code/adapters/Scenes/PlayerScreen.cpp#L376) |  |
+| 55494 | `0xa25500` | `papyrus::Game::shakeCamera` | meh | call | `shake` | [PlayerScreen.cpp:359](../../Code/adapters/Scenes/PlayerScreen.cpp#L359) |  |
+| 55495 | `0xa25590` | `papyrus::Game::shakeController` | meh | call | `rumble` | [PlayerScreen.cpp:366](../../Code/adapters/Scenes/PlayerScreen.cpp#L366) |  |
+| 55498 | `0xa25650` | `papyrus::Game::SetHudCartMode` | meh | call | `cart` | [PlayerScreen.cpp:319](../../Code/adapters/Scenes/PlayerScreen.cpp#L319) |  |
 | 55568 | `0xa2ad60` | `papyrus::Game::IsActivateControlsEnabled` | meh | call | `activate` | [PlayerScreen.cpp:170](../../Code/adapters/Scenes/PlayerScreen.cpp#L170) |  |
 | 55569 | `0xa2ad70` | `papyrus::Game::IsJournalControlsEnabled` | meh | call | `journal` | [PlayerScreen.cpp:171](../../Code/adapters/Scenes/PlayerScreen.cpp#L171) |  |
-| 55584 | `0xa2aec0` | `papyrus::Game::TriggerScreenBlood` | meh | call | `blood` | [PlayerScreen.cpp:366](../../Code/adapters/Scenes/PlayerScreen.cpp#L366) |  |
+| 55584 | `0xa2aec0` | `papyrus::Game::TriggerScreenBlood` | meh | call | `blood` | [PlayerScreen.cpp:371](../../Code/adapters/Scenes/PlayerScreen.cpp#L371) |  |
 | 55936 | `0xa3a510` | `papyrus::ImageSpaceModifier::Apply` | IDA meh | call | `apply` | [PlayerScreen.cpp:107](../../Code/adapters/Scenes/PlayerScreen.cpp#L107) |  |
-| 55937 | `0xa3a530` | `papyrus::ImageSpaceModifier::ApplyCrossFade` | meh | call | `blend` | [PlayerScreen.cpp:335](../../Code/adapters/Scenes/PlayerScreen.cpp#L335) |  |
-| 55939 | `0xa3a580` | `papyrus::ImageSpaceModifier::Remove` | meh | call | `remove` | [PlayerScreen.cpp:334](../../Code/adapters/Scenes/PlayerScreen.cpp#L334) |  |
-| 55949 | `0xa3abe0` | `papyrus::ImageSpaceModifier::RemoveCrossFade` | meh | call | `stop` | [PlayerScreen.cpp:336](../../Code/adapters/Scenes/PlayerScreen.cpp#L336) |  |
+| 55937 | `0xa3a530` | `papyrus::ImageSpaceModifier::ApplyCrossFade` | meh | call | `blend` | [PlayerScreen.cpp:340](../../Code/adapters/Scenes/PlayerScreen.cpp#L340) |  |
+| 55939 | `0xa3a580` | `papyrus::ImageSpaceModifier::Remove` | meh | call | `remove` | [PlayerScreen.cpp:339](../../Code/adapters/Scenes/PlayerScreen.cpp#L339) |  |
+| 55949 | `0xa3abe0` | `papyrus::ImageSpaceModifier::RemoveCrossFade` | meh | call | `stop` | [PlayerScreen.cpp:341](../../Code/adapters/Scenes/PlayerScreen.cpp#L341) |  |
 | 68545 | `0xcefaa0` | `ControlMap::ToggleControls` | CL | call | `toggle` | [PlayerScreen.cpp:35](../../Code/adapters/Scenes/PlayerScreen.cpp#L35) |  |
 | 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [PlayerScreen.cpp:59](../../Code/adapters/Scenes/PlayerScreen.cpp#L59) |  |
 | 442726 | `0x962940` | `?` | - | call | `show` | [Questions.cpp:57](../../Code/adapters/Scenes/Questions.cpp#L57) | **undocumented** |

@@ -183,6 +183,15 @@ the world digest. The main thread compares the party bytes with the record SKSE 
 [Storage](../../../Code/plugin/Play/Storage.cpp) discards an older job if the new load is still
 waiting for the worker. A missing, late or inconsistent read uses a fresh capture.
 
+The guest's file and the host's later observations can differ. A reused file keeps
+[its screen effects](rewrite-scenes.md#a-guest-arriving-during-an-image-modifier) from
+native load completion and starts the journal comparison before the first scan.
+An explicit reset during that scan counts as a change even if it left an empty row.
+[Projection](../../../Code/sync/game/Save.cpp) compares the host's quest-bound
+inventory against the file's party record, or the host's first bag for a solo load
+without a party record. If a bound list moved, write a fresh capture. A guest
+cannot recreate the missing list by changing an item count.
+
 Background transfers use the existing reliable channel, one 32 KiB piece per 125 ms across all
 recipients. The next save supersedes any unfinished background image. Joining and loading use the
 foreground transfer. A skipped or interrupted background transfer only affects how many bytes the

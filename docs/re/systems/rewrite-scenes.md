@@ -134,7 +134,11 @@ ordinary Apply, the last matching instance gives the current playback position.
   interpretation. Wait for the last holder before removing. Two holds of the
   same form share the age of the newest instance.
 * Each [visitor](../../../Code/sync/join/Visits.h) remembers the ordinary images
-  present at capture. Exclude forms with flag 1, which 35656 skips. At admission
+  present at capture. For a reused file, [Storage](../../../Code/plugin/Play/Storage.cpp)
+  takes the list on the successful main-thread return of 442580. This is after
+  35657 and before waiting for the loading menu to close. An effect can end in
+  that wait. The observation cannot reconstruct a removal inside 442580 itself.
+  Exclude forms with flag 1, which 35656 skips. At admission
   compare the captured forms with the host's current list and any new calls still
   waiting to play. Send a final Remove for each captured form that ended during
   transfer or belongs only to the host player. A shared hold wins if both used
@@ -158,8 +162,10 @@ the installed Skyrim.esm DNAM records. FadeToBlackImod (000F756D) runs for three
 seconds. FadeToBlackHoldImod (000F756E) stays until Remove. TG05SequenceImod
 (000613A4) runs for 165 seconds. The packet describes the host's age at sampling
 and does not compensate for time in flight. Once the host sends the first save chunk,
-the check replaces the held fade at strength 0.1 with the same form at 0.25. Both
-games should show one matching instance of each active form.
+the check replaces the held fade at strength 0.1 with the same form at 0.25.
+Waiting and Transfer must be the only entry notices when the replacement appears
+on the host. Ready comes afterwards. Both games should show one matching instance
+of each active form. The counts alone cannot identify an instance across loads.
 
 ### A story stages the local player
 
