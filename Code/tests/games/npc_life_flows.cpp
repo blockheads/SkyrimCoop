@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/FightGames.h>
 #include <fake/PlaybackGames.h>
@@ -31,6 +32,46 @@ struct Village : FightGames
     }
 };
 } // namespace
+
+TEST_CASE_METHOD(Village, "Both guests keep the party and the resident while a temporary NPC comes and goes",
+                 "[copies][req:general/same-on-every-game:R1]")
+{
+    JoinThird();
+    for (auto* viewer : guests)
+        viewer->actors.calls.clear();
+
+    // Two observations in the host's census still describe one actor.
+    constexpr uint32_t form = 0xff001139;
+    constexpr auto id = NpcSubject(form);
+    const NpcObservation summon{form, 75, Dressed({})};
+    home.actors.population->push_back(summon);
+    home.actors.population->push_back(summon);
+    Frames(16);
+    for (const auto* viewer : guests)
+    {
+        const auto& copies = viewer->actors;
+        CHECK(std::ranges::count(copies.calls, BuildStep::Create) == 1);
+        CHECK(copies.created.at(id) == CopyKind::Created);
+        CHECK(copies.actors.at(id).key.body == host.Actors().Status()->actors.at(id).record.actor.body);
+    }
+
+    home.actors.population->resize(1);
+    Frames(12);
+    for (const auto* viewer : guests)
+    {
+        const auto& copies = viewer->actors;
+        CHECK_FALSE(copies.actors.contains(id));
+        CHECK(copies.deleted.count(id) == 1);
+        CHECK(copies.actors.at(kActor).key.form == kForm);
+    }
+    for (const auto* viewer : {&home, &guest, &other})
+    {
+        CHECK_FALSE(viewer->actors.actors.contains(viewer->body.actor));
+        for (const auto body : {first, second, third})
+            if (body != viewer->body)
+                CHECK(viewer->actors.actors.at(body.actor).key.body == body);
+    }
+}
 
 TEST_CASE_METHOD(Village, "A death without a player killer reaches the live NPC once and a late arrival quietly",
                  "[death][req:general/once:R2][req:general/arriving-later:R1]")
@@ -118,7 +159,7 @@ TEST_CASE_METHOD(Village, "A new NPC life rejects delayed death and the next dea
 }
 
 TEST_CASE_METHOD(Village, "A raised NPC keeps the get-up graph, joins standing and can die again",
-                 "[death][reanimate][req:features/magic:R1][req:general/arriving-later:R1]")
+                 "[death][reanimate][join][req:features/magic:R1][req:general/arriving-later:R1]")
 {
     const bool withinOneScan = GENERATE(false, true);
     const auto before = Copy().key;
@@ -139,7 +180,11 @@ TEST_CASE_METHOD(Village, "A raised NPC keeps the get-up graph, joins standing a
     CHECK(guest.actors.reanimations == 1);
     CHECK(guest.actors.resurrections == 0);
     JoinThird();
-    CHECK(other.actors.actors.at(kActor).state.raised);
+    const auto& arrived = other.actors.actors.at(kActor);
+    CHECK(arrived.key.body == Copy().key.body);
+    CHECK_FALSE(arrived.state.dead);
+    CHECK(arrived.state.raised);
+    CHECK(arrived.state.health.current == 75);
     CHECK(other.actors.reanimations == 1);
     CHECK(other.actors.resurrections == 0);
 
@@ -249,7 +294,9 @@ TEST_CASE_METHOD(FightGames, "An NPC starts with only its changes from the base 
 {
     home.actors.defaults[kForm] = {{32, 300}, {73, 50}, {74, 7}};
     home.actors.base[kForm] = {{32, {300, 0, 20, -20}}, {73, {60}}, {74, {7}}};
-    home.actors.population = std::vector<NpcObservation>{{kForm, 31, Dressed({})}};
+    const auto npc = Dressed({});
+    home.actors.factions[kForm] = {{0x5c84e, 2}};
+    home.actors.population = std::vector<NpcObservation>{{kForm, 31, npc}};
     Frames(16);
     const Attributes expected{{32, {300, 0, 20, -20}}, {73, {60}}};
     REQUIRE(guest.actors.values.at(kActor) == expected);
@@ -264,6 +311,12 @@ TEST_CASE_METHOD(FightGames, "An NPC starts with only its changes from the base 
     CHECK(guest.actors.values.at(kActor).at(73) == Attribute{50});
     JoinThird();
     CHECK(other.actors.values.at(kActor) == Attributes{{32, {300, 0, 20, -20}}, {73, {50}}});
+    const auto& arrived = other.actors.actors.at(kActor).state;
+    CHECK(arrived.level == npc.state.level);
+    CHECK(arrived.health == npc.state.health);
+    CHECK(arrived.magicka == npc.state.magicka);
+    CHECK(arrived.stamina == npc.state.stamina);
+    CHECK(other.actors.factions.at(kForm) == home.actors.factions.at(kForm));
 }
 
 TEST_CASE_METHOD(FightGames, "Dressing a copy after the owner's fortify bonuses does not stack them twice",

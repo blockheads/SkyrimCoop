@@ -737,7 +737,7 @@ TEST_CASE_METHOD(ActorGames, "Both players level on the existing copies without 
 }
 
 TEST_CASE_METHOD(PairGames, "An observer's victim waits for the attacker's model and exits alive after release",
-                 "[copies][actor-state][kill-move][req:features/kill-moves:R1]")
+                 "[copies][actor-state][kill-move][req:features/kill-moves:R1][req:general/close-enough:R6]")
 {
     auto missing = observer.native.actors.extract(guard.actor);
     const auto started = Begin(home, Swing(guard, bay));
@@ -749,12 +749,14 @@ TEST_CASE_METHOD(PairGames, "An observer's victim waits for the attacker's model
     CHECK_FALSE(victim.killFlag);
     observer.native.actors.insert(std::move(missing));
     Frame(3);
+    REQUIRE(observer.native.calls.size() == 1);
     REQUIRE(victim.instance);
     CHECK(victim.instance->actors.attacker.body == guard);
     CHECK(victim.instance == observer.native.At(guard).instance);
     CHECK(victim.killFlag);
     home.Input()->Ended(started);
     Frame(8);
+    CHECK_FALSE(observer.native.At(guard).instance);
     CHECK_FALSE(victim.instance);
     CHECK_FALSE(victim.killFlag);
     CHECK_FALSE(victim.dead);

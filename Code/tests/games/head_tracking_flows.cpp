@@ -48,13 +48,17 @@ TEST_CASE_METHOD(FightGames, "An idle NPC looks at the nearest detected player o
 }
 
 TEST_CASE_METHOD(FightGames, "A speaker's copy follows its conversation, scene turns and a placed marker",
-                 "[dialogue][ai][headtrack][req:features/head-tracking:R3][req:features/head-tracking:R4]")
+                 "[dialogue][ai][headtrack][req:features/head-tracking:R3][req:features/head-tracking:R4]"
+                 "[req:general/same-on-every-game:R4]")
 {
+    guest.actors.player = Dressed(second);
+    guest.tracking.sources[second.actor].slots[4] = Gaze{kNpc};
     auto& seen = home.tracking.sources[kNpc.actor];
     seen.slots[0] = Gaze{first};
     seen.slots[2] = Gaze{.marker = 0x548};
     seen.slots[4] = Gaze{second};
     Speaker(*this);
+    CHECK(home.tracking.shown.at(second.actor).gaze.target == kNpc);
     CHECK(guest.tracking.shown.at(kNpc.actor).gaze == Gaze{.target = second, .slot = 4});
     seen.slots[4].reset();
     Frames();
@@ -64,6 +68,7 @@ TEST_CASE_METHOD(FightGames, "A speaker's copy follows its conversation, scene t
     CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
     JoinThird();
     CHECK(other.tracking.shown.at(kNpc.actor).gaze.target == first);
+    CHECK(other.tracking.shown.at(second.actor).gaze.target == kNpc);
     seen = {};
     Frames();
     CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
@@ -102,7 +107,7 @@ TEST_CASE_METHOD(FightGames, "A player copy keeps its owner's look without detec
 }
 
 TEST_CASE_METHOD(FightGames, "A late target wakes a retained look and a later life cannot inherit it",
-                 "[ai][headtrack][req:general/arriving-later:R2]")
+                 "[ai][headtrack][req:general/arriving-later:R1][req:general/arriving-later:R2]")
 {
     home.tracking.sources[kNpc.actor].slots[2] = Gaze{third};
     Speaker(*this);

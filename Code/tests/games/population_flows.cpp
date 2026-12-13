@@ -797,6 +797,19 @@ TEST_CASE_METHOD(Inn, "A rerolled placed predator takes the host's wolf on a dis
     CHECK(actor.key.form == placed);
     CHECK(actor.key.registration == before.registration);
     CHECK(actor.looks.name == "Wolf");
+
+    // A later host roll on this same reference supersedes the repaired pick.
+    auto& rerolled = *homeActors.population->front().actor;
+    rerolled.looks = local;
+    rerolled.state.level = 44;
+    Scan();
+    const auto& next = awayActors.actors.at(id);
+    CHECK(next.key.form == placed);
+    CHECK(next.key.registration == before.registration);
+    CHECK(next.npcBase >= 0xff000000);
+    CHECK(awayActors.bases.at(next.npcBase).looks.base == ice);
+    CHECK(next.looks.name == "Ice Wolf");
+    CHECK(next.state.level == rerolled.state.level);
 }
 
 TEST_CASE_METHOD(Inn, "A reference in a generated exterior cell waits for the guest grid and lands at the host spot",

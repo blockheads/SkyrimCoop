@@ -371,7 +371,7 @@ TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
 }
 
 TEST_CASE_METHOD(ConversationGames, "A speaker turns to its guest, follows the next picker and releases its gaze",
-                 "[dialogue][ai][headtrack][req:features/dialogue:R7]")
+                 "[dialogue][ai][headtrack][req:features/dialogue:R7][req:party/who-the-player-is:R5]")
 {
     JoinThird();
     constexpr ActorLife npc{SubjectId{0x13486}, LifeId{1}};

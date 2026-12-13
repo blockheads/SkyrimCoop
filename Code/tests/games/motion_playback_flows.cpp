@@ -287,7 +287,8 @@ TEST_CASE_METHOD(PlaybackGames, "A seated copy is pickable through its keyframed
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A seated graph point and a late mill model relay work until the worker stands",
-                 "[ai][copies][animation][req:features/animation:E10][req:features/movement:E4]")
+                 "[ai][copies][animation][furniture][req:features/animation:E10][req:features/movement:E4]"
+                 "[req:general/same-on-every-game:R1]")
 {
     constexpr uint32_t mill = 0x71dfc;
     const bool late = GENERATE(false, true);
@@ -305,6 +306,7 @@ TEST_CASE_METHOD(PlaybackGames, "A seated graph point and a late mill model rela
     point.variables.sit = 3;
     Point(point);
     REQUIRE(away.graphs.at(guard.actor).variables.sit == 3);
+    CHECK(away.props.at(guard.actor) == point.props);
     awayActors.furnitureModels[mill] = 11;
     Frames(3);
     REQUIRE(awayActors.linked.at(guard.actor).form == mill);
@@ -314,9 +316,12 @@ TEST_CASE_METHOD(PlaybackGames, "A seated graph point and a late mill model rela
     CHECK(awayActors.seatCalls == seated);
     auto event = Event(66);
     event.variables.sit = 3;
-    home.Emit(source, {point.next, {event, StepAt(975)}});
+    auto step = StepAt(975);
+    step.picks = {{61, 1}};
+    home.Emit(source, {point.next, {event, step}});
     now += 250;
     Frames(6);
+    CHECK(away.picks == step.picks);
     CHECK(awayActors.delivered[mill] == std::vector<uint16_t>{66});
     host.Actors().Report(Dressed(guard));
     Frames(5);

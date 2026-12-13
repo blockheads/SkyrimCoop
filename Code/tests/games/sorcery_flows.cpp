@@ -77,7 +77,7 @@ TEST_CASE_METHOD(FightGames,
     CHECK(other.magic.stops == std::vector{jet});
 }
 TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain distinct while their lasting effect joins",
-                 "[magic][instant-visuals][join][req:general/once:R1]")
+                 "[magic][instant-visuals][join][req:general/once:R1][req:general/arriving-later:R2]")
 {
     const HandCast once{second, 0x27eb6, 0, false, false, second};
     const EffectBurst flash{second, 0x13ca9};
@@ -107,6 +107,7 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
     CHECK(other.magic.bursts.empty());
     guest.magic.Set({second});
     Frames();
+    CHECK(home.magic.shown.at(second.actor).invisibility == 0.f);
     CHECK(other.magic.known.at(second.actor).held.empty());
     CHECK(other.magic.shown.at(second.actor).invisibility == 0.f);
 }
