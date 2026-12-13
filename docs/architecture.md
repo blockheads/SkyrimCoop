@@ -218,11 +218,14 @@ to see that the party has the claw. They should never hear the pickup sound for 
 
 [Visits](../Code/sync/join/Visits.cpp) matches the save files to the capture and transfers the image.
 [WorldLoad](../Code/sync/join/WorldLoad.cpp) assembles the incoming save, tracks the native load and
-acknowledges installation. [Game](../Code/sync/game/Game.cpp) connects the replacement world to the
-existing players after a successful load.
-The [arrival rules](../Code/sync/join/rules/Arrival.cpp) choose the character and its first missing reward.
-[Restore](../Code/sync/join/rules/Restore.cpp) checks the roster before native load. A character missing
-from the save keeps its own appearance and starts beside the host.
+acknowledges installation. [ResolveCharacter](../Code/sync/join/rules/Arrival.cpp) chooses the character
+and its first missing reward.
+
+After Skyrim loads the host's save, [`Game::ResumeHost`](../Code/sync/game/Restore.cpp) calls
+[FollowHost](../Code/sync/join/rules/Restore.cpp) to rebuild the roster before guests load.
+[Installation](../Code/sync/join/Installation.cpp) tries the saved position for a living guest when available.
+A guest missing from the save keeps their current character and starts on the host player's
+[exact spot](requirements/features/travel.md), as on a voluntary join.
 
 ### When a second player wants to ride
 

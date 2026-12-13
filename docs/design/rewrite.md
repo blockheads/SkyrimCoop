@@ -1232,20 +1232,34 @@ on arrival install current state quietly, then follow the live stream
 on leave invalidate this player's work and release everything it held
 ```
 
-**Entry.** `sync/session/` checks role, build, runtime, SKSE, mods and lobby capacity. Explain a refusal. Wait with a reason and deadline if saving is temporarily unavailable. During a wipe admit the friend to chat and the wipe screen immediately. Enter alive on the host's load. Session R1–6 and respawn R4.
+**Entry.** [JoinPanel](../../Code/sync/join/rules/JoinPanel.cpp) checks the player's role.
+[SteamRoom](../../Code/sync/join/SteamRoom.cpp) limits lobby size. [HostConnections](../../Code/sync/game/HostConnections.cpp)
+checks the account and calls [CompareGames](../../Code/sync/join/rules/Compatibility.cpp) for the build,
+runtime, SKSE and mods. Explain refusals. If saving is temporarily unavailable, wait with a reason and deadline.
+During a wipe admit the friend to chat and the wipe screen immediately. Enter alive on the host's load.
+Session R1–6 and respawn R4.
 
-**Character.** `ResolveCharacter` in `sync/session/rules/` produces both picker row and selected record. Offer host-kept, local, current where applicable, and new characters from menu or game. A new character skips the intro and gets starting clothes and racial spells. Cancellation restores the previous screen and game. Timed effects advance only while playing.
+**Character.** [Choices](../../Code/sync/join/rules/Picker.cpp) builds the picker rows from the host's offer,
+local characters and the current character when available. Offer creation from both the menu and a running
+game. A new character skips the intro and gets starting clothes and racial spells. Cancellation
+restores the previous screen and game. Timed effects advance only while playing.
 
-On voluntary return compare the durable last-played world with the destination, as in `JoinService::WorldId`. Prefer the local record if played elsewhere since or missing from the host save. Otherwise use this world's retained character. This key survives loads. `WorldId` for in-flight work changes at every load. Refresh a changed offer before accepting it. Show the actual name and level. Apply missed rewards after selection.
+On voluntary return, the picker and the host's [ResolveCharacter](../../Code/sync/join/rules/Arrival.cpp)
+compare `Character::lastWorld` with the destination's `StoryId`. Use the local record if the character last
+played elsewhere or is missing from the host save. Otherwise use this world's retained character. `StoryId`
+survives loads. `WorldId` changes on each load. Refresh a changed offer before accepting it. Show the actual
+name and level. Apply missed rewards after selection.
 
 #### When a join snapshot begins
 
 ```text
                  save requested
                        |
-           actual save between frames
+         check readiness between frames
                        |
       capture matching records, retain later edits
+                       |
+            write or reuse the image
                    /              \
                 failed          succeeded
                    |                |
@@ -1257,9 +1271,19 @@ after capture     retain subsequent reliable changes in order
 on completion     use only the matching save, records and changes
 ```
 
-`hooks/Bridges/JoinBridge.cpp::SaveNow` queues work and returns files later. At the actual save, give the main-loop job the serial update's matching immutable view. Write it in `plugin/CoSave.cpp::OnSave`. Keep the writer out of the save. If native effects in the image are missing from that view, defer capture to the next consistent boundary. Never wait inside the frozen VM.
+Between frames, [`Game::CaptureSave`](../../Code/sync/game/Save.cpp) defers capture until native edits
+are accounted for. At capture, `Session::Retain` starts keeping later edits for each arriving guest,
+including changes before file pickup. After a host load, the game can reuse the image if the files
+and records match and the loaded drops remain intact.
 
-Retain edits before the next serial update, including those before file pickup. Discard staged data on failure or world replacement. Install identities before references, then relationships, equipment, actor state, actions and UI. Apply intervening changes quietly and acquire current motion and graph sync points. Join a ride, line, scene or wait in progress. Skip finished events. Reuse installation for newly visible subjects and rebuilt 3D.
+For a fresh image, [`Storage::Save`](../../Code/plugin/Play/Storage.cpp) pins the records and
+[OnSave](../../Code/plugin/Play/CoSave.cpp) writes them to the SKSE co-save. Keep gameplay updates outside
+the save. Never wait inside the frozen VM. [`Visits::PickUp`](../../Code/sync/join/Visits.cpp) checks the
+save key and records before staging the files. Discard staged data on failure or world replacement.
+
+Install identities before references, then relationships, equipment, actor state, actions and UI.
+Apply intervening changes quietly and acquire current motion and graph sync points. Join a ride, line,
+scene or wait in progress. Skip finished events. Reuse installation for newly visible subjects and rebuilt 3D.
 
 #### Catch-up needs one number per character
 
@@ -1288,7 +1312,11 @@ for each present or arriving character
     present that state without firing the original story again
 ```
 
-`sync/party/Rewards.cpp` stores the ordered list and one applied count per character in the host save. Restore them together. Never import a count from another world. A new character starts at zero even when another character on the account has played here. A friend waiting at the wipe screen for first entry is new. Keep offline characters out of live payments.
+[`Game::Host::Party`](../../Code/sync/game/Save.cpp) copies the ordered rewards and each character's applied
+count from [PartyRecords](../../Code/sync/join/Visits.h) into the host save. Restore them together.
+Never import a count from another world. A new character starts at zero even when another character
+on the account has played here. This includes a friend awaiting first entry at the wipe screen.
+Keep offline characters out of live payments.
 
 **Rewind example.** Ben already received A, B and C. The host loads an earlier save containing A and B but no Ben. Keep Ben's current character and set its count to two before catch-up. Save that count with Ben. A and B never replay. If the next award is D, Ben gets D once. On an unrelated save this rule can skip old awards Ben never saw. A retained character is treated as current through the loaded history.
 
@@ -1316,13 +1344,35 @@ on confirmed load discard old handles, jobs, messages and samples
 on guest restore failure retry that guest or let it leave
 ```
 
-`adapters/Session.cpp` observes 35600. Submission through 35728 alone misses other entry points and cannot prove success. Known refusal paths occur before 35779 begins preparation. Undo the journal fade on refusal. Once Skyrim starts reverting forms, the old live world cannot be assumed usable. A slow load is still pending. On an unrecoverable partial load stop shared edits and report the failure. Never silently load another save. Session E2, E6–10.
+On [Steam 1.7.104](../re/systems/save-game.md#observe-a-requested-load-steam-17104),
+[Loading.cpp](../../Code/hooks/Intercepts/Loading.cpp) observes entry and return at 442580 and preparation
+at 35779. This leaves SKSE's patched call to 35600 intact. Quickload and Continue can bypass 35728.
+Submission through 35728 cannot prove success, and even 442580 can return true after a refusal.
 
-Keep the listener and roster. Restore saved characters at saved positions. A missing character keeps its current record and arrives with the host. A wipe brings everyone back alive. Block guest save and load UI, explain denied actions and suppress repeated autosave warnings.
+[Storage](../../Code/plugin/Play/Storage.cpp) collects the events. [LoadProof](../../Code/sync/join/rules/LoadProof.cpp)
+requires preparation, a successful return, a world event and a usable player. A transfer also needs the
+expected file name and SKSE record. On refusal before preparation, clear the Journal fade and resume.
+Once preparation starts, the old world may be unusable. A slow native call can outlast the join deadline.
+On an unrecoverable partial load stop shared edits and report the failure. Never silently load another save.
+[Session E2–3, E6–10](../requirements/features/session.md#engine-facts).
+
+Keep the listener. After the host loads, [`Game::ResumeHost`](../../Code/sync/game/Restore.cpp) rebuilds
+the roster. Restore saved characters at their saved positions when possible. A guest missing from the
+save keeps their current character and arrives on the host player's spot. A wipe brings everyone back
+alive. Block guest save and load UI, explain denied actions and suppress repeated autosave warnings.
 
 **Leave.** A lost connection is an immediate leave. Remove the character and its remaining summons, including raised servants and summoned mounts. Dismount riders safely first. Do not restore summons on return. Ordinary death while connected follows magic R2. Release claims, finish outstanding choices safely, retarget followers and discard stale callbacks. Restore local settings and explain departure. Host departure ends the session.
 
-**Checks.** In `join_flows.cpp` and `save_flows.cpp` change a door before capture, give a reward after capture but before file pickup, and change the door during transfer. Verify the initial image, both later edits and exactly one gift. Refuse a save and replace an in-flight world. In `host_load_flows.cpp`, `session_exit_flows.cpp` and `steam_flows.cpp` cover refusal before revert, delayed completion, two loads, picker refresh, rewind, second characters and disconnect during a trade. The last complete local save must play independently.
+**Checks.** Start with the [arrival](../../Code/tests/games/arrival_flows.cpp),
+[restore](../../Code/tests/games/restore_flows.cpp), [admission](../../Code/tests/games/admission_flows.cpp),
+[play session](../../Code/tests/games/play_session_flows.cpp) and [Steam visit](../../Code/tests/games/steam_visit_flows.cpp)
+flows. Compare with `join_flows.cpp`, `save_flows.cpp`, `host_load_flows.cpp`, `session_exit_flows.cpp`
+and `steam_flows.cpp` at `dc4d621a2`.
+
+Change a door before capture, give a reward after capture but before file pickup, and change the door during
+transfer. Verify the initial image, both later edits and exactly one gift. Refuse a save and replace an in-flight
+world. Cover refusal before revert, delayed completion, two loads, picker refresh, rewind, second characters
+and disconnect during a trade. The last complete local save must play independently.
 
 ### 9. How features cooperate
 
