@@ -40,7 +40,7 @@ class LiveOracles(unittest.TestCase):
             with self.assertRaisesRegex(Failure, "guest.*autosaves"):
                 party_save.refusals(self.ctx, 2)
 
-    def test_package_checks_a_guest_alone_then_neither_player_in_range(self):
+    def test_package_checks_guest_only_neither_then_host_only_in_range(self):
         registry = Registry()
         register_flows(registry)
         flow = registry["party-conditions"]
@@ -48,7 +48,11 @@ class LiveOracles(unittest.TestCase):
         subject = {"actors": [{"form": 41, "position": [100, 0, 0]}]}
         near = dict(ready=True, host=1100, guests=[dict(distance=200)], near=True, far=False)
         far = dict(near, guests=[dict(distance=1250)], near=False, far=True)
-        self.ctx.player_command.side_effect = [subject, dict(ready=False), near, subject, dict(far, far=None), far]
+        host_near = dict(far, host=100, near=True, far=False)
+        self.ctx.player_command.side_effect = [
+            subject, dict(ready=False), near,
+            subject, dict(far, far=None), far,
+            subject, dict(near, host=100), dict(far, host=100), host_near]
         with (patch.object(party_conditions.population, "fresh") as fresh,
               patch.object(party_conditions.pickup, "connect"),
               patch.object(party_conditions.native_followers, "spawn", return_value={"host": 41}),
@@ -56,9 +60,10 @@ class LiveOracles(unittest.TestCase):
             flow.run(self.ctx)
         fresh.assert_called_once_with(self.ctx, "Riverwood")
         self.assertEqual(self.ctx.console_on.call_args_list, [
-            call("host", "player.setpos x 1200"), call("guest", "player.setpos x 1350")])
+            call("host", "player.setpos x 1200"), call("guest", "player.setpos x 1350"),
+            call("host", "player.setpos x 200")])
         self.assertEqual(self.ctx.player_command.call_args_list.count(
-            call("host", {"cmd": "package_condition", "actor": 41})), 4)
+            call("host", {"cmd": "package_condition", "actor": 41})), 7)
 
     def test_golden_claw_waits_for_the_guest_using_native_quest_reads(self):
         self.ctx.quest_stage.side_effect = [40, 30, 40, 40]
