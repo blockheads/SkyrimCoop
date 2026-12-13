@@ -862,3 +862,6 @@ inherited	general/once:R1	features/time#The hours of a wait, a sleep or a fast t
 inherited	party/who-the-player-is:R1	features/time#Any player's sleep is the party's rest	The fourth movie releases all four players and leaving restores solo wait	A guest's sleep starts and stops once on all four games with 3600 seconds each. The countdown cannot establish native sleep events or rested bonuses.
 inherited	party/the-partys:R7	features/time#Nobody waits while any player is in a fight	Rest admission follows combat and authenticated request order	Guest combat blocks the host's wait and host combat blocks the guest's sleep. Both games start a two-hour wait after combat clears.
 inherited	general/own-game-first:R5	features/time#The host's player is a player like any other	Either player's wait holds for the other player's menu	Either player can start. Both menus hold for 1.9 seconds while the other opens, then each starts one two-hour countdown when ready.
+
+# Inherited: head movement
+inherited	general/close-enough:R2	features/head-tracking#A head turns smoothly	An NPC keeps one live head target as the player crosses its view	Every playback frame retains the same looker, target and dialogue slot while the target moves forward in bounded steps across the view. Skyrim applies the turn. Actual head rotation remains a native visual check.

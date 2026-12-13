@@ -177,3 +177,39 @@ TEST_CASE_METHOD(FightGames, "Only the winning live slot turns a copy's head",
     Frames();
     CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
 }
+
+TEST_CASE("An NPC keeps one live head target as the player crosses its view",
+          "[ai][headtrack][movement][req:general/close-enough:R2][req:features/head-tracking:E1]")
+{
+    FightGames games(true);
+    games.home.tracking.sources[kNpc.actor].slots[4] = Gaze{first};
+    auto& motion = games.host.Movement();
+    motion.Change({MotionChange::Start, {first, {}, games.now, {SubjectId{345}, -80, 100}}});
+    Speaker(games);
+    const auto* track = motion.Current(first.actor);
+    REQUIRE(track);
+    auto pose = track->latest;
+
+    // Skyrim turns towards the live target each frame. Never drop its slot between samples.
+    const auto& copy = games.guest;
+    auto x = copy.playback.positions.at(first.actor).x;
+    REQUIRE(x == -80);
+    for (int step = 0; step < 20; ++step)
+    {
+        pose.tick = games.now;
+        pose.place.x += 8;
+        motion.Report({pose, {}});
+        for (int frame = 0; frame < 2; ++frame)
+        {
+            games.Frames(1);
+            const auto& look = copy.tracking.shown.at(kNpc.actor);
+            REQUIRE(look.body == kNpc);
+            REQUIRE(look.gaze == Gaze{.target = first, .slot = 4});
+            const auto next = copy.playback.positions.at(first.actor).x;
+            CHECK(next >= x);
+            CHECK(next <= x + 8);
+            x = next;
+        }
+    }
+    CHECK(x > 60);
+}
