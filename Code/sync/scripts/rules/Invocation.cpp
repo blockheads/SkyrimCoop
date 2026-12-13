@@ -192,7 +192,7 @@ const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<co
     for (const auto& member : party)
     {
         const auto it = std::ranges::find(aRanges, member.player, &ScriptRange::player);
-        if (!member.alive || it == aRanges.end())
+        if (!member.alive || member.travelling || it == aRanges.end())
             continue;
         if (member.player == aCause.line.player && (!aCause.personal || member.body == aCause.line.character))
             return &member;
@@ -421,7 +421,7 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }
 
-NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const ScriptRange>) const
+NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const ScriptRange> aPlayers) const
 {
     const auto& party = *view;
     NativePlan plan{aCall.kind.task, cause};
@@ -487,12 +487,16 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const Scrip
     // value actually transferred, never GiftMenu's speculative selection total.
     if (plan.task == NativeTask::Gift)
     {
-        if (party.local != party.host || !actor || cause.departed)
+        const bool owned = cause.line.player != PlayerId{};
+        const auto* picker = owned ? actor : party.Directed(cause, aPlayers);
+        if (party.local != party.host || cause.departed || !picker || !picker->alive || picker->travelling ||
+            (owned && picker->player != cause.line.player))
             plan.suppress = true;
-        else if (cause.line.player == PlayerId{})
+        else if (!owned)
         {
-            plan.cause.line.player = actor->player;
-            plan.cause.line.character = actor->body;
+            plan.cause.line.player = picker->player;
+            plan.cause.line.character = picker->body;
+            plan.remote = picker->player != party.local;
         }
         return plan;
     }

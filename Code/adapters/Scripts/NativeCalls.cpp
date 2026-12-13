@@ -212,7 +212,16 @@ struct Dispatch::PapyrusCall
     const ScriptView& view = *invocation.view;
     // Observe reads the stack and the pinned invocation above. Plan uses only its value result.
     const NativeCall call = Observe();
-    const NativePlan plan = invocation.Plan(call);
+    const NativePlan plan = Plan();
+
+    NativePlan Plan() const
+    {
+        if (call.kind.task != NativeTask::Gift || invocation.cause.line.player != PlayerId{} || view.local != view.host)
+            return invocation.Plan(call);
+        const auto* provider = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
+        const auto source = provider ? provider->GetHandle().handle.iBits : 0;
+        return invocation.Plan(call, dispatch.PlayerRanges(view, source));
+    }
 
     Result Run();
     NativeCall Observe();

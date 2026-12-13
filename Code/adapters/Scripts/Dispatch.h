@@ -95,6 +95,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     bool Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
     bool Spatial(const TESConditionItem& aItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal,
                  SpatialQuestion aTest, ScriptCallbacks& aCalls, const ScriptView& aView, ActorLife aOnly);
+    [[nodiscard]] std::vector<ScriptRange> PlayerRanges(const ScriptView& aView, uint32_t aSource) const;
     [[nodiscard]] uint32_t CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const;
     [[nodiscard]] std::optional<ScriptCause> Parent(const ScriptCallbacks& aCalls) const;
     [[nodiscard]] static int32_t Bribe(Actor& aNpc, Actor& aActor);

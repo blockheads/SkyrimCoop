@@ -43,7 +43,7 @@ TEST_CASE("Only a stage received in transit waits for the same living player to 
           "[scripts][system-quests][travel]")
 {
     auto view = Party();
-    ScriptAction order{ScriptOp::Stage, guest, second};
+    const ScriptAction order{ScriptOp::Stage, guest, second};
     auto& sender = view.party.back();
     sender.travelling = true;
     CHECK(DecideStageDelivery(view, order, false) == StageDelivery::Apply);

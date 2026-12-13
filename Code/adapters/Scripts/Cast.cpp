@@ -23,6 +23,8 @@ uint32_t Space(const TESObjectCELL& aCell)
 
 Origin Source(uint32_t aHandle)
 {
+    if (!aHandle)
+        return {};
     ENGINE_FUNCTION(lookup, 17201);
     TESObjectREFR* source{};
     lookup(aHandle, source);
@@ -43,7 +45,7 @@ bool Comparable(const Origin& aSource, const TESObjectCELL& aOther)
 }
 } // namespace
 
-uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const
+std::vector<ScriptRange> Dispatch::PlayerRanges(const ScriptView& aView, uint32_t aSource) const
 {
     const auto origin = Source(aSource);
     std::vector<ScriptRange> ranges;
@@ -68,7 +70,12 @@ uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint
         const float z = origin.z - actor->position.z;
         target.squared = x * x + y * y + z * z;
     }
-    const auto* chosen = aView.Directed(aCause, ranges);
+    return ranges;
+}
+
+uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const
+{
+    const auto* chosen = aView.Directed(aCause, PlayerRanges(aView, aSource));
     if (!chosen)
         return 0;
     aCause.line.player = chosen->player;
