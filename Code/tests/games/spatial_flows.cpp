@@ -137,6 +137,22 @@ TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it sc
     CHECK(home.checks.empty());
 }
 
+TEST_CASE_METHOD(Watchers, "A hitch before the first camera request does not spend a new script's wait",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    constexpr WaitingStack stack{81, 4, 12};
+    away.visible = true;
+    now += 2500; // A call from the VM arrives just before the first frame back.
+    REQUIRE_FALSE(Ask().has_value());
+    REQUIRE(vm->sight.Wait(stack, wall) == ScriptPost::Queued);
+    Frames(1);
+    CHECK(home.returns.empty());
+    Frames(4);
+    REQUIRE(home.returns.size() == 1);
+    CHECK(home.returns.front() == std::pair{stack, true});
+    CHECK(host.SavingRecords());
+}
+
 TEST_CASE_METHOD(Watchers, "Two scripts waiting on the same camera keep their own deadlines",
                  "[questions][sight][req:party/who-the-player-is:R3]")
 {
