@@ -82,7 +82,7 @@ TEST_CASE_METHOD(Commands, "The host's /spawn lets Skyrim roll each leveled wolf
     REQUIRE(home.nextForm == start + count);
     REQUIRE(away.copies.actors.size() == before + count);
     for (uint32_t i = 0; i < count; ++i)
-        CHECK(away.copies.actors.at(NpcSubject(start + i)).looks.base == 0xb83c2);
+        CHECK(away.copies.actors.at(NpcSubject(start + i)).looks.base == 0x23abe);
 }
 
 TEST_CASE_METHOD(Commands, "A host console placement rolls a plugin NPC list absent from the chat presets",
@@ -93,7 +93,7 @@ TEST_CASE_METHOD(Commands, "A host console placement rolls a plugin NPC list abs
     Settle();
     CHECK(objects.spawned.empty());
     REQUIRE(home.nextForm == start + 1);
-    CHECK(away.copies.actors.at(NpcSubject(start)).looks.base == 0xfe001237);
+    CHECK(away.copies.actors.at(NpcSubject(start)).looks.base == 0xfe001238);
 }
 
 TEST_CASE_METHOD(Commands, "The host's /spawn still places a concrete troll through the shared world edit once",
@@ -124,7 +124,7 @@ TEST_CASE_METHOD(Commands, "A guest's /spawn places the wolves at its character 
     for (uint32_t i = 0; i < 2; ++i)
     {
         const auto& wolf = away.copies.actors.at(NpcSubject(firstWolf + i));
-        CHECK(wolf.looks.base == 0xb83c2);
+        CHECK(wolf.looks.base == 0x23abe);
         CHECK_FALSE(wolf.state.dead);
     }
     Run(host, "/killall");

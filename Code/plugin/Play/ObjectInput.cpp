@@ -67,7 +67,7 @@ bool Console(Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget)
         return false;
     const auto* function = Script::LookupFunction(aOpcode);
     return function && function->functionName &&
-           input->Console(function->functionName, apScript->text, apTarget->formID);
+           input->Console(function->functionName, apScript->text, apTarget->formID, &WorldRefs::LeveledNpc);
 }
 
 void Wrote(const TESGlobal* apGlobal, float aBefore)

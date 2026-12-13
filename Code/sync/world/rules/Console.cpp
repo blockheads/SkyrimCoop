@@ -1,7 +1,5 @@
-#include <algorithm>
 #include <charconv>
 #include <memory>
-#include <tools/DeveloperTypes.h>
 #include <world/rules/Console.h>
 
 namespace Coop
@@ -68,11 +66,11 @@ std::optional<WorldCommand> ConsoleEdit(std::string_view aFunction, std::string_
     return edit;
 }
 
-bool NativePlacement(bool aHost, const WorldCommand& aEdit)
+bool NativePlacement(bool aHost, bool aLeveledNpc)
 {
-    // The host's /spawn comes back through the console. Only Skyrim can resolve a list to an NPC.
-    return aHost && aEdit.op == WorldOp::Place &&
-           std::ranges::find(Dev::kSpawnLists, aEdit.form, &Dev::NamedForm::form) != Dev::kSpawnLists.end();
+    // Skyrim rolls lists and the host census shares the NPC. Loose items need the typed edit for a drop ID.
+    // A guest relays even unsupported lists. Lines outside ConsoleEdit's bounds run in the issuing game.
+    return aHost && aLeveledNpc;
 }
 
 bool MayEdit(PlayerId aSender, const ActorFacts& aPlayer, const WorldCommand& aCommand)

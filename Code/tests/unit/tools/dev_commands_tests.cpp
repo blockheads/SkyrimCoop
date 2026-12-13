@@ -88,16 +88,20 @@ TEST_CASE("Only the host rolls the leveled spawn lists in Skyrim's console",
         REQUIRE(lines.size() == 1);
         const auto edit = Coop::ConsoleEdit("PlaceAtMe", lines.front(), 0x14);
         REQUIRE(edit);
-        CHECK(Coop::NativePlacement(true, *edit));
-        CHECK_FALSE(Coop::NativePlacement(false, *edit));
+        CHECK(edit->op == Coop::WorldOp::Place);
+        CHECK(edit->form == command->form);
+        CHECK(edit->count == command->count);
     }
     for (const auto* line : {"player.placeatme 23ABA 1", "player.placeatme 64B33 2"})
     {
         const auto edit = Coop::ConsoleEdit("PlaceAtMe", line, 0x14);
         REQUIRE(edit);
-        CHECK_FALSE(Coop::NativePlacement(true, *edit));
-        CHECK_FALSE(Coop::NativePlacement(false, *edit));
+        CHECK(edit->op == Coop::WorldOp::Place);
     }
+    CHECK(Coop::NativePlacement(true, true));
+    CHECK_FALSE(Coop::NativePlacement(false, true));
+    CHECK_FALSE(Coop::NativePlacement(true, false));
+    CHECK_FALSE(Coop::NativePlacement(false, false));
     CHECK_FALSE(Coop::ConsoleEdit("PlaceAtMe", "FF000801.placeatme B83C2 2", 0xff000801));
 }
 

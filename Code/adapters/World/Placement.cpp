@@ -11,6 +11,12 @@
 
 namespace Coop::Native
 {
+bool WorldRefs::LeveledNpc(uint32_t aForm)
+{
+    const auto* form = TESForm::GetById(aForm);
+    return form && form->formType == FormType::LeveledCharacter;
+}
+
 std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase)
 {
     const auto* base = TESForm::GetById(aBase);

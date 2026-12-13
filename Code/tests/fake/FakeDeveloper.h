@@ -20,6 +20,16 @@ struct FakeDeveloper final : DeveloperPort
     std::optional<HorseOrder> horses;
     uint32_t nextForm{0xff000301};
 
+    // Fixed rolls for the wolf list and a light plugin's unrelated list.
+    static uint32_t Pick(uint32_t aBase)
+    {
+        if (aBase == 0xb83c2)
+            return 0x23abe;
+        if (aBase == 0xfe001237)
+            return 0xfe001238;
+        return aBase;
+    }
+
     void Place(uint32_t aBase, uint32_t aCount, std::optional<uint32_t> aOwner = {})
     {
         if (!copies.population)
@@ -42,7 +52,8 @@ struct FakeDeveloper final : DeveloperPort
         if (name == std::string::npos)
             return;
         // The queued player command goes through the same interpreter as a typed console line.
-        if (console && aLine.starts_with("player.") && console->Console("PlaceAtMe", aLine, 0x14))
+        const auto leveledNpc = [](uint32_t form) { return Pick(form) != form; };
+        if (console && aLine.starts_with("player.") && console->Console("PlaceAtMe", aLine, 0x14, leveledNpc))
             return;
         const auto* end = aLine.data() + aLine.size();
         uint32_t base{}, count{};
@@ -54,7 +65,7 @@ struct FakeDeveloper final : DeveloperPort
         REQUIRE(number.ec == std::errc{});
         REQUIRE(number.ptr == end);
         REQUIRE(count <= 20);
-        Place(base, count);
+        Place(Pick(base), count);
     }
 
     [[nodiscard]] bool GodMode() const override
@@ -78,7 +89,7 @@ struct FakeDeveloper final : DeveloperPort
         ++kills;
         if (copies.population)
             for (auto& npc : *copies.population)
-                if (npc.actor && npc.actor->looks.base == 0xb83c2)
+                if (npc.actor && npc.actor->looks.base == 0x23abe)
                     npc.actor->state.dead = true;
     }
 

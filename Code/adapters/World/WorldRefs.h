@@ -65,6 +65,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] static std::optional<VisualCue> StartVisual(BSTempEffect* apEffect);
     [[nodiscard]] static VisualCue StopVisual(TESObjectREFR* apTarget, TESForm* apForm);
     [[nodiscard]] static bool Placeable(const TESForm& aBase);
+    [[nodiscard]] static bool LeveledNpc(uint32_t aForm);
     [[nodiscard]] static bool Physical(const TESObjectREFR* apRef);
     [[nodiscard]] static ObjectAddress PickTarget();
     [[nodiscard]] static Activation Press(TESObjectREFR& aObject);

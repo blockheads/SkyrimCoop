@@ -22,7 +22,8 @@ class WorldInput
     void Lid(uint32_t aForm, bool aOpen);
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
-    [[nodiscard]] bool Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget);
+    [[nodiscard]] bool Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget,
+                               bool (*aLeveledNpc)(uint32_t) = nullptr);
     void MoveNpc(const NpcMove& aMove)
     {
         if (!m_host)

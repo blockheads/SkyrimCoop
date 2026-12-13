@@ -1633,7 +1633,8 @@ TEST_CASE_METHOD(ObjectGames, "The host's console gives a new loose stack one sh
     const DropSite site{0x13487, 0, {90, 55, 20}};
     home.sites[first.actor] = site;
     home.items.insert(cheese);
-    REQUIRE(host.Objects().Inputs()->Console("PlaceAtMe", "player.placeatme 64B33 2", 0x14));
+    const auto list = [](uint32_t form) { return form == 0xfe001237; };
+    REQUIRE(host.Objects().Inputs()->Console("PlaceAtMe", "player.placeatme 64B33 2", 0x14, list));
     Frame(12);
     REQUIRE(a.twins.size() == 1);
     const auto id = a.twins.begin()->first;
@@ -1650,7 +1651,8 @@ TEST_CASE_METHOD(ObjectGames, "A guest relays bounded console placements and lea
                  "[dev-commands][console][req:features/tools:R6]")
 {
     const auto input = guest.Objects().Inputs();
-    REQUIRE(input->Console("PlaceAtMe", "player.placeatme FE001237 8", 0x14));
+    const auto list = [](uint32_t form) { return form == 0xfe001237; };
+    REQUIRE(input->Console("PlaceAtMe", "player.placeatme FE001237 8", 0x14, list));
     CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FE001237 9", 0x14));
     CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FF000800 1", 0x14));
     const auto posted = input->Drain();
