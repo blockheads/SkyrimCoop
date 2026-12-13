@@ -63,6 +63,27 @@ TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkill, .name = std::string("AV\0AV", 5)}));
 }
 
+TEST_CASE("Only the dialogue picker can receive personal speech practice",
+          "[scripts][rewards][req:party/each-players-own:R5]")
+{
+    constexpr WorldId world{31};
+    constexpr PlayerId host{8}, guest{13};
+    constexpr ActorLife local{SubjectId{2}, LifeId{6}}, remote{SubjectId{3}, LifeId{7}};
+    auto view = std::make_shared<ScriptView>(ScriptView{world, host, host, {{host, local}}});
+    const RewardSource persuade{.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"};
+    const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
+    ScriptInvocation line{view, {world, {.player = guest, .character = remote}}};
+    for (const auto& cause : {line.cause, CurrentDeed(*view, line.cause)})
+    {
+        line.cause = cause;
+        const auto practice = line.Grant(persuade, speech);
+        const bool runNative = !practice || practice->only == PlayerId{};
+        CHECK_FALSE(runNative);
+        CHECK_FALSE(practice);
+        CHECK(line.Plan({{"Actor", "ShowGiftMenu"}, 0x13486}).suppress);
+    }
+}
+
 TEST_CASE("The native name and actual caller separate quest grants from personal progression",
           "[rewards][scripts][req:party/the-partys:R2]")
 {
