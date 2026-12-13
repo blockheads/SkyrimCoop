@@ -268,6 +268,11 @@ SavePublication::View Access()
     return s_access.Read();
 }
 
+void WithdrawHostSaves()
+{
+    s_access.PreparingLoad();
+}
+
 void BeginSaves(SaveMode aMode, uint64_t aWorld)
 {
     const auto previous = Access();

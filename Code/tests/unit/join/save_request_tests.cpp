@@ -83,6 +83,32 @@ TEST_CASE("A new boundary closes the previous save and a late capture cannot rep
     CHECK(DecideSaveRequest(SaveRequest::Save, *saves.Read()) == SaveAction::Refuse);
 }
 
+TEST_CASE("Destructive preparation withdraws host records before the next frame",
+          "[save][save-freeze][req:features/session:R3]")
+{
+    SavePublication saves;
+    const auto bytes = std::make_shared<const std::string>("party");
+    const auto solo = saves.Read();
+    saves.PreparingLoad();
+    CHECK(saves.Read() == solo);
+    const auto guest = saves.Begin(SaveMode::Guest, 7);
+    saves.PreparingLoad();
+    CHECK(saves.Read() == guest);
+
+    const auto host = saves.Begin(SaveMode::Host, 7);
+    const auto ready = saves.Publish(host, bytes);
+    REQUIRE(ready);
+    saves.PreparingLoad();
+    CHECK(saves.Read()->mode == SaveMode::Host);
+    CHECK_FALSE(saves.Read()->records);
+    CHECK_FALSE(saves.Publish(saves.Read(), bytes));
+    CHECK(DecideSaveRequest(SaveRequest::Save, *saves.Read()) == SaveAction::Refuse);
+    CHECK(DecideSaveRequest(SaveRequest::Console, *saves.Read(), 7) == SaveAction::Cancel);
+    CHECK(ready->records == bytes);
+    const auto replacement = saves.Begin(SaveMode::Host, 8);
+    CHECK(saves.Publish(replacement, bytes));
+}
+
 TEST_CASE("Only the host console can defer and replay needs a fresh publication in the same world",
           "[save][req:features/session:R3]")
 {

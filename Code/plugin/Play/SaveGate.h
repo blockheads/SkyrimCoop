@@ -4,6 +4,7 @@
 #include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
 #include <atomic>
+#include <functional>
 #include <join/SavePublication.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
@@ -19,6 +20,7 @@ namespace Coop::Runtime
 // Call Begin before changing a world and before each host capture. Publish at most once, then drain.
 void WatchSaveRequests();
 void BeginSaves(SaveMode aMode, uint64_t aWorld);
+void WithdrawHostSaves();
 [[nodiscard]] SavePublication::View PublishSaves(std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] SavePublication::View Access();
 void DrainSaves(PartyTools* apParty = nullptr);
@@ -54,13 +56,18 @@ void RecordWritten(bool aWritten);
 class SaveWrite
 {
   public:
-    template <class Save> [[nodiscard]] static SaveFailure Run(WorldRecord aRecords, Save aSave)
+    using Check = std::function<SaveFailure()>;
+
+    template <class Save>
+    [[nodiscard]] static SaveFailure Run(WorldRecord aRecords, Save aSave, Check aCheck = {})
     {
         if (s_writing.test_and_set())
             return SaveFailure::Busy;
-        SaveWrite call(std::move(aRecords));
+        SaveWrite call(std::move(aRecords), std::move(aCheck));
         const ScopedSet current(s_current, &call);
         const bool saved = aSave();
+        if (call.m_failure != SaveFailure::None)
+            return call.m_failure;
         return DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written);
     }
 
@@ -70,7 +77,8 @@ class SaveWrite
     }
 
   private:
-    explicit SaveWrite(WorldRecord aRecords) noexcept : m_records(std::move(aRecords))
+    SaveWrite(WorldRecord aRecords, Check aCheck) noexcept
+        : m_records(std::move(aRecords)), m_check(std::move(aCheck))
     {
     }
     NO_COPY_MOVE(SaveWrite);
@@ -85,12 +93,20 @@ class SaveWrite
     inline static std::atomic_flag s_writing{};
     inline static thread_local SaveWrite* s_current{};
     WorldRecord m_records;
+    Check m_check;
+    SaveFailure m_failure{};
     std::optional<bool> m_written;
 };
 
 inline WorldRecord PinnedRecords()
 {
-    return SaveWrite::Active() ? SaveWrite::s_current->m_records : WorldRecord{};
+    auto* call = SaveWrite::s_current;
+    if (!call)
+        return {};
+    // Freezing Papyrus can run more callbacks after the initial save request.
+    if (call->m_check && call->m_failure == SaveFailure::None)
+        call->m_failure = call->m_check();
+    return call->m_failure == SaveFailure::None ? call->m_records : WorldRecord{};
 }
 
 inline void RecordWritten(bool aWritten)

@@ -29,6 +29,14 @@ class SavePublication
         return next;
     }
 
+    // The old archive remains recoverable until Skyrim supplies evidence of the new world.
+    // A host without a world can neither write nor publish. Guest and solo load rules stay in force.
+    void PreparingLoad()
+    {
+        if (Read()->mode == SaveMode::Host)
+            Begin(SaveMode::Host, 0);
+    }
+
     // Serial drain only. Guest installation and host loads change worlds within the same visit.
     [[nodiscard]] SaveRefusal Refusal(SaveRequest aRequest, SaveFailure aReason, std::string_view aChooser = {})
     {
@@ -41,7 +49,8 @@ class SavePublication
     [[nodiscard]] View Publish(View aBoundary, std::shared_ptr<const std::string> aRecords,
                                GuestSamples aSamples = {})
     {
-        if (!aBoundary || aBoundary->mode != SaveMode::Host || aBoundary->records || !aRecords || aRecords->empty())
+        if (!aBoundary || aBoundary->mode != SaveMode::Host || !aBoundary->world || aBoundary->records ||
+            !aRecords || aRecords->empty())
             return {};
         auto ready = std::make_shared<const SaveAccess>(
             SaveAccess{aBoundary->mode, aBoundary->world, std::move(aRecords), std::move(aSamples)});

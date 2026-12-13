@@ -379,3 +379,27 @@ TEST_CASE_METHOD(Serialization, "A solo save repeats a complete unsupported WRLD
     CHECK(records.front().version == version);
     CHECK(records.front().bytes == bytes);
 }
+
+TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same save",
+          "[save][save-freeze][req:features/session:R3]")
+{
+    const auto party = std::make_shared<const std::string>("party");
+    auto answer = SaveFailure::None;
+    const auto check = [&] { return answer; };
+    const auto result = Runtime::SaveWrite::Run({party}, [&] {
+        answer = SaveFailure::Busy;
+        CHECK_FALSE(Runtime::PinnedRecords().bytes);
+        answer = SaveFailure::None;
+        CHECK_FALSE(Runtime::PinnedRecords().bytes);
+        Runtime::RecordWritten(true);
+        return true;
+    }, check);
+    CHECK(result == SaveFailure::Busy);
+    CHECK_FALSE(Runtime::SaveWrite::Active());
+
+    CHECK(Runtime::SaveWrite::Run({party}, [&] {
+              CHECK(Runtime::PinnedRecords().bytes == party);
+              Runtime::RecordWritten(true);
+              return true;
+          }, check) == SaveFailure::None);
+}

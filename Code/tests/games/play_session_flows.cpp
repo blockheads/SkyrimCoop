@@ -18,6 +18,7 @@ SaveAction ManualSave(const TransportPlayer& aPlayer)
 
 void Prepare(TransportPlayer& aPlayer)
 {
+    aPlayer.native.access.PreparingLoad();
     auto& frame = aPlayer.native.frame;
     frame.ordinary = LoadResult::Reverting;
     frame.changingWorld = true;

@@ -65,6 +65,7 @@ void WatchStorage()
     WatchSaveRequests();
     Hooks::WatchLoads({&Started,
                        [] {
+                           WithdrawHostSaves();
                            PreparingLoad(true);
                            s_events.Post({LoadEvent::Preparing});
                        },
