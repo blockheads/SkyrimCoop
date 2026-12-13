@@ -9,7 +9,8 @@ from ..common import (
 from ..utilities import log
 
 
-REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure", "missing_record")
+REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
+           "missing_record", "cleaning_up", "question")
 
 
 def check_folder(ctx, folder, owned):
@@ -55,7 +56,7 @@ def refusals(ctx, guest_saves):
         if who == "guest":
             expected["guest_save"]["total"] = guest_saves
         if actual != expected:
-            raise ctx.failure(f"[{who}] expected {guest_saves} guest saves refused and no other refusals: {seen}")
+            raise ctx.failure(f"[{who}] expected save refusals {expected}, observed {actual}")
 
 
 def ready(ctx):

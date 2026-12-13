@@ -27,6 +27,7 @@ from .scenarios import (
     solo_save,
     objects,
     ownership,
+    party_conditions,
     party_items,
     party_save,
     pickup,
@@ -113,6 +114,7 @@ def register_flows(registry):
     registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")  # hand-written: witness movement needs physical input in parallel with a conversation
     registry.add("native-quests", ["world", "quest"], native_quests.run, fixture="loaded")  # hand-written: read native journal roles and stage events in both games
     registry.add("native-story", ["world", "quest", "story", "travel"], native_quests.arrivals, fixture="loaded")  # hand-written: correlate story-manager results with player arrivals
+    registry.add("party-conditions", ["ai", "scripts"], party_conditions.run, fixture="loaded")  # hand-written: evaluate the installed package and its inverse at two player distances
     registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded")  # hand-written: track recruitment, leadership and item transfers in both games
     registry.add("native-follower-idle", ["followers", "dialogue"], native_followers.idle, fixture="loaded")  # hand-written: count native package resets during a timed idle
     registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded")  # hand-written: E, steering, passenger and native bindings
