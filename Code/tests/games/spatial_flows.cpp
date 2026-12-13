@@ -113,20 +113,44 @@ TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it sc
 {
     away.visible = true;
     CHECK_FALSE(Ask().has_value());
-    Frames(4, true);
+    Frames(44, true); // More than a second without the first answer is still unknown.
     REQUIRE_FALSE(away.checks.empty());
     CHECK(away.checks.front() == wall.target);
     CHECK_FALSE(Ask().has_value());
     Frames(2);
     CHECK(Ask() == true);
-    // Same aim, different obstruction on the guest. A delayed report has no bearing on the old answer.
+    Frames(54);
+    REQUIRE(Ask() == true);
+    // The guest looks away. Hold its answer across the three-second renewal and the next second.
     away.visible = false;
-    Frames(8, true);
-    CHECK(Ask() == true);
+    for (int i = 0; i < 16; ++i)
+    {
+        Frames(4, true);
+        CHECK(Ask() == true);
+    }
     Frames(3);
     CHECK(Ask() == false);
     CHECK(Ask(true) == true);
     CHECK(home.checks.empty());
+}
+
+TEST_CASE_METHOD(Watchers, "A one-shot condition cannot replay an event when a guest's first sight reply arrives",
+                 "[questions][conditions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible = true;
+    // One synchronous list walk. No schedule, VM wait or automatic second event.
+    const auto event = Ask();
+    REQUIRE_FALSE(event.has_value());
+    Frames(8);
+    CHECK_FALSE(vm->sight.Waiting());
+    CHECK(home.returns.empty());
+    CHECK(Ask() == true); // Only an explicit later walk can use the new result.
+    Frames(168);
+    CHECK(away.checks.size() == 40); // Four seconds of sampling for one unrenewed watch.
+    REQUIRE_FALSE(Ask().has_value());
+    Frames(5);
+    CHECK(Ask() == true);
+    CHECK(home.returns.empty());
 }
 
 TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then the wall polls without a new wait",
@@ -244,7 +268,7 @@ TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
     CHECK(away.checks.empty());
     CHECK_FALSE(Ask().has_value());
     Frames(44);
-    CHECK(Ask() == false);
+    CHECK_FALSE(Ask().has_value());
 }
 
 TEST_CASE_METHOD(Watchers, "A word wall can take the host's sight and a different player's distance",
@@ -430,6 +454,7 @@ TEST_CASE_METHOD(Watchers, "An unanswered camera releases both the Papyrus stack
     CHECK(home.returns.front() == std::pair{stack, false});
     CHECK_FALSE(vm->sight.Waiting());
     CHECK(host.SavingRecords());
+    CHECK_FALSE(Ask().has_value()); // The stack's deadline is not a camera reading.
     Frames(4); // A delayed reply can answer the next read without resuming the old call twice.
     CHECK(Ask() == true);
     CHECK(home.returns.size() == 1);

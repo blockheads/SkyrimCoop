@@ -229,7 +229,7 @@ TEST_CASE("Spells preserve the victim and read explicit and implicit player fact
     CHECK(DirectTest{45, true}.Redirect().runOnCharacter);
 }
 
-TEST_CASE("An unloaded target, a quiet renewal and an idle camera do not keep a positive answer", "[questions][sight]")
+TEST_CASE("Sight survives a delayed renewal until the camera reports loss or stops watching", "[questions][sight]")
 {
     const auto view = Party();
     SightCallbacks sight;
@@ -252,8 +252,10 @@ TEST_CASE("An unloaded target, a quiet renewal and an idle camera do not keep a 
     REQUIRE(renewal.ticket != check.ticket);
     CHECK(sight.Read(view, wall, false) == true);
     CHECK(sight.Refresh(view, 4020).requests.empty());
-    CHECK(sight.Read(view, wall, false) == false);
-    sight.Report(guest, viewer, {check, true, true});
+    CHECK(sight.Read(view, wall, false) == true);
+    sight.Report(guest, viewer, {check, true, false});
+    CHECK(sight.Read(view, wall, false) == true);
+    sight.Report(guest, viewer, {renewal, true, false});
     CHECK(sight.Read(view, wall, false) == false);
     sight.Report(guest, viewer, {renewal, true, true});
     CHECK(sight.Read(view, wall, false) == true);
@@ -276,7 +278,8 @@ TEST_CASE("A viewer changing lives cannot extend a waiting stack's deadline", "[
     CHECK(done.results.front().stack == stack);
     CHECK_FALSE(done.results.front().sees);
     CHECK_FALSE(sight.Waiting());
-    CHECK(sight.Refresh(view, 1500).results.empty());
+    CHECK(sight.Refresh(view, 2000).results.empty());
+    CHECK_FALSE(sight.Read(view, wall, false).has_value());
 }
 
 TEST_CASE("A departing camera releases its old answer, its ticket and its wait", "[questions][sight]")
