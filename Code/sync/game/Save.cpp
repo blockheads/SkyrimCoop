@@ -260,8 +260,10 @@ GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
         const auto place = actor.alive || !aLivingPositionsOnly ? motion.Position(actor.body) : std::nullopt;
         const float played = progress.sheet && HasActorTimers(*progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
         const auto damage = SampleDamage(player, actor, progress);
-        if (place || played > 0 || damage)
-            samples.push_back({progress.character, progress.account, actor.body, place, played, damage});
+        // Private captures already copy the live pose in inventory.Snapshot.
+        const auto heldDrop = aLivingPositionsOnly ? inventory.HeldDropPose(loop, player) : std::nullopt;
+        if (place || played > 0 || damage || heldDrop)
+            samples.push_back({progress.character, progress.account, actor.body, place, played, damage, heldDrop});
     }
     return samples;
 }
@@ -314,7 +316,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
         return {};
     auto& host = *m_live->host;
     auto& records = host.visits.records;
-    const auto version = host.inventory.RosterVersion();
+    const auto version = host.inventory.SaveVersion();
     if (auto cached = records.Cached(version))
         return cached;
     // Position, pool damage and elapsed time are pinned separately from the reported sheet.

@@ -18,6 +18,16 @@ const Character* SavedCharacter(const WorldSave& aSave, CharacterId aId)
     return it == aSave.characters.end() ? nullptr : &*it;
 }
 
+bool ApplyHeldDrop(SavedInventory& aInventory, const Pose& aPose)
+{
+    const auto item = std::ranges::find(aInventory.objects, aPose.object, &LooseItem::object);
+    if (item == aInventory.objects.end() || !item->present || !item->drop || item->drop->image ||
+        !aPose.WellFormed() || item->pose == aPose)
+        return false;
+    item->pose = aPose;
+    return true;
+}
+
 std::optional<Character> ReloadCharacter(PlayerId aPlayer, const Character& aCurrent, const Character* apSaved,
                                          StoryId aStory, std::span<const Gift> aRewards, ReloadContext aContext)
 {
@@ -95,6 +105,8 @@ bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples)
         });
         if (row == aSamples.end())
             continue;
+        if (row->heldDrop && ApplyHeldDrop(aSave.inventory, *row->heldDrop))
+            applied = true;
         if (AdvanceActorTimers(saved, row->playedSeconds))
             applied = true;
         if (saved.alive && saved.sheet && row->damage && saved.sheet->personal.damage != *row->damage &&

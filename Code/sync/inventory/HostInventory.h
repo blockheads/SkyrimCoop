@@ -65,11 +65,16 @@ class HostInventory
 
     void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
     [[nodiscard]] SavedInventory Snapshot(GameLoop, InventoryImage aImage) const;
+    [[nodiscard]] std::optional<Pose> HeldDropPose(GameLoop, PlayerId aPlayer) const;
     [[nodiscard]] bool CanReuseLoadedDrops(GameLoop) const
     {
         return m_loadedDropsIntact;
     }
-    // Character changes and the floor records saved beside them share a publication.
+    // A floor change affects the party save without changing the bags read by scripts.
+    [[nodiscard]] uint64_t SaveVersion() const
+    {
+        return m_roster.Version() + m_dropVersion;
+    }
     [[nodiscard]] uint64_t RosterVersion() const
     {
         return m_roster.Version();
@@ -101,7 +106,6 @@ class HostInventory
         Taker player;
         Bag bag;
     };
-    // A pending drop can change without a bag edit, including when its cell first attaches.
     class Roster
     {
       public:
@@ -114,10 +118,6 @@ class HostInventory
         {
             ++m_version;
             return m_rows;
-        }
-        void ImageChanged()
-        {
-            ++m_version;
         }
         [[nodiscard]] uint64_t Version() const
         {
@@ -146,7 +146,8 @@ class HostInventory
     void PublishDrops(Inventory& aLocal);
     void RememberImage(SubjectId aObject, uint32_t aForm);
     void Consume(LooseItem& aItem);
-    void SetPose(LooseItem& aItem, const Pose& aPose);
+    [[nodiscard]] bool HasUnplacedPose(const LooseItem& aItem) const;
+    void ClearPose(LooseItem& aItem);
     [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
@@ -187,6 +188,7 @@ class HostInventory
     std::map<SubjectId, LooseItem> m_objects;
     std::vector<LooseItem> m_drops;
     std::map<SubjectId, uint32_t> m_images;
+    uint64_t m_dropVersion{};
     bool m_loadedDropsIntact{true};
     std::map<PlayerId, HostHand> m_hands;
 };

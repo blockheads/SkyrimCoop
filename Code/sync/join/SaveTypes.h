@@ -42,6 +42,7 @@ struct GuestSample
     std::optional<Location> place;
     float playedSeconds{}; // Since this guest's last full sheet. Never part of the wire or co-save.
     std::optional<PoolDamage> damage;
+    std::optional<Pose> heldDrop; // A guest can carry a drop before the host loads its cell.
 };
 
 using GuestSamples = std::vector<GuestSample>;

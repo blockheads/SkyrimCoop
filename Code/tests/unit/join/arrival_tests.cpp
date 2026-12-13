@@ -540,6 +540,41 @@ TEST_CASE("Only a matching live guest's sheet receives the pinned damage",
     CHECK(guest == before);
 }
 
+TEST_CASE("A pinned hand moves only the matching unplaced drop",
+          "[join][records][drops][drop-save][req:features/session:R3][req:features/physics:R1]")
+{
+    WorldSave saved;
+    const ActorLife seat{SubjectId{2}, LifeId{1}};
+    saved.characters = {{CharacterId{9}, seat}};
+    const SubjectId id{0xff00000000000007ULL};
+    saved.inventory.objects = {{id, StackKey{ItemId{17}}, true, {}, {id}, 1, DropOrigin{{42}}}};
+    auto& item = saved.inventory.objects.front();
+    GuestSample sample{.id = CharacterId{9}, .body = seat, .heldDrop = Pose{id, {}, 1, 10, 20, 30}};
+    REQUIRE(ApplyGuestSamples(saved, {sample}));
+    CHECK(item.pose == *sample.heldDrop);
+    CHECK_FALSE(item.grip);
+
+    sample.heldDrop->x = 99;
+    SECTION("The object now has a native reference")
+    {
+        item.drop->image = 0xff000123;
+    }
+    SECTION("The drop was taken")
+    {
+        item.present = false;
+    }
+    SECTION("A different drop")
+    {
+        sample.heldDrop->object = SubjectId{0xff00000000000008ULL};
+    }
+    SECTION("A previous life")
+    {
+        sample.body.life = LifeId{2};
+    }
+    CHECK_FALSE(ApplyGuestSamples(saved, {sample}));
+    CHECK(item.pose.x == 10);
+}
+
 TEST_CASE("A pinned clock does not need a position and only advances its matching guest once",
           "[join][records][guest-pools][own-state][req:party/each-players-own:R1][req:party/each-players-own:R6]")
 {

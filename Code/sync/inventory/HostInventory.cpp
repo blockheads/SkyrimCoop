@@ -57,11 +57,7 @@ void HostInventory::Moving(SubjectId aId, ActionId aAction)
 {
     // A later physical pose replaces the last hand position for files and late viewers.
     if (auto* item = Find(m_objects, aId); item && !item->grip && item->pose.action < aAction)
-    {
-        auto pose = item->pose;
-        pose.tick = 0;
-        SetPose(*item, pose);
-    }
+        ClearPose(*item);
 }
 
 void HostInventory::ExpireHands(uint64_t aNow)
@@ -76,6 +72,9 @@ void HostInventory::Drop(PlayerId aPlayer, bool aReleased)
     if (auto* hand = Find(m_hands, aPlayer); hand && hand->holding != SubjectId{})
     {
         auto& item = m_objects.at(hand->holding);
+        // While held, a guest's pose is pinned with each save request. Cache the final pose once on release.
+        if (HasUnplacedPose(item))
+            ++m_dropVersion;
         item.grip.reset();
         // Only an intentional release authorizes the former holder's first free sample.
         if (!aReleased)
@@ -117,7 +116,7 @@ void HostInventory::Place(LooseItem aItem)
     if (m_objects.emplace(aItem.object, aItem).second)
     {
         if (aItem.drop && aItem.present)
-            m_roster.ImageChanged();
+            ++m_dropVersion;
         m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
     }
 }
@@ -247,10 +246,8 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     if (!item)
         return refuse(Reason::Gone);
     item->grip = Grip{aSender, m_out.NewAction()};
-    auto pose = item->pose;
-    pose.action = item->grip->action;
-    pose.tick = 0;
-    SetPose(*item, pose);
+    item->pose.action = item->grip->action;
+    ClearPose(*item);
     hand->holding = aGrab.object;
     hand->heard = aNow;
     m_objects[aGrab.object] = *item;
@@ -262,7 +259,7 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     auto* item = Find(m_objects, aRelease.rest.object);
     if (const auto rest = DecideRelease(FindPlayer(aSender), item, aSender, aRelease))
     {
-        SetPose(*item, *rest);
+        item->pose = *rest;
         Drop(aSender, true);
     }
 }
@@ -285,7 +282,7 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         auto* item = Find(m_objects, pose->object);
         if (!AcceptPose(item, aSender, *pose))
             return;
-        SetPose(*item, *pose);
+        item->pose = *pose;
         m_hands.at(aSender).heard = aNow;
         m_out.RelayPose(MessageFrom<NotifyPose>(*pose));
     }

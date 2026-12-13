@@ -64,7 +64,7 @@ void HostInventory::PublishDrops(Inventory& aLocal)
             m_roster.Edit().at(m_host).bag[item.item] -= item.count;
             aLocal.Transferred({item.item, -item.count});
         }
-        // A binding moved from the host's actual bag. The previous ESS still has it there.
+        // Even a guest's bound drop moves the host's real list. The loaded ESS may still have it in the bag.
         if (item.item.HasBinding())
             m_loadedDropsIntact = false;
         if (placed.state == DropState::Bound)
@@ -86,7 +86,7 @@ void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
     // Place publishes new drops. Only a later creation changes an existing record.
     const auto* item = Object(aObject);
     if (item && item->drop && item->drop->image != aForm)
-        m_roster.ImageChanged();
+        ++m_dropVersion;
 }
 
 void HostInventory::Consume(LooseItem& aItem)
@@ -100,15 +100,30 @@ void HostInventory::Consume(LooseItem& aItem)
         m_loadedDropsIntact = false;
     aItem.drop->image = {};
     m_images.erase(aItem.object);
-    m_roster.ImageChanged();
+    ++m_dropVersion;
 }
 
-void HostInventory::SetPose(LooseItem& aItem, const Pose& aPose)
+bool HostInventory::HasUnplacedPose(const LooseItem& aItem) const
 {
-    if (aItem.drop && !aItem.drop->image && !m_images.contains(aItem.object) &&
-        SavedDropPose(aItem.pose) != SavedDropPose(aPose))
-        m_roster.ImageChanged();
-    aItem.pose = aPose;
+    return aItem.pose.tick && aItem.present && aItem.drop && !aItem.drop->image && !m_images.contains(aItem.object);
+}
+
+void HostInventory::ClearPose(LooseItem& aItem)
+{
+    if (HasUnplacedPose(aItem))
+        ++m_dropVersion;
+    aItem.pose.tick = 0;
+}
+
+std::optional<Pose> HostInventory::HeldDropPose(GameLoop, PlayerId aPlayer) const
+{
+    const auto id = m_hands.at(aPlayer).holding;
+    if (id == SubjectId{})
+        return {};
+    const auto& item = m_objects.at(id);
+    if (HasUnplacedPose(item))
+        return SavedDropPose(item.pose);
+    return {};
 }
 
 std::optional<LooseItem> HostInventory::Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const
