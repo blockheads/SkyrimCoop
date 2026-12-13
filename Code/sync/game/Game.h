@@ -324,8 +324,8 @@ class Game
                                  return RestActor{player.body, player.alive, combat.Fighting(player.body)};
                              },
                              [this](PlayerId id, std::string_view reason) { tools.Refuse(loop, id, reason); }}),
-              combat(aSession), magic(aSession),
-              stealth(aSession), travel(aSession), dialogue(aSession),
+              combat(aSession), magic(aSession), stealth(aSession),
+              travel(aSession, [this](ActorLife body) { return combat.Fighting(body); }), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
               crime(aSession, aPorts.crime),

@@ -196,15 +196,40 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
         m_check.emplace(Check{trip, aNow});
         for (const auto& [id, member] : m_players)
             if (member.player.alive)
-            {
                 m_check->waiting.emplace(id, member.player.body);
+        ResolveCheck(aNow);
+        if (m_check)
+            for (const auto& [id, _] : m_check->waiting)
                 m_out.SendTo(id, MessageFrom<NotifyPartyTravel>(trip));
-            }
         return;
     }
     if (aRequest.event == TravelEvent::Forced || aRequest.event == TravelEvent::Gather)
         trip.order = TravelOrder::Settle; // The leader is already there.
     Start(trip);
+}
+
+void HostTravel::ResolveCheck(uint64_t aNow)
+{
+    if (!m_check)
+        return;
+    // An NPC can start attacking a player who has already answered.
+    PlayerId fighting{};
+    for (const auto& [id, member] : m_players)
+        if (member.player.alive && m_fighting(member.player.body))
+        {
+            fighting = id;
+            break;
+        }
+    const auto waiting = m_check->waiting.empty() ? PlayerId{} : m_check->waiting.begin()->first;
+    const auto decision = DecideFastTravel(fighting, waiting, m_check->since, aNow);
+    if (decision.order == TravelOrder::Refuse)
+        return Refuse(decision.blocker, decision.block);
+    if (decision.order == TravelOrder::Start)
+    {
+        auto trip = m_check->trip;
+        trip.order = TravelOrder::Start;
+        Start(trip);
+    }
 }
 
 void HostTravel::Refuse(PlayerId aBlocker, TravelBlock aReason)
@@ -362,19 +387,9 @@ void HostTravel::KeepTogether(PlayerId aPlayer, Member& aMember, const Member& a
 
 void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow)
 {
+    ResolveCheck(aNow);
     if (m_check)
-    {
-        if (m_check->waiting.empty())
-        {
-            auto trip = m_check->trip;
-            trip.order = TravelOrder::Start;
-            Start(trip);
-        }
-        else if (aNow >= m_check->since && aNow - m_check->since >= 10000)
-            Refuse(m_check->waiting.begin()->first, TravelBlock::Busy);
-        else
-            return; // A private recall cannot overtake this pending order.
-    }
+        return; // A private recall cannot overtake this pending order.
     auto* host = Find(m_players, m_host);
     if (!host || !host->player.here)
         return;

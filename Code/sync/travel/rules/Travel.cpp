@@ -77,6 +77,17 @@ TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions)
     return facts.allowed ? TravelBlock::None : TravelBlock::Busy;
 }
 
+FastTravelDecision DecideFastTravel(PlayerId aFighting, PlayerId aWaiting, uint64_t aSince, uint64_t aNow)
+{
+    if (aFighting != PlayerId{})
+        return {TravelOrder::Refuse, aFighting, TravelBlock::Combat};
+    if (aWaiting == PlayerId{})
+        return {TravelOrder::Start};
+    if (aNow >= aSince && aNow - aSince >= 10000)
+        return {TravelOrder::Refuse, aWaiting, TravelBlock::Busy};
+    return {TravelOrder::Check};
+}
+
 std::string TravelRefusal(std::string_view aName, TravelBlock aReason)
 {
     const std::string text(aName);

@@ -1,8 +1,10 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <functional>
 #include <string_view>
 #include <travel/TravelPort.h>
+#include <utility>
 
 namespace Coop
 {
@@ -16,7 +18,8 @@ struct TravelEffect
 class HostTravel
 {
   public:
-    explicit HostTravel(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    HostTravel(Session& aSession, std::function<bool(ActorLife)> aFighting)
+        : m_out(aSession), m_host(aSession.Local()), m_fighting(std::move(aFighting))
     {
     }
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aAtHost);
@@ -51,6 +54,7 @@ class HostTravel
         std::map<PlayerId, ActorLife> waiting;
     };
     void Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow);
+    void ResolveCheck(uint64_t aNow);
     void Start(Journey aTrip);
     void Refuse(PlayerId aBlocker, TravelBlock aReason);
     [[nodiscard]] TravelEffect Arrive(PlayerId aPlayer, Member& aMember, const TravelRequest& aReport);
@@ -58,6 +62,7 @@ class HostTravel
     void KeepTogether(PlayerId aPlayer, Member& aMember, const Member& aHost, uint64_t aNow);
     HostOutput m_out;
     PlayerId m_host;
+    std::function<bool(ActorLife)> m_fighting;
     std::map<PlayerId, Member> m_players;
     std::optional<Check> m_check;
     std::optional<Journey> m_trip;
