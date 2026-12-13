@@ -2,10 +2,28 @@
 import unittest
 from unittest.mock import Mock
 
+from .common import UP_KEY
 from .scenarios import native_tools
 
 
 class NativeTools(unittest.TestCase):
+    def test_release_even_when_opening_chat_fails(self):
+        ctx = Mock()
+        ctx.open_chat.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            native_tools.release_in_chat(ctx, "guest")
+        self.assertEqual([call.args for call in ctx.key.call_args_list],
+                         [("guest", UP_KEY, True), ("guest", UP_KEY, False)])
+
+    def test_a_player_who_resumes_walking_after_escape_fails_the_chat_check(self):
+        ctx = Mock(failure=AssertionError)
+        ctx.player_rests.side_effect = [(0, 0, 0), (9, 0, 0), (18, 0, 0)]
+        ctx.my_position.return_value = (8, 0, 0)
+        ctx.wait_for.side_effect = lambda label, check, timeout: self.assertTrue(check(), label)
+        ctx.chat.side_effect = [{"draft": "wow"}, {"open": False}]
+        with self.assertRaisesRegex(AssertionError, "still moving"):
+            native_tools.release_in_chat(ctx, "guest")
+
     def test_both_players_must_see_one_named_system_line(self):
         ctx = Mock()
         ctx.player_record.return_value = {"name": "Ria"}
