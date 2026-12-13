@@ -7,7 +7,8 @@ from contextlib import ExitStack
 from pathlib import PureWindowsPath
 
 from . import arrival, population
-from ..common import ROOT
+from ..common import INN_DOOR_INSIDE, ROOT
+from ..comparisons import distance
 from ..game import playing_as
 from ..utilities import log
 
@@ -133,13 +134,22 @@ def refused(ctx, command, reason):
     log(ctx.expect_logged("guest", f"Save or load declined: {reason}", since))
 
 
-def spawned_changes(path, actor):
-    """Separate a save that includes a co-op actor from one that leaves a live actor behind."""
-    sys.path.insert(0, str(ROOT / "scripts/re"))
-    import save_diff
-    data = save_diff.Save(path)
-    return {f"{key:08X}": {field: entry[field] for field in ("type", "flags", "version")}
-            for key, entry in data.created.items() if key in (actor["form"], actor["base_form"])}
+def inspect_save(ctx, path, actor):
+    """Look for a saved co-op actor or a queued Papyrus delete referring to a missing form."""
+    tools = str(ROOT / "scripts/re")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from deletion_queue import pending_deletes
+    from save_diff import Save
+    data = Save(path)
+    changes = {f"{key:08X}": {field: entry[field] for field in ("type", "flags", "version")}
+               for key, entry in data.created.items() if key in (actor["form"], actor["base_form"])}
+    deletes = pending_deletes(data)
+    log(f"{path.name}: guest copy change forms {changes}, queued deletes {deletes}")
+    if changes:
+        raise ctx.failure(f"The host serialized the temporary guest copy: {changes}")
+    if any(row.missing for row in deletes):
+        raise ctx.failure(f"Save queues deletion of a missing temporary form: {deletes}")
 
 
 def same_spawn(first, actors):
@@ -147,8 +157,9 @@ def same_spawn(first, actors):
                  and a["handle"] == first["handle"] and a["base_form"] == first["base_form"]), None)
 
 
-def saved_copies(ctx):
-    ctx.console_on("host", f"player.placeatme {population.CHICKEN:08X} 1")
+def saved_copies(ctx, *, spawn):
+    if spawn:
+        ctx.console_on("host", f"player.placeatme {population.CHICKEN:08X} 1")
 
     def ready(host, guest):
         chicken = population.one(host, "base", population.CHICKEN)
@@ -157,6 +168,8 @@ def saved_copies(ctx):
                 and population.player_ready(host, 2) and population.player_ready(guest, 1))
 
     sample = population.observe(ctx, "both players and a temporary NPC before the load", ready)
+    for who in PLAYERS:
+        log(f"[{who}] private bases before saving: {sample[who]['registered_private_bases']}")
     return {who: [actor for actor in sample[who]["actors"]
                   if actor["mode"] == "copy" and actor["form"] >= population.CREATED_ID]
             for who in PLAYERS}
@@ -186,50 +199,112 @@ def require_difficulty(ctx, expected):
     ctx.wait_for(f"both party and native difficulty at {expected}", observed, 10)
 
 
+def at_saved_places(positions, actual):
+    return all(actual.get(who) and len(actual[who]) == len(positions[who]) == 3
+               and distance(actual[who], positions[who]) <= 100 for who in PLAYERS)
+
+
+def compare_positions(ctx, saved):
+    current = {}
+
+    def restored():
+        current.update({who: ctx.my_position(who) for who in PLAYERS})
+        return at_saved_places(saved, current)
+
+    ctx.wait_for("each player at their saved position", restored, 10,
+                 explain=lambda: f"expected {saved}, current {current}")
+    log(f"Saved positions {saved}, restored {current}")
+
+
+def separate_players(ctx):
+    # A guest placed at the host on every load would pass if they saved at the same spot.
+    for form in (population.ORGNAR, INN_DOOR_INSIDE):
+        ctx.console_on("guest", f"player.moveto {form:X}")
+        positions = {who: ctx.player_rests(who) for who in PLAYERS}
+        if distance(positions["host"], positions["guest"]) > 220:
+            break
+    else:
+        raise ctx.failure(f"Could not separate the two players in the inn: {positions}")
+
+    def ready(host, guest):
+        copies = (population.one(guest, "subject", (1 << 32) | 1), population.one(host, "subject", (1 << 32) | 2))
+        return all(copies) and at_saved_places(positions, {who: row["position"] for who, row in zip(PLAYERS, copies)})
+
+    population.observe(ctx, "each copy reaches its player's position before saving", ready)
+    return positions
+
+
 def run(ctx):
-    """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
+    """Two successive saves must survive a reload, including the first save made after copy retirement."""
     entered = arrival.run(ctx)
     world = wait_world(ctx)
     difficulty = ctx.difficulty("host")
     require_difficulty(ctx, difficulty)
+    positions = separate_players(ctx)
+    saved = {who: {key: entered[who][key] for key in ("gold", "level")} for who in PLAYERS}
+    for first in (True, False):
+        # Distinguish a stale replay of the first file from loading the second one.
+        ctx.console_on("guest", "player.additem f 23")
+        saved["guest"]["gold"] += 23
+        expect_counts(ctx, saved)
+        world = round_trip(ctx, world, difficulty, saved, positions, first=first)
+
+
+def save_party(ctx, files, host, guest, blocked, *, spawn):
+    before = saved_copies(ctx, spawn=spawn)
+    for who, actors in before.items():
+        log(f"[{who}] temporary copies before saving {actors}")
+        for actor in actors:
+            flags = actor["game_flags"]
+            if flags == 0xFFFF or not flags & 0x80:
+                raise ctx.failure(f"[{who}] invalid live copy flags {flags:#06x} on {actor['form']:08X}")
+    initial = cache(ctx)
+    checkpoint(ctx, files, host, guest)
+
+    def received():
+        data = cache(ctx)
+        if data["ahead"] > initial["ahead"] and data["ahead_bytes"] > initial["ahead_bytes"]:
+            return data
+        return None
+
+    uploaded = ctx.wait_for("guest verifies an ordinary save during play", received, 60,
+                            explain=lambda: f"before {initial}, guest {cache(ctx)}")
+    log(f"Guest verified the background save: {uploaded}")
+    inspect_save(ctx, host, population.one(before["host"], "subject", (1 << 32) | 2))
+    unused(ctx, blocked)
+    refused(ctx, f"save {blocked.stem}", "Only the host saves")
+    unused(ctx, blocked)
+    return before
+
+
+def check_copies(ctx, before):
+    arrival.healthy(ctx)
+    start = population.observe(ctx, "the host's innkeeper has an animated copy", population.innkeeper)
+    first = population.innkeeper(start["host"]["actors"], start["guest"]["actors"])
+    end = population.observe(ctx, "the same innkeeper keeps playing after the load",
+                             lambda h, g: population.playing(first, population.innkeeper(h, g), .25))
+    log(population.describe(end))
+    for who, previous in before.items():
+        actors = end[who]["actors"]
+        log(f"[{who}] registered private bases observed: {end[who]['registered_private_bases']}")
+        for old in previous:
+            if same_spawn(old, actors):
+                log(f"[{who}] former copy still local {old}")
+    population.verify_retirement(ctx, {who: {actor["form"]: actor["handle"] for actor in previous}
+                                       for who, previous in before.items()})
+
+
+def round_trip(ctx, world, difficulty, saved, positions, *, first):
     token = "sc" + uuid.uuid4().hex[:20]
     host, guest = (save_path(ctx, who, token) for who in PLAYERS)
     blocked = guest.with_stem("sg" + token[2:])
     if host.parent.samefile(guest.parent):
         raise ctx.failure("native-save needs separate host and guest save folders")
 
-    saved = {who: {key: entered[who][key] for key in ("gold", "level")} for who in PLAYERS}
-    ctx.console_on("guest", "player.additem f 23")
-    saved["guest"]["gold"] += 23
-    expect_counts(ctx, saved)
     records = expect_counts(ctx, saved, archive=True)
 
     with ExitStack() as files:
-        before = saved_copies(ctx)
-        for who, actors in before.items():
-            log(f"[{who}] temporary copies before saving {actors}")
-            for actor in actors:
-                flags = actor["game_flags"]
-                if flags == 0xFFFF or not flags & 0x80:
-                    raise ctx.failure(f"[{who}] invalid live copy flags {flags:#06x} on {actor['form']:08X}")
-        initial = cache(ctx)
-        checkpoint(ctx, files, host, guest)
-
-        def received():
-            data = cache(ctx)
-            if data["ahead"] > initial["ahead"] and data["ahead_bytes"] > initial["ahead_bytes"]:
-                return data
-            return None
-
-        uploaded = ctx.wait_for("guest verifies an ordinary save during play", received, 60,
-                                explain=lambda: f"before {initial}, guest {cache(ctx)}")
-        log(f"Guest verified the background save: {uploaded}")
-        changes = spawned_changes(host, population.one(before["host"], "subject", (1 << 32) | 2))
-        log(f"Host ESS contains these guest copy change forms: {changes}")
-        unused(ctx, blocked)
-        refused(ctx, f"save {blocked.stem}", "Only the host saves")
-        unused(ctx, blocked)
-
+        before = save_party(ctx, files, host, guest, blocked, spawn=first)
         later = {}
         for who, gold, levels in (("host", 11, 2), ("guest", 53, 3)):
             later[who] = {"gold": saved[who]["gold"] + gold, "level": saved[who]["level"] + levels}
@@ -258,19 +333,6 @@ def run(ctx):
         expect_counts(ctx, records, archive=True)
         unused(ctx, blocked)
         log(f"Host load {world} -> {restored} restored {saved}")
-        arrival.healthy(ctx)
-        start = population.observe(ctx, "the host's innkeeper has an animated copy", population.innkeeper)
-        first = population.innkeeper(start["host"]["actors"], start["guest"]["actors"])
-        end = population.observe(ctx, "the same innkeeper keeps playing after the load",
-                                 lambda h, g: population.playing(first, population.innkeeper(h, g), .25))
-        log(population.describe(end))
-        for who, previous in before.items():
-            actors = end[who]["actors"]
-            log(f"[{who}] registered private bases observed: {end[who]['registered_private_bases']}")
-            for old in previous:
-                if same_spawn(old, actors):
-                    log(f"[{who}] former copy still local {old}")
-        population.verify_retirement(ctx, {who: {actor["form"]: actor["handle"] for actor in previous}
-                                           for who, previous in before.items()})
-        if changes:
-            raise ctx.failure(f"The host serialized the temporary guest copy: {changes}")
+        compare_positions(ctx, positions)
+        check_copies(ctx, before)
+        return restored

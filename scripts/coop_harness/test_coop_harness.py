@@ -19,6 +19,26 @@ from .session import Session
 
 
 class NativeSave(unittest.TestCase):
+    def test_reload_needs_the_setting_in_both_native_and_party_state(self):
+        self.ctx.difficulty = Mock(return_value=0)
+        status = {"game": {"party_difficulty": 0}}
+        self.ctx.player_command.side_effect = [status, status]
+        native_save.require_difficulty(self.ctx, 0)
+        for records in ([{}, status], [status, {}], [status, {"game": {"party_difficulty": 2}}]):
+            self.ctx.player_command.side_effect = records
+            with self.assertRaises(AssertionError):
+                native_save.require_difficulty(self.ctx, 0)
+        self.ctx.difficulty.return_value = 1
+        self.ctx.player_command.side_effect = [status, status]
+        with self.assertRaises(AssertionError):
+            native_save.require_difficulty(self.ctx, 0)
+
+    def test_a_guest_reset_to_the_host_or_a_missing_coordinate_cannot_prove_a_reload(self):
+        positions = dict(host=[55, 3, 4], guest=[510, 45, -1])
+        self.assertTrue(native_save.at_saved_places(positions, dict(positions, guest=[490, 40, 0])))
+        for guest in (positions["host"], [510, 45], None, [510, 45, -105]):
+            self.assertFalse(native_save.at_saved_places(positions, dict(positions, guest=guest)))
+
     def test_a_known_reload_must_use_verified_data_and_send_zero_world_bytes(self):
         counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False)
         self.ctx.player_command.return_value = {"game": {"save_sync": counters}}
