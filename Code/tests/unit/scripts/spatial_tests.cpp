@@ -285,6 +285,35 @@ TEST_CASE("Sight survives a delayed renewal until the camera reports loss or sto
     CHECK_FALSE(sight.Read(view, wall, false).has_value());
 }
 
+TEST_CASE("A stack gets one second from its first active frame even when the previous frame is old", "[questions][sight]")
+{
+    const auto view = Party();
+    SightCallbacks sight;
+    REQUIRE(sight.Refresh(view, 10).requests.empty());
+    constexpr WaitingStack stack{1, 10, 12};
+    REQUIRE(sight.Wait(stack, wall) == ScriptPost::Queued);
+    const auto sent = sight.Refresh(view, 2100);
+    REQUIRE(sent.requests.size() == 1);
+    CHECK(sent.results.empty());
+    CHECK(sight.Refresh(view, 3099).results.empty());
+    const auto expired = sight.Refresh(view, 3100);
+    REQUIRE(expired.results.size() == 1);
+    CHECK_FALSE(expired.results.front().sees);
+}
+
+TEST_CASE("A fresh read as the host resumes can renew a camera that is still active", "[questions][sight]")
+{
+    const auto view = Party();
+    SightCallbacks sight;
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    const auto sent = sight.Refresh(view, 100);
+    REQUIRE(sent.requests.size() == 1);
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    const auto renewed = sight.Refresh(view, 3500);
+    REQUIRE(renewed.requests.size() == 1);
+    CHECK(renewed.requests.front().check == sent.requests.front().check);
+}
+
 TEST_CASE("A report at the timeout can answer another waiting call but cannot revive the first", "[questions][sight]")
 {
     const auto view = Party();
