@@ -163,4 +163,16 @@ struct HolderContents
     }
     bool operator==(const HolderContents&) const = default;
 };
+
+// Sent only to the viewer, after the contents that answered this opening.
+struct HolderOpened
+{
+    uint64_t opening{};
+    ActionId revision{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(opening, revision);
+    }
+    bool operator==(const HolderOpened&) const = default;
+};
 } // namespace Coop

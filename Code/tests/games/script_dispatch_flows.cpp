@@ -566,6 +566,24 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         replicas.gift = false;
         checkResult(1);
     }
+    SECTION("The picker's previous read of the same speaker cannot confirm the gift list")
+    {
+        guestInput.loot = LootWorld::Guest;
+        guestInput.OpenHolder({{provider.form, 88, true}});
+        Frames(1);
+        guestInput.OpenHolder({});
+        Frames(1); // The hidden read now follows the ordinary menu's close.
+        REQUIRE(holders.reads > 0);
+        holders.reading = true;
+        Frames();
+        REQUIRE(replicas.offers.empty());
+        holders.reading = false;
+        Frames();
+        REQUIRE(replicas.gift);
+        CHECK(replicas.objects.at(provider.form).items[item] == 1);
+        replicas.gift = false;
+        checkResult(0);
+    }
     SECTION("Only one of two requested supplies exists")
     {
         holders.reading = true;

@@ -78,7 +78,7 @@ HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRe
         row.changed = true;
     }
     if (auto* menu = Find(row.viewers, aReply))
-        menu->answer = true;
+        menu->resend = true;
     return row;
 }
 
@@ -164,7 +164,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     if (!request.move)
     {
         auto& row = Remember(*target, std::move(*seen));
-        row.viewers[sender] = {request.actor, request.holder, target->handle};
+        row.viewers[sender] = {request.actor, request.holder, target->handle, request.press};
         m_pending.pop_front();
         return {};
     }
@@ -345,9 +345,12 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
         for (auto& [player, menu] : row.viewers)
         {
-            if (!showBody && !publish && player != m_host && (row.changed || menu.answer))
+            if (player != m_host && !showBody && !publish && (row.changed || menu.opening || menu.resend))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
-            menu.answer = false;
+            if (player != m_host && menu.opening)
+                m_out.SendTo(player, MessageFrom<NotifyHolderOpened>({menu.opening, row.contents.revision}));
+            menu.opening = 0;
+            menu.resend = false;
         }
         row.changed = false;
         row.initialRoll = row.afterRest = false;

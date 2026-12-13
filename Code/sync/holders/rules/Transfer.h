@@ -81,5 +81,6 @@ enum class HolderBlock : uint8_t
 // Signed change to the player. Never award an unequip, a refusal or someone else's simultaneous edit.
 [[nodiscard]] int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter);
 [[nodiscard]] bool ValidContents(const HolderContents& aContents);
+[[nodiscard]] bool AnswersList(uint64_t aOpening, const HolderOpened& aReply, ActionId aRevision);
 [[nodiscard]] std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aWanted);
 } // namespace Coop

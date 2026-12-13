@@ -61,7 +61,7 @@ class Holders
     void CloseMenu();
     std::optional<HolderTarget> m_open;
     std::shared_ptr<HolderList> m_list;
-    bool m_answered{};
+    uint64_t m_pendingList{};
     unsigned m_unmatched{};
     std::optional<HolderEdit> m_submitted;
     uint64_t m_press{};

@@ -114,7 +114,8 @@ struct OpenHolder
     ActorLife actor;
     HolderId id;
     uint32_t handle{};
-    bool answer{true};
+    uint64_t opening{};
+    bool resend{};
 };
 
 struct HolderRead

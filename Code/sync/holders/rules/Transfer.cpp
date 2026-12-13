@@ -255,6 +255,11 @@ bool ValidContents(const HolderContents& aContents)
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
 
+bool AnswersList(uint64_t aOpening, const HolderOpened& aReply, ActionId aRevision)
+{
+    return aOpening && aReply.opening == aOpening && aReply.revision != ActionId{} && aRevision >= aReply.revision;
+}
+
 bool CanSubmitUnmatched(HolderId aHolder, bool aDead)
 {
     // Only a living actor can roll a pickpocket attempt at 51141 before the host sees the move.

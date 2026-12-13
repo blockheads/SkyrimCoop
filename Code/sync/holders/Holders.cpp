@@ -2,6 +2,7 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <Messages/ObjectMessages.h>
+#include <core/Lookup.h>
 #include <core/Session.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
@@ -45,6 +46,8 @@ void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& 
             open.barter.emplace();
             m_opening = open.press;
         }
+        else if (aTarget && aList)
+            m_pendingList = open.press;
         m_session.Send(MessageFrom<RequestHolder>(open));
     }
     m_open = aTarget;
@@ -63,7 +66,7 @@ void Holders::CloseMenu()
 {
     if (m_list)
         m_list->ready = false;
-    m_answered = false;
+    m_pendingList = 0;
     m_unmatched = 0;
     m_submitted.reset();
     m_list.reset();
@@ -115,21 +118,24 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         return;
     if (const auto* binding = MessageAs<NotifyHolderBinding>(aNotice); binding && ValidBinding(*binding))
         m_bindings.push_back(*binding);
+    if (const auto* reply = MessageAs<NotifyHolderOpened>(aNotice); reply && m_open && m_pendingList)
+    {
+        const auto* row = Find(m_replicas, m_open->id);
+        if (row && AnswersList(m_pendingList, *reply, row->contents.revision))
+            m_pendingList = 0;
+    }
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
         if (!ShowContents(contents->holder, m_open, aView))
             return;
         auto& row = m_replicas[contents->holder];
-        // The same revision answers a reopen after a local reset or an unrelated roll.
+        // A reopen after a local reset can reuse the same revision.
         if (contents->revision >= row.contents.revision)
         {
             row.contents = *contents;
             row.dirty = true;
             if (m_list && m_open && m_open->id == contents->holder)
-            {
-                m_answered = true;
                 m_list->ready = false;
-            }
         }
     }
 }
@@ -204,6 +210,9 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
         if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
             continue;
         const bool listed = m_list && m_open && m_open->id == id;
+        // The shared contents can arrive before the host has even seen our opening.
+        if (listed && m_pendingList)
+            continue;
         if (listed)
             m_list->ready = false;
         if (!target)
@@ -272,7 +281,7 @@ void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
             break;
         }
     }
-    if (aListed && m_answered)
+    if (aListed)
         CheckList(aRow, aTarget, *seen);
 }
 

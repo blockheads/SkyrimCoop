@@ -407,6 +407,19 @@ TEST_CASE("A gift keeps its ticket until the movie closes and the guest drains t
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 3000) == GiftAction::Finish);
 }
 
+TEST_CASE("Only the requested opening confirms the stock sent to this viewer",
+          "[gift-menu][container-transfer][req:features/dialogue:R5][req:features/items:R1]")
+{
+    const HolderOpened reply{12, ActionId{31}};
+    CHECK(AnswersList(12, reply, ActionId{31}));
+    CHECK(AnswersList(12, reply, ActionId{32}));
+    CHECK_FALSE(AnswersList(12, reply, ActionId{30}));
+    CHECK_FALSE(AnswersList(13, reply, ActionId{31}));
+    CHECK_FALSE(AnswersList(0, reply, ActionId{31}));
+    CHECK_FALSE(AnswersList(0, {0, ActionId{31}}, ActionId{31}));
+    CHECK_FALSE(AnswersList(12, {12, {}}, ActionId{31}));
+}
+
 TEST_CASE("A guest can choose an NPC gift only from a fresh host list", "[gift-menu][req:features/dialogue:R5]")
 {
     GiftWindow menu{{}, GiftStep::WaitingForCopy, 20};
