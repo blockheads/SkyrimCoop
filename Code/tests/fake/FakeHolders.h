@@ -49,7 +49,7 @@ struct FakeHolders final : HolderPort
     }
     std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
-    bool gift{}, refuseGift{}, delayGift{}, postedGift{};
+    bool gift{}, refuseGift{}, delayGift{}, postedGift{}, delayHide{};
     std::vector<GiftOffer> offers;
     std::vector<ActorKey> providers;
     std::map<uint32_t, std::set<ItemId>> filters;
@@ -67,7 +67,8 @@ struct FakeHolders final : HolderPort
     bool GiftOpen() override { return gift; }
     void CloseGift() override
     {
-        postedGift = gift = false;
+        if (!delayHide)
+            postedGift = gift = false;
     }
     std::string ItemName(ItemId aItem) override
     {

@@ -46,7 +46,7 @@ struct ScriptGames
         {.inventory = awayBag, .copies = &awayActors, .holders = &replicas, .dialogue = &mirror,
          .objects = &awayWorld, .scripts = &away}};
     Game witness{world, cy, ana, third, {.inventory = thirdBag}};
-    GameInput input;
+    GameInput input, guestInput;
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
@@ -60,6 +60,7 @@ struct ScriptGames
         awayActors.player = Dressed(second);
         input.PublishLife(host);
         input.playing = true;
+        guestInput.playing = true;
         Frames(14);
         REQUIRE(input.scripts.load() == vm);
         REQUIRE(homeActors.actors.contains(second.actor));
@@ -78,6 +79,7 @@ struct ScriptGames
             host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
                 (packet.destination == ben ? guest : witness).Bind(ana).Receive(std::move(packet.bytes));
+            guestInput.Deliver(guest, true);
             guest.UpdateAt(now);
             witness.UpdateAt(now);
             // The fake's build changes on the same published facts the native reader observes.
@@ -354,6 +356,26 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK(awayBag.bag[potion] == 3 - count);
     };
     const HolderMenu menu{provider.form, 88, true};
+    SECTION("The UI selects and closes after the guest has drained this frame's input")
+    {
+        guestInput.Deliver(guest, true);
+        guest.UpdateAt(now += 16);
+        guestInput.holders.Post({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+        replicas.gift = false;
+        guest.BetweenFrames();
+        checkResult(1);
+    }
+    SECTION("A press while the cancelled movie awaits Hide cannot become an ordinary gift")
+    {
+        replicas.delayHide = true;
+        vm->InterruptGifts();
+        Frames();
+        REQUIRE(home.numberReturns.size() == 1);
+        REQUIRE(replicas.gift);
+        guestInput.holders.Post({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+        replicas.gift = false;
+        checkResult(0);
+    }
     SECTION("A manual save cannot dismiss a later invitation to choose another gift")
     {
         vm->RequestGiftClose();
@@ -524,6 +546,25 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         CHECK(replicas.offers.empty());
         CHECK_FALSE(vm->SavePending());
         checkResult(0);
+    }
+    SECTION("The host's earlier look at the speaker cannot answer the guest's stock request")
+    {
+        holders.objects.at(innkeeper).items.clear();
+        host.Holders().Use({{innkeeper, 22, true}});
+        Frames(2); // The offer reached the guest. The host's empty list is in flight.
+        REQUIRE(holders.reads > 0);
+        REQUIRE(replicas.reads > 0);
+        holders.objects.at(innkeeper).items[item] = 1;
+        holders.reading = true;
+        Frames();
+        REQUIRE(replicas.offers.empty());
+        holders.reading = false;
+        Frames();
+        REQUIRE(replicas.gift);
+        REQUIRE(replicas.objects.at(provider.form).items[item] == 1);
+        guestInput.holders.Post({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 1}}});
+        replicas.gift = false;
+        checkResult(1);
     }
     SECTION("Only one of two requested supplies exists")
     {
