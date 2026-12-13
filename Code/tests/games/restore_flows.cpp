@@ -827,6 +827,10 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     const auto saved = games.SaveNow();
     games.Arrive();
     games.held->Keep(ShareWorld(saved));
+    const auto savedImages = screen.images;
+    const bool early = GENERATE(false, true);
+    if (early)
+        screen.images.erase(fade); // The native load returned, but the loading menu is still open.
     games.Resume(rewindWorld, saved);
 
     // Both game files contain the old journal and the held fade. The host ticks before
@@ -834,7 +838,9 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     copy.records = journal.records;
     copy.log = journal.log;
     copy.notices.clear();
-    mirror.images = screen.images;
+    mirror.images = savedImages;
+    constexpr uint32_t personal = 0x4e77d;
+    mirror.images[personal] = {}; // A guest-local effect during entry.
     if (GENERATE(false, true))
         journal.records[lute] = {lute}; // A reset looks like a quest that never ran.
     else
@@ -844,7 +850,8 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
         games.host.JournalInput()->Notice(journal.log.back());
     }
     games.host.JournalInput()->Changed(lute);
-    screen.images.erase(fade);
+    if (!early)
+        screen.images.erase(fade);
     games.Frame(32);
 
     REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
@@ -854,6 +861,7 @@ TEST_CASE("A cached reload catches up a quest and clears a fade that ended befor
     CHECK(copy.log == journal.log);
     CHECK(copy.notices.empty());
     CHECK_FALSE(mirror.images.contains(fade));
+    CHECK(mirror.images.contains(personal));
     CHECK(mirror.imageStarts == 0);
 }
 
