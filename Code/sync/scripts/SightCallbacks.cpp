@@ -89,10 +89,11 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     // answer or undo a camera's last observation while the watch remains active.
     std::erase_if(m_stacks, [&](const Pending& wait) {
         // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
-        const auto answer = Observe(aView, wait.question, false);
-        if (!answer && !SightTimedOut(aNow, wait.since))
+        const auto answer =
+            SightTimedOut(aNow, wait.since) ? std::optional{false} : Observe(aView, wait.question, false);
+        if (!answer)
             return false;
-        work.results.push_back({wait.stack, answer.value_or(false)});
+        work.results.push_back({wait.stack, *answer});
         return true;
     });
     m_waiting = !m_stacks.empty();
