@@ -182,6 +182,11 @@ struct FakePlay final : PlayPort, ProgressPort
         restores += files.loads - before;
         return result;
     }
+    void ClearRefusedLoad() override
+    {
+        if (std::exchange(journalFade, false))
+            files.ClearFade();
+    }
     void ClearFade() override
     {
         files.ClearFade();

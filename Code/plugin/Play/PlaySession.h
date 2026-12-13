@@ -77,6 +77,7 @@ class PlaySession final : private PlayPort
     }
     LoadResult RestoreBackup() override;
     void ClearFade() override;
+    void ClearRefusedLoad() override;
     void RequestMainMenu() override;
     void EndVisit() override;
     void Notify(std::string_view aMessage) override;

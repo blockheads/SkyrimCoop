@@ -1,7 +1,20 @@
 #include <catch2/catch.hpp>
 #include <join/rules/LoadProof.h>
+#include <join/rules/Play.h>
 
 using namespace Coop;
+
+TEST_CASE("Only an intact host world can recover from a refused load", "[load][req:features/session:R3]")
+{
+    PlayFrame frame{.ready = true};
+    frame.ordinary = LoadResult::Pending;
+    CHECK(DecideHostLoad(frame, false) == HostStep::Wait);
+    frame.ordinary = LoadResult::Refused;
+    CHECK(DecideHostLoad(frame, false) == HostStep::Refused);
+    CHECK(DecideHostLoad(frame, true) == HostStep::LoadFailed);
+    frame.ordinary = LoadResult::Failed;
+    CHECK(DecideHostLoad(frame, false) == HostStep::LoadFailed);
+}
 
 TEST_CASE("A native load needs the expected record, actual transition and usable player", "[load]")
 {

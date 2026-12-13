@@ -90,6 +90,7 @@ bool PlaySession::HostFrame(const PlayFrame& aFrame)
     case HostStep::Wait:
         return false;
     case HostStep::Refused:
+        m_port.ClearRefusedLoad();
         m_port.Notify(LoadRefusalNotice());
         [[fallthrough]];
     case HostStep::Play:

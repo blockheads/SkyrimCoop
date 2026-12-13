@@ -32,6 +32,7 @@ struct PlayPort
 
     [[nodiscard]] virtual LoadResult RestoreBackup() = 0;
     virtual void ClearFade() = 0;
+    virtual void ClearRefusedLoad() = 0;
     virtual void RequestMainMenu() = 0;
     virtual void EndVisit() = 0;
     virtual void Notify(std::string_view aMessage) = 0;

@@ -88,6 +88,11 @@ LoadResult PlaySession::RestoreBackup()
     return Saves().RestoreBackup();
 }
 
+void PlaySession::ClearRefusedLoad()
+{
+    Native::ClearRefusedLoad();
+}
+
 void PlaySession::ClearFade()
 {
     Saves().ClearFade();
