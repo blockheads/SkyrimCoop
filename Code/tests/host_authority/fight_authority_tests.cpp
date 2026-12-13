@@ -6,7 +6,7 @@ using namespace Coop::Tests;
 
 namespace
 {
-void Submit(const Game& aHost, const RequestMessage& aMessage, WorldId aWorld = world)
+void SubmitFight(const Game& aHost, const RequestMessage& aMessage, WorldId aWorld = world)
 {
     Session remote(aWorld, ben, ana);
     remote.Send(aMessage);
@@ -18,21 +18,21 @@ void Submit(const Game& aHost, const RequestMessage& aMessage, WorldId aWorld = 
 TEST_CASE_METHOD(FightGames, "A guest cannot borrow an attacker or deliver the same strike twice", "[Combat]")
 {
     const Strike hit{second, guard, 20, .4f, 22};
-    Submit(host, MessageFrom<RequestStrike>({first, guard, 50, 0, 20}));
-    Submit(host, MessageFrom<RequestStrike>({second, {guard.actor, LifeId{8}}, 50, 0, 21}));
-    Submit(host, MessageFrom<RequestStrike>(hit), WorldId{9});
+    SubmitFight(host, MessageFrom<RequestStrike>({first, guard, 50, 0, 20}));
+    SubmitFight(host, MessageFrom<RequestStrike>({second, {guard.actor, LifeId{8}}, 50, 0, 21}));
+    SubmitFight(host, MessageFrom<RequestStrike>(hit), WorldId{9});
     Frames();
     CHECK(home.native.hits.empty());
-    Submit(host, MessageFrom<RequestStrike>(hit));
-    Submit(host, MessageFrom<RequestStrike>(hit));
+    SubmitFight(host, MessageFrom<RequestStrike>(hit));
+    SubmitFight(host, MessageFrom<RequestStrike>(hit));
     Frames();
     CHECK(home.native.hits == std::vector{hit});
 }
 
 TEST_CASE_METHOD(FightGames, "A guest cannot author an NPC group or turn a player against a player", "[Combat]")
 {
-    Submit(host, MessageFrom<RequestFight>({guard, 1, 7, first, {first}}));
-    Submit(host, MessageFrom<RequestFight>({second, 1, 7, first, {first}}));
+    SubmitFight(host, MessageFrom<RequestFight>({guard, 1, 7, first, {first}}));
+    SubmitFight(host, MessageFrom<RequestFight>({second, 1, 7, first, {first}}));
     Frames();
     CHECK_FALSE(host.InCombat(ana));
     CHECK(home.native.copies.at(second.actor).enemies.empty());
@@ -47,7 +47,7 @@ TEST_CASE_METHOD(RideGames, "A passenger's strike cannot target the driver even 
     JoinSeat(benGame);
     REQUIRE(home.Ride().passengers.at(ben).boarding != home.HorseAt().ride);
     const auto reachesDriver = [&](uint64_t aSequence) {
-        Submit(host, MessageFrom<RequestStrike>({second, third, 7, 0, aSequence}));
+        SubmitFight(host, MessageFrom<RequestStrike>({second, third, 7, 0, aSequence}));
         host.UpdateAt(now++);
         Session inbox(world, cy, ana);
         for (auto& packet : host.Outgoing())
