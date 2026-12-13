@@ -397,6 +397,12 @@ class Game
     {
         Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
              std::optional<uint32_t> aDifficulty = {});
+        void PublishFrame(uint64_t aNow);
+        void RestBetweenFrames(const GamePorts& aPorts, uint64_t aNow);
+        void PresentActors(const GamePorts& aPorts, uint64_t aNow);
+        void ShowMap();
+        void ObjectsBetweenFrames(WorldPort& aPort, uint64_t aNow);
+        void UpdateStory(const GamePorts& aPorts, uint64_t aNow);
         void Talk(DialoguePort* apPort);
         void RunScripts(uint64_t aNow, WorldPort* apObjects);
         void CaptureMotion(uint64_t aNow);
@@ -461,7 +467,10 @@ class Game
     }
 
   private:
+    void SubmitInputs();
+    void RouteRequest(Host& aHost, PlayerId aSender, const RequestMessage& aRequest);
     void Notice(const NotifyMessage& aNotice);
+    void FinishRequests(Host& aHost);
     [[nodiscard]] bool Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aFormName = {});
     void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);

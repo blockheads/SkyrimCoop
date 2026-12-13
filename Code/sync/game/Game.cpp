@@ -236,97 +236,108 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     }
     if (!Paused())
     {
-        auto& live = *m_live;
-        const auto bindings = live.inventory.Complete(loop, HostItems());
-        // Announce committed bindings before later requests can change the finder or audience.
-        if (live.host)
-            for (const auto& taken : bindings)
-            {
-                const auto& item = taken.stack.item;
-                const auto form = m_ports.inventory.DescribeItem(item.base, ItemNames::All);
-                live.host->tools.PartyItem(loop, item, form.name, taken.winner);
-            }
-        live.copies.Update(loop, aNow);
-        live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
-        live.kills.Update(loop, aNow);
-        live.crime.Update(loop);
-        live.combat.Update(loop, live.copies.View(loop), aNow);
-        if (live.host)
-            live.host->visits.PickUp(m_files.Drain(), m_now);
-        live.scripts.Submit(loop);
-        live.scenes.Submit(loop, live.host ? &live.host->scenes : nullptr,
-                           live.host ? live.host->inventory.JoinOrder() : std::span<const PlayerId>{});
-        for (const auto& input : live.session.Drain())
+        SubmitInputs();
+        for (const auto& input : m_live->session.Drain())
         {
-            if (input.request && live.host)
+            if (input.request && m_live->host)
+                RouteRequest(*m_live->host, input.sender, *input.request);
+            if (!input.notice)
+                continue;
+            if (const auto* reload = MessageAs<NotifyReload>(*input.notice))
             {
-                if (const auto* reply = MessageAs<RequestEntry>(*input.request))
-                {
-                    // An arriving player owes nothing for an earlier payment.
-                    auto& host = *live.host;
-                    live.UpdateCrime(host);
-                    host.Reply(input.sender, *reply);
-                }
-                else if (const auto* offer = MessageAs<SaveHeldRequest>(*input.request))
-                    live.host->visits.Offer(input.sender, *offer);
-                else if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
-                    OrderScript(*live.host, input.sender, *order);
-                else if (const auto* place = MessageAs<RequestScriptPlace>(*input.request))
-                    live.scripts.RequestPlacement(loop, input.sender, *place, m_now);
-                else if (const auto* stat = MessageAs<RequestStatResult>(*input.request))
-                {
-                    const auto player = live.host->Facts(stat->body.actor);
-                    if (live.scripts.AnswerStat(loop, input.sender, player, *stat, m_now) == StatKind::Increment &&
-                        !live.host->visits.records.MiscStats(input.sender, stat->stats))
-                        live.scripts.Input()->Dropped(BodyDrop::Stat);
-                }
-                else if (const auto* report = MessageAs<RequestReportSight>(*input.request))
-                    live.scripts.Input()->sight.Report(input.sender, live.host->Facts(report->check.viewer.actor),
-                                                       *report);
-                else
-                    live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
+                // Reload can replace the entire world. Drain leaves later packets in the inbox.
+                Reload(*reload);
+                break;
             }
-            if (input.notice)
-            {
-                if (const auto* reload = MessageAs<NotifyReload>(*input.notice))
-                {
-                    Reload(*reload);
-                    break;
-                }
-                Notice(*input.notice);
-            }
+            Notice(*input.notice);
         }
         if (m_live->host)
-        {
-            // Include this batch's native bag reports before deciding which stolen lists remain.
-            auto& host = *m_live->host;
-            m_live->UpdateCrime(host);
-            CollectGrants(host);
-            // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
-            for (const auto key : host.inventory.TakeKeys(loop))
-                static_cast<void>(Grant({key, 1, true}, GrantCause::Personal));
-            for (const auto& bill : host.inventory.TakeSpending(loop))
-                host.tools.Spent(loop, bill.player, bill.count);
-            host.DeliverRewards();
-            host.inventory.ExpireHands(m_now);
-            host.physics.Tick(m_now);
-            host.visits.Transfer(m_now);
-        }
+            FinishRequests(*m_live->host);
         const bool settled = m_live->NativeSettled() && (!m_live->host || !m_live->scripts.Input()->SavePending());
         m_load.Finish(m_live->session, settled);
-        m_live->copies.Publish(loop);
-        m_live->inventory.Publish(loop);
-        m_live->motion.Advance(loop, aNow);
-        const auto sources = m_live->mounts.Sources(loop, m_live->copies.Sources(loop));
-        m_live->animation.Capture(loop, sources, aNow);
-        // Drain the driver's last graph operations onto the ordered lane before its detach.
-        m_live->mounts.Update(loop);
-        m_live->kills.Capture(loop, aNow, m_live->copies.Sources(loop), m_live->copies.View(loop));
-        m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
-            m_live->animation.Play(loop, aActor, aOwner);
-        });
+        m_live->PublishFrame(aNow);
     }
     m_running = false;
+}
+
+void Game::SubmitInputs()
+{
+    auto& live = *m_live;
+    const auto bindings = live.inventory.Complete(loop, HostItems());
+    // Announce committed bindings before later requests can change the finder or audience.
+    if (live.host)
+        for (const auto& taken : bindings)
+        {
+            const auto& item = taken.stack.item;
+            const auto form = m_ports.inventory.DescribeItem(item.base, ItemNames::All);
+            live.host->tools.PartyItem(loop, item, form.name, taken.winner);
+        }
+    live.copies.Update(loop, m_now);
+    live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
+    live.kills.Update(loop, m_now);
+    live.crime.Update(loop);
+    live.combat.Update(loop, live.copies.View(loop), m_now);
+    if (live.host)
+        live.host->visits.PickUp(m_files.Drain(), m_now);
+    live.scripts.Submit(loop);
+    live.scenes.Submit(loop, live.host ? &live.host->scenes : nullptr,
+                       live.host ? live.host->inventory.JoinOrder() : std::span<const PlayerId>{});
+}
+
+void Game::RouteRequest(Host& aHost, PlayerId aSender, const RequestMessage& aRequest)
+{
+    if (const auto* reply = MessageAs<RequestEntry>(aRequest))
+    {
+        // An arriving player owes nothing for an earlier payment.
+        m_live->UpdateCrime(aHost);
+        return aHost.Reply(aSender, *reply);
+    }
+    if (const auto* offer = MessageAs<SaveHeldRequest>(aRequest))
+        return aHost.visits.Offer(aSender, *offer);
+    if (const auto* order = MessageAs<RequestScriptAction>(aRequest))
+        return OrderScript(aHost, aSender, *order);
+    if (const auto* place = MessageAs<RequestScriptPlace>(aRequest))
+        return m_live->scripts.RequestPlacement(loop, aSender, *place, m_now);
+    if (const auto* stat = MessageAs<RequestStatResult>(aRequest))
+    {
+        const auto player = aHost.Facts(stat->body.actor);
+        if (m_live->scripts.AnswerStat(loop, aSender, player, *stat, m_now) == StatKind::Increment &&
+            !aHost.visits.records.MiscStats(aSender, stat->stats))
+            m_live->scripts.Input()->Dropped(BodyDrop::Stat);
+        return;
+    }
+    if (const auto* report = MessageAs<RequestReportSight>(aRequest))
+        return m_live->scripts.Input()->sight.Report(aSender, aHost.Facts(report->check.viewer.actor), *report);
+    aHost.OnRequest(aSender, aRequest, m_live->inventory, m_now);
+}
+
+void Game::FinishRequests(Host& aHost)
+{
+    // Include this batch's native bag reports before deciding which stolen lists remain.
+    m_live->UpdateCrime(aHost);
+    CollectGrants(aHost);
+    // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
+    for (const auto key : aHost.inventory.TakeKeys(loop))
+        static_cast<void>(Grant({key, 1, true}, GrantCause::Personal));
+    for (const auto& bill : aHost.inventory.TakeSpending(loop))
+        aHost.tools.Spent(loop, bill.player, bill.count);
+    aHost.DeliverRewards();
+    aHost.inventory.ExpireHands(m_now);
+    aHost.physics.Tick(m_now);
+    aHost.visits.Transfer(m_now);
+}
+
+void Game::Live::PublishFrame(uint64_t aNow)
+{
+    copies.Publish(loop);
+    inventory.Publish(loop);
+    motion.Advance(loop, aNow);
+    const auto sources = mounts.Sources(loop, copies.Sources(loop));
+    animation.Capture(loop, sources, aNow);
+    // Drain the driver's last graph operations onto the ordered lane before its detach.
+    mounts.Update(loop);
+    kills.Capture(loop, aNow, copies.Sources(loop), copies.View(loop));
+    copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) { animation.Play(loop, aActor, aOwner); });
 }
 
 void Game::Notice(const NotifyMessage& aNotice)
@@ -496,22 +507,7 @@ void Game::BetweenFrames()
         if (bag)
             m_live->inventory.InstallBag(loop, bag->selected, bag->loaded);
         m_live->tools.RunCommands(loop, m_ports.developer, m_live->copies.View(loop));
-        if (const auto rest = m_live->time.BetweenFrames(loop, m_now); rest && m_ports.objects)
-        {
-            if (auto& host = m_live->host)
-            {
-                for (const auto& [id, address] : host->objects.Rest(loop, *m_ports.objects, *rest))
-                    host->holders.Created(loop, id, address, true);
-            }
-            else
-                m_live->objects.Rest(loop, m_live->copies.View(loop).local, *rest, m_now);
-        }
-        if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
-        {
-            auto& host = *m_live->host;
-            const auto actors = host.RestActors(host.time.Opening());
-            host.ReportRest(host.time.BetweenFrames(loop, *m_ports.time, m_now, actors));
-        }
+        m_live->RestBetweenFrames(m_ports, m_now);
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
         {
             auto& host = *m_live->host;
@@ -533,81 +529,106 @@ void Game::BetweenFrames()
         m_live->Talk(m_ports.dialogue);
         if (m_ports.holders || (m_live->host && m_live->host->holders.Next(loop)))
             TransferItems();
-        m_live->CaptureMotion(m_now);
-        m_live->kills.BetweenFrames(loop, m_live->clock);
-        const auto paired = m_live->kills.Paired(loop);
-        const auto showing = m_live->copies.WaitingToShow(loop);
-        const auto played = m_ports.mounts || showing ? m_live->animation.Played() : std::vector<GraphTime>{};
-        if (m_ports.mounts)
-            m_live->mounts.BetweenFrames(loop, played);
-        m_live->magic.BeforeRetirement(loop);
-        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired, m_live->deaths.Retained(loop));
-        m_live->copies.Furniture(loop, [this](ObjectId id) {
-            if (id.birth == ActionId{})
-                return ObjectAddress{id.form};
-            return m_live->host ? m_live->host->objects.CreatedAddress(id)
-                                : m_live->objects.ReplicaOf(id).value_or(ObjectAddress{});
-        });
-        m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
-                               m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
-        if (showing)
-            m_live->copies.Reveal(loop, m_now, played,
-                                  [this](const ActorKey& aKey) { return m_live->motion.Positioned(aKey); });
-        m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
-        m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr,
-                                    m_now);
-        m_live->stealth.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->stealth : nullptr,
-                                      m_now);
-        if (m_live->session.AcceptingInput())
-            m_live->tracking.Present(loop, m_live->copies.Status());
-        const auto* leader = Find(m_live->tools.Members(), m_hostId);
-        m_live->scenes.BetweenFrames(loop, m_live->host ? &m_live->host->scenes : nullptr,
-                                     m_live->copies.View(loop), m_live->copies.Sources(loop),
-                                     leader ? m_live->motion.Current(leader->body.actor) : nullptr);
-        m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
-        if (m_ports.maps && m_live->session.AcceptingInput())
-        {
-            auto& maps = m_live->maps;
-            const auto& members = m_live->tools.Members();
-            maps.BetweenFrames(loop, m_live->copies.View(loop).local, members,
-                               m_live->host ? &m_live->host->maps : nullptr);
-            for (const auto& [player, member] : members)
-                if (player != m_live->session.Local())
-                    maps.Track(loop, player, member, m_live->motion.Current(member.body.actor),
-                               m_live->motion.Displayed(loop, member.body));
-            maps.Present(loop);
-        }
-        for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
-            m_live->combat.Spell(loop, attack.caster, attack.target, m_now);
-        m_live->animation.BetweenFrames(loop, paired);
+        m_live->PresentActors(m_ports, m_now);
         if (m_ports.objects && m_live->session.AcceptingInput())
-        {
-            const auto& view = m_live->copies.View(loop);
-            if (m_live->host)
-            {
-                auto& host = *m_live->host;
-                for (const auto& stack : host.objects.Commands(loop, *m_ports.objects))
-                    host.inventory.Spawn(loop, stack);
-                host.objects.BetweenFrames(loop, *m_ports.objects, view.local, m_live->copies.Sources(loop));
-            }
-            m_live->objects.BetweenFrames(loop, view, m_now);
-        }
+            m_live->ObjectsBetweenFrames(*m_ports.objects, m_now);
         m_live->PhysicsBetweenFrames(m_now);
-        m_live->RunScripts(m_now, m_ports.objects);
-        if (m_ports.rewards && m_live->host)
-            m_live->host->rewards.Observe(*m_ports.rewards, m_now);
-        else if (m_ports.rewards)
-            m_live->rewards.BetweenFrames(loop, *m_ports.rewards, m_live->session, m_live->copies.View(loop).local,
-                                          m_now);
-        m_live->scripts.Sight(loop, m_live->copies.View(loop), m_now);
-        if (m_ports.quests)
-            m_live->QuestsBetweenFrames(*m_ports.quests, m_now);
-        if (m_ports.followers)
-            m_live->FollowersBetweenFrames(m_now);
-        m_live->scenes.Questions(loop, m_live->host ? &m_live->host->scenes : nullptr, m_live->dialogue.Current());
+        m_live->UpdateStory(m_ports, m_now);
         if (m_live->host)
             CaptureSave(*m_live->host);
     }
     m_running = false;
+}
+
+void Game::Live::RestBetweenFrames(const GamePorts& aPorts, uint64_t aNow)
+{
+    if (const auto rest = time.BetweenFrames(loop, aNow); rest && aPorts.objects)
+    {
+        if (host)
+        {
+            for (const auto& [id, address] : host->objects.Rest(loop, *aPorts.objects, *rest))
+                host->holders.Created(loop, id, address, true);
+        }
+        else
+            objects.Rest(loop, copies.View(loop).local, *rest, aNow);
+    }
+    if (aPorts.time && host && session.AcceptingInput())
+    {
+        const auto actors = host->RestActors(host->time.Opening());
+        host->ReportRest(host->time.BetweenFrames(loop, *aPorts.time, aNow, actors));
+    }
+}
+
+void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
+{
+    CaptureMotion(aNow);
+    kills.BetweenFrames(loop, clock);
+    const auto paired = kills.Paired(loop);
+    const auto showing = copies.WaitingToShow(loop);
+    const auto played = aPorts.mounts || showing ? animation.Played() : std::vector<GraphTime>{};
+    if (aPorts.mounts)
+        mounts.BetweenFrames(loop, played);
+    magic.BeforeRetirement(loop);
+    copies.BetweenFrames(loop, mounts.Retained(loop), paired, deaths.Retained(loop));
+    copies.Furniture(loop, [this](ObjectId id) {
+        if (id.birth == ActionId{})
+            return ObjectAddress{id.form};
+        return host ? host->objects.CreatedAddress(id) : objects.ReplicaOf(id).value_or(ObjectAddress{});
+    });
+    const auto& view = copies.View(loop);
+    motion.Present(loop, view, copies.Sources(loop), mounts.Attached(loop), paired, mounts.Driving());
+    if (showing)
+        copies.Reveal(loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); });
+    combat.BetweenFrames(loop, view, copies.Sources(loop), aNow);
+    crime.BetweenFrames(loop, view, host ? &host->crime : nullptr, aNow);
+    stealth.BetweenFrames(loop, view, host ? &host->stealth : nullptr, aNow);
+    if (session.AcceptingInput())
+        tracking.Present(loop, copies.Status());
+    const auto* leader = Find(tools.Members(), view.host);
+    scenes.BetweenFrames(loop, host ? &host->scenes : nullptr, view, copies.Sources(loop),
+                         leader ? motion.Current(leader->body.actor) : nullptr);
+    deaths.Present(loop, view, paired, scenes.Playback()->Directing());
+    if (aPorts.maps && session.AcceptingInput())
+        ShowMap();
+    for (const auto& attack : magic.BetweenFrames(loop, view, aNow))
+        combat.Spell(loop, attack.caster, attack.target, aNow);
+    animation.BetweenFrames(loop, paired);
+}
+
+void Game::Live::ShowMap()
+{
+    const auto& members = tools.Members();
+    maps.BetweenFrames(loop, copies.View(loop).local, members, host ? &host->maps : nullptr);
+    for (const auto& [player, member] : members)
+        if (player != session.Local())
+            maps.Track(loop, player, member, motion.Current(member.body.actor), motion.Displayed(loop, member.body));
+    maps.Present(loop);
+}
+
+void Game::Live::ObjectsBetweenFrames(WorldPort& aPort, uint64_t aNow)
+{
+    const auto& view = copies.View(loop);
+    if (host)
+    {
+        for (const auto& stack : host->objects.Commands(loop, aPort))
+            host->inventory.Spawn(loop, stack);
+        host->objects.BetweenFrames(loop, aPort, view.local, copies.Sources(loop));
+    }
+    objects.BetweenFrames(loop, view, aNow);
+}
+
+void Game::Live::UpdateStory(const GamePorts& aPorts, uint64_t aNow)
+{
+    RunScripts(aNow, aPorts.objects);
+    if (aPorts.rewards && host)
+        host->rewards.Observe(*aPorts.rewards, aNow);
+    else if (aPorts.rewards)
+        rewards.BetweenFrames(loop, *aPorts.rewards, session, copies.View(loop).local, aNow);
+    scripts.Sight(loop, copies.View(loop), aNow);
+    if (aPorts.quests)
+        QuestsBetweenFrames(*aPorts.quests, aNow);
+    if (aPorts.followers)
+        FollowersBetweenFrames(aNow);
+    scenes.Questions(loop, host ? &host->scenes : nullptr, dialogue.Current());
 }
 } // namespace Coop
