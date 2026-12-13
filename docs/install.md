@@ -23,13 +23,19 @@ Each game version has its own SkyrimCoop zip and SKSE:
 
 ## The host
 
-Load a save (one used only for multiplayer) or start a new game: that hosts automatically. Invite friends from the
-Steam overlay (Shift+Tab). Only the host saves.
+Load a dedicated co-op save or start a new game. Press Enter to open chat. Either command starts a private
+Steam lobby if you aren't already hosting.
+
+- `/steam` opens the invite overlay so you can pick friends.
+- `/invite <Steam name>` sends an invite directly. Use your friend's full Steam name.
+
+Only the host saves and loads the shared world.
 
 ## A friend
 
-Accept the host's invite from the main menu (Shift+Tab). Someone the host's save has not met makes a character first;
-naming it joins.
+Accept the Steam invite from the main menu or while playing your own game. Choose a character saved locally
+or kept for you by the host, or create a new one. If you join from your own game, you can also bring the
+character you're playing.
 
 ## Playing
 

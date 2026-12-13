@@ -55,9 +55,12 @@ other mod. Releases so far are for 1.7.104 only; on 1.6.1170 build it from sourc
 Start the game through SKSE (`skse64_loader.exe`, or MO2's SKSE entry), not Steam's Play button: without SKSE the mod
 doesn't load.
 
-The host just loads a save (one used only for multiplayer) or starts a new game, that hosts automatically. Then invite
-your friends from the Steam overlay (Shift+Tab).
-Only the host saves.
+Load a dedicated co-op save or start a new game. Press Enter to open chat. Start hosting with `/steam` to open
+the invite overlay or `/invite <Steam name>` to invite a friend by their full Steam name. Only the host saves
+and loads the shared world.
+
+To join, accept the Steam invite at the main menu or in your own game. Choose an available character or create one.
+See the [playtest guide](docs/install.md) for details.
 
 ## In game commands
 
