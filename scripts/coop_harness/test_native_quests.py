@@ -34,11 +34,11 @@ class NativeQuests(unittest.TestCase):
         self.assertFalse(native_quests.at_stage(dict(stage=15, done=[15, 20]), 20))
         self.assertFalse(native_quests.at_stage(dict(stage=20, done=[15]), 20))
 
-    def story(self, home, away, *, host_location=80, guest_location=80):
+    def story(self, home, away, *, host_location=80, guest_location=80, origin=0):
         rows = {"host": dict(player_handle=11, copies=[22], player_location=host_location, arrivals=home),
                 "guest": dict(player_handle=33, player_location=guest_location, arrivals=away)}
         self.ctx.player_command.return_value = {"player_id": 2}
-        armed = {who: dict(player_location=0) for who in rows}
+        armed = {who: dict(player_location=origin) for who in rows}
         with (patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect"),
               patch.object(native_quests, "read", side_effect=[armed, rows, rows, rows, {}])):
             native_quests.arrivals(self.ctx)
@@ -61,6 +61,10 @@ class NativeQuests(unittest.TestCase):
             self.story(host, [arrival(33, 80)], guest_location=70)
         with self.assertRaisesRegex(Failure, "arrival"):
             self.story(host, [arrival(33, 80)], host_location=0)
+        with self.assertRaisesRegex(Failure, "arrival"):
+            self.story(host, [arrival(33, 80)], origin=80)
+        with self.assertRaisesRegex(Failure, "arrival"):
+            self.story(host, [arrival(22, 80)])
 
     def test_only_one_matching_host_ticket_can_start_the_story(self):
         local = arrival(11, 80, visited=True, started=True)

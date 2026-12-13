@@ -78,12 +78,14 @@ nlohmann::json QuestStatus(const nlohmann::json& aRequest)
                 if (person.handle)
                     handles.push_back(person.handle);
         }
+    const auto* location = player->GetCurrentLocation();
     Json result{{"ok", true}, {"flags", record->flags}, {"stage", record->stage}, {"done", record->done},
                 {"objectives", objectives}, {"listed", listed}, {"roles", roles}, {"history", history},
                 {"journal_length", log.size()}, {"snapshot_bytes", snapshot.bytes}, {"snapshot_pages", snapshot.pages},
                 {"snapshot_records", snapshot.records}, {"snapshot_history", snapshot.history},
                 {"snapshot_role_records", snapshot.withRoles}, {"shared_running", running},
-                {"native_roles", native}, {"copies", handles}, {"player_handle", journal->PlayerHandle()}};
+                {"native_roles", native}, {"copies", handles}, {"player_handle", journal->PlayerHandle()},
+                {"player_location", location ? location->formID : 0u}};
     ReadQuestTrace(result, form);
     return result;
 }

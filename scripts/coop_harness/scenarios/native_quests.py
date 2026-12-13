@@ -28,6 +28,10 @@ def matches(host, guest):
                ("flags", "stage", "done", "objectives", "roles", "history"))
 
 
+def at_stage(quest, stage):
+    return quest["stage"] == stage and stage in quest["done"]
+
+
 def run(ctx):
     population.fresh(ctx, HOME_CELL)
     # Set a stage before admission. A guest loading the save must not run its fragment or issue a live notice.
@@ -36,10 +40,10 @@ def run(ctx):
         ctx.console_on("host", "resetquest BardsCollegeLute")
         ctx.console_on("host", "setstage BardsCollegeLute 15")
         before = wait_for(ctx, "host has stage 15 before admission", LUTE_QUEST,
-                          lambda h, g: 15 in h["done"] and 15 not in g["done"] and h["stages"])
+                          lambda h, g: at_stage(h, 15) and g["stage"] != 15 and 15 not in g["done"] and h["stages"])
         pickup.connect(ctx)
         wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
-                 lambda h, g: h["snapshot_pages"] and matches(h, g)
+                 lambda h, g: h["snapshot_pages"] and at_stage(g, 15) and matches(h, g)
                  and not g["stages"] and not g["fragments"])
         host = ctx.player_command("host", {"cmd": "quest_status", "quest": LUTE_QUEST, "census": True})
         print(f"Journal with {host['journal_length']} entries sent {host['snapshot_bytes']} bytes "
@@ -51,12 +55,13 @@ def run(ctx):
         ctx.console_on("guest", "setstage BardsCollegeLute 20")
         attempted = read(ctx)
         guest = attempted["guest"]
-        if not matches(attempted["host"], guest) or guest["fragments"] or 20 in guest["done"]:
+        if (not matches(attempted["host"], guest) or not at_stage(guest, 15)
+                or guest["stages"] or guest["fragments"] or 20 in guest["done"]):
             raise ctx.failure(f"guest advanced a shared quest {attempted}")
         ctx.console_on("host", "setstage BardsCollegeLute 20")
 
         def displayed(host, guest):
-            return (matches(host, guest) and 20 in host["done"] and [20, 1] in guest["objectives"]
+            return (matches(host, guest) and at_stage(guest, 20) and [20, 1] in guest["objectives"]
                     and guest["listed"] and host["stages"] > 0
                     and guest["stages"] == guest["skipped"] == host["stages"]
                     and (host["fragments"] or before["host"]["fragments"]) and not guest["fragments"])
@@ -85,33 +90,36 @@ def run(ctx):
         read(ctx, stop=True)
 
 
+def single_arrival(host, guest, guest_id, origin):
+    # CLOC names a location form. Each game has its own actor handles and event IDs.
+    destination = guest["player_location"]
+    if (not destination or destination == origin or host["player_location"] != destination
+            or not host["player_handle"] or not guest["player_handle"]):
+        return False
+    own = [row for row in guest["arrivals"] if row["location"] == destination
+           and row["handle"] == guest["player_handle"]]
+    if not own or any(not row["done"] or row["visited"] or row["started"] for row in own):
+        return False
+
+    local = host["player_handle"]
+    participants = {local, *host["copies"]}
+    group = [row for row in host["arrivals"] if row["location"] == destination and row["handle"] in participants]
+    handles = {row["handle"] for row in group}
+    if local not in handles or len(handles) < 2 or not all(row["done"] for row in group):
+        return False
+    judged = [row for row in group if row["visited"]]
+    return (len(judged) == 1 and judged[0]["started"] and sum(row["started"] for row in group) == 1
+            and (judged[0]["handle"] == local or judged[0]["guest"] == guest_id))
+
+
 def arrivals(ctx):
     population.fresh(ctx, HOME_CELL)
     pickup.connect(ctx)
-    read(ctx, arm=True)
     guest_id = ctx.player_command("guest", {"cmd": "status"})["player_id"]
-
-    def single(host, guest):
-        # Match the party's real destination, not any earlier event emitted in transit.
-        for own in guest["arrivals"]:
-            if not own["location"] or own["handle"] != guest["player_handle"] or not own["done"]:
-                continue
-            participants = {host["player_handle"], *host["copies"]}
-            group = [row for row in host["arrivals"] if row["location"] == own["location"]
-                     and row["handle"] in participants]
-            locals_here = [row for row in group if row["handle"] == host["player_handle"]]
-            visitors = [row for row in group if row["handle"] != host["player_handle"]]
-            if not locals_here or not visitors or not all(row["done"] for row in group):
-                continue
-            judged = [row for row in group if row["visited"]]
-            return (not own["visited"] and not own["started"] and len(judged) == 1 and judged[0]["started"]
-                    and sum(row["started"] for row in group) == 1
-                    and (judged[0] in locals_here or judged[0]["guest"] == guest_id))
-        return False
-
     try:
+        origin = read(ctx, arm=True)["guest"]["player_location"]
         ctx.console_on("guest", f"coc {BANNERED_MARE}")
         wait_for(ctx, "one party arrival starts quests on the host and none on the guest",
-                 LUTE_QUEST, single, timeout=75)
+                 LUTE_QUEST, lambda h, g: single_arrival(h, g, guest_id, origin), timeout=75)
     finally:
         read(ctx, stop=True)
