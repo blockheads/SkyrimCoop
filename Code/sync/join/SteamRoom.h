@@ -66,10 +66,6 @@ class SteamRoom
     {
         return m_status;
     }
-    [[nodiscard]] bool Ready() const
-    {
-        return m_status.state == State::Hosting || m_status.state == State::Connected;
-    }
     [[nodiscard]] bool Failed() const
     {
         return m_status.state == State::Failed;

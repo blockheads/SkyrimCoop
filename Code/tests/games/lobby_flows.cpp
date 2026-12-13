@@ -53,9 +53,9 @@ struct Rooms
         REQUIRE(host.Host(aPort ? aPort : listener));
         CHECK_FALSE(host.Invite(guestId));
         (void)host.Update(now++);
-        CHECK_FALSE(host.Ready());
+        CHECK(host.GetStatus().state == State::Creating);
         (void)host.Update(now++);
-        REQUIRE(host.Ready());
+        REQUIRE(host.GetStatus().state == State::Hosting);
         REQUIRE(host.GetStatus().owner == hostId);
         lobby = host.GetStatus().lobby;
         REQUIRE(lobby != 0);
@@ -79,7 +79,7 @@ struct Rooms
         guestEnd = events.opened->port;
         REQUIRE(guestEnd != 0);
         CHECK(guest.Account(guestEnd) == hostId);
-        REQUIRE(guest.Ready());
+        REQUIRE(guest.GetStatus().state == State::Connected);
         CHECK_FALSE(host.Update(now++).opened);
         CHECK_FALSE(guest.Update(now++).opened);
     }
@@ -134,7 +134,7 @@ TEST_CASE_METHOD(Rooms, "Steam requests are delivered while idle, active and fai
     CHECK(host.Update(now++).joinRequests == std::vector<uint64_t>{55});
     CHECK_FALSE(host.Join(55, listener));
     CHECK(host.GetStatus().lobby == lobby);
-    CHECK(host.Ready());
+    CHECK(host.GetStatus().state == State::Hosting);
 
     REQUIRE(guest.Join(55, source));
     (void)guest.Update(now++);
@@ -211,8 +211,7 @@ TEST_CASE_METHOD(
     CHECK(events.closed.front().reason ==
           (hostLeaves ? "The host closed the Steam connection." : "The guest closed the Steam connection."));
     CHECK(remaining.Account(port) == 0);
-    CHECK(remaining.Failed() == hostLeaves);
-    CHECK(remaining.Ready() != hostLeaves);
+    CHECK(remaining.GetStatus().state == (hostLeaves ? State::Failed : State::Hosting));
     CHECK(remaining.Update(now++).closed.empty());
 }
 
@@ -285,7 +284,7 @@ TEST_CASE_METHOD(Rooms, "Unknown UDP ports, nonmembers and duplicate Steam conne
     CHECK(host.Account(hostEnd) == guestId);
     host.Disconnect(hostEnd);
     CHECK(host.Account(hostEnd) == 0);
-    CHECK(host.Ready());
+    CHECK(host.GetStatus().state == State::Hosting);
     (void)guest.Update(now++);
     CHECK(guest.Update(now++).closed.size() == 1);
     CHECK(guest.Failed());
@@ -330,7 +329,7 @@ TEST_CASE_METHOD(Rooms, "Disconnecting one Steam port preserves the other guest'
     CHECK(host.Account(hostEnd) == 0);
     CHECK(host.Account(otherEnd) == otherId);
     CHECK(room.Update(now++).closed.empty());
-    CHECK(room.Ready());
+    CHECK(room.GetStatus().state == State::Connected);
 }
 
 TEST_CASE_METHOD(Rooms, "Steam can authenticate a guest before its lobby membership reaches the host",
@@ -453,8 +452,8 @@ TEST_CASE_METHOD(Rooms, "A lobby membership or owner change leaves established S
         return true;
     });
     CHECK(ana.admissionReads + ben.admissionReads == reads);
-    CHECK(host.Ready());
-    CHECK(guest.Ready());
+    CHECK(host.GetStatus().state == State::Hosting);
+    CHECK(guest.GetStatus().state == State::Connected);
 }
 
 TEST_CASE_METHOD(Rooms, "A changed Steam identity cannot deliver queued data on an authenticated port",
@@ -476,7 +475,7 @@ TEST_CASE_METHOD(Rooms, "A changed Steam identity cannot deliver queued data on 
     CHECK(host.Account(hostEnd) == 0);
     Net::LinkEvent event;
     CHECK_FALSE(server->Poll(event));
-    CHECK(host.Ready());
+    CHECK(host.GetStatus().state == State::Hosting);
 }
 
 TEST_CASE_METHOD(Rooms, "Steam lobby and connection deadlines reject late results and a new attempt can connect",
@@ -498,7 +497,7 @@ TEST_CASE_METHOD(Rooms, "Steam lobby and connection deadlines reject late result
     CHECK(guest.GetStatus().reason.find("timed out") != std::string::npos);
     CHECK_FALSE(ana.IsLobbyMember(lobby, guestId));
     CHECK(host.Update(now++).closed.empty());
-    CHECK(host.Ready());
+    CHECK(host.GetStatus().state == State::Hosting);
     Open();
 }
 

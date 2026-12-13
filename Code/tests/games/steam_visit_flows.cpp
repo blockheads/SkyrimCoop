@@ -96,7 +96,7 @@ struct SteamVisit
         host.files.onSave = [this] { host.net.Playing()->Files({host.files.key, host.files.saved}); };
         listener = host.visit.Host(world, local, &saved);
         REQUIRE(listener);
-        Until([&] { return host.visit.Room().Ready(); });
+        Until([&] { return host.visit.Room().GetStatus().state == RoomState::Hosting; });
         REQUIRE(host.net.Playing()->Story() == kStory);
     }
 
@@ -146,9 +146,9 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     CHECK(play.Invites() == std::vector<uint64_t>{123});
     CHECK(play.Invites().empty());
     REQUIRE(play.Host(kHost));
-    for (int i = 0; i < 10 && !host.visit.Room().Ready(); ++i)
+    for (int i = 0; i < 10 && host.visit.Room().GetStatus().state != RoomState::Hosting; ++i)
         step();
-    REQUIRE(host.visit.Room().Ready());
+    REQUIRE(host.visit.Room().GetStatus().state == RoomState::Hosting);
     const auto old = native.input;
     REQUIRE(old);
 
@@ -161,7 +161,7 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     CHECK(native.reads == 1);
     CHECK(play.Idle());
     CHECK(host.visit.Room().GetStatus().state == SteamRoom::State::Idle);
-    CHECK(host.visit.Reason() == JoinReason::HostResumeFailed);
+    CHECK(host.net.Reason() == JoinReason::HostResumeFailed);
     CHECK(play.Problem() == JoinReasonText(JoinReason::HostResumeFailed));
 }
 
@@ -194,7 +194,7 @@ TEST_CASE("Losing Steam keeps the last guest timers for solo saves and returns t
 
     clock.local.processSeconds = 100;
     REQUIRE(home.Host(kHost));
-    until([&] { return host.visit.Room().Ready(); });
+    until([&] { return host.visit.Room().GetStatus().state == RoomState::Hosting; });
     guest.inventory.bag[plainMug] = 3;
     guest.files.identity = {123, true};
     remote.BackUp();
@@ -370,7 +370,7 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     CHECK(host.net.Playing()->Tools().DrainChat().empty());
     CHECK(host.visit.Problem().empty());
     CHECK(host.net.Problem().empty());
-    CHECK(host.visit.Room().Ready());
+    CHECK(host.visit.Room().GetStatus().state == RoomState::Hosting);
     CHECK_FALSE(host.net.HasGuests());
     CHECK(host.files.saves == 0);
     CHECK(guest.files.loads == 0);
@@ -621,7 +621,7 @@ TEST_CASE_METHOD(SteamVisit, "Only a solo host can step down to accept another S
     CHECK(DecideJoinCommand({}, JoinCommand::Invite).action == JoinAction::Notify);
     CHECK(DecideJoinCommand({.inGame = true}, JoinCommand::Invite).action == JoinAction::HostThenInvite);
     REQUIRE(guest.visit.Host(nextWorld, brought));
-    Until([&] { return room.Ready(); });
+    Until([&] { return room.GetStatus().state == RoomState::Hosting; });
     REQUIRE(host.visit.Room().Invite(kGuest));
     guest.steam.ChooseJoin(destination);
     Until([&] { return !guest.events.joinRequests.empty(); });
@@ -646,7 +646,7 @@ TEST_CASE_METHOD(SteamVisit, "Only a solo host can step down to accept another S
     CHECK(guest.files.sheet == brought.sheet);
 
     REQUIRE(other.visit.Host(WorldId{544}, retained));
-    Until([&] { return other.visit.Room().Ready(); });
+    Until([&] { return other.visit.Room().GetStatus().state == RoomState::Hosting; });
     const auto another = other.visit.Room().GetStatus().lobby;
     for (auto* member : {&host, &guest})
     {

@@ -123,7 +123,8 @@ SteamRoom::Routes::const_iterator SteamRoom::ByPort(uint16_t aPort) const
 uint64_t SteamRoom::Account(uint16_t aPeerPort) const
 {
     const auto it = ByPort(aPeerPort);
-    return it == m_routes.end() ? 0 : it->second.endpoint.account;
+    // The endpoint can hold a candidate account while membership is pending.
+    return it == m_routes.end() ? 0 : it->second.tunnel.Account();
 }
 
 bool SteamRoom::CanSendBackground(uint16_t aPeerPort) const

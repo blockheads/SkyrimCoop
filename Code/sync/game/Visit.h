@@ -38,10 +38,6 @@ class Visit
     {
         return m_network.Problem();
     }
-    [[nodiscard]] JoinReason Reason() const
-    {
-        return m_network.Reason();
-    }
 
   private:
     [[nodiscard]] bool Linked() const;
