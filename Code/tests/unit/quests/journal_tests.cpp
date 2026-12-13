@@ -26,6 +26,8 @@ TEST_CASE("The save covers old entries but some roles and resets have no native 
     CHECK(CatchUp(quest, 2, 0) == JournalCopy::WithLog); // no known save
     CHECK(CatchUp(quest, 2, 3) == JournalCopy::None);
     quest.flags = kQuestRunning;
+    // A loaded file predates the first journal scan. That scan may already contain a new stage.
+    CHECK(CatchUp(quest, 1, 0) == JournalCopy::WithLog);
     CHECK(CatchUp(quest, 3, 3) == JournalCopy::None);
     quest.roles = {{3}};
     CHECK(CatchUp(quest, 3, 3) == JournalCopy::State);

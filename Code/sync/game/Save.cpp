@@ -329,6 +329,20 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     return records.Publish(version, WriteRecords(point));
 }
 
+// The journal and screen describe the ESS the guest will open. A reused save can
+// predate the first host update. Projection can wait for native changes to settle.
+void Game::Host::RememberStory(const Capture& aSave)
+{
+    const auto revision = quests.Revision();
+    const auto images = scenes.CaptureImages(loop);
+    for (const auto& [player, _] : aSave.guests)
+    {
+        auto& visitor = visits.visitors.at(player);
+        visitor.journalRevision = revision;
+        visitor.screenImages = images;
+    }
+}
+
 void Game::CaptureSave(Host& aHost)
 {
     auto& visits = aHost.visits;
@@ -341,7 +355,8 @@ void Game::CaptureSave(Host& aHost)
     if (!records)
         return;
     const auto key = records->key;
-    const auto images = aHost.scenes.CaptureImages(loop);
+    if (!batch->loaded)
+        aHost.RememberStory(*batch);
     for (auto& [player, projection] : batch->guests)
     {
         auto& visitor = visits.visitors.at(player);
@@ -359,8 +374,6 @@ void Game::CaptureSave(Host& aHost)
         visitor.selected.bag = std::move(*bag);
         projection = ForGuest(*records, visitor.selected, visitor.status.key);
         projection.bodies = aHost.physics.PendingRests();
-        visitor.journalRevision = aHost.quests.Revision();
-        visitor.screenImages = images;
         m_live->session.Retain(player);
     }
     // An earlier visitor may still be loading its own file. Keep everything after its key.
