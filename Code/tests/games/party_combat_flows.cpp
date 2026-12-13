@@ -130,6 +130,20 @@ TEST_CASE_METHOD(PartyCombat, "A guard attacking a guest blocks fast travel even
         Attack();
         REQUIRE(home.native.checks == 1);
     }
+    SECTION("Aela fights the guard when the leader's reply arrives but is clear by the end of the batch")
+    {
+        away.native.queue = QueuedMove{{}, 88};
+        Frames(2);
+        REQUIRE(away.native.checks == 1);
+        REQUIRE(other.native.checks == 1);
+        other.combat.local[thirdTraveler.actor] = {thirdTraveler, 1, 77, guard, {guard}};
+        other.Frame(now += 100);
+        for (auto& packet : other.game.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
+        // Frames delivers the leader's queued reply before Aela's next observation.
+        other.combat.local.clear();
+        other.Frame(now += 100);
+    }
     Frames(12);
     Together(inn);
     CHECK(away.native.cancelled == 1);
