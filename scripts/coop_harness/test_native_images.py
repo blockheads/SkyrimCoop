@@ -34,6 +34,20 @@ class NativeImages(unittest.TestCase):
             images.transferring(ctx, before)
         ctx.player_command.assert_called_with("host", {"cmd": "counters", "reset": False})
 
+    def test_the_guest_must_load_the_old_strength_before_receiving_the_replacement(self):
+        ctx = Mock(failure=ValueError)
+        hold = dict(form=images.HOLD, strength=0.1)
+        active = dict(form=images.SEQUENCE, strength=0.1)
+        saved = {"number": 4, "images": [hold, active]}
+        ctx.screen.return_value = {"last_load": saved}
+        self.assertEqual(images.restored(ctx, 3), [hold, active])
+        with self.assertRaises(ValueError):
+            images.restored(ctx, 4)
+        for rows in ([active], [hold, hold], [hold, active, hold], [dict(hold, strength=0.25), active]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                saved["images"] = rows
+                images.restored(ctx, 3)
+
     def test_missing_duplicate_and_finished_instances_are_not_alignment(self):
         hold = dict(form=images.HOLD, animated=False, strength=0.25)
         active = dict(form=images.SEQUENCE, animated=True, duration=165, elapsed=23.5, strength=0.1000000015)

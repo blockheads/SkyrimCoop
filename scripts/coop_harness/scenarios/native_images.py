@@ -30,6 +30,16 @@ def age(rows, held_strength):
     return None
 
 
+def restored(ctx, before):
+    snapshot = ctx.screen("guest")["last_load"]
+    effects = [row for row in snapshot["images"] if row["form"] in STAGED]
+    if (snapshot["number"] <= before or len(effects) != 2
+            or {row["form"] for row in effects} != {SEQUENCE, HOLD}
+            or not all(math.isclose(row["strength"], 0.1, abs_tol=1e-5) for row in effects)):
+        raise ctx.failure(f"Guest did not restore both original effects from the save: {snapshot}")
+    return effects
+
+
 def sent(ctx):
     counts = probes.read(ctx, "host")["counters"]
     return (counts.get("sent NotifyEntry bytes", {}).get("count", 0),
@@ -69,6 +79,7 @@ def run(ctx):
 
     # The first chunk proves that the file is fixed. Change the same form while the guest loads it.
     start = sent(ctx)
+    before = ctx.screen("guest")["last_load"]["number"]
     ctx.start_session(f"join {session['port']}", _game=ctx.guest, until="joining")
     ctx.wait_for("host sending the save with the original fade", lambda: transferring(ctx, start), 60)
     ctx.script_call("host", "ImageSpaceModifier", "Remove", on=HOLD)
@@ -86,17 +97,26 @@ def run(ctx):
             raise ctx.failure(f"Image transfer failed: {state}")
         return state.get("state") == "ready"
 
-    ctx.wait_for("guest loaded the original fade", installed, 195, _game=ctx.guest)
+    ctx.wait_for("guest entered the party", installed, 195, _game=ctx.guest)
+    log(f"Guest image list on load {restored(ctx, before)}")
     pickup.connect(ctx)
     if sent(ctx)[0] - start[0] != 3:
         raise ctx.failure("Expected one Ready after the replacement fade")
 
-    def aligned():
-        host, guest = (age(sample(who), 0.25) for who in pickup.PLAYERS)
-        return (host is not None and guest is not None and min(host, guest) >= initial
-                and abs(host - guest) < 1)
+    first = None
 
-    ctx.wait_for("one copy of each active image, at the host's point in the sequence", aligned, 10,
+    def aligned():
+        nonlocal first
+        host, guest = (age(sample(who), 0.25) for who in pickup.PLAYERS)
+        if host is None or guest is None or min(host, guest) < initial or abs(host - guest) >= 1:
+            if first is not None:
+                raise ctx.failure(f"Images fell out of sync after alignment: {last}")
+            return False
+        if first is None:
+            first = min(host, guest)
+        return min(host, guest) >= first + 2
+
+    ctx.wait_for("the replacement strength and clocks stay aligned for two game seconds", aligned, 10,
                  explain=lambda: str(last))
     log(f"Images after arrival {last}")
     for form in (HOLD, SEQUENCE):
