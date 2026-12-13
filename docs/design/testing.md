@@ -20,8 +20,9 @@ can change between revisions.
 | `scripts/check_windows_tests.sh` | Windows suites alone under Proton on Linux. See [Windows test gate](#windows-test-gate). |
 
 `--rewrite` remains an alias on `check.sh`. With only Markdown or RE journal changes since the
-`origin/dev` merge base, including staged, unstaged and untracked files, the script runs only
-`check_re.py`. `CHECK_FORCE=1` disables that shortcut. An empty diff takes the normal path.
+`origin/dev` merge base, including staged, unstaged and untracked files, the script runs
+`check_layout.py --strict` followed by `check_re.py` and exits. `CHECK_FORCE=1` disables that
+shortcut. An empty diff takes the normal path.
 The gate configures missing Xmake builds and writes per-step logs to `build/check/`.
 On Linux the gate and Windows runner share a per-checkout lock.
 
@@ -216,7 +217,7 @@ On Linux the full gate runs the suites first with ASan and UBSan, then with the 
 plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
 Steam nor a Skyrim installation. In Git Bash the suites run once as native Windows executables.
 
-The Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
+On Linux the Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
 `SKYRIM_PROTON_DIR` in the environment or `~/.config/skyrimcoop/paths.env` if Proton is
 outside `$SKYRIM_STEAM_LIBRARY/Proton 10.0`. Missing Proton fails the gate. The usual
 `scripts/toolchain/setup_msvc_toolchain.sh` supplies the SDK and CRT. The runner refreshes

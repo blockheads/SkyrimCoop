@@ -81,20 +81,25 @@ zip (each player sends their own). After a crash, start the game again and send 
 
 ## Building from source
 
+Development targets Steam 1.7.104. Run `scripts/check.sh` before a pull request.
+The [offline gate](docs/design/testing.md#handler-rewrite) configures missing Xmake builds.
+
 ### Linux
 
-- You need xmake 2.8.5+, clang 18, libstdc++ 13 and Python ≥ 3.10
-- Configure once: `scripts/xmake-linux.sh f` and `scripts/xmake-msvc.sh f -m dev`. The second downloads LLVM and the Windows SDK.
-- Build: `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`
-- `scripts/check.sh` runs the gate before a pull request.
+- Install Xmake 2.8.5+, clang and lld 18, libstdc++ 13 and Python 3.10+.
+- In a virtual environment, run `python3 -m pip install "mcp<2" lz4 Pillow ruff`.
+- The full gate runs the [Windows suites under Proton](docs/design/testing.md#windows-test-gate).
+  Set `SKYRIM_PROTON_DIR` to the Proton folder containing `files/bin/wine64` if needed.
+- To build the plugin alone, run `scripts/xmake-msvc.sh f -m dev` once to download LLVM and the Windows SDK,
+  then `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`.
+- Use `scripts/xmake-linux.sh f` to configure a separate native debug build.
 
 ### Windows
 
-- Git Bash, xmake, Visual Studio 2022 Build Tools ("Desktop development with C++"), Python 3.12, 7-Zip.
-- Type `python`, not `python3` (on Windows that opens the Microsoft Store), also for the scripts:
-  `python scripts/coop_test.py ...`.
+- Git Bash, Xmake 2.8.5+, Visual Studio 2022 Build Tools ("Desktop development with C++"), Python 3.12, 7-Zip.
+- Run scripts with `python` in Git Bash, as in `python scripts/coop_test.py ...`. The `python3` alias can open the Microsoft Store.
 - `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
-- LLVM goes into `build/toolchains/LLVM`, then the same build as on Linux:
+- Unpack LLVM into `build/toolchains/LLVM`. The wrapper uses the Windows SDK and CRT installed with Visual Studio.
 
 ```bash
 mkdir -p build/toolchains && cd build/toolchains

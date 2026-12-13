@@ -6,25 +6,18 @@ Start with the [pickup walkthrough](docs/architecture.md#follow-a-pickup).
 
 ## Set up
 
-You need:
+Development targets Steam 1.7.104. Choose the setup for your platform.
 
-- Linux (xmake, clang 18 and libstdc++ 13) or Windows (Git Bash, xmake, Visual Studio 2022 Build Tools)
-- Skyrim Special Edition on Steam, to run your change in the game
-- A reverse engineering tool, to read Skyrim's code. We use IDA; Ghidra or another works too.
+- **[Linux](README.md#linux)** uses clang 18 for the sanitized tests. The full gate also needs
+  [Proton](docs/design/testing.md#windows-test-gate) to run the Windows suites.
+- **[Windows](README.md#windows)** uses Git Bash, Visual Studio 2022 Build Tools and LLVM in
+  `build/toolchains/LLVM`. The gate builds the suites with clang-cl and runs them natively.
 
-```bash
-scripts/xmake-linux.sh f        # once: the fast tests
-scripts/xmake-msvc.sh f -m dev  # once: the plugin (downloads LLVM and the Windows SDK)
-scripts/check.sh                # builds everything and runs the fast tests
-```
+Run `scripts/check.sh` from the repo root. The [offline gate](docs/design/testing.md#handler-rewrite)
+configures missing Xmake builds and runs without Skyrim. For a shorter local pass, use `scripts/check.sh --no-dll`.
 
-If that passes, you are ready. Running the plugin in the game is in [docs/design/testing.md](docs/design/testing.md).
-
-On Windows the same commands work from Git Bash, after a one-time setup: see [the README](README.md#windows)
-and [Running the duo on Windows](docs/design/testing.md#on-windows).
-
-The fast tests need no game, so most day-to-day work is quick. The game and the RE tool are for finding out what
-Skyrim really does.
+For [live checks](docs/design/testing.md#native-slice-checks) install Skyrim Special Edition on Steam.
+Use IDA, Ghidra or a similar tool to study Skyrim's code.
 
 ## Make a change
 
