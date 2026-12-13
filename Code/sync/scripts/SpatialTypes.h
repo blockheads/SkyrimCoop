@@ -75,7 +75,8 @@ struct SightWatch
 {
     SightCheck check;
     std::optional<bool> last;
-    uint64_t renewed{}, sampled{};
+    uint64_t renewed{};
+    std::optional<uint64_t> sampled;
     [[nodiscard]] bool Sample(uint64_t aNow) const;
     [[nodiscard]] std::optional<SightReport> Changed(uint64_t aNow, std::optional<bool> aReading);
 };

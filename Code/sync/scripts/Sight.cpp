@@ -13,7 +13,7 @@ std::optional<bool> Observe(ScriptPort& aPort, const CopyView& aView, SightTarge
     const auto it = aView.actors.find(aTarget.body.actor);
     if (it == aView.actors.end() || !it->second.binding || it->second.binding->body != aTarget.body ||
         !it->second.ready)
-        return {};
+        return false;
     return aPort.See(aTarget, it->second.binding);
 }
 } // namespace
@@ -29,7 +29,7 @@ void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
     {
         std::erase_if(m_watches, [&](const auto& row) {
             const auto& watch = row.second;
-            return watch.check.viewer != aView.local || (watch.last && SightIdle(aNow, watch.renewed));
+            return watch.check.viewer != aView.local || (watch.sampled && SightIdle(aNow, watch.renewed));
         });
         for (auto& [_, watch] : m_watches)
         {

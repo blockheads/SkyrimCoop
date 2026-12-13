@@ -44,18 +44,17 @@ bool RenewSight(uint64_t aNow, uint64_t aSent, uint64_t aUsed)
 
 bool SightWatch::Sample(uint64_t aNow) const
 {
-    return !last || (aNow >= sampled && aNow - sampled >= kSample);
+    return !sampled || (aNow >= *sampled && aNow - *sampled >= kSample);
 }
 
 std::optional<SightReport> SightWatch::Changed(uint64_t aNow, std::optional<bool> aReading)
 {
-    sampled = aNow;
-    if (!last)
+    if (!sampled)
         renewed = aNow;
-    const bool sees = aReading.value_or(false);
-    if (last == sees)
+    sampled = aNow;
+    if (!aReading || last == aReading)
         return {};
-    last = sees;
-    return SightReport{check, aReading.has_value(), sees};
+    last = aReading;
+    return SightReport{check, true, *aReading};
 }
 } // namespace Coop
