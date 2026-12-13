@@ -75,6 +75,8 @@ def watch_walk(ctx, start):
 
 def key(ctx, who, button, seconds):
     # XTEST on this game's own display. The normal input handler sees the hold and its release.
+    # A usable crosshair can appear before the arrival fade stops swallowing input.
+    ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
     log(f"[{who}] {button} down for {seconds:.2f}s")
     start = time.monotonic()
     ctx.hold_key(who, button, seconds)

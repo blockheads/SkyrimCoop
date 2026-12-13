@@ -908,6 +908,17 @@ class Harness(unittest.TestCase):
 
 
 class KeyboardCarry(unittest.TestCase):
+    def test_real_press_waits_out_the_guest_arrival_fade(self):
+        ctx = Session()
+        ready = dict(session=dict(world_ready=True), player_id=2, player=dict(has_3d=True),
+                     menus=["HUD Menu"], kill_camera=False)
+        guest = ctx.game("guest")
+        guest.read_status = Mock(side_effect=[dict(ready, menus=["HUD Menu", "Fader Menu"]), ready])
+        ctx.check_for_crash = Mock()
+        ctx.hold_key = Mock(side_effect=lambda *_: self.assertEqual(guest.read_status.call_count, 2))
+        carry.key(ctx, "guest", "e", 1)
+        ctx.hold_key.assert_called_once_with("guest", "e", 1)
+
     def test_a_sliding_copy_or_stale_measurement_cannot_pass_as_graph_playback(self):
         copy = {"registration": 2, "model": 4, "graph": 7}
         gait = dict(copy, frames=20, travelled=65, feet=40, first_tick=400, played_tick=840)
