@@ -349,7 +349,7 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
         return {};
     const bool available = aFacts.room == RoomState::Idle || aFacts.room == RoomState::Failed;
     if (aCommand != JoinCommand::Leave && (aFacts.creating || (!available && !hosting && !guest)))
-        return {};
+        return {Notify, {}, "Finish or cancel the current join before using another invite."};
 
     switch (aCommand)
     {

@@ -413,9 +413,15 @@ outside its library. Put `*_tests.cpp` and `*_flows.cpp` under `Code/tests/`.
 
 [Online play](../Code/plugin/Play/Online.cpp) drives Steam admission.
 [SteamRoom](../Code/sync/join/SteamRoom.cpp) creates a [private lobby](re/systems/character-start.md#who-can-join-a-running-game).
-The join rule asks a guest to leave first and asks a host with guests to end the session.
-When a solo host accepts, [PlaySession](../Code/sync/game/PlaySession.cpp) keeps that
-destination until cleanup ends. A newer accepted invitation replaces it.
+The [join rule](../Code/sync/join/rules/JoinPanel.cpp) keeps the first invitation while Steam
+opens a lobby. A second invite command reports that Steam is busy. While choosing a character,
+accepting another invitation explains how to finish or cancel the current join and leaves the
+picker intact. A retryable backup refusal ends with the offer so it cannot hide a later disconnect.
+
+Once a guest has a seat, a second invitation asks them to leave first, even during a host
+reload. A host with guests must end the session first. When a solo host accepts,
+[PlaySession](../Code/sync/game/PlaySession.cpp) keeps the destination until cleanup ends.
+A newer invitation accepted during cleanup replaces it.
 
 Only the harness builds
 [local admission](../Code/harness/TestHarness/Play/LocalPlay.cpp), which supplies loopback identities
