@@ -718,6 +718,32 @@ TEST_CASE_METHOD(SteamVisit, "A guest brings and restores its own learned knowle
     CHECK(writer.inheritedSheet.spells == std::vector<uint32_t>{0x9876});
 }
 
+TEST_CASE_METHOD(SteamVisit, "A guest waiting for a host reload gets an answer to another Steam invite",
+                 "[steam][join][session][req:features/session:R1]")
+{
+    Host();
+    Choose(guest, brought, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    REQUIRE(other.visit.Host(WorldId{544}, retained));
+    Until([&] { return other.visit.Room().GetStatus().state == RoomState::Hosting; });
+    host.files.available = false;
+    REQUIRE(host.net.ResumeHost(nextWorld, Hero(hostId, first, kHost, "Ana", 22), nullptr));
+    Until([&] { return guest.net.Playing() && guest.net.Playing()->Entry().phase == EntryPhase::Waiting; });
+
+    REQUIRE(other.visit.Room().Invite(kGuest));
+    guest.steam.ChooseJoin(other.visit.Room().GetStatus().lobby);
+    Until([&] { return !guest.events.joinRequests.empty(); });
+    REQUIRE(guest.net.Playing());
+    const JoinFacts facts{
+        .room = guest.visit.Room().GetStatus().state, .hasGame = true, .entry = guest.net.Playing()->Entry().phase};
+    REQUIRE(facts.entry == EntryPhase::Waiting);
+    const auto reply = DecideJoinCommand(facts, JoinCommand::Join);
+    CHECK(reply.action == JoinAction::Notify);
+    CHECK(reply.notice.contains("Leave"));
+    host.files.available = true;
+    Until([&] { return guest.net.InParty(); });
+}
+
 TEST_CASE_METHOD(SteamVisit, "Only a solo host can step down to accept another Steam invite",
                  "[steam][join][session][req:features/session:R1]")
 {

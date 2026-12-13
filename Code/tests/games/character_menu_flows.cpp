@@ -625,6 +625,22 @@ TEST_CASE_METHOD(MenuFlow, "Unreadable party data explains why creation cannot b
     CHECK(port.departures.empty());
 }
 
+TEST_CASE_METHOD(MenuFlow, "A refusal to save the solo character expires with the host's offer",
+                 "[join][pick][req:features/session:R5][req:features/session:R6]")
+{
+    Open();
+    port.allowBackup = false;
+    Press(GENERATE(2u, 3u));
+    REQUIRE(Panel().state == JoinState::Refused);
+
+    port.offer.reset();
+    port.status.leaving = GENERATE(false, true);
+    Frame();
+    // Online reports the connection failure only if no local notice is still pending.
+    CHECK(menu.Reason() == JoinReason::None);
+    CHECK(DescribeJoin(menu.Facts(RoomState::Failed)).reason == JoinReason::Unreachable);
+}
+
 TEST_CASE_METHOD(MenuFlow, "A refused backup lets the player leave directly or back out through the picker",
                  "[join][pick][req:features/session:R2][req:features/session:R6]")
 {

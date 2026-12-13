@@ -2,6 +2,7 @@
 #include <fake/FakeSteam.h>
 #include <join/SteamRoom.h>
 #include <join/rules/Friends.h>
+#include <join/rules/JoinPanel.h>
 #include <network/Link.h>
 
 using namespace Coop;
@@ -19,6 +20,10 @@ TEST_CASE("The host can open Steam's invite dialog or invite one named friend wi
     const auto server = Net::MakeLink();
     SteamRoom host(steam);
     REQUIRE(host.Host(server->ListenLocal(2)));
+    // A second /invite or /steam can arrive before the first lobby callback.
+    const auto busy = DecideJoinCommand({.room = host.GetStatus().state, .hasGame = true}, JoinCommand::Invite);
+    CHECK(busy.action == JoinAction::Notify);
+    CHECK_FALSE(busy.notice.empty());
     CHECK_FALSE(steam.OpenInviteOverlay(host.GetStatus().lobby));
     (void)host.Update(1);
     (void)host.Update(2);
