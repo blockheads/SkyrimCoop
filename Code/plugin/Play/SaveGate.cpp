@@ -10,9 +10,9 @@
 #include <array>
 #include <core/Posted.h>
 #include <game/GameInput.h>
+#include <game/Save.h>
 #include <join/Images.h>
 #include <mutex>
-#include <scenes/SceneCallbacks.h>
 #include <spdlog/spdlog.h>
 #include <tools/PartyTools.h>
 
@@ -169,18 +169,19 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         return true;
     }
 
-    // A latent call or deduction can start after the last publication. Only read the installed inbox here.
+    // The VM can create more work while Skyrim freezes it. Check this exact world twice.
+    PlayerId chooser{};
+    SaveWrite::Check check;
     if (view->mode == SaveMode::Host)
     {
-        const auto input = ActionInput();
-        if (const auto screens = input ? input->screens.load() : nullptr)
-            if (const auto chooser = screens->WaitingFor())
-                return Refuse(request, *view, SaveFailure::Question, *chooser);
-        const auto scripts = input ? input->ActiveScripts() : nullptr;
-        if (scripts && !IsAutosave(request))
-            scripts->InterruptGifts();
-        if (scripts && scripts->PaymentPending())
-            return Refuse(request, *view, SaveFailure::Busy);
+        check = [&] {
+            const auto block = CheckHostSave(s_access, view, ActionInput().get());
+            chooser = block.chooser;
+            return block.reason;
+        };
+        const auto pending = check();
+        if (pending != SaveFailure::None)
+            return Refuse(request, *view, pending, chooser);
     }
     if (action == SaveAction::Refuse)
         return Refuse(request, *view, DeniedSave(request, view->mode));
@@ -197,16 +198,17 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
             return Refuse(request, *view, SaveFailure::RecordFailed);
     }
     uint64_t serial{};
+    const auto bytes = record.bytes;
     const auto reason = SaveWrite::Run(std::move(record), [&] {
         if (!transfer && view->mode == SaveMode::Host)
         {
             const std::lock_guard lock(s_lock);
             serial = ++s_latest;
-            s_pending = HostSave{{serial, view->world}, {}, PinnedRecords().bytes};
+            s_pending = HostSave{{serial, view->world}, {}, bytes};
         }
         const ScopedSet observing(s_observing, serial);
         return aSave.Run();
-    });
+    }, std::move(check));
     if (serial)
     {
         const std::lock_guard lock(s_lock);
@@ -219,7 +221,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         }
     }
     if (reason != SaveFailure::None)
-        return Refuse(request, *view, reason);
+        return Refuse(request, *view, reason, chooser);
     if (transfer)
         s_private->written = true;
     return true;

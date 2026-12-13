@@ -40,7 +40,7 @@ bool Game::Live::Settled() const
     return inventory.Settled(loop) && scripts.Settled() && kills.Settled() && !scenes.Input()->WaitingFor() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() &&
                       host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
-                      !scripts.Input()->PaymentPending() && !scripts.Input()->sight.Waiting()));
+                      !scripts.Input()->SavePending()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)

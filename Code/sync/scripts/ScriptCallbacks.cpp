@@ -419,11 +419,13 @@ std::vector<ScriptGrant> ScriptCallbacks::DrainGrants()
     return std::exchange(m_grants, {});
 }
 
-bool ScriptCallbacks::PaymentPending() const
+bool ScriptCallbacks::SavePending() const
 {
-    // SaveGate checks this again after publication. A remote wait has no Skyrim functor to restore after load.
-    std::lock_guard lock(m_lock);
-    return !m_gifts.empty() || !m_stats.empty() || !m_grants.empty() ||
+    // A suspended remote call has no native functor to finish it after load.
+    if (sight.Waiting())
+        return true;
+    const std::lock_guard lock(m_lock);
+    return !m_placing.empty() || !m_places.empty() || !m_gifts.empty() || !m_stats.empty() || !m_grants.empty() ||
            std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
 }
 

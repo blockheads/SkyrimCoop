@@ -69,7 +69,7 @@ class ScriptCallbacks
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
     // A requested save, private join capture or departure may interrupt a picker. Routine publication must not.
     void InterruptGifts();
-    [[nodiscard]] bool PaymentPending() const;
+    [[nodiscard]] bool SavePending() const;
     [[nodiscard]] std::vector<ScriptAction> Drain();
 
   private:

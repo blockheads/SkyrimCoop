@@ -1,5 +1,7 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
+#include <game/GameInput.h>
+#include <game/Save.h>
 #include <join/PartyArchive.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
@@ -10,6 +12,21 @@
 
 namespace Coop
 {
+SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublication::View& aPinned,
+                        const GameInput* apInput)
+{
+    if (!aPinned || aPinned->mode != SaveMode::Host || !aPinned->world || aPublication.Read() != aPinned ||
+        !apInput || !apInput->CanAct())
+        return {SaveFailure::NotReady};
+    if (const auto screens = apInput->screens.load())
+        if (const auto chooser = screens->WaitingFor())
+            return {SaveFailure::Question, *chooser};
+    const auto scripts = apInput->scripts.load();
+    if (!scripts || scripts->SavePending())
+        return {SaveFailure::Busy};
+    return {};
+}
+
 Character Game::Host::Reported(PlayerId aPlayer) const
 {
     const auto& roster = visits.records.Read();

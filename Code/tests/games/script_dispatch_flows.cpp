@@ -245,11 +245,11 @@ TEST_CASE_METHOD(ScriptGames, "A host save cannot capture the old balance after 
 {
     REQUIRE(host.SavingRecords());
     vm->Removed({world}, kGold, 3);
-    CHECK(vm->PaymentPending());
+    CHECK(vm->SavePending());
     CHECK_FALSE(host.SavingRecords());
     CHECK_FALSE(host.SavePoint());
     Frames();
-    CHECK_FALSE(vm->PaymentPending());
+    CHECK_FALSE(vm->SavePending());
     CHECK(host.SavingRecords());
     CHECK(homeBag.bag[goldStack] == 0);
     CHECK(awayBag.bag[goldStack] == 4);
@@ -315,7 +315,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     CHECK(vm->WaitForGift({78, 402, 12}, plan.cause, innkeeper, request) == ScriptPost::Refused);
     Frames();
     CHECK(home.numberReturns.empty());
-    CHECK(vm->PaymentPending());
+    CHECK(vm->SavePending());
     CHECK_FALSE(holders.gift);
     REQUIRE(replicas.gift);
     REQUIRE(replicas.offers.size() == 1);
@@ -333,7 +333,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         Frames();
         REQUIRE(host.HostItems()->CountStack(ben, potion) == 2);
         CHECK(home.numberReturns.empty());
-        CHECK(vm->PaymentPending());
+        CHECK(vm->SavePending());
         holders.reading = false;
         holders.refuse = true;
         expected = 1;
@@ -390,7 +390,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         vm->End(stack.instance);
         Frames();
         CHECK_FALSE(replicas.gift);
-        CHECK_FALSE(vm->PaymentPending());
+        CHECK_FALSE(vm->SavePending());
         CHECK(home.numberReturns.empty());
         return;
     }
@@ -398,7 +398,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     REQUIRE(home.numberReturns.size() == 1);
     CHECK(home.numberReturns.front().first == stack);
     CHECK(home.numberReturns.front().second == 17 * expected);
-    CHECK_FALSE(vm->PaymentPending());
+    CHECK_FALSE(vm->SavePending());
     CHECK(holders.objects.at(innkeeper).items[potion] == expected);
     CHECK(homeBag.bag[potion] == 0);
     CHECK(awayBag.bag[potion] == 3 - expected);
@@ -441,7 +441,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         Frames(12);
         CHECK(replicas.notices.empty());
         CHECK(replicas.offers.empty());
-        CHECK_FALSE(vm->PaymentPending());
+        CHECK_FALSE(vm->SavePending());
         holders.objects[innkeeper] = {22, {}, {{item, 1}}};
     }
     SECTION("A permanently mismatched stock list never opens or blames the picker")
@@ -450,7 +450,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         Frames(18);
         CHECK(replicas.notices.empty());
         CHECK(replicas.offers.empty());
-        CHECK_FALSE(vm->PaymentPending());
+        CHECK_FALSE(vm->SavePending());
     }
     SECTION("Only one of two requested supplies exists")
     {

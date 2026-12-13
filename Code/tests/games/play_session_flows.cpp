@@ -2,6 +2,7 @@
 #include <array>
 #include <fake/ActorGames.h>
 #include <fake/TransportGames.h>
+#include <game/Save.h>
 #include <hotreload/Request.h>
 #include <plugin/Play/SaveGate.h>
 #include <tools/rules/Difficulty.h>
@@ -13,7 +14,12 @@ namespace
 {
 SaveAction ManualSave(const TransportPlayer& aPlayer)
 {
-    return DecideSaveRequest(SaveRequest::Save, *aPlayer.native.access.Read());
+    const auto& store = aPlayer.native;
+    const auto view = store.access.Read();
+    const auto action = DecideSaveRequest(SaveRequest::Save, *view);
+    if (action == SaveAction::Write && CheckHostSave(store.access, view, store.input.get()).reason != SaveFailure::None)
+        return SaveAction::Refuse;
+    return action;
 }
 
 void Prepare(TransportPlayer& aPlayer)
@@ -105,6 +111,7 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
         CHECK(ManualSave(local) == SaveAction::Refuse);
         return;
     }
+    const auto check = [&] { return CheckHostSave(local.native.access, pinned, input.get()).reason; };
     const auto saved = Runtime::SaveWrite::Run({pinned->records}, [&] {
         arrive();
         const auto record = Runtime::PinnedRecords();
@@ -112,7 +119,7 @@ TEST_CASE_METHOD(TransportGames, "A save checks the live VM again after publicat
         if (record.bytes)
             Runtime::RecordWritten(true);
         return true;
-    });
+    }, check);
     CHECK(saved == (work == 2 ? SaveFailure::Question : SaveFailure::Busy));
     CHECK_FALSE(Runtime::SaveWrite::Active());
     CHECK(local.native.archive.Current() == pinned->records);
