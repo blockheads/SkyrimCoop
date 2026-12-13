@@ -41,6 +41,7 @@ struct Capture
     std::optional<uint64_t> since;
     std::string records; // Nonempty from submission until the matching pair arrives.
     SharedImage loaded;
+    Bag loadedBindings; // The guest must inherit these lists from the same ESS.
     // One fresh ESS, with a private projection for each guest following that save.
     std::map<PlayerId, WorldSave> guests;
 };

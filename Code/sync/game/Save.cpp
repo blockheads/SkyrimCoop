@@ -349,7 +349,9 @@ void Game::CaptureSave(Host& aHost)
     auto& batch = visits.capture;
     if (!batch)
         return;
-    if (batch->loaded && !aHost.inventory.CanReuseLoadedDrops(loop))
+    // Rebuilding ordinary counts cannot recreate a quest list that moved out of a chest.
+    if (batch->loaded && (!aHost.inventory.CanReuseLoadedDrops(loop) ||
+                          WorldBindings(aHost.inventory.Contents(m_hostId)) != batch->loadedBindings))
         batch->loaded.reset();
     const auto records = SavePoint();
     if (!records)

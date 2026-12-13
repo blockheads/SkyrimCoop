@@ -103,9 +103,15 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     }
     if (!batch.guests.empty())
     {
-        batch.loaded = m_ports.saves->LoadedWorld();
-        if (batch.loaded)
-            m_live->host->RememberStory(batch);
+        if (auto image = m_ports.saves->LoadedWorld())
+        {
+            if (auto bindings = WorldBindings(aLocal.bag, apLoaded))
+            {
+                batch.loaded = std::move(image);
+                batch.loadedBindings = std::move(*bindings);
+                m_live->host->RememberStory(batch);
+            }
+        }
         visits.capture = std::move(batch);
     }
     return true;

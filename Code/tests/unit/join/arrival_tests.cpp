@@ -283,6 +283,26 @@ TEST_CASE("A destination may replace only its own account's sheet and rejects in
     CHECK_FALSE(ValidCharacter(current));
 }
 
+TEST_CASE("A reusable save must supply the host's bound stacks before any post-load changes", "[join][load]")
+{
+    StackKey bound{ItemId{123}};
+    bound.quest = true;
+    auto worn = bound;
+    worn.worn = true;
+    const Bag current{{StackKey{ItemId{456}}, 20}, {worn, 1}};
+    const Bag questItems{{bound, 1}};
+    CHECK(WorldBindings(current) == questItems);
+
+    WorldSave saved;
+    saved.player = CharacterId{2};
+    saved.characters.push_back({CharacterId{1}, {}, questItems});
+    CHECK_FALSE(WorldBindings(current, &saved));
+    saved.characters.push_back({saved.player});
+    CHECK(WorldBindings(current, &saved) == Bag{});
+    saved.characters.back().bag = current;
+    CHECK(WorldBindings({}, &saved) == questItems);
+}
+
 TEST_CASE("Following a loaded host preserves the connected body and reads only the right account", "[join][load]")
 {
     const PlayerId peer{2};
