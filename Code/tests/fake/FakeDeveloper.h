@@ -56,7 +56,7 @@ struct FakeDeveloper final : DeveloperPort
         if (console && aLine.starts_with("player."))
         {
             const auto edit = ConsoleEdit("PlaceAtMe", aLine, 0x14);
-            if (console->Console(edit, edit && Pick(edit->form) != edit->form))
+            if (edit && console->Console(*edit, Pick(edit->form) != edit->form))
                 return;
         }
         const auto* end = aLine.data() + aLine.size();

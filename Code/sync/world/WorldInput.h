@@ -1,7 +1,6 @@
 #pragma once
 #include <atomic>
 #include <core/Posted.h>
-#include <optional>
 #include <string>
 #include <world/ObjectTypes.h>
 
@@ -23,7 +22,7 @@ class WorldInput
     void Lid(uint32_t aForm, bool aOpen);
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
-    [[nodiscard]] bool Console(const std::optional<WorldCommand>& aEdit, bool aLeveledNpc);
+    [[nodiscard]] bool Console(const WorldCommand& aEdit, bool aLeveledNpc);
     void MoveNpc(const NpcMove& aMove)
     {
         if (!m_host)

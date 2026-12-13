@@ -70,8 +70,9 @@ bool Console(Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget)
     if (!function || !function->functionName)
         return false;
     const auto edit = ConsoleEdit(function->functionName, apScript->text, apTarget->formID);
-    const bool leveled = edit && edit->op == WorldOp::Place && WorldRefs::LeveledNpc(edit->form);
-    return input->Console(edit, leveled);
+    if (!edit)
+        return false;
+    return input->Console(*edit, edit->op == WorldOp::Place && WorldRefs::LeveledNpc(edit->form));
 }
 
 void Wrote(const TESGlobal* apGlobal, float aBefore)

@@ -511,7 +511,7 @@ TEST_CASE_METHOD(RewardGames, "A console bribe count travels only in the guest's
     Start();
     Join(away);
     const auto command = ConsoleEdit("ModPCMiscStat", "modpcmiscstat \"Bribes\" 3", 0);
-    REQUIRE_FALSE(away.game.Objects().Inputs()->Console(command, false));
+    REQUIRE_FALSE(command);
     // 22207 ran here. The save reader exposes one misc-stat name, its category byte and its value.
     const auto bribes = "\x01\0\0\0\x06\0Bribes\0\x03\0\0\0"s;
     away.save.sheet->personal.globals[kMiscStats] = bribes;
@@ -530,10 +530,9 @@ TEST_CASE_METHOD(RewardGames, "Teaching and unlocking a word in the guest consol
 {
     Start();
     Join(away);
-    const auto input = away.game.Objects().Inputs();
-    REQUIRE_FALSE(input->Console(ConsoleEdit("TeachWord", "player.teachword 13E22", 0x14), false));
+    REQUIRE_FALSE(ConsoleEdit("TeachWord", "player.teachword 13E22", 0x14));
     REQUIRE(away.native.Apply({Award::TeachWord, word}, false, std::make_shared<std::atomic_bool>(false)));
-    REQUIRE_FALSE(input->Console(ConsoleEdit("UnlockWord", "player.unlockword 13E22", 0x14), false));
+    REQUIRE_FALSE(ConsoleEdit("UnlockWord", "player.unlockword 13E22", 0x14));
     REQUIRE(away.native.Apply({Award::UnlockWord, word}, false, std::make_shared<std::atomic_bool>(false)));
     away.game.ReportCharacter(guestId, second, *away.save.sheet);
     Frame(30);

@@ -792,7 +792,7 @@ TEST_CASE_METHOD(JournalGames, "A console stage on the guest's own werewolf ques
     away.records[beast] = {beast, kQuestRunning};
     const auto input = guest.JournalInput();
     Frame();
-    REQUIRE_FALSE(guest.Objects().Inputs()->Console(ConsoleEdit("SetStage", "setstage 2BA16 100", 0), false));
+    REQUIRE_FALSE(ConsoleEdit("SetStage", "setstage 2BA16 100", 0));
     REQUIRE(DecideStage(false, input->Shared(beast), false) == StageAction::Vanilla);
     away.records[beast] = {beast, kQuestRunning, 100, {100}};
     input->Changed(beast);
