@@ -341,6 +341,37 @@ TEST_CASE_METHOD(MenuFlow, "A guest can cancel while the host is still preparing
     CHECK(port.sent.size() == 1);
 }
 
+TEST_CASE_METHOD(MenuFlow, "A guest can cancel a save wait from the main menu until loading begins",
+                 "[join][picker-input][req:features/session:R2][req:features/session:R4]")
+{
+    native.menus.mainMenu = true;
+    Open();
+    Press(0);
+    REQUIRE(port.sent.size() == 1);
+    REQUIRE(port.backups == 0);
+    port.status.hasGame = true;
+    port.status.entry = EntryPhase::Waiting;
+    Frame();
+    REQUIRE(Panel().state == JoinState::ReceivingWorld);
+    CHECK_FALSE(DecideJoinControls(Panel(), true).cancelWait);
+    CHECK(DecideJoinControls(Panel(), false).cancelWait);
+    SECTION("Escape leaves without restoring a solo save")
+    {
+        Press({});
+        CHECK(port.departures == std::vector{GuestDeparture::Quit});
+    }
+    SECTION("Skyrim has already started loading when Escape arrives")
+    {
+        native.menus.loading = true;
+        port.status.worldLoad = LoadResult::Requested;
+        Frame();
+        CHECK_FALSE(DecideJoinControls(Panel(), false).cancelWait);
+        Press({});
+        CHECK(port.departures.empty());
+    }
+    CHECK(port.backups == 0);
+}
+
 TEST_CASE_METHOD(MenuFlow, "Every choice from solo play waits for a successful private save",
                  "[join][pick][req:features/session:R2][req:features/session:R6]")
 {
