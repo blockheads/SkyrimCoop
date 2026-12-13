@@ -152,11 +152,72 @@ bool BeginWait(BSScript::IVirtualMachine* apVm, WaitingStack aStack)
     reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(aStack.number);
     return true;
 }
+
+// These are the arguments supplied to NativeFunctionBase::Call (104651), including the VM's stack slot.
+struct OriginalCall
+{
+    BSScript::IFunction* function;
+    BSScript::Stack** slot;
+    void* logger;
+    BSScript::IVirtualMachine* vm;
+    bool flag;
+    Engine::SignatureOf<104651>* run;
+
+    BSScript::CallResult operator()() const
+    {
+        return run(function, slot, logger, vm, flag);
+    }
+};
+
+using Result = BSScript::CallResult;
+using Handled = std::optional<Result>;
 } // namespace
+
+// Lives for one synchronous call. Keep the view and displaced VM values pinned until the original returns.
+struct Dispatch::NativeFrame
+{
+    Dispatch& dispatch;
+    const std::shared_ptr<ScriptGate>& input;
+    const std::shared_ptr<ScriptCallbacks>& calls;
+    const OriginalCall& original;
+    BSScript::Stack& stack;
+    const NativeKind& kind;
+    uint32_t callback;
+
+    BSScript::StackFrame& top = *stack.pTop;
+    Frame frame{top, original.function->GetParamCount()};
+    const uint64_t handle = HandleOf(&top.self);
+    const uint32_t self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
+    const uint64_t caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
+    const ScriptInvocation invocation = calls->Native(Key(&stack), caller);
+    const ScriptView& view = *invocation.view;
+    const NativeCall call = Observe();
+    const NativePlan plan = invocation.Plan(call);
+
+    Result Execute();
+    NativeCall Observe();
+    void ReadItem(NativeCall& aCall);
+    Result Gift();
+    Result Stat();
+    Result Suppress();
+    void RecordPersonalCall() const;
+    Handled ChangeRace();
+    Result Place();
+    Handled MoveCopy();
+    Handled StagePlayer();
+    Result MovePlayer(PlayerPart aPart, uint32_t aTarget);
+    Handled Screen();
+    Handled Answer();
+    AwardPlan PrepareAward();
+    Result Invoke(AwardPlan aAward);
+    Handled Substitute(Actor* apActor);
+    Result Perform(Actor* apActor, std::optional<ScriptGrant>& aGrant);
+};
 
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                                     BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<104651>* apReal)
 {
+    const OriginalCall original{apFunction, appStack, apLogger, apVm, aFlag, apReal};
     const auto input = m_input();
     const auto calls = input ? input->ActiveScripts() : nullptr;
     auto* stack = appStack ? *appStack : nullptr;
@@ -164,65 +225,84 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     {
         // Solo has no routing view. Borrow only for the synchronous native, never through a VM wait.
         const ScopedSet<const BSScript::StackFrame*> caller(s_soloCaller, stack->pTop->pPrevious);
-        return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+        return original();
     }
     if (!calls || !stack || !stack->pTop || !apFunction || !apVm)
-        return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+        return original();
 
     const auto nativeKind = Classify(*apFunction, m_image, m_imageEnd);
     if (!nativeKind)
-        return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+        return original();
     const auto& [kind, callback] = *nativeKind;
-    auto& top = *stack->pTop;
-    Frame frame(top, apFunction->GetParamCount());
-    const auto handle = HandleOf(&top.self);
-    const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
-    const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
-    const auto invocation = calls->Native(Key(stack), caller);
-    const auto& view = invocation.view;
-    NativeCall call{kind, self};
+    NativeFrame frame{*this, input, calls, original, *stack, kind, callback};
+    return frame.Execute();
+}
+
+Result Dispatch::NativeFrame::Execute()
+{
+    if (plan.remote || plan.suppress)
+    {
+        if (plan.task == NativeTask::Gift)
+            return Gift();
+        if (kind.stat != StatKind::None)
+            return Stat();
+    }
+    if (plan.weather)
+        input->CastWeather(*plan.weather);
+    // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.
+    if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
+        return Suppress();
+
+    RecordPersonalCall();
+    if (kind.race)
+        if (const auto result = ChangeRace())
+            return *result;
+    if (kind.disable && plan.cause.personal && view.local != view.host && input->CanAct() &&
+        calls->DisablePlaced({stack.stackId, Key(&stack), Key(original.vm)}, self))
+        return Empty(stack);
+    if ((callback == 56203 || callback == 56204) && view.local != view.host && self == kPlayer)
+        return Place();
+    if (callback == 56199 && self != kPlayer)
+        if (const auto result = MoveCopy())
+            return *result;
+    if (plan.task == NativeTask::Dress && plan.items)
+    {
+        if (input->ActiveScripts() == calls)
+            calls->Dress(plan);
+        return Empty(stack);
+    }
+    if (callback == 54732 || callback == 55380 || callback == 56199)
+        if (const auto result = StagePlayer())
+            return *result;
+    if (const auto result = Answer())
+        return *result;
+    return Invoke(PrepareAward());
+}
+
+NativeCall Dispatch::NativeFrame::Observe()
+{
+    NativeCall observed{kind, self};
     if (kind.task == NativeTask::Inventory)
     {
         const auto* receiver = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
-        call.teammate = receiver && (receiver->flags1 & Actor::kPlayerTeammate) != 0;
-        call.forceInventory = frame.Flag(0);
+        observed.teammate = receiver && (receiver->flags1 & Actor::kPlayerTeammate) != 0;
+        observed.forceInventory = frame.Flag(0);
     }
     if (kind.task == NativeTask::Story && self)
-        call.bodyQuest = calls->BodyQuest(self);
+        observed.bodyQuest = calls->BodyQuest(self);
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
-        call.overrideWeather = frame.Flag(0);
-        call.accelerate = *kind.weather == WeatherAction::Set && frame.Flag(1);
+        observed.overrideWeather = frame.Flag(0);
+        observed.accelerate = *kind.weather == WeatherAction::Set && frame.Flag(1);
     }
     if (kind.target)
-        call.target = Form(frame.Argument(kind.target));
+        observed.target = Form(frame.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || kind.task == NativeTask::Add ||
                        (kind.task == NativeTask::Count && !kind.gold);
     if (items || kind.task == NativeTask::Training || kind.relationship)
-        call.form = frame.FirstForm();
-    if (items && call.form)
-    {
-        if (kind.task == NativeTask::Remove)
-        {
-            const auto to = HandleOf(frame.Argument(3));
-            // A supplied but invalid target must never turn a transfer into a party price.
-            if (to)
-                call.destination = BSScript::IsFormHandle(to) && BSScript::FormIdOfHandle(to)
-                                       ? BSScript::FormIdOfHandle(to)
-                                       : UINT32_MAX;
-        }
-        auto* item = TESForm::GetById(call.form);
-        if (!ItemBase(item))
-            call.form = 0; // A specific reference or a form list has its own native semantics.
-        else if (caller && !(caller >> 48) && !call.destination && kind.task != NativeTask::Add &&
-                 item->formID != static_cast<uint32_t>(kGold))
-        {
-            auto quest = BSScript::FormIdOfHandle(caller);
-            if (invocation.cause.line.info == quest)
-                quest = invocation.cause.line.quest;
-            call.watch = PlayerFilter(quest, item);
-        }
-    }
+        observed.form = frame.FirstForm();
+    if (items && observed.form)
+        ReadItem(observed);
     // 54661 adds missing clothes directly through 16053. There is no delayed AddItem job to observe.
     if (callback == 54661 && top.pPrevious)
     {
@@ -230,88 +310,116 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         const auto* armor = form && form < 0xff000000 ? TESForm::GetById(form) : nullptr;
         if (armor && armor->formType == FormType::Armor)
         {
-            call.kind.task = NativeTask::Dress;
-            call.form = form;
-            call.preventRemoval = frame.Flag(1);
+            observed.kind.task = NativeTask::Dress;
+            observed.form = form;
+            observed.preventRemoval = frame.Flag(1);
         }
     }
-    if ((call.kind.task == NativeTask::Add || call.kind.task == NativeTask::Dress) && top.pPrevious)
-        call.origin = SourceOf(*calls, caller, self);
-    const auto plan = invocation.Plan(call);
-    if (plan.task == NativeTask::Gift && (plan.remote || plan.suppress))
+    if ((observed.kind.task == NativeTask::Add || observed.kind.task == NativeTask::Dress) && top.pPrevious)
+        observed.origin = SourceOf(*calls, caller, self);
+    return observed;
+}
+
+void Dispatch::NativeFrame::ReadItem(NativeCall& aCall)
+{
+    if (kind.task == NativeTask::Remove)
     {
-        const auto* list = frame.Argument(1);
-        const GiftOffer offer{.filter = Form(list),
-                              .giving = frame.Flag(0),
-                              .showStolen = frame.Flag(2),
-                              .useFavorPoints = frame.Flag(3)};
-        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
-        if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
-            !BeginWait(apVm, waiting))
-        {
-            stack->returnValue.Set(int32_t{});
-            return BSScript::CallResult::kCompleted;
-        }
-        if (calls->WaitForGift(waiting, plan.cause, self, offer) == ScriptPost::Refused)
-            ReturnNumber(waiting, 0);
-        return BSScript::CallResult::kInProgress;
+        const auto to = HandleOf(frame.Argument(3));
+        // A supplied but invalid target must never turn a transfer into a party price.
+        if (to)
+            aCall.destination =
+                BSScript::IsFormHandle(to) && BSScript::FormIdOfHandle(to) ? BSScript::FormIdOfHandle(to) : UINT32_MAX;
     }
-    if (kind.stat != StatKind::None && (plan.remote || plan.suppress))
+    auto* item = TESForm::GetById(aCall.form);
+    if (!ItemBase(item))
+        aCall.form = 0; // A specific reference or a form list has its own native semantics.
+    else if (caller && !(caller >> 48) && !aCall.destination && kind.task != NativeTask::Add &&
+             item->formID != static_cast<uint32_t>(kGold))
     {
-        const bool query = kind.stat == StatKind::Query;
-        const auto fallback = [&] {
-            if (!query)
-                return Empty(*stack);
-            stack->returnValue.Set(int32_t{});
-            return BSScript::CallResult::kCompleted;
-        };
-        if (plan.suppress || input->ActiveScripts() != calls)
-            return fallback();
-        PlayerStat request{kind.stat};
-        if (kind.stat != StatKind::Achievement)
-            request.name = frame.Text();
+        auto quest = BSScript::FormIdOfHandle(caller);
+        if (invocation.cause.line.info == quest)
+            quest = invocation.cause.line.quest;
+        aCall.watch = PlayerFilter(quest, item);
+    }
+}
+
+Result Dispatch::NativeFrame::Gift()
+{
+    const auto* list = frame.Argument(1);
+    const GiftOffer offer{
+        .filter = Form(list), .giving = frame.Flag(0), .showStolen = frame.Flag(2), .useFavorPoints = frame.Flag(3)};
+    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
+    if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
+        !BeginWait(original.vm, waiting))
+    {
+        stack.returnValue.Set(int32_t{});
+        return Result::kCompleted;
+    }
+    if (calls->WaitForGift(waiting, plan.cause, self, offer) == ScriptPost::Refused)
+        dispatch.ReturnNumber(waiting, 0);
+    return Result::kInProgress;
+}
+
+Result Dispatch::NativeFrame::Stat()
+{
+    const bool query = kind.stat == StatKind::Query;
+    const auto fallback = [&] {
         if (!query)
-        {
-            const auto* amount = frame.Argument(kind.stat == StatKind::Increment ? 1U : 0U);
-            if (!amount || amount->type != BSScript::Variable::kInteger)
-                return fallback();
-            request.amount = amount->data.i;
-        }
-        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
-        if (!BeginWait(apVm, waiting))
-            return fallback();
-        if (calls->WaitForStat(waiting, plan.cause, std::move(request)) == ScriptPost::Refused)
-            ReturnNumber(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
-        return BSScript::CallResult::kInProgress;
-    }
-    if (plan.weather)
-        input->CastWeather(*plan.weather);
-    // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.
-    if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
+            return Empty(stack);
+        stack.returnValue.Set(int32_t{});
+        return Result::kCompleted;
+    };
+    if (plan.suppress || input->ActiveScripts() != calls)
+        return fallback();
+    PlayerStat request{kind.stat};
+    if (kind.stat != StatKind::Achievement)
+        request.name = frame.Text();
+    if (!query)
     {
-        // Quest.SetStage is a script wrapper around SetCurrentStageID.
-        if (plan.task == NativeTask::Story && kind.stage && invocation.cause.personal && !call.bodyQuest &&
-            input->CanAct())
-        {
-            auto* source = top.pPrevious;
-            if (source && Form(&source->self) == self)
-                source = source->pPrevious;
-            const auto* index = frame.Argument(0);
-            if (source && index && index->type == BSScript::Variable::kInteger)
-                calls->RequestStage(invocation.cause, Form(&source->self), self, frame.Number(0));
-        }
-        return Empty(*stack);
+        const auto* amount = frame.Argument(kind.stat == StatKind::Increment ? 1U : 0U);
+        if (!amount || amount->type != BSScript::Variable::kInteger)
+            return fallback();
+        request.amount = amount->data.i;
     }
+    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
+    if (!BeginWait(original.vm, waiting))
+        return fallback();
+    if (calls->WaitForStat(waiting, plan.cause, std::move(request)) == ScriptPost::Refused)
+        dispatch.ReturnNumber(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
+    return Result::kInProgress;
+}
+
+Result Dispatch::NativeFrame::Suppress()
+{
+    // Quest.SetStage is a script wrapper around SetCurrentStageID.
+    if (plan.task == NativeTask::Story && kind.stage && invocation.cause.personal && !call.bodyQuest && input->CanAct())
+    {
+        auto* source = top.pPrevious;
+        if (source && Form(&source->self) == self)
+            source = source->pPrevious;
+        const auto* index = frame.Argument(0);
+        if (source && index && index->type == BSScript::Variable::kInteger)
+            calls->RequestStage(invocation.cause, Form(&source->self), self, frame.Number(0));
+    }
+    return Empty(stack);
+}
+
+void Dispatch::NativeFrame::RecordPersonalCall() const
+{
     // Observe dispatch, including methods with their own relay. The worker can prove NPC registration
     // from the published copy list. Neither a temporary form ID nor an argument implies host ownership.
-    if (self && self != kPlayer && view->local != view->host && plan.cause.personal && !plan.remote &&
-        plan.cause.line.player == view->local && input->CanAct())
+    if (self && self != kPlayer && view.local != view.host && plan.cause.personal && !plan.remote &&
+        plan.cause.line.player == view.local && input->CanAct())
     {
-        const auto copy = m_actors.GuestCopy(self, true);
-        if (copy && copy->world == view->world && copy->registration)
-            CountPersonalNpcCall(Text(apFunction->GetObjectTypeName()), Text(apFunction->GetName()));
+        const auto copy = dispatch.m_actors.GuestCopy(self, true);
+        if (copy && copy->world == view.world && copy->registration)
+            CountPersonalNpcCall(Text(original.function->GetObjectTypeName()), Text(original.function->GetName()));
     }
-    if (kind.race && self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
+}
+
+Handled Dispatch::NativeFrame::ChangeRace()
+{
+    if (self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
     {
         auto* owner = top.pPrevious->self.GetObject();
         auto* player = PlayerCharacter::Get();
@@ -326,184 +434,196 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             const auto race = calls->Race(plan.cause.line.character, beast, player->race->formID, requested);
             if (race != requested)
             {
-                auto* original = TESForm::GetById(race);
-                if (!original || original->formType != FormType::Race || original->IsDeleted())
-                    return Empty(*stack);
-                target->SetForm(original, apVm);
+                auto* restored = TESForm::GetById(race);
+                if (!restored || restored->formType != FormType::Race || restored->IsDeleted())
+                    return Empty(stack);
+                target->SetForm(restored, original.vm);
                 if (!target->GetObject())
-                    return Empty(*stack);
+                    return Empty(stack);
             }
         }
     }
-    if (kind.disable && plan.cause.personal && view->local != view->host && input->CanAct() &&
-        calls->DisablePlaced({stack->stackId, Key(stack), Key(apVm)}, self))
-        return Empty(*stack);
-    if ((callback == 56203 || callback == 56204) && view->local != view->host && self == kPlayer)
+    return {};
+}
+
+Result Dispatch::NativeFrame::Place()
+{
+    ScriptPlacement what{frame.FirstForm()};
+    if (callback == 56204)
     {
-        ScriptPlacement what{frame.FirstForm()};
-        if (callback == 56204)
-        {
-            if (HandleOf(frame.Argument(2)))
-                return Empty(*stack); // A supplied encounter zone cannot be treated as the default zone.
-            what.actor = true;
-            what.level = frame.Number(1);
-        }
-        else
-        {
-            what.count = frame.Number(1);
-            what.persistent = frame.Flag(2);
-            what.disabled = frame.Flag(3);
-        }
-        const auto request = invocation.Place(self, what);
-        if (!request || !input->CanAct() || input->ActiveScripts() != calls)
-            return Empty(*stack);
-        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
-        if (!BeginWait(apVm, waiting))
-            return Empty(*stack);
-        // Shutdown can win between the VM wait and the post. A replaced VM owns no such return.
-        if (calls->WaitForPlacement(waiting, *request) == ScriptPost::Refused)
-            apVm->ReturnToStack(waiting.number, waiting.instance, BSScript::Variable{});
-        return BSScript::CallResult::kInProgress;
+        if (HandleOf(frame.Argument(2)))
+            return Empty(stack); // A supplied encounter zone cannot be treated as the default zone.
+        what.actor = true;
+        what.level = frame.Number(1);
     }
+    else
+    {
+        what.count = frame.Number(1);
+        what.persistent = frame.Flag(2);
+        what.disabled = frame.Flag(3);
+    }
+    const auto request = invocation.Place(self, what);
+    if (!request || !input->CanAct() || input->ActiveScripts() != calls)
+        return Empty(stack);
+    const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
+    if (!BeginWait(original.vm, waiting))
+        return Empty(stack);
+    // Shutdown can win between the VM wait and the post. A replaced VM owns no such return.
+    if (calls->WaitForPlacement(waiting, *request) == ScriptPost::Refused)
+        original.vm->ReturnToStack(waiting.number, waiting.instance, BSScript::Variable{});
+    return Result::kInProgress;
+}
+
+Handled Dispatch::NativeFrame::MoveCopy()
+{
     // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
     // Player movement (including a story trip) retains its separate travel path.
-    if (callback == 56199 && self != kPlayer)
-        if (const auto copy = m_actors.GuestCopy(self, true))
-        {
-            const auto marker = frame.FirstForm();
-            const auto move = invocation.MoveCopy(*copy, marker, {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
-                                                  frame.Flag(4), m_actors.GuestCopy(marker, false));
-            if (move && input->CanAct())
-                input->MoveNpc(*move);
-            else
-                CountIgnored(IgnoredMove::Marker);
-            return Empty(*stack);
-        }
-    if (plan.task == NativeTask::Dress && plan.items)
+    if (const auto copy = dispatch.m_actors.GuestCopy(self, true))
     {
-        if (input->ActiveScripts() == calls)
-            calls->Dress(plan);
-        return Empty(*stack);
+        const auto marker = frame.FirstForm();
+        const auto move = invocation.MoveCopy(*copy, marker, {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
+                                              frame.Flag(4), dispatch.m_actors.GuestCopy(marker, false));
+        if (move && input->CanAct())
+            input->MoveNpc(*move);
+        else
+            CountIgnored(IgnoredMove::Marker);
+        return Empty(stack);
     }
-    if (callback == 54732 || callback == 55380 || callback == 56199)
-    {
-        const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
-        const auto part = SceneSource{plan.cause}.Part(*view, target, callback == 56199);
-        if (part == PlayerPart::Ignore)
-            return Empty(*stack);
-        if (part != PlayerPart::Original)
-        {
-            const auto screens = input->screens.load();
-            if (!input->CanAct() || (callback != 56199 && !screens))
-                return Empty(*stack);
-            Invocation native{calls.get(), plan.cause, stack->stackId, &plan};
-            native.playerMove = callback == 56199;
-            const ScopedSet<const Invocation*> scope(s_active, &native);
-            const SceneSource source{plan.cause, caller};
-            if (native.playerMove)
-            {
-                // 56199 creates the job. Its target marker must not change with the mover.
-                if (part == PlayerPart::Guest)
-                {
-                    const auto* member = calls->Character(*view, plan.cause);
-                    if (!member || !member->copy || !member->handle)
-                        return Empty(*stack);
-                    const Reference mover(member->handle, nullptr, member->copy->form);
-                    if (!mover.Get() || m_actors.Key(mover.Get()) != *member->copy ||
-                        !frame.Substitute(mover.Get(), apVm, target, true))
-                        return Empty(*stack);
-                }
-                else if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, target, true))
-                    return Empty(*stack);
-                return apReal(apFunction, appStack, apLogger, apVm, aFlag);
-            }
+    return {};
+}
 
-            ScreenEffect effect = callback == 54732 ? ScreenEffect{.op = ScreenOp::Idle, .form = frame.FirstForm()}
-                                                    : ScreenEffect{.op = ScreenOp::Animation, .text = frame.Text(1)};
-            if (part == PlayerPart::Guest)
-            {
-                // A synchronous VM call can observe admission here, before the guest performs the idle.
-                const bool accepted = screens->Post(source, std::move(effect));
-                if (callback == 54732)
-                {
-                    stack->returnValue.Set(accepted);
-                    return BSScript::CallResult::kCompleted;
-                }
-                return Empty(*stack);
-            }
-            if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, target))
-                return Empty(*stack);
-            const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
-            if (part == PlayerPart::Party && result == BSScript::CallResult::kCompleted && input->CanAct() &&
-                (callback != 54732 ||
-                 (stack->returnValue.type == BSScript::Variable::kBoolean && stack->returnValue.data.b)))
-                screens->Post(source, std::move(effect));
-            return result;
+Handled Dispatch::NativeFrame::StagePlayer()
+{
+    const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
+    const auto part = SceneSource{plan.cause}.Part(view, target, callback == 56199);
+    if (part == PlayerPart::Ignore)
+        return Empty(stack);
+    if (part == PlayerPart::Original)
+        return {};
+    const auto screens = input->screens.load();
+    if (!input->CanAct() || (callback != 56199 && !screens))
+        return Empty(stack);
+    Invocation native{calls.get(), plan.cause, stack.stackId, &plan};
+    native.playerMove = callback == 56199;
+    const ScopedSet<const Invocation*> scope(s_active, &native);
+    const SceneSource source{plan.cause, caller};
+    if (native.playerMove)
+        return MovePlayer(part, target);
+
+    ScreenEffect effect = callback == 54732 ? ScreenEffect{.op = ScreenOp::Idle, .form = frame.FirstForm()}
+                                            : ScreenEffect{.op = ScreenOp::Animation, .text = frame.Text(1)};
+    if (part == PlayerPart::Guest)
+    {
+        // A synchronous VM call can observe admission here, before the guest performs the idle.
+        const bool accepted = screens->Post(source, std::move(effect));
+        if (callback == 54732)
+        {
+            stack.returnValue.Set(accepted);
+            return Result::kCompleted;
         }
+        return Empty(stack);
     }
+    if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, target))
+        return Empty(stack);
+    const auto result = original();
+    if (part == PlayerPart::Party && result == Result::kCompleted && input->CanAct() &&
+        (callback != 54732 || (stack.returnValue.type == BSScript::Variable::kBoolean && stack.returnValue.data.b)))
+        screens->Post(source, std::move(effect));
+    return result;
+}
+
+Result Dispatch::NativeFrame::MovePlayer(PlayerPart aPart, uint32_t aTarget)
+{
+    // 56199 creates the job. Its target marker must not change with the mover.
+    if (aPart == PlayerPart::Guest)
+    {
+        const auto* member = calls->Character(view, plan.cause);
+        if (!member || !member->copy || !member->handle)
+            return Empty(stack);
+        const Reference mover(member->handle, nullptr, member->copy->form);
+        if (!mover.Get() || dispatch.m_actors.Key(mover.Get()) != *member->copy ||
+            !frame.Substitute(mover.Get(), original.vm, aTarget, true))
+            return Empty(stack);
+    }
+    else if (aTarget != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
+        return Empty(stack);
+    return original();
+}
+
+Handled Dispatch::NativeFrame::Answer()
+{
     if (ScriptQuestion::Recognizes(plan.task))
     {
-        const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
+        const auto answer = dispatch.Question(*calls, view, plan, self, Form(frame.Argument(0)), stack, original.vm);
         if (answer)
             return *answer;
     }
     if (callback >= 55255 && callback <= 55949)
-    {
-        if (const auto screens = input->screens.load(); screens && input->ActiveScripts() == calls)
-        {
-            ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack->stackId, Key(stack)}};
-            switch (capture.Read(callback, *view, frame, self))
-            {
-            case ScreenPath::Original:
-                if (ScreenCapture::IsMessage(callback))
-                    return apReal(apFunction, appStack, apLogger, apVm, aFlag);
-                break;
-            case ScreenPath::Posted:
-                return Empty(*stack);
-            case ScreenPath::Format: {
-                const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, {}, &capture};
-                const ScopedSet<const Invocation*> scope(s_active, &native);
-                const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
-                if (capture.refused && input->scripts.load() == calls && apVm->IsWaitingOnLatent(capture.stack.number))
-                {
-                    BSScript::Variable none;
-                    none.Set(kNoSelection);
-                    apVm->ReturnFromLatent(capture.stack.number, none);
-                }
-                return result;
-            }
-            }
-        }
-    }
+        if (const auto result = Screen())
+            return *result;
     if (plan.suppress)
-        return Empty(*stack);
+        return Empty(stack);
     if (plan.open)
     {
         calls->Open(plan.cause, plan.task, plan.task == NativeTask::Training ? call.form : self);
-        return Empty(*stack);
+        return Empty(stack);
     }
     if (plan.task == NativeTask::FineCheck)
     {
         auto* faction = self ? Cast<TESFaction>(TESForm::GetById(self)) : nullptr;
         auto* player = PlayerCharacter::Get();
-        if (view->host == view->local && view->balances && player && faction)
+        if (view.host == view.local && view.balances && player && faction)
         {
             ENGINE_FUNCTION(bounty, 40641);
-            stack->returnValue.Set(DirectTest::CanPay(*view, bounty(player, faction)));
-            return BSScript::CallResult::kCompleted;
+            stack.returnValue.Set(DirectTest::CanPay(view, bounty(player, faction)));
+            return Result::kCompleted;
         }
     }
     if (plan.answer)
     {
-        stack->returnValue.Set(*plan.answer);
-        return BSScript::CallResult::kCompleted;
+        stack.returnValue.Set(*plan.answer);
+        return Result::kCompleted;
     }
+    return {};
+}
 
+Handled Dispatch::NativeFrame::Screen()
+{
+    const auto screens = input->screens.load();
+    if (!screens || input->ActiveScripts() != calls)
+        return {};
+    ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack.stackId, Key(&stack)}};
+    switch (capture.Read(callback, view, frame, self))
+    {
+    case ScreenPath::Original:
+        if (ScreenCapture::IsMessage(callback))
+            return original();
+        break;
+    case ScreenPath::Posted:
+        return Empty(stack);
+    case ScreenPath::Format: {
+        const Invocation native{calls.get(), plan.cause, stack.stackId, &plan, {}, &capture};
+        const ScopedSet<const Invocation*> scope(s_active, &native);
+        const auto result = original();
+        if (capture.refused && input->scripts.load() == calls && original.vm->IsWaitingOnLatent(capture.stack.number))
+        {
+            BSScript::Variable none;
+            none.Set(kNoSelection);
+            original.vm->ReturnFromLatent(capture.stack.number, none);
+        }
+        return result;
+    }
+    }
+    return {};
+}
+
+AwardPlan Dispatch::NativeFrame::PrepareAward()
+{
     AwardPlan award;
     if (plan.rankPlayer)
     {
-        if (plan.rankPlayer != kPlayer && !frame.Substitute(PlayerCharacter::Get(), apVm, plan.rankPlayer))
-            return Empty(*stack);
+        if (plan.rankPlayer != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, plan.rankPlayer))
+            return {.runNative = false};
         if (kind.award == Award::Relationship)
         {
             const auto* rank = frame.Argument(1);
@@ -515,7 +635,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             }
         }
     }
-    else if (!kind.relationship && kind.award != Award::None && view->host == view->local)
+    else if (!kind.relationship && kind.award != Award::None && view.host == view.local)
     {
         auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
         if (kind.award == Award::AdvanceSkill && top.pPrevious && top.pPrevious->pFunction)
@@ -526,54 +646,68 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         }
         award = invocation.PlanAward(source, ReadAward(frame, kind.award));
         if (award.runNative && award.grant && kind.method && self != kPlayer &&
-            !frame.Substitute(PlayerCharacter::Get(), apVm, self))
-            return Empty(*stack);
+            !frame.Substitute(PlayerCharacter::Get(), original.vm, self))
+            return {.runNative = false};
     }
-    auto& grant = award.grant;
-    if (!award.runNative)
+    return award;
+}
+
+Result Dispatch::NativeFrame::Invoke(AwardPlan aAward)
+{
+    auto& grant = aAward.grant;
+    if (!aAward.runNative)
     {
         if (grant)
             calls->Granted(std::move(*grant));
-        return Empty(*stack);
+        return Empty(stack);
     }
 
-    const auto* member = plan.remote && !grant ? calls->Character(*view, plan.cause) : nullptr;
+    const auto* member = plan.remote && !grant ? calls->Character(view, plan.cause) : nullptr;
     const auto* key = member && member->copy ? &*member->copy : nullptr;
 #if COOP_TEST_HARNESS
     if (const auto observe = g_scriptObserver.load())
-        observe(*view, plan, kind, self, *apFunction);
+        observe(view, plan, kind, self, *original.function);
 #endif
     // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
     const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
-    auto* actor = key && ref.Get() && m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
+    auto* actor = key && ref.Get() && dispatch.m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
     if (plan.remote && !grant)
-    {
-        if (plan.task == NativeTask::Player)
-        {
-            if (!actor)
-                return Empty(*stack);
-            stack->returnValue.SetActor(actor, apVm);
-            return BSScript::CallResult::kCompleted;
-        }
-        if (plan.task == NativeTask::Bribe)
-        {
-            auto* npc = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
-            if (!actor || !npc)
-                return Empty(*stack);
-            stack->returnValue.Set(Bribe(*npc, *actor));
-            return BSScript::CallResult::kCompleted;
-        }
-        if (!frame.Substitute(actor, apVm))
-            return Empty(*stack);
-    }
+        if (const auto result = Substitute(actor))
+            return *result;
+    return Perform(actor, grant);
+}
 
+Handled Dispatch::NativeFrame::Substitute(Actor* apActor)
+{
+    if (plan.task == NativeTask::Player)
+    {
+        if (!apActor)
+            return Empty(stack);
+        stack.returnValue.SetActor(apActor, original.vm);
+        return Result::kCompleted;
+    }
+    if (plan.task == NativeTask::Bribe)
+    {
+        auto* npc = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
+        if (!apActor || !npc)
+            return Empty(stack);
+        stack.returnValue.Set(dispatch.Bribe(*npc, *apActor));
+        return Result::kCompleted;
+    }
+    if (!frame.Substitute(apActor, original.vm))
+        return Empty(stack);
+    return {};
+}
+
+Result Dispatch::NativeFrame::Perform(Actor* apActor, std::optional<ScriptGrant>& aGrant)
+{
     // Actor.PlaySubGraphAnimation is a void call. Copy the argument before the VM releases the frame.
     uint32_t graphTarget{};
     std::string subgraph;
     if (callback == 54734 && self)
     {
         const auto* name = frame.Argument(0);
-        auto* target = self == kPlayer && plan.remote ? actor : Cast<Actor>(TESForm::GetById(self));
+        auto* target = self == kPlayer && plan.remote ? apActor : Cast<Actor>(TESForm::GetById(self));
         if (target && name && name->type == BSScript::Variable::kString && name->data.s && *name->data.s &&
             std::string_view(name->data.s).size() <= kSubgraphLength)
         {
@@ -583,19 +717,19 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     const bool guestStat = kind.stat != StatKind::None && kind.stat == plan.cause.guestStat;
     const auto achievement = guestStat && kind.stat == StatKind::Achievement ? frame.Number(0) : 0;
-    const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
+    const Invocation native{calls.get(), plan.cause, stack.stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
-    if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
+    const auto result = original();
+    if (result == Result::kCompleted || result == Result::kInProgress)
     {
         if (plan.nextSeller)
-            calls->RememberSeller(Key(stack), *plan.nextSeller);
-        if (grant)
-            calls->Granted(std::move(*grant));
+            calls->RememberSeller(Key(&stack), *plan.nextSeller);
+        if (aGrant)
+            calls->Granted(std::move(*aGrant));
         if (plan.task == NativeTask::Story)
             calls->Changed();
     }
-    if (result == BSScript::CallResult::kCompleted)
+    if (result == Result::kCompleted)
     {
         if (achievement)
             spdlog::info("Guest VM completed Game.AddAchievement({})", achievement);
@@ -605,11 +739,11 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)
             calls->Registered(handle, kind.timer, plan.cause);
-        if (plan.remote && plan.task == NativeTask::Alias && Form(&stack->returnValue) == kPlayer)
+        if (plan.remote && plan.task == NativeTask::Alias && Form(&stack.returnValue) == kPlayer)
         {
-            if (!actor)
-                return Empty(*stack);
-            stack->returnValue.SetActor(actor, apVm);
+            if (!apActor)
+                return Empty(stack);
+            stack.returnValue.SetActor(apActor, original.vm);
         }
     }
     return result;
