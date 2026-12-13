@@ -1,5 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -7,6 +8,12 @@
 
 namespace Coop::Native
 {
+enum class PrivateUse
+{
+    Capture,
+    Load
+};
+
 // One private transfer in the game's own save directory. No calls into Skyrim.
 class PrivateFiles final
 {
@@ -16,7 +23,7 @@ class PrivateFiles final
     NO_COPY_MOVE(PrivateFiles);
 
     [[nodiscard]] static bool Recover(const std::filesystem::path& aDirectory);
-    [[nodiscard]] bool Reserve(const std::filesystem::path& aGame);
+    [[nodiscard]] bool Reserve(const std::filesystem::path& aDirectory, uint64_t aToken, PrivateUse aUse);
     [[nodiscard]] bool Active() const { return m_slot != nullptr; }
     [[nodiscard]] const char* Name() const;
 

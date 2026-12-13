@@ -8,6 +8,8 @@ namespace
 {
 namespace fs = std::filesystem;
 using Coop::Native::PrivateFiles;
+using Coop::Native::PrivateUse;
+constexpr uint64_t kToken = 0x0123456789abcdef;
 
 struct SaveDirectory
 {
@@ -36,7 +38,7 @@ TEST_CASE("A guest load is invisible to Continue until its recovery record exist
     const SaveDirectory files;
     PrivateFiles transfer;
     Write(files.receipt, "other owner");
-    CHECK_FALSE(transfer.Reserve(files.game));
+    CHECK_FALSE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
     CHECK_FALSE(transfer.StageLoad("world", "mods"));
     CHECK_FALSE(fs::exists(files.game));
     REQUIRE(transfer.Clear());
@@ -49,10 +51,10 @@ TEST_CASE("A transfer holds an exclusive reservation before either writer runs",
 {
     const SaveDirectory files;
     PrivateFiles transfer;
-    REQUIRE(transfer.Reserve(files.game));
+    REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
     CHECK(fs::exists(files.receipt));
     PrivateFiles contender;
-    CHECK_FALSE(contender.Reserve(files.game));
+    CHECK_FALSE(contender.Reserve(files.directory, kToken, PrivateUse::Load));
     CHECK_FALSE(PrivateFiles::Recover(files.directory));
     CHECK(transfer.Clear());
     CHECK(fs::is_empty(files.directory));
@@ -63,19 +65,22 @@ TEST_CASE("A returned native capture can be recovered before Continue", "[sessio
     const SaveDirectory files;
     {
         PrivateFiles transfer;
-        REQUIRE(transfer.Reserve(files.game));
-        Write(files.game, "host");
-        Write(files.coSave, "mods");
+        REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Capture));
+        const auto capture = files.directory / "SkyrimCoop";
+        CHECK(std::string_view(transfer.Name()) == "SkyrimCoop\\SkyrimCoop0123456789abcdef");
+        Write(capture / files.game.filename(), "host");
+        Write(capture / files.coSave.filename(), "mods");
         std::string game;
         std::string coSave;
         REQUIRE(transfer.ReadCapture(game, coSave));
         CHECK(game == "host");
         CHECK(coSave == "mods");
         CHECK_FALSE(PrivateFiles::Recover(files.directory));
-        CHECK(fs::exists(files.game));
+        CHECK_FALSE(fs::exists(files.game));
+        CHECK(fs::exists(capture / files.game.filename()));
     } // The process ended before Scratch could clear the capture.
     CHECK(PrivateFiles::Recover(files.directory));
-    CHECK(fs::is_empty(files.directory));
+    CHECK(fs::is_empty(files.directory / "SkyrimCoop"));
 }
 
 TEST_CASE("Only the private pair identified by an unlocked receipt is removed", "[session][private-files]")
@@ -83,7 +88,7 @@ TEST_CASE("Only the private pair identified by an unlocked receipt is removed", 
     const SaveDirectory files;
     {
         PrivateFiles transfer;
-        REQUIRE(transfer.Reserve(files.game));
+        REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
         REQUIRE(transfer.StageLoad("world", "mods"));
         CHECK_FALSE(PrivateFiles::Recover(files.directory));
         CHECK(fs::exists(files.game));
@@ -122,7 +127,7 @@ TEST_CASE("A transfer only cleans files it still owns", "[session][private-files
 {
     const SaveDirectory files;
     PrivateFiles transfer;
-    REQUIRE(transfer.Reserve(files.game));
+    REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
 
     SECTION("A player save appeared before the download was published")
     {
@@ -142,14 +147,17 @@ TEST_CASE("A transfer only cleans files it still owns", "[session][private-files
     }
     SECTION("Skyrim completed its write and a new temporary file appeared")
     {
-        Write(files.game, "host");
-        Write(files.coSave, "mods");
-        Write(files.staging, "other");
+        REQUIRE(transfer.Clear());
+        REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Capture));
+        const auto capture = files.directory / "SkyrimCoop";
+        Write(capture / files.game.filename(), "host");
+        Write(capture / files.coSave.filename(), "mods");
+        Write(capture / files.staging.filename(), "other");
         std::string game;
         std::string coSave;
         REQUIRE(transfer.ReadCapture(game, coSave));
         CHECK(transfer.Clear());
-        CHECK(fs::exists(files.staging));
+        CHECK(fs::exists(capture / files.staging.filename()));
     }
 }
 
@@ -158,7 +166,7 @@ TEST_CASE("A private capture cannot reuse a player's save stem", "[session][priv
     const SaveDirectory files;
     PrivateFiles transfer;
     Write(files.game, "solo");
-    CHECK_FALSE(transfer.Reserve(files.game));
+    CHECK_FALSE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
     CHECK_FALSE(PrivateFiles::Recover(files.directory));
     CHECK(transfer.Clear());
     CHECK(fs::exists(files.game));

@@ -6,6 +6,7 @@
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
 #include <TES.h>
+#include <adapters/Saves/Profile.h>
 #include <adapters/Saves/Scratch.h>
 #include <adapters/World/Loaded.h>
 #include <array>
@@ -14,7 +15,6 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <format>
 #include <join/TransferTypes.h>
 #include <windows.h>
 
@@ -37,14 +37,19 @@ bool HasHeaders(std::string_view aGame, std::string_view aCoSave)
     return header > 0 && header < aGame.size() - prefix;
 }
 
-bool ReserveSlot(PrivateFiles& aFiles)
+bool ReserveSlot(PrivateFiles& aFiles, PrivateUse aUse)
 {
     std::array<unsigned char, 8> random{};
     if (BCryptGenRandom(nullptr, random.data(), static_cast<ULONG>(random.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
         return false;
-    const auto name = std::format("SkyrimCoop{:016x}", std::bit_cast<uint64_t>(random));
-    const auto path = BGSSaveLoadManager::SaveFilePath(name.c_str());
-    return path.filename() == name + ".ess" && aFiles.Reserve(path);
+    const auto directory = SaveDirectory();
+    if (!aFiles.Reserve(directory, std::bit_cast<uint64_t>(random), aUse))
+        return false;
+    const auto expected = directory / (std::string(aFiles.Name()) + ".ess");
+    if (BGSSaveLoadManager::SaveFilePath(aFiles.Name()) == expected)
+        return true;
+    static_cast<void>(aFiles.Clear());
+    return false;
 }
 } // namespace
 
@@ -73,10 +78,8 @@ BGSSaveLoadManager* Scratch::ReadyToSave() const
 void Scratch::RecoverLoads()
 {
     auto* manager = BGSSaveLoadManager::Get();
-    const auto probe = BGSSaveLoadManager::SaveFilePath("SkyrimCoop");
-    if (!manager || !probe.is_absolute() || probe.filename() != "SkyrimCoop.ess")
-        return;
-    if (PrivateFiles::Recover(probe.parent_path()))
+    const auto directory = SaveDirectory();
+    if (manager && !directory.empty() && PrivateFiles::Recover(directory))
         manager->ClearSaveList();
 }
 
@@ -127,7 +130,7 @@ bool Scratch::CanSave() const
 std::optional<NativeSave> Scratch::Take()
 {
     auto* manager = ReadyToSave();
-    if (!manager || !ReserveSlot(m_files))
+    if (!manager || !ReserveSlot(m_files, PrivateUse::Capture))
         return {};
     m_submitting = true;
     const auto character = manager->currentCharacterId;
@@ -150,7 +153,7 @@ bool Scratch::Load(std::string_view aGame, std::string_view aCoSave)
     const auto* game = BGSSaveLoadGame::Get();
     if (m_files.Active() || !manager || (game && game->IsSavingOrLoading()) || !HasHeaders(aGame, aCoSave))
         return false;
-    if (!ReserveSlot(m_files))
+    if (!ReserveSlot(m_files, PrivateUse::Load))
         return false;
     m_submitting = true;
     ENGINE_FUNCTION(load, 35728);

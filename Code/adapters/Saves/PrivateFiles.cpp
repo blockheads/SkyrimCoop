@@ -1,4 +1,5 @@
 #include <adapters/Saves/PrivateFiles.h>
+#include <format>
 #include <join/TransferTypes.h>
 #include <optional>
 #include <windows.h>
@@ -8,6 +9,7 @@ namespace Coop::Native
 namespace
 {
 constexpr size_t kMaxFile = SaveTransfer::kMaxSave;
+constexpr auto kCaptureFolder = "SkyrimCoop";
 
 struct File
 {
@@ -158,6 +160,7 @@ bool RecoverPair(std::filesystem::path aMarker)
 struct PrivateFiles::Slot
 {
     std::string name;
+    PrivateUse use{};
     File game;
     File coSave;
     File temporary;
@@ -202,20 +205,26 @@ bool PrivateStem(std::wstring_view aName)
 }
 } // namespace
 
-bool PrivateFiles::Reserve(const std::filesystem::path& aGame)
+bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aToken, PrivateUse aUse)
 {
-    if (m_slot || !aGame.is_absolute() || aGame.extension() != L".ess" || !PrivateStem(aGame.stem().native()) ||
-        aGame.native().size() + 4 >= MAX_PATH)
+    if (m_slot || !aDirectory.is_absolute())
+        return false;
+    // Skyrim publishes captures itself. Keep them outside the top-level *.ess scan even if it never returns.
+    const auto stem = std::format("SkyrimCoop{:016x}", aToken);
+    auto slot = std::make_unique<Slot>();
+    slot->use = aUse;
+    slot->name = aUse == PrivateUse::Capture ? std::format("{}\\{}", kCaptureFolder, stem) : stem;
+    const auto game = aDirectory / (slot->name + ".ess");
+    if (game.string().size() + 4 >= MAX_PATH)
+        return false;
+    const auto directory = game.parent_path();
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error || (aUse == PrivateUse::Capture && (GetFileAttributesW(directory.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT)))
         return false;
     // 35773 rotates .ess.bak files and SKSE replaces .skse. Require an unused stem.
-    auto slot = std::make_unique<Slot>();
-    slot->name = aGame.stem().string();
-    std::error_code error;
-    std::filesystem::create_directories(aGame.parent_path(), error);
-    if (error)
-        return false;
     WIN32_FIND_DATAW entry{};
-    const auto pattern = aGame.parent_path() / (slot->name + ".*");
+    const auto pattern = directory / (stem + ".*");
     const HANDLE match = FindFirstFileW(pattern.c_str(), &entry);
     if (match != INVALID_HANDLE_VALUE)
     {
@@ -225,22 +234,24 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aGame)
     if (GetLastError() != ERROR_FILE_NOT_FOUND)
         return false;
     // The scan protects existing saves and backups. Only CREATE_NEW can win a race with another transfer.
-    auto reservation = aGame;
+    auto reservation = game;
     reservation.replace_extension(".slot");
     slot->receipt =
         CreateFileW(reservation.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (slot->receipt == INVALID_HANDLE_VALUE)
         return false;
-    slot->game.path = aGame;
-    slot->coSave.path = aGame;
+    slot->game.path = game;
+    slot->coSave.path = game;
     slot->coSave.path.replace_extension(".skse");
-    slot->temporary.path = aGame;
+    slot->temporary.path = game;
     slot->temporary.path += ".tmp";
     m_slot = std::move(slot);
     return true;
 }
 
-bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
+namespace
+{
+bool RecoverIn(const std::filesystem::path& aDirectory)
 {
     const auto pattern = aDirectory / "SkyrimCoop????????????????.slot";
     WIN32_FIND_DATAW entry{};
@@ -258,16 +269,26 @@ bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
     FindClose(search);
     return changed;
 }
+} // namespace
+
+bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
+{
+    const auto captures = aDirectory / kCaptureFolder;
+    const bool recovered = !(GetFileAttributesW(captures.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) && RecoverIn(captures);
+    return RecoverIn(aDirectory) || recovered;
+}
 
 bool PrivateFiles::ReadCapture(std::string& aGame, std::string& aCoSave)
 {
     // 35773 already renamed the completed save. Do not claim any later .tmp at that stem.
-    return m_slot && m_slot->Remember(m_slot->game) && m_slot->game.Read(aGame) && m_slot->coSave.Read(aCoSave);
+    return m_slot && m_slot->use == PrivateUse::Capture && m_slot->Remember(m_slot->game) &&
+           m_slot->game.Read(aGame) && m_slot->coSave.Read(aCoSave);
 }
 
 bool PrivateFiles::StageLoad(std::string_view aGame, std::string_view aCoSave)
 {
-    if (!m_slot || !m_slot->coSave.Write(aCoSave) || !m_slot->temporary.Write(aGame) ||
+    if (!m_slot || m_slot->use != PrivateUse::Load || !m_slot->coSave.Write(aCoSave) ||
+        !m_slot->temporary.Write(aGame) ||
         !m_slot->Remember(m_slot->temporary))
         return false;
 
