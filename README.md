@@ -26,7 +26,8 @@ what they are doing.
   same NPC, each player seeing the options their own character has
 - Locks / crime and weather
 - Physics!
-- Quest rewards / items are shared as party loot with a `[P]` before them
+- A `[Q]` next to an item means the party shares that exact quest item. When a player returns the Golden Claw,
+  it leaves everyone's inventory. Ordinary keys and story rewards go into individual inventories.
 - Shared bounties. Each character keeps their own gold. The party splits story charges, while each player
   pays for their own shopping and training and keeps the proceeds of their sales.
 - Death! If you die you spectate until the party is out of combat for 10 seconds. If the whole party dies, the host
@@ -65,15 +66,19 @@ See the [playtest guide](docs/install.md) for details.
 
 ## In game commands
 
-Press Enter to open the chat, then:
+Press Enter to open chat. Use `/leave` to leave as a guest or end the session as the host.
 
-- Use `/leave` to leave as a guest or end the session as the host.
-- `/bug <text>`: saves a bug report from every player's game.
-- `/export`: zips the session's reports to send.
-- `/perf`: frame times, memory, network traffic.
-- `/tpa` (or `/teleportall`)
-- `/settime H M`: sets the game time.
-- `/dev`: lists the dev commands/cheats
+| Command | What it does |
+|---|---|
+| `/tpa` or `/teleportall` | Brings the party to you. |
+| `/leash on` or `/leash off` | Controls whether distant guests return to the host. |
+| `/difficulty` | Shows the party difficulty. The host can change it with a name such as `/difficulty Expert`. |
+| `/settime H M` | Sets the game clock. For example, `/settime 18 30` sets it to 6:30 p.m. |
+| `/weather rain` | Sets the weather. Other choices are `clear`, `snow`, `storm`, `blizzard` and `fog`. |
+| `/perf` | Shows frame times, memory use and network traffic. |
+| `/bug <text>` | Requests a bug report from each player's game. |
+| `/export` | Packs the session's reports into a zip file. |
+| `/dev` | Lists developer commands and cheats. |
 
 ## Reporting bugs
 
