@@ -404,13 +404,13 @@ TEST_CASE("A gift provider must be the original living NPC", "[gift-menu][req:fe
 {
     constexpr ActorLife provider{SubjectId{27}, LifeId{3}};
     CopyView view;
-    CHECK_FALSE(GiftProviderAlive(view, provider));
+    CHECK_FALSE(view.LivingNpc(provider));
     auto& record = view.actors[provider.actor].record;
     record.actor.body = provider;
-    CHECK(GiftProviderAlive(view, provider));
+    CHECK(view.LivingNpc(provider));
     record.actor.state.dead = true;
-    CHECK_FALSE(GiftProviderAlive(view, provider));
+    CHECK_FALSE(view.LivingNpc(provider));
     record.actor.state.dead = false;
     record.actor.body.life = LifeId{4};
-    CHECK_FALSE(GiftProviderAlive(view, provider));
+    CHECK_FALSE(view.LivingNpc(provider));
 }

@@ -2,15 +2,6 @@
 
 namespace Coop
 {
-bool GiftProviderAlive(const CopyView& aView, ActorLife aProvider)
-{
-    const auto row = aView.actors.find(aProvider.actor);
-    if (row == aView.actors.end())
-        return false;
-    const auto& record = row->second.record;
-    return !record.player && record.actor.body == aProvider && !record.actor.state.dead;
-}
-
 GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow)
 {
     constexpr uint64_t kOpenTimeoutMs = 2000;

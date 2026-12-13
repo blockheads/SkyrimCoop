@@ -1,7 +1,6 @@
 #include <Messages/HolderMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
-#include <holders/rules/Transfer.h>
 #include <party/rules/Payment.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Invocation.h>
@@ -76,7 +75,7 @@ void Scripts::Gifts(GameLoop, const CopyView* apActors)
         for (auto it = waits.begin(); it != waits.end();)
         {
             auto& [player, wait] = *it;
-            const bool live = apActors && !m_input->m_closed && GiftProviderAlive(*apActors, wait.offer.provider) &&
+            const bool live = apActors && !m_input->m_closed && apActors->LivingNpc(wait.offer.provider) &&
                               GiftParticipants(*view, player, wait.offer, wait.form);
             if (live && (wait.step == Step::Pending || wait.step == Step::Showing))
             {

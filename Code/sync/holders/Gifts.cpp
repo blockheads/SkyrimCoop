@@ -38,7 +38,7 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
         window.since = aNow;
     const bool listed = m_list && m_list->gift == offer.ticket;
     auto ready = GiftReady::Missing;
-    if (aView.local == offer.picker && target && target->copy && GiftProviderAlive(aView, offer.provider))
+    if (aView.local == offer.picker && target && target->copy && aView.LivingNpc(offer.provider))
     {
         ready = GiftReady::Copy;
         if (listed && m_list->ready && m_open && m_open->copy == target->copy)

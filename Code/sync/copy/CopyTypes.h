@@ -195,6 +195,16 @@ struct CopyView
     std::map<SubjectId, Representation> actors;
     std::set<std::pair<SubjectId, LifeId>> retired;
     uint64_t packageChanges{}, packageOnly{};
+
+    // A corpse can retain the same actor life and handle.
+    [[nodiscard]] bool LivingNpc(ActorLife aBody) const
+    {
+        const auto row = actors.find(aBody.actor);
+        if (row == actors.end())
+            return false;
+        const auto& record = row->second.record;
+        return !record.player && record.actor.body == aBody && !record.actor.state.dead;
+    }
 };
 enum class LifeStep : uint8_t
 {

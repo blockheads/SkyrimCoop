@@ -38,7 +38,6 @@ enum class GiftAction : uint8_t
     Finish,
     Hide
 };
-[[nodiscard]] bool GiftProviderAlive(const CopyView& aView, ActorLife aProvider);
 [[nodiscard]] GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow);
 [[nodiscard]] bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer);
 [[nodiscard]] bool IsGift(HolderAction aAction);
