@@ -22,6 +22,8 @@ TEST_CASE_METHOD(RideGames, "A 37905 callback posts the actual start once withou
     input->Started(world, *press, started, link);
     input->Started(world, *press, started, link);
     CHECK_FALSE(input->Begin(world, second, grey));
+    CHECK(native.starts == 1);
+    CHECK(native.steering.contains(second.actor));
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
     benGame.Pose();
     Frame(10);
@@ -231,7 +233,7 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
 }
 
 TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a border and returns its final rest",
-                 "[mounts][ride-end][hand-back][req:features/mounts:R1]")
+                 "[mounts][ride-end][hand-back][req:features/mounts:R1][req:general/same-on-every-game:R4]")
 {
     auto& owner = GENERATE(true, false) ? home : benGame;
     Drive(owner);
@@ -248,6 +250,16 @@ TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a b
     sample = owner.game.Movement().Current(bay.actor)->latest;
     REQUIRE(sample.place.x == 71);
     REQUIRE(sample.place.cell == SubjectId{942});
+    for (auto* game : {&home, &benGame, &cyGame})
+    {
+        const auto* crossing = game->game.Movement().Current(bay.actor);
+        REQUIRE(crossing);
+        CHECK(crossing->writer == owner.player);
+        CHECK(crossing->driver == owner.body);
+        CHECK(crossing->latest.place == sample.place);
+        if (game != &owner)
+            CHECK(game->playback.positions.at(bay.actor) == sample.place);
+    }
     auto delayed = sample;
     delayed.place.x = 166;
     delayed.tick = 1110;
@@ -264,6 +276,7 @@ TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a b
         CHECK(rest->writer == ana);
         CHECK(rest->driver == ActorLife{});
         CHECK(rest->resting);
+        CHECK(rest->latest.place.cell == SubjectId{942});
         CHECK(rest->latest.place.x == 80);
         CHECK(rest->latest.action != sample.action);
         CHECK(std::holds_alternative<Free>(game->HorseAt().state));
@@ -295,13 +308,17 @@ TEST_CASE_METHOD(RideGames, "No boarding a horse an NPC rides", "[mounts][passen
     host.Rides().Report({bay, guard, {hall}, 900});
     Frame(5);
     const auto npc = home.HorseAt().ride;
-    CHECK(std::holds_alternative<NpcRide>(benGame.HorseAt().state));
-    CHECK_FALSE(benGame.Press(bay));
-    CHECK(benGame.native.links.at(guard.actor).horse == bay);
+    for (auto* guest : {&benGame, &cyGame})
+    {
+        CHECK(std::holds_alternative<NpcRide>(guest->HorseAt().state));
+        CHECK_FALSE(guest->Press(bay));
+        CHECK(guest->native.links.at(guard.actor).horse == bay);
+    }
     host.Rides().Report({bay, {}, {hall}, 950});
     Frame(3);
     CHECK(home.HorseAt().ride != npc);
-    CHECK_FALSE(benGame.native.links.contains(guard.actor));
+    for (auto* guest : {&benGame, &cyGame})
+        CHECK_FALSE(guest->native.links.contains(guard.actor));
     Drive(benGame);
 }
 

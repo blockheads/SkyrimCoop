@@ -42,7 +42,8 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
 }
 
 TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back the pose between movement samples",
-                 "[mounts][hand-back][req:features/mounts:R1][req:features/mounts:R3]")
+                 "[mounts][hand-back][copies][guest-own-npc][req:features/mounts:R1][req:features/mounts:R3]"
+                 "[req:general/same-on-every-game:R4]")
 {
     home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
     now += 200;
@@ -63,7 +64,9 @@ TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back 
     REQUIRE(benGame.playback.sources.size() == 2);
     CHECK(benGame.playback.sources.back().body == bay);
     CHECK(benGame.playback.sources.back().form == copy.form);
-    CHECK(benGame.native.population.size() == 1);
+    REQUIRE(benGame.native.population.size() == 1);
+    CHECK(benGame.native.population.front().body == second);
+    CHECK(benGame.game.Actors().Status()->actors.at(bay.actor).record.owner == ana);
     CHECK(cyGame.playback.sources.size() == 1);
     CHECK(host.Actors().Status()->actors.at(bay.actor).record.owner == ana);
 
@@ -247,12 +250,33 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
 }
 
 TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled copy cannot keep the horse",
-                 "[mounts][ride-end][hand-back][req:features/mounts:R1][req:general/once:R2]")
+                 "[mounts][riders][ride-end][hand-back][req:features/mounts:R1]"
+                 "[req:general/once:R2][req:general/once:R1]")
 {
     Drive(benGame);
     const auto ride = home.HorseAt().ride;
     const auto link = home.native.links.at(second.actor);
+    auto& driver = benGame.playback;
+    const auto rider = driver.local.at(second.actor);
+    REQUIRE(driver.captured);
+    auto cursor = driver.captured->next;
+    auto seated = StepAt(940);
+    seated.variables.sit = 3;
+    driver.Emit(rider, {cursor, {Event(21), seated}});
+    Frame(4);
+    for (auto* viewer : {&home, &cyGame})
+    {
+        REQUIRE(viewer->playback.events.size() == 1);
+        CHECK(viewer->playback.events.front().first == 21);
+        CHECK(viewer->playback.graphs.at(second.actor).variables.sit == 3);
+    }
+
+    // The host's graph worker is still playing the exit when the other spectator sees the rider stand.
     home.native.exiting.insert(second.actor);
+    home.playback.deferGraph = true;
+    cursor.operation += 2;
+    ++cursor.update;
+    driver.Emit(rider, {cursor, {Event(22), StepAt(1040)}});
     Frame(3);
     CHECK(home.HorseAt().ride == ride);
     REQUIRE(host.Movement().Current(bay.actor));
@@ -263,9 +287,23 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
     REQUIRE(home.native.links.at(second.actor) == link);
     CHECK(home.native.horsePairs.empty());
     CHECK(home.native.controllers.contains(second.actor));
+    REQUIRE(cyGame.playback.events.size() == 2);
+    CHECK(cyGame.playback.events.back().first == 22);
+    CHECK(cyGame.playback.graphs.at(second.actor).tick == 1040);
+    CHECK(cyGame.playback.graphs.at(second.actor).variables.sit == 0);
+    CHECK(home.playback.events.size() == 1);
+    CHECK(home.playback.graphs.at(second.actor).variables.sit == 3);
     SECTION("The rider's exit ends normally")
     {
+        const auto job = home.playback.scheduled.lock();
+        REQUIRE(job);
+        const auto key = home.actors.actors.at(second.actor).key;
+        REQUIRE(job->Execute(key, home.playback) == GraphResult::Applied);
+        CHECK(home.playback.graphs.at(second.actor).tick == 1040);
+        CHECK(home.playback.graphs.at(second.actor).variables.sit == 0);
         home.native.exiting.clear();
+        REQUIRE(home.playback.events.size() == 2);
+        CHECK(home.playback.events.back().first == 22);
     }
     SECTION("The last graph point never arrives")
     {
@@ -277,7 +315,11 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
         CHECK(home.native.controllers.empty());
         home.native.reading.reset();
     }
+    const auto played = home.playback.events.size();
+    home.playback.deferGraph = false;
     Frame(6);
+    CHECK(home.playback.events.size() == played);
+    CHECK(cyGame.playback.events.size() == 2);
     CHECK(home.native.horsePairs == std::vector{link});
     CHECK(home.native.stops == std::vector{link});
     CHECK(home.native.controllers.empty());
@@ -373,7 +415,8 @@ TEST_CASE_METHOD(RideGames, "Travel closes new ride presses but the current worl
 }
 
 TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and their synchronized mark answers",
-                 "[mounts][animation][pair-stream][replay-start][req:features/animation:R3][req:features/mounts:R1]")
+                 "[mounts][animation][replay-start][pair-stream][req:features/animation:R3]"
+                 "[req:features/mounts:R1][req:general/close-enough:R6]")
 {
     auto horse = Loop(1, 900);
     horse.next.stream.body = bay;
@@ -386,6 +429,8 @@ TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and thei
         if (aInput.kind == GraphOperation::Update)
             marks[aBody.actor].push_back(NodeChoice(aInput.picks, 16, -1));
     };
+    // Replay the two marks both in one batch and across separate presentation frames.
+    const bool separate = GENERATE(false, true);
     REQUIRE(home.Press(bay));
     for (const auto actor : {first, bay})
     {
@@ -393,13 +438,24 @@ TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and thei
         cursor.stream.body = actor;
         auto waiting = StepAt(910);
         waiting.picks = {{16, 2}};
-        auto seated = StepAt(935);
+        auto seated = StepAt(separate ? now : 935);
         seated.picks = {{16, 7}};
         seated.variables.sit = actor == first ? 3 : 0;
         home.playback.Emit(home.playback.local.at(actor.actor),
                            {cursor, {Event(21), waiting, {GraphOperation::Generate}, seated}});
     }
-    Frame(12);
+    bool sawApproach = false;
+    for (int i = 0; i < 12; ++i)
+    {
+        if (separate)
+            now += 10;
+        Frame();
+        CHECK(marks[bay.actor] == marks[first.actor]);
+        if (marks[first.actor].size() == 1)
+            sawApproach = true;
+    }
+    if (separate)
+        CHECK(sawApproach);
     REQUIRE(home.Ride().driver.player == ana);
     CHECK(marks[first.actor] == std::vector<int32_t>{2, 7});
     CHECK(marks[bay.actor] == marks[first.actor]);

@@ -6,7 +6,8 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(BodyGames, "A sleeping hold excludes both other hands until the first free fall",
-                 "[physics][held-knock-rest][req:features/physics:E1][req:features/physics:R2]")
+                 "[physics][held-knock-rest][req:features/physics:E1][req:features/physics:R2]"
+                 "[req:general/own-game-first:R4]")
 {
     JoinObserver();
     Frame(5);
@@ -35,6 +36,10 @@ TEST_CASE_METHOD(BodyGames, "A sleeping hold excludes both other hands until the
         CHECK_FALSE(viewer->game.Physics().Current(bucket));
     }
     REQUIRE(hands.held == id);
+    const auto* carried = host.HostItems()->Object(id);
+    REQUIRE(carried);
+    REQUIRE(carried->grip);
+    CHECK(carried->grip->writer == holder.player);
     holder.native.At().sample.parts.front().position.z = 90;
     holder.native.At().held = false;
     hands.held.reset();
@@ -61,6 +66,18 @@ TEST_CASE_METHOD(BodyGames, "A sleeping hold excludes both other hands until the
     REQUIRE(saved);
     REQUIRE(saved->inventory.objects.size() == 1);
     CHECK(saved->inventory.objects.front().pose.tick == 0);
+
+    const auto rest = other.native.At().sample.parts.front().position;
+    other.items.positions[id] = {id, {}, 0, rest.x, rest.y, rest.z};
+    REQUIRE(other.items.TryGrab(id));
+    other.native.At().held = true;
+    Frame(8);
+    const auto* reclaimed = host.HostItems()->Object(id);
+    REQUIRE(reclaimed);
+    REQUIRE(reclaimed->grip);
+    CHECK(reclaimed->grip->writer == other.player);
+    CHECK(other.items.held == id);
+    CHECK(hands.supported.contains(id));
 }
 
 TEST_CASE_METHOD(BodyGames, "A carrier that leaves or falls silent releases the last confirmed hold",

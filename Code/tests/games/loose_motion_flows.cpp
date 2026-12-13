@@ -7,7 +7,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(BodyGames, "A knock, a capsule bump and a swing carry the writer's turn and slide to both viewers",
-                 "[physics][mover][req:features/physics:R1]")
+                 "[physics][mover][req:features/physics:R1][req:general/close-enough:R1]")
 {
     const int kind = GENERATE(0, 1, 2);
     JoinObserver();

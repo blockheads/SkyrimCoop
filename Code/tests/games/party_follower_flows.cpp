@@ -560,8 +560,12 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     REQUIRE(buyer.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
     CHECK(games.cyGame.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
 
-    games.Drive(buyer);
-    buyer.Dismount();
+    auto& driver = GENERATE(false, true) ? games.cyGame : buyer;
+    const auto rider = static_cast<CharacterId>(driver.body.actor);
+    games.Drive(driver);
+    CHECK(driver.native.steering.contains(driver.body.actor));
+    CHECK(home.native.slots.at(bay.actor).rider == driver.body);
+    driver.Dismount();
     games.Frame(12);
     buyer.travel.markers[88] = road;
     buyer.travel.queue = QueuedMove{{}, 88};
@@ -579,7 +583,7 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     REQUIRE(loaded);
     REQUIRE(loaded->horses.size() == 1);
     CHECK(loaded->horses.front().form == 711);
-    CHECK(loaded->horses.front().character == static_cast<CharacterId>(second.actor));
+    CHECK(loaded->horses.front().character == rider);
     // Neither a fresh ride nor the host's native last-horse slot is required after the load.
     REQUIRE_FALSE(ai.scene.lastHorse);
     home.travel.markers[89] = inn;

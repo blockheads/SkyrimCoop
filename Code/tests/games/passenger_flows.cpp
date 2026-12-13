@@ -45,7 +45,7 @@ TEST_CASE_METHOD(RideGames, "A passenger links behind the driver and waits for b
 }
 
 TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and the driver keep their seats",
-                 "[mounts][passengers][ride-end][req:features/mounts:R3]")
+                 "[mounts][passengers][ride-end][req:features/mounts:R3][req:general/same-on-every-game:R1]")
 {
     Drive(benGame);
     JoinSeat(home);
@@ -60,6 +60,14 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
         CHECK(game->native.slots.at(bay.actor).rider == second);
         CHECK(game->native.controllers.size() == 3);
         CHECK(game->native.graphs.size() == 3);
+        for (const auto rider : {first, second, third})
+        {
+            const auto& link = game->native.links.at(rider.actor);
+            CHECK(link.rider == rider);
+            CHECK(link.horse == bay);
+            CHECK(game->native.controllers.at(rider.actor).link == link);
+            CHECK(game->native.graphs.at(rider.actor).link == link);
+        }
     }
     cyGame.native.exiting.insert(first.actor);
     const auto old = home.Dismount();
@@ -90,7 +98,7 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
 }
 
 TEST_CASE_METHOD(RideGames, "Driver death, loss or actual detach puts both passengers off with no takeover",
-                 "[mounts][passengers][ride-end][req:features/mounts:R3]")
+                 "[mounts][passengers][ride-end][req:features/mounts:R3][req:general/once:R4]")
 {
     Drive(benGame);
     JoinSeat(home);
@@ -121,6 +129,7 @@ TEST_CASE_METHOD(RideGames, "Driver death, loss or actual detach puts both passe
         CHECK(game->native.slots.empty());
         CHECK(game->native.controllers.empty());
         CHECK(game->native.graphs.empty());
+        CHECK(game->native.steering.empty());
         REQUIRE(game->game.Movement().Current(bay.actor));
         CHECK(game->game.Movement().Current(bay.actor)->writer == ana);
         CHECK(game->game.Movement().Current(bay.actor)->resting);

@@ -280,7 +280,8 @@ TEST_CASE_METHOD(BodyGames, "An unloaded settled corpse leaves the snapshot and 
 }
 
 TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it through a second fall",
-                 "[physics][corpse-rest][corpse-drag][req:features/physics:E11][req:party/between-players:R6]")
+                 "[physics][corpse-rest][corpse-drag][ragdoll-part][req:features/physics:E11]"
+                 "[req:party/between-players:R6]")
 {
     Fall(true);
     REQUIRE(away.Track(fallen).writer == ana);
@@ -316,6 +317,8 @@ TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it 
     observer.native.Add(fallen, 19, BodyPhase::Dead).awake = true;
     JoinObserver();
     Frame(7);
+    CHECK(observer.Track(fallen).resting);
+    CHECK_FALSE(observer.native.At(fallen).awake);
     CHECK(observer.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
 }
 

@@ -710,7 +710,8 @@ TEST_CASE_METHOD(DeathGames, "A listed ragdoll returns at the step but queued re
 }
 
 TEST_CASE_METHOD(SaveGames, "A wiped party waits for the host to rewind both the guest and a changed world",
-                 "[death][join][load][req:features/respawn:R3][req:features/session:R3][req:features/tools:R2]")
+                 "[death][join][load][req:features/respawn:R3][req:features/session:R3][req:features/tools:R2]"
+                 "[req:general/same-on-every-game:R1]")
 {
     brought.account = 202;
     auto& sheet = brought.sheet.emplace();
@@ -740,6 +741,9 @@ TEST_CASE_METHOD(SaveGames, "A wiped party waits for the host to rewind both the
     const auto death = host.Tools().DrainChat();
     CHECK(death == std::vector<ChatLine>{{{}, {}, "Lydia has perished.", true, true}});
     CHECK(guest.Tools().DrainChat() == death);
+    CHECK_FALSE(host.Life().Screen().visible);
+    CHECK(guest.Life().Screen().visible);
+    CHECK(guest.Life().Screen().stage == RecoveryStage::Counting);
     host.SetPlayer(ana, {first, false});
     Frame(5);
     now += 60000;
@@ -760,6 +764,8 @@ TEST_CASE_METHOD(SaveGames, "A wiped party waits for the host to rewind both the
     CHECK(guest.World() == rewindWorld);
     CHECK(host.PlayingCharacter(ana)->alive);
     CHECK(host.PlayingCharacter(ben)->alive);
+    CHECK_FALSE(host.Life().Screen().visible);
+    CHECK_FALSE(guest.Life().Screen().visible);
     REQUIRE(reader.sheet);
     CHECK(reader.sheet->name == "Lydia");
     CHECK(reader.sheet->level == 7);

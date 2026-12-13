@@ -57,7 +57,8 @@ TEST_CASE("The first of graph replay and body motion to knock or raise a copy do
 }
 
 TEST_CASE_METHOD(BodyGames, "A living knockdown rests reliably through packet loss until the owner's get-up",
-                 "[physics][knock-rest][req:features/physics:E14][req:features/physics:E8]")
+                 "[physics][knock-rest][req:features/physics:E14][req:features/physics:E8]"
+                 "[req:general/close-enough:R1]")
 {
     Fall(false);
     dropMotion = true;
