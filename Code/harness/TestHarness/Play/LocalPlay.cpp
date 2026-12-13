@@ -7,6 +7,7 @@
 #include <Play/PlaySession.h>
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
+#include <Play/SessionExit.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -31,6 +32,7 @@ namespace Coop::LocalPlay
 namespace
 {
 std::unique_ptr<NetworkGame> s_session;
+const Runtime::SessionExit<NetworkGame> s_exit{s_session};
 std::map<std::string, uint64_t> s_bytes;
 CopyProgress s_motion;
 // Keep evidence after a scenario reloads, changes worlds or leaves the session.

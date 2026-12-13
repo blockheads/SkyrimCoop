@@ -9,6 +9,7 @@
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
+#include <Play/SessionExit.h>
 #include <Play/Storage.h>
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/Install.h>
@@ -55,6 +56,7 @@ class Online
 
 NewCharacter s_creator;
 std::unique_ptr<Online> s_online;
+const SessionExit<Online> s_exit{s_online};
 
 void Online::Join(uint64_t aLobby)
 {
