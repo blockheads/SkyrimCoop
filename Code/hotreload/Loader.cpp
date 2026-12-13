@@ -138,7 +138,8 @@ void RemoveOldCopies(const std::filesystem::path& acDirectory, const std::string
             std::filesystem::remove(cEntry.path(), error);
 }
 
-// Loads a fresh copy of the client without starting it.
+// The candidate can coexist with the running client for the entire drain. Its globals
+// must leave process-wide services, hooks and sockets to SKSEPlugin_Load.
 bool LoadCopy(Client& aClient, uint32_t aGeneration)
 {
     const auto cDirectory = s_pluginDirectory / "SkyrimCoop" / "loaded";
@@ -231,7 +232,7 @@ bool HookOutermost()
 void RefuseReload()
 {
     if (s_candidate.Module)
-        FreeLibrary(s_candidate.Module); // A candidate has never run its entry point.
+        FreeLibrary(s_candidate.Module); // The candidate has never run SKSEPlugin_Load.
     s_candidate = {};
     s_request = {};
     Log(std::format("Refused: {}", s_lastError));

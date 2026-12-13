@@ -716,6 +716,7 @@ const char* PrepareUnload()
         return "Papyrus callbacks";
     if (!Play::Finish())
         return "local departure or report export";
+    // Keep this last. Success retires the overlay and character hooks on this frame.
     return Coop::Runtime::PrepareUnload();
 }
 

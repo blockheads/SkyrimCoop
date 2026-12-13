@@ -16,6 +16,8 @@ extern "C"
     __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout();
     __declspec(dllexport) void* SkyrimCoop_MainLoopAddress();
     // On the game thread. A null reason commits to unloading on this same frame.
+    // A refusal keeps the running harness available. Departure, cancellation and releasing
+    // a held animation read can already have happened and are never rolled back.
     __declspec(dllexport) const char* SkyrimCoop_PrepareUnload();
     __declspec(dllexport) void SkyrimCoop_FinishUnload();
 
