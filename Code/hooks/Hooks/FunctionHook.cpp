@@ -174,8 +174,12 @@ namespace Hooks
             if (cEnabled != MH_OK)
             {
                 if (cCreated == MH_OK)
+                {
+                    // Direct calls to Real() still need the original after MinHook frees the trampoline.
+                    *hook.m_ppDetourFunction = hook.m_pSystemFunction;
                     MH_RemoveHook(hook.m_pSystemFunction);
-                // Not ours to remove (a second hook on one target is ALREADY_CREATED): its destructor leaves the target.
+                }
+                // Disarm the destructor even on ALREADY_CREATED, where another hook owns the target.
                 hook.m_ppDetourFunction = nullptr;
                 spdlog::error("Hooks: {} not installed: {}", hook.m_pName ? hook.m_pName : "?", MH_StatusToString(cEnabled));
                 continue;

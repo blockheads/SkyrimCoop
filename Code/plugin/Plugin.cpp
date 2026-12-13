@@ -171,6 +171,7 @@ void Plugin::InstallHooks()
     Hooks::SetHookObserver(&Breadcrumbs::RecordHook);
     ConnectHooks();
     Hooks::Initializer::RunAll();
+    HOOK_COMMIT; // Probes install immediately. Give gameplay detours first claim on each target.
     InstallProbes();
 }
 
