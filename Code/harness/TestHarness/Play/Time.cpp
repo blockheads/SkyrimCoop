@@ -1,4 +1,5 @@
 #include <Forms/TESWeather.h>
+#include <Functions/Core.h>
 #include <Interface/GFxArray.h>
 #include <Interface/Menus/SleepWaitMenu.h>
 #include <Interface/UI.h>
@@ -6,6 +7,7 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <Sky/Sky.h>
+#include <TES.h>
 #include <TestHarness/Play/Time.h>
 #include <TimeManager.h>
 #include <VersionDb.h>
@@ -32,6 +34,13 @@ void ReadTime(nlohmann::json& aGame)
                          {"days_passed", clock->GameDaysPassed->f},
                          {"raw_days", clock->rawDaysPassed},
                          {"scale", clock->TimeScale->f}};
+
+    // Pair this frame's active effects with the local process clock, including on the guest.
+    if (auto* lists = Coop::Runtime::Ready() ? ProcessLists::Get() : nullptr)
+    {
+        ENGINE_FUNCTION(readClock, 41337);
+        aGame["process_seconds"] = readClock(lists);
+    }
 
     auto* ui = UI::Get();
     if (!ui || ui->closingAllMenus)

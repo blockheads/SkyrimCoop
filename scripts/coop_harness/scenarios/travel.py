@@ -1,8 +1,11 @@
 """Scenarios travel for the co-op harness."""
 import math
 import time
+from contextlib import ExitStack
+
 from ..comparisons import distance, is_close
 from ..common import (
+    ESCAPE_KEY,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
@@ -13,7 +16,7 @@ from ..common import (
     RIVER_CELL,
     RIVER_SPOT,
 )
-from ..errors import TestFailure
+from ..utilities import log
 
 
 def scenario_teleport_keeps_copies(ctx):
@@ -148,41 +151,189 @@ def scenario_party_quick_travel(ctx):
     finally:
         ctx.both_go(HOME_CELL)
 
-def scenario_party_fast_travels(ctx):
-    """The party fast travels from the river to Riverwood within one worldspace, twice: the host leads and
-    the client follows (the party tether), then the client leads and the host follows. The host's trip
-    passes time and the client keeps the host's time; each time both games end up showing the other
-    player in Riverwood. Fast travel here is the console's FastTravel: it queues the same move, with the
-    marker, as the map's."""
-    def hour(instance):
-        return ctx.game_state(instance).get("time", {}).get("hour")
-    try:
-        ctx.both_go("river", RIVER_CELL)
-        before, client_before = hour(""), ctx.player_cell("client")
-        ctx.travel("", lambda: ctx.console_on("", f"fasttravel {INN_DOOR_OUTSIDE:X}"), ctx.player_cell(""))
-        passed = (hour("") - before) % 24
-        if passed < 0.5:
-            raise ctx.failure(f"the host's trip passed {passed:.2f} h: fast travel passes time")
-        ctx.follows("client", client_before)
-        ctx.players_together("in Riverwood, the host leading")
-        ctx.wait_for("[client] keeps the host's time", lambda: is_close(hour("client"), hour(""), 0.1), 10)
-        try:
-            ctx.wait_for("[client] keeps the host's days passed and date", ctx.same_calendar, 10)
-        except TestFailure:
-            raise ctx.failure(ctx.calendars("[client] off the host's calendar after its trip"))
 
-        ctx.both_go("river", RIVER_CELL)
-        host_before = ctx.player_cell("")
-        trip_start = hour("")
-        ctx.travel("client", lambda: ctx.console_on("client", f"fasttravel {INN_DOOR_OUTSIDE:X}"), ctx.player_cell("client"))
-        ctx.follows("", host_before)
-        ctx.players_together("in Riverwood, the client leading")
-        ctx.wait_for("the guest's trip advances the host clock", lambda: (hour("") - trip_start) % 24 > 0.5, 10)
-        ctx.wait_for("the guest's trip keeps the party date", ctx.same_calendar, 10)
-        ctx.wait_for("[client] keeps the host's time after its own trip", lambda: is_close(hour("client"), hour(""), 0.1), 10)
-        ctx.hold()
+# hand-written: compare 41337 with a native ActiveEffect through a shared rest and both map leaders.
+_PLAYERS = ("host", "guest")
+_BLESSING = 0xFB99A  # Same timed blessing as guest_keeps_own_state_on_reload.
+_DISPELLED = 0x40000  # ActiveEffect::kDispelled
+
+
+def _hours(clock):
+    return 24 * clock["raw_days"] + clock["hour"]
+
+
+def _blessing(effects):
+    active = (e for e in effects if e["spell"] == _BLESSING and not (e["flags"] & _DISPELLED)
+              and 0 <= e["elapsed"] < e["duration"])
+    return max(active, key=lambda e: (e["duration"], e["effect"]), default=None)
+
+
+def _timer(ctx, who):
+    # A fresh status RPC pairs the raw effect with its clock in one frame, even during a pause.
+    status = ctx.player_command(who, {"cmd": "status"})
+    game = status["game"]
+    effects = status.get("world", {}).get("20", {}).get("effects")
+    seconds, clock = game.get("process_seconds"), game.get("time", {})
+    scale = clock.get("scale")
+    if (effects is None or seconds is None or not math.isfinite(seconds) or seconds < 0
+            or scale is None or not math.isfinite(scale) or scale <= 0):
+        raise ctx.failure(f"[{who}] need player effects and a live process_seconds clock, got {seconds}, {clock}")
+    effect = _blessing(effects)
+    if not effect:
+        return None
+    return dict(process=seconds, effect=effect["effect"], duration=effect["duration"],
+                elapsed=effect["elapsed"], scale=scale, hour=_hours(clock),
+                paused=game.get("pauses"), remaining=game.get("sleep_seconds"))
+
+
+def _timers(ctx):
+    samples = {who: _timer(ctx, who) for who in _PLAYERS}
+    for who, timer in samples.items():
+        if not timer:
+            raise ctx.failure(f"[{who}] timed blessing {_BLESSING:X} missing or expired")
+    return samples
+
+
+def _timer_deltas(before, after, wall, *, wait_hours=0, leader=None):
+    """40485 puts wait time in 41337. Only 40445's leader gets a separate update outside that clock."""
+    scale = before["host"]["scale"]
+    process = {who: after[who]["process"] - before[who]["process"] for who in _PLAYERS}
+    effects = {who: after[who]["elapsed"] - before[who]["elapsed"] for who in _PLAYERS}
+    calendar = (after["host"]["hour"] - before["host"]["hour"]) * 3600 / scale
+    # The host calendar also includes ordinary play while leaving and arriving. Subtract that once.
+    trip = calendar - process["host"] if leader else 0
+    estimate = process["host"] + (trip if leader == "guest" else 0)
+    summary = (f"wall {wall:.2f}s, scale {scale:g}, calendar/scale {calendar:.2f}s, trip {trip:.2f}s, "
+               f"host clock/effect {process['host']:.2f}/{effects['host']:.2f}s, "
+               f"guest clock/effect {process['guest']:.2f}/{effects['guest']:.2f}s, "
+               f"host estimate for guest {estimate:.2f}s (error {estimate - effects['guest']:+.2f}s)")
+    if leader and trip * scale < 1800:
+        raise ValueError(f"less than half an hour skipped on the trip, {summary}")
+    if wait_hours and not math.isclose(calendar, process["host"], abs_tol=1):
+        raise ValueError(f"wait advanced the calendar and host clock differently, {summary}")
+    waited = wait_hours * 3600 / scale
+    for who in _PLAYERS:
+        start, end = before[who], after[who]
+        if start["scale"] != scale or any(start[k] != end[k] for k in ("scale", "effect", "duration")):
+            raise ValueError(f"[{who}] scale or blessing changed, {start} -> {end}")
+        # Wall time only bounds ordinary play. A load may stop one game's clock longer than the other's.
+        # Allow float rounding in the wait steps and a frame already in progress at the sample.
+        if not max(0, waited - 0.05) <= process[who] <= waited + wall + 1:
+            raise ValueError(f"[{who}] unexpected process clock advance, {summary}")
+        if not wait_hours and not leader and min(process[who], effects[who]) < 0.5:
+            raise ValueError(f"[{who}] no sustained ordinary play, {summary}")
+        expected = process[who] + (trip if who == leader else 0)
+        # Each player can still be between actor updates at the two endpoints.
+        if effects[who] < 0 or not math.isclose(effects[who], expected, abs_tol=0.5):
+            raise ValueError(f"[{who}] expected {expected:.2f}s on the blessing, {summary}")
+    return summary
+
+
+def _check_timers(ctx, phase, before, started, **action):
+    after = _timers(ctx)
+    try:
+        summary = _timer_deltas(before, after, time.monotonic() - started, **action)
+    except ValueError as error:
+        raise ctx.failure(f"Actor timers during {phase}: {error}") from None
+    log(f"Actor timers during {phase}: {summary}")
+
+
+def _check_pause(ctx):
+    # The countdown owns a real pause. Compare frames between native steps, never across one.
+    first = None
+
+    def still():
+        nonlocal first
+        now = _timers(ctx)
+        if not all(s["paused"] and s["remaining"] for s in now.values()):
+            first = None
+            return False
+        if not first or any(first[0][who]["remaining"] != now[who]["remaining"] for who in _PLAYERS):
+            first = now, time.monotonic()
+            return False
+        start, at = first
+        if time.monotonic() - at < 0.2:
+            return False
+        for who in _PLAYERS:
+            if any(start[who][k] != now[who][k] for k in ("process", "elapsed", "effect", "duration")):
+                raise ctx.failure(f"[{who}] actor timers changed while paused: {start[who]} -> {now[who]}")
+        log(f"Actor timers paused for {time.monotonic() - at:.2f}s at {now}")
+        return True
+
+    ctx.wait_for("both clocks and effects stay still between wait steps", still, 4,
+                 explain=lambda: f"last paused readings {first}")
+
+
+def _walk_and_wait(ctx):
+    position = ctx.wait_for("the guest is on the starting floor", lambda: ctx.my_position("guest"), 5)
+    started, before = time.monotonic(), _timers(ctx)
+    ctx.press("guest", "forward")
+    try:
+        walking = time.monotonic()
+
+        def moved():
+            current = ctx.my_position("guest")
+            return current and distance(position[:2], current[:2]) >= 64 and time.monotonic() - walking >= 1.5
+
+        ctx.wait_for("the guest walks with the timed blessing", moved, 5)
     finally:
-        ctx.both_go(HOME_CELL)
+        ctx.release("guest", "forward")
+    _check_timers(ctx, "walking", before, started)
+
+    hours = 2  # Leave a second pause window if the first countdown step coincides with opening the menu.
+    started, before = time.monotonic(), _timers(ctx)
+    try:
+        ctx.begin_shared_wait("guest", hours)
+        _check_pause(ctx)
+        ctx.wait_for("both games finish waiting", lambda: all(ctx.takes_input(who) for who in _PLAYERS), 15)
+        ctx.wait_for("both calendars agree after waiting", ctx.same_calendar, 5)
+        _check_timers(ctx, "the shared wait", before, started, wait_hours=hours)
+    finally:
+        for who in _PLAYERS:
+            if ctx.shared_wait_menu(who):
+                ctx.tap_key(who, ESCAPE_KEY)
+
+
+def scenario_party_fast_travels(ctx):
+    """Walk, wait and follow the same timed blessing as each player leads the party to Riverwood.
+    Console FastTravel queues the same move with the marker as the map."""
+
+    def dispel(who):
+        ctx.console_on(who, f"player.dispel {_BLESSING:X}")
+        ctx.wait_for(f"[{who}] the fixture blessing is gone", lambda: not _timer(ctx, who), 5)
+
+    home = ctx.player_cell("host")
+
+    def return_home():
+        if ctx.player_cell("host") != home:
+            ctx.both_go(HOME_CELL)
+
+    with ExitStack() as cleanup:
+        for who in _PLAYERS:
+            if _timer(ctx, who):
+                raise ctx.failure(f"[{who}] start without the fixture blessing {_BLESSING:X}")
+            cleanup.callback(dispel, who)
+            ctx.console_on(who, f"player.cast {_BLESSING:X} player left")
+            ctx.wait_for(f"[{who}] the timed blessing is active", lambda who=who: _timer(ctx, who), 5)
+        _walk_and_wait(ctx)
+        cleanup.callback(return_home)
+        for leader, follower in (("host", "guest"), ("guest", "host")):
+            ctx.both_go("river", RIVER_CELL)
+            other_cell = ctx.player_cell(follower)
+            started, before = time.monotonic(), _timers(ctx)
+            ctx.travel(leader, lambda leader=leader: ctx.console_on(leader, f"fasttravel {INN_DOOR_OUTSIDE:X}"),
+                       ctx.player_cell(leader))
+            ctx.follows(follower, other_cell)
+            phase = f"fast travel with the {leader} leading"
+            ctx.players_together(f"in Riverwood after {phase}")
+            ctx.wait_for("the trip advances the host calendar",
+                         lambda: _hours(ctx.calendar("host")) - before["host"]["hour"] >= 0.5, 10)
+            ctx.wait_for("the guest keeps the host's days passed and date", ctx.same_calendar, 10,
+                         explain=lambda: ctx.calendars("after fast travel"))
+            ctx.wait_for("the guest keeps the host's hour",
+                         lambda: is_close(ctx.calendar("guest")["hour"], ctx.calendar("host")["hour"], 0.1), 10)
+            _check_timers(ctx, phase, before, started, leader=leader)
+        ctx.hold()
 
 
 ARRIVAL_GAP = 500.0  # units from a MoveTo's target: the party arrives beside the one moved
