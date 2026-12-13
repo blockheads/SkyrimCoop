@@ -191,7 +191,5 @@ void Game::Install(const WorldSave& aRecords)
     for (const auto& sample : aRecords.bodies)
         if (sample.phase == BodyPhase::Loose)
             Notice(MessageFrom<NotifyBodyTrack>({sample, m_hostId, true}));
-    for (const auto& list : aRecords.inventory.aliases)
-        Notice(MessageFrom<NotifyAlias>(list));
 }
 } // namespace Coop

@@ -47,9 +47,12 @@ void Inventory::OnTaken(const Taken& aTaken)
     {
     case Receipt::Ignore:
         return;
-    case Receipt::Shared:
-        Mirror(PlacedAlias(aTaken.object, aTaken.stack.item), aTaken.stack);
+    case Receipt::Shared: {
+        const auto list = PlacedAlias(aTaken.object, aTaken.stack.item);
+        const AliasMove move{.actor = m_actor, .list = list, .target = m_actor, .stack = aTaken.stack};
+        m_mirrors.try_emplace(list.stack, MirrorMove{move});
         break;
+    }
     case Receipt::Collect: {
         auto& total = m_view.amounts[aTaken.stack.item];
         const auto next = ApplyAmount(total, aTaken.stack.count);

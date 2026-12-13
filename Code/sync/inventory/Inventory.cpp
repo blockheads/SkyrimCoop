@@ -55,12 +55,6 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     if (const auto* offer = MessageAs<NotifyStock>(aNotice))
         m_view.offers[{offer->merchant, offer->item}] = *offer;
-    else if (const auto* list = MessageAs<NotifyAlias>(aNotice))
-    {
-        if (NewlyHeld(Find(m_view.aliases, list->stack), *list))
-            Mirror(*list);
-        m_view.aliases[list->stack] = *list;
-    }
     else if (const auto* dress = MessageAs<NotifyDress>(aNotice))
     {
         if (dress->item != ItemId{} && dress->item < ItemId{0xff000000})

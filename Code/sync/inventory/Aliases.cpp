@@ -1,7 +1,6 @@
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
-#include <utility>
 
 namespace Coop
 {
@@ -32,9 +31,7 @@ void Inventory::EditAliases()
 AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
 {
     const auto& move = aWork.move;
-    if (!move.placed)
-        return {move, AliasAccess::Cancelled};
-    const auto& stack = *move.placed;
+    const auto& stack = move.stack;
     const auto id = move.list.source;
     if (aWork.operation == AliasOperation::Move)
     {
@@ -73,22 +70,13 @@ AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
 AliasObservation Inventory::Transfer(const AliasWork& aWork)
 {
     const auto& move = aWork.move;
-    auto* aliases = m_port.Aliases();
-    if (!move.placed && !aliases)
-        return {move, AliasAccess::Cancelled};
     if (aWork.operation == AliasOperation::Move)
-        m_echo = Amount{StackKey{move.list.item}, 1};
-    const auto result = move.placed ? PickUpAlias(aWork) : aliases->Transfer(aWork);
+        m_echo = Amount{StackKey{move.stack.item.base}, 1};
+    const auto result = PickUpAlias(aWork);
     m_echo.reset();
     if (result.access == AliasAccess::Observed)
-        StackChanged(move.list.item);
+        StackChanged(move.stack.item.base);
     return result;
-}
-
-void Inventory::Mirror(const AliasStack& aList, std::optional<Quantity> aPlaced)
-{
-    AliasMove move{.actor = m_actor, .list = aList, .target = m_actor, .placed = std::move(aPlaced)};
-    m_mirrors.try_emplace(aList.stack, MirrorMove{std::move(move)});
 }
 
 void Inventory::MirrorAliases()

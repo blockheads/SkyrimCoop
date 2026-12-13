@@ -37,47 +37,9 @@ void HostInventory::ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount
     Charge(aPicker, aItem, aCount, aContext);
 }
 
-void HostInventory::RegisterAlias(const AliasStack& aList)
-{
-    if (m_aliases.emplace(aList.stack, aList).second)
-        m_out.Publish(MessageFrom<NotifyAlias>(aList));
-}
-
-void HostInventory::OnAlias(PlayerId aSender, const AliasTake& aRequest)
-{
-    const auto id = aRequest.stack;
-    if (const auto* pending = Find(m_pending, id); pending && pending->work.move.placed)
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({id, Reason::Held}));
-    const auto* list = Find(m_aliases, id);
-    const auto* host = FindPlayer(m_host);
-    if (!host)
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({id, Reason::Ineligible}));
-    switch (DecideAlias(FindPlayer(aSender), list, aRequest, m_pending.contains(id)))
-    {
-    case AliasStart::Refuse:
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({id, Reason::Gone}));
-    case AliasStart::Queue:
-        m_pending.at(id).waiting.emplace_back(aSender, aRequest);
-        return;
-    case AliasStart::Start: {
-        const AliasMove move{m_out.NewAction(), aSender, aRequest.actor, *list, host->body};
-        m_pending.emplace(id, Transfer{{move, AliasOperation::Move}});
-        return;
-    }
-    }
-}
-
 bool HostInventory::EligibleMove(const AliasMove& aMove) const
 {
-    if (aMove.placed)
-    {
-        const auto* item = Find(m_objects, aMove.list.source);
-        if (!item || !item->present || *aMove.placed != Quantity{item->item, item->count})
-            return false;
-        const auto current = PlacedAlias(item->object, item->item);
-        return CanMove(aMove, FindPlayer(aMove.finder), FindPlayer(m_host), &current);
-    }
-    return CanMove(aMove, FindPlayer(aMove.finder), FindPlayer(m_host), Find(m_aliases, aMove.list.stack));
+    return CanMove(aMove, FindPlayer(aMove.finder), FindPlayer(m_host), Find(m_objects, aMove.list.source));
 }
 
 void HostInventory::BetweenFrames(Inventory& aLocal)
@@ -125,45 +87,21 @@ void HostInventory::Finish(SubjectId aStack)
 {
     const auto finished = m_pending.extract(aStack);
     const auto& move = finished.mapped().work.move;
-    if (move.placed)
+    auto& item = m_objects.at(move.list.source);
+    if (finished.mapped().step != AliasStep::Commit)
     {
-        auto& item = m_objects.at(move.list.source);
-        if (finished.mapped().step != AliasStep::Commit)
-        {
-            m_out.Publish(MessageFrom<NotifyLooseItem>(item));
-            return m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({item.object, Reason::TransferFailed}));
-        }
-        const Taken taken{item.object, item.grip, move.finder, *move.placed};
-        if (item.grip)
-            m_hands.at(item.grip->writer).holding = {};
-        item.grip.reset();
-        item.present = false;
-        m_images.erase(item.object);
-        if (item.drop)
-            item.drop->image = {};
-        // Only the native bag change accounts for a binding. The receipt tells other games what to move.
-        return m_out.Publish(MessageFrom<NotifyTaken>(taken));
+        m_out.Publish(MessageFrom<NotifyLooseItem>(item));
+        return m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({item.object, Reason::TransferFailed}));
     }
-    auto& list = m_aliases.at(aStack);
-    list.inParty = finished.mapped().step == AliasStep::Commit;
-    m_out.Publish(MessageFrom<NotifyAlias>(list));
-    if (list.inParty)
-        m_out.Broadcast(MessageFrom<NotifyAliasMoved>({move.action, aStack, move.finder}));
-    else
-        m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({aStack, Reason::TransferFailed}));
-
-    // A refusal can start the next eligible move. Hand it the rest of the queue.
-    auto& waiting = finished.mapped().waiting;
-    while (!waiting.empty())
-    {
-        const auto [sender, request] = waiting.front();
-        waiting.pop_front();
-        OnAlias(sender, request);
-        if (auto* next = Find(m_pending, aStack))
-        {
-            next->waiting.swap(waiting);
-            return;
-        }
-    }
+    const Taken taken{item.object, item.grip, move.finder, move.stack};
+    if (item.grip)
+        m_hands.at(item.grip->writer).holding = {};
+    item.grip.reset();
+    item.present = false;
+    m_images.erase(item.object);
+    if (item.drop)
+        item.drop->image = {};
+    // Only the native bag change accounts for a binding. The receipt tells other games what to move.
+    m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
 } // namespace Coop

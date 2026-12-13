@@ -5,11 +5,10 @@
 using namespace Coop;
 TEST_CASE("Both holders, list, life and action identify an alias result", "[req:features/items:E4]")
 {
-    const AliasMove move{ActionId{55},
-                         PlayerId{88},
-                         {SubjectId{7}, LifeId{2}},
-                         {SubjectId{11}, SubjectId{12}, ItemId{13}},
-                         {SubjectId{42}, LifeId{9}}};
+    StackKey item{ItemId{0x39654}};
+    item.alias = SubjectId{0x3964500000010};
+    const AliasMove move{ActionId{55}, PlayerId{88}, {SubjectId{7}, LifeId{2}}, PlacedAlias(SubjectId{12}, item),
+                         {SubjectId{42}, LifeId{9}}, {item, 1}};
     AliasWork pending{move, AliasOperation::Move};
     AliasObservation seen{move, AliasAccess::Observed, false, true};
     CHECK(ResolveAlias(&pending, seen) == AliasStep::Commit);
@@ -18,6 +17,9 @@ TEST_CASE("Both holders, list, life and action identify an alias result", "[req:
     CHECK(ResolveAlias(&pending, seen) == AliasStep::Ignore);
     seen.move = move;
     seen.move.target.life = LifeId{99};
+    CHECK(ResolveAlias(&pending, seen) == AliasStep::Ignore);
+    seen.move = move;
+    seen.move.stack.item.alias = SubjectId{0x3964500000011};
     CHECK(ResolveAlias(&pending, seen) == AliasStep::Ignore);
     seen.move = move;
     seen.atTarget = false;
@@ -33,7 +35,7 @@ TEST_CASE("Only a quest-created fill needs to resolve a different local form on 
     const SubjectId source{0x39646};
     StackKey item{ItemId{0x39654}};
     item.quest = true;
-    AliasMove move{.list = PlacedAlias(source, item), .placed = Quantity{item, 1}};
+    AliasMove move{.list = PlacedAlias(source, item), .stack = {item, 1}};
     const std::array local{SubjectId{0xff012345}};
     const std::array returned{source};
     CHECK_FALSE(HoldersChanged(move, {}, local));
@@ -41,12 +43,46 @@ TEST_CASE("Only a quest-created fill needs to resolve a different local form on 
     CHECK(HoldersChanged(move, {item.base}, {}));
 
     item.alias = SubjectId{0x3964500000010};
-    move.placed = Quantity{item, 1};
+    move.stack = {item, 1};
     move.list = PlacedAlias(source, item);
     CHECK_FALSE(HoldersChanged(move, {}, local));
     move.list = PlacedAlias(item.alias, item);
     CHECK_FALSE(HoldersChanged(move, {}, {}));
     CHECK(HoldersChanged(move, {}, local));
+}
+
+TEST_CASE("A deferred pickup requires the same placed stack, finder and host life", "[req:features/items:E4]")
+{
+    const Taker finder{{SubjectId{7}, LifeId{2}}};
+    Taker host{{SubjectId{42}, LifeId{9}}};
+    LooseItem current{SubjectId{12}, StackKey{ItemId{0x39654}}, true};
+    current.item.alias = SubjectId{0x3964500000010};
+    const AliasMove move{ActionId{55}, PlayerId{88}, finder.body, PlacedAlias(current.object, current.item),
+                         host.body, {current.item, 1}};
+    CHECK(CanMove(move, &finder, &host, &current));
+    CHECK_FALSE(CanMove(move, nullptr, &host, &current));
+    CHECK_FALSE(CanMove(move, &finder, &host, nullptr));
+    SECTION("The holder has a new life")
+    {
+        host.body.life = LifeId{10};
+    }
+    SECTION("The same list is on a different reference")
+    {
+        current.object = SubjectId{13};
+    }
+    SECTION("The list was taken")
+    {
+        current.present = false;
+    }
+    SECTION("The count changed")
+    {
+        ++current.count;
+    }
+    SECTION("The same alias changed ownership")
+    {
+        current.item.owner = ItemId{42};
+    }
+    CHECK_FALSE(CanMove(move, &finder, &host, &current));
 }
 
 TEST_CASE("Only one proven binding can be improved and its wear stays local",

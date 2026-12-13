@@ -21,7 +21,6 @@ class HostInventory
     void InterruptOffers(GameLoop);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
-    void RegisterAlias(const AliasStack& aList);
     void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);
 
     void Place(LooseItem aItem);
@@ -151,12 +150,10 @@ class HostInventory
     std::map<OfferKey, Listing> m_stock;
     std::map<SubjectId, int32_t> m_tills;
     std::map<PlayerId, uint64_t> m_reports;
-    void OnAlias(PlayerId aSender, const AliasTake& aRequest);
     struct Transfer
     {
         AliasWork work;
         AliasStep step{AliasStep::Ready};
-        std::deque<std::pair<PlayerId, AliasTake>> waiting;
     };
     [[nodiscard]] bool EligibleMove(const AliasMove& aMove) const;
     void Finish(SubjectId aStack);
@@ -169,7 +166,6 @@ class HostInventory
         int64_t reported{}, paid{};
     };
     std::map<PlayerId, GoldChanges> m_gold;
-    std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
     Roster m_roster;
     std::map<SubjectId, LooseItem> m_objects;

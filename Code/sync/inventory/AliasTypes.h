@@ -11,7 +11,7 @@ struct AliasMove
     ActorLife actor;
     AliasStack list;
     ActorLife target;
-    std::optional<Quantity> placed; // 40533 on this reference, otherwise 16059 on a holder list.
+    Quantity stack;
     bool operator==(const AliasMove&) const = default;
 };
 
@@ -50,11 +50,5 @@ enum class AliasStep : uint8_t
     Inspect,
     WaitForReaders,
     WaitForHolders
-};
-enum class AliasStart : uint8_t
-{
-    Refuse,
-    Queue,
-    Start
 };
 } // namespace Coop

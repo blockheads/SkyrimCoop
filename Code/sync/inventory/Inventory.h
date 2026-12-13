@@ -66,7 +66,6 @@ class Inventory
     }
     [[nodiscard]] AliasObservation Transfer(const AliasWork& aWork);
     [[nodiscard]] AliasObservation PickUpAlias(const AliasWork& aWork);
-    void Mirror(const AliasStack& aList, std::optional<Quantity> aPlaced = {});
     void MirrorAliases();
     void EditAliases();
     void SendMotion();

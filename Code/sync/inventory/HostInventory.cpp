@@ -158,7 +158,7 @@ std::vector<ItemId> HostInventory::TakeKeys(GameLoop)
 bool HostInventory::PendingPickup(SubjectId aObject) const
 {
     for (const auto& [id, pending] : m_pending)
-        if (pending.work.move.placed && pending.work.move.list.source == aObject)
+        if (pending.work.move.list.source == aObject)
             return true;
     return false;
 }
@@ -266,8 +266,6 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         return OnTrade(aSender, *trade);
     if (const auto* report = MessageAs<RequestAmount>(aMessage))
         return OnReport(aSender, *report);
-    if (const auto* alias = MessageAs<RequestAlias>(aMessage))
-        return OnAlias(aSender, *alias);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
         return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
     if (const auto* release = MessageAs<RequestRelease>(aMessage))
@@ -288,8 +286,6 @@ void HostInventory::WriteSnapshot(PlayerId aRecipient)
     for (const auto& [key, listing] : m_stock)
         if (const auto offer = OfferFor(aRecipient, key))
             m_out.SendTo(aRecipient, MessageFrom<NotifyStock>(*offer));
-    for (const auto& [id, list] : m_aliases)
-        m_out.SendTo(aRecipient, MessageFrom<NotifyAlias>(list));
     for (const auto& [id, item] : m_objects)
         m_out.SendTo(aRecipient, MessageFrom<NotifyLooseItem>(item));
 }

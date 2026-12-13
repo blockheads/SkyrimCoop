@@ -19,8 +19,6 @@ SavedInventory HostInventory::Snapshot(GameLoop) const
             if (const auto* form = Find(m_images, id))
                 saved.drop->image = *form;
     }
-    for (const auto& [id, list] : m_aliases)
-        result.aliases.push_back(list);
     for (const auto& [key, listing] : m_stock)
         result.stock.push_back({key.merchant, key.item, listing.revision, listing.count, m_tills.at(key.merchant)});
     return result;

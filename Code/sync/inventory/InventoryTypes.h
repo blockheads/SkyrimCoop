@@ -148,7 +148,6 @@ struct InventoryView
     std::map<SubjectId, LooseItem> objects;
     std::map<StackKey, int64_t> amounts;
     std::map<OfferKey, Stock> offers;
-    std::map<SubjectId, AliasStack> aliases;
     std::optional<AliasMoved> lastMove;
     std::optional<Unavailable> refusal;
     [[nodiscard]] int64_t CountStack(const StackKey& aItem) const

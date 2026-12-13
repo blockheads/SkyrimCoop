@@ -126,25 +126,11 @@ bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChang
     return BoundCount(aPlayer, aChange.item) + aChange.delta <= BoundCount(aHost, aChange.item);
 }
 
-bool NewlyHeld(const AliasStack* apOld, const AliasStack& aList)
-{
-    // An image already contains the host's physical move. Only a transition needs another original call.
-    return aList.inParty && apOld && !apOld->inParty && apOld->stack == aList.stack &&
-           apOld->source == aList.source && apOld->item == aList.item;
-}
-
-AliasStart DecideAlias(const Taker* apPlayer, const AliasStack* apStack, const AliasTake& aRequest, bool aPending)
-{
-    if (!Eligible(apPlayer, aRequest.actor) || !apStack || apStack->stack != aRequest.stack ||
-        apStack->source != aRequest.source || apStack->inParty)
-        return AliasStart::Refuse;
-    return aPending ? AliasStart::Queue : AliasStart::Start;
-}
-
-bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost, const AliasStack* apCurrent)
+bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost, const LooseItem* apCurrent)
 {
     return Eligible(apPlayer, aMove.actor) && apHost && apHost->body == aMove.target && apCurrent &&
-           *apCurrent == aMove.list;
+           apCurrent->present && PlacedAlias(apCurrent->object, apCurrent->item) == aMove.list &&
+           apCurrent->item == aMove.stack.item && apCurrent->count == aMove.stack.count;
 }
 
 bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared)
@@ -152,7 +138,7 @@ bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged, st
     const auto& list = aMove.list;
     // A created fill reports a game-local form number. Any appearance can prompt a retry.
     // The port still resolves the exact alias, and an issued host move can only be inspected.
-    const bool created = aMove.placed && list.source == aMove.placed->item.alias;
+    const bool created = list.source == aMove.stack.item.alias;
     return aChanged.contains(list.item) || (created && !aAppeared.empty()) ||
            std::ranges::find(aAppeared, list.source) != aAppeared.end();
 }
@@ -176,8 +162,7 @@ AliasStep ResolveAlias(const AliasWork* apPending, const AliasObservation& aSeen
     if (aSeen.atSource == false && aSeen.atTarget == true)
         return AliasStep::Commit;
     // 40533 removes the reference. Its handle can already be gone when the same unique fill is in the bag.
-    if (apPending->move.placed && apPending->move.placed->item.alias != SubjectId{} && !aSeen.atSource &&
-        aSeen.atTarget == true)
+    if (apPending->move.stack.item.alias != SubjectId{} && !aSeen.atSource && aSeen.atTarget == true)
         return AliasStep::Commit;
     if (aSeen.atSource == true && aSeen.atTarget == false)
         return AliasStep::Reject;
