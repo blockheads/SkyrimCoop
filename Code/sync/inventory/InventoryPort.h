@@ -69,7 +69,7 @@ struct InventoryPort
     }
     [[nodiscard]] virtual bool WouldSteal(SubjectId aObject) const = 0;
     // One form lookup. Bulk checks and ordinary pickups can skip native display names.
-    [[nodiscard]] virtual ItemInfo DescribeItem(ItemId aBase, ItemNames aNames = ItemNames::All) = 0;
+    [[nodiscard]] virtual ItemInfo DescribeItem(ItemId aBase, ItemNames aNames) = 0;
     // Equip the observed garment without a wear lock. False only while the call must wait.
     virtual bool Dress(const Quantity& aCarried) = 0;
     // The host reads the placed reference on the serial thread before awarding it.

@@ -71,7 +71,7 @@ struct FakeHolders final : HolderPort
     }
     std::string ItemName(ItemId aItem) override
     {
-        return m_inventory.DescribeItem(aItem).name;
+        return m_inventory.DescribeItem(aItem, ItemNames::All).name;
     }
     void Notify(std::string_view aMessage) override
     {

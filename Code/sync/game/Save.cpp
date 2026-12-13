@@ -182,7 +182,7 @@ bool Game::Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aForm
     if (AnnounceGift(aCause, stack.base, *credits))
     {
         if (!aFormName)
-            aFormName = m_ports.inventory.DescribeItem(stack.base).name;
+            aFormName = m_ports.inventory.DescribeItem(stack.base, ItemNames::All).name;
         host.tools.PartyItem(loop, stack, *aFormName, {});
     }
     return true;

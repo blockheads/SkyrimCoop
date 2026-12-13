@@ -242,7 +242,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             for (const auto& taken : bindings)
             {
                 const auto& item = taken.stack.item;
-                const auto form = m_ports.inventory.DescribeItem(item.base);
+                const auto form = m_ports.inventory.DescribeItem(item.base, ItemNames::All);
                 live.host->tools.PartyItem(loop, item, form.name, taken.winner);
             }
         live.copies.Update(loop, aNow);
@@ -438,7 +438,7 @@ void Game::TransferItems()
             }
             else if (auto gift = result.gift)
             {
-                auto form = m_ports.inventory.DescribeItem(gift->item);
+                auto form = m_ports.inventory.DescribeItem(gift->item, ItemNames::All);
                 gift->key = form.key;
                 static_cast<void>(Grant(*gift, GrantCause::Story, std::move(form.name)));
             }
@@ -451,7 +451,9 @@ void Game::TransferItems()
                     host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
                                        result.owner, *amount);
                 const auto base = amount->item.base;
-                const auto form = credited || amount->delta <= 0 ? ItemInfo{} : m_ports.inventory.DescribeItem(base);
+                const auto form = credited || amount->delta <= 0
+                                      ? ItemInfo{}
+                                      : m_ports.inventory.DescribeItem(base, ItemNames::All);
                 const bool key = FoundHolderKey(*amount, form.key, credited);
                 const bool binding = FoundHolderBinding(*amount, result.source.has_value(), credited);
                 // An exchange between two players stays inside the party.

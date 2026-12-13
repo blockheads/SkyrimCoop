@@ -57,7 +57,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::set<ItemId> keys;
     std::map<ItemId, std::string> names{{kGold, "Gold"}};
     std::map<ItemId, int> formReads, nameReads;
-    ItemInfo DescribeItem(ItemId aBase, ItemNames aNames = ItemNames::All) override
+    ItemInfo DescribeItem(ItemId aBase, ItemNames aNames) override
     {
         ++formReads[aBase];
         const bool key = keys.contains(aBase);
