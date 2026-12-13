@@ -60,11 +60,14 @@ struct ImageSpaceModifierInstanceForm : ImageSpaceModifierInstance
     static constexpr float kNotStarted = -10001.f; // 18567 writes the clock on the first render.
     static constexpr uint32_t kSkipSave = 1;       // 35656
     static constexpr uint32_t kCrossFade = 2 | 4;  // 35657 restores the two cross-fade pointers.
-    uint8_t pad8[0x20 - 0x8];
+    uint8_t pad8[0x14 - 0x8];
+    float strength;
+    uint8_t pad18[0x20 - 0x18];
     float started;
     uint32_t flags;
     TESImageSpaceModifier* pImod;
 };
+static_assert(offsetof(ImageSpaceModifierInstanceForm, strength) == 0x14);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, started) == 0x20);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, flags) == 0x24);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, pImod) == 0x28);

@@ -1,4 +1,6 @@
 """A late guest inherits a running effect and a held fade exactly once."""
+import math
+
 from . import pickup, population
 from ..common import FADE_TO_BLACK_IMOD, HOME_CELL
 from ..utilities import log
@@ -13,11 +15,14 @@ def images(ctx, who):
     return [image for image in ctx.screen(who)["images"] if image["form"] in STAGED]
 
 
-def age(rows):
+def age(rows, held_strength):
     if len(rows) != 2 or {row["form"] for row in rows} != {SEQUENCE, HOLD}:
         return None
     sequence = next(row for row in rows if row["form"] == SEQUENCE)
     hold = next(row for row in rows if row["form"] == HOLD)
+    if not (math.isclose(hold["strength"], held_strength, abs_tol=1e-5)
+            and math.isclose(sequence["strength"], 0.1, abs_tol=1e-5)):
+        return None
     value = sequence["elapsed"]
     if sequence["animated"] and not hold["animated"] and 0 < value < sequence["duration"]:
         return value
@@ -27,7 +32,7 @@ def age(rows):
 def run(ctx):
     """Observe a short fade expiring, then join mid-sequence and remove each survivor on both games."""
     population.fresh(ctx, HOME_CELL)
-    ctx.start_session("", _game=ctx.host)
+    session = ctx.start_session("", _game=ctx.host)
     if images(ctx, "host"):
         raise ctx.failure("The host already has an effect needed by the image check")
     last = {}
@@ -41,13 +46,30 @@ def run(ctx):
     ctx.wait_for("three distinct effects before the fade ends",
                  lambda: {row["form"] for row in sample("host")} == STAGED, 5, explain=lambda: str(last))
     ctx.wait_for("short fade ended while the other two stayed active",
-                 lambda: (age(sample("host")) or 0) >= 4, 10, explain=lambda: str(last))
-    initial = age(last["host"])
+                 lambda: (age(sample("host"), 0.1) or 0) >= 4, 10, explain=lambda: str(last))
+    initial = age(last["host"], 0.1)
     log(f"Images before arrival {last}")
+
+    # The first chunk proves that the file is fixed. Change the same form while the guest loads it.
+    ctx.start_session(f"join {session['port']}", _game=ctx.guest, until="joining")
+    ctx.wait_for("host sending the save with the original fade",
+                 lambda: ctx.player_command("host", {"cmd": "population"})["sent"].get("NotifySaveChunk"), 60)
+    ctx.script_call("host", "ImageSpaceModifier", "Remove", on=HOLD)
+    ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.25], on=HOLD)
+    ctx.wait_for("host playback at the new strength", lambda: age(sample("host"), 0.25), 5,
+                 explain=lambda: str(last))
+
+    def installed():
+        state = (ctx.guest.read_status() or {}).get("session", {})
+        if state.get("state") == "failed":
+            raise ctx.failure(f"Image transfer failed: {state}")
+        return state.get("state") == "ready"
+
+    ctx.wait_for("guest loaded the original fade", installed, 195, _game=ctx.guest)
     pickup.connect(ctx)
 
     def aligned():
-        host, guest = (age(sample(who)) for who in pickup.PLAYERS)
+        host, guest = (age(sample(who), 0.25) for who in pickup.PLAYERS)
         return (host is not None and guest is not None and min(host, guest) >= initial
                 and abs(host - guest) < 1)
 

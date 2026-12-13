@@ -115,6 +115,12 @@ ordinary Apply, the last matching instance gives the current playback position.
   35656 writes the strength, age, flags and form for eligible images. 35657 calls
   18570 and restores the start and flags. An image may already exist when a guest
   loads the host's save. Cross-fades also retain their own pointers.
+* The constructor writes strength at +0x14. At 0x1402a3681 the per-frame Apply
+  (18567) reads it and a second weight at +0x38 before passing the form on.
+  The [CommonLib layout](https://github.com/alandtse/CommonLibSSE-NG/blob/main/include/RE/I/ImageSpaceModifierInstance.h)
+  agrees. If the host removes a hold and applies a weaker one during transfer,
+  update strength on the latest ordinary instance when resuming. Leave the other
+  weight and cross-fade instances alone.
 * On another image call or a join, the host checks party holds that reached playback.
   An Apply in this same frame can still be waiting. Drop missing and finished holds.
   A snapshot carries the elapsed seconds, including zero for a held fade. The guest
@@ -151,7 +157,9 @@ The [native check](../../../scripts/coop_harness/scenarios/native_images.py) use
 the installed Skyrim.esm DNAM records. FadeToBlackImod (000F756D) runs for three
 seconds. FadeToBlackHoldImod (000F756E) stays until Remove. TG05SequenceImod
 (000613A4) runs for 165 seconds. The packet describes the host's age at sampling
-and does not compensate for time in flight. A saved instance keeps its saved strength.
+and does not compensate for time in flight. Once the host sends the first save chunk,
+the check replaces the held fade at strength 0.1 with the same form at 0.25. Both
+games should show one matching instance of each active form.
 
 ### A story stages the local player
 

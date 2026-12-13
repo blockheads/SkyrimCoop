@@ -96,15 +96,18 @@ bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
             return false;
     }
 
-    // 35657 restored the saved strength. Resume that instance without stacking another.
-    auto* instance = aEffect.resume ? LatestImage(aImage.formID) : nullptr;
-    if (!instance)
+    // 35657 restored the old strength. The host can reapply the same form during transfer.
+    if (auto* saved = aEffect.resume ? LatestImage(aImage.formID) : nullptr)
     {
-        ENGINE_FUNCTION(apply, 55936);
-        instance = apply(nullptr, 0, &aImage, aEffect.strength);
-        if (!instance)
-            return false;
+        saved->strength = aEffect.strength;
+        if (start)
+            saved->started = *start;
+        return true;
     }
+    ENGINE_FUNCTION(apply, 55936);
+    auto* instance = apply(nullptr, 0, &aImage, aEffect.strength);
+    if (!instance)
+        return false;
     if (start && instance == LatestImage(aImage.formID))
         instance->started = *start;
     return true;

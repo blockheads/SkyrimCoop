@@ -619,7 +619,7 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
 | `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
-| `native-images` | Join while a 165-second sequence and a held fade are active. Compare both clocks, exclude a three-second fade that already ended, and clear each remaining form once. |
+| `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
 | `native-tools` | Release W with a chat draft open and check the player stops. Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |

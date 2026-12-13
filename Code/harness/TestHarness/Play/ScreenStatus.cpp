@@ -26,6 +26,7 @@ nlohmann::json ScreenStatus()
             const bool started = form->started > ImageSpaceModifierInstanceForm::kNotStarted;
             images.push_back({{"form", image.formID},
                               {"animated", image.animated},
+                              {"strength", form->strength},
                               {"duration", image.duration},
                               {"elapsed", started ? *clock.Get() - form->started : 0.f}});
         }
