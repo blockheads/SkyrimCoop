@@ -58,7 +58,9 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   A UI job can select and close after the game has already drained its input. Keep the
   offer's ticket through the first input drain after the window disappears. This puts
   the last selection ahead of dismissal. On cancellation the host rejects a late press
-  carrying the old ticket, even while the window is still closing.
+  carrying the old ticket, even while the window is still closing. If the resumed
+  script immediately requests another gift, keep that invitation until the last
+  input from the first movie has drained. A cancellation names just one invitation.
 - For an NPC offering supplies, the picker registers a temporary holder list. The
   copy must match the host's contents before Show because actor reports carry
   equipment only and a visible menu borrows the item lists. The temporary viewer
@@ -69,7 +71,10 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   A refused or unmatched list ends the offer without a container notice.
   The reverse direction is covered in the fake. We have no live result for an
   NPC giving supplies to a guest.
-- Each opening step has two seconds for its copy, stock read or posted Show.
+- An ordinary container or shop can stay open until its owner closes it. Once
+  free, allow two seconds for the NPC copy and up to 30 seconds for a stock
+  read and reconciliation, as for other holder reads. A posted Show has its
+  own two-second limit.
   If Show is still queued at cancellation or timeout, Hide queues behind it.
   Failure to appear returns zero. Back, dismissal or departure returns the value
   already committed. The death of the original speaker also ends the offer, even

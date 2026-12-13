@@ -591,7 +591,8 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 | `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-images` | Join while a 165-second sequence and a held fade are active. Compare both clocks, exclude a three-second fade that already ended, and clear each remaining form once. |
-| `native-tools` | Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
+| `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
+| `native-tools` | Release W with a chat draft open and check the player stops. Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
 | Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |
 | `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
@@ -640,21 +641,21 @@ with a ledge or slope, a mid-fall drag, a blocked sweep and the
 includes `GameTests "[kill-move]"`, the host authority cases, the movement and pair rules and
 `test_native_pairs.py`.
 
-#### Next native checks
+#### Repeating the animation and NPC checks
 
-1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
+1. **[Player animation](#native-player-animation).** First exercise capture, delivery and replay over the two-game transport with
    clocks two minutes apart. Verify a graph update plays at the same local time as its movement, including
    after the copy's graph is rebuilt. In Skyrim, repeat `keyboard-carry` on the build under test.
    During the walk, compare the owner's third-person gait with the remote copy's advancing clip and
    foot motion relative to its root. Verify the copy returns to idle. A translated root alone can slide.
-2. **Host-controlled NPCs.** Follow one placed NPC by identity. Show that the guest suppresses its local
+2. **[Host-controlled NPCs](#native-npc-copies).** Follow one placed NPC by identity. Show that the guest suppresses its local
    simulation and presents exactly one actor following the host through movement, a cell change and return.
    Confirm host control of a horse before testing a mounted driver.
 
 For each run keep the startup snapshot and a separate log from each game through the end of play.
 Correlate the connection, action and final observation with timestamps. Count all lock-order reports,
 including untagged ones, separately before and during play. Save the tested revision and DLL hash.
-Keep the [arrival and restore work](rewrite.md) in the sequence before mounts and kill moves.
+Check [arrival and restore](#native-character-transfer) before a run that depends on a mounted or paired actor.
 
 ### Local pickup path
 

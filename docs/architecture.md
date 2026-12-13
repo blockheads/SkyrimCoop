@@ -132,8 +132,10 @@ the NPC's inventory through [the normal container list](../Code/sync/holders/Hol
 
 Selections and dismissal use the same ordered queue. [HostHolders](../Code/sync/holders/HostHolders.cpp)
 checks the participants and values only the items that moved. A refusal adds nothing. Closing the
-menu returns the total once. [The game cases](../Code/tests/games/script_dispatch_flows.cpp)
-include the NPC dying after a partial transfer and a save request during the write.
+menu returns the total once. When interruption resumes a script, Skyrim can still have a final
+selection queued. The guest keeps the old ticket through that input and holds any new invitation
+until the old window is gone. [The game cases](../Code/tests/games/script_dispatch_flows.cpp)
+cover this overlap, a slow stock read, the NPC dying mid-transfer and a save during the write.
 
 ### When an actor's 3D changes
 
