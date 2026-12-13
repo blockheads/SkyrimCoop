@@ -16,6 +16,18 @@ class NativeQuests(unittest.TestCase):
         self.ctx = Mock(failure=Failure, wait_for=wait)
         self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
 
+    def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
+        before = (4, 2)
+        host = dict(done=[10, 20], fragments=1)
+        guest = dict(done=[10, 20], fragments=0)
+        self.assertTrue(native_quests.gift_finished(host, guest, before, (4, 1)))
+        for after in ((3, 2), (3, 1), (4, 2), (4, 0), (4, None)):
+            with self.subTest(after=after):
+                self.assertFalse(native_quests.gift_finished(host, guest, before, after))
+        for changed in (dict(done=[10]), dict(fragments=1)):
+            self.assertFalse(native_quests.gift_finished(host, guest | changed, before, (4, 1)))
+        self.assertFalse(native_quests.gift_finished(host | dict(done=[10]), guest, before, (4, 1)))
+
     def test_quiet_admission_requires_stage_15_in_both_the_current_stage_and_done_list(self):
         before = {"host": dict(stage=15, done=[15], stages=1), "guest": dict(stage=0, done=[])}
         for stage, done in ((0, []), (15, []), (0, [15])):

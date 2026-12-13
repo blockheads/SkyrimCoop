@@ -78,21 +78,26 @@ def close(ctx):
 def choose(ctx, who, forms, topic):
     close(ctx)
     ctx.activate_on(who, forms[who])
+    pick_line(ctx, who, forms[who], topic)
 
+
+def pick_line(ctx, who, speaker, topic, info=None):
+    """Select an actual row by its keyboard highlight. A quest may reuse a topic for different speakers."""
     def choices():
         state = dialog(ctx, who)
         movie = state["swf"]
-        if (state["menu"] and state["speaker"] == forms[who] and not state["speaker_talking"]
+        if (state["menu"] and state["speaker"] == speaker and not state["speaker_talking"]
                 and movie["state"] == 1 and movie["allow_progress"] == 1 and movie["cursor_index"] >= 0):
             return state["options"]
 
-    options = ctx.wait_for(f"[{who}] follower menu takes input", choices, 15, explain=lambda: str(dialog(ctx, who)))
-    index = next((i for i, option in enumerate(options) if option["topic"] == topic), None)
+    options = ctx.wait_for(f"[{who}] dialogue takes input", choices, 15, explain=lambda: str(dialog(ctx, who)))
+    index = next((i for i, option in enumerate(options)
+                  if option["topic"] == topic and info in (None, option["info"])), None)
     if index is None:
         raise ctx.failure(f"[{who}] no {topic:X} in {options}")
     for _ in range(len(options) + 1):
         swf = dialog(ctx, who)["swf"]
-        if swf["cursor"] == topic:
+        if swf["cursor"] == topic and (info is None or swf["cursor_index"] == index):
             ctx.tap_key(who, ACTIVATE_KEY)
             return
         old = swf["cursor_index"]

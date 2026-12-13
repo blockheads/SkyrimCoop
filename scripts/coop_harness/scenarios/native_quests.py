@@ -1,6 +1,6 @@
 """Read Skyrim's player journal, roles, stage dispatch and actual story-manager outcomes."""
-from . import pickup, population
-from ..common import BANNERED_MARE, CR03_QUEST, HOME_CELL, LUTE_QUEST
+from . import native_followers, pickup, population
+from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, TAB_KEY
 
 
 def read(ctx, quest=LUTE_QUEST, **options):
@@ -123,3 +123,61 @@ def arrivals(ctx):
                  LUTE_QUEST, lambda h, g: single_arrival(h, g, guest_id, origin), timeout=75)
     finally:
         read(ctx, stop=True)
+
+
+MOSS_MOTHER, VALDR, HEALING = 0x376EE, 0x411B9, 0x3EADD
+
+
+def gift_finished(host, guest, before, after):
+    """Valdr can drink the potion. The two players' bags and both stage histories are decisive."""
+    return (20 in host["done"] and 20 in guest["done"] and not guest["fragments"]
+            and after == (before[0], before[1] - 1))
+
+
+def gift(ctx):
+    """A guest picks the healing line and gives Valdr one potion. Its value lets the host set stage 20."""
+    population.fresh(ctx, HOME_CELL)
+    ctx.console_on("host", "setstage dunMossMotherQST 10")
+    ctx.console_on("host", f"{VALDR:X}.moveto player")
+    ctx.console_on("host", f"{VALDR:X}.setrestrained 1")
+    pickup.connect(ctx)
+    ctx.wait_for("guest can speak after arrival", lambda: ctx.takes_input("guest"), 15)
+
+    def ready(host, guest):
+        return population.representative(host, guest, population.one(host, "form", VALDR))
+
+    actors = population.observe(ctx, "Valdr is alive with one ready copy", ready, timeout=20)
+    copy = ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]
+    wait_for(ctx, "Valdr still needs help", MOSS_MOTHER,
+             lambda h, g: all(at_stage(row, 10) and 20 not in row["done"] for row in (h, g)))
+
+    def counts():
+        return tuple(ctx.item_count(who, 0x14, HEALING) for who in pickup.PLAYERS)
+
+    old = counts()
+    if None in old:
+        raise ctx.failure(f"Cannot read initial potion counts {old}")
+    ctx.console_on("guest", f"player.additem {HEALING:X} 1")
+    before = (old[0], old[1] + 1)
+    ctx.wait_for("one more healing potion on the guest", lambda: counts() == before, 10)
+    read(ctx, MOSS_MOTHER, arm=True)
+    try:
+        ctx.activate_on("guest", copy)
+        native_followers.pick_line(ctx, "guest", copy, 0xB31F1, 0xB8C94)
+        native_followers.pick_line(ctx, "guest", copy, 0xB31F0, 0x40F7E)
+        ctx.wait_for("the guest sees the potion list", lambda: ctx.menu_entries("guest", "GiftMenu"), 15,
+                     explain=lambda: f"menus {[ctx.menus(who) for who in pickup.PLAYERS]}")
+        if "GiftMenu" in ctx.menus("host") or any(20 in r["done"] for r in read(ctx, MOSS_MOTHER).values()):
+            raise ctx.failure("The host opened the gift menu or Valdr healed before the guest chose")
+        name = ctx.player_command("guest", {"cmd": "form", "form": HEALING})["name"]
+        ctx.select_entry("guest", "GiftMenu", ITEM_LISTS + ".ItemsList", name)
+        ctx.tap_key("guest", ACTIVATE_KEY)
+        ctx.held_a_frame("guest")
+        if "GiftMenu" in ctx.menus("guest"):
+            ctx.tap_key("guest", TAB_KEY)
+        ctx.wait_for("the guest closes the gift menu", lambda: "GiftMenu" not in ctx.menus("guest"), 10)
+        wait_for(ctx, "only the host resumes Valdr's script after one transfer", MOSS_MOTHER,
+                 lambda h, g: gift_finished(h, g, before, counts()))
+        print(f"Valdr reached stage 20 on both games. Player potion counts {before} -> {counts()}")
+    finally:
+        read(ctx, MOSS_MOTHER, stop=True)
