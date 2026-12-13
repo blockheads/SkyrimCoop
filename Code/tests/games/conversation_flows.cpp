@@ -264,8 +264,12 @@ TEST_CASE("An arrest ends the guest's gift and lets the script resume before any
     REQUIRE(calls->WaitForGift({77, 401, 12}, give, merchant, {.giving = true}) == ScriptPost::Queued);
     games.Frame();
     REQUIRE(guest.holders.gift);
+    games.home.menu.accepting = GENERATE(true, false);
     games.home.Ask({SubjectId{merchant}, LifeId{1}}, true);
+    games.Frame();
+    games.home.menu.accepting = true;
     games.Frame(10);
+    REQUIRE(guest.Current().forced);
     CHECK_FALSE(guest.holders.gift);
     CHECK_FALSE(calls->SavePending());
     REQUIRE(games.home.scripts.numberReturns.size() == 1);
@@ -284,6 +288,13 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
     home.holders.objects[merchant] = {22, {}, {{plainMug, 2}, {goldStack, 100}}};
     guest.holders.objects[merchant].handle = 72;
     games.Frame(12);
+    const auto repeat = GENERATE(false, true);
+    if (repeat)
+    {
+        home.Ask({SubjectId{merchant}, LifeId{1}}, true);
+        games.Frame();
+        REQUIRE(guest.Current().forced);
+    }
     const HolderMenu counter{merchant, 72, true};
     guest.game.Holders().Use({counter, {}, false, BarterPrice{}});
     games.Frame();
@@ -304,6 +315,8 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
         REQUIRE(inventory.CountItem(ben, mug) == 1);
     }
     guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
+    if (repeat)
+        home.menu.reading.active = false;
     home.Ask({SubjectId{merchant}, LifeId{1}}, true);
     if (!queued)
     {

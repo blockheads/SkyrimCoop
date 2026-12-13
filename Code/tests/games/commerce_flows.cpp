@@ -27,8 +27,12 @@ TEST_CASE("The seller can retry an equipped item after unequipping it",
     auto equipped = gear;
     equipped.wornLeft = GENERATE(false, true);
     equipped.worn = !equipped.wornLeft;
-    ShopGames shop({}, {{equipped, 1}});
+    ShopGames shop({}, {{gear, 1}});
     auto& p = shop.party;
+    p.away.bag = {{equipped, 1}};
+    p.guest.Items().StackChanged(gear.base);
+    p.Settle();
+    REQUIRE(p.authority.CountStack(ben, equipped) == 1);
     shop.Open({{goldStack, 10}});
     shop.Press(p.guest, HolderActions::Store, 3, 10, equipped);
     p.Settle();
