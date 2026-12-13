@@ -275,7 +275,7 @@ TEST_CASE("Forced dialogue retires old offers and lets a slow screen miss a choi
     REQUIRE(inventory.CountItem(ben, mug) == 1);
     REQUIRE(guest.holders.speech.size() == 1);
     guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
-    home.Ask(guard, true);
+    home.Ask({SubjectId{merchant}, LifeId{1}}, true);
     buy(104);
     games.Frame(8);
     CHECK(inventory.CountItem(ben, mug) == 1);
