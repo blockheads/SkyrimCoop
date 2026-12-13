@@ -544,8 +544,9 @@ Result Dispatch::NativeFrame::MovePlayer(PlayerPart aPart, uint32_t aTarget)
         if (!mover.Get() || dispatch.m_actors.Key(mover.Get()) != *member->copy ||
             !frame.Substitute(mover.Get(), original.vm, aTarget, true))
             return Empty(stack);
+        return original(); // Keep the guest registration's strong handle through job construction.
     }
-    else if (aTarget != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
+    if (aTarget != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
         return Empty(stack);
     return original();
 }
@@ -605,11 +606,11 @@ Handled Dispatch::NativeFrame::Screen()
         const Invocation native{calls.get(), plan.cause, stack.stackId, &plan, {}, &capture};
         const ScopedSet<const Invocation*> scope(s_active, &native);
         const auto result = original();
-        if (capture.refused && input->scripts.load() == calls && original.vm->IsWaitingOnLatent(capture.stack.number))
+        if (capture.refused && input->scripts.load() == calls)
         {
             BSScript::Variable none;
             none.Set(kNoSelection);
-            original.vm->ReturnFromLatent(capture.stack.number, none);
+            original.vm->ReturnToStack(capture.stack.number, capture.stack.instance, none);
         }
         return result;
     }

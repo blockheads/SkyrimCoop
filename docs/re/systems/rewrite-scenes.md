@@ -40,7 +40,8 @@
   for the VM or third-party replacements of slot 0x2b. Holding our own reference across
   an unlock would protect memory but could let a reused number name another stack at
   the native lookup. Check both entries under lock against the captured instance and
-  let Skyrim own the pins. The check cannot distinguish reuse of both address and id
+  let Skyrim own the pins. A refused formatted question also uses this comparison
+  when returning no selection to the caller of 55255. The check cannot distinguish reuse of both address and id
   before entry. Replacement discards outstanding questions without returning into a new VM.
 * 52271 queues under lock 406365 in array 406362. SelectOption (0x140962f50) pins the
   last entry's callback, removes the entry via 52284, clears the menu's showing byte at +0x30
@@ -160,7 +161,9 @@ classifies the actual Skyrim callback and the player reference in self, or argum
 for Debug.SendAnimationEvent (55380, see [animation reads](../journal/1.7.104/agent-player-anim-event.tsv)).
 An NPC call continues normally. On a party call the host runs the native on its own
 player even if the script held another player's copy. Only peers receive the event.
-A guest's private action is directed to that life alone.
+A guest's private action is directed to that life alone. For a guest MoveTo,
+the caller holds the mover's reference through the synchronous 56199 call
+that builds the job. The job resolves the mover again when it runs.
 
 * 54732 passes the actor, idle and a null target to 55105. A live process and a valid
   idle are required. The host's actual bool is returned and only successful party
