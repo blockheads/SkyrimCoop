@@ -52,7 +52,7 @@ struct MenuFlow
     {
         port.status.now += aElapsed;
         port.status.loading = native.menus.loading;
-        port.status.mainMenu = native.menus.mainMenu;
+        port.status.mainMenu = !port.status.loading && native.menus.mainMenu;
         port.status.inGame = ready && !port.status.loading && !port.status.mainMenu;
         menu.Observe();
     }
@@ -362,9 +362,13 @@ TEST_CASE_METHOD(MenuFlow, "A guest can cancel a save wait from the main menu un
     }
     SECTION("Skyrim has already started loading when Escape arrives")
     {
+        port.status.entry = EntryPhase::Transfer;
+        Frame();
+        REQUIRE(DecideJoinControls(Panel(), false).cancelWait);
         native.menus.loading = true;
         port.status.worldLoad = LoadResult::Requested;
         Frame();
+        REQUIRE(Panel().state == JoinState::Loading);
         CHECK_FALSE(DecideJoinControls(Panel(), false).cancelWait);
         Press({});
         CHECK(port.departures.empty());
