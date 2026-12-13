@@ -26,6 +26,13 @@ native allocates the callback with stack ID at +10h and VM at +18h. A second req
 the incoming callback's slot 1 with zero. A guest pick leaves the issuing host VM waiting via 104851.
 Only the host can resume that exact stack. A refusal to open gives it zero.
 
+Only the host's native menu has a local callback that can authorize a selection without a
+ticket. Every guest selection must belong to a live offer. The guest opens that window through
+the adapter, outside its own VM. A mod calling `ShowGiftMenu` independently from a guest-only
+effect gets zero. This keeps the guest from counting a selection the host cannot honor.
+The [named-item case](../../../Code/tests/games/holder_transfer_flows.cpp) follows the same item
+through two different guests' menus, each with its own host script.
+
 Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4 to the menu
 unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn (92F20A, 92F21D).
 A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks leaving the callback live.
