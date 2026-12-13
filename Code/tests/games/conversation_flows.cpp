@@ -251,19 +251,6 @@ TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases a
     CHECK(home.Current() == Conversation{});
 }
 
-TEST_CASE_METHOD(ConversationGames, "An arrest releases the host script waiting for a native gift",
-                 "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
-{
-    home.menu.screen.otherMenu = true;
-    home.menu.giftWaiting = true;
-    home.Ask(guard, true);
-    Frame(8);
-    REQUIRE(home.menu.closes == 1);
-    CHECK_FALSE(home.menu.giftWaiting);
-    CHECK(home.menu.screen.open);
-    CHECK(home.Current().forced);
-}
-
 TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
           "[dialogue][force-greet][gift-menu][req:features/dialogue:R8]")
 {
@@ -272,46 +259,70 @@ TEST_CASE("A forced greeting cancels a host gift still waiting for the frame",
     constexpr HolderMenu merchant{0x13486, 22, true};
     home.copies.population = std::vector<NpcObservation>{{merchant.form, merchant.handle, Dressed({})}};
     home.holders.objects[merchant.form].handle = merchant.handle;
+    home.holders.values[plainMug] = 17;
     home.bag.bag[plainMug] = 1;
     home.game.Items().StackChanged(mug);
     games.Frame(12);
     REQUIRE(games.host.HostItems()->CountStack(ana, plainMug) == 1);
+    const auto vm = home.game.ScriptInput();
+    const ScriptCause line{world, {{}, {}, ana, first}};
+    const auto open = [&](WaitingStack aStack) {
+        REQUIRE(vm->WaitForGift(aStack, line, merchant.form, {.giving = true}) == ScriptPost::Queued);
+        games.Frame(8);
+        REQUIRE(home.holders.gift);
+        CHECK_FALSE(games.guest.holders.gift);
+        REQUIRE(vm->SavePending());
+    };
     const auto give = [&] { home.game.Holders().Use({merchant, HolderMove{HolderActions::Give, {plainMug, 1}}}); };
     const auto arrest = [&] { home.Ask({SubjectId{merchant.form}, LifeId{1}}, true); };
-    const auto checkMug = [&](int32_t kept) {
+    const auto check = [&](WaitingStack aStack, int32_t kept) {
+        games.Frame(8);
         CHECK(home.bag.CountStack(plainMug) == kept);
         CHECK(games.host.HostItems()->CountStack(ana, plainMug) == kept);
         CHECK(home.holders.objects.at(merchant.form).items.contains(plainMug) == (kept == 0));
+        CHECK_FALSE(vm->SavePending());
+        REQUIRE(home.scripts.numberReturns.size() == 1);
+        CHECK(home.scripts.numberReturns.front().first == aStack);
+        CHECK(home.scripts.numberReturns.front().second == (kept ? 0 : 17));
+        home.scripts.numberReturns.clear();
     };
-    SECTION("Without an arrest the native host gift reaches the NPC")
+
+    constexpr WaitingStack stack{77, 401, 12};
+    open(stack);
+    SECTION("A transfer accepted before the arrest pays its actual value")
     {
         give();
+        home.holders.gift = false;
+        check(stack, 0);
+        arrest();
         games.Frame(8);
-        CHECK_FALSE(home.Current().forced);
-        checkMug(0);
+        CHECK(home.Current().forced);
+        CHECK(home.scripts.numberReturns.empty());
     }
     SECTION("The arrest and the gift reach the host together")
     {
         give();
         arrest();
-        games.Frame(8);
+        check(stack, 1);
         CHECK(home.Current().forced);
-        checkMug(1);
+        CHECK_FALSE(home.holders.gift);
     }
     SECTION("Retire the last press before Hide without swallowing the next gift")
     {
-        home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = true;
+        home.holders.delayHide = home.menu.screen.otherMenu = home.menu.stuck = true;
         arrest();
         games.Frame(3);
         REQUIRE(home.menu.closes == 1);
+        REQUIRE(home.holders.gift);
         give();
         home.holders.gift = home.menu.screen.otherMenu = home.menu.stuck = false;
-        games.Frame(8);
+        check(stack, 1);
         CHECK(home.Current().forced);
-        checkMug(1);
+        constexpr WaitingStack next{78, 402, 12};
+        open(next);
         give();
-        games.Frame(8);
-        checkMug(0);
+        home.holders.gift = false;
+        check(next, 0);
     }
 }
 

@@ -311,6 +311,38 @@ TEST_CASE_METHOD(ScriptGames, "A guest cannot use a trade line to search an ordi
     CHECK(plan.suppress);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A host taking supplies gets the value of accepted selections only",
+                 "[scripts][gift-menu][req:features/dialogue:R5][req:party/each-players-own:R8]")
+{
+    constexpr WaitingStack stack{81, 403, 12};
+    const ScriptCause line{world, {{}, {}, ana, first}};
+    constexpr HolderMenu menu{innkeeper, 22, true};
+    const StackKey roll{ItemId{0x64b3d}};
+    holders.objects[innkeeper] = {menu.handle, {}, {{roll, 1}}};
+    holders.values[roll] = 9;
+    REQUIRE(vm->WaitForGift(stack, line, innkeeper, {}) == ScriptPost::Queued);
+    Frames();
+    REQUIRE(holders.gift);
+    CHECK_FALSE(replicas.gift);
+    CHECK(home.numberReturns.empty());
+    // A native list can accept two presses while the host has only one item.
+    for (int i = 0; i < 2; ++i)
+        input.holders.Post({menu, HolderMove{HolderActions::Receive, {roll, 1}}});
+    Frames();
+    CHECK(home.numberReturns.empty());
+    CHECK(homeBag.CountStack(roll) == 0);
+    holders.gift = false;
+    Frames(12);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK(home.numberReturns.front().first == stack);
+    CHECK(home.numberReturns.front().second == 9);
+    CHECK_FALSE(vm->SavePending());
+    CHECK_FALSE(holders.objects.at(innkeeper).items.contains(roll));
+    CHECK(host.HostItems()->CountStack(ana, roll) == 1);
+    CHECK(homeBag.CountStack(roll) == 1);
+    CHECK(awayBag.CountStack(roll) == 0);
+}
+
 TEST_CASE_METHOD(ScriptGames, "A guest effect cannot open a second native gift menu on the speaker",
                  "[scripts][gift-menu][req:party/each-players-own:R9][req:features/dialogue:R5]")
 {

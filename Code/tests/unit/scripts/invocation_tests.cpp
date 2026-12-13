@@ -384,6 +384,8 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     const auto local = query({{"Actor", "ShowGiftMenu"}, 99});
     CHECK_FALSE(local.answer);
     CHECK_FALSE(local.suppress);
+    CHECK(local.cause.line.player == host);
+    CHECK(local.cause.line.character == first);
     CHECK(query({{"Actor", "GetGoldAmount"}, 0x14}).answer == 11);
 }
 

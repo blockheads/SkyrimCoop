@@ -346,7 +346,7 @@ TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
     request.gift = 0;
     CHECK_FALSE(MatchesGift(guest, host, request, offer));
     CHECK_FALSE(MatchesGift(guest, host, request, {}));
-    CHECK(MatchesGift(host, host, request, {}));
+    CHECK_FALSE(MatchesGift(host, host, request, {}));
     request.gift = 49;
     CHECK_FALSE(MatchesGift(guest, host, request, offer));
     request.gift = 48;

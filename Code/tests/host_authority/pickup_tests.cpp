@@ -6,7 +6,7 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE("Only the host's native gift menu can transfer without a script ticket",
+TEST_CASE("Neither player can transfer from a gift menu without its script ticket",
           "[Items][gift-menu][req:features/dialogue:R5][req:general/once:R4]")
 {
     constexpr HolderMenu innkeeper{0x13486, 22, true};
@@ -40,9 +40,9 @@ TEST_CASE("Only the host's native gift menu can transfer without a script ticket
 
     host.Holders().Use({innkeeper, take});
     settle();
-    CHECK(host.HostItems()->CountStack(ana, plainMug) == 1);
-    CHECK(inventory.bag[plainMug] == 1);
-    CHECK_FALSE(menus.objects.at(innkeeper.form).items.contains(plainMug));
+    CHECK(host.HostItems()->CountStack(ana, plainMug) == 0);
+    CHECK(inventory.CountStack(plainMug) == 0);
+    CHECK(menus.objects.at(innkeeper.form).items == Bag{{plainMug, 1}});
 }
 
 TEST_CASE("Host input queues behind a guest already received", "[Items][req:general/own-game-first:R4]")
