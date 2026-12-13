@@ -244,7 +244,9 @@ under Proton. Both cases had passed on Linux.
 ### Player package
 
 Run `scripts/package.sh` from a clean checkout to build the Steam 1.7.104 player DLL and
-an installable zip directly under `build/package/`. It disables both the test harness
+an installable zip directly under `build/package/`. Before building, the script rejects untracked
+`.cpp` files in player source folders, including ignored files that the build would still pick up.
+This check applies only to packaging. The player package disables both the test harness
 and Tracy. A slash in a Git tag becomes a dash in the filename. The join check still
 uses the full Git build ID. Keep the adjacent `-symbols` directory for crash reports.
 

@@ -13,6 +13,7 @@ class PlayerPackage(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         scripts = self.root / "scripts"
         scripts.mkdir()
         for name in ("package.sh", "skyrim_runtime.py"):
@@ -58,6 +59,19 @@ class PlayerPackage(unittest.TestCase):
         configure = (self.root / "build/commands").read_text().splitlines()[0].split()
         self.assertIn("--test_harness=n", configure)
         self.assertIn("--profiler=n", configure)
+
+    def test_ignored_source_in_a_player_folder_cannot_enter_the_archive(self):
+        (self.root / ".gitignore").write_text("scratch.cpp\n")
+        scratch = self.root / "Code/sync/trade/rules/scratch.cpp"
+        scratch.parent.mkdir(parents=True)
+        scratch.touch()
+        result = self.package()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Code/sync/trade/rules/scratch.cpp", result.stderr)
+        self.assertFalse((self.root / "build/commands").exists())
+        subprocess.run(["git", "add", "-f", str(scratch)], cwd=self.root, check=True)
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_player_package_refuses_leftover_development_binaries(self):
         for marker in (b"SkyrimCoopHotReload", b"Tracy Profiler"):

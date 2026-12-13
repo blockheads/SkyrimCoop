@@ -2,10 +2,16 @@
 # One MO2-installable archive of the mod in build/package, its symbols beside it (docs/design/testing.md, Player package).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+# Xmake's source globs also pick up ignored files and leftovers from a branch switch.
+untracked="$(git ls-files --others -- Code/{adapters,base,common,encoding,engine,hooks,network,plugin,sync,ui_models}/'*.cpp')"
+if [[ -n "$untracked" ]]; then
+    printf 'Untracked C++ files in player source folders\n%s\n' "$untracked" >&2
+    exit 1
+fi
 T="$ROOT/build/toolchains"
 [[ -d "$T/msvc-bin" ]] || "$ROOT/scripts/toolchain/setup_msvc_toolchain.sh"
 export PATH="$T/msvc-bin:$PATH"
-cd "$ROOT"
 VERSION="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from skyrim_runtime import runtime_version; print(runtime_version().removesuffix(".0"))')"
 export XMAKE_CONFIGDIR="$ROOT/build/package-config-$VERSION"
 xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --sdk="$T/winsysroot" -m dev --test_harness=n --profiler=n \
