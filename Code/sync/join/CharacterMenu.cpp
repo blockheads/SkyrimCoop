@@ -45,7 +45,10 @@ void CharacterMenu::End(GuestDeparture aCause)
     if (m_phase == MenuPhase::Cancelling)
         return;
     Reset(Creating() ? MenuPhase::Cancelling : MenuPhase::Idle);
-    ++m_revision;
+    if (aCause == GuestDeparture::Quit)
+        Notice(JoinReason::None);
+    else
+        ++m_revision;
     if (Creating())
         m_port.CancelCreation();
     m_port.Leave(aCause);

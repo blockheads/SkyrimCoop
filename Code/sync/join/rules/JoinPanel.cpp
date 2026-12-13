@@ -179,7 +179,7 @@ JoinStage Entering(EntryPhase aEntry, LoadResult aLoading) noexcept
     return {};
 }
 
-JoinStage ResolveJoinStage(const JoinFacts& aFacts) noexcept
+JoinStage RoomStage(const JoinFacts& aFacts) noexcept
 {
     using enum JoinState;
     if (aFacts.leaving)
@@ -188,8 +188,6 @@ JoinStage ResolveJoinStage(const JoinFacts& aFacts) noexcept
     // A host can be playing while different guests are refused, choosing or arriving.
     if (aFacts.room == RoomState::Creating || aFacts.room == RoomState::Hosting)
         return {Hosting};
-    if (aFacts.reason != JoinReason::None)
-        return Notice(aFacts.reason);
     if (aFacts.room == RoomState::Failed)
         return Notice(aFacts.hasGame && aFacts.entry == EntryPhase::Ready ? JoinReason::LostConnection
                                                                           : JoinReason::Unreachable);
@@ -251,9 +249,12 @@ std::string_view JoinReasonText(JoinReason aReason) noexcept
 
 JoinPanel DescribeJoin(const JoinFacts& aFacts)
 {
-    const auto stage = ResolveJoinStage(aFacts);
-    JoinPanel panel{.revision = aFacts.revision, .state = stage.state, .reason = stage.reason};
     using enum JoinState;
+    auto stage = RoomStage(aFacts);
+    // A local refusal can cover a live picker. Commands still belong to the underlying room.
+    if (aFacts.reason != JoinReason::None && stage.state != Hosting && stage.state != Leaving)
+        stage = Notice(aFacts.reason);
+    JoinPanel panel{.revision = aFacts.revision, .state = stage.state, .reason = stage.reason};
     switch (stage.state)
     {
     case Idle:
@@ -311,12 +312,11 @@ JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std
 JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) noexcept
 {
     using enum JoinAction;
-    const auto state = ResolveJoinStage(aFacts).state;
+    const auto state = RoomStage(aFacts).state;
     const bool hosting = state == JoinState::Hosting;
     const bool guest = state == JoinState::Joined;
     if (state == JoinState::Leaving)
         return {};
-    // A backup refusal can cover a live picker. Only the room tells us when a new attempt can start.
     const bool available = aFacts.room == RoomState::Idle || aFacts.room == RoomState::Failed;
     if (aCommand != JoinCommand::Leave && (aFacts.creating || (!available && !hosting && !guest)))
         return {};
@@ -324,7 +324,8 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     switch (aCommand)
     {
     case JoinCommand::Leave:
-        if (state == JoinState::Idle || state == JoinState::Refused || state == JoinState::Ended)
+        // A failed transfer already ends entry, even while the connection is closing.
+        if (available || state == JoinState::Refused)
             return {};
         return {hosting || guest ? Leave : Cancel};
     case JoinCommand::Invite:
