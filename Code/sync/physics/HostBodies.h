@@ -68,7 +68,6 @@ class HostBodies
     [[nodiscard]] std::vector<BodySample> PendingRests() const;
     void Settings(std::span<const ModelSetting> aSettings);
     [[nodiscard]] std::vector<BodySample> Snapshot() const;
-    void Restore(std::span<const BodySample> aSamples);
 
   private:
     [[nodiscard]] bool Available(BodyId aId) const;

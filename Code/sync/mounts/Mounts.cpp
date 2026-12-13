@@ -126,13 +126,6 @@ void Mounts::FinalSample(GameLoop, const ActorSample& aSample)
         m_last = aSample;
 }
 
-void Mounts::Suspend(GameLoop)
-{
-    // A refused load resumes the same links. Block only new presses until the next publication.
-    const std::lock_guard guard(m_inputs->m_lock);
-    m_inputs->m_blocked = true;
-}
-
 void Mounts::PublishInputs()
 {
     const auto driving = Driving();

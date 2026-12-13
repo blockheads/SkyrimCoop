@@ -12,7 +12,7 @@ namespace Coop
 {
 namespace
 {
-template <class T> auto* SavedCharacter(T& aSave, CharacterId aId)
+const Character* SavedCharacter(const WorldSave& aSave, CharacterId aId)
 {
     const auto it = std::ranges::find(aSave.characters, aId, &Character::id);
     return it == aSave.characters.end() ? nullptr : &*it;
@@ -85,33 +85,6 @@ bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples)
     return applied;
 }
 
-std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying,
-                                             ReloadContext aContext)
-{
-    // Resolve everyone before allowing a native load to revert the current world.
-    std::set<SubjectId> used;
-    for (const auto& actor : aSave.actors)
-        if (!actor.player)
-            used.insert(actor.actor.body.actor);
-
-    auto connected = used;
-    CharacterRoster roster;
-    for (const auto& [player, current] : aPlaying)
-    {
-        const auto* saved = SavedCharacter(aSave, current.id);
-        auto selected = ReloadCharacter(player, current, saved, aSave.story, aSave.rewards, aContext);
-        // Only compare seats within the same roster. An absent guest may occupy a saved guest's old seat.
-        if (!selected || (saved && !used.insert(saved->body.actor).second))
-            return {};
-        if (current.id != aSave.player)
-            selected->body = current.body;
-        if (!connected.insert(selected->body.actor).second)
-            return {};
-        roster.emplace(player, std::move(*selected));
-    }
-    return roster;
-}
-
 std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Character& aLocal,
                                           const CharacterRoster& aGuests, StoryId aFallback, ReloadContext aContext)
 {
@@ -143,44 +116,5 @@ std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Char
         roster.emplace(player, std::move(*selected));
     }
     return roster;
-}
-
-RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, const ActorRecord* apBefore,
-                         const Character& aHost)
-{
-    RestoredBody result;
-    const auto body = aSelected.body;
-    const auto* saved = SavedCharacter(aSave, aSelected.id);
-    if (saved && saved->account != aSelected.account)
-        return {};
-    // A seat can belong to another character in the loaded world. Only the host owns the ESS position.
-    if (saved && aSelected.position && aSelected.position == saved->position && aSelected.id != aHost.id)
-        result.position = MotionState{ActorSample{body, {}, 0, *saved->position}};
-    else
-    {
-        const auto host = std::ranges::find_if(aSave.motion, [&](const MotionState& aTrack) {
-            return aTrack.latest.body == aHost.body;
-        });
-        if (host != aSave.motion.end())
-        {
-            result.position = *host;
-            result.position->latest.body = body;
-        }
-    }
-    if (!saved || saved->body != body || std::ranges::count(aSave.characters, body, &Character::body) != 1)
-    {
-        if (apBefore && apBefore->actor.body == body && apBefore->actor.state.dead != aSelected.alive)
-            result.appearance = apBefore->actor;
-        return result;
-    }
-    if (aSelected.alive != saved->alive)
-        return result; // No corpse or death graph from before a wipe.
-    for (const auto& actor : aSave.actors)
-        if (actor.player && actor.actor.body == body)
-            result.appearance = actor.actor;
-    for (const auto& point : aSave.graphs)
-        if (point.next.stream.body == body)
-            result.graph = point;
-    return result;
 }
 } // namespace Coop

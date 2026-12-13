@@ -59,11 +59,19 @@ TEST_CASE("A missing subject loses its resting pose and action even without a re
     LooseItem item{bucket.subject, plainMug, true};
     bool present = true;
     HostBodies bodies(session, &native,
-                      {.item = [&](SubjectId) { return &item; },
+                      {.hand = [](PlayerId) { return BodyHand{first, true}; },
+                       .item = [&](SubjectId) { return &item; },
                        .actor = [&](SubjectId aId) { return present && aId == guard.actor ? &actor : nullptr; },
+                       .fallWriter = [](ActorLife, PlayerId aOwner) { return aOwner; },
                        .follow = [](const BodyTrack&, bool) {}});
-    const BodySample samples[]{native.Add(fallen, 20, BodyPhase::Dead).sample, native.Add(bucket, 30).sample};
-    bodies.Restore(samples);
+    const auto& corpse = native.Add(fallen, 20, BodyPhase::Dead).sample;
+    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, corpse}), 1));
+    const auto active = bodies.Snapshot();
+    REQUIRE(active.size() == 1);
+    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, active.front()}), 1));
+    REQUIRE(bodies.LastRest(fallen) != ActionId{});
+    const auto& loose = native.Add(bucket, 30).sample;
+    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Place, first, loose}), 1));
     REQUIRE(bodies.Snapshot().size() == 2);
     REQUIRE(bodies.Tracking(guard));
     REQUIRE(bodies.LastRest(bucket) != ActionId{});

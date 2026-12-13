@@ -213,7 +213,6 @@ class Game
     // A private image also pins the state of the running world at the native save boundary.
     [[nodiscard]] std::optional<WorldSave> SavePoint();
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
-    [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
     void Distribute(PreparedWorld aSave);
     [[nodiscard]] std::optional<SharedImage> Distribution() const;
     [[nodiscard]] TransferStats Transfer() const;
@@ -378,7 +377,6 @@ class Game
                              uint64_t aThrough);
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
-        void RestoreBody(const Visitor& aVisitor);
         void Present(PlayerId aPlayer, bool aAtHost = true, uint64_t aJournalRevision = 0, ActionId aSave = {});
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
@@ -448,10 +446,9 @@ class Game
     void CaptureSave(Host& aHost);
     void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
     void Adopt(std::unique_ptr<Live> aFresh);
-    void ReplaceHost(Host& aPrevious, const LoadJob& aJob);
     void Install(const WorldSave& aRecords);
     void Reload(const Coop::Reload& aReload);
-    void Replace(WorldId aWorld, ActorLife aLocal);
+    void ReplaceGuest(WorldId aWorld, ActorLife aLocal);
     GamePorts m_ports;
     PlayerId m_hostId;
     std::unique_ptr<Live> m_live;

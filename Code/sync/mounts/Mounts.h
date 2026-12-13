@@ -28,7 +28,6 @@ class Mounts
     void Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aHosting);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed);
-    void Suspend(GameLoop);
     void Shutdown(GameLoop, bool aReplaced = false);
     [[nodiscard]] std::span<const ActorLife> Retained(GameLoop) const
     {

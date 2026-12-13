@@ -237,10 +237,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     if (const auto loaded = m_load.Complete(m_live->session))
     {
         m_cleanup = CopyCleanup::RetireSurvivors;
-        if (m_live->host)
-            ReplaceHost(*m_live->host, *loaded);
-        else
-            Install(loaded->records);
+        Install(*loaded);
     }
     if (!Paused())
     {
@@ -481,11 +478,7 @@ void Game::BetweenFrames()
     if (!Paused())
     {
         if (bag)
-        {
             m_live->inventory.InstallBag(loop, bag->selected, bag->loaded);
-            if (m_live->host)
-                m_live->session.SetPlaying(true);
-        }
         m_live->tools.RunCommands(loop, m_ports.developer, m_live->copies.View(loop));
         if (const auto rest = m_live->time.BetweenFrames(loop, m_now); rest && m_ports.objects)
         {

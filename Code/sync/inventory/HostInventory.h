@@ -63,7 +63,6 @@ class HostInventory
         return m_roster.Version();
     }
     [[nodiscard]] bool Accounted(GameLoop, const Inventory& aLocal) const;
-    void Restore(GameLoop, const SavedInventory& aInventory);
     void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);

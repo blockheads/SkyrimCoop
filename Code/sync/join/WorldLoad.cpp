@@ -3,7 +3,6 @@
 #include <join/WorldLoad.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Ordinary.h>
-#include <join/rules/Restore.h>
 #include <utility>
 
 namespace Coop
@@ -45,24 +44,6 @@ bool WorldLoad::CanFollow(const Session& aSession, const Reload& aOrder, ActorLi
            (aSession.ChatOnly() || aSession.World() != m_choice->world);
 }
 
-bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
-                        ReloadContext aContext)
-{
-    if (!m_host || !m_port || !CanEnter(aNext) || !CompleteGame(aFiles.game))
-        return false;
-    auto records = ReadRecords(aFiles);
-    if (!records || records->key.world == aNext)
-        return false;
-    auto roster = ResolveRoster(*records, aPlaying, aContext);
-    if (!roster)
-        return false;
-    const SaveKey key{aSession.World(), HostOutput(aSession).NewAction()};
-    m_load = LoadJob{key, aNext, std::move(aFiles), std::move(*records), std::move(*roster)};
-    aSession.SetPlaying(false);
-    m_loading = LoadResult::Requested;
-    return true;
-}
-
 std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t aNow)
 {
     if (std::exchange(m_clearFade, false))
@@ -78,18 +59,15 @@ std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t a
     if (m_install->Current() == Installation::Step::Failed)
     {
         m_problem = m_install->Problem();
-        Fail();
-        if (!m_host)
-        {
-            Respond(aSession, EntryPhase::Failed);
-            Depart(aSession);
-        }
+        m_loading = LoadResult::Failed;
+        Respond(aSession, EntryPhase::Failed);
+        Depart(aSession);
         m_install.reset();
     }
     return bag;
 }
 
-std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
+std::optional<WorldSave> WorldLoad::Complete(Session& aSession)
 {
     FinishAhead(aSession);
     for (const auto& report : m_observations.Drain())
@@ -106,23 +84,20 @@ std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
         case LoadStep::Resume:
             m_clearFade = true;
             m_loading = LoadResult::Refused;
-            if (m_host)
-                aSession.SetPlaying(true);
-            else
-                Respond(aSession, EntryPhase::Refused);
+            Respond(aSession, EntryPhase::Refused);
             break;
         case LoadStep::Stop:
-            Fail();
-            if (!m_host)
-            {
-                static_cast<void>(aSession.Outgoing());
-                Respond(aSession, EntryPhase::Failed);
-                Depart(aSession);
-            }
+            m_loading = LoadResult::Failed;
+            static_cast<void>(aSession.Outgoing());
+            Respond(aSession, EntryPhase::Failed);
+            Depart(aSession);
             break;
-        case LoadStep::Replace:
+        case LoadStep::Replace: {
             m_loading = LoadResult::Loaded;
-            return std::exchange(m_load, {});
+            auto records = std::move(m_load->records);
+            m_load.reset();
+            return records;
+        }
         }
         m_load.reset();
     }
@@ -186,12 +161,6 @@ void WorldLoad::AwaitImage(Session& aSession, ActorLife aBody)
 
 void WorldLoad::Install(Character aSelected, uint64_t aNow)
 {
-    // Skyrim has already restored the host's own character from the chosen save.
-    if (m_host)
-    {
-        aSelected.sheet.reset();
-        aSelected.position.reset();
-    }
     m_problem = {};
     m_install.emplace(std::move(aSelected), aNow);
 }
@@ -204,8 +173,7 @@ void WorldLoad::Finish(Session& aSession, bool aSettled)
     if (m_install->Current() == Installation::Step::Finished)
     {
         m_install.reset();
-        if (!m_host)
-            Respond(aSession, EntryPhase::Installed);
+        Respond(aSession, EntryPhase::Installed);
     }
 }
 
@@ -342,7 +310,7 @@ void WorldLoad::ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStr
     m_stats.againstHeld = !image->reused && base != nullptr;
     m_stats.payloadBytes = image->reused ? 0 : aStream.Data.size();
     m_library.Keep(std::move(image->shared));
-    m_load = LoadJob{m_entry.key, aSession.World(), std::move(image->files), std::move(*records)};
+    m_load = GuestLoad{m_entry.key, std::move(image->files), std::move(*records)};
     m_loading = LoadResult::Requested;
 }
 } // namespace Coop

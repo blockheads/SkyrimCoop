@@ -421,18 +421,4 @@ std::vector<BodySample> HostBodies::Snapshot() const
             samples.push_back(track.latest);
     return samples;
 }
-
-void HostBodies::Restore(std::span<const BodySample> aSamples)
-{
-    for (auto sample : aSamples)
-    {
-        if (!Available(sample.id) || !ValidBody(sample))
-            continue;
-        const auto* actor = m_world.actor(sample.id.subject);
-        if (sample.phase != BodyPhase::Loose && (sample.phase != BodyPhase::Dead || !actor || actor->alive))
-            continue;
-        sample.tick = 0;
-        Install(SetDown(std::move(sample), m_host), 0);
-    }
-}
 } // namespace Coop

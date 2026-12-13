@@ -37,23 +37,6 @@ void HostInventory::RestoreDrops(GameLoop, const SavedInventory& aInventory)
         }
 }
 
-void HostInventory::Restore(GameLoop, const SavedInventory& aInventory)
-{
-    for (auto item : aInventory.objects)
-    {
-        item.grip.reset();
-        item.pose.action = {};
-        Place(item);
-    }
-    for (const auto& list : aInventory.aliases)
-        RegisterAlias(list);
-    for (const auto& offer : aInventory.stock)
-    {
-        m_stock[{offer.merchant, offer.item}] = {offer.count, offer.revision};
-        m_tills[offer.merchant] = offer.till;
-    }
-}
-
 void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)
 {
     for (const auto& [item, count] : aIntroduced)

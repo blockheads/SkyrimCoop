@@ -5,14 +5,6 @@
 
 namespace Coop
 {
-void HostGraphs::Restore(const ActorRole& aRole, GraphPoint aPoint)
-{
-    // A saved pose precedes the first operation of the new owner's first generation.
-    aPoint.next = {{aPoint.next.stream.body, 1}};
-    aPoint.tick = 0;
-    OnPoint(aRole.owner, &aRole, aPoint);
-}
-
 void HostGraphs::OnPoint(PlayerId aSender, const ActorRole* apActor, const GraphPoint& aPoint)
 {
     const auto body = aPoint.next.stream.body;

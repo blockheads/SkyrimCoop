@@ -1,33 +1,12 @@
 #include <Messages/ArrivalMessages.h>
-#include <Messages/CopyMessages.h>
 #include <game/Game.h>
-#include <join/rules/Arrival.h>
-#include <join/rules/Equipment.h>
 #include <join/rules/Restore.h>
 
 namespace Coop
 {
-bool Game::Load(WorldId aNext, NativeSave aFiles)
+void Game::ReplaceGuest(WorldId aWorld, ActorLife aLocal)
 {
-    if (!m_live->host || !m_live->host->visits.Playing(m_hostId))
-        return false;
-    const auto& host = *m_live->host;
-    auto playing = host.visits.Following();
-    for (const auto player : m_live->host->inventory.JoinOrder())
-        playing.emplace(player, m_live->host->Current(player));
-    if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing,
-                        {host.Wiped(), &host.visits.waiting}))
-        return false;
-    m_live->mounts.Suspend(loop);
-    m_live->host->time.Interrupt(loop);
-    m_live->kills.RefreshInput(loop);
-    return true;
-}
-
-void Game::Replace(WorldId aWorld, ActorLife aLocal)
-{
-    const auto difficulty = m_live->host ? m_live->host->tools.Difficulty() : std::nullopt;
-    auto fresh = std::make_unique<Live>(aWorld, m_live->session.Local(), m_hostId, aLocal, m_ports, difficulty);
+    auto fresh = std::make_unique<Live>(aWorld, m_live->session.Local(), m_hostId, aLocal, m_ports);
     fresh->session.SetPlaying(false);
     fresh->kills.RefreshInput(loop);
     Adopt(std::move(fresh));
@@ -47,21 +26,8 @@ void Game::Reload(const Coop::Reload& aReload)
 {
     if (!m_load.CanFollow(m_live->session, aReload, m_live->copies.View(loop).local))
         return;
-    Replace(aReload.world, aReload.body);
+    ReplaceGuest(aReload.world, aReload.body);
     m_load.AwaitImage(m_live->session, aReload.body);
-}
-
-void Game::Host::RestoreBody(const Visitor& aVisitor)
-{
-    const auto* role = actors.Role(aVisitor.selected.body.actor);
-    if (!role || role->body != aVisitor.selected.body)
-        return;
-    if (aVisitor.body.appearance)
-        static_cast<void>(actors.OnRequest(role->owner, MessageFrom<RequestActorReport>(*aVisitor.body.appearance)));
-    if (aVisitor.body.position)
-        motion.Restore(*role, *aVisitor.body.position);
-    if (aVisitor.body.graph)
-        graphs.Restore(*role, *aVisitor.body.graph);
 }
 
 void Game::LeaveWorld(WorldId aNext, const CharacterRoster& aRoster)
@@ -136,88 +102,5 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         visits.capture = std::move(batch);
     }
     return true;
-}
-
-void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
-{
-    const auto& saved = aJob.records;
-    std::map<CharacterId, Character> retained;
-    for (const auto& character : saved.characters)
-        retained.emplace(character.id, character);
-    std::map<PlayerId, Visitor> roster;
-    // A member may have left during the load. No one else can enter while paused.
-    for (const auto& [player, selected] : aJob.roster)
-    {
-        if (!HasSeat(player))
-            continue;
-        auto& returning = roster[player];
-        returning.selected = selected;
-        if (player != m_hostId)
-        {
-            auto bag = ArrivalBag(selected.bag, aJob.roster.at(m_hostId).bag, retained.contains(selected.id));
-            if (!bag)
-                return m_load.Fail();
-            returning.selected.bag = std::move(*bag);
-        }
-        returning.body =
-            PlaceOnLoad(saved, selected, aPrevious.actors.Record(selected.body.actor), aJob.roster.at(m_hostId));
-        retained[selected.id] = returning.selected;
-    }
-
-    LeaveWorld(aJob.destination, aJob.roster);
-
-    const auto& local = roster.at(m_hostId);
-    Replace(aJob.destination, local.selected.body);
-    if (!m_live->host)
-        return m_load.Fail();
-    auto& host = *m_live->host;
-    host.visits.records.Edit() = {saved.story, saved.rewards, std::move(retained)};
-    if (!Join(m_hostId, {local.selected.body, local.selected.alive}, local.selected.bag, local.selected.id))
-        return m_load.Fail();
-    m_load.Install(local.selected, m_now);
-    host.RestoreBody(local);
-    for (const auto& actor : saved.actors)
-        if (!actor.player)
-            static_cast<void>(host.actors.OnRequest(m_hostId, MessageFrom<RequestActorReport>(actor.actor)));
-    host.inventory.Restore(loop, saved.inventory);
-    for (const auto& track : saved.motion)
-    {
-        const auto* role = host.actors.Role(track.latest.body.actor);
-        if (role && !role->player)
-            host.motion.Restore(*role, track);
-    }
-    for (const auto& point : saved.graphs)
-    {
-        const auto* role = host.actors.Role(point.next.stream.body.actor);
-        if (role && !role->player)
-            host.graphs.Restore(*role, point);
-    }
-
-    host.physics.Restore(saved.bodies);
-    host.followers.Restore(saved);
-    if (roster.size() == 1)
-        return;
-    const auto restored = host.Snapshot(saved.key);
-    const auto image = ShareWorld(aJob.files);
-    m_ports.library->Keep(image);
-    for (auto& [player, visitor] : roster)
-    {
-        if (player == m_hostId || !m_live->session.Reserve(player))
-            continue;
-        const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
-        visitor.status = {key, EntryPhase::Waiting};
-        visitor.since = m_now;
-        visitor.path = VisitPath::AwaitingWorld;
-        auto& staged = host.visits.visitors[player] = std::move(visitor);
-        auto projection = ForGuest(restored, staged.selected, key);
-        projection.bodies = host.physics.PendingRests();
-        if (image && ValidSave(projection))
-        {
-            staged.target = {image, WriteRecords(projection)};
-            m_live->session.Retain(player);
-        }
-        else
-            host.visits.Reject(player, EntryPhase::Failed);
-    }
 }
 } // namespace Coop

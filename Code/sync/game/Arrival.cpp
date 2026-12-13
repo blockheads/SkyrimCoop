@@ -169,7 +169,6 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     session.Activate(aPlayer);
     actors.Join(aPlayer, selected.body, selected.alive, true);
     inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
-    RestoreBody(*visitor);
     tools.Join(loop, aPlayer, selected.body, selected.alive, selected.sheet, actors.Record(selected.body.actor), false);
     // A rewind already placed this character. A voluntary join follows the host even if it moved during transfer.
     Present(aPlayer, !selected.position, visitor->journalRevision, visitor->status.key.action);
@@ -180,7 +179,7 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
 void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
-    Replace(World(), selected.body);
+    ReplaceGuest(World(), selected.body);
     m_live->rewards.Installed(loop, selected.id, m_live->scripts.Input()->checkpoint);
     if (!selected.alive)
         m_live->deaths.RestoreDeath(loop, selected.body);

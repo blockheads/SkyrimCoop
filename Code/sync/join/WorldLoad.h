@@ -20,15 +20,6 @@ struct TransferStats
     bool retried{};
 };
 
-struct LoadJob
-{
-    SaveKey key;
-    WorldId destination{};
-    NativeSave files;
-    WorldSave records;
-    CharacterRoster roster;
-};
-
 // Survives replacement of the live world. Never retain a Session across that boundary.
 class WorldLoad
 {
@@ -49,15 +40,13 @@ class WorldLoad
     {
         return m_entry;
     }
-    [[nodiscard]] bool Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
-                               ReloadContext aContext = {});
     void Receive(Session& aSession, const EntryStatus& aStatus);
     void Receive(Session& aSession, const NotifySaveChunk& aChunk);
     void Observe(LoadObservation aObservation)
     {
         m_observations.Post(aObservation);
     }
-    [[nodiscard]] std::optional<LoadJob> Complete(Session& aSession);
+    [[nodiscard]] std::optional<WorldSave> Complete(Session& aSession);
     [[nodiscard]] std::optional<BagInstall> BetweenFrames(Session& aSession, uint64_t aNow);
     void Depart(Session& aSession);
     [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession, uint64_t aNow);
@@ -74,10 +63,6 @@ class WorldLoad
         return m_problem;
     }
     void Finish(Session& aSession, bool aSettled);
-    void Fail()
-    {
-        m_loading = LoadResult::Failed;
-    }
 
   private:
     void Offer(Session& aSession);
@@ -90,7 +75,13 @@ class WorldLoad
     PlacementPort* m_placement;
     std::vector<Packet> m_departing;
     Posted<LoadObservation> m_observations;
-    std::optional<LoadJob> m_load;
+    struct GuestLoad
+    {
+        SaveKey key;
+        NativeSave files;
+        WorldSave records;
+    };
+    std::optional<GuestLoad> m_load;
     LoadResult m_loading{LoadResult::Playing};
     EntryStatus m_entry;
     std::optional<uint64_t> m_lastReport;
