@@ -537,14 +537,21 @@ TEST_CASE_METHOD(RideGames, "The first due stride after handoff starts from the 
     REQUIRE(home.playback.positions.at(bay.actor) == before);
     auto sample = benGame.game.Movement().Current(bay.actor)->latest;
     sample.place.x = 950;
-    // RideGames advances by one millisecond per frame. The echo is due two drains from now.
+    // The echo arrives on the second drain. Jitter control can leave playback a tick behind.
     sample.tick = host.Movement().Playback() + 2;
     benGame.game.Movement().Report({sample, {}});
     Frame(); // The host accepts the request. Playback receives its echo on the next drain.
     CHECK(home.playback.positions.at(bay.actor) == before);
     Frame();
     REQUIRE(host.Movement().Current(bay.actor)->latest == sample);
-    CAPTURE(sample.tick, host.Movement().Playback(), home.playback.positions.at(bay.actor).x);
+    if (host.Movement().Playback() < sample.tick)
+    {
+        const float between = home.playback.positions.at(bay.actor).x;
+        CHECK(between > before.x);
+        CHECK(between < sample.place.x);
+        Frame();
+    }
+    REQUIRE(host.Movement().Playback() == sample.tick);
     CHECK(home.playback.positions.at(bay.actor) == sample.place);
 }
 
