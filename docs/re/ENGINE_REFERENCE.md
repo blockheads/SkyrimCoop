@@ -730,7 +730,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 24075 | `0x3a4c00` | `?` | IDA | call | `setRank` | [Rewards.cpp:191](../../Code/adapters/Scripts/Rewards.cpp#L191) |  |
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Dispatch.cpp:269](../../Code/adapters/Scripts/Dispatch.cpp#L269) |  |
 | 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [Conditions.cpp:230](../../Code/adapters/Scripts/Conditions.cpp#L230) |  |
-| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [NativeCalls.cpp:596](../../Code/adapters/Scripts/NativeCalls.cpp#L596) |  |
+| 40641 | `0x7591a0` | `PlayerCharacter::GetCrimeGoldValue` | IDA meh | call | `bounty` | [NativeCalls.cpp:601](../../Code/adapters/Scripts/NativeCalls.cpp#L601) |  |
 | 50955 | `0x901cc0` | `BarterMenu::OpenMenu` | CL meh | call | `barter` | [Dispatch.cpp:270](../../Code/adapters/Scripts/Dispatch.cpp#L270) |  |
 | 51140 | `0x911fb0` | `ContainerMenu::OpenMenu` | IDA CL meh | call | `inventory` | [Dispatch.cpp:271](../../Code/adapters/Scripts/Dispatch.cpp#L271) |  |
 | 52942 | `0x992270` | `?` | - | call | `training` | [Dispatch.cpp:272](../../Code/adapters/Scripts/Dispatch.cpp#L272) | **undocumented** |
@@ -2201,10 +2201,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 52011 | `0x9513d0` | `MagicFavorites::PruneUnknown` | IDA | call | `prune` | [MenuProbe.cpp:143](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L143) |  |
 | 63564 | `0xbcae00` | `coop_BShkbAnimationGraph_HasRagdoll` | IDA meh | call | `listed` | [BodyParts.cpp:114](../../Code/harness/TestHarness/Play/BodyParts.cpp#L114) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `s_mapUserEvents` | [Menus.cpp:39](../../Code/harness/TestHarness/Play/Menus.cpp#L39) |  |
-| 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `map` | [PlayerInput.cpp:175](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L175) |  |
+| 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `map` | [PlayerInput.cpp:176](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L176) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:42](../../Code/harness/TestHarness/Play/Menus.cpp#L42) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:87](../../Code/harness/TestHarness/Play/Menus.cpp#L87) |  |
-| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `send` | [PlayerInput.cpp:183](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L183) |  |
+| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `send` | [PlayerInput.cpp:184](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L184) |  |
 | 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [BodyNavmesh.cpp:37](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L37) |  |
 | 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [PathProbe.cpp:473](../../Code/harness/TestHarness/Play/PathProbe.cpp#L473) |  |
 | 90369 | `0x11b75a0` | `BSPathingLocation::ResolveToClosestNavmeshAndTriangle` | CL | call | `resolve` | [BodyNavmesh.cpp:29](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L29) |  |
@@ -2215,7 +2215,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptCalls.cpp:127](../../Code/harness/TestHarness/Play/ScriptCalls.cpp#L127) |  |
 | 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptFixture.cpp:149](../../Code/harness/TestHarness/Play/ScriptFixture.cpp#L149) |  |
 | 208708 | `0x1935110` | `?` | CL | data | `buttonEventVtable` | [Menus.cpp:52](../../Code/harness/TestHarness/Play/Menus.cpp#L52) |  |
-| 208708 | `0x1935110` | `?` | CL | data | `table` | [PlayerInput.cpp:152](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L152) |  |
+| 208708 | `0x1935110` | `?` | CL | data | `table` | [PlayerInput.cpp:153](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L153) |  |
 | 236703 | `0x1a23bc0` | `?` | CL | data | `mouseMoveEventVtable` | [Menus.cpp:118](../../Code/harness/TestHarness/Play/Menus.cpp#L118) |  |
 | 236705 | `0x1a23be0` | `?` | CL | data | `charEventVtable` | [Menus.cpp:80](../../Code/harness/TestHarness/Play/Menus.cpp#L80) |  |
 | 239339 | `0x1a85198` | `?` | CL | data | `blendTable` | [BodyParts.cpp:94](../../Code/harness/TestHarness/Play/BodyParts.cpp#L94) |  |
@@ -2232,7 +2232,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:11](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L11) | **undocumented** |
 | 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:12](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L12) | **undocumented** |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:70](../../Code/harness/TestHarness/Play/Menus.cpp#L70) |  |
-| 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:149](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L149) |  |
+| 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:150](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L150) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [CrimeReads.cpp:203](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L203) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [Senses.cpp:65](../../Code/harness/TestHarness/Play/Senses.cpp#L65) |  |
 | 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Menus.cpp:183](../../Code/harness/TestHarness/Play/Menus.cpp#L183) |  |
@@ -2613,11 +2613,11 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 68545 | `0xcefaa0` | `ControlMap::ToggleControls` | CL | hook → `Toggle` | `Real (Detour)` | [Death.cpp:86](../../Code/hooks/Intercepts/Death.cpp#L86) |  |
 | 68617 | `0xcf95f0` | `BSInputDeviceManager::PollInputDevices` | IDA CL PL meh | hook → `PollDevices` | `Real (Detour)` | [Ui.cpp:67](../../Code/hooks/Intercepts/Ui.cpp#L67) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `SendInputChain` | `Real (Detour)` | [Ui.cpp:104](../../Code/hooks/Intercepts/Ui.cpp#L104) |  |
-| 68781 | `0xe126f0` | `BSWin32KeyboardDevice::Initialize` | meh | data | `keyboard` | [Ui.cpp:139](../../Code/hooks/Intercepts/Ui.cpp#L139) |  |
+| 68781 | `0xe126f0` | `BSWin32KeyboardDevice::Initialize` | meh | data | `keyboard` | [Ui.cpp:129](../../Code/hooks/Intercepts/Ui.cpp#L129) |  |
 | 75940 | `0xfd0c20` | `INISettingCollection::WriteSetting` | meh | hook → `WriteSetting` | `Real (Detour)` | [Difficulty.cpp:28](../../Code/hooks/Intercepts/Difficulty.cpp#L28) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:37](../../Code/hooks/Intercepts/Ui.cpp#L37) |  |
-| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | data | `initWindow` | [Ui.cpp:136](../../Code/hooks/Intercepts/Ui.cpp#L136) |  |
-| 77246 | `0x1009f70` | `?` | IDA CL PL | data | `end` | [Ui.cpp:154](../../Code/hooks/Intercepts/Ui.cpp#L154) |  |
+| 77226 | `0x1007b70` | `Renderer::Init` | CL PL | data | `initWindow` | [Ui.cpp:126](../../Code/hooks/Intercepts/Ui.cpp#L126) |  |
+| 77246 | `0x1009f70` | `?` | IDA CL PL | data | `end` | [Ui.cpp:144](../../Code/hooks/Intercepts/Ui.cpp#L144) |  |
 | 77850 | `0x104ab70` | `?` | - | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) | **undocumented** |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:87](../../Code/hooks/Intercepts/Pairs.cpp#L87) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:95](../../Code/hooks/Intercepts/Actors.cpp#L95) |  |
@@ -2635,7 +2635,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 105220 | `0x14d5f10` | `?` | - | hook → `Compare` | `Real (Detour)` | [Scripts.cpp:95](../../Code/hooks/Intercepts/Scripts.cpp#L95) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `CallMethod` | `Real (Detour)` | [Scripts.cpp:83](../../Code/hooks/Intercepts/Scripts.cpp#L83) |  |
 | 109353 | `0x159c580` | `BSWin32SaveDataSystemUtility__WriteSaveFile` | IDA | hook → `WriteSaveFile` | `Real (Detour)` | [SaveRequests.cpp:67](../../Code/hooks/Intercepts/SaveRequests.cpp#L67) |  |
-| 215246 | `0x1974588` | `?` | CL | data | `cursor` | [Ui.cpp:148](../../Code/hooks/Intercepts/Ui.cpp#L148) |  |
+| 215246 | `0x1974588` | `?` | CL | data | `cursor` | [Ui.cpp:138](../../Code/hooks/Intercepts/Ui.cpp#L138) |  |
 | 403520 | `0x3230774` | `gBarterMenu_TargetRefHandle` | IDA meh | data | `handle` | [HeadTracking.cpp:62](../../Code/hooks/Intercepts/HeadTracking.cpp#L62) |  |
 | 403521 | `0x3230778` | `g_thePlayer` | CL SKSE meh | data | `player` | [HeadTracking.cpp:63](../../Code/hooks/Intercepts/HeadTracking.cpp#L63) |  |
 | 418622 | `0x3c4440` | `TESNPC::ResetWornToOutfit` | IDA | hook → `ResetOutfit` | `Real (Detour)` | [Holders.cpp:185](../../Code/hooks/Intercepts/Holders.cpp#L185) |  |
