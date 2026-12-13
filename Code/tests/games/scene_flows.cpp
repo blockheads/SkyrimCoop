@@ -900,7 +900,7 @@ TEST_CASE_METHOD(SceneGames, "A join in the frame of Apply inherits the image be
     CHECK(home.played == late.played);
 }
 
-TEST_CASE("The host ends a fade after saving the world but before the visiting player enters",
+TEST_CASE("Only continuing party fades survive entry from the host save",
           "[screen][join][save-sync][req:general/arriving-later:R3][req:general/arriving-later:R5]")
 {
     FakeInventory a, b;
@@ -928,11 +928,16 @@ TEST_CASE("The host ends a fade after saving the world but before the visiting p
         }
     };
     const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756e, .strength = 1.f};
-    const bool startedSolo = GENERATE(true, false);
-    if (startedSolo)
+    enum class Fade { Solo, Shared, Private };
+    const auto source = GENERATE(Fade::Solo, Fade::Shared, Fade::Private);
+    if (source == Fade::Solo)
         home.images[dark.form] = {};
     else
-        REQUIRE(host.ScreenInput()->Post(quest, dark));
+    {
+        auto owner = quest;
+        owner.cause.personal = source == Fade::Private;
+        REQUIRE(host.ScreenInput()->Post(owner, dark));
+    }
     frames(4);
     writer.onSave = [&] { away.images = home.images; };
     REQUIRE(host.Enter(ben, {CharacterId{802}, second}));
@@ -940,16 +945,20 @@ TEST_CASE("The host ends a fade after saving the world but before the visiting p
     REQUIRE(writer.saves == 1);
     REQUIRE(away.images.contains(dark.form));
 
-    auto stop = dark;
-    stop.release = true;
-    REQUIRE(host.ScreenInput()->Post(quest, stop));
-    frames(4);
-    REQUIRE(home.images.empty());
+    if (source != Fade::Private)
+    {
+        auto stop = dark;
+        stop.release = true;
+        REQUIRE(host.ScreenInput()->Post(quest, stop));
+        frames(4);
+        REQUIRE(home.images.empty());
+    }
     constexpr uint32_t personal = 0x4e77d;
     away.images[personal] = {}; // The guest's own load script.
     host.Files({writer.key, writer.saved});
     frames(32);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(home.images.contains(dark.form) == (source == Fade::Private));
     CHECK_FALSE(away.images.contains(dark.form));
     CHECK(away.images.contains(personal));
     CHECK(away.imageStarts == 0);
