@@ -255,7 +255,7 @@ HARNESS_OBSERVERS = {
     "adapters/Animation/GraphPlayback.cpp": ("adapters/Animation/GraphObserver.h", "g_graphObserver"),
     "adapters/Interface/Presentation.cpp": ("adapters/Interface/WindowObserver.h", "g_windowObserver"),
     "adapters/Pairs/Actions.cpp": ("adapters/Pairs/ActionObserver.h", "g_actionObserver"),
-    "adapters/Scripts/Dispatch.cpp": ("adapters/Scripts/ScriptObserver.h", "g_scriptObserver"),
+    "adapters/Scripts/NativeCalls.cpp": ("adapters/Scripts/ScriptObserver.h", "g_scriptObserver"),
     "hooks/Intercepts/Combat.cpp": ("Intercepts/Observers.h", "g_swingObserver"),
     "hooks/Intercepts/Graphs.cpp": ("Intercepts/Observers.h", "g_eventObserver"),
     "hooks/Intercepts/Quests.cpp": ("Intercepts/Observers.h", "g_questObserver"),

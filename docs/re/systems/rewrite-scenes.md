@@ -137,7 +137,7 @@ ordinary Apply, the last matching instance gives the current playback position.
 
 The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
 and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).
-This is true of both OnlineFrame and the harness session. The [VM callback](../../../Code/adapters/Scripts/Dispatch.cpp)
+This is true of both OnlineFrame and the harness session. The [VM callback](../../../Code/adapters/Scripts/NativeCalls.cpp)
 at 104651 posts the recognized Apply, PopTo and Remove arguments and returns without
 running the originals. List access stays off the VM job. Neither the 18570 append nor
 the 36587 pass provides a general list lock. This assumes other plugins respect the
