@@ -15,7 +15,10 @@ Start in [Game.cpp](../Code/sync/game/Game.cpp). Two functions show when each fe
   to close a shop before a queued purchase goes through. Riders and paired actors are identified
   before a copy can be retired. Scripts run after the world changes and before save capture.
 
-Keep those ordering decisions visible here. A feature's rules decide what its next action means.
+Follow [the host's request order](../Code/sync/game/Requests.cpp) when connecting features.
+Physics gets the first chance to consume movement for a body it controls. A paired death can finish
+a request before the actor record changes. [Actor follow-up](../Code/sync/game/Actors.cpp) reads
+the role after the update. Inventory receives the remaining requests last.
 
 ## Follow a pickup
 
@@ -147,7 +150,9 @@ expiring and a same-size edit to another mod's record.
 
 ### Which finds appear in chat
 
-The host returns a key pickup from [OnTake](../Code/sync/inventory/HostPickup.cpp).
+For a key, [HostInventory::OnTake](../Code/sync/inventory/HostPickup.cpp) returns the winner and
+the item name. [Game::Host::OnTake](../Code/sync/game/Transfers.cpp) announces the find before
+passing the pickup to crime.
 A bound quest object waits for Skyrim to confirm the change.
 [Complete](../Code/sync/inventory/HostAliases.cpp) returns all bindings committed that
 frame. [Game](../Code/sync/game/Game.cpp) sends those facts to party chat before

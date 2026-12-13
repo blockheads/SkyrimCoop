@@ -4247,6 +4247,8 @@ class SourceTags(unittest.TestCase):
             ("Code/sync/game/Arrival.cpp", "quest-perk-turn-in-guest"),
             ("Code/sync/game/Justice.cpp", "guest-guard-arrest-fine"),
             ("Code/sync/game/Riding.cpp", "guest-rides-host-horse"),
+            ("Code/sync/game/Transfers.cpp", "alias-key-taken-guest"),
+            ("Code/sync/game/Transfers.cpp", "guest-throw-lands-where-thrown"),
             ("Code/sync/game/Transfers.cpp", "dialogue-picker-trains"),
             ("Code/sync/game/Transfers.cpp", "guest-barter-follows-merchant-stock"),
             ("Code/adapters/Actors/Outfit.cpp", "player-equipment-guest"),
@@ -4263,6 +4265,7 @@ class SourceTags(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 # As in command_affected, core recommends a full run and selects no individual scenario.
                 tags = tags_for(path) - {"core"}
+                self.assertTrue(tags, "an empty filter would list every scenario")
                 self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags))))
 
     def test_affected_runs_only_targeted_flows_once_and_respects_fixture_and_account_limits(self):
