@@ -415,14 +415,20 @@ TEST_CASE_METHOD(TransportGames, "A single hot reload request survives the guest
 }
 
 TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact solo pair once",
-                 "[play][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+                 "[play][transport][session-exit][save-identity][req:features/session:R1][req:features/session:R2]"
+                 "[req:features/session:R4]")
 {
     auto& native = visitor.native;
     auto& files = visitor.files;
-    const SaveIdentity original{0xBADF00Du, true};
-    files.identity = original;
+    // 442580 reads the filename flag. The next F5 will use the running game's flag (35749).
+    const bool filenameModded = GENERATE(true, false);
+    CAPTURE(filenameModded);
+    const SaveIdentity forSaving{0xBADF00Du, true};
+    files.identity = files.display = {forSaving.id, filenameModded};
     there.bag[plainMug] = 3;
     native.BackUp();
+    CHECK(files.identity == forSaving);
+    CHECK(files.display == forSaving);
     const auto backup = files.saved;
     there.bag[plainMug] = 9;
     Connect();
@@ -468,13 +474,14 @@ TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact
     native.pauseLoad = false;
     Until([&] { return visitor.play.Idle(); });
     CHECK(there.bag.at(plainMug) == 3);
-    CHECK(files.identity == original);
-    CHECK(files.display == original);
+    CHECK(files.identity == forSaving);
+    CHECK(files.display == forSaving);
     CHECK(files.identitiesRestored == 1);
     CHECK(native.restores == 1);
     CHECK(native.requests == 0);
     CHECK_FALSE(files.observations.HasBackup());
     CHECK(ManualSave(visitor) == SaveAction::Forward);
+    CHECK(DecideSaveRequest(SaveRequest::Quicksave, *native.access.Read()) == SaveAction::Forward);
 }
 
 TEST_CASE_METHOD(TransportGames, "Only a displaced solo game needs restoration after a failed transfer",
