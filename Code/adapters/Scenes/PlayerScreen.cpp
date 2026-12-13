@@ -60,6 +60,14 @@ const float* ImageClock()
     return clock.Get();
 }
 
+ImageSpaceModifierInstanceForm* AppliedImage(ImageSpaceModifierInstance* apInstance)
+{
+    auto* form = apInstance ? apInstance->AsForm() : nullptr;
+    if (!form || !form->pImod || (form->flags & ImageSpaceModifierInstanceForm::kCrossFade))
+        return nullptr;
+    return form;
+}
+
 ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
 {
     auto* world = TES::Get();
@@ -68,8 +76,7 @@ ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
     // Apply appends. Holds of the same form share its latest age. Blend owns its own pair.
     ImageSpaceModifierInstanceForm* latest{};
     for (auto* instance : world->activeImageSpaceModifiers)
-        if (auto* image = instance ? instance->AsForm() : nullptr;
-            image && !(image->flags & 6) && image->pImod && image->pImod->formID == aForm)
+        if (auto* image = AppliedImage(instance); image && image->pImod->formID == aForm)
             latest = image;
     return latest;
 }
@@ -89,7 +96,7 @@ bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
             return false;
     }
 
-    // A joining game may already have this instance from 35657.
+    // 35657 restored the saved strength. Resume that instance without stacking another.
     auto* instance = aEffect.resume ? LatestImage(aImage.formID) : nullptr;
     if (!instance)
     {
@@ -180,18 +187,29 @@ ScreenView PlayerScreen::Read() const
     return seen;
 }
 
-std::optional<ImageTime> PlayerScreen::Image(uint32_t aForm) const
+ScreenImages PlayerScreen::Images() const
 {
-    const auto* image = LatestImage(aForm);
-    if (!image)
-        return {};
-    if (!image->pImod->animated)
-        return ImageTime{};
+    auto* world = TES::Get();
     const auto* now = ImageClock();
-    if (!now)
+    if (!world || !now)
         return {};
-    const float elapsed = image->started > ImageSpaceModifierInstanceForm::kNotStarted ? *now - image->started : 0.f;
-    return ImageTime{elapsed, image->pImod->duration};
+    ScreenImages images;
+    for (auto* instance : world->activeImageSpaceModifiers)
+    {
+        const auto* image = AppliedImage(instance);
+        if (!image)
+            continue;
+        ImageTime time;
+        time.excluded = image->flags & ImageSpaceModifierInstanceForm::kSkipSave;
+        if (image->pImod->animated)
+        {
+            time.duration = image->pImod->duration;
+            if (image->started > ImageSpaceModifierInstanceForm::kNotStarted)
+                time.elapsed = *now - image->started;
+        }
+        images[image->pImod->formID] = time;
+    }
+    return images;
 }
 
 ScenePlayer PlayerScreen::Stage(const Location& aHost) const
