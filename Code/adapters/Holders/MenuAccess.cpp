@@ -29,6 +29,14 @@ std::atomic<uint32_t> s_watched;
 std::atomic<uint32_t> s_giftProvider;
 std::atomic<uint64_t> s_lootMismatches;
 
+// 54766 supplies a real callback even when the same actor just offered a party gift.
+// A rejected Show need not generate a close event, so a remembered handle alone is insufficient.
+bool NativeGiftWaiting()
+{
+    POINTER_SKYRIMSE(void*, callback, 406113);
+    return !callback.Get() || *callback.Get() != nullptr;
+}
+
 BGSListForm* GiftFilter(uint32_t aForm)
 {
     auto* form = aForm && aForm < 0xff000000 ? TESForm::GetById(aForm) : nullptr;
@@ -105,7 +113,7 @@ bool Containers::OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer
     auto* player = PlayerCharacter::Get();
     auto* filter = GiftFilter(aOffer.filter);
     if (!player || !other || !other->currentProcess || other->IsDead() || other->IsDisabled() ||
-        (aOffer.filter && !filter) || !UI::Get() || GiftOpen())
+        (aOffer.filter && !filter) || !UI::Get() || GiftOpen() || NativeGiftWaiting())
         return false;
     // 51576 dereferences the smart pointer. Both pickers use the host's settled value, not a native callback.
     ENGINE_FUNCTION(open, 51576);
@@ -218,6 +226,8 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     const auto* holder = store ? apTo : apFrom;
     const bool gift = aReason == ITEM_REMOVE_REASON::kStoreInContainer && holder->formType == FormType::Character &&
                       ui->GetMenuOpen("GiftMenu");
+    if (gift && NativeGiftWaiting())
+        return {};
     if (!gift && (!aPlaying || !ui->GetMenuOpen("ContainerMenu")))
         return {};
     const auto handle = gift ? holder->GetHandle().handle.iBits : ContainerMenu::GetTargetRefHandle();
