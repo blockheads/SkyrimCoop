@@ -16,7 +16,13 @@ struct FakeKillMoves final : KillMovePort
     std::map<SubjectId, Location>& positions;
     std::map<SubjectId, PairActor> actors;
     // Task 10 sets this bit at enqueue and clears it before native dispatch.
-    std::map<SubjectId, ActorKey> queued;
+    struct PendingTask
+    {
+        ActorKey target;
+        uint64_t process{};
+    };
+    std::map<SubjectId, uint64_t> processes;
+    std::map<SubjectId, PendingTask> queued;
     std::vector<Attack> swings;
     std::vector<PairAction> calls;
     std::vector<ActorKey> stopped;

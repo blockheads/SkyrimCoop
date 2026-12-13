@@ -102,7 +102,7 @@ struct PairGame
                               keys.victim.body,
                               aOrigin,
                               game.Actors().Status()->actors.at(keys.victim.body.actor).record.player};
-        native.queued[keys.victim.body.actor] = keys.victim;
+        native.queued[keys.victim.body.actor] = {keys.victim, native.processes[keys.victim.body.actor]};
         const auto permission = Input()->Queued(task);
         return {task, permission.credit, permission.allowed};
     }

@@ -342,11 +342,28 @@ TEST_CASE_METHOD(PairGames, "A queued task cannot block the surviving actor afte
         CHECK_FALSE(home.native.queued.contains(guard.actor));
         CHECK_FALSE(home.native.At(guard).dead);
     }
-    SECTION("A replacement registration owns its own queued bit")
+    SECTION("Rebuilding the model keeps the same process and its pending bit")
     {
-        ++home.native.At(guard).key.registration;
+        auto& key = home.native.At(guard).key;
+        ++key.registration;
+        ++key.model;
+        ++key.graph;
+        REQUIRE(home.game.ReleaseWorld());
+        CHECK_FALSE(home.native.queued.contains(guard.actor));
+    }
+    SECTION("A replacement process owns its own queued bit")
+    {
+        ++home.native.processes[guard.actor];
         REQUIRE(home.game.ReleaseWorld());
         CHECK(home.native.queued.contains(guard.actor));
+    }
+    SECTION("A stale graph can release its process flag without playing the old task")
+    {
+        ++home.native.At(guard).key.graph;
+        home.Execute(job);
+        CHECK_FALSE(home.native.queued.contains(guard.actor));
+        CHECK_FALSE(home.native.At(guard).dead);
+        REQUIRE(home.game.ReleaseWorld());
     }
     SECTION("A load can reuse the exact handle and registration")
     {

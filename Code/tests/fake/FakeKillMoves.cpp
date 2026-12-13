@@ -15,7 +15,7 @@ void FakeKillMoves::Clear(const PairCallbacks& aInput, bool aReplaced)
     if (input.get() == &aInput)
     {
         if (!aReplaced)
-            std::erase_if(queued, [this](const auto& row) { return Resolve(row.second) != nullptr; });
+            std::erase_if(queued, [this](const auto& row) { return Resolve(row.second.target) != nullptr; });
         input.reset();
         m_selected.clear();
     }
