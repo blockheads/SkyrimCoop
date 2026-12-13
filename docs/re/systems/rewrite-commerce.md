@@ -30,7 +30,24 @@ the menu with an empty callback on the picker's game. Every selection needs the 
 offer. The host returns the value of the items it actually transferred to the waiting
 stack. A refused opening returns zero. This prevents the menu's own running total from
 paying for an item the player still has after an interruption. A mod calling
-`ShowGiftMenu` independently from a guest-only effect gets zero. Solo calls remain native.
+`ShowGiftMenu` independently from a guest-only effect gets zero. Outside a session Skyrim
+handles its own calls. A host alone in a session still uses the shared offer. A new gift during
+admission returns zero while the script gate is closed.
+
+A player's line keeps its picker. Without a deed, use the [same distance readings as a directed
+spell](../../../Code/adapters/Scripts/Cast.cpp), measured from the provider. Skip dead and
+travelling players for that choice. If no distances are comparable, prefer the available host.
+
+The [native callback slot](../ENGINE_REFERENCE.md) is Address Library 406113 at 0x3256690 on
+1.7.104. A nonempty callback belongs to the native picker, even if a previous co-op Show for the
+same provider failed without sending a close event. A co-op picker has an empty slot and records
+the provider handle until 35272 reports the close. Consume a late press on that picker after the
+session ends because the hold has already been cancelled. The close is asynchronous.
+
+While the host selects, leave both borrowed actor lists alone. Only an ordinary guest chest may
+pass adjacent, uncredited selections from that gift. The host still checks the guest's bag and
+the chest's contents. A payment, script, binding, different actor, partial credit or menu close
+keeps its place in the queue. A script waiting on borrowed lists requests a close.
 The [named-item case](../../../Code/tests/games/holder_transfer_flows.cpp) follows the same item
 through two different guests' menus, each with its own host script.
 

@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **997** distinct engine addresses used; **277** have code in CommonLib or SKSE; **161** have no community name at all.
+- **998** distinct engine addresses used; **278** have code in CommonLib or SKSE; **161** have no community name at all.
 - **339** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -536,7 +536,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 14258 | `0x1d8a50` | `TESForm::GetKeywordForm` | meh | call | `keywords` | [MenuAccess.cpp:79](../../Code/adapters/Holders/MenuAccess.cpp#L79) |  |
+| 14258 | `0x1d8a50` | `TESForm::GetKeywordForm` | meh | call | `keywords` | [MenuAccess.cpp:87](../../Code/adapters/Holders/MenuAccess.cpp#L87) |  |
 | 15994 | `0x228940` | `GetSpeechcraftBarterExperience` | meh | call | `experience` | [Shop.cpp:99](../../Code/adapters/Holders/Shop.cpp#L99) |  |
 | 15995 | `0x2289c0` | `InventoryEntryData::GetValue` | CL SKSE meh | call | `value` | [Containers.cpp:56](../../Code/adapters/Holders/Containers.cpp#L56) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Containers.cpp:283](../../Code/adapters/Holders/Containers.cpp#L283) |  |
@@ -545,8 +545,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37383 | `0x67ed10` | `Actor::CalculateCurrentVendorFaction` | CL meh | call | `vendor` | [Shop.cpp:38](../../Code/adapters/Holders/Shop.cpp#L38) |  |
 | 40488 | `0x7499e0` | `PlayerCharacter::AddSkillExperience` | CL meh | call | `award` | [Shop.cpp:115](../../Code/adapters/Holders/Shop.cpp#L115) |  |
 | 51017 | `0x905290` | `ItemList__GetSelectedItem` | IDA | call | `selected` | [Shop.cpp:89](../../Code/adapters/Holders/Shop.cpp#L89) |  |
-| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:111](../../Code/adapters/Holders/MenuAccess.cpp#L111) |  |
-| 51834 | `0x942320` | `?` | - | call | `keepLooking` | [MenuAccess.cpp:80](../../Code/adapters/Holders/MenuAccess.cpp#L80) | **undocumented** |
+| 51576 | `0x930040` | `GiftMenu::OpenMenu_Impl` | CL meh | call | `open` | [MenuAccess.cpp:119](../../Code/adapters/Holders/MenuAccess.cpp#L119) |  |
+| 51834 | `0x942320` | `?` | - | call | `keepLooking` | [MenuAccess.cpp:88](../../Code/adapters/Holders/MenuAccess.cpp#L88) | **undocumented** |
+| 406113 | `0x3256690` | `GiftMenu::callbackFn` | CL | data | `callback` | [MenuAccess.cpp:36](../../Code/adapters/Holders/MenuAccess.cpp#L36) |  |
 
 ## adapters/Inventory
 
@@ -2225,12 +2226,12 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 388442 | `0x20ccac8` | `BSTimer::value` | CL PL meh | data | `current` | [Time.cpp:21](../../Code/harness/TestHarness/Play/Time.cpp#L21) |  |
 | 400442 | `0x21a05a8` | `?` | - | data | `obstacles` | [BodyNavmesh.cpp:141](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L141) | **undocumented** |
 | 400442 | `0x21a05a8` | `?` | - | data | `s_obstacles` | [PathProbe.cpp:297](../../Code/harness/TestHarness/Play/PathProbe.cpp#L297) | **undocumented** |
-| 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [ScreenStatus.cpp:13](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L13) |  |
+| 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [ScreenStatus.cpp:39](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L39) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [BodyNavmesh.cpp:178](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L178) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [PathProbe.cpp:465](../../Code/harness/TestHarness/Play/PathProbe.cpp#L465) |  |
 | 401950 | `0x31ec8d8` | `?` | - | data | `builder` | [PathProbe.cpp:466](../../Code/harness/TestHarness/Play/PathProbe.cpp#L466) | **undocumented** |
-| 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:11](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L11) | **undocumented** |
-| 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:12](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L12) | **undocumented** |
+| 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:37](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L37) | **undocumented** |
+| 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:38](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L38) | **undocumented** |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:70](../../Code/harness/TestHarness/Play/Menus.cpp#L70) |  |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:150](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L150) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [CrimeReads.cpp:203](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L203) |  |

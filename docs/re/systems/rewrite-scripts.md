@@ -221,7 +221,10 @@ A local effect keeps its own recipient. A guest stage write (e.g. PlayerVampireQ
 196–198) needs a live sender, an owned source, a reference to the shared target on the
 host's bound source and an existing eligible stage. The host cannot prove the guest took
 that branch. The guest receives no synchronous success result. At most sixteen distinct
-orders wait for one presentation. Duplicate orders coalesce.
+orders can wait, including the ones deferred for travel. Duplicate orders coalesce.
+A stage accepted before departure can run immediately. A later request received
+in transit stays queued until the guest arrives. The sender need not run the script
+again. Death, a new life, disconnect or a new world invalidates the pending request.
 
 `Runtime::PersonalScriptStatus()` returns learned quest IDs and per-world counts keyed
 by `kBodyDropNames`. A refusal warns once per reason per world on the frame thread.

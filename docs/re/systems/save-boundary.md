@@ -186,10 +186,15 @@ waiting for the worker. A missing, late or inconsistent read uses a fresh captur
 The guest's file and the host's later observations can differ. A reused file keeps
 [its screen effects](rewrite-scenes.md#a-guest-arriving-during-an-image-modifier) from
 native load completion and starts the journal comparison before the first scan.
-An explicit reset during that scan counts as a change even if it left an empty row.
+A host load keeps explicit resets (25014) until the new journal can take input.
+An empty quest touched before the initial scan is still a change. This observation
+requires a reset event. An unobserved edit that leaves the same empty row as a
+quest that never started cannot be distinguished by inspection.
 [Projection](../../../Code/sync/game/Save.cpp) compares the host's quest-bound
 inventory against the file's party record, or the host's first bag for a solo load
-without a party record. If a bound list moved, write a fresh capture. A guest
+without a party record. Solo play can carry an older party record forward. If a
+player container transfer ran during loading, or if a bound list moved afterwards,
+write a fresh capture. Re-equipping the saved outfit alone does not force this. A guest
 cannot recreate the missing list by changing an item count.
 
 Background transfers use the existing reliable channel, one 32 KiB piece per 125 ms across all
