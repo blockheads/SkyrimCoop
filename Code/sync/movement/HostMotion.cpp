@@ -37,19 +37,13 @@ bool HostMotion::OnSample(PlayerId aSender, const ActorRole* apActor, const Acto
     return true;
 }
 
-void HostMotion::OnHandoff(PlayerId aSender, const ActorRole* apActor, const ActorRole* apDriver,
-                           const Handoff& aChange)
-{
-    if (auto result = DecideHandoff(apActor, apDriver, Find(m_tracks, aChange.body.actor), m_host, aSender, aChange))
-        Install(*result);
-}
-
 void HostMotion::StartDriving(const ActorRole* apHorse, const ActorRole* apDriver)
 {
     if (!apHorse || !apDriver)
         return;
     if (const auto* track = Find(m_tracks, apHorse->body.actor))
-        OnHandoff(m_host, apHorse, apDriver, {apHorse->body, track->latest.action, apDriver->body});
+        if (auto next = DecideHandoff(*apHorse, *apDriver, *track))
+            Install(*next);
 }
 
 void HostMotion::StopDriving(ActorLife aDriver, const std::optional<ActorSample>& aLast)

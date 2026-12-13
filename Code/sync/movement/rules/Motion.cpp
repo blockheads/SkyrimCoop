@@ -191,15 +191,13 @@ std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionSt
     return {};
 }
 
-std::optional<MotionState> DecideHandoff(const ActorRole* apActor, const ActorRole* apDriver,
-                                         const MotionState* apTrack, PlayerId aHost, PlayerId aSender,
-                                         const Handoff& aChange)
+std::optional<MotionState> DecideHandoff(const ActorRole& aHorse, const ActorRole& aDriver,
+                                         const MotionState& aTrack)
 {
-    if (aSender != aHost || !CanMove(apActor, aChange.body) || apActor->player || !CanMove(apDriver, aChange.driver) ||
-        !apDriver->player || !apTrack || apTrack->latest.body != aChange.body ||
-        apTrack->latest.action != aChange.action || apTrack->driver != ActorLife{})
+    if (!aHorse.alive || aHorse.player || !aDriver.alive || !aDriver.player || aTrack.latest.body != aHorse.body ||
+        aTrack.driver != ActorLife{})
         return {};
-    return MotionState{InheritPose(*apTrack, apDriver->owner), apDriver->owner, false, apDriver->body};
+    return MotionState{InheritPose(aTrack, aDriver.owner), aDriver.owner, false, aDriver.body};
 }
 
 std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost)

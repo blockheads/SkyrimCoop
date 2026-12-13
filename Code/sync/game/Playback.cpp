@@ -163,12 +163,6 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     }
     if (const auto* edit = MessageAs<RequestMotionEdit>(aRequest))
         return motion.OnEdit(aSender, actors.Role(edit->sample.body.actor), *edit);
-    if (const auto* change = MessageAs<RequestHandoff>(aRequest))
-    {
-        if (!mounts.FindHorse(change->body.actor))
-            motion.OnHandoff(aSender, actors.Role(change->body.actor), actors.Role(change->driver.actor), *change);
-        return;
-    }
     if (const auto* point = MessageAs<RequestGraphPoint>(aRequest))
     {
         const auto role = GraphRole(point->next.stream.body);

@@ -64,11 +64,6 @@ void Motion::Change(const MotionEdit& aEdit)
     m_session.Send(MessageFrom<RequestMotionEdit>(aEdit));
 }
 
-void Motion::Handover(const Handoff& aChange)
-{
-    m_session.Send(MessageFrom<RequestHandoff>(aChange));
-}
-
 void Motion::Report(const MovementReport& aReport, std::optional<int32_t> aLight)
 {
     const auto& sample = aReport.sample;

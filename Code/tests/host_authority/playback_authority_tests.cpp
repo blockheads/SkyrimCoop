@@ -1,31 +1,30 @@
 #include <Messages/PlaybackMessages.h>
+#include <Messages/RideMessages.h>
 #include <fake/ActorGames.h>
+#include <fake/RideGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE_METHOD(ActorGames, "A guessed action, another game's graph and a departed writer have no authority",
+TEST_CASE_METHOD(RideGames, "A guessed action, another game's graph and a departed writer have no authority",
                  "[copy-step][animation]")
 {
-    host.Actors().Report(Dressed(guard));
-    host.Movement().Change({MotionChange::Start, {guard, {}, 50, {cup}}});
-    Settle();
-    const auto* track = host.Movement().Current(guard.actor);
+    const auto* track = host.Movement().Current(bay.actor);
     REQUIRE(track);
-    auto point = track->latest;
+    const auto previous = track->latest;
+    auto point = previous;
     ++point.tick;
     point.place.x = 200;
     Session sender(world, ben, ana);
     sender.SendPose(MessageFrom<RequestActorSample>({point, {}}));
-    sender.Send(MessageFrom<RequestHandoff>({guard, point.action, second}));
-    sender.Send(MessageFrom<RequestGraphPoint>({{{guard, 1}, 1, 1}, 52, 1, "Forged"}));
+    sender.Send(MessageFrom<RequestBoardingResult>({bay, second, point.action, SeatOutcome::Seated, now}));
+    sender.Send(MessageFrom<RequestGraphPoint>({{{bay, 1}, 1, 1}, 52, 1, "Forged"}));
     for (const auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(packet.bytes);
-    host.UpdateAt(0);
+    host.UpdateAt(now);
     CHECK(host.Outgoing().empty());
-    host.Movement().Handover({guard, point.action, second});
-    Settle();
-    REQUIRE(host.Movement().Current(guard.actor));
-    const auto active = *host.Movement().Current(guard.actor);
+    Drive(benGame);
+    REQUIRE(host.Movement().Current(bay.actor));
+    const auto active = *host.Movement().Current(bay.actor);
     CHECK(active.writer == ben);
     sender.SendPose(MessageFrom<RequestActorSample>({point, {}}));
     point.action = active.latest.action;
@@ -33,10 +32,10 @@ TEST_CASE_METHOD(ActorGames, "A guessed action, another game's graph and a depar
     for (const auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(packet.bytes);
     host.SetPlayer(ben, {second, false});
-    Settle();
-    REQUIRE(host.Movement().Current(guard.actor));
-    CHECK(host.Movement().Current(guard.actor)->latest.place.x == 0);
-    CHECK(host.Movement().Current(guard.actor)->resting);
+    Frame(6);
+    REQUIRE(host.Movement().Current(bay.actor));
+    CHECK(host.Movement().Current(bay.actor)->latest.place == previous.place);
+    CHECK(host.Movement().Current(bay.actor)->resting);
 }
 
 TEST_CASE("The host sends animation only to observers, and asks the owner to mend a gap", "[copy-clock][copies]")

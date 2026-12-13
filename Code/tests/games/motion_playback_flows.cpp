@@ -1,5 +1,5 @@
 #include <Messages/PlaybackMessages.h>
-#include <fake/PlaybackGames.h>
+#include <fake/RideGames.h>
 #include <fake/FakeWorld.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -87,70 +87,72 @@ TEST_CASE_METHOD(PlaybackGames,
     CHECK(away.targets.contains(guard.actor));
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new writer together",
+TEST_CASE_METHOD(RideGames, "A handoff publishes the last pose and a new writer together",
                  "[copy-step][req:general/once:R4][req:general/close-enough:R4]")
 {
-    auto sample = Start();
-    sample.tick = 950;
+    const auto start = now;
+    auto sample = host.Movement().Current(bay.actor)->latest;
+    sample.tick = start - 50;
     sample.place.x = 50;
+    home.playback.positions[bay.actor] = sample.place;
     host.Movement().Report({sample, {}});
     host.UpdateAt(now);
     auto held = host.Outgoing();
+    std::erase_if(held, [](const auto& packet) { return packet.destination != ben; });
     REQUIRE(held.size() == 1);
-    host.Movement().Handover({guard, sample.action, second});
-    Frames(2);
-    const auto* assigned = guest.Movement().Current(guard.actor);
+    Drive(benGame);
+    const auto* assigned = benGame.game.Movement().Current(bay.actor);
     REQUIRE(assigned);
     CHECK(assigned->writer == ben);
     CHECK(assigned->latest.action != sample.action);
     CHECK(assigned->latest.place == sample.place);
-    CHECK(away.positions.at(guard.actor) == sample.place);
-    guest.Bind(ana).Receive(std::move(held.front().bytes));
+    CHECK(benGame.playback.positions.at(bay.actor) == sample.place);
+    benGame.game.Bind(ana).Receive(std::move(held.front().bytes));
     auto moving = assigned->latest;
     moving.place.x = 200;
-    moving.tick = 1100;
-    guest.Movement().Report({moving, {}});
-    guest.UpdateAt(now);
-    auto packet = guest.Outgoing();
+    moving.tick = start + 100;
+    benGame.game.Movement().Report({moving, {}});
+    benGame.game.UpdateAt(now);
+    auto packet = benGame.game.Outgoing();
     REQUIRE(packet.size() == 1);
     CHECK_FALSE(packet.front().reliable);
     host.Bind(ben).Receive(packet.front().bytes);
     const bool missedOpening = GENERATE(false, true);
-    now = missedOpening ? 1160 : 1060;
-    Frames(2);
-    REQUIRE(host.Movement().Playback() > 950);
-    REQUIRE(host.Movement().Current(guard.actor)->latest == moving);
+    now = start + (missedOpening ? 160 : 60);
+    Frame(2);
+    REQUIRE(host.Movement().Playback() > sample.tick);
+    REQUIRE(host.Movement().Current(bay.actor)->latest == moving);
     if (missedOpening)
     {
         // The new writer is authoritative immediately. The host has already displayed the
         // inherited pose for over 100 ms, so the first late stride must not warp it.
-        float previous = home.positions.at(guard.actor).x;
+        float previous = home.playback.positions.at(bay.actor).x;
         CHECK(previous == sample.place.x);
         for (int i = 0; i < 26; ++i)
         {
             now += 17;
             moving.tick += 17;
             moving.place.x += 17;
-            guest.Movement().Report({moving, {}});
+            benGame.game.Movement().Report({moving, {}});
             Frame();
-            const auto x = home.positions.at(guard.actor).x;
+            const auto x = home.playback.positions.at(bay.actor).x;
             CHECK(x > previous);
             CHECK(x - previous < 28.f);
             previous = x;
         }
-        Frames(2);
-        CHECK(host.Movement().Current(guard.actor)->latest == moving);
+        Frame(2);
+        CHECK(host.Movement().Current(bay.actor)->latest == moving);
     }
-    CHECK(home.positions.at(guard.actor).x == Approx(static_cast<float>(host.Movement().Playback() - 900)));
+    CHECK(home.playback.positions.at(bay.actor).x == Approx(static_cast<float>(host.Movement().Playback() - (start - 100))));
     host.Leave(ben);
     host.Bind(ben).Receive(std::move(packet.front().bytes));
-    Frames(2);
-    const auto* after = host.Movement().Current(guard.actor);
+    Frame(2);
+    const auto* after = host.Movement().Current(bay.actor);
     REQUIRE(after);
     CHECK(after->resting);
     CHECK(after->writer == ana);
     CHECK(after->latest.place == moving.place);
-    CHECK(home.positions.at(guard.actor) == moving.place);
+    CHECK(home.playback.positions.at(bay.actor) == moving.place);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "The controller is resolved again after the renderer changes during placement",
@@ -208,35 +210,37 @@ TEST_CASE_METHOD(PlaybackGames, "An actor returns through a door after the old c
     CHECK(away.positions.at(guard.actor) == sample.place);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A new driver uses its own clock and rejects late samples from either driver",
+TEST_CASE_METHOD(RideGames, "A new driver uses its own clock and rejects late samples from either driver",
                  "[copy-step][copy-clock][req:general/once:R4]")
 {
-    host.Movement().Change({MotionChange::Start, {guard, {}, 121000, {hall, 4}}});
-    Frames(2);
-    REQUIRE(away.targets.contains(guard.actor));
-    const auto previous = guest.Movement().Current(guard.actor)->latest;
-    host.Movement().Handover({guard, previous.action, second});
-    Frames(2);
-    const auto assigned = *guest.Movement().Current(guard.actor);
+    auto initial = host.Movement().Current(bay.actor)->latest;
+    initial.tick = 121000;
+    initial.place.x = 4;
+    host.Movement().Change({MotionChange::Teleport, initial});
+    Frame(2);
+    REQUIRE(benGame.playback.targets.contains(bay.actor));
+    const auto previous = benGame.game.Movement().Current(bay.actor)->latest;
+    Drive(benGame);
+    const auto assigned = *benGame.game.Movement().Current(bay.actor);
     REQUIRE(assigned.writer == ben);
-    CHECK_FALSE(away.targets.contains(guard.actor));
+    CHECK_FALSE(benGame.playback.targets.contains(bay.actor));
     REQUIRE(assigned.latest.place == previous.place);
     auto sample = assigned.latest;
     sample.tick = 1050;
     sample.place.x = 13;
-    guest.Movement().Report({sample, {}});
+    benGame.game.Movement().Report({sample, {}});
     now = 1200;
-    Frames(4);
-    CHECK(host.Movement().Current(guard.actor)->latest == sample);
+    Frame(4);
+    CHECK(host.Movement().Current(bay.actor)->latest == sample);
     auto stale = previous;
     ++stale.tick;
     host.Movement().Report({stale, {}});
     auto outOfOrder = sample;
     --outOfOrder.tick;
     outOfOrder.place.x = 3;
-    guest.Movement().Report({outOfOrder, {}});
-    Frames(4);
-    CHECK(host.Movement().Current(guard.actor)->latest == sample);
+    benGame.game.Movement().Report({outOfOrder, {}});
+    Frame(4);
+    CHECK(host.Movement().Current(bay.actor)->latest == sample);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A seated copy is pickable through its keyframed bodies and stands again",
@@ -515,27 +519,28 @@ TEST_CASE_METHOD(PlaybackGames, "A jump outranks stale samples and snapshots wit
     CHECK(away.events.front().first == 43);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "The first due stride after handoff starts from the inherited position",
+TEST_CASE_METHOD(RideGames, "The first due stride after handoff starts from the inherited position",
                  "[copy-step][req:general/close-enough:R2]")
 {
     const Location before{hall, 900, 700};
-    home.positions[guard.actor] = before;
-    host.Movement().Change({MotionChange::Start, {guard, {}, 900, before}});
-    Frames(2);
-    const auto action = guest.Movement().Current(guard.actor)->latest.action;
-    host.Movement().Handover({guard, action, second});
-    Frames(2);
-    REQUIRE(home.positions.at(guard.actor) == before);
-    auto sample = guest.Movement().Current(guard.actor)->latest;
+    home.playback.positions[bay.actor] = before;
+    auto initial = host.Movement().Current(bay.actor)->latest;
+    initial.tick = 900;
+    initial.place = before;
+    host.Movement().Change({MotionChange::Teleport, initial});
+    Frame(2);
+    Drive(benGame);
+    REQUIRE(home.playback.positions.at(bay.actor) == before);
+    auto sample = benGame.game.Movement().Current(bay.actor)->latest;
     sample.place.x = 950;
     sample.tick = host.Movement().Playback();
-    guest.Movement().Report({sample, {}});
-    guest.UpdateAt(now);
+    benGame.game.Movement().Report({sample, {}});
+    benGame.game.UpdateAt(now);
     Frame(); // The host accepts the request. Playback receives its echo on the next drain.
-    CHECK(home.positions.at(guard.actor) == before);
+    CHECK(home.playback.positions.at(bay.actor) == before);
     Frame();
-    REQUIRE(host.Movement().Current(guard.actor)->latest == sample);
-    CHECK(home.positions.at(guard.actor) == sample.place);
+    REQUIRE(host.Movement().Current(bay.actor)->latest == sample);
+    CHECK(home.playback.positions.at(bay.actor) == sample.place);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "An arrival receives the guest's newest jumping position, cell and writer tick",

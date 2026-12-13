@@ -146,8 +146,13 @@ TEST_CASE("A pose changing hands starts the next writer's sequence afresh", "[mo
     const PlayerId host{1}, guest{2};
     const ActorRole npc{horse, host}, player{rider, guest, true};
     const MotionState ride{{horse, ActionId{4}, 120001, {SubjectId{3}, 5}}, host};
-    const auto handed = DecideHandoff(&npc, &player, &ride, host, host, {horse, ride.latest.action, rider});
+    CHECK_FALSE(DecideHandoff(player, npc, ride));
+    auto stale = ride;
+    stale.latest.body.life = LifeId{99};
+    CHECK_FALSE(DecideHandoff(npc, player, stale));
+    const auto handed = DecideHandoff(npc, player, ride);
     REQUIRE(handed);
+    CHECK_FALSE(DecideHandoff(npc, player, *handed));
     auto first = handed->latest;
     first.tick = 200;
     CHECK(AcceptSample(&*handed, guest, first));

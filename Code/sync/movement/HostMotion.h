@@ -16,7 +16,6 @@ class HostMotion
     }
     void OnEdit(PlayerId aSender, const ActorRole* apActor, const MotionEdit& aEdit);
     bool OnSample(PlayerId aSender, const ActorRole* apActor, const ActorSample& aSample);
-    void OnHandoff(PlayerId aSender, const ActorRole* apActor, const ActorRole* apDriver, const Handoff& aChange);
     void Retire(ActorLife aBody);
     void DriverGone(ActorLife aBody);
     void Fall(const Fatality& aDeath);

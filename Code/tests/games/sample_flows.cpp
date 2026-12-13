@@ -1,5 +1,6 @@
 #include <Messages/PlaybackMessages.h>
 #include <fake/ActorGames.h>
+#include <fake/RideGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -39,41 +40,36 @@ TEST_CASE_METHOD(ActorGames, "The host keeps the latest valid serial sample acro
     CHECK(current->latest.tick == 30);
 }
 
-TEST_CASE_METHOD(ActorGames, "A stop does not end a ride, even when the host drives",
+TEST_CASE_METHOD(RideGames, "A stop does not end a ride, even when the host drives",
                  "[copy-step][req:features/mounts:R1]")
 {
-    host.Actors().Report(Dressed(guard));
-    host.Movement().Change({MotionChange::Start, {guard, {}, 10, {cup}}});
-    Settle();
     const bool hostDrives = GENERATE(true, false);
     const auto driver = hostDrives ? first : second;
     const auto player = hostDrives ? ana : ben;
-    auto& game = hostDrives ? host : guest;
-    const auto* original = host.Movement().Current(guard.actor);
-    REQUIRE(original);
-    host.Movement().Handover({guard, original->latest.action, driver});
-    Settle();
+    auto& rider = hostDrives ? home : benGame;
+    Drive(rider);
+    auto& game = rider.game;
     const auto current = [&] {
-        const auto* track = game.Movement().Current(guard.actor);
+        const auto* track = game.Movement().Current(bay.actor);
         REQUIRE(track);
         return *track;
     };
     CHECK(current().driver == driver);
     const auto motion = current().latest;
     game.Movement().Change({MotionChange::Rest, motion});
-    Settle();
+    Frame(6);
     const auto stopped = current();
     REQUIRE(stopped.resting);
     CHECK(stopped.writer == player);
     CHECK(stopped.driver == driver);
     CHECK(stopped.latest.action != motion.action);
     game.Movement().Change({MotionChange::Start, stopped.latest});
-    Settle();
+    Frame(6);
     const auto moving = current();
     CHECK_FALSE(moving.resting);
     CHECK(moving.driver == driver);
     host.SetPlayer(player, {driver, false});
-    Settle();
+    Frame(6);
     const auto released = current();
     CHECK(released.resting);
     CHECK(released.driver == ActorLife{});

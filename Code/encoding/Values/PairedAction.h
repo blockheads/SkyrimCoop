@@ -107,16 +107,4 @@ struct Fatality
     }
     bool operator==(const Fatality&) const = default;
 };
-
-struct BodyDrag
-{
-    ActorLife body;
-    ActorLife dragger;
-    ActionId seen{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(body, dragger, seen);
-    }
-    bool operator==(const BodyDrag&) const = default;
-};
 } // namespace Coop

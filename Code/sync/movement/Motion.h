@@ -22,7 +22,6 @@ class Motion
     {
     }
     void Change(const MotionEdit& aEdit);
-    void Handover(const Handoff& aChange);
     void Report(const MovementReport& aReport, std::optional<int32_t> aLight = {});
     [[nodiscard]] std::optional<Location> Displayed(GameLoop, ActorLife aBody) const;
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;

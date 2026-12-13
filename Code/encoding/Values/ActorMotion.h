@@ -61,18 +61,6 @@ struct MotionEdit
     bool operator==(const MotionEdit&) const = default;
 };
 
-struct Handoff
-{
-    ActorLife body{};
-    ActionId action{};
-    ActorLife driver{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(body, action, driver);
-    }
-    bool operator==(const Handoff&) const = default;
-};
-
 struct MotionState
 {
     ActorSample latest;

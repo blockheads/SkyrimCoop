@@ -20,7 +20,6 @@ struct MovementSample : ActorSample
 using Coop::GraphPoint;
 using Coop::GraphRun;
 using Coop::GraphStreamId;
-using Coop::Handoff;
 using Coop::MotionEdit;
 using Coop::MotionState;
 using Coop::StreamPosition;
@@ -28,7 +27,6 @@ using Coop::StreamPosition;
 } // namespace Payloads
 struct RequestActorSample final : MessageOf<Payloads::MovementSample, kRequestActorSample> {};
 struct RequestMotionEdit final : MessageOf<Payloads::MotionEdit, kRequestMotionEdit> {};
-struct RequestHandoff final : MessageOf<Payloads::Handoff, kRequestHandoff> {};
 struct RequestGraphPoint final : MessageOf<Payloads::GraphPoint, kRequestGraphPoint> {};
 struct RequestGraphRun final : MessageOf<Payloads::GraphRun, kRequestGraphRun> {};
 struct RequestGraphEnd final : MessageOf<Payloads::GraphStreamId, kRequestGraphEnd> {};

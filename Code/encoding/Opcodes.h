@@ -25,7 +25,6 @@
     X(RequestRetireActor)              \
     X(RequestActorSample)              \
     X(RequestMotionEdit)               \
-    X(RequestHandoff)                  \
     X(RequestGraphPoint)               \
     X(RequestGraphRun)                 \
     X(RequestGraphRefresh)             \
@@ -37,7 +36,6 @@
     X(RequestPair)                     \
     X(RequestPairStep)                 \
     X(RequestBlow)                     \
-    X(RequestBodyDrag)                 \
     X(RequestGraphEnd)                 \
     X(RequestCharacterSheet)           \
     X(RequestChatLine)                 \
