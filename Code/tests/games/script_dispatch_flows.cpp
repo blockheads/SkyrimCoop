@@ -435,6 +435,23 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         CHECK_FALSE(replicas.postedGift);
         return;
     }
+    SECTION("A refused stock read ends the gift without mentioning an invisible container")
+    {
+        holders.objects.erase(innkeeper);
+        Frames(12);
+        CHECK(replicas.notices.empty());
+        CHECK(replicas.offers.empty());
+        CHECK_FALSE(vm->PaymentPending());
+        holders.objects[innkeeper] = {22, {}, {{item, 1}}};
+    }
+    SECTION("A permanently mismatched stock list never opens or blames the picker")
+    {
+        replicas.refuse = true;
+        Frames(18);
+        CHECK(replicas.notices.empty());
+        CHECK(replicas.offers.empty());
+        CHECK_FALSE(vm->PaymentPending());
+    }
     SECTION("Only one of two requested supplies exists")
     {
         holders.reading = true;
