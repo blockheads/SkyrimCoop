@@ -9,7 +9,16 @@ namespace
 {
 bool Fighting(const ClockParty& aParty)
 {
-    return std::ranges::any_of(aParty, [](const auto& aMember) { return aMember.second.combat; });
+    return std::ranges::any_of(aParty, [](const auto& aMember) {
+        const auto& clock = aMember.second;
+        const bool reported = clock.localCombat != ActorLife{} && clock.localCombat == clock.actor.body;
+        return clock.actor.alive && (clock.actor.fighting || reported);
+    });
+}
+
+std::string_view CombatRefusal(bool aSleep)
+{
+    return aSleep ? "You cannot sleep while the party is in combat." : "You cannot wait while the party is in combat.";
 }
 } // namespace
 
@@ -18,45 +27,49 @@ bool ValidHours(double aHours)
     return aHours >= 1 && aHours <= 24 && std::floor(aHours) == aHours;
 }
 
-RestDecision DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId aSender, const RestInput& aRequest)
+RestReply DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId aSender, const RestInput& aRequest)
 {
     const auto member = aParty.find(aSender);
     if (member == aParty.end() || !aRequest.id)
-        return RestDecision::Ignore;
+        return {RestDecision::Ignore};
     if (aRequest.action == RestAction::Start)
     {
         if (aRequest.id <= member->second.choice)
-            return RestDecision::Ignore;
-        if (apRest || !ValidHours(aRequest.hours) || Fighting(aParty))
-            return RestDecision::Refuse;
-        return RestDecision::Open;
+            return {RestDecision::Ignore};
+        if (apRest)
+            return {RestDecision::Refuse,
+                    apRest->sleep ? "The party already chose to sleep." : "The party already chose to wait."};
+        if (!ValidHours(aRequest.hours))
+            return {RestDecision::Refuse, "Choose between 1 and 24 hours."};
+        if (Fighting(aParty))
+            return {RestDecision::Refuse, CombatRefusal(aRequest.sleep)};
+        return {RestDecision::Open};
     }
     if (!apRest)
-        return RestDecision::Ignore;
+        return {RestDecision::Ignore};
     if (aRequest.action == RestAction::Withdraw)
-        return aSender == apRest->starter && aRequest.id == apRest->choice ? RestDecision::Interrupt
-                                                                          : RestDecision::Ignore;
+        return {aSender == apRest->starter && aRequest.id == apRest->choice ? RestDecision::Interrupt
+                                                                           : RestDecision::Ignore};
     if (ActionId{aRequest.id} != apRest->id)
-        return RestDecision::Ignore;
+        return {RestDecision::Ignore};
     if (aRequest.action == RestAction::Cancel)
-        return RestDecision::Interrupt;
+        return {RestDecision::Interrupt};
     if (aRequest.action == RestAction::Ready && apRest->phase == RestPhase::Opening)
-        return RestDecision::Ready;
-    return RestDecision::Ignore;
+        return {RestDecision::Ready};
+    return {RestDecision::Ignore};
 }
 
-RestPhase NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs,
-                   bool aInterrupted)
+RestUpdate NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs, bool aInterrupted)
 {
     if (aInterrupted || !aRest.remaining)
-        return RestPhase::Finished;
+        return {RestPhase::Finished};
     if (aRest.phase == RestPhase::Running)
-        return aIdleMs >= 15000 ? RestPhase::Finished : RestPhase::Running;
+        return {aIdleMs >= 15000 ? RestPhase::Finished : RestPhase::Running};
     if (Fighting(aParty))
-        return RestPhase::Finished;
+        return {RestPhase::Finished, CombatRefusal(aRest.sleep)};
     // A movie gets a short chance to open on every game. No menu has a veto, including the host's.
     const bool together = std::ranges::all_of(aParty, [](const auto& aMember) { return aMember.second.ready; });
-    return together || aIdleMs >= 2000 ? RestPhase::Running : RestPhase::Opening;
+    return {together || aIdleMs >= 2000 ? RestPhase::Running : RestPhase::Opening};
 }
 
 bool DriveRest(const RestCounter& aCounter, uint64_t aNow, uint64_t aDue, bool aInterrupted)

@@ -37,10 +37,18 @@ struct LocalTime
     std::optional<float> processSeconds; // ProcessLists clock used by the actor's magic update.
 };
 
+struct RestActor
+{
+    ActorLife body;
+    bool alive{};
+    bool fighting{};
+};
+
 struct ClockMember
 {
     float rate{1.f};
-    bool combat{};
+    ActorLife localCombat; // The life whose own clock reported combat.
+    RestActor actor;
     float sentRate{1.f};
     std::optional<uint32_t> region;
     uint32_t sentWeather{};

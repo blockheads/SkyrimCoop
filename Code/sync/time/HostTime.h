@@ -1,16 +1,26 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <functional>
 #include <party/ActivityTypes.h>
+#include <string_view>
 #include <time/TimePort.h>
+#include <utility>
 #include <vector>
 
 namespace Coop
 {
+struct RestWorld
+{
+    std::function<RestActor(PlayerId)> actor;
+    std::function<void(PlayerId, std::string_view)> refuse;
+};
+
 class HostTime
 {
   public:
-    explicit HostTime(Session& aSession) : m_host(aSession.Local()), m_out(aSession)
+    HostTime(Session& aSession, RestWorld aWorld)
+        : m_host(aSession.Local()), m_out(aSession), m_world(std::move(aWorld))
     {
     }
     void Join(GameLoop, PlayerId aPlayer);
@@ -26,11 +36,13 @@ class HostTime
 
   private:
     void Rates();
+    void ObserveCombat();
     void Request(PlayerId aSender, const RestInput& aRequest);
     void Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar, uint64_t aNow);
     void Weather(TimePort& aPort, const SkyView& aSky);
     PlayerId m_host;
     HostOutput m_out;
+    RestWorld m_world;
     ClockParty m_players;
     std::optional<float> m_processSeconds;
     double m_playedSeconds{};

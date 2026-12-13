@@ -41,6 +41,7 @@
 #include <scripts/Scripts.h>
 #include <stealth/HostStealth.h>
 #include <stealth/Stealth.h>
+#include <string_view>
 #include <time/HostTime.h>
 #include <time/PartyTime.h>
 #include <tools/HostTools.h>
@@ -317,7 +318,13 @@ class Game
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
+              tools(aSession), holders(aSession, aPorts.holders),
+              time(aSession, {[this](PlayerId id) {
+                                 const auto& player = inventory.Player(id);
+                                 return RestActor{player.body, player.alive, combat.Fighting(player.body)};
+                             },
+                             [this](PlayerId id, std::string_view reason) { tools.Refuse(loop, id, reason); }}),
+              combat(aSession), magic(aSession),
               stealth(aSession), travel(aSession), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),

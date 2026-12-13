@@ -69,7 +69,7 @@ bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequ
     {
         if (ValidRate(clock->rate))
         {
-            member->combat = clock->combat;
+            member->localCombat = clock->combat ? m_world.actor(aSender).body : ActorLife{};
             member->rate = clock->rate;
             Rates();
         }
@@ -106,15 +106,25 @@ void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
     m_trips.push_back(aHours);
 }
 
+void HostTime::ObserveCombat()
+{
+    for (auto& [player, member] : m_players)
+        member.actor = m_world.actor(player);
+}
+
 void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
 {
     auto& member = m_players.at(aSender);
-    switch (DecideRest(m_players, m_rest ? &*m_rest : nullptr, aSender, aRequest))
+    if (aRequest.action == RestAction::Start)
+        ObserveCombat();
+    const auto reply = DecideRest(m_players, m_rest ? &*m_rest : nullptr, aSender, aRequest);
+    switch (reply.action)
     {
     case RestDecision::Ignore:
         return;
     case RestDecision::Refuse:
         member.choice = aRequest.id;
+        m_world.refuse(aSender, reply.refusal);
         return m_out.SendTo(aSender,
                             MessageFrom<NotifyWaitState>({{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
     case RestDecision::Open:
@@ -146,7 +156,11 @@ void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, c
         m_nextStep = NextStepAt(aNow, before, rest.remaining);
         m_since = aNow;
     }
-    const auto phase = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted);
+    if (rest.phase == RestPhase::Opening)
+        ObserveCombat();
+    const auto [phase, refusal] = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted);
+    if (!refusal.empty())
+        m_world.refuse(rest.starter, refusal);
     if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
         m_nextStep = aNow + 1000;
     if (m_opened && phase == rest.phase && before == rest.remaining)
