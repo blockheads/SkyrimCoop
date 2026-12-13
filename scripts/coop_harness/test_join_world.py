@@ -8,6 +8,7 @@ from .actions.join import JoinActions
 from .actions.session import SessionActions
 from .common import ENTER_KEY, NEW_CHARACTER_NAME, RACE_MENU
 from .game import between_visits
+from .scenarios.join_wait import cancelled, waiting
 from .session import Session
 
 KEPT = dict(kind="kept", key="0000000000000002", name="Rin", level=9)
@@ -121,6 +122,28 @@ class JoinWorld(unittest.TestCase):
         ctx.player_record.return_value = dict(key="0000000000000003", name="Prisoner")
         with self.assertRaisesRegex(AssertionError, "Prisoner"):
             JoinActions.joins_with_world(ctx, "late save", make_character=True)
+
+    def test_cancel_requires_a_closed_panel_and_an_offline_player_on_the_same_attempt(self):
+        status = heartbeat("idle", state="failed", world=0, transfer=False)
+        status.update(player_id=0, line=dict(online=False))
+        status["session"].update(active=False, error="join cancelled or refused")
+        status["game"]["join"].update(visible=False)
+        self.assertTrue(cancelled(status, "current"))
+        self.assertFalse(cancelled(status, "earlier"))
+        self.assertFalse(cancelled(dict(status, player_id=4), "current"))
+        self.assertFalse(cancelled(dict(status, menus=["Loading Menu"]), "current"))
+        self.assertFalse(cancelled(dict(status, game=dict(join=dict(visible=True))), "current"))
+        self.assertFalse(cancelled(dict(status, session=dict(status["session"], error="timed out")), "current"))
+
+    def test_join_cancel_observes_the_rendered_save_wait_not_the_earlier_acknowledgement(self):
+        panel = dict(state="receiving_world", visible=True)
+        prompt = dict(shown=True, text="Waiting for the host&#39;s game to save. Press Esc to cancel.")
+        self.assertTrue(waiting(panel, prompt))
+        self.assertFalse(waiting(dict(panel, visible=False), prompt))
+        self.assertFalse(waiting(dict(panel, state="loading"), prompt))
+        self.assertFalse(waiting(panel, dict(prompt, shown=False)))
+        self.assertFalse(waiting(panel, dict(prompt, text="Waiting for the host to accept your character...")))
+        self.assertFalse(waiting(panel, dict(prompt, text="Waiting for the host's game to save.")))
 
     def test_duplicate_names_pick_by_key_only_after_the_correct_row_is_visible(self):
         ctx = self.ctx
