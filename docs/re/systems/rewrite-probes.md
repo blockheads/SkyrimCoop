@@ -44,3 +44,13 @@ bits of an ingredient's known effects and its use count. For an enchantment it f
 link, when present, and reports the player's knowledge flag there. This command only observes.
 The scenario still has to eat the ingredient or disenchant an item at the table. The read can run
 with that menu open because it holds no pointer into the inventory.
+
+## Connection diagnostics
+
+The harness `status` command samples named routes in `line.connections`. This walks ENet's
+reliable command lists and can query the live Steam connection for its ping. Keep status
+polls outside profiling intervals. The player build fetches this detail on demand for
+`/perf`. Its rate counts both directions before transport compression, excluding local
+delivery. The sample ends at the time of the command and spans up to ten seconds. When
+the message buffer fills, the next complete millisecond after the last eviction starts the
+sample. The HUD shows the measured interval.

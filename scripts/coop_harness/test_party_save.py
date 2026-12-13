@@ -151,7 +151,7 @@ class PartySave(unittest.TestCase):
         original = dict(installed=False, name="Ana", gold=3, level=9, race=1, base="inn", base_bytes=50,
                         skills="local", perks=[], spells=[], globals=3, worn=2, favorites=0)
         self.ctx.player_command.side_effect = [dict(session=host), dict(session=guest), original,
-                                               dict(player=0, characters=[]), dict(ok=True)]
+                                               dict(player=0, characters=[])]
         self.ctx.log_mark.side_effect = [10, 20]
         self.ctx.menus.return_value = {"HUD Menu"}
         self.ctx.takes_input.return_value = True
@@ -171,7 +171,7 @@ class PartySave(unittest.TestCase):
         with patch.object(party_save.visit_exit, "log"):
             party_save.end_visit(self.ctx, original)
         self.ctx.type_text.assert_called_once_with("guest", "/leave")
-        self.ctx.player_command.assert_called_with("host", {"cmd": "leave_session"})
+        self.ctx.steam_command.assert_called_once_with("host", "/leave")
         self.assertEqual(self.ctx.game.return_value.rpc.call_count, 8)
 
     def test_rolling_save_replacement_survives_cleanup_and_blocks_the_solo_prompt(self):

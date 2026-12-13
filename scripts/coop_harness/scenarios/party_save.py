@@ -110,7 +110,7 @@ def end_visit(ctx, original):
     visit_exit.wait_status(ctx, "host", "hosting alone", lambda s: visit_exit.playing(s, host, guest=False)
                            and s["game"]["players"] == [])
     mark = ctx.log_mark("host")
-    ctx.player_command("host", {"cmd": "leave_session"})
+    ctx.steam_command("host", "/leave")
     visit_exit.wait_status(ctx, "host", "offline with all queued deletions complete",
                            lambda s: visit_exit.departed(s, host, menu=False) and s["session"]["active"] is False
                            and s["session"]["pending_deletions"] == 0, closed_since=mark)

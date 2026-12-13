@@ -147,7 +147,7 @@ def leave(ctx, *, host_menu):
     if host_menu:
         ctx.player_command("host", {"cmd": "main_menu"})
     else:
-        # The local harness exposes keyboard dispatch but no chat draft for ctx.say to poll.
+        # The guest's return load can start on the same frame as the final Enter.
         ctx.tap_key("guest", ENTER_KEY)
         ctx.type_text("guest", "/leave")
         # The UI consumes key down synchronously. Release it before the return stalls frame polling.
