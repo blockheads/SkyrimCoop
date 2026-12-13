@@ -295,6 +295,18 @@ def scenario_arvels_journal_guest_loots(ctx):
     player carrying "[Q] Arvel's Journal" and the host's player the real one, alias and all (review of PR #118)."""
     ctx.needs_save("LateOutsideHelgen")
     journal = 0x39654
+    games = ("", "client")
+    for game in games:
+        held = ctx.item_count(game, 0x14, journal)
+        if held != 0:
+            raise ctx.failure(f"[{name(game)}] expected no Arvel's Journal before looting, observed {held!r}")
+
+    def carries_journal(game):
+        if ctx.item_count(game, 0x14, journal) != 1:
+            return False
+        stacks = [(st["count"], st["name"]) for st in ctx.item_stacks(game, 0x14) if st["item"] == journal]
+        return stacks == [(1, "[Q] Arvel's Journal")]
+
     try:
         ctx.console_on("", f"setstage {CLAW_QUEST:X} 30")
         ctx.stage({"npcs": [{"name": "arvel", "ref": 0x39655, "frozen": False}],
@@ -302,13 +314,12 @@ def scenario_arvels_journal_guest_loots(ctx):
         ctx.console_on("", "39655.setghost 0")  # MS13's web package ghosts him (PF_MS13ArvelWebForcegreetPack)
         ctx.kill("arvel")
         ctx.take("client", "arvel")
-        ctx.wait_for("every player carries one [Q] Arvel's Journal", lambda: set(
-            sum(st["count"] for st in ctx.item_stacks(game, holder) if st["item"] == journal and st["name"] == "[Q] Arvel's Journal")
-            for game in ("", "client") for holder in (0x14, ctx.player_copy(game))) == {1}, 10)
+        ctx.wait_for("both local players carry one [Q] Arvel's Journal",
+                     lambda: all(carries_journal(game) for game in games), 10)
         ctx.expect_stack_extra("", 0x14, journal, ALIAS_EXTRA)
     finally:
         ctx.unstage()
-        for game in ("", "client"):
+        for game in games:
             if (held := ctx.item_count(game, 0x14, journal) or 0) > 0:
                 ctx.console_on(game, f"player.removeitem {journal:X} {held}")
 
