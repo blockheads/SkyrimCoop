@@ -327,6 +327,36 @@ TEST_CASE_METHOD(PairGames, "A disconnect withdraws the published pair before re
     CHECK_FALSE(guest.native.At(guard).clipDeath);
 }
 
+TEST_CASE_METHOD(PairGames, "A queued task cannot block the surviving actor after the host stops sharing",
+                 "[kill-move][session-exit][req:features/session:R3][req:features/kill-moves:E7]")
+{
+    const auto active = Begin(home, Swing(first, guard));
+    const auto input = home.Input();
+    const auto job = home.Queue(active);
+    REQUIRE(job.allowed);
+    REQUIRE(home.native.queued.contains(guard.actor));
+
+    SECTION("Leaving in the same world releases the pending bit without executing the task")
+    {
+        REQUIRE(home.game.ReleaseWorld());
+        CHECK_FALSE(home.native.queued.contains(guard.actor));
+        CHECK_FALSE(home.native.At(guard).dead);
+    }
+    SECTION("A replacement registration owns its own queued bit")
+    {
+        ++home.native.At(guard).key.registration;
+        REQUIRE(home.game.ReleaseWorld());
+        CHECK(home.native.queued.contains(guard.actor));
+    }
+    SECTION("A load can reuse the exact handle and registration")
+    {
+        home.game.AbandonWorld();
+        REQUIRE(home.game.ReleaseWorld());
+        CHECK(home.native.queued.contains(guard.actor));
+    }
+    CHECK_FALSE(input->Permitted(job.task));
+}
+
 TEST_CASE_METHOD(PairGames, "A held guard survives ordinary blows until the clip ends or its starter leaves",
                  "[combat][kill-move][pair-hold][req:features/kill-moves:R1][req:features/kill-moves:E4]")
 {

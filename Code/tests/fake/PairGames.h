@@ -102,12 +102,14 @@ struct PairGame
                               keys.victim.body,
                               aOrigin,
                               game.Actors().Status()->actors.at(keys.victim.body.actor).record.player};
+        native.queued[keys.victim.body.actor] = keys.victim;
         const auto permission = Input()->Queued(task);
         return {task, permission.credit, permission.allowed};
     }
     KillDelivery Execute(const Job& aJob, bool aHeld = false)
     {
         auto& actor = native.At(aJob.task.victim);
+        native.queued.erase(actor.key.body.actor);
         const bool alive = !actor.dead;
         if (!aHeld && aJob.allowed && Input()->Permitted(aJob.task))
         {
