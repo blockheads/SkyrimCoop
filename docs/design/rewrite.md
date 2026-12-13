@@ -1273,8 +1273,14 @@ on completion     use only the matching save, records and changes
 
 Between frames, [`Game::CaptureSave`](../../Code/sync/game/Save.cpp) defers capture until native edits
 are accounted for. At capture, `Session::Retain` starts keeping later edits for each arriving guest,
-including changes before file pickup. After a host load, the game can reuse the image if the files
-and records match and the loaded drops remain intact.
+including changes before file pickup. After a host load, the game can reuse the image if the
+[worker verifies the current files](../re/systems/save-boundary.md#sending-an-ordinary-save-during-play),
+the records match and the loaded drops remain intact.
+
+Record the journal revision and active screen effects when the host first resumes that image.
+A quest can advance and a fade can end before the guest's character is ready. Compare against the
+earlier image so the guest receives the missing entry quietly and removes the expired fade.
+If reuse falls through to a fresh save, take both observations again at that new save.
 
 For a fresh image, [`Storage::Save`](../../Code/plugin/Play/Storage.cpp) pins the records and
 [OnSave](../../Code/plugin/Play/CoSave.cpp) writes them to the SKSE co-save. Keep gameplay updates outside

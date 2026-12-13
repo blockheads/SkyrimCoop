@@ -136,6 +136,13 @@ transfer and a projection onto a previously loaded file. Reuse that file only wh
 references and bound items agree with the current world. The [catalogue check](re/systems/save-boundary.md#choosing-a-solo-catalogue-entry)
 runs before both hosting and backing up the guest's solo world.
 
+The host [reads the current pair](../Code/plugin/Play/Storage.cpp) while Skyrim loads.
+A guest that already holds the same world and other mods' data receives only its new private
+record. [RememberStory](../Code/sync/game/Save.cpp) marks the quest journal and screen effects
+as soon as the host resumes a reused file, even if the guest needs to wait. The
+[reload cases](../Code/tests/games/restore_flows.cpp) exercise a quest advancing, a fade
+expiring and a same-size edit to another mod's record.
+
 ### Which finds appear in chat
 
 The host returns a key pickup from [OnTake](../Code/sync/inventory/HostInventory.cpp).

@@ -47,22 +47,26 @@ other eligible viewer on demand and accepts RequestReportSight only for the curr
 owner, life, target and outstanding ticket. Actor targets use a life, placed objects a plugin form.
 An unregistered temporary target has no portable identity and can only be tested locally.
 
-One yes suffices. A first pending reading holds either verdict only until an answer or one second
-of host frame time. A missing target is a no, including an unloaded placed cell or missing actor copy.
-A marker needs no mesh. The host excludes a guest from sight until its first location and while joining,
-travelling, recalled or returning. A pending travel vote alone leaves cameras available. A loading screen
-with no travel signal has the same bounded wait as a silent peer. Each waiting stack also has its own
-one-second deadline so roster churn cannot extend it. Resolution runs on the next host frame.
-The answer retains the VM, stack number and stack address. On the same VM, `ReturnToStack` checks
+A single yes settles the question. A negative condition requires a no from every eligible viewer.
+A missing target counts as a no when the viewer reports it, including an unloaded placed cell or
+missing actor copy. A marker needs no mesh. The host excludes a guest until its first location and
+while joining, travelling, recalled or returning. A pending travel vote leaves cameras available.
+
+Each waiting Papyrus stack has its own one-second deadline. On expiry the host resumes that call
+once with false and releases the save boundary. The deadline leaves the shared camera result alone.
+Until the first answer, the condition stays unknown in either direction. During renewal the last
+confirmed answer stands until the guest reports a change or the watch ends. The
+[game cases](../../../Code/tests/games/spatial_flows.cpp) delay both replies beyond the deadline.
+
+The pending call retains the VM, stack number and stack address. On the same VM, `ReturnToStack` checks
 both running and latent entries under [104807's lock](rewrite-scenes.md#one-formatted-question).
 Exit answers false. World replacement drops the wait, including a post racing shutdown.
 
 The reliable ticket is now a subscription. Guests sample locally every 100 ms and send only the first
 answer and changes. A fresh ticket every three seconds of demand confirms liveness even with no change.
-After a second without a reply the current answer becomes no. A late reply updates later reads
-only while its ticket is current. A finished VM call stays finished. Both sides retire an unrenewed
-ticket at four seconds, measured from the send or first sample respectively. Inside one
-ticket the reliable lane supplies ordering. The leaf lock covers value lookup by viewer and target lives,
+A late reply updates later reads only while its ticket is current. A finished VM call stays finished.
+Both sides retire an unrenewed ticket at four seconds, measured from the send or first sample
+respectively. The reliable channel preserves order within a ticket. The leaf lock covers lookup,
 stack retirement and outgoing work only. VM access, camera reads and transport happen outside it.
 
 For two guests and thirty steadily requested targets the old 10 Hz exchange could send 600 checks and

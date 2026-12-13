@@ -139,6 +139,11 @@ A different current character wins.
   observing the menu. Publish `GuestExit::Mode()` at Finished so both the list reader and Continue see solo.
   The save row source should read `publication.Read()->mode == SaveMode::Guest` from the same instance.
 
+A host load can also fail inside Skyrim before preparation. The old world is still intact in
+this case. [HostFrame](../../../Code/sync/game/PlaySession.cpp) requests the same guarded cleanup
+as a denied direct load. [ClearRefusedLoad](../../../Code/adapters/Saves/Exit.cpp) checks that both
+the Journal and Fader menus are open. After preparation, a failed load ends shared play instead.
+
 **Still to check live.** Confirm fresh records in manual, overwrite, quick and automatic saves, measure
 the cost of per-frame publication, check console attribution with other detours, and verify that 35533
 keeps the previous file on a failed or missing party record. Check that a guest sees
@@ -162,6 +167,13 @@ the whole SKCP block. Other plugins retain their ordinary records. A guest adver
 as 32 binary bytes. Prefer an exact image, then the newest common image as a zstd prefix, then a full
 transfer. An exact hit still needs the fresh private WRLD record. Rebuild and verify the complete
 projected pair before native load. One retry without a prefix handles missing or damaged data.
+
+On each host load the worker rereads the current pair while Skyrim loads it. An in-place edit
+can keep the file identity, size, modification time and party record while changing another
+plugin's bytes. [ReadOrdinaryImage](../../../Code/sync/join/Images.cpp) includes those bytes in
+the world digest. The main thread compares the party bytes with the record SKSE loaded.
+[Storage](../../../Code/plugin/Play/Storage.cpp) discards an older job if the new load is still
+waiting for the worker. A missing, late or inconsistent read uses a fresh capture.
 
 Background transfers use the existing reliable channel, one 32 KiB piece per 125 ms across all
 recipients. The next save supersedes any unfinished background image. Joining and loading use the

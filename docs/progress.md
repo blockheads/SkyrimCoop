@@ -13,9 +13,10 @@ the right menu, releases an animation graph or restores the player's save.
 
 The December 12–13 checks exercised both directions of a disconnect, two reloads from
 background saves, holding and moving an object with real input, a paired animation through
-death, and the first ride with a passenger. See the testing guide for the build, observations
-and the point where the return ride stopped. Steam invitations between separate accounts,
-release packaging and the optional 1.6.1170 configuration have no validation from those runs.
+death, the first ride with a passenger and four purchases from one shop. The scripted gift
+checks stopped before input because Valdr's quest did not start. The testing guide lists
+the builds, observations and the point where the return ride stopped. These runs did not
+exercise Steam invitations between separate accounts or the optional 1.6.1170 configuration.
 
 ## Historical notes from before the rewrite
 

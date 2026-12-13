@@ -588,6 +588,32 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
   4278193650. The staging point was within 30 units of the previous rider. The harness now
   chooses an unoccupied side and waits for the camera before aiming. The second ride remains open.
 
+**Barter and scripted gifts.** Steam 1.7.104, Proton, `ccfba3519`, harness SHA-256
+`650b37a90b5db03209354173d03b81feb37681bae169a96ff6840b7ae3fc189d`.
+The loader was `8e11bb29105b2f6fdf2e61abc1c8138e3d473108f093400f392b1b8c09b92081`.
+
+In `20261213-095955-duo`, both players kept Belethor's shop open for all four purchases.
+The transcript in `native-barter.log` records the host's guest record alongside the guest's
+actual bag, both stock counts, and the buyer's visible gold and till. They agreed after every
+purchase. Each player received one sweet roll for each press.
+
+| Buyer | Host gold | Guest gold | Rolls left | Till |
+| --- | ---: | ---: | ---: | ---: |
+| Before shopping | 640 | 640 | 4 | 755 |
+| Guest | 640 | 634 | 3 | 761 |
+| Guest | 640 | 628 | 2 | 767 |
+| Host | 634 | 628 | 1 | 773 |
+| Guest | 634 | 622 | 0 | 779 |
+
+This checks purchases. Sales, races for the last item and a shop interrupted by dialogue
+still need native checks. Both games logged historical lock orders during startup and play.
+No live overlap was reported.
+
+The gift scenarios used the same DLL. `100115` reached Valdr on both games but his quest
+remained at stage 0. With the revised setup at `4afaa74eb`, `100539` found the quest still
+stopped after `startquest 376EE` on the solo host in QASmoke. Neither run reached a potion
+selection. First establish Valdr in alias 3 at stage 10 before connecting a guest.
+
 | Scenario | Native evidence still needed |
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
@@ -599,7 +625,6 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
 | Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |
 | `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
-| `native-barter` | Open Belethor's shop in both games from `WhiterunBelethorsGeneralGoods`. Buy twice as the guest, once as the host, then once as the guest without reopening. Compare each native till, both bags, the guest record and Belethor's actual stock. |
 | `native-gift` | Follow Valdr's potion line through stage 20. Also check Back without selecting and a host save while the picker transfers. |
 | `native-gift-interrupt` | Start the same potion line as the host. Force Lydia's greeting while the gift window is open. Verify both speakers, completion of the host script, both potion counts and stage 10. Separately check a press racing the interruption. |
 | `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |

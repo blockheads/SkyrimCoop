@@ -126,6 +126,11 @@ This is a check to run in Skyrim. A passing stage check alone cannot establish i
 
 ## Whose stock and how much
 
+The [December 13 shop check](../../design/testing.md#session-checks-at-final-integration)
+verified four consecutive purchases on Steam 1.7.104. The two players paid from their own
+purses. The till rose by 24 gold and the stock fell from four rolls to zero in both games.
+The separate Valdr checks stopped before the gift menu opened.
+
 Protocol 60 retires the old stock and trade packets. Both games use the holder menu request,
 including the unit price and visible till. A reload reads the merchant and vendor chest from
 the loaded game. The v23 party record still reads and validates its legacy stock list. New saves
