@@ -41,6 +41,7 @@ TEST_HELPERS = {
     "harness/TestHarness/Play/ScriptChecks.h",
     "harness/TestHarness/Play/Scheduled.h",
     "harness/TestHarness/Play/Session.h",
+    "hotreload/Request.h",
     "hooks/Hooks/HookName.h",
     "hooks/BSCore/LockOrderAttribution.h",
     "plugin/Play/CoSave.h",

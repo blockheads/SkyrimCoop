@@ -2,6 +2,7 @@
 #include <array>
 #include <fake/ActorGames.h>
 #include <fake/TransportGames.h>
+#include <hotreload/Request.h>
 #include <tools/rules/Difficulty.h>
 
 using namespace Coop;
@@ -331,6 +332,28 @@ TEST_CASE_METHOD(TransportGames, "Losing the host during creation restores the b
     CHECK(visitor.native.restores == 1);
     CHECK(visitor.native.requests == 0);
     CHECK(ManualSave(visitor) == SaveAction::Forward);
+}
+
+TEST_CASE_METHOD(TransportGames, "A single hot reload request survives the guest's return to solo play",
+                 "[play][hot-reload][req:features/session:R2][req:features/session:R4]")
+{
+    visitor.native.BackUp();
+    Connect();
+    visitor.native.pauseLoad = true;
+    CoopReload::Request request;
+    request.Start(now);
+    visitor.play.Leave();
+    Step();
+    REQUIRE_FALSE(visitor.play.Idle());
+    REQUIRE(request.Poll(now, visitor.play.Idle()) == CoopReload::Step::Wait);
+
+    Until([&] { return visitor.native.restores == 1; });
+    CHECK(request.Poll(now, visitor.play.Idle()) == CoopReload::Step::Wait);
+    visitor.native.pauseLoad = false;
+    Until([&] { return visitor.play.Idle(); });
+    CHECK(request.Poll(now, visitor.play.Idle()) == CoopReload::Step::Swap);
+    CHECK(request.Poll(now, true) == CoopReload::Step::Idle);
+    CHECK(visitor.native.restores == 1);
 }
 
 TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact solo pair once",

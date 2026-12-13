@@ -17,11 +17,11 @@
 #include "../engine/RuntimeVersion.h"
 #include "../common/ProcAddress.h"
 #include "Exports.h"
+#include "Request.h"
 
 #include <MinHook.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -91,7 +91,7 @@ std::filesystem::path s_pluginDirectory;
 Client s_client;
 void* s_pMainLoop = nullptr;
 TMainLoop s_realMainLoop = nullptr;
-std::atomic<bool> s_reloadRequested{false};
+CoopReload::Request s_request;
 uint32_t s_generation = 0;
 std::string s_lastError;
 // State a client hands to the next one (SkyrimCoopLoader_Store/Fetch).
@@ -260,7 +260,7 @@ void Reload()
     s_realMainLoop = nullptr;
 
     Log("Unloading the old client");
-    if (!s_client.Unload())
+    if (s_request.Poll(GetTickCount64(), s_client.Unload()) == CoopReload::Step::Refuse)
     {
         // The old client still owns a physics body. Keep its hooks alive while it finishes cleanup.
         FreeLibrary(next.Module);
@@ -286,8 +286,11 @@ void Reload()
 
 short HookMainLoop(void* apThis)
 {
-    if (s_reloadRequested.exchange(false))
+    if (s_request.Pending())
+    {
         Reload();
+        s_request = {};
+    }
     return s_realMainLoop(apThis);
 }
 } // namespace
@@ -296,7 +299,7 @@ short HookMainLoop(void* apThis)
 extern "C" void SkyrimCoopLoader_RequestReload()
 {
     s_lastError.clear(); // Pending: no error and the same generation.
-    s_reloadRequested = true;
+    s_request.Start(GetTickCount64());
 }
 
 // Reloads done so far; the harness waits for it to go up.
