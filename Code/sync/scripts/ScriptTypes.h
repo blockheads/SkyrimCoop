@@ -293,7 +293,7 @@ struct ScriptInvocation
     PlayerId seller{};
     bool bodyQuest{};
     [[nodiscard]] std::optional<BodyDrop> CheckActor(uint32_t aActor);
-    [[nodiscard]] NativePlan Plan(const NativeCall& aCall) const;
+    [[nodiscard]] NativePlan Plan(const NativeCall& aCall, std::span<const ScriptRange> aPlayers = {}) const;
     [[nodiscard]] std::optional<ScriptPlace> Place(uint32_t aSelf, ScriptPlacement aWhat) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,

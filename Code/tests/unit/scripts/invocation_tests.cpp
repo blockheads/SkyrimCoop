@@ -401,12 +401,38 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 5);
     CHECK_FALSE(query({{"Quest", "SetCurrentStageID"}}).cause.personal);
     cause = ScriptCause{world};
-    const auto local = query({{"Actor", "ShowGiftMenu"}, 99});
+    const auto local = ScriptInvocation{std::make_shared<const ScriptView>(view), cause}.Plan(
+        {{"Actor", "ShowGiftMenu"}, 99}, std::array{ScriptRange{host}, ScriptRange{guest}});
     CHECK_FALSE(local.answer);
     CHECK_FALSE(local.suppress);
     CHECK(local.cause.line.player == host);
     CHECK(local.cause.line.character == first);
     CHECK(query({{"Actor", "GetGoldAmount"}, 0x14}).answer == 11);
+}
+
+TEST_CASE("A gift without a deed picks the nearest available player and never redirects an owned line",
+          "[scripts][gift-menu][req:party/which-player:R3][req:party/who-the-player-is:R3]")
+{
+    auto view = std::make_shared<ScriptView>(Party());
+    constexpr PlayerId third{3};
+    const ActorLife visitor{SubjectId{31}, LifeId{3}};
+    view->party.push_back({third, visitor});
+    const std::array ranges{ScriptRange{host, 900.f}, ScriptRange{guest, 100.f}, ScriptRange{third, 400.f}};
+    const NativeCall gift{{"Actor", "ShowGiftMenu"}, 99};
+    const ScriptInvocation story{view, {world}};
+    CHECK(story.Plan(gift, ranges).cause.line.player == guest);
+    const ScriptInvocation owned{view, {world, {ActionId{7}, npc, host, first}}};
+    CHECK(owned.Plan(gift, ranges).cause.line.player == host);
+    view->party.front().alive = false;
+    CHECK(story.Plan(gift, ranges).cause.line.player == guest);
+    CHECK(owned.Plan(gift, ranges).suppress);
+    view->party[1].travelling = true;
+    const auto chosen = story.Plan(gift, ranges);
+    CHECK_FALSE(chosen.suppress);
+    CHECK(chosen.cause.line.player == third);
+    CHECK(chosen.cause.line.character == visitor);
+    view->party.back().alive = false;
+    CHECK(story.Plan(gift, ranges).suppress);
 }
 
 TEST_CASE("Direct conditions keep the NPC and read the named player before applying Skyrim's comparison",

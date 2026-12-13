@@ -421,7 +421,7 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }
 
-NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
+NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const ScriptRange>) const
 {
     const auto& party = *view;
     NativePlan plan{aCall.kind.task, cause};
