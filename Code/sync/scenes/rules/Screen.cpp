@@ -299,7 +299,18 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
     const auto old = Current(aBefore, aCall);
     auto next = Current(aAfter, aCall);
     if (next == old)
+    {
+        // A timed modifier can end without Remove (MQKillDragonScript). ChangeScreen appends the latest Apply.
+        if (aCall.op == ScreenOp::Image && !aCall.release && !aAfter.empty())
+        {
+            const auto& applied = aAfter.back();
+            if (std::ranges::any_of(aBefore, [&](const auto& layer) {
+                    return layer.id < applied.id && SameHolder(layer, applied) && SameResource(layer.effect, aCall);
+                }))
+                return aCall;
+        }
         return {};
+    }
     if (aCall.op == ScreenOp::Controls)
     {
         auto step = aCall;
