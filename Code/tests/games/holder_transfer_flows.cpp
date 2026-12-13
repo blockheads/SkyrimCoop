@@ -779,6 +779,7 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     p.host.menus.reading = false;
     p.host.menus.duringWrite = [&] { p.host.game.BetweenFrames(); };
     p.Settle();
+    CHECK(p.host.menus.writes == 1);
     CHECK(p.one.items.bag.at(sword) == 1);
     CHECK(p.host.Contents().at(sword) == 2);
 }
@@ -2364,10 +2365,13 @@ TEST_CASE("A late shopper can receive the first guest's precise recipes without 
 }
 
 TEST_CASE("Either player can store Old Friend without flattening its enchantment or temper",
-          "[items][container-transfer][req:features/items:R2]")
+          "[items][container-transfer][req:features/items:R2][req:general/same-on-every-game:R1]")
 {
     Players p;
-    auto heirloom = sword;
+    const bool stolenAndCoated = GENERATE(false, true);
+    auto heirloom = stolenAndCoated ? CoatedSword() : sword;
+    if (stolenAndCoated)
+        heirloom.owner = ItemId{0x3df17};
     heirloom.name = "Old Friend";
     heirloom.health = 1.4f;
     heirloom.enchantment = ItemId{0x4605A};

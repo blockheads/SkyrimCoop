@@ -1125,7 +1125,8 @@ TEST_CASE_METHOD(NamedParty, "Connection measurements follow direct routes and t
 }
 
 TEST_CASE_METHOD(NamedParty, "Three player lists and copies distinguish equal names and preserve UTF-8 at join",
-                 "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]")
+                 "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]"
+                 "[req:general/same-on-every-game:R1]")
 {
     auto& other = Add(install);
     Name(local, "Prisoner");
@@ -1151,6 +1152,15 @@ TEST_CASE_METHOD(NamedParty, "Three player lists and copies distinguish equal na
         ++owner->native.revision;
         Until([&] { return Named(); });
     }
+
+    const auto remaining = other.net.Playing()->Actors().Status()->here;
+    guest.Close();
+    Until([&] {
+        return host.InParty() && other.net.InParty() && host.Playing()->Tools().Roster().size() == 1 &&
+               other.net.Playing()->Tools().Roster().size() == 1;
+    });
+    CHECK(host.Playing()->Tools().Roster().front().player == remaining);
+    CHECK(other.net.Playing()->Tools().Roster().front().player == PlayerId{1});
 }
 
 TEST_CASE_METHOD(NamedParty, "Two successive guest renames reach the next save and the player's own file",

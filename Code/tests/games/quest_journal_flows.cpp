@@ -541,8 +541,10 @@ TEST_CASE_METHOD(JournalGames, "A guest arriving before the host copy has a proc
 }
 
 TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tree with the correct character",
-                 "[world][story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]")
+                 "[world][story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]"
+                 "[req:general/same-on-every-game:R5]")
 {
+    Join();
     Frame();
     const auto owner = guest.JournalInput();
     const auto judge = host.JournalInput();
@@ -559,8 +561,11 @@ TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tre
     REQUIRE(hosts.actors.contains(second.actor));
     CHECK(hosts.actors.at(second.actor).key == copy);
     CHECK(away.raised.empty());
+    CHECK(late.raised.empty());
     const auto view = host.ScriptInput()->View();
     const StoryVisit arrivalVisit{1, StorySource::Arrival, copy.form, 0x18a56};
+    const StoryVisit localVisit{1, StorySource::Arrival, away.PlayerHandle(), 0x18a56};
+    CHECK_FALSE(owner->Begin(localVisit, *guest.ScriptInput()->View()).process);
     CHECK_FALSE(owner->Begin(arrivalVisit, *guest.ScriptInput()->View()).process);
     const auto choice = judge->Begin(arrivalVisit, *view);
     REQUIRE(choice.process);
@@ -569,15 +574,19 @@ TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tre
     CHECK(choice.cause->line.character == second);
     CHECK(judge->Begin(arrivalVisit, *view).process); // Skyrim timed out on its first pass.
     judge->Done(1);
+    // Skyrim makes the draw. Vary the quest observed on the host.
+    const auto selected = GENERATE(radiant, lute);
+    home.records[selected] = {selected, 1, 5, {5}};
+    judge->Changed(selected);
     CHECK_FALSE(judge->Begin({2, StorySource::Arrival, 114, 0x18a56}, *view).process);
     CHECK_FALSE(judge->Begin({3, StorySource::Arrival, copy.form, 0x18a55}, *view).process);
     const auto kill = judge->Begin({4, StorySource::Kill, copy.form}, *view);
     REQUIRE(kill.cause);
     CHECK(kill.cause->line.player == ben);
-    home.records[radiant] = {radiant, 1, 5, {5}};
-    judge->Changed(radiant);
     Frame();
-    CHECK(away.records[radiant] == home.records[radiant]);
+    CHECK(home.records.at(selected).stage == 5);
+    CHECK(away.records == home.records);
+    CHECK(late.records == home.records);
 }
 
 TEST_CASE_METHOD(JournalGames, "A departing guest leaves the location open for the next story arrival",

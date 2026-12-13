@@ -6,7 +6,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(Party, "The same lines reach everyone under the names in use when they spoke",
-                 "[party][chat][req:features/tools:R1][req:features/tools:R3]")
+                 "[party][chat][req:features/tools:R1][req:features/tools:R3][req:general/same-on-every-game:R4]")
 {
     REQUIRE(host.Tools().DrainChat().size() == 1);
     REQUIRE(guest.Tools().DrainChat().empty());
@@ -32,6 +32,13 @@ TEST_CASE_METHOD(Party, "The same lines reach everyone under the names in use wh
     CHECK(others.front().player == ana);
     CHECK(others.front().host);
     CHECK(others.front().health == -1.f);
+
+    auto leader = Dressed(first);
+    leader.looks.name = "Ana";
+    leader.state.health.current = 100;
+    host.Actors().Report(leader);
+    Settle();
+    CHECK(guest.Tools().Roster() == std::vector<PartyRow>{{ana, "Ana", true, 27, .5f}});
 }
 
 TEST_CASE_METHOD(Party, "Steam intents, syntax errors and local refusals stay on the typing game",
@@ -149,7 +156,8 @@ TEST_CASE_METHOD(PairGames, "The victim, attacker and witness read the credited 
 }
 
 TEST_CASE_METHOD(SaveGames, "An installed guest gets the current party and difficulty without earlier events",
-                 "[chat][session][settings][req:features/tools:R4][req:general/arriving-later:R3]")
+                 "[chat][session][settings][req:features/tools:R4]"
+                 "[req:general/arriving-later:R1][req:general/arriving-later:R3]")
 {
     host.Tools().ChooseDifficulty(4);
     host.Actors().Report(Dressed(first));
@@ -173,7 +181,7 @@ TEST_CASE_METHOD(SaveGames, "An installed guest gets the current party and diffi
     const auto lines = host.Tools().DrainChat();
     REQUIRE(lines.size() == 2);
     CHECK(lines.front().text == "before arrival");
-    CHECK(lines.back().text.ends_with(" joined the party."));
+    CHECK(lines.back() == ChatLine{{}, {}, host.Tools().Name(ben) + " joined the party.", true});
     CHECK(guest.Tools().Roster() == std::vector<PartyRow>{{ana, "Ana", true, 27, .25f}});
     CHECK(guest.Tools().Difficulty() == 5);
     guest.Tools().ChooseDifficulty(0);

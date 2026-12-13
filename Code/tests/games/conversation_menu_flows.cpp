@@ -124,7 +124,7 @@ TEST_CASE_METHOD(ConversationGames, "A trader returns to the current list after 
 }
 
 TEST_CASE_METHOD(ConversationGames, "A private alternative on the same topic refuses only the wrong picker",
-                 "[dialogue][req:features/dialogue:R3][req:features/dialogue:R4]")
+                 "[dialogue][req:features/dialogue:R3][req:features/dialogue:R4][req:general/own-game-first:R2]")
 {
     home.menu.reading.lines.push_back({ana, {20, 24, 22, "My favour"}});
     home.Ask();

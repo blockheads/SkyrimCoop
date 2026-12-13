@@ -96,6 +96,8 @@ struct SceneGames
 TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A deed stays with its player",
                  "[messages][screen][req:general/once:R2][req:party/each-players-own:R8]")
 {
+    static_cast<void>(host.Tools().DrainChat()); // The guest joined.
+    REQUIRE(guest.Tools().DrainChat().empty());
     vm->Post(quest, notice);
     vm->Post(lever, {.op = ScreenOp::Notice, .text = "You lack a sword"});
     Frames();
@@ -113,6 +115,8 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     Frames();
     CHECK(home.played.size() == 2);
     CHECK(away.played.size() == 3);
+    CHECK(host.Tools().DrainChat().empty());
+    CHECK(guest.Tools().DrainChat().empty());
 }
 
 TEST_CASE_METHOD(SceneGames, "A world listener shares sleep notices and keeps the guest's separate update",

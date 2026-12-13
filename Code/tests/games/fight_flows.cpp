@@ -71,6 +71,14 @@ TEST_CASE_METHOD(
     "[combat][friendly-fire][req:party/between-players:R1][req:party/between-players:R3][req:general/once:R1]")
 {
     JoinThird();
+    if (GENERATE(false, true))
+    {
+        const auto difficulty = GENERATE(0u, 1u, 2u, 3u, 4u, 5u);
+        host.Tools().ChooseDifficulty(difficulty);
+        Frames();
+        for (auto* player : {&home, &guest, &other})
+            REQUIRE(player->game.Tools().Difficulty() == difficulty);
+    }
     guest.StrikeAt(first, 17);
     home.StrikeAt(second, 19);
     guest.StrikeAt(third, 21);

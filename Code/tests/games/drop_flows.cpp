@@ -362,7 +362,8 @@ TEST_CASE_METHOD(ChestGames, "Arvel's journal goes to the floor and back with th
 }
 
 TEST_CASE("The party can pass Old Friend through a real drop in either direction",
-          "[items][drops][loose][req:features/items:R2][req:general/own-game-first:R4]")
+          "[items][drops][loose][req:features/items:R2][req:general/own-game-first:R4]"
+          "[req:general/same-on-every-game:R1]")
 {
     const Quantity heirloom{OldFriend(), 1};
     const bool atHost = GENERATE(true, false);
