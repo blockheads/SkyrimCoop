@@ -165,6 +165,36 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     CHECK(play.Problem() == JoinReasonText(JoinReason::HostResumeFailed));
 }
 
+TEST_CASE_METHOD(SteamVisit, "An invite accepted during departure waits for the old world to settle",
+                 "[play][steam][visit][session-exit][req:features/session:R1][req:features/session:R4]")
+{
+    FakePlay native(host.files, kHost);
+    PlaySession play(host.visit, native);
+    const auto step = [&] {
+        native.frame.now = ++now;
+        play.BetweenFrames();
+        host.copies.Render();
+    };
+    REQUIRE(play.Host(kHost));
+    for (int i = 0; i < 10 && host.visit.Room().GetStatus().state != RoomState::Hosting; ++i)
+        step();
+    REQUIRE(host.visit.Room().GetStatus().state == RoomState::Hosting);
+
+    host.inventory.reader = true;
+    host.net.Callbacks()->changed.Post(mug);
+    play.Leave();
+    host.steam.ChooseJoin(123);
+    step();
+    REQUIRE(play.Leaving());
+    CHECK(play.Invites().empty());
+    host.inventory.reader = false;
+    for (int i = 0; i < 10 && !play.Idle(); ++i)
+        step();
+    REQUIRE(play.Idle());
+    CHECK(play.Invites() == std::vector<uint64_t>{123});
+    CHECK(play.Invites().empty());
+}
+
 TEST_CASE("Losing Steam keeps the last guest timers for solo saves and returns the visitor to its own game",
           "[play][steam][records][session-exit][req:features/session:R2][req:features/session:R4]")
 {

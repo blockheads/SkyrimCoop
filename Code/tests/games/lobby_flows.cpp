@@ -147,6 +147,22 @@ TEST_CASE_METHOD(Rooms, "Steam requests are delivered while idle, active and fai
     CHECK(guest.Update(now++).joinRequests.empty());
 }
 
+TEST_CASE_METHOD(Rooms, "A friend needs an invitation to enter a private game",
+                 "[steam][lobby][req:features/session:R1][req:features/session:R6]")
+{
+    Host();
+    REQUIRE(ben.invites.empty());
+    REQUIRE(guest.Join(lobby, source));
+    (void)guest.Update(now++);
+    CHECK_FALSE(guest.Update(now++).opened);
+    REQUIRE(guest.Failed());
+    CHECK_FALSE(ana.IsLobbyMember(lobby, guestId));
+    CHECK(ana.Poll().Incoming.empty());
+
+    REQUIRE(host.Invite(guestId));
+    Open();
+}
+
 TEST_CASE_METHOD(Rooms, "A declined invite does nothing and a host quit during admission never opens a stale port",
                  "[steam][lobby][req:features/session:R1][req:features/session:R5]")
 {
