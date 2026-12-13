@@ -154,21 +154,39 @@ TEST_CASE_METHOD(SaveGames, "A guest's drop survives an ordinary save before the
     const auto saved = OrdinarySave(*this, archive);
 
     // The guest loads the host's ESS. Its original reference belongs to the previous world.
+    const bool attachDuringLoad = GENERATE(true, false);
+    homeBag.attached = attachDuringLoad;
     awayBag.twins.clear();
     awayBag.loose.clear();
     Resume(rewindWorld, saved);
     Frame(24);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(reader.loaded.game == saved.game);
     CHECK(awayBag.CountStack(stack.item) == 0);
-    CHECK(homeBag.loose.empty());
+    CHECK(homeBag.loose.size() == (attachDuringLoad ? 1u : 0u));
+    CHECK(awayBag.created == 1);
     REQUIRE(awayBag.twins.contains(id));
     CHECK(awayBag.loose.at(awayBag.twins.at(id)).site == outside);
     CHECK(awayBag.stacks.at(id) == stack);
 
+    const auto before = archive.Publish(host);
+    REQUIRE(before);
     homeBag.attached = true;
     Frame(4);
     REQUIRE(homeBag.created == 1);
     CHECK(homeBag.loose.at(homeBag.twins.at(id)).site == outside);
+    const auto after = archive.Publish(host);
+    REQUIRE(after);
+    CHECK((before == after) == attachDuringLoad);
+    const auto bound = archive.Open();
+    REQUIRE(bound);
+    REQUIRE(bound->inventory.objects.size() == 1);
+    const auto& item = bound->inventory.objects.front();
+    REQUIRE(item.drop);
+    CHECK(item.drop->image == homeBag.twins.at(id).form);
+    const auto fresh = ReadRecords(SaveNow());
+    REQUIRE(fresh);
+    CHECK(std::ranges::find(fresh->inventory.objects, item) != fresh->inventory.objects.end());
     REQUIRE(host.Items().PickUp(id));
     Frame(8);
     CHECK(homeBag.pickups == std::vector{stack});
@@ -180,6 +198,60 @@ TEST_CASE_METHOD(SaveGames, "A guest's drop survives an ordinary save before the
     const auto taken = ReadRecords(OrdinarySave(*this, archive));
     REQUIRE(taken);
     CHECK(taken->inventory.objects.empty());
+}
+
+TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset without restoring the grip",
+                 "[drops][drop-save][load][req:features/physics:R1][req:general/once:R4][req:features/session:R3]")
+{
+    const Quantity stack{OldFriend(), 1};
+    brought.bag[stack.item] = 1;
+    Arrive();
+    homeBag.attached = false;
+    Drop(guest, awayBag, stack);
+    Frame(8);
+    REQUIRE(awayBag.twins.size() == 1);
+    const auto id = awayBag.twins.begin()->first;
+    PartyArchive archive;
+    const auto before = archive.Publish(host);
+    REQUIRE(before);
+    awayBag.positions[id] = {id, {}, 0, 35, 80, 140, {0, 0, 1, 0}};
+    REQUIRE(awayBag.TryGrab(id));
+    Frame(10);
+    REQUIRE(host.HostItems()->Object(id));
+    REQUIRE(host.HostItems()->Object(id)->grip);
+    const auto saved = OrdinarySave(*this, archive);
+    CHECK(archive.Current() != before);
+    REQUIRE(archive.Publish(host, true));
+    const auto solo = archive.Open();
+    REQUIRE(solo);
+    REQUIRE(solo->inventory.objects.size() == 1);
+    const auto& floor = solo->inventory.objects.front();
+    CHECK_FALSE(floor.grip);
+    CHECK(floor.pose == Pose{id, {}, 1, 35, 80, 140, {0, 0, 1, 0}});
+
+    awayBag.twins.clear();
+    awayBag.loose.clear();
+    Resume(rewindWorld, saved);
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK_FALSE(awayBag.held);
+    CHECK_FALSE(awayBag.supported.contains(id));
+    CHECK(awayBag.positions.at(id) == floor.pose);
+    REQUIRE(guest.Items().PickUp(id));
+    Frame(8);
+    REQUIRE(awayBag.pickups == std::vector{stack});
+    const auto taken = OrdinarySave(*this, archive);
+    homeBag.attached = true;
+    awayBag.twins.clear();
+    Resume(nextWorld, taken);
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.created == 0);
+    CHECK(awayBag.created == 1);
+    CHECK(awayBag.CountStack(stack.item) == 1);
+    CHECK(awayBag.pickups == std::vector{stack});
+    CHECK(awayBag.loose.empty());
+    CHECK_FALSE(host.HostItems()->Object(id));
 }
 
 TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on both games",
@@ -207,23 +279,64 @@ TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on b
     homeBag.twins.clear();
     awayBag.twins.clear();
     homeBag.loose = {{here, {stack, inn}}};
-    awayBag.loose = {{there, {stack, inn}}};
+    awayBag.loose.clear();
     Resume(rewindWorld, saved);
-    Frame(24);
-    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(homeBag.created == 1);
-    CHECK(awayBag.created == 0);
-    CHECK(homeBag.twins.at(id) == here);
-    CHECK(awayBag.twins.at(id) == there);
-    CHECK(awayBag.CountStack(stack.item) == 1);
-    REQUIRE(guest.Items().PickUp(id));
-    Frame(8);
-    CHECK(awayBag.pickups == std::vector{stack});
-    CHECK(homeBag.pickups.empty());
-    CHECK(awayBag.CountStack(stack.item) == 3);
-    CHECK(homeBag.CountStack(stack.item) == 0);
-    CHECK(homeBag.loose.empty());
-    CHECK(awayBag.loose.empty());
+    SECTION("The host takes the loaded reference before the guest's capture")
+    {
+        // Hold the capture while the host's drop binds to the loaded form.
+        homeBag.reader = true;
+        host.Items().StackChanged(mug);
+        Frame(4);
+        REQUIRE(homeBag.twins.at(id) == here);
+        homeBag.reader = false;
+        host.Items().ReadersFinished();
+        const auto before = writer.saves;
+        writer.onSave = [&] { host.Files({writer.key, writer.saved}); };
+        REQUIRE(host.Items().PickUp(id));
+        Frame(24);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(writer.saves == before + 1);
+        CHECK(homeBag.pickups == std::vector{stack});
+        CHECK(homeBag.CountStack(stack.item) == 2);
+        CHECK(awayBag.CountStack(stack.item) == 1);
+        CHECK_FALSE(awayBag.objects.at(id));
+        CHECK(awayBag.twins.empty());
+        CHECK(awayBag.created == 0);
+    }
+    SECTION("The guest takes the loaded reference")
+    {
+        // The host may know the persistent form number before Skyrim can resolve it.
+        homeBag.loose.clear();
+        awayBag.loose = {{there, {stack, inn}}};
+        Frame(24);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(homeBag.twins.empty());
+        CHECK(awayBag.twins.at(id) == there);
+        CHECK(awayBag.CountStack(stack.item) == 1);
+        const auto pending = archive.Publish(host);
+        REQUIRE(pending);
+        const auto waiting = archive.Open();
+        REQUIRE(waiting);
+        CHECK(waiting->inventory == records->inventory);
+        REQUIRE(guest.Items().PickUp(id));
+        Frame(4);
+        CHECK(awayBag.pickups.empty());
+        CHECK(awayBag.CountStack(stack.item) == 1);
+        homeBag.loose[here] = {stack, inn};
+        Frame(3);
+        CHECK(archive.Publish(host) == pending);
+        CHECK(homeBag.created == 1);
+        CHECK(awayBag.created == 0);
+        CHECK(homeBag.twins.at(id) == here);
+        REQUIRE(guest.Items().PickUp(id));
+        Frame(8);
+        CHECK(awayBag.pickups == std::vector{stack});
+        CHECK(homeBag.pickups.empty());
+        CHECK(awayBag.CountStack(stack.item) == 3);
+        CHECK(homeBag.CountStack(stack.item) == 0);
+        CHECK(homeBag.loose.empty());
+        CHECK(awayBag.loose.empty());
+    }
 }
 
 TEST_CASE("A host unable to make a guest's drop leaves the original available locally",
@@ -405,6 +518,15 @@ TEST_CASE_METHOD(ChestGames, "Arvel's journal goes to the floor and back with th
         CHECK(authority.CountStack(ana, journal) == 0);
         CHECK(authority.CountStack(ben, journal) == 0);
         REQUIRE(host.SavePoint());
+        PartyArchive archive;
+        REQUIRE(archive.Publish(host));
+        const auto before = archive.Open();
+        REQUIRE(before);
+        REQUIRE(before->inventory.objects.size() == 1);
+        const auto& bound = before->inventory.objects.front();
+        REQUIRE(bound.drop);
+        CHECK(bound.drop->image == home.twins.at(id).form);
+        CHECK(bound.item == journal);
         REQUIRE(guest.Items().PickUp(id));
         Settle();
         Settle();
@@ -415,6 +537,10 @@ TEST_CASE_METHOD(ChestGames, "Arvel's journal goes to the floor and back with th
         CHECK_FALSE(home.objects.at(id));
         CHECK_FALSE(away.objects.at(id));
         CHECK(host.SavePoint());
+        REQUIRE(archive.Publish(host));
+        const auto after = archive.Open();
+        REQUIRE(after);
+        CHECK(after->inventory.objects.empty());
     }
     SECTION("Crossed drops bind the same floor list even when the guest's bag read was delayed")
     {

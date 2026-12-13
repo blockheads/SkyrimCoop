@@ -64,8 +64,12 @@ class HostInventory
     [[nodiscard]] int32_t CountStack(PlayerId aPlayer, const StackKey& aItem) const;
 
     void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
-    [[nodiscard]] SavedInventory Snapshot(GameLoop) const;
-    // Changes to a player's body or bag invalidate the host's published character records.
+    [[nodiscard]] SavedInventory Snapshot(GameLoop, InventoryImage aImage) const;
+    [[nodiscard]] bool CanReuseLoadedDrops(GameLoop) const
+    {
+        return m_loadedDropsIntact;
+    }
+    // Character changes and the floor records saved beside them share a publication.
     [[nodiscard]] uint64_t RosterVersion() const
     {
         return m_roster.Version();
@@ -97,7 +101,7 @@ class HostInventory
         Taker player;
         Bag bag;
     };
-    // Bag edits and new image references invalidate cached records. Poses, grips and offers live outside them.
+    // A pending drop can change without a bag edit, including when its cell first attaches.
     class Roster
     {
       public:
@@ -141,6 +145,8 @@ class HostInventory
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
     void RememberImage(SubjectId aObject, uint32_t aForm);
+    void Consume(LooseItem& aItem);
+    void SetPose(LooseItem& aItem, const Pose& aPose);
     [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
@@ -181,6 +187,7 @@ class HostInventory
     std::map<SubjectId, LooseItem> m_objects;
     std::vector<LooseItem> m_drops;
     std::map<SubjectId, uint32_t> m_images;
+    bool m_loadedDropsIntact{true};
     std::map<PlayerId, HostHand> m_hands;
 };
 } // namespace Coop

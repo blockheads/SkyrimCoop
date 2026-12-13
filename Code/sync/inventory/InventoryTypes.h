@@ -11,6 +11,13 @@ enum class BagSource : uint8_t
     HostImage
 };
 
+enum class InventoryImage : uint8_t
+{
+    Party,  // Ordinary save or host departure.
+    Fresh,  // A new private capture.
+    Loaded  // A projection onto the file the host just loaded.
+};
+
 // Both values are local to a native world. Neither crosses the wire.
 struct NativeDrop
 {

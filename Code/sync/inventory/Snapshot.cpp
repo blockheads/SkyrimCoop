@@ -5,20 +5,23 @@
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Drops.h>
 #include <inventory/rules/Objects.h>
+#include <utility>
 
 namespace Coop
 {
-SavedInventory HostInventory::Snapshot(GameLoop) const
+SavedInventory HostInventory::Snapshot(GameLoop, InventoryImage aImage) const
 {
     SavedInventory result;
     for (const auto& [id, item] : m_objects)
     {
-        auto& saved = result.objects.emplace_back(item);
-        if (saved.drop)
-            if (const auto* form = Find(m_images, id))
-                saved.drop->image = *form;
+        const auto* form = item.drop ? Find(m_images, id) : nullptr;
+        if (auto saved = ItemForSave(item, aImage, form ? *form : 0))
+            result.objects.push_back(std::move(*saved));
     }
+    if (aImage == InventoryImage::Party)
+        return result;
     for (const auto& [key, listing] : m_stock)
         result.stock.push_back({key.merchant, key.item, listing.revision, listing.count, m_tills.at(key.merchant)});
     return result;
@@ -26,13 +29,9 @@ SavedInventory HostInventory::Snapshot(GameLoop) const
 
 void HostInventory::RestoreDrops(GameLoop, const SavedInventory& aInventory)
 {
-    for (auto item : aInventory.objects)
-        if (item.drop && item.present)
-        {
-            item.grip.reset();
-            item.pose.action = {};
-            Place(item);
-        }
+    for (const auto& item : aInventory.objects)
+        if (auto saved = ItemForSave(item, InventoryImage::Party, 0))
+            Place(std::move(*saved));
 }
 
 void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)

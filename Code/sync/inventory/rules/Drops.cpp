@@ -34,4 +34,36 @@ SubjectId DropId(ActionId aAction)
     // Placed ids have no high word. Alias ids have a plugin quest in that word, never FF.
     return SubjectId{0xff00000000000000ULL | static_cast<uint64_t>(aAction)};
 }
+
+Pose SavedDropPose(Pose aPose)
+{
+    if (!aPose.tick)
+        return {aPose.object};
+    aPose.action = {};
+    aPose.tick = 1;
+    return aPose;
+}
+
+std::optional<LooseItem> ItemForSave(const LooseItem& aItem, InventoryImage aImage, uint32_t aForm)
+{
+    if (!aItem.drop)
+        return aImage == InventoryImage::Party ? std::nullopt : std::optional{aItem};
+    if (!aItem.present)
+        return {};
+
+    auto saved = aItem;
+    auto& drop = *saved.drop;
+    drop.player = {};
+    drop.change = {};
+    // A form made since the load is absent from the old ESS. Keep its original image number (possibly zero).
+    if (aImage != InventoryImage::Loaded && aForm)
+        drop.image = aForm;
+    if (aImage == InventoryImage::Party)
+    {
+        saved.grip.reset();
+        // Skyrim saves the native body's position. Only an unplaced drop needs the last hand sample.
+        saved.pose = drop.image ? Pose{saved.object} : SavedDropPose(saved.pose);
+    }
+    return saved;
+}
 } // namespace Coop

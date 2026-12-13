@@ -64,6 +64,9 @@ void HostInventory::PublishDrops(Inventory& aLocal)
             m_roster.Edit().at(m_host).bag[item.item] -= item.count;
             aLocal.Transferred({item.item, -item.count});
         }
+        // A binding moved from the host's actual bag. The previous ESS still has it there.
+        if (item.item.HasBinding())
+            m_loadedDropsIntact = false;
         if (placed.state == DropState::Bound)
             RememberImage(item.object, placed.form);
         Place(item);
@@ -80,16 +83,44 @@ void HostInventory::PublishDrops(Inventory& aLocal)
 void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
 {
     m_images[aObject] = aForm;
-    // A delayed creation changes what the next image contains, even without another bag edit.
+    // Place publishes new drops. Only a later creation changes an existing record.
+    const auto* item = Object(aObject);
+    if (item && item->drop && item->drop->image != aForm)
+        m_roster.ImageChanged();
+}
+
+void HostInventory::Consume(LooseItem& aItem)
+{
+    aItem.present = false;
+    aItem.grip.reset();
+    if (!aItem.drop)
+        return;
+    // The loaded file still contains that floor reference. A fresh capture must replace it.
+    if (aItem.drop->image)
+        m_loadedDropsIntact = false;
+    aItem.drop->image = {};
+    m_images.erase(aItem.object);
     m_roster.ImageChanged();
+}
+
+void HostInventory::SetPose(LooseItem& aItem, const Pose& aPose)
+{
+    if (aItem.drop && !aItem.drop->image && !m_images.contains(aItem.object) &&
+        SavedDropPose(aItem.pose) != SavedDropPose(aPose))
+        m_roster.ImageChanged();
+    aItem.pose = aPose;
 }
 
 std::optional<LooseItem> HostInventory::Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const
 {
     // A guest can pick its drop up before the host loads the cell. After native placement the
     // same live stack check as a placed pickup is required, including after a script took it.
-    if (apKnown && apKnown->drop && !apKnown->drop->image && !m_images.contains(aObject))
+    if (apKnown && apKnown->drop && !m_images.contains(aObject))
+    {
+        if (apKnown->drop->image)
+            return {}; // The saved reference must bind before a pickup can consume it.
         return *apKnown;
+    }
     return ResolvePlaced(aObject, apKnown, aLocal.InspectLoose(aObject));
 }
 } // namespace Coop

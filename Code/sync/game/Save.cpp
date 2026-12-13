@@ -86,7 +86,8 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
 {
     auto records = Party(aKey);
     (void)ApplyGuestSamples(records, Samples(false));
-    records.inventory = inventory.Snapshot(loop);
+    const auto image = visits.capture && visits.capture->loaded ? InventoryImage::Loaded : InventoryImage::Fresh;
+    records.inventory = inventory.Snapshot(loop, image);
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
     records.graphs = graphs.Snapshot();
@@ -318,6 +319,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
         return cached;
     // Position, pool damage and elapsed time are pinned separately from the reported sheet.
     auto point = host.Party({World(), HostOutput(m_live->session).NewAction()});
+    point.inventory = host.inventory.Snapshot(loop, InventoryImage::Party);
     if (!ValidSave(point))
         return {};
     for (auto& character : point.characters)
@@ -331,6 +333,8 @@ void Game::CaptureSave(Host& aHost)
     auto& batch = visits.capture;
     if (!batch)
         return;
+    if (batch->loaded && !aHost.inventory.CanReuseLoadedDrops(loop))
+        batch->loaded.reset();
     const auto records = SavePoint();
     if (!records)
         return;

@@ -103,11 +103,7 @@ std::optional<Taken> HostInventory::Finish(SubjectId aStack)
     Taken taken{item.object, item.grip, move.finder, std::move(move.stack)};
     if (item.grip)
         m_hands.at(item.grip->writer).holding = {};
-    item.grip.reset();
-    item.present = false;
-    m_images.erase(item.object);
-    if (item.drop)
-        item.drop->image = {};
+    Consume(item);
     // Only the native bag change accounts for a binding. The receipt tells other games what to move.
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
     return taken;

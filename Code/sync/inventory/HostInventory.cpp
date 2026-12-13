@@ -57,7 +57,11 @@ void HostInventory::Moving(SubjectId aId, ActionId aAction)
 {
     // A later physical pose replaces the last hand position for files and late viewers.
     if (auto* item = Find(m_objects, aId); item && !item->grip && item->pose.action < aAction)
-        item->pose.tick = 0;
+    {
+        auto pose = item->pose;
+        pose.tick = 0;
+        SetPose(*item, pose);
+    }
 }
 
 void HostInventory::ExpireHands(uint64_t aNow)
@@ -111,7 +115,11 @@ void HostInventory::Place(LooseItem aItem)
         return;
     aItem.pose.object = aItem.object;
     if (m_objects.emplace(aItem.object, aItem).second)
+    {
+        if (aItem.drop && aItem.present)
+            m_roster.ImageChanged();
         m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
+    }
 }
 
 int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
@@ -209,12 +217,8 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     }
     if (taken.released)
         m_hands.at(taken.released->writer).holding = {};
-    item->present = false;
-    item->grip.reset();
-    if (item->drop)
-        item->drop->image = {};
+    Consume(*item);
     m_objects[aTap.object] = *item;
-    m_images.erase(aTap.object);
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
     const bool foundKey = grant == Grant::MissingKey;
@@ -242,8 +246,10 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     if (!item)
         return refuse(Reason::Gone);
     item->grip = Grip{aSender, m_out.NewAction()};
-    item->pose.action = item->grip->action;
-    item->pose.tick = 0;
+    auto pose = item->pose;
+    pose.action = item->grip->action;
+    pose.tick = 0;
+    SetPose(*item, pose);
     hand->holding = aGrab.object;
     hand->heard = aNow;
     m_objects[aGrab.object] = *item;
@@ -255,7 +261,7 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     auto* item = Find(m_objects, aRelease.rest.object);
     if (const auto rest = DecideRelease(FindPlayer(aSender), item, aSender, aRelease))
     {
-        item->pose = *rest;
+        SetPose(*item, *rest);
         Drop(aSender, true);
     }
 }
@@ -278,7 +284,7 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         auto* item = Find(m_objects, pose->object);
         if (!AcceptPose(item, aSender, *pose))
             return;
-        item->pose = *pose;
+        SetPose(*item, *pose);
         m_hands.at(aSender).heard = aNow;
         m_out.RelayPose(MessageFrom<NotifyPose>(*pose));
     }

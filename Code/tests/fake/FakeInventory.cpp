@@ -49,7 +49,7 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
         const auto found =
             std::ranges::find_if(loose, [&](const auto& aRow) { return aRow.first.form == origin.image; });
         if (found == loose.end())
-            return {};
+            return {DropState::Unloaded};
         aOriginal = found->first;
     }
     if (!aOriginal)
