@@ -68,8 +68,7 @@ struct GiftProgress
 
 enum class GiftStep : uint8_t
 {
-    WaitingForCopy,
-    WaitingForStock,
+    Preparing,
     StockRefused,
     Opening,
     Open,
@@ -82,6 +81,7 @@ struct GiftWindow
     GiftOffer offer;
     GiftStep step{};
     std::optional<uint64_t> since;
+    std::optional<GiftOffer> next; // The host resumed the script while Skyrim is still closing this movie.
 };
 
 struct HolderInput

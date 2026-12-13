@@ -5,7 +5,7 @@ namespace Coop
 GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow)
 {
     constexpr uint64_t kOpenTimeoutMs = 2000;
-    const bool expired = aWindow.since && aNow - *aWindow.since >= kOpenTimeoutMs;
+    const auto elapsed = aNow - aWindow.since.value_or(aNow);
     if (aWindow.step == GiftStep::StockRefused || aWindow.step == GiftStep::Draining)
         return GiftAction::Finish;
     if (aWindow.step == GiftStep::Hiding)
@@ -19,15 +19,20 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
         if (aVisible)
             return GiftAction::Showing;
         // Even an expired Show may still be in the UI queue. Put its Hide behind it.
-        return expired ? GiftAction::Hide : GiftAction::Wait;
+        return elapsed >= kOpenTimeoutMs ? GiftAction::Hide : GiftAction::Wait;
     }
-    if (aWindow.offer.cancelled || expired)
+    if (aWindow.offer.cancelled)
         return GiftAction::Finish;
-    if (aVisible || aReady == GiftReady::Missing)
+    if (aReady == GiftReady::Busy)
+        return GiftAction::WaitForMenu;
+    // Reading and reconciling a supplier's list can take longer than posting the movie.
+    const auto block =
+        aWindow.offer.giving || aReady == GiftReady::Missing ? HolderBlock::Missing : HolderBlock::Reader;
+    if (!RetryHolder(block, elapsed))
+        return GiftAction::Finish;
+    if (aVisible || aReady == GiftReady::Missing || aReady == GiftReady::Reading)
         return GiftAction::Wait;
-    if (aWindow.offer.giving || aReady == GiftReady::Stock)
-        return GiftAction::Open;
-    return aWindow.step == GiftStep::WaitingForCopy ? GiftAction::ReadStock : GiftAction::Wait;
+    return aWindow.offer.giving || aReady == GiftReady::Stock ? GiftAction::Open : GiftAction::ReadStock;
 }
 
 bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer)

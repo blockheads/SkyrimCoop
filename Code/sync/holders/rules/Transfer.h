@@ -26,12 +26,15 @@ namespace Coop
 enum class GiftReady : uint8_t
 {
     Missing,
+    Busy, // Another inventory owns the menu.
     Copy,
+    Reading,
     Stock
 };
 enum class GiftAction : uint8_t
 {
     Wait,
+    WaitForMenu,
     ReadStock,
     Open,
     Showing,

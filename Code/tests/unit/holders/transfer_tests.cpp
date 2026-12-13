@@ -373,7 +373,7 @@ TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
 TEST_CASE("A delayed GiftMenu may open once and can stay visible as long as the player likes",
           "[gift-menu][req:features/dialogue:R5]")
 {
-    GiftWindow menu{{.giving = true}, GiftStep::WaitingForCopy, 20};
+    GiftWindow menu{{.giving = true}, GiftStep::Preparing, 20};
     CHECK(NextGiftStep(menu, GiftReady::Missing, false, 2019) == GiftAction::Wait);
     CHECK(NextGiftStep(menu, GiftReady::Missing, false, 2020) == GiftAction::Finish);
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 45) == GiftAction::Open);
@@ -422,17 +422,19 @@ TEST_CASE("Only the requested opening confirms the stock sent to this viewer",
 
 TEST_CASE("A guest can choose an NPC gift only from a fresh host list", "[gift-menu][req:features/dialogue:R5]")
 {
-    GiftWindow menu{{}, GiftStep::WaitingForCopy, 20};
+    GiftWindow menu{{}, GiftStep::Preparing, 20};
     CHECK(NextGiftStep(menu, GiftReady::Copy, true, 60) == GiftAction::Wait);
     CHECK(NextGiftStep(menu, GiftReady::Copy, false, 60) == GiftAction::ReadStock);
-    menu.step = GiftStep::WaitingForStock;
-    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 100) == GiftAction::Wait);
-    CHECK(NextGiftStep(menu, GiftReady::Stock, false, 100) == GiftAction::Open);
-    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Busy, false, 40000) == GiftAction::WaitForMenu);
+    CHECK(NextGiftStep(menu, GiftReady::Reading, false, 2120) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Stock, false, 2120) == GiftAction::Open);
+    CHECK(NextGiftStep(menu, GiftReady::Reading, false, 30019) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Reading, false, 30020) == GiftAction::Finish);
     menu.step = GiftStep::StockRefused;
     CHECK(NextGiftStep(menu, GiftReady::Stock, false, 100) == GiftAction::Finish);
-    menu.step = GiftStep::WaitingForStock;
+    menu.step = GiftStep::Preparing;
     menu.offer.cancelled = true;
+    CHECK(NextGiftStep(menu, GiftReady::Busy, false, 100) == GiftAction::Finish);
     CHECK(NextGiftStep(menu, GiftReady::Stock, true, 100) == GiftAction::Finish);
 }
 
