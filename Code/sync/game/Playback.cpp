@@ -134,8 +134,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         if (!result)
             return;
         const auto& taken = result->taken;
-        if (result->foundKey)
-            tools.PartyItem(loop, taken.stack.item, result->name, taken.winner);
+        if (result->keyName)
+            tools.PartyItem(loop, taken.stack.item, *result->keyName, taken.winner);
         return crime.TakenBy(loop, taken, tap->actor);
     }
     if (const auto* alarm = MessageAs<RequestOffence>(aRequest))

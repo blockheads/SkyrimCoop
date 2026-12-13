@@ -39,6 +39,13 @@ struct DropPort
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
 };
 
+enum class ItemNames
+{
+    None,
+    Keys,
+    All
+};
+
 struct ItemInfo
 {
     bool key{};
@@ -61,9 +68,8 @@ struct InventoryPort
         return nullptr;
     }
     [[nodiscard]] virtual bool WouldSteal(SubjectId aObject) const = 0;
-    virtual bool IsKey(ItemId aBase) = 0;
-    // Read both facts from the same form when a transfer can name the item.
-    [[nodiscard]] virtual ItemInfo DescribeItem(ItemId aBase) = 0;
+    // One form lookup. Bulk checks and ordinary pickups can skip native display names.
+    [[nodiscard]] virtual ItemInfo DescribeItem(ItemId aBase, ItemNames aNames = ItemNames::All) = 0;
     // Equip the observed garment without a wear lock. False only while the call must wait.
     virtual bool Dress(const Quantity& aCarried) = 0;
     // The host reads the placed reference on the serial thread before awarding it.

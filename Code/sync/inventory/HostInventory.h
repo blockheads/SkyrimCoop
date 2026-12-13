@@ -4,6 +4,7 @@
 #include <deque>
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
+#include <optional>
 #include <party/rules/Payment.h>
 #include <set>
 #include <span>
@@ -17,8 +18,7 @@ struct SavedInventory;
 struct TakeResult
 {
     Taken taken;
-    bool foundKey{};
-    std::string name;
+    std::optional<std::string> keyName;
 };
 
 class HostInventory

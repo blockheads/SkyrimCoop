@@ -57,21 +57,20 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::set<ItemId> keys;
     std::map<ItemId, std::string> names{{kGold, "Gold"}};
     std::map<ItemId, int> formReads, nameReads;
-    ItemInfo DescribeItem(ItemId aBase) override
+    ItemInfo DescribeItem(ItemId aBase, ItemNames aNames = ItemNames::All) override
     {
+        ++formReads[aBase];
+        const bool key = keys.contains(aBase);
+        if (aNames == ItemNames::None || (aNames == ItemNames::Keys && !key))
+            return {key, {}};
         ++nameReads[aBase];
         const auto name = names.find(aBase);
-        return {IsKey(aBase), name != names.end() ? name->second : std::string{}};
+        return {key, name != names.end() ? name->second : std::string{}};
     }
     std::set<SubjectId> forbidden;
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
     {
         return forbidden.contains(aObject);
-    }
-    bool IsKey(ItemId aBase) override
-    {
-        ++formReads[aBase];
-        return keys.contains(aBase);
     }
     std::function<void(ItemId)> dressed;
     bool Dress(const Quantity& aCarried) override

@@ -8,7 +8,7 @@ struct PlayerCharacter;
 namespace Coop::Native
 {
 [[nodiscard]] bool ItemBase(const TESForm* apBase);
-[[nodiscard]] ItemInfo ReadItem(ItemId aBase, bool aWithName = true);
+[[nodiscard]] ItemInfo ReadItem(ItemId aBase, ItemNames aNames = ItemNames::All);
 [[nodiscard]] std::optional<SubjectId> Target();
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
 [[nodiscard]] TESObjectREFR* ResolvePlacedItem(SubjectId aId);
@@ -36,8 +36,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     bool AliasGone(const StackKey& aItem) override;
     AliasAccess EditAlias(const AliasEdit& aEdit) override;
     bool WouldSteal(SubjectId aObject) const override;
-    bool IsKey(ItemId aBase) override;
-    [[nodiscard]] ItemInfo DescribeItem(ItemId aBase) override;
+    [[nodiscard]] ItemInfo DescribeItem(ItemId aBase, ItemNames aNames) override;
     bool Dress(const Quantity& aCarried) override;
     GripPort* Grips() override
     {

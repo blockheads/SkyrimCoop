@@ -200,7 +200,8 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     auto taken = std::get<Taken>(result);
     taken.winner = aSender;
     // Bindings take precedence over keys. Resolve their names only after the native move commits.
-    auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base);
+    auto form = item->item.HasBinding() ? ItemInfo{}
+                                         : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
     const auto grant = ClassifyGrant({item->item, form.key});
     if (grant == Grant::Shared)
     {
@@ -221,10 +222,10 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     m_objects[aTap.object] = *item;
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
-    const bool foundKey = grant == Grant::MissingKey;
-    if (foundKey)
-        m_keys.push_back(taken.stack.item.base);
-    return TakeResult{std::move(taken), foundKey, std::move(form.name)};
+    if (grant != Grant::MissingKey)
+        return TakeResult{std::move(taken), {}};
+    m_keys.push_back(taken.stack.item.base);
+    return TakeResult{std::move(taken), std::move(form.name)};
 }
 
 void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow)

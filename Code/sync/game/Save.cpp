@@ -346,7 +346,7 @@ void Game::CaptureSave(Host& aHost)
         const auto* saved = Find(visits.records.Read().offline, selected.id);
         std::set<ItemId> keys;
         for (const auto& [item, _] : selected.bag)
-            if (!item.HasBinding() && m_ports.inventory.IsKey(item.base))
+            if (!item.HasBinding() && m_ports.inventory.DescribeItem(item.base, ItemNames::None).key)
                 keys.insert(item.base);
         RetainKeys(selected.bag, saved ? &saved->bag : nullptr,
                    std::span(records->rewards).first(selected.receivedThrough), std::move(keys));
