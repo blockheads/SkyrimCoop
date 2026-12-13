@@ -2,7 +2,9 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from .actions.repro import ReproActions
+from .actions.play_verbs import PlayerVerbs
+from .actions.repro import ReproActions, _line
+from .common import ACTIVATE_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY
 from .errors import TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
@@ -68,3 +70,34 @@ class LiveOracles(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "FreeformRiverwood01.*guest.*0"):
             ReproActions.expect(self.ctx, "FreeformRiverwood01", "stage", value=[10])
         self.ctx.quest_stage.assert_not_called()
+
+    def test_menu_taps_once_and_checks_the_native_stack_even_for_zero_flags(self):
+        closed, opened = dict(ok=True, flags=None), dict(ok=True, flags=0)
+        self.ctx.menu_flags.side_effect = [closed, closed, opened, opened, opened, closed]
+        self.assertEqual(PlayerVerbs.menu(self.ctx, "", "Journal Menu"), opened)
+        self.assertEqual(PlayerVerbs.menu(self.ctx, "", "Journal Menu"), opened)
+        self.assertEqual(PlayerVerbs.menu(self.ctx, "", "Journal Menu", False), closed)
+        self.assertEqual(self.ctx.tap_key.call_args_list, [call("", ESCAPE_KEY), call("", TAB_KEY)])
+        self.ctx.player_command.assert_not_called()
+
+    def test_inventory_uses_the_character_menu_without_selecting_an_item(self):
+        self.ctx.open_inventory.side_effect = lambda game, category: PlayerVerbs.open_inventory(self.ctx, game, category)
+        self.ctx.menus.side_effect = [{"TweenMenu"}, {"InventoryMenu"}]
+        self.ctx.menu_flags.side_effect = [dict(flags=None), dict(flags=1)]
+        PlayerVerbs.menu(self.ctx, "client", "InventoryMenu")
+        self.assertEqual(self.ctx.tap_key.call_args_list, [
+            call("client", TAB_KEY), call("client", MENU_RIGHT_KEY), call("client", ACTIVATE_KEY)])
+        self.ctx.select_entry.assert_not_called()
+
+    def test_recorded_container_close_uses_input_and_open_requires_a_target(self):
+        request = {"cmd": "menu", "name": "ContainerMenu", "show": False}
+        self.assertEqual(_line("harness", {"game": "guest", "request": request}),
+                         "ctx.menu('client', 'ContainerMenu', False)")
+        self.ctx.menu_flags.return_value = dict(flags=None)
+        with self.assertRaisesRegex(Failure, "interacting"):
+            PlayerVerbs.menu(self.ctx, "client", "ContainerMenu")
+        self.ctx.tap_key.assert_not_called()
+        self.ctx.menu_flags.return_value = dict(flags=0)
+        with self.assertRaisesRegex(Failure, "ContainerMenu closes"):
+            PlayerVerbs.menu(self.ctx, "client", "ContainerMenu", False)
+        self.ctx.tap_key.assert_called_once_with("client", TAB_KEY)

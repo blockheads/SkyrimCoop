@@ -1660,6 +1660,9 @@ def _lines(say):
 
 def _line(tool, args):
     game = repr(_INSTANCE.get(args.get("game", "host"), ""))
+    # Export old recorded menu requests through the same player input as the menu tool.
+    if tool == "harness" and args["request"].get("cmd") == "menu":
+        tool, args = "menu", args["request"]
     match tool:
         case "scene":
             return f"ctx.scene(save={args.get('save') or None!r}, at={args.get('at') or None!r}, pin={args.get('pin', True)!r})"

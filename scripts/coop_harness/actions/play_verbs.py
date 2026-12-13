@@ -640,11 +640,32 @@ class PlayerVerbs:
         return {"picked": before[index] if index < len(before) else index, **said}
 
     def menu(ctx, instance, name, show=True):
-        """Opens or closes a menu in that game, as the game does."""
-        reply = ctx.player_command(instance, {"cmd": "menu", "name": name, "show": show})
-        if not reply or not reply.get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] menu {name} refused: {reply}")
-        return reply
+        """Use player input once and wait for the native menu stack to confirm the transition."""
+        from ..common import ESCAPE_KEY, QUICK_MAP_KEY, TAB_KEY, TYPED_KEYS
+        keys = {"Console": 0x29,  # DirectInput grave
+                "Journal Menu": ESCAPE_KEY, "MapMenu": QUICK_MAP_KEY,
+                "TweenMenu": TAB_KEY, "FavoritesMenu": TYPED_KEYS["q"][0]}
+        back = {"ContainerMenu", "BarterMenu", "Lockpicking Menu", "Training Menu", "Crafting Menu", "Book Menu"}
+        who = f"[{instance or 'host'}]"
+        if name not in keys and name != "InventoryMenu" and name not in back:
+            raise ctx.failure(f"{who} no player menu key for {name}")
+
+        def reached():
+            state = ctx.menu_flags(instance, name)
+            return state if (state["flags"] is not None) == show else None
+
+        if current := reached():
+            return current
+        if not show:
+            ctx.tap_key(instance, keys[name] if name == "Console" else TAB_KEY)
+        elif name in back:
+            raise ctx.failure(f"{who} open {name} by interacting with its target")
+        elif name == "InventoryMenu":
+            ctx.open_inventory(instance, category=None)
+        else:
+            ctx.can_play(instance)
+            ctx.tap_key(instance, keys[name])
+        return ctx.wait_for(f"{who} {name} {'opens' if show else 'closes'}", reached, 5)
 
     def menu_flags(ctx, instance, name):
         """Read one native menu snapshot. Only lock contention is a reason to wait for a later frame."""
@@ -930,7 +951,7 @@ class PlayerVerbs:
 
     def open_inventory(ctx, instance, category="$Apparel"):
         """The player opens its inventory (Tab, the character menu's Items, real input) at `category`'s list, and
-        leaves it open."""
+        leaves it open. With category=None, stop at the category picker."""
         from ..common import ACTIVATE_KEY, ITEM_LISTS, MENU_RIGHT_KEY, TAB_KEY
         who = f"[{instance or 'host'}]"
         ctx.can_play(instance)
@@ -939,6 +960,8 @@ class PlayerVerbs:
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_for(f"{who} the inventory opens", lambda: "InventoryMenu" in ctx.menus(instance), 5)
+        if category is None:
+            return
         ctx.select_entry(instance, "InventoryMenu", ITEM_LISTS + ".CategoriesList", category)
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.wait_for(f"{who} the {category} list opens",
