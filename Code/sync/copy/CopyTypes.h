@@ -98,6 +98,18 @@ struct PoolWrite
     bool operator==(const PoolWrite&) const = default;
 };
 
+struct CopyVitality
+{
+    bool dead{}, clipDeath{}, dying{}, lying{}, paired{}; // Skyrim reports dead even while dying.
+};
+
+enum class CopyLifeAction : uint8_t
+{
+    None,
+    DeferKill,
+    FinishDeath
+};
+
 struct FurnitureReading
 {
     uintptr_t model{}, controller{};

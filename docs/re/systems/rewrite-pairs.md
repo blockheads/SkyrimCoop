@@ -211,9 +211,14 @@ Keep the quiet projection of a death already in the past separate.
 |---|---|
 | First completion flag, killer handle and terminal event (38319) | Keep. The authorized blow supplied the killer. A guest wolf has a null killer. |
 | Murder alarm (bit 2) calls 37426, and for the local killer also 14412 on the actor base | Clear the alarm on the copy before completion. Only the owner handles crime and base changes. |
-| Teammate (bit 26) decrements the local player's follower count | Clear this bit on the copy before completion. A representation has no place in that count. |
+| Teammate (bit 26) decrements the local player's follower count | Preserve the bit. We never give it to a copy. A placed actor loaded with the flag may also be included in that game's saved count. |
 | Life 2, graph and process cleanup | Keep the native cleanup. It resets greeting and sit state, ends interrupt and run-once packages, calls 39150 and frees process entries through 39339. It also updates the actor's own secondary flags. |
 | Kill rewards, loot, factions and story | No second call to 37896, no additional reward or drop and no direct faction or quest changes in 37735. The event can still be heard by local listeners. |
+
+Copy upkeep uses ragdoll entry outside the pair because copies skip the high AI timer.
+`LiesInRagdoll` on a dying actor checks its ragdoll state, even in motion. A loaded
+actor that skips ragdoll entirely and gets no other native completion can still stay
+dying. Check scripted disintegration and non-ragdoll creatures separately.
 
 In `20261212-210141-duo` on `e79a71b06`, both wolves reached life 2 with the
 same root and 22 sleeping bodies. Only the host recorded the terminal event.

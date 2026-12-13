@@ -42,6 +42,7 @@ TEST_HELPERS = {
     "harness/TestHarness/Play/Scheduled.h",
     "harness/TestHarness/Play/Session.h",
     "hotreload/Request.h",
+    "hotreload/HookSpace.h",  # The Windows unit runs VirtualAlloc without Skyrim or the loader.
     "hooks/Hooks/HookName.h",
     "hooks/BSCore/LockOrderAttribution.h",
     "plugin/Play/CoSave.h",

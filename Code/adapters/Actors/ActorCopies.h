@@ -334,5 +334,5 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::atomic<std::shared_ptr<const Deletions>> m_deleteJobs;
     uint64_t m_generation{};
 };
-void Upkeep(Actor& aActor, bool aClipDeath);
+void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality));
 } // namespace Coop::Native

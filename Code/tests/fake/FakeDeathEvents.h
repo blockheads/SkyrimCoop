@@ -4,6 +4,7 @@
 namespace Coop::Tests
 {
 // IsDead is true during both phases. Only native completion dispatches the second event.
+// These games check which step we select. The native-pairs listener checks the actual events.
 struct FakeDeathEvents
 {
     unsigned dying{}, terminal{};

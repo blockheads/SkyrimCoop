@@ -17,7 +17,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
-#include <copy/rules/Representation.h>
 #include <core/ProfileTypes.h>
 
 namespace Coop::Native
@@ -404,7 +403,7 @@ void ActorCopies::KeepIdlePackage(Actor& aActor) const
 
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
 // a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
-void Upkeep(Actor& aActor, bool aClipDeath)
+void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality))
 {
     ENGINE_FUNCTION(voice, 37752);
     ENGINE_FUNCTION(protectedFlags, 37227);
@@ -420,14 +419,14 @@ void Upkeep(Actor& aActor, bool aClipDeath)
         seen.lying = seen.dying && aActor.LiesInRagdoll();
         seen.paired = seen.dying && aActor.IsInKillMove();
     }
-    const auto action = MaintainCopyLife(seen);
+    const auto action = aStep(seen);
     if (action == CopyLifeAction::DeferKill)
         aActor.StartDeferredKill();
     else if (action == CopyLifeAction::FinishDeath)
     {
-        // High AI (39637) completes the kill, including OnDeath. A copy owns neither
-        // the murder alarm nor a place in the local player's teammate count.
-        aActor.flags1 &= ~(Actor::kMurderAlarm | Actor::kPlayerTeammate);
+        // High AI (39637) completes the kill, including OnDeath. Only the owner
+        // raises the alarm. Skyrim balances its own teammate count on each game.
+        aActor.flags1 &= ~Actor::kMurderAlarm;
         ENGINE_FUNCTION(finish, 37735);
         finish(&aActor);
         return; // Listeners may have changed the actor or its process.

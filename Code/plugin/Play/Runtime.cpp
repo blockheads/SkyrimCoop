@@ -435,7 +435,7 @@ bool UpdateCopy(Actor* apActor)
     {
         const auto key = live.actors.Key(apActor);
         if (key)
-            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*key));
+            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*key), &MaintainCopyLife);
     }
     return mode != ActorMode::Local;
 }

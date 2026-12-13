@@ -6,18 +6,6 @@
 
 namespace Coop
 {
-struct CopyVitality
-{
-    bool dead{}, clipDeath{}, dying{}, lying{}, paired{}; // Skyrim reports dead even while dying.
-};
-
-enum class CopyLifeAction : uint8_t
-{
-    None,
-    DeferKill,
-    FinishDeath
-};
-
 [[nodiscard]] CopyLifeAction MaintainCopyLife(CopyVitality aSeen);
 [[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
