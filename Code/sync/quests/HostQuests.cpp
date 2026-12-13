@@ -120,9 +120,14 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
     aInput.LocalHandle(aPort.PlayerHandle());
     Raise(aPort, aInput, aView, aActors, aNow);
     auto changes = aInput.Drain();
+    std::set<uint32_t> beforeScan;
     if (m_initial)
+    {
+        // A reset after load can already look empty. Only untouched rows belong to the baseline.
+        beforeScan = changes.quests;
         for (const auto form : aPort.Quests())
             changes.quests.insert(form);
+    }
     for (const auto ref : changes.moved)
         if (const auto* quests = Find(m_watched, ref))
             changes.quests.insert(quests->begin(), quests->end());
@@ -165,11 +170,11 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             continue;
         if (!m_initial)
         {
-            ++m_revision;
             live.records.push_back(*next);
             included.insert(form);
         }
-        m_current[form] = {std::move(*next), m_revision};
+        const auto changed = m_initial && !beforeScan.contains(form) ? 1 : ++m_revision;
+        m_current[form] = {std::move(*next), changed};
     }
     if (m_watchChanged)
     {
