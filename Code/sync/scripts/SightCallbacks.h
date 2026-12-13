@@ -2,6 +2,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <party/ActivityTypes.h>
 #include <scripts/SpatialTypes.h>
 
@@ -42,13 +43,14 @@ class SightCallbacks
         PlayerId player{};
         SightCheck check;
         std::optional<bool> answer;
-        uint64_t sent{}, used{};
+        uint64_t sent{};
+        std::optional<uint64_t> used;
     };
     struct Pending
     {
         WaitingStack stack;
         SightQuestion question;
-        uint64_t since{};
+        std::optional<uint64_t> since;
     };
     [[nodiscard]] std::optional<bool> Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
     // Leaf inside Skyrim's condition walk. No engine, transport or other locks under it.
@@ -56,7 +58,7 @@ class SightCallbacks
     std::atomic<bool> m_waiting;
     std::map<SightKey, Camera> m_cameras;
     std::vector<Pending> m_stacks;
-    uint64_t m_now{}, m_next{};
+    uint64_t m_next{};
     std::optional<ScriptPost> m_closed;
 };
 } // namespace Coop

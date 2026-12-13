@@ -27,7 +27,7 @@ std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuesti
         auto& camera = m_cameras[{member.body, aQuestion.target}];
         if (camera.player != member.player || camera.check.viewer != member.body)
             camera = Camera{member.player, {{}, member.body, aQuestion.target}};
-        camera.used = m_now;
+        camera.used.reset(); // The next active frame dates this read.
         answer.Include(camera.answer);
     }
     return answer.Result();
@@ -40,7 +40,7 @@ ScriptPost SightCallbacks::Wait(WaitingStack aStack, SightQuestion aQuestion)
         return *m_closed;
     if (!aStack.number || !aStack.instance || !aStack.vm)
         return ScriptPost::Refused;
-    m_stacks.push_back({aStack, aQuestion, m_now});
+    m_stacks.push_back({aStack, aQuestion, std::nullopt});
     m_waiting = true;
     return ScriptPost::Queued;
 }
@@ -76,7 +76,6 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
 {
     SightWork work;
     std::lock_guard lock(m_lock);
-    m_now = aNow;
     std::erase_if(m_cameras, [&](const auto& row) {
         const auto& camera = row.second;
         const auto& check = camera.check;
@@ -85,12 +84,15 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         return member == aView.party.end() || !question.Asks(*member) || !question.Current(aView) ||
                (check.ticket != ActionId{} && SightIdle(aNow, camera.sent));
     });
-    // Only the waiting Papyrus call has a deadline. Silence cannot establish a first
-    // answer or undo a camera's last observation while the watch remains active.
+    // The VM can post after a long pause. Start each deadline on the first frame
+    // that can ask the camera. A changed viewer must not extend it.
+    for (auto& wait : m_stacks)
+        if (!wait.since)
+            wait.since = aNow;
     std::erase_if(m_stacks, [&](const Pending& wait) {
-        // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
+        // The call already sampled its local viewer. A timeout leaves the shared answer alone.
         const auto answer =
-            SightTimedOut(aNow, wait.since) ? std::optional{false} : Observe(aView, wait.question, false);
+            SightTimedOut(aNow, *wait.since) ? std::optional{false} : Observe(aView, wait.question, false);
         if (!answer)
             return false;
         work.results.push_back({wait.stack, *answer});
@@ -99,11 +101,13 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     m_waiting = !m_stacks.empty();
     for (auto& [_, camera] : m_cameras)
     {
+        if (!camera.used)
+            camera.used = aNow;
         // Renew the same watch. A slow camera can still be answering the previous
         // request on the ordered channel when the next one goes out.
         if (camera.check.ticket == ActionId{})
             camera.check.ticket = ActionId{++m_next};
-        else if (!RenewSight(aNow, camera.sent, camera.used))
+        else if (!RenewSight(aNow, camera.sent, *camera.used))
             continue;
         camera.sent = aNow;
         work.requests.push_back({camera.player, camera.check});
