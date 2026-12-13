@@ -297,6 +297,41 @@ TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record befo
     CHECK(homeBag.aliasEvents == 1);
 }
 
+TEST_CASE_METHOD(SaveGames, "A load callback can hand in a quest item acquired while playing solo",
+                 "[join][save-cache][load-window][req:features/session:R3][req:general/arriving-later:R1]")
+{
+    // Solo Skyrim writes the new bag but keeps the existing party record, which predates the claw.
+    const auto party = SaveNow();
+    Arrive();
+    StackKey claw{ItemId{0x39647}};
+    claw.alias = SubjectId{0x396450000000b};
+    claw.quest = true;
+    homeBag.bag[claw] = 1;
+    homeBag.bound[claw.alias] = claw;
+    homeBag.holders[claw.alias] = SubjectId{0x14};
+    const auto records = ReadRecords(party);
+    REQUIRE(records);
+    REQUIRE(writer.Write(records));
+    const auto solo = writer.saved;
+    held->Keep(ShareWorld(solo));
+    const auto before = writer.saves;
+    writer.onHostLoad = [&] {
+        // The removal precedes the first player sample. The party record and that sample now agree.
+        REQUIRE(homeBag.bag.erase(claw) == 1);
+        homeBag.holders[claw.alias] = SubjectId{0x1a001};
+        writer.justLoaded.playerTransfer = true;
+    };
+    Resume(rewindWorld, solo);
+    Frame(5);
+    REQUIRE(writer.saves == before + 1);
+    PickUp();
+    Frame(20);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK_FALSE(reader.inherited.contains(claw));
+    CHECK(awayBag.holders.at(claw.alias) == SubjectId{0x1a001});
+    CHECK_FALSE(awayBag.bag.contains(claw));
+}
+
 TEST_CASE_METHOD(SaveGames, "A damaged save stream never reaches native load",
                  "[join][save][digest][req:features/session:R6]")
 {

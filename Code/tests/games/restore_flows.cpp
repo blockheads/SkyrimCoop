@@ -814,6 +814,31 @@ TEST_CASE_METHOD(SaveGames, "A background save sends no world bytes on two reloa
     }
 }
 
+TEST_CASE("A host load callback can reset a quest before the new journal accepts input",
+          "[join][save-cache][quests][load-window][req:features/session:R3][req:party/the-partys:R1]")
+{
+    constexpr uint32_t lute = 0xd93fa;
+    FakeQuests journal, copy;
+    journal.records[lute] = {lute, kQuestRunning, 15, {15}};
+    SaveGames games{{.quests = &journal}, {.quests = &copy}};
+    const auto saved = games.SaveNow();
+    games.Arrive();
+    games.held->Keep(ShareWorld(saved));
+    copy.records = journal.records;
+    copy.notices.clear();
+    games.writer.onHostLoad = [&] {
+        journal.records[lute] = {lute};
+        games.writer.justLoaded.resetQuests.push_back(lute);
+    };
+    games.Resume(rewindWorld, saved);
+    games.Frame(32);
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    CHECK(games.guest.Transfer().fromStore);
+    CHECK(games.guest.Transfer().payloadBytes == 0);
+    CHECK(copy.records == journal.records);
+    CHECK(copy.notices.empty());
+}
+
 TEST_CASE("A cached reload catches up a quest and clears a fade that ended before guest projection",
           "[join][save-cache][quests][screen][req:features/session:R3][req:party/the-partys:R1]"
           "[req:general/arriving-later:R5]")

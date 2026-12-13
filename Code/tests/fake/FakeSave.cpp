@@ -42,6 +42,8 @@ void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)
     const auto update = FinishLoad(file);
     REQUIRE(update.ordinary == LoadResult::Loaded);
     REQUIRE_FALSE(update.transfer);
+    if (onHostLoad)
+        std::exchange(onHostLoad, {})();
 
     // Use the loaded player's native bag and sheet. Only the identity and story come from the co-save.
     const auto records = observations.Archive().Open();

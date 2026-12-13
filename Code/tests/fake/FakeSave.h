@@ -83,6 +83,7 @@ struct FakeSave final : SavePort, CharacterPort, SaveCataloguePort
     BodyScene* bodies{};
     Bag inherited;
     std::function<void()> onSave;
+    std::function<void()> onHostLoad;
     bool delayDecode{};
     std::optional<std::promise<DecodedWorld>> decoding;
     [[nodiscard]] PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) override;

@@ -20,6 +20,8 @@ struct LoadedWorldImage
 {
     SharedImage world;
     std::vector<uint32_t> screenImages;
+    std::vector<uint32_t> resetQuests;
+    bool playerTransfer{};
 };
 
 // Called at the main loop boundary. File pickup and later load observations carry the original key.
