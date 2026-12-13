@@ -60,6 +60,45 @@ TEST_CASE("A transfer holds an exclusive reservation before either writer runs",
     CHECK(fs::is_empty(files.directory));
 }
 
+TEST_CASE("Failed private captures clean only their reserved files", "[session][private-files]")
+{
+    const SaveDirectory files;
+    const auto capture = files.directory / "SkyrimCoop";
+    const auto partial = capture / files.staging.filename();
+    const auto sidecar = capture / files.coSave.filename();
+    const auto marker = capture / files.receipt.filename();
+    const auto other = capture / "SkyrimCoop1234567890abcdef.ess";
+    {
+        PrivateFiles transfer;
+        REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Capture));
+        Write(partial, "half a save");
+        Write(sidecar, "");
+        Write(other, "another save");
+        CHECK_FALSE(PrivateFiles::Recover(files.directory));
+        CHECK(fs::exists(partial));
+        SECTION("An inline failure returns to the live owner") { CHECK(transfer.Clear()); }
+        SECTION("An interruption leaves the receipt for startup") {}
+    }
+    static_cast<void>(PrivateFiles::Recover(files.directory));
+    CHECK_FALSE(fs::exists(partial));
+    CHECK_FALSE(fs::exists(sidecar));
+    CHECK_FALSE(fs::exists(marker));
+    CHECK(fs::exists(other));
+}
+
+TEST_CASE("An interrupted reservation in the player folder never owns a later save", "[session][private-files]")
+{
+    const SaveDirectory files;
+    {
+        PrivateFiles transfer;
+        REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Load));
+    }
+    Write(files.game, "player save");
+    static_cast<void>(PrivateFiles::Recover(files.directory));
+    CHECK(fs::exists(files.game));
+    CHECK_FALSE(fs::exists(files.receipt));
+}
+
 TEST_CASE("A returned native capture can be recovered before Continue", "[session][private-files]")
 {
     const SaveDirectory files;
@@ -75,6 +114,7 @@ TEST_CASE("A returned native capture can be recovered before Continue", "[sessio
         REQUIRE(transfer.ReadCapture(game, coSave));
         CHECK(game == "host");
         CHECK(coSave == "mods");
+        CHECK_FALSE(transfer.ReadCapture(game, coSave));
         CHECK_FALSE(PrivateFiles::Recover(files.directory));
         CHECK_FALSE(fs::exists(files.game));
         CHECK(fs::exists(capture / files.game.filename()));
