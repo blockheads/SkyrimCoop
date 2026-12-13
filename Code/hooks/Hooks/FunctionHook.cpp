@@ -15,7 +15,7 @@ namespace Hooks
     namespace
     {
         HookObserver s_observer = nullptr;
-        // Executable pages holding the observer stubs; freed when every hook is removed.
+        // Observer stubs and probe slots live with the resident client that owns them.
         std::vector<uint8_t*> s_stubPages;
         std::vector<std::unique_ptr<void*>> s_probeSlots;
         size_t s_stubPageUsed = 0;
@@ -99,15 +99,6 @@ namespace Hooks
             return enabled;
         }
 
-        void FreeStubs() noexcept
-        {
-            for (auto* pPage : s_stubPages)
-                VirtualFree(pPage, 0, MEM_RELEASE);
-            s_stubPages.clear();
-            s_probeSlots.clear();
-            s_stubPageUsed = 0;
-        }
-
         // The DLL behind a jump or call target, through a 14-byte stub's absolute jump (FF 25).
         std::string ModuleBehind(const uint8_t* apTarget) noexcept
         {
@@ -180,8 +171,9 @@ namespace Hooks
 
     FunctionHookManager::~FunctionHookManager() noexcept
     {
-        UninstallHooks();
-
+        // Do not run individual uninstalls from the hook destructors.
+        for (auto& hook : m_installedHooks)
+            hook.m_ppDetourFunction = nullptr;
         if (!Coop::PluginDelete::terminating)
             MH_Uninitialize();
     }
@@ -193,34 +185,13 @@ namespace Hooks
         m_delayedHooks.clear();
     }
 
-    void FunctionHookManager::UninstallHooks() noexcept
+    void FunctionHookManager::DisableForReload() noexcept
     {
-        for (size_t i = 0; i < m_installedHooks.size(); ++i)
-        {
-            m_installedHooks[i].m_ppDetourFunction = nullptr;
-        }
-
-        //Mhook_UnhookEx(pHooks, m_installedHooks.size());
-
-        m_installedHooks.clear();
-    }
-
-    void FunctionHookManager::RemoveAllHooks() noexcept
-    {
-        MH_DisableHook(MH_ALL_HOOKS);
-        for (auto& hook : m_installedHooks)
-        {
-            MH_RemoveHook(hook.m_pSystemFunction);
-            hook.m_ppDetourFunction = nullptr;
-        }
-        m_installedHooks.clear();
-        m_delayedHooks.clear();
-        m_heads.clear();
-
-        // Also hooks made with MinHook directly; frees the trampoline blocks it reserved next to
-        // the game, which repeated reloads would otherwise use up.
-        MH_Uninitialize();
-        FreeStubs();
+        // Each client has its own MinHook. Leave its trampolines and observer stubs
+        // mapped with the retired DLL for workers already inside a detour.
+        const auto result = MH_DisableHook(MH_ALL_HOOKS);
+        if (result != MH_OK)
+            spdlog::critical("Hot reload: disabling client hooks failed: {}", MH_StatusToString(result));
     }
 
     bool FunctionHookManager::AddProbe(void* apFunction, const char* acpName) noexcept

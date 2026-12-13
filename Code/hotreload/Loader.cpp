@@ -11,8 +11,8 @@
 // (SkyrimCoop_FinishUnload) and the new copy loads.
 //
 // The old copy is never freed. Its static CRT and rpmalloc keep fiber-local storage callbacks that
-// run when any thread exits, and engine threads may still be returning out of its hooks; leaving it
-// mapped makes both harmless. Each reload costs the copy's image and heap (tens of MB).
+// run when any thread exits. Engine threads still inside its hooks may call the old trampolines.
+// Each reload retains the copy's image, heap, observer stubs and MinHook storage.
 #include <windows.h>
 #include "../engine/RuntimeVersion.h"
 #include "../common/ProcAddress.h"

@@ -60,10 +60,8 @@ namespace Hooks
                     return true;
             return false;
         }
-        void UninstallHooks() noexcept;
-        // Disables and removes every hook and puts the import tables back (hot reload unloads
-        // the plugin; UninstallHooks leaves the hooks in place for process exit).
-        void RemoveAllHooks() noexcept;
+        // Stop new entries. A worker inside a detour can still call through its original slot.
+        void DisableForReload() noexcept;
 
         void Add(FunctionHook aFunctionHook, bool aDelayed = false) noexcept;
         // A probe: the engine function runs as before, but every call is reported to the hook

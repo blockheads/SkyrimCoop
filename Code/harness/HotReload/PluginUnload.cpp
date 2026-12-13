@@ -49,8 +49,8 @@ extern "C" void SkyrimCoop_FinishUnload()
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();
 
-    // Nothing in the game may point into this DLL afterwards.
-    Hooks::FunctionHookManager::GetInstance().RemoveAllHooks();
+    // Stop new entries. Workers already in the old image keep their original call paths.
+    Hooks::FunctionHookManager::GetInstance().DisableForReload();
     Hooks::RestorePatches();
     Hooks::RunUnloadCallbacks();
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.

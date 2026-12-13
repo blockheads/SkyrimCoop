@@ -315,9 +315,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 - **2026-12-12, harness reload.** [The swap with copies](design/testing.md#carry-through-a-plugin-reload)
   kept both games running. One guest audio-thread read-to-write warning followed the swap.
-  Keep collecting the original reports. The loader leaves the old DLL mapped. The hook manager
-  also frees its MinHook trampolines during explicit unload. The successful swap does not prove
-  that every worker already inside a detour is through its last call to the original function.
+  Keep collecting the original reports. The hook manager now disables hooks while retaining
+  original trampolines, observer stubs and slots alongside the old DLL. This protects the last
+  call to Skyrim from a worker still in a detour. Each harness swap retains that memory until
+  process exit. The audio report preceded this change and the unlock observer ordering fix.
 
 - **Done 2026-12-04: the guest crashed in the head update during a cog swap** (`party-panel`, `hands-survive-reload-host-player`,
   reading `0x388`). A queued character's worn items and head are set up on the loader thread (13108 -> ... -> 24725,

@@ -80,6 +80,10 @@ The loader then calls `SkyrimCoop_FinishUnload` on that frame. If blocked for 20
 it discards the unstarted candidate, reports what it was waiting for and preserves the
 running client's generation. A visit that already ended stays closed. Use matching loader
 and plugin builds. An older running loader needs a fresh launch to pick up this interface.
+The loader and client link MinHook separately. Each retired client keeps its disabled
+trampolines, probe slots and observer stubs alive with its mapped image. A worker that
+entered before the swap can still need them to call the original engine function.
+This costs memory on every harness swap. The player build has no hot reload path.
 
 Observation order matters on Steam 1.7.104.
 

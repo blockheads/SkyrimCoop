@@ -21,6 +21,15 @@ class HookInstall(unittest.TestCase):
             self.assertLess(hooks.index(f"Hooks::Install<UnlockFor{mode}>();"),
                             hooks.index(f"Hooks::Install<LockFor{mode}>();"))
 
+    def test_old_workers_keep_the_code_and_slots_for_their_last_native_call(self):
+        hooks = (CODE / "hooks/Hooks/FunctionHook.cpp").read_text()
+        unload = (CODE / "harness/HotReload/PluginUnload.cpp").read_text()
+        block = hooks.partition("MH_DisableHook(MH_ALL_HOOKS)")[2].partition("\n    }")[0]
+        self.assertTrue(block)
+        self.assertIn("DisableForReload();", unload)
+        for release in ("MH_RemoveHook", "MH_Uninitialize", "FreeStubs", ".clear()"):
+            self.assertNotIn(release, block)
+
     def test_gameplay_hooks_claim_their_targets_before_optional_probes(self):
         plugin = (CODE / "plugin/Plugin.cpp").read_text()
         install = plugin.partition("void Plugin::InstallHooks()")[2].partition("\n}")[0]
