@@ -51,6 +51,7 @@ TEST_HELPERS = {
     "plugin/Ui/UiInput.h",  # Keyboard translation is supplied by the platform.
     "plugin/Ui/UiSnapshot.h",
 }
+TEST_SOURCES = ("_tests.cpp", "_flows.cpp")
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -59,7 +60,7 @@ def place(relative):
     if parts[0] != "sync":
         return parts[0]
     if len(parts) == 2:
-        return "sync/core" if parts[1] == "SyncPch.h" else None
+        return None
     return f"sync/{parts[1]}"
 
 
@@ -189,7 +190,7 @@ def import_error(source, origin, included, target):
         if target in TEST_ROOTS or target.startswith("sync/") or included in TEST_HELPERS:
             return None
         return "offline test reaches a native layer"
-    if target == "tests" or included.endswith("_tests.cpp"):
+    if target == "tests" or included.endswith(TEST_SOURCES):
         return "production includes tests"
     if origin == "engine" and target not in ("engine", "common", "base"):
         return "the engine uses hooks, sync or another higher layer"
@@ -344,7 +345,7 @@ def main(argv):
     gates = []
     constants = runtime_sites(CODE, "1.7.104.0")
     for source, origin in files.items():
-        if origin is None or (origin != "tests" and source.endswith("_tests.cpp")):
+        if origin is None:
             continue
         text = (CODE / source).read_text(errors="ignore")
         if origin not in ("tests", "harness", "vanilla_harness"):
@@ -400,8 +401,8 @@ def main(argv):
             if listing:
                 for source, included in uses:
                     print(f"                 {source} includes {included}")
-    misplaced = sorted(name for name in files if name.startswith("sync/") and name.endswith("_tests.cpp"))
-    print(f"{len(misplaced):5}  tests in Code/sync belong under Code/tests (must be 0)")
+    misplaced = sorted(name for name, layer in files.items() if layer != "tests" and name.endswith(TEST_SOURCES))
+    print(f"{len(misplaced):5}  test sources outside Code/tests (must be 0)")
     for name in misplaced:
         print(f"         {name}")
     print(f"{len(unplaced):5}  files in Code/sync outside a feature folder (must be 0)")

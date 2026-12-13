@@ -347,13 +347,23 @@ class HandlerLayout(unittest.TestCase):
                 self.assertEqual(code, 0, printed)
         self.assertEqual(strict({"sync/join/PortableRecord.cpp": "#include <string_view>"})[0], 0)
 
+    def test_no_source_or_precompiled_header_lives_in_the_sync_root(self):
+        for path in ("sync/Game.cpp", "sync/SyncPch.h"):
+            with self.subTest(path=path):
+                code, printed = strict({path: ""})
+                self.assertEqual(code, 1, printed)
+                self.assertIn(path, printed)
+
     def test_tests_have_their_own_tree_and_can_use_production(self):
         code, printed = strict({"tests/unit/mounts/board_tests.cpp": "#include <mounts/Mounts.h>",
-                                "sync/mounts/Mounts.h": "", "hooks/old_tests.cpp": ""})
+                                "sync/mounts/Mounts.h": "", "tests/games/seat_flows.cpp": ""})
         self.assertEqual(code, 0, printed)
-        code, printed = strict({"sync/mounts/board_tests.cpp": ""})
-        self.assertEqual(code, 1)
-        self.assertIn("sync/mounts/board_tests.cpp", printed)
+        for path in ("sync/mounts/board_tests.cpp", "hooks/old_tests.cpp", "engine/Form_tests.cpp",
+                     "adapters/Actors/seat_flows.cpp", "plugin/Play/lobby_tests.cpp"):
+            with self.subTest(path=path):
+                code, printed = strict({path: ""})
+                self.assertEqual(code, 1, printed)
+                self.assertIn(path, printed)
         self.assert_forbidden("sync/mounts/Mounts.cpp", "tests/fake/Mounts.h", "../../tests/fake/Mounts.h")
         self.assert_forbidden("plugin/Plugin.cpp", "tests/fake/Mounts.h")
 
