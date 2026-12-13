@@ -52,6 +52,10 @@ class Storage final : public SavePort
         return m_loads.Displaced();
     }
     void EndVisit();
+    [[nodiscard]] bool PrepareHostIdentity()
+    {
+        return SaveObservations::PrepareIdentity(m_files).has_value();
+    }
     // The local solo image stays private through installation, host reloads and departure.
     [[nodiscard]] bool BackUp();
     [[nodiscard]] bool HasBackup() const

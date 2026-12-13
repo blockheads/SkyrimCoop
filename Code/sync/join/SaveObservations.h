@@ -3,6 +3,7 @@
 #include <join/SavePort.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/LoadProof.h>
+#include <join/rules/SaveRequests.h>
 #include <utility>
 #include <vector>
 
@@ -81,9 +82,23 @@ class SaveObservations
     {
         return std::exchange(m_recovery, {});
     }
-    [[nodiscard]] bool BackUp(SaveIdentity aIdentity, auto aTake)
+    [[nodiscard]] static std::optional<SaveIdentity> PrepareIdentity(SaveCataloguePort& aCatalogue)
+    {
+        const auto read = aCatalogue.ReadCatalogue();
+        if (!read)
+            return {};
+        const auto identity = IdentityForSave(read->current, read->gameModded);
+        // Moving catalogue entries inside 35727 can invalidate its lastQuicksave pointer.
+        if (identity != read->current && !aCatalogue.SelectIdentity(read->current, identity))
+            return {};
+        return identity;
+    }
+    [[nodiscard]] bool BackUp(SaveCataloguePort& aCatalogue, auto aTake)
     {
         if (m_backup || m_load || m_displaced || InvalidRecords())
+            return false;
+        const auto identity = PrepareIdentity(aCatalogue);
+        if (!identity)
             return false;
         auto original = m_archive.Current();
         // A solo game without WRLD needs proof of its own private load, too.
@@ -91,10 +106,10 @@ class SaveObservations
         auto files = aTake(records);
         if (!files || ReadCoSave(files->coSave) != *records)
             return false;
-        m_backup = Backup{{std::move(*files), aIdentity, std::move(original)}};
+        m_backup = Backup{{std::move(*files), *identity, std::move(original)}};
         return true;
     }
-    [[nodiscard]] LoadResult RestoreBackup(SavePort& aPort, bool aIdle, uint64_t aNow, auto aRestoreIdentity)
+    [[nodiscard]] LoadResult RestoreBackup(SavePort& aPort, bool aIdle, uint64_t aNow, SaveCataloguePort& aCatalogue)
     {
         if (!m_backup)
             return LoadResult::Failed;
@@ -117,7 +132,7 @@ class SaveObservations
         auto finished = std::move(backup.solo);
         const auto result = backup.result;
         ForgetBackup();
-        if (result == LoadResult::Loaded && aRestoreIdentity(finished.identity))
+        if (result == LoadResult::Loaded && RestoreIdentity(aCatalogue, finished.identity))
         {
             m_archive.Replace(std::move(finished.original));
             return LoadResult::Loaded;
@@ -177,6 +192,13 @@ class SaveObservations
     }
 
   private:
+    [[nodiscard]] static bool RestoreIdentity(SaveCataloguePort& aCatalogue, SaveIdentity aIdentity)
+    {
+        const auto read = aCatalogue.ReadCatalogue();
+        return read && CanRestoreIdentity(read->current, aIdentity, read->gameModded) &&
+               aCatalogue.SelectIdentity(read->current, aIdentity);
+    }
+
     struct Attempt
     {
         uint64_t since{};

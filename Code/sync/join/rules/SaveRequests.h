@@ -9,6 +9,9 @@
 
 namespace Coop
 {
+[[nodiscard]] SaveIdentity IdentityForSave(SaveIdentity aCurrent, bool aGameModded) noexcept;
+[[nodiscard]] bool CanRestoreIdentity(SaveIdentity aCurrent, SaveIdentity aBackup, bool aGameModded) noexcept;
+
 enum class SaveMode : uint8_t
 {
     Solo,

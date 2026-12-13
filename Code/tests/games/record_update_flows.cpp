@@ -1001,12 +1001,10 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
         CHECK_FALSE(archive.Current());
         CHECK(archive.Solo().bytes == unreadable.bytes);
         CHECK(archive.Solo().version == unreadable.version);
-        bool attempted{};
-        CHECK_FALSE(loads.BackUp({}, [&](const PartyArchive::Record&) -> std::optional<NativeSave> {
-            attempted = true;
-            return {};
-        }));
-        CHECK_FALSE(attempted);
+        reader.identity = {42, false};
+        CHECK_FALSE(reader.BackUp());
+        CHECK(reader.saves == 0);
+        CHECK(reader.identitySelections == 0);
         CHECK_FALSE(loads.ChangingWorld());
         CHECK(ordinary({}) == LoadResult::Loaded);
         CHECK_FALSE(loads.InvalidRecords());
@@ -1046,7 +1044,7 @@ TEST_CASE_METHOD(SaveGames, "A held host can finish a long load or return to the
 }
 
 TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive after matching the loaded WRLD",
-                 "[records][load][join][req:features/session:R3]")
+                 "[records][load][join][save-identity][req:features/session:R2][req:features/session:R3]")
 {
     auto& loads = reader.observations;
     const auto records = host.SavingRecords();
@@ -1055,18 +1053,20 @@ TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive
     loads.Archive().Replace(original);
     const auto identity = GENERATE(SaveIdentity{}, SaveIdentity{0, true}, SaveIdentity{42, false},
                                    SaveIdentity{42, true});
-    REQUIRE(loads.BackUp(identity, [&](const PartyArchive::Record& aRecords) -> std::optional<NativeSave> {
-        if (!reader.Save({}, *aRecords))
-            return {};
-        return std::move(reader.saved);
-    }));
+    reader.identity = reader.display = identity;
+    reader.gameModded = identity.id ? identity.modded : !identity.modded;
+    REQUIRE(reader.BackUp());
+    CHECK(reader.identitySelections == 0);
     CHECK(loads.HasBackup());
     CHECK(loads.Pump({{LoadEvent::Revert}}, {}).ordinary == LoadResult::Playing);
     CHECK_FALSE(loads.Archive().Current());
+    // Creation can replace the player without loading a file. The solo backup still belongs to the first game.
+    reader.identity = reader.display = {88, !reader.gameModded};
+    CHECK_FALSE(reader.BackUp());
+    CHECK(reader.identitySelections == 0);
+    CHECK(reader.saves == 1);
     const auto restore = [&](bool aIdle) {
-        return loads.RestoreBackup(reader, aIdle, 1000, [&](SaveIdentity aIdentity) {
-            return reader.RestoreIdentity(aIdentity);
-        });
+        return loads.RestoreBackup(reader, aIdle, 1000, reader);
     };
     CHECK(restore(false) == LoadResult::Pending);
     CHECK(reader.loads == 0);
@@ -1083,13 +1083,14 @@ TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive
     const auto restored = reader.FinishLoad();
     CHECK_FALSE(restored.transfer);
     CHECK(restored.ordinary == LoadResult::Playing);
+    CHECK(reader.identity == SaveIdentity{0, reader.gameModded});
     CHECK(restore(true) == (wrong ? LoadResult::Failed : LoadResult::Loaded));
     CHECK(reader.loads == 1);
     CHECK_FALSE(loads.Transferring());
     CHECK_FALSE(loads.Displaced());
     CHECK_FALSE(loads.TakeGuest());
     CHECK(loads.Archive().Solo().bytes == (wrong ? nullptr : original));
-    CHECK(reader.identitiesRestored == (wrong ? 0 : 1));
+    CHECK(reader.identitySelections == (wrong ? 0 : 1));
     if (!wrong)
     {
         CHECK(reader.identity == identity);
@@ -1110,10 +1111,8 @@ TEST_CASE_METHOD(SaveGames, "An ordinary load cannot inherit a return to a diffe
                  "[records][load][join][req:features/session:R2]")
 {
     auto& loads = reader.observations;
-    REQUIRE(loads.BackUp({23, true}, [&](const PartyArchive::Record& aRecords) {
-        REQUIRE(reader.Save({}, *aRecords));
-        return std::optional{reader.saved};
-    }));
+    reader.identity = {23, true};
+    REQUIRE(reader.BackUp());
     const auto update = loads.Pump({{LoadEvent::Started, "other.ess"}, {LoadEvent::Preparing},
                                     {LoadEvent::World}, {LoadEvent::Finished, {}, true}},
                                    {.ready = true});

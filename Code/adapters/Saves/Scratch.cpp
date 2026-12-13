@@ -24,6 +24,11 @@ namespace
 {
 constexpr size_t kMaxFile = SaveTransfer::kMaxSave;
 
+SaveIdentity CurrentIdentity(const BGSSaveLoadManager& aManager)
+{
+    return {aManager.currentCharacterId, aManager.currentCharacterModded != 0};
+}
+
 // Check the two file headers before submitting a name to Skyrim. The transfer owns the pair's digest.
 bool HasHeaders(std::string_view aGame, std::string_view aCoSave)
 {
@@ -83,43 +88,23 @@ void Scratch::RecoverLoads()
         manager->ClearSaveList();
 }
 
-bool Scratch::PrepareHostIdentity()
-{
-    auto* manager = BGSSaveLoadManager::Get();
-    if (!manager || !ModManager::Get())
-        return false;
-    // 442580 took both fields from the filename. For a nonzero id 35749 instead uses
-    // today's plugins. Moving to that entry inside 35727 can invalidate lastQuicksave.
-    const auto id = manager->currentCharacterId;
-    if (!id)
-        return true;
-    const bool modded = BGSSaveLoadManager::IsGameModded();
-    if ((manager->currentCharacterModded != 0) != modded)
-        manager->SetCurrentCharacter(id, modded);
-    return manager->currentCharacterId == id && (manager->currentCharacterModded != 0) == modded;
-}
-
-std::optional<SaveIdentity> Scratch::CurrentIdentity()
+std::optional<SaveCatalogue> Scratch::ReadCatalogue() const
 {
     const auto* manager = BGSSaveLoadManager::Get();
-    if (!manager)
+    if (!manager || !ModManager::Get())
         return {};
-    const SaveIdentity identity{manager->currentCharacterId, manager->currentCharacterModded != 0};
-    // 35749 can move a nonzero character to a different catalogue entry during a save.
-    if (identity.id && identity.modded != BGSSaveLoadManager::IsGameModded())
-        return {};
-    return identity;
+    return SaveCatalogue{CurrentIdentity(*manager), BGSSaveLoadManager::IsGameModded()};
 }
 
-bool Scratch::RestoreIdentity(SaveIdentity aIdentity)
+bool Scratch::SelectIdentity(SaveIdentity aExpected, SaveIdentity aIdentity)
 {
     auto* manager = BGSSaveLoadManager::Get();
-    // 442580 reads id zero from a private stem. 35751 restores both current and display pairs.
-    if (!manager || manager->currentCharacterId != 0 ||
-        (aIdentity.id && aIdentity.modded != BGSSaveLoadManager::IsGameModded()))
+    const auto* game = BGSSaveLoadGame::Get();
+    if (!manager || !game || game->IsSavingOrLoading() || m_submitting || CurrentIdentity(*manager) != aExpected)
         return false;
+    // 35751 selects both the current character and the Journal's display pair.
     manager->SetCurrentCharacter(aIdentity.id, aIdentity.modded);
-    return CurrentIdentity() == aIdentity;
+    return CurrentIdentity(*manager) == aIdentity;
 }
 
 bool Scratch::CanSave() const

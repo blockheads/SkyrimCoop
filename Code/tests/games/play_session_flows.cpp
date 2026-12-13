@@ -41,11 +41,15 @@ void Loaded(TransportPlayer& aPlayer)
 } // namespace
 
 TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused later load keeps the party",
-                 "[play][transport][load][req:features/session:R3]")
+                 "[play][transport][load][save-identity][req:features/session:R3]")
 {
+    local.files.gameModded = true;
+    local.files.identity = local.files.display = {0, false};
     Loaded(local);
     Connect();
     CHECK(local.native.reads == 1);
+    CHECK(local.files.identity == SaveIdentity{0, false});
+    CHECK(local.files.identitySelections == 0);
     REQUIRE(ManualSave(local) == SaveAction::Write);
     const auto old = local.native.input;
     REQUIRE(old);
@@ -78,8 +82,12 @@ TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused lat
     REQUIRE(host.Held());
     local.native.archive.Replace({});
     local.native.nextWorld = WorldId{42};
+    local.files.identity = local.files.display = {77, false};
     Loaded(local);
     Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+    CHECK(local.files.identity == SaveIdentity{77, true});
+    CHECK(local.files.display == local.files.identity);
+    CHECK(local.files.identitySelections == 1);
     CHECK(visitor.files.loads == 2);
     CHECK(host.Playing()->Story() == StoryId{42});
 }
@@ -424,11 +432,14 @@ TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact
     const bool filenameModded = GENERATE(true, false);
     CAPTURE(filenameModded);
     const SaveIdentity forSaving{0xBADF00Du, true};
+    files.gameModded = forSaving.modded;
     files.identity = files.display = {forSaving.id, filenameModded};
     there.bag[plainMug] = 3;
     native.BackUp();
     CHECK(files.identity == forSaving);
     CHECK(files.display == forSaving);
+    const auto selections = files.identitySelections;
+    CHECK(selections == (filenameModded ? 0 : 1));
     const auto backup = files.saved;
     there.bag[plainMug] = 9;
     Connect();
@@ -476,7 +487,7 @@ TEST_CASE_METHOD(TransportGames, "Leaving another character returns to the exact
     CHECK(there.bag.at(plainMug) == 3);
     CHECK(files.identity == forSaving);
     CHECK(files.display == forSaving);
-    CHECK(files.identitiesRestored == 1);
+    CHECK(files.identitySelections == selections + 1);
     CHECK(native.restores == 1);
     CHECK(native.requests == 0);
     CHECK_FALSE(files.observations.HasBackup());
@@ -506,12 +517,13 @@ TEST_CASE_METHOD(TransportGames, "Only a displaced solo game needs restoration a
 }
 
 TEST_CASE_METHOD(TransportGames, "A failed return cannot supply the next character's backup",
-                 "[play][transport][session-exit][req:features/session:R4]")
+                 "[play][transport][session-exit][save-identity][req:features/session:R4]")
 {
     auto& native = visitor.native;
     auto& files = visitor.files;
-    const SaveIdentity firstPlayer{42, false};
-    files.identity = firstPlayer;
+    const SaveIdentity firstPlayer{42, true};
+    files.gameModded = true;
+    files.identity = files.display = {firstPlayer.id, false};
     there.bag[plainMug] = 2;
     native.BackUp();
     const auto original = files.saved;
@@ -537,6 +549,14 @@ TEST_CASE_METHOD(TransportGames, "A failed return cannot supply the next charact
         CHECK(native.restores == 1);
         CHECK(files.identity.id == 43);
     }
+    SECTION("A changed game flag cannot silently refile a private backup")
+    {
+        native.afterLoad = [&] { files.gameModded = false; };
+        visitor.play.Leave();
+        Until([&] { return native.requests == 1; });
+        CHECK(native.restores == 1);
+        CHECK(files.identity.id == 0);
+    }
     CHECK(ManualSave(visitor) == SaveAction::Refuse);
     native.frame.mainMenu = true;
     Until([&] { return visitor.play.Idle(); });
@@ -545,6 +565,7 @@ TEST_CASE_METHOD(TransportGames, "A failed return cannot supply the next charact
 
     native.afterLoad = {};
     native.frame.mainMenu = false;
+    files.gameModded = true;
     files.identity = {44, true};
     there.bag[plainMug] = 5;
     native.BackUp();

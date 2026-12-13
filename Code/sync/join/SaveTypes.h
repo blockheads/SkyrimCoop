@@ -63,6 +63,12 @@ struct SaveIdentity
     bool operator==(const SaveIdentity&) const = default;
 };
 
+struct SaveCatalogue
+{
+    SaveIdentity current;
+    bool gameModded{};
+};
+
 enum class LoadResult : uint8_t
 {
     Playing,

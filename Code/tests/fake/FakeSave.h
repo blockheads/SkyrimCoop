@@ -29,7 +29,7 @@ inline CharacterSheet Trained()
     return sheet;
 }
 
-struct FakeSave final : SavePort, CharacterPort
+struct FakeSave final : SavePort, CharacterPort, SaveCataloguePort
 {
     FakeSave(FakeInventory& aBag, FakeCopies& aActors) : inventory(aBag), actors(aActors)
     {
@@ -44,14 +44,25 @@ struct FakeSave final : SavePort, CharacterPort
 
     SaveObservations observations;
     SaveIdentity identity, display;
-    int identitiesRestored{};
-    bool RestoreIdentity(SaveIdentity aIdentity)
+    bool gameModded{true}, refuseSelection{};
+    int identitySelections{};
+    std::optional<SaveCatalogue> ReadCatalogue() const override
     {
-        if (identity.id != 0)
+        return SaveCatalogue{identity, gameModded};
+    }
+    bool SelectIdentity(SaveIdentity aExpected, SaveIdentity aIdentity) override
+    {
+        if (refuseSelection || identity != aExpected)
             return false;
-        ++identitiesRestored;
+        ++identitySelections;
         identity = display = aIdentity;
         return true;
+    }
+    [[nodiscard]] bool BackUp()
+    {
+        return CanSave() && observations.BackUp(*this, [this](const PartyArchive::Record& aRecord) {
+            return Save({}, *aRecord) ? std::optional{saved} : std::nullopt;
+        });
     }
     static constexpr std::string_view kStem = "SkyrimCoopa13f";
     static constexpr std::string_view kFile = "SkyrimCoopa13f.ess";

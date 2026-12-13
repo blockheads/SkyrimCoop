@@ -29,7 +29,7 @@ Character Record(CharacterId aId, uint64_t aAccount, std::string aName, uint16_t
     return record;
 }
 
-struct GuestPicker final : FakeCharacterMenu
+struct GuestPicker : FakeCharacterMenu
 {
     explicit GuestPicker(NetworkGame& aGuest) : guest(aGuest)
     {
@@ -43,6 +43,25 @@ struct GuestPicker final : FakeCharacterMenu
         return guest.Choose(aChoice);
     }
     NetworkGame& guest;
+};
+
+struct SoloPicker final : GuestPicker
+{
+    SoloPicker(NetworkGame& aGuest, FakeSave& aFiles) : GuestPicker(aGuest), files(aFiles)
+    {
+    }
+    bool BackUp() override
+    {
+        ++backups;
+        status.hasBackup = files.BackUp();
+        return status.hasBackup;
+    }
+    void ForgetBackup() override
+    {
+        files.observations.ForgetBackup();
+        status.hasBackup = false;
+    }
+    FakeSave& files;
 };
 
 struct AdmissionGames
@@ -178,19 +197,23 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A second invite cannot replace the live offer after a refused backup",
-                 "[transport][join][pick][req:features/session:R1][req:features/session:R2]")
+                 "[transport][join][pick][save-identity][req:features/session:R1][req:features/session:R2]")
 {
     Open();
-    GuestPicker picker(guest);
+    SoloPicker picker(guest, reader);
     picker.current.player = carried;
-    picker.allowBackup = false;
+    picker.profiles.push_back(Record(CharacterId{803}, account, "Sigrid", 11));
+    const auto row = GENERATE(0u, 1u, 2u); // Local, current or new.
+    reader.identity = reader.display = {42, false};
+    reader.gameModded = true;
+    reader.refuseSelection = true;
     CharacterMenu menu(picker);
     menu.Start(carried.account);
     menu.Observe();
     const auto panel = [&] { return DescribeJoin(menu.Facts(RoomState::Connected)); };
     const auto original = panel();
-    REQUIRE(original.choices.size() == 2);
-    menu.Respond(DecideJoinAction(original, original.revision, 0));
+    REQUIRE(original.choices.size() == 3);
+    menu.Respond(DecideJoinAction(original, original.revision, row));
     const auto refusal = panel();
     REQUIRE(refusal.state == JoinState::Refused);
     REQUIRE(guest.Offer());
@@ -199,18 +222,33 @@ TEST_CASE_METHOD(AdmissionGames, "A second invite cannot replace the live offer 
     menu.Observe();
     CHECK_FALSE(host.HasGuests());
     CHECK(picker.selected == 0);
+    CHECK(reader.saves == 0);
+    CHECK_FALSE(reader.observations.HasBackup());
+    CHECK(reader.identity == SaveIdentity{42, false});
 
     menu.Respond(DecideJoinAction(refusal, refusal.revision, std::nullopt));
     const auto retry = panel();
     REQUIRE(retry.state == JoinState::ChoosingCharacter);
-    REQUIRE(retry.choices.size() == 2);
-    CHECK(retry.choices.front().character == original.choices.front().character);
-    picker.allowBackup = true;
-    menu.Respond(DecideJoinAction(retry, retry.revision, 0));
-    Until([&] { return guest.InParty(); });
+    REQUIRE(retry.choices.size() == 3);
+    CHECK(retry.choices[row].character == original.choices[row].character);
+    reader.refuseSelection = false;
+    reader.onSave = [&] {
+        CHECK(reader.identity == SaveIdentity{42, true});
+        CHECK(reader.display == reader.identity);
+    };
+    menu.Respond(DecideJoinAction(retry, retry.revision, row));
+    REQUIRE(reader.observations.HasBackup());
+    CHECK(reader.saves == 1);
     CHECK(picker.backups == 2);
     CHECK(picker.selected == 1);
-    CHECK(reader.sheet == carried.sheet);
+    if (row == 2)
+    {
+        REQUIRE(menu.Creating());
+        CHECK(picker.starts == 1);
+        return;
+    }
+    Until([&] { return guest.InParty(); });
+    CHECK(reader.sheet == (row == 0 ? picker.profiles.front().sheet : carried.sheet));
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A refused effect restoration reports the problem and never plays that world",

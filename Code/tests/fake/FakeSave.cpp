@@ -392,9 +392,9 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
     if (!prepared)
         static_cast<void>(BeginLoad(aFile, aAttached));
     prepared = false;
-    // 442580 derives the character from the filename. A private stem always has id zero.
+    // 442580 finds neither field in a private stem and uses zero with the game's flag.
     if (observations.Transferring())
-        identity = display = SaveIdentity{0, identity.modded};
+        identity = display = SaveIdentity{0, gameModded};
     Wire::Buffer::Reader reader(std::string_view(loaded.game).substr(kHeader.size()));
     inventory.bag.clear();
     inventory.objects.clear();

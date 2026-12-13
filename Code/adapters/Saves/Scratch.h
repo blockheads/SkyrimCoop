@@ -1,6 +1,7 @@
 #pragma once
 #include <NoCopyMove.h>
 #include <adapters/Saves/PrivateFiles.h>
+#include <join/SavePort.h>
 #include <join/SaveTypes.h>
 #include <optional>
 #include <string>
@@ -11,18 +12,17 @@ struct BGSSaveLoadManager;
 namespace Coop::Native
 {
 // One transfer at a time, on the main thread between frames. Keep it alive through the load callbacks.
-class Scratch final
+class Scratch final : public SaveCataloguePort
 {
   public:
     Scratch();
-    ~Scratch();
+    ~Scratch() override;
     NO_COPY_MOVE(Scratch);
 
     // Recover private captures and loads before Continue. Ignore unmarked files and other running games.
     static void RecoverLoads();
-    [[nodiscard]] static bool PrepareHostIdentity();
-    [[nodiscard]] static std::optional<SaveIdentity> CurrentIdentity();
-    [[nodiscard]] static bool RestoreIdentity(SaveIdentity aIdentity);
+    [[nodiscard]] std::optional<SaveCatalogue> ReadCatalogue() const override;
+    [[nodiscard]] bool SelectIdentity(SaveIdentity aExpected, SaveIdentity aIdentity) override;
     [[nodiscard]] bool CanSave() const;
     [[nodiscard]] std::optional<NativeSave> Take();
     // True means submitted. Call Clear after completion or refusal, and ClearFade on refusal.

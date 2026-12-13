@@ -3,6 +3,20 @@
 
 namespace Coop
 {
+SaveIdentity IdentityForSave(SaveIdentity aCurrent, bool aGameModded) noexcept
+{
+    // 442580 takes the flag from the filename. 35749 recomputes it only for a nonzero id.
+    if (aCurrent.id)
+        aCurrent.modded = aGameModded;
+    return aCurrent;
+}
+
+bool CanRestoreIdentity(SaveIdentity aCurrent, SaveIdentity aBackup, bool aGameModded) noexcept
+{
+    // Only the private stem's zero id can give way to the recorded solo character.
+    return aCurrent.id == 0 && IdentityForSave(aBackup, aGameModded) == aBackup;
+}
+
 SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
                              std::optional<uint64_t> aDeferredWorld) noexcept
 {

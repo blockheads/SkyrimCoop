@@ -2,9 +2,18 @@
 #include <join/CharacterPort.h>
 #include <join/SaveTypes.h>
 #include <join/TransferTypes.h>
+#include <optional>
 
 namespace Coop
 {
+// Between frames, before a save or after a confirmed private return.
+struct SaveCataloguePort
+{
+    virtual ~SaveCataloguePort() = default;
+    [[nodiscard]] virtual std::optional<SaveCatalogue> ReadCatalogue() const = 0;
+    [[nodiscard]] virtual bool SelectIdentity(SaveIdentity aExpected, SaveIdentity aIdentity) = 0;
+};
+
 // Called at the main loop boundary. File pickup and later load observations carry the original key.
 struct SavePort
 {

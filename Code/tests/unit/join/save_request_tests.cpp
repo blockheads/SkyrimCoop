@@ -7,6 +7,29 @@
 
 using namespace Coop;
 
+TEST_CASE("A loaded save keeps its character and uses the next save's flag except at id zero",
+          "[save][save-identity][req:features/session:R2][req:features/session:R3]")
+{
+    const bool filenameModded = GENERATE(false, true);
+    const bool gameModded = GENERATE(false, true);
+    const SaveIdentity loaded{0xBADF00Du, filenameModded};
+    CHECK(IdentityForSave(loaded, gameModded) == SaveIdentity{loaded.id, gameModded});
+    const SaveIdentity debug{0, filenameModded};
+    CHECK(IdentityForSave(debug, gameModded) == debug);
+}
+
+TEST_CASE("Returning from a private load requires id zero and the exact safe backup pair",
+          "[save][save-identity][req:features/session:R4]")
+{
+    const SaveIdentity saved{42, true};
+    CHECK(CanRestoreIdentity({0, false}, saved, true));
+    CHECK_FALSE(CanRestoreIdentity({0, true}, saved, false));
+    CHECK_FALSE(CanRestoreIdentity({43, false}, saved, true));
+    CHECK_FALSE(CanRestoreIdentity(saved, saved, true));
+    CHECK(CanRestoreIdentity({0, true}, {0, false}, true));
+    CHECK(CanRestoreIdentity({0, false}, {0, true}, false));
+}
+
 TEST_CASE("One autosave warning belongs to the visit across changing worlds", "[save][req:features/session:R3]")
 {
     SavePublication gate;

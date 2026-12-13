@@ -64,7 +64,7 @@ struct FakePlay final : PlayPort, ProgressPort
     {
         ++reads;
         const auto identity = DecideTraveler(TravelerUse::Host, aAccount, apRecords);
-        if (!identity || !readable)
+        if (!identity || !readable || !SaveObservations::PrepareIdentity(files))
             return {.problem = "Unavailable player"};
         auto player = Current();
         if (identity->id != CharacterId{})
@@ -172,18 +172,12 @@ struct FakePlay final : PlayPort, ProgressPort
     }
     void BackUp()
     {
-        REQUIRE(files.observations.BackUp(files.identity, [this](const PartyArchive::Record& aRecord) {
-            REQUIRE(files.Save({}, *aRecord));
-            return std::optional{files.saved};
-        }));
+        REQUIRE(files.BackUp());
     }
     LoadResult RestoreBackup() override
     {
         const auto before = files.loads;
-        const auto result = files.observations.RestoreBackup(
-            files, frame.idleStorage, frame.now, [this](SaveIdentity aIdentity) {
-                return files.RestoreIdentity(aIdentity);
-            });
+        const auto result = files.observations.RestoreBackup(files, frame.idleStorage, frame.now, files);
         restores += files.loads - before;
         return result;
     }
