@@ -380,6 +380,24 @@ TEST_CASE_METHOD(Serialization, "A solo save repeats a complete unsupported WRLD
     CHECK(records.front().bytes == bytes);
 }
 
+TEST_CASE_METHOD(Serialization, "A late refusal writes a recognizable marker instead of a fresh solo save",
+                 "[save-freeze][serialization][req:features/session:R3]")
+{
+    callbacks.saving = &Runtime::PinnedRecords;
+    callbacks.written = &Runtime::RecordWritten;
+    REQUIRE(Attach(Query, kHandle, true, callbacks));
+    const auto party = std::make_shared<const std::string>("party");
+    const auto result = Runtime::SaveWrite::Run({party}, [&] {
+        save(&skse);
+        return true;
+    }, [] { return SaveFailure::NotReady; });
+    CHECK(result != SaveFailure::None);
+    REQUIRE(records.size() == 1);
+    CHECK(records.front().type == kWorldRecordType);
+    CHECK(records.front().bytes != *party);
+    Read({records.front()}, LoadStatus::Invalid);
+}
+
 TEST_CASE("A blocked co-save cannot be confirmed by a later callback in the same save",
           "[save][save-freeze][req:features/session:R3]")
 {
