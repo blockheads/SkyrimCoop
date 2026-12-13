@@ -11,6 +11,35 @@
 
 using namespace Coop;
 
+TEST_CASE("A lid writes only open state and damage also checks for destruction", "[objects][world]")
+{
+    const ActionId last{9};
+    ObjectFacts chest{{0x1200}, 0x800, ObjectKind::Chest};
+    chest.state.owner = 55;
+    ObjectUse use{{}, {0x1200}, ObjectVerb::Lid};
+    use.open = true;
+    const auto lid = DecideUse(use, chest, last, false, false);
+    auto expected = chest.state;
+    expected.open = true;
+    CHECK(lid.step == UseStep::Apply);
+    CHECK(lid.edit == ObjectReport{use.id, chest.base, last, ObjectOpen, expected});
+    CHECK(lid.capture == ObjectOpen);
+
+    use.verb = ObjectVerb::Damage;
+    use.health = 25.f;
+    chest.state.health = 50.f;
+    expected = chest.state;
+    expected.health = 25.f;
+    const auto wait = DecideUse(use, chest, last, false, false);
+    CHECK(wait.step == UseStep::WaitForModel);
+    CHECK(wait.edit == ObjectReport{use.id, chest.base, last, ObjectHealth, expected});
+    chest.model = true;
+    const auto damage = DecideUse(use, chest, last, false, false);
+    CHECK(damage.step == UseStep::Apply);
+    CHECK(damage.edit == wait.edit);
+    CHECK(damage.capture == (ObjectHealth | ObjectFlags));
+}
+
 TEST_CASE("Only the verified crosshair call site forwards a physical press", "[objects][activation]")
 {
     // 40548 at 0x140751580. 51968 and script calls can name the same player and target.

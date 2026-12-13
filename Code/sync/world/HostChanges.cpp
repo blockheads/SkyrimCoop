@@ -206,7 +206,7 @@ void HostObjects::Flush(WorldPort& aPort)
                     !object->state.flags.deleted && ProposeDamage(object->state.health, cut.state.health))
                 {
                     aPort.Apply(object->address, cut, {ObjectHealth});
-                    Capture(aPort, {form, ObjectHealth | ObjectFlags});
+                    Capture(aPort, {form, kDamageCapture});
                 }
             }
         }

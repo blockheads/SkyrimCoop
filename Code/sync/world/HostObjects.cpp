@@ -218,8 +218,8 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
         return;
     const auto* old = Find(m_records, form);
     const auto used = old ? old->latest.used : ActionId{};
-    ObjectReport result{use.id, here->base, used, 0, here->state};
-    switch (DecideUse(use, *here, used, local, pick != nullptr))
+    const auto plan = DecideUse(use, *here, used, local, pick != nullptr);
+    switch (plan.step)
     {
     case UseStep::Reject:
     case UseStep::Refresh:
@@ -240,38 +240,20 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
                 Refresh(aPort, aOrder, *current);
             return;
         }
-        Capture(aPort, {form, ObjectOpen | ObjectHarvest | ObjectLocked}, m_out.NewAction());
+        Capture(aPort, {form, plan.capture}, m_out.NewAction());
         if (SendClip(pull.clip))
             Clip(aPort, {use.id, pull.clip, aOrder.player});
         return;
     }
-    case UseStep::UnlockOpen:
-        result.fields = ObjectOpen;
-        result.state.open = true;
-        [[fallthrough]];
-    case UseStep::Unlock:
-        result.fields |= ObjectLocked;
-        result.state.lock.locked = false;
-        break;
-    case UseStep::Lid:
-        result.fields = ObjectOpen;
-        result.state.open = use.open;
-        break;
     case UseStep::WaitForModel:
-        result.fields = ObjectHealth;
-        result.state.health = use.health;
-        if (const auto* cut = Find(m_cuts, form); !cut || use.health < cut->state.health)
-            m_cuts[form] = result;
+        if (const auto* cut = Find(m_cuts, form); !cut || plan.edit.state.health < cut->state.health)
+            m_cuts[form] = plan.edit;
         return;
-    case UseStep::Damage:
-        result.fields = ObjectHealth;
-        result.state.health = use.health;
-        break;
+    case UseStep::Apply:
+        aPort.Apply(here->address, plan.edit, {plan.edit.fields});
+        Capture(aPort, {form, plan.capture});
+        return;
     }
-    aPort.Apply(here->address, result, {result.fields});
-    // 19526 can also change the destroyed bit. A guest with no model must see that bit now.
-    const auto changed = result.fields == ObjectHealth ? ObjectHealth | ObjectFlags : result.fields;
-    Capture(aPort, {form, changed});
 }
 
 void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)

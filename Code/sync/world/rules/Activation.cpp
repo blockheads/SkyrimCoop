@@ -45,48 +45,62 @@ bool ProbeOnCellLoad(uint32_t aObserved, uint64_t aDue)
     return aDue == UINT64_MAX && !(aObserved & CellAccess);
 }
 
-UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer, bool aPicking)
+UsePlan DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer, bool aPicking)
 {
     if (aUse.verb == ObjectVerb::Refresh)
-        return UseStep::Refresh;
+        return {UseStep::Refresh};
     const auto& here = aObject.state;
     if (here.flags.deleted || here.flags.disabled || aPicking)
-        return UseStep::Reject;
+        return {};
+    ObjectReport edit{aUse.id, aObject.base, aUsed, 0, here};
     switch (aUse.verb)
     {
     case ObjectVerb::Activate:
         if (aUse.base != aObject.base || aUsed != aUse.seen || here.lock.locked || aObject.moving ||
             (aObject.kind == ObjectKind::Door && here.open != aUse.open))
-            return UseStep::Reject;
+            return {};
         if (aObject.kind == ObjectKind::Plant)
         {
             if (here.harvested)
-                return UseStep::Reject;
-            return aHostPlayer || aObject.blocked ? UseStep::Activate : UseStep::OfferPlant;
+                return {};
+            if (!aHostPlayer && !aObject.blocked)
+                return {UseStep::OfferPlant};
         }
-        if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Lever ||
-            aObject.kind == ObjectKind::Activator)
-            return UseStep::Activate;
-        return UseStep::Reject;
-    case ObjectVerb::Unlock:
+        else if (aObject.kind != ObjectKind::Door && aObject.kind != ObjectKind::Lever &&
+                 aObject.kind != ObjectKind::Activator)
+            return {};
+        return {UseStep::Activate, {}, ObjectOpen | ObjectHarvest | ObjectLocked};
+    case ObjectVerb::Unlock: {
         if (aUse.base != aObject.base || !here.lock.locked || here.lock.level != aUse.level)
-            return UseStep::Reject;
-        if (aObject.kind == ObjectKind::Door)
-            return aUse.open && !here.open && !aObject.moving ? UseStep::UnlockOpen : UseStep::Unlock;
-        if (aObject.kind == ObjectKind::Passage || aObject.kind == ObjectKind::Chest)
-            return UseStep::Unlock;
-        return UseStep::Reject;
+            return {};
+        const bool door = aObject.kind == ObjectKind::Door;
+        if (!door && aObject.kind != ObjectKind::Passage && aObject.kind != ObjectKind::Chest)
+            return {};
+        edit.fields = ObjectLocked;
+        edit.state.lock.locked = false;
+        if (door && aUse.open && !here.open && !aObject.moving)
+        {
+            edit.fields |= ObjectOpen;
+            edit.state.open = true;
+        }
+        break;
+    }
     case ObjectVerb::Lid:
-        return aObject.kind == ObjectKind::Chest && !here.lock.locked && here.open != aUse.open
-                   ? UseStep::Lid
-                   : UseStep::Reject;
+        if (aObject.kind != ObjectKind::Chest || here.lock.locked || here.open == aUse.open)
+            return {};
+        edit.fields = ObjectOpen;
+        edit.state.open = aUse.open;
+        break;
     case ObjectVerb::Damage:
         if (!ProposeDamage(here.health, aUse.health))
-            return UseStep::Reject;
-        return aObject.model ? UseStep::Damage : UseStep::WaitForModel;
+            return {};
+        edit.fields = ObjectHealth;
+        edit.state.health = aUse.health;
+        return {aObject.model ? UseStep::Apply : UseStep::WaitForModel, edit, kDamageCapture};
     default:
-        return UseStep::Reject;
+        return {};
     }
+    return {UseStep::Apply, edit, edit.fields};
 }
 
 bool CompletesPick(const ObjectOrder& aReply, const HarvestGrant& aGrant, PlayerId aWinner)
