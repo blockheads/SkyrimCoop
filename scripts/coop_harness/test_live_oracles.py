@@ -25,13 +25,20 @@ class LiveOracles(unittest.TestCase):
     def test_party_save_starts_with_the_full_native_refusal_report(self):
         reasons = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
                    "missing_record", "cleaning_up", "question")
-        counts = {reason: dict(total=0, autosaves=0) for reason in reasons}
-        self.ctx.player_command.return_value = {"session": {"save_refusals": counts}}
+        counts = {who: {reason: dict(total=0, autosaves=0) for reason in reasons} for who in ("host", "guest")}
+        self.ctx.player_command.side_effect = lambda who, request: {"session": {"save_refusals": counts[who]}}
         with patch.object(party_save, "log"):
             party_save.refusals(self.ctx, 0)
-            counts["cleaning_up"]["total"] = 1
-            with self.assertRaises(Failure):
+            counts["host"]["cleaning_up"]["total"] = 1
+            with self.assertRaisesRegex(Failure, "host.*cleaning_up"):
                 party_save.refusals(self.ctx, 0)
+            counts["host"]["cleaning_up"]["total"] = 0
+            for total in (1, 2):
+                counts["guest"]["guest_save"]["total"] = total
+                party_save.refusals(self.ctx, total)
+            counts["guest"]["guest_save"]["autosaves"] = 1
+            with self.assertRaisesRegex(Failure, "guest.*autosaves"):
+                party_save.refusals(self.ctx, 2)
 
     def test_package_checks_a_guest_alone_then_neither_player_in_range(self):
         registry = Registry()
@@ -53,7 +60,7 @@ class LiveOracles(unittest.TestCase):
         self.assertEqual(self.ctx.player_command.call_args_list.count(
             call("host", {"cmd": "package_condition", "actor": 41})), 4)
 
-    def test_golden_claw_waits_for_the_guest_without_replaying_the_take(self):
+    def test_golden_claw_waits_for_the_guest_using_native_quest_reads(self):
         self.ctx.quest_stage.side_effect = [40, 30, 40, 40]
         result = ReproActions.expect(self.ctx, "39645", "stage", value=[40], seconds=10)
         self.assertEqual(result, {"stages": {"host": 40, "guest": 40}})
