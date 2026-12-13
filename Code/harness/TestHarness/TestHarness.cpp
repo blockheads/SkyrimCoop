@@ -654,7 +654,7 @@ void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryIn
     Ui::g_layoutObserver.store(&ObserveControlUi);
     Hooks::g_hudObserver.store(&HudMessages::Shown);
     EngineCalls::SetUITaskQueue(pTasks ? pTasks->AddUITask : nullptr);
-    Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
+    Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff, &CoopReload::ReleaseHookSpace);
 }
 
 void Poll()

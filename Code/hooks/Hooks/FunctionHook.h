@@ -51,6 +51,7 @@ namespace Hooks
         FunctionHookManager& operator=(FunctionHookManager&&) = delete;
 
         void InstallDelayedHooks() noexcept;
+        [[nodiscard]] uint32_t MissingHooks() const noexcept { return m_missing; }
         // Admission runs after the delayed hooks have been enabled. A probe at the same address
         // has a different trampoline slot and cannot stand in for the required hook.
         [[nodiscard]] bool Installed(const void* apSlot) const noexcept
@@ -92,6 +93,7 @@ namespace Hooks
 
         void RememberHead(void* apFunction) noexcept;
 
+        uint32_t m_missing{}; // Required startup hooks only. Diagnostic probes are optional.
         std::vector<FunctionHook> m_delayedHooks;
         std::vector<FunctionHook> m_installedHooks;
         // Each hooked function's first bytes as our jump left them; empty once reported.

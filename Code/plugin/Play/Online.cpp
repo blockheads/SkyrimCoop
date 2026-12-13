@@ -1,3 +1,4 @@
+#include <Hooks/FunctionHook.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Pairs.h>
 #include <Play/CharacterMenu.h>
@@ -219,7 +220,8 @@ bool Online::Stop()
 
 std::string_view SessionProblem() noexcept
 {
-    return SessionRefusal(Hooks::DeleteQueueReady(), Hooks::PairHooksReady(), 0);
+    const auto missing = Hooks::FunctionHookManager::GetInstance().MissingHooks();
+    return SessionRefusal(Hooks::DeleteQueueReady(), Hooks::PairHooksReady(), missing);
 }
 
 NewCharacter& Creator()

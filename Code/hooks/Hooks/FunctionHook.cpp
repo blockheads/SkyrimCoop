@@ -8,6 +8,7 @@
 #include <string>
 
 #include <Hooks/FunctionHook.h>
+#include <Hooks/Handoff.h>
 #include <Hooks/Memory.h>
 
 namespace Hooks
@@ -86,7 +87,10 @@ namespace Hooks
         {
             if (!apTarget)
                 return MH_ERROR_NOT_EXECUTABLE;
-            const auto created = MH_CreateHook(apTarget, apReplacement, appOriginal);
+            const auto create = [&] { return MH_CreateHook(apTarget, apReplacement, appOriginal); };
+            auto created = create();
+            if (created == MH_ERROR_MEMORY_ALLOC && ReleaseHookSpace())
+                created = create();
             if (created != MH_OK)
                 return created; // A duplicate belongs to the first installer.
             const auto enabled = MH_EnableHook(apTarget);
@@ -270,6 +274,7 @@ namespace Hooks
                                             aFunctionHook.m_ppDetourFunction);
         if (result != MH_OK)
         {
+            ++m_missing;
             aFunctionHook.m_ppDetourFunction = nullptr; // No target for the destructor to remove.
             spdlog::error("Hooks: {} not installed: {}", aFunctionHook.m_pName ? aFunctionHook.m_pName : "?",
                           MH_StatusToString(result));

@@ -29,6 +29,11 @@ extern "C" uint32_t SkyrimCoop_ExtensionLayout()
     return 1;
 }
 
+extern "C" uint32_t SkyrimCoop_MissingHooks()
+{
+    return Hooks::FunctionHookManager::GetInstance().MissingHooks();
+}
+
 // The engine's main loop, which the loader hooks on top of ours.
 extern "C" void* SkyrimCoop_MainLoopAddress()
 {

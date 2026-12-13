@@ -41,6 +41,15 @@ class HookInstall(unittest.TestCase):
         self.assertLess(swap.rindex("RefuseReload();"), swap.index("MH_RemoveHook("))
         self.assertNotIn("++s_generation", swap)
 
+    def test_hook_budget_precedes_departure_and_a_partial_start_is_visible(self):
+        loader = (CODE / "hotreload/Loader.cpp").read_text().split("void Reload()", 1)[1]
+        self.assertLess(loader.index("EnoughForSwap()"), loader.index("s_client.PrepareUnload()"))
+        self.assertLess(loader.index("s_client.MissingHooks()"), loader.index("Reloaded:"))
+        hooks = (CODE / "hooks/Hooks/FunctionHook.cpp").read_text()
+        self.assertIn("created == MH_ERROR_MEMORY_ALLOC && ReleaseHookSpace()", hooks)
+        session = (CODE / "plugin/Play/Online.cpp").read_text().partition("SessionProblem() noexcept")[2]
+        self.assertIn("MissingHooks()", session.partition("\n}")[0])
+
     def test_gameplay_hooks_claim_their_targets_before_optional_probes(self):
         plugin = (CODE / "plugin/Plugin.cpp").read_text()
         install = plugin.partition("void Plugin::InstallHooks()")[2].partition("\n}")[0]

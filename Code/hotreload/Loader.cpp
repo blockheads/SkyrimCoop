@@ -17,6 +17,7 @@
 #include "../engine/RuntimeVersion.h"
 #include "../common/ProcAddress.h"
 #include "Exports.h"
+#include "HookSpace.h"
 #include "Request.h"
 
 #include <MinHook.h>
@@ -84,6 +85,7 @@ struct Client
     decltype(&SkyrimCoop_ExtensionLayout) ExtensionLayout = nullptr;
     decltype(&SkyrimCoop_PrepareUnload) PrepareUnload = nullptr;
     decltype(&SkyrimCoop_TryUnload) TryUnload = nullptr;
+    decltype(&SkyrimCoop_MissingHooks) MissingHooks = nullptr;
     decltype(&SkyrimCoop_MainLoopAddress) MainLoopAddress = nullptr;
 };
 
@@ -95,6 +97,7 @@ Client s_candidate;
 void* s_pMainLoop = nullptr;
 TMainLoop s_realMainLoop = nullptr;
 CoopReload::Request s_request;
+CoopReload::HookSpace s_space;
 uint32_t s_generation = 0;
 std::string s_lastError;
 // State a client hands to the next one (SkyrimCoopLoader_Store/Fetch).
@@ -171,9 +174,10 @@ bool LoadCopy(Client& aClient, uint32_t aGeneration)
     aClient.ExtensionLayout = PROC_ADDRESS(aClient.Module, SkyrimCoop_ExtensionLayout);
     aClient.PrepareUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_PrepareUnload);
     aClient.TryUnload = PROC_ADDRESS(aClient.Module, SkyrimCoop_TryUnload);
+    aClient.MissingHooks = PROC_ADDRESS(aClient.Module, SkyrimCoop_MissingHooks);
     aClient.MainLoopAddress = PROC_ADDRESS(aClient.Module, SkyrimCoop_MainLoopAddress);
     if (!aClient.Load || !aClient.SetPluginDirectory || !aClient.ExtensionLayout ||
-        !aClient.PrepareUnload || !aClient.TryUnload || !aClient.MainLoopAddress)
+        !aClient.PrepareUnload || !aClient.TryUnload || !aClient.MissingHooks || !aClient.MainLoopAddress)
     {
         s_lastError = "the client does not export the hot reload interface";
         FreeLibrary(aClient.Module); // Never started: nothing of it runs.
@@ -217,11 +221,23 @@ LONG CALLBACK LogReloadCrash(EXCEPTION_POINTERS* apInfo)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+void ReserveHookSpace()
+{
+    const auto available = s_space.Refill();
+    Log(std::format("Nearby hook space: {} free granules before refill, {} reserved ({} full swaps)",
+                    available, s_space.Remaining(), s_space.Remaining() / CoopReload::HookSpace::kBlocksPerSwap));
+}
+
 // Hooks the main loop on top of the client's hook: ours runs first.
 bool HookOutermost()
 {
-    if (MH_CreateHook(s_pMainLoop, reinterpret_cast<void*>(&HookMainLoop), reinterpret_cast<void**>(&s_realMainLoop)) != MH_OK ||
-        MH_EnableHook(s_pMainLoop) != MH_OK)
+    const auto create = [] {
+        return MH_CreateHook(s_pMainLoop, reinterpret_cast<void*>(&HookMainLoop), reinterpret_cast<void**>(&s_realMainLoop));
+    };
+    auto result = create();
+    if (result == MH_ERROR_MEMORY_ALLOC && s_space.ReleaseOne())
+        result = create();
+    if (result != MH_OK || MH_EnableHook(s_pMainLoop) != MH_OK)
     {
         s_lastError = "could not hook the main loop";
         return false;
@@ -245,6 +261,12 @@ void Reload()
     if (!s_candidate.Module)
     {
         Log(std::format("Reload {}", s_generation + 1));
+        ReserveHookSpace();
+        if (!s_space.EnoughForSwap())
+        {
+            s_lastError = "insufficient space near the game for replacement hooks, restart the game";
+            return RefuseReload();
+        }
         if (!LoadCopy(s_candidate, s_generation + 1))
             return RefuseReload();
         if (s_candidate.ExtensionLayout() != s_client.ExtensionLayout())
@@ -286,7 +308,9 @@ void Reload()
     Log("Starting the new client");
     if (!StartClient(s_client))
         s_lastError = "the new client failed to load";
-    Log("Started");
+    else if (const auto missing = s_client.MissingHooks())
+        s_lastError = std::format("{} required hooks missing, restart the game", missing);
+    Log(std::format("Started, {} hook reservations remain", s_space.Remaining()));
     if (!HookOutermost())
     {
         // Our outer hook is absent. Finish this frame through the new client's entry point.
@@ -304,6 +328,11 @@ short HookMainLoop(void* apThis)
     return s_realMainLoop(apThis);
 }
 } // namespace
+
+extern "C" bool SkyrimCoopLoader_ReleaseHookSpace()
+{
+    return s_space.ReleaseOne();
+}
 
 // Called by the client (its "reload" command) on the game thread; the reload runs next frame.
 extern "C" void SkyrimCoopLoader_RequestReload()
@@ -377,6 +406,7 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
         Log(s_lastError);
         return false;
     }
+    ReserveHookSpace();
     Log("Client started");
     return true;
 }

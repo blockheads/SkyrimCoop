@@ -9,7 +9,9 @@ namespace Hooks
 {
 using THandOff = void (*)(const char* acpKey, const std::string& acData);
 using TTakeHandoff = std::optional<std::string> (*)(const char* acpKey);
-void SetHandoff(THandOff apHandOff, TTakeHandoff apTakeHandoff) noexcept;
+using TReleaseHookSpace = bool (*)();
+void SetHandoff(THandOff apHandOff, TTakeHandoff apTakeHandoff, TReleaseHookSpace apReleaseSpace) noexcept;
+[[nodiscard]] bool ReleaseHookSpace() noexcept;
 
 void HandOff(const char* acpKey, const std::string& acData);
 // What the previous plugin handed off under acpKey; nothing when not swapped in.

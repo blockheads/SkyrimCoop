@@ -1,7 +1,32 @@
 #include <catch2/catch.hpp>
 #include <hotreload/Request.h>
+#ifdef _WIN32
+#include <hotreload/HookSpace.h>
+#endif
 
 using namespace CoopReload;
+
+#ifdef _WIN32
+TEST_CASE("A swap requires room for the whole client and the outer game loop", "[harness][hot-reload]")
+{
+    HookSpace space;
+    CHECK_FALSE(space.EnoughForSwap());
+    CHECK_FALSE(space.ReleaseOne());
+    REQUIRE(space.Refill() >= HookSpace::kBlocksPerSwap);
+    REQUIRE(space.EnoughForSwap());
+    const auto before = space.Remaining();
+    REQUIRE(space.ReleaseOne());
+    CHECK(space.Remaining() == before - 1);
+    while (space.Remaining() >= HookSpace::kBlocksPerSwap)
+        REQUIRE(space.ReleaseOne());
+    CHECK_FALSE(space.EnoughForSwap());
+    CHECK(space.Refill() > 0);
+    CHECK(space.EnoughForSwap());
+    while (space.Remaining())
+        REQUIRE(space.ReleaseOne());
+    CHECK_FALSE(space.ReleaseOne());
+}
+#endif
 
 TEST_CASE("One reload stays pending across busy frames and swaps just once", "[harness][hot-reload]")
 {

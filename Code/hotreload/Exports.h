@@ -14,6 +14,7 @@ extern "C"
     // The client's, for the loader (test builds only).
     __declspec(dllexport) void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory);
     __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout();
+    __declspec(dllexport) uint32_t SkyrimCoop_MissingHooks();
     __declspec(dllexport) void* SkyrimCoop_MainLoopAddress();
     // On the game thread. A null reason requires a call to TryUnload on this same frame.
     // A refusal keeps the running harness available. Departure, cancellation and releasing
@@ -23,6 +24,7 @@ extern "C"
     __declspec(dllexport) bool SkyrimCoop_TryUnload(bool aLoaderDetached);
 
     // The loader's, for the client.
+    __declspec(dllexport) bool SkyrimCoopLoader_ReleaseHookSpace();
     __declspec(dllexport) void SkyrimCoopLoader_RequestReload();
     __declspec(dllexport) uint32_t SkyrimCoopLoader_Generation();
     __declspec(dllexport) void SkyrimCoopLoader_Store(const char* apKey, const char* apData, size_t aSize);
