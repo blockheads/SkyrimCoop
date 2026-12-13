@@ -95,6 +95,37 @@ normal script dispatch. A deed without an INFO keeps its own screen.
   Resolve plugin forms with [CommonLib's form types](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/F/FormTypes.h)
   and the session's common load order. No VM arguments or pointers cross the wire.
 
+### A guest arriving during an image modifier
+
+Steam 1.7.104, [reads on 2026-12-13](../journal/1.7.104/rewrite-scenes.tsv).
+A dragon's absorb can finish without a script calling Remove. A FadeToBlackHold can
+outlive the same script. Skyrim keeps the active instances in TES at +0x108. For an
+ordinary Apply, the last matching instance gives the current playback position.
+
+* 55936 tail-calls 18570 with the form, strength and no target. The constructor 18565
+  writes the form at +0x28 and the initial start at +0x20. 18570 appends the instance,
+  drops its temporary reference and returns its address in RAX. Verify the new pointer
+  is on the list before touching it.
+* 18567 initializes a start at or below −10001 seconds using the float clock 400912.
+  18566 compares age strictly greater than duration, and only for animated forms. The
+  [form data](https://github.com/alandtse/CommonLibSSE-NG/blob/main/include/RE/T/TESImageSpaceModifier.h)
+  has the animated flag at +0x20 and duration at +0x24.
+* 36587 advances the effect clock and 18651 normalizes age by duration.
+  35656 writes the strength, age, flags and form for eligible images. 35657 calls
+  18570 and restores the start and flags. An image may already exist when a guest
+  loads the host's save. Cross-fades also retain their own pointers.
+* Before new screen calls, the host samples last frame's party images. It drops missing
+  and finished ones and retains each running age. A joining game subtracts the age from
+  its own clock on the new instance. Held images keep normal startup. Local playback
+  forgets finished images before comparing holds or cleaning up on exit. Cross-fades
+  still use the separate Blend path.
+
+The [smoke case](../../../Code/tests/games/scene_flows.cpp) checks arrival during and
+after playback, a simultaneous held fade and a new absorb by another script. The
+[rule cases](../../../Code/tests/unit/scenes/screen_tests.cpp) include the last key.
+Check a mid-effect arrival in Skyrim. The packet describes the host's age at sampling
+and does not compensate for time in flight.
+
 ### A story stages the local player
 
 Steam 1.7.104. The [reads](../journal/1.7.104/rewrite-scenes.tsv) cover Actor.PlayIdle

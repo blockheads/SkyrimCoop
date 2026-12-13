@@ -54,3 +54,24 @@ time	op	id	rva	item
 2026-12-12T20:03:27Z	read	40586	0x7559f0	{"name":"PlayerCharacter::SetAIDriven"}
 2026-12-12T20:03:30Z	read	38959	0x6e0420	{"name":"ActorPackage::InitFromPackage"}
 2026-12-12T20:03:36Z	read		0x6e0e60	{"name":"sub_1406E0E60"}
+2026-12-13T12:11:40Z	read	18570	0x2a3940	{"name":"ImageSpaceModifierInstanceForm::Trigger"}
+2026-12-13T12:11:40Z	read	18566	0x2a3650	{"name":"ImageSpaceModifierInstanceForm::IsFinished"}
+2026-12-13T12:11:40Z	read	18565	0x2a35b0	{"name":"ImageSpaceModifierInstanceForm::ctor"}
+2026-12-13T12:17:20Z	read	55936	0xa3a510	{"name":"papyrus::ImageSpaceModifier::Apply"}
+2026-12-13T12:17:26Z	read	18567	0x2a3670	{"name":"ImageSpaceModifierInstanceForm::Apply"}
+2026-12-13T12:17:27Z	read	400912	0x31a5810	{"name":"dword_1431A5810"}
+2026-12-13T12:21:00Z	comment	18567	0x2a3670	{"addr":"0x1402a3670","comment":"[re]\nAddressLib ID 18567\nImageSpaceModifierInstanceForm::Apply sets started (+0x20) from the float clock 400912 only if started <= -10001.0f. A timed form's progress can be resumed by setting that new instance's start to local clock minus elapsed before its first Apply. IsFinished 18566 checks age strictly greater than duration."}
+2026-12-13T12:21:00Z	comment	55936	0xa3a510	{"addr":"0x140a3a510","comment":"[re]\nAddressLib ID 55936\nPapyrus ImageSpaceModifier.Apply moves self (r8 -> rcx) and strength (xmm3 -> xmm1), clears target (r8), and jumps to 18570. RAX is the newly created ImageSpaceModifierInstanceForm. Check it is on TES + 0x108 before accessing it: 18570 drops its temporary reference after appending."}
+2026-12-13T12:22:05Z	read	35639	0x61b9a0	{"name":"BGSSaveLoadManager::SaveGlobalData"}
+2026-12-13T12:22:05Z	read	35656	0x61e300	{"name":"BGSSaveGameBuffer::sub_35656"}
+2026-12-13T12:22:05Z	read	36564	0x658870	{"name":"ProcessEvents_Enter"}
+2026-12-13T12:22:05Z	read	36587	0x65a250	{"name":"Main::sub_36587"}
+2026-12-13T12:22:05Z	read	18651	0x2a6fb0	{"name":"sub_1402A6FB0"}
+2026-12-13T12:22:32Z	data			{"old":"dword_1431A5810","new":"g_imageSpaceSeconds"}
+2026-12-13T12:22:32Z	comment	400912	0x31a5810	{"addr":"0x1431a5810","comment":"[re]\nAddressLib ID 400912\nFloat clock used for image-space modifiers. 36587 advances it by Misc::seconds before the TES+0x108 pass. 18567 records it as the instance start, 18651 normalizes age by the form duration, and 35656 saves elapsed seconds for eligible instances."}
+2026-12-13T12:23:07Z	read	35657	0x61e460	{"name":"BGSLoadGameBuffer::sub_35657"}
+2026-12-13T12:23:36Z	name	35656	0x61e300	{"addr":"0x14061e300","name":"BGSSaveGameBuffer::SaveImageSpaceModifiers"}
+2026-12-13T12:23:36Z	name	35657	0x61e460	{"addr":"0x14061e460","name":"BGSLoadGameBuffer::LoadImageSpaceModifiers"}
+2026-12-13T12:23:36Z	comment	35656	0x61e300	{"addr":"0x14061e300","comment":"[re]\nAddressLib ID 35656\nWrites image-space modifier instances on TES + 0x108. Excludes flag 1 (+0x24) and non-form instances. Saves strength (+0x14), elapsed time (400912 minus +0x20), flags and modifier FormID. Two floats after the rows."}
+2026-12-13T12:23:36Z	comment	35657	0x61e460	{"addr":"0x14061e460","comment":"[re]\nAddressLib ID 35657\nRestores a saved image-space modifier through 18570. Sets +0x20 to load clock minus saved age, +0x24 to saved flags. Bits 2/4 restore the cross-fade pointers. A fresh joining game can already have a script modifier before the host screen snapshot arrives."}
+2026-12-13T12:23:36Z	comment	18651	0x2a6fb0	{"addr":"0x1402a6fb0","comment":"[re]\nAddressLib ID 18651\nReceives TESImageSpaceModifier and the instance start from 18567. For animation, divides the difference from the clock 400912 by modifier duration (+0x24)."}
