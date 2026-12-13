@@ -16,6 +16,8 @@
 #include <intrin.h>
 #include <mutex>
 #include <span>
+#include <type_traits>
+#include <utility>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -52,7 +54,10 @@ struct Held
     uint64_t Caller;
     uint8_t Mode;
     bool Acquired;
+
+    bool operator==(const Held&) const noexcept = default;
 };
+static_assert(std::is_trivially_copyable_v<Held>); // the hang diagnostic takes a byte copy
 
 // Each thread writes its own entries. CountOverlap checks the other threads for a live reverse order.
 struct ThreadSlot
@@ -324,13 +329,19 @@ void RecordEdge(const Held& acOuter, const void* apInner, uint8_t aInnerMode, ui
 }
 
 // "SkyrimSE.exe+0x1234" without the loader lock (the reporting thread may hold engine locks).
-std::string FormatAddress(uint64_t aAddress)
+std::pair<const char*, uint64_t> AddressParts(uint64_t aAddress) noexcept
 {
     if (aAddress >= s_engineBase && aAddress < s_engineEnd)
-        return std::format("SkyrimSE.exe+{:#x}", aAddress - s_engineBase);
+        return {"SkyrimSE.exe+", aAddress - s_engineBase};
     if (aAddress >= s_ourBase && aAddress < s_ourEnd)
-        return std::format("SkyrimCoop.dll+{:#x}", aAddress - s_ourBase);
-    return std::format("{:#x}", aAddress);
+        return {"SkyrimCoop.dll+", aAddress - s_ourBase};
+    return {"", aAddress};
+}
+
+std::string FormatAddress(uint64_t aAddress)
+{
+    const auto [module, offset] = AddressParts(aAddress);
+    return std::format("{}{:#x}", module, offset);
 }
 
 // Return sites in lock_order_known-1.7.104.txt. Never dereference a possible owner to identify it.
@@ -353,6 +364,42 @@ const char* LockType(uint64_t aCaller)
             break;
         }
     return "BSReadWriteLock";
+}
+
+// CrashHandler has resumed the sampled threads. Copy only our fixed slots, never the locks they name.
+// Do not wait for a writer, the report mutex or the loader. A moving stack can miss this sample.
+void LogHeldLocks()
+{
+    const ScopedSet guard(t_reporting, true);
+    const auto count = std::min<size_t>(s_threadCount.load(), std::size(s_threads));
+    for (const ThreadSlot& slot : std::span(s_threads, count))
+    {
+        const auto depth = slot.Depth.load(std::memory_order_acquire);
+        if (!depth)
+            continue;
+        const auto thread = slot.ThreadId.load(std::memory_order_acquire);
+        const auto stored = std::min<size_t>(depth, std::size(slot.Entries));
+        const auto copy = [&](Held* apTo) {
+            const auto size = stored * sizeof(Held);
+            SIZE_T copied = 0;
+            return ReadProcessMemory(GetCurrentProcess(), slot.Entries, apTo, size, &copied) && copied == size;
+        };
+        decltype(ThreadSlot::Entries) first{}, second{};
+        if (!copy(first) || !copy(second) || slot.Depth.load(std::memory_order_acquire) != depth ||
+            !std::equal(first, first + stored, second))
+        {
+            spdlog::error("LockOrder: thread {} lock entries changed or unreadable", thread);
+            continue;
+        }
+        spdlog::error("LockOrder: thread {} ({} of {} tracked entries)", thread, stored, depth);
+        for (const Held& entry : std::span(first, stored))
+        {
+            const auto [module, offset] = AddressParts(entry.Caller);
+            spdlog::error("  {} {} {} ({}) from {}{:#x}", entry.Acquired ? "holds" : "WAITS FOR", ModeName(entry.Mode),
+                          entry.Lock, LockType(entry.Caller), module, offset);
+        }
+    }
+    spdlog::error("LockOrder: end of held locks ({} edges, {} reports)", s_edgeCount.load(), s_reportCount.load());
 }
 
 std::string DescribeLock(const void* apLock, uint64_t aCaller)
@@ -558,14 +605,14 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
         pSlot->InHistory.store(false, std::memory_order_release);
     }
 
-    pSlot->Depth.store(cDepth + 1, std::memory_order_release);
-    if (cDepth >= std::size(pSlot->Entries))
-    {
+    // Publish the waiting entry before the engine can block. Keep counting past the storage limit for Release.
+    const bool stored = cDepth < std::size(pSlot->Entries);
+    if (stored)
+        pSlot->Entries[cDepth] = {apLock, aCaller, aMode, false};
+    else
         s_tooDeep.fetch_add(1, std::memory_order_relaxed);
-        return -1;
-    }
-    pSlot->Entries[cDepth] = {apLock, aCaller, aMode, false};
-    return static_cast<int>(cDepth);
+    pSlot->Depth.store(cDepth + 1, std::memory_order_release);
+    return stored ? static_cast<int>(cDepth) : -1;
 }
 
 void EndAcquire(int aEntry)
@@ -698,6 +745,8 @@ Hooks::Initializer s_lockOrderHooks([] {
     Hooks::Install<ListDestroyed>();
     LockOrder::IgnoreFrames(Hooks::EntryOf<ListDestroyed>());
     s_enabled = true;
+    if (const auto setDump = HookDiagnostics::Get().SetHangDiagnostic; setDump && !Hooks::PatchesSuppressed())
+        setDump(&LogHeldLocks);
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",
                  reinterpret_cast<uintptr_t>(Engine::Function<68233>{}.Get()) - s_engineBase);
 });
@@ -713,13 +762,11 @@ void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept
     if (!pSlot)
         return;
     const uint32_t cDepth = pSlot->Depth.load(std::memory_order_relaxed);
-    pSlot->Depth.store(cDepth + 1, std::memory_order_release);
-    if (cDepth >= std::size(pSlot->Entries))
-    {
+    if (cDepth < std::size(pSlot->Entries))
+        pSlot->Entries[cDepth] = {apLock, reinterpret_cast<uint64_t>(apCaller), cWrite, true};
+    else
         s_tooDeep.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    pSlot->Entries[cDepth] = {apLock, reinterpret_cast<uint64_t>(apCaller), cWrite, true};
+    pSlot->Depth.store(cDepth + 1, std::memory_order_release);
 }
 
 Stats GetStats() noexcept

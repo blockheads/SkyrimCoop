@@ -37,6 +37,18 @@ class StackWalk(unittest.TestCase):
         self.assertGreaterEqual(locks.count("HookDiagnostics::Get().CaptureStack;"), 2)  # acquisition and report
         self.assertIn(".CaptureStack = &CrashHandler::CaptureStack", (CODE / "plugin/Plugin.cpp").read_text(errors="replace"))
 
+    def test_the_watchdog_gets_the_held_lock_dump_through_the_plugin(self):
+        # A connected service alone left hang reports without the locks a thread held or was waiting for.
+        plugin = (CODE / "plugin/Plugin.cpp").read_text()
+        self.assertIn(".SetHangDiagnostic = &CrashHandler::SetHangDiagnostic", plugin)
+        locks = (CODE / "hooks/BSCore/LockOrder.cpp").read_text()
+        initializer = locks.partition("Hooks::Initializer s_lockOrderHooks")[2]
+        self.assertIn("HookDiagnostics::Get().SetHangDiagnostic", initializer)
+        self.assertIn("setDump(&LogHeldLocks)", initializer)
+        watchdog = (CODE / "plugin/CrashHandler.cpp").read_text().partition("DWORD WINAPI HangWatchdog")[2]
+        self.assertLess(watchdog.index("ResumeThread(cMainThread)"), watchdog.index("s_hangDiagnostic.load()"))
+        self.assertIn("pDiagnostic()", watchdog)
+
 
 if __name__ == "__main__":
     unittest.main()
