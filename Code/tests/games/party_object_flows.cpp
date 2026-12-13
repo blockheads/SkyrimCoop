@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <fake/ActorGames.h>
 #include <fake/ChestGames.h>
 #include <fake/SaveGames.h>
 #include <join/Images.h>
@@ -21,10 +22,10 @@ StackKey Bound(ItemId aBase, uint32_t aSlot, bool aQuest = false)
     return key;
 }
 
-void PlaceItem(FakeInventory& aGame, const StackKey& aStack)
+void PlaceItem(FakeInventory& aGame, const StackKey& aStack, SubjectId aObject = plate)
 {
-    aGame.objects[plate] = true;
-    aGame.stacks[plate] = {aStack, 1};
+    aGame.objects[aObject] = true;
+    aGame.stacks[aObject] = {aStack, 1};
 }
 
 void CheckChat(Party& aParty, const std::vector<ChatLine>& aLines)
@@ -39,7 +40,7 @@ TEST_CASE_METHOD(Party, "A guest finding a key is named at the take, once despit
 {
     const StackKey key{ItemId{0x93b08}};
     home.keys.insert(key.base);
-    homeHolders.names[key.base] = "Key to Breezehome";
+    home.names[key.base] = "Key to Breezehome";
     PlaceItem(home, key);
     PlaceItem(away, key);
     REQUIRE(host.Tools().DrainChat().size() == 1);
@@ -64,7 +65,7 @@ TEST_CASE_METHOD(Party, "Only the confirmed quest pickup names its guest finder 
 {
     auto item = Bound(claw, 11, true);
     item.name = "Lucan's Claw";
-    homeHolders.names[claw] = "Golden Claw";
+    home.names[claw] = "Golden Claw";
     PlaceItem(home, item);
     PlaceItem(away, item);
     REQUIRE(host.Tools().DrainChat().size() == 1);
@@ -91,6 +92,44 @@ TEST_CASE_METHOD(Party, "Only the confirmed quest pickup names its guest finder 
     CheckChat(*this, {{{}, {}, "Ria found Lucan's Claw for the party", true}});
 }
 
+TEST_CASE_METHOD(ActorGames, "Two quest finds confirmed together keep both finders without a container menu",
+                 "[party-items][chat][loose][req:features/tools:R2][req:party/the-partys:R4][req:general/once:R2]")
+{
+    const auto golden = Bound(claw, 11, true);
+    const auto book = Bound(journal, 16);
+    homeBag.names[claw] = "Golden Claw";
+    homeBag.names[journal] = "Arvel's Journal";
+    for (auto* bag : {&homeBag, &awayBag})
+    {
+        PlaceItem(*bag, golden);
+        PlaceItem(*bag, book, cup);
+    }
+    auto leader = Dressed(first);
+    leader.looks.name = "Lydia";
+    host.Actors().Report(leader);
+    auto finder = Dressed(second);
+    guest.Actors().Report(finder);
+    Settle();
+    REQUIRE(host.Tools().DrainChat().size() == 1);
+    REQUIRE(guest.Items().PickUp(plate));
+    REQUIRE(host.Items().PickUp(cup));
+    Step();
+    REQUIRE(homeBag.pickupAttempts == 2);
+    CHECK(host.Tools().DrainChat().empty());
+
+    // The host confirms both moves before processing this frame's name change.
+    finder.looks.name = "Runa";
+    guest.Actors().Report(finder);
+    Settle();
+    CHECK(host.Tools().Name(ben) == "Runa");
+    CHECK(awayBag.bag.at(golden) == 1);
+    CHECK(awayBag.bag.at(book) == 1);
+    const std::vector<ChatLine> lines{{{}, {}, "Ria found Golden Claw for the party", true},
+                                      {{}, {}, "Lydia found Arvel's Journal for the party", true}};
+    CHECK(host.Tools().DrainChat() == lines);
+    CHECK(guest.Tools().DrainChat() == lines);
+}
+
 TEST_CASE_METHOD(ChestGames, "A split key take and a quest list each say who took them, storing stays quiet",
                  "[party-items][chat][container-transfer][req:features/tools:R2][req:general/once:R2]"
                  "[req:party/the-partys:R4]")
@@ -98,8 +137,8 @@ TEST_CASE_METHOD(ChestGames, "A split key take and a quest list each say who too
     const StackKey key{ItemId{0x93b08}};
     const auto book = Bound(journal, 16);
     home.keys.insert(key.base);
-    homeHolders.names[key.base] = "Key to Breezehome";
-    homeHolders.names[journal] = "Arvel's Journal";
+    home.names[key.base] = "Key to Breezehome";
+    home.names[journal] = "Arvel's Journal";
     homeHolders.objects[here.form].items[key] = 2;
     PutList(book);
     guest.Actors().Report(Dressed(second));
@@ -133,7 +172,7 @@ TEST_CASE_METHOD(Party, "A story gift for two gets one chat line even when one b
                  "[req:general/once:R2]")
 {
     const StackKey skooma{ItemId{0x57a7a}};
-    homeHolders.names[skooma.base] = "Skooma";
+    home.names[skooma.base] = "Skooma";
     REQUIRE(host.Tools().DrainChat().size() == 1);
     const auto vm = host.ScriptInput();
     const ScriptInvocation story{vm->View(), {world}};
@@ -169,8 +208,8 @@ TEST_CASE_METHOD(SaveGames, "A late guest gets the key and gift without replayin
 {
     const StackKey key{ItemId{0x93b08}}, sword{ItemId{0x12eb7}};
     homeBag.keys.insert(key.base);
-    homeHolders.names[key.base] = "Key to Breezehome";
-    homeHolders.names[sword.base] = "Iron Sword";
+    homeBag.names[key.base] = "Key to Breezehome";
+    homeBag.names[sword.base] = "Iron Sword";
     PlaceItem(homeBag, key);
     REQUIRE(host.Items().PickUp(plate));
     Frame(5);

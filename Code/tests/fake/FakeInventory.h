@@ -2,6 +2,7 @@
 #include <functional>
 #include <inventory/InventoryPort.h>
 #include <set>
+#include <string>
 
 namespace Coop
 {
@@ -54,6 +55,12 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     bool reader{};
     std::function<void()> reenter;
     std::set<ItemId> keys;
+    std::map<ItemId, std::string> names{{kGold, "Gold"}};
+    std::string ItemName(ItemId aItem) const
+    {
+        const auto name = names.find(aItem);
+        return name != names.end() ? name->second : std::string{};
+    }
     std::set<SubjectId> forbidden;
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
     {
