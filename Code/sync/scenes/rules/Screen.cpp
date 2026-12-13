@@ -142,13 +142,16 @@ std::optional<ScreenEffect> Current(const ScreenLayers& aLayers, const ScreenEff
         }
     // A playback offset positions a newly joined image once. It doesn't change the hold.
     if (result)
-        result->elapsed = 0;
+        result->resume.reset();
     return result;
 }
 } // namespace
 
 bool ValidScreenEffect(const ScreenEffect& aEffect)
 {
+    if (aEffect.resume && (aEffect.op != ScreenOp::Image || aEffect.release || !std::isfinite(*aEffect.resume) ||
+                           *aEffect.resume < 0))
+        return false;
     if (!Text(aEffect.text, kScreenText) || !std::isfinite(aEffect.strength) || !std::isfinite(aEffect.second) ||
         !std::isfinite(aEffect.duration) || aEffect.form >= 0xff000000)
         return false;
@@ -166,7 +169,6 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
     case ScreenOp::Cart:
         return true;
     case ScreenOp::Image:
-        return aEffect.form && std::isfinite(aEffect.elapsed) && aEffect.elapsed >= 0;
     case ScreenOp::Music:
     case ScreenOp::Help:
         return aEffect.form != 0;
@@ -292,7 +294,8 @@ std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers)
         }
         auto& stop = stops.emplace_back(layer.effect);
         stop.release = true;
-        stop.duration = stop.strength = stop.elapsed = 0;
+        stop.duration = stop.strength = 0;
+        stop.resume.reset();
     }
     return stops;
 }
@@ -307,7 +310,7 @@ ScreenChange JoinScene(ScreenChange aActive)
 }
 
 std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const ScreenLayers& aAfter,
-                                       const ScreenEffect& aCall)
+                                       const ScreenEffect& aCall, std::optional<ImageTime> aImage)
 {
     if (!Lasting(aCall.op))
         return aCall;
@@ -315,6 +318,9 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
     auto next = Current(aAfter, aCall);
     if (next == old)
     {
+        // Skyrim can restore an image before either game has seen its Apply.
+        if (!old && aCall.op == ScreenOp::Image && aCall.release && ImageElapsed(aImage))
+            return aCall;
         // A timed modifier can end without Remove (MQKillDragonScript). ChangeScreen appends the latest Apply.
         if (aCall.op == ScreenOp::Image && !aCall.release && !aAfter.empty())
         {

@@ -809,21 +809,23 @@ TEST_CASE_METHOD(SceneGames, "A late guest sees the remaining dragon absorb and 
     arrival.BetweenFrames();
     CHECK(home.played == std::vector{absorb, dark});
     CHECK(away.played == home.played);
+    auto held = dark;
+    held.resume = 0;
     if (running)
     {
         auto partial = absorb;
-        partial.elapsed = 1.75f;
-        CHECK(late.played == std::vector{partial, dark});
+        partial.resume = 1.75f;
+        CHECK(late.played == std::vector{partial, held});
         return;
     }
-    CHECK(late.played == std::vector{dark});
+    CHECK(late.played == std::vector{held});
 
     REQUIRE(vm->Post(other, absorb));
     Frames();
     arrival.BetweenFrames();
     CHECK(home.played == std::vector{absorb, dark, absorb});
     CHECK(away.played == home.played);
-    CHECK(late.played == std::vector{dark, absorb});
+    CHECK(late.played == std::vector{held, absorb});
 }
 
 TEST_CASE_METHOD(SceneGames, "A held fade restored by Skyrim has one instance and the story can still remove it",

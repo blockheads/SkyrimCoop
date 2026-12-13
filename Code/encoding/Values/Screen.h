@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Identity.h>
 #include <Wire/Archive.h>
+#include <optional>
 
 namespace Coop
 {
@@ -35,13 +36,11 @@ struct ScreenEffect
     uint32_t flags{}, form{};
     ActorLife target{};
     float strength{}, second{}, duration{};
-    float elapsed{}; // Age of an image already playing when a guest arrives.
+    std::optional<float> resume; // Use the existing image if Skyrim restored it from the save.
     std::string text;
     template <class T> void Fields(T& a) noexcept
     {
-        a(op, release, flags, form, target, strength, second, duration, Wire::Blob(text, kScreenText));
-        if (op == ScreenOp::Image)
-            a(elapsed);
+        a(op, release, flags, form, target, strength, second, duration, resume, Wire::Blob(text, kScreenText));
     }
     bool operator==(const ScreenEffect&) const = default;
 };

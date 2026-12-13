@@ -15,11 +15,13 @@ void HostScenes::Send(PlayerId aAudience, const NotifyMessage& aMessage)
         m_output.SendTo(aAudience, aMessage);
 }
 
-void HostScenes::RefreshSharedImages(const ScenePort& aPort)
+void HostScenes::RefreshSharedImages()
 {
+    if (!m_port)
+        return;
     for (auto& [key, layers] : m_holders)
         if (key.first == PlayerId{})
-            RefreshImages(layers, aPort);
+            RefreshImages(layers, *m_port, m_presented);
     std::erase_if(m_holders, [](const auto& entry) { return entry.second.empty(); });
 }
 
@@ -77,6 +79,8 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
         }
         return;
     }
+    if (change.effect.op == ScreenOp::Image && player == PlayerId{})
+        RefreshSharedImages();
     if (Lasting(change.effect.op))
     {
         const auto key = std::pair{player, aCall.source.owner};
@@ -103,6 +107,7 @@ void HostScenes::Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer)
 
 void HostScenes::Join(GameLoop, PlayerId aPlayer)
 {
+    RefreshSharedImages();
     ScreenLayers current;
     for (const auto& [key, layers] : m_holders)
         if (key.first == PlayerId{})

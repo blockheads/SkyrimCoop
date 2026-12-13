@@ -10,10 +10,14 @@ struct ScenePort;
 class HostScenes
 {
   public:
-    explicit HostScenes(Session& aSession) : m_output(aSession), m_host(aSession.Local())
+    HostScenes(Session& aSession, const ScenePort* apPort)
+        : m_output(aSession), m_host(aSession.Local()), m_port(apPort)
     {
     }
-    void RefreshSharedImages(const ScenePort& aPort);
+    void Presented(GameLoop, ActionId aLast)
+    {
+        m_presented = aLast;
+    }
     void Show(ScreenCall aCall, std::span<const PlayerId> aPlayers);
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
     void Join(GameLoop, PlayerId aPlayer);
@@ -28,8 +32,11 @@ class HostScenes
         WaitingStack stack;
     };
     void Send(PlayerId aAudience, const NotifyMessage& aMessage);
+    void RefreshSharedImages();
     HostOutput m_output;
     PlayerId m_host;
+    const ScenePort* m_port;
+    ActionId m_presented{};
     std::map<ActionId, Pending> m_questions;
     // Local restrictions have separate holders, including when the same script later takes movement.
     std::map<uint64_t, ScreenChange> m_restrictions;

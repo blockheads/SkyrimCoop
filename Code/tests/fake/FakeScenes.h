@@ -67,8 +67,9 @@ struct FakeScenes final : ScenePort
                 images.erase(aEffect.form);
             else
             {
-                ++imageStarts;
-                images[aEffect.form] = {.elapsed = aEffect.elapsed};
+                if (!aEffect.resume || !images.contains(aEffect.form))
+                    ++imageStarts;
+                images[aEffect.form].elapsed = aEffect.resume.value_or(0.f);
             }
             break;
         case ScreenOp::Controls:

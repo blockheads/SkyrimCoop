@@ -22,5 +22,5 @@ namespace Coop
 [[nodiscard]] std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers);
 [[nodiscard]] ScreenChange JoinScene(ScreenChange aActive);
 [[nodiscard]] std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const ScreenLayers& aAfter,
-                                                     const ScreenEffect& aCall);
+                                                     const ScreenEffect& aCall, std::optional<ImageTime> aImage = {});
 } // namespace Coop

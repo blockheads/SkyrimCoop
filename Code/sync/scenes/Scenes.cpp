@@ -11,9 +11,6 @@ void Scenes::Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPla
 {
     if (!m_session.AcceptingInput())
         return;
-    // Read last frame's effects before posting any that have yet to play.
-    if (apHost && m_port)
-        apHost->RefreshSharedImages(*m_port);
     for (auto& call : m_input->Drain(false))
     {
         if (apHost)
@@ -124,17 +121,20 @@ void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
         m_effects.clear();
 }
 
-void Scenes::Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk)
+void Scenes::Questions(GameLoop aLoop, HostScenes* apHost, const Conversation& aTalk)
 {
     if (!m_session.AcceptingInput())
         return;
     ShowBox(aTalk);
     if (apHost && m_port)
+    {
+        apHost->Presented(aLoop, m_lastEffect);
         for (const auto& reply : apHost->Replies(false))
         {
             m_port->Resume(reply.stack, reply.button);
             m_input->Resumed(reply.stack);
         }
+    }
 }
 
 void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)

@@ -326,7 +326,7 @@ class Game
               physics(aSession, aPorts.physics, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
               crime(aSession, aPorts.crime),
-              followers(aSession, aPorts.followers), quests(aSession), maps(aSession), scenes(aSession)
+              followers(aSession, aPorts.followers), quests(aSession), maps(aSession), scenes(aSession, aPorts.scenes)
         {
         }
         Session& session;

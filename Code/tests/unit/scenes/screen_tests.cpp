@@ -61,18 +61,26 @@ TEST_CASE("An image is still live at its last key and a held fade has no playbac
     CHECK(ImageElapsed(ImageTime{.elapsed = 1.25f, .duration = 1.25f}) == 1.25f);
     CHECK_FALSE(ImageElapsed(ImageTime{.elapsed = 1.26f, .duration = 1.25f}));
     CHECK_FALSE(ImageElapsed(ImageTime{.elapsed = std::numeric_limits<float>::infinity(), .duration = 1.f}));
-    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .elapsed = -1.f}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .resume = -1.f}));
     CHECK_FALSE(
-        ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .elapsed = std::numeric_limits<float>::quiet_NaN()}));
+        ValidScreenEffect({.op = ScreenOp::Image, .form = 123, .resume = std::numeric_limits<float>::quiet_NaN()}));
 
-    const ScreenEffect partial{.op = ScreenOp::Image, .form = 123, .strength = .6f, .elapsed = .7f};
+    const ScreenEffect partial{.op = ScreenOp::Image, .form = 123, .strength = .6f, .resume = .7f};
     const ScreenChange joined{ActionId{1}, ActionId{1}, partial};
     const auto held = ChangeScreen({}, joined);
     CHECK(ScreenStep({}, held, partial) == partial);
     auto fresh = partial;
-    fresh.elapsed = 0;
+    fresh.resume.reset();
     const auto both = ChangeScreen(held, {ActionId{2}, ActionId{2}, fresh});
     CHECK_FALSE(ScreenStep(held, both, fresh));
+
+    auto remove = fresh;
+    remove.release = true;
+    CHECK_FALSE(ScreenStep({}, {}, remove));
+    CHECK(ScreenStep({}, {}, remove, ImageTime{}) == remove);
+    CHECK_FALSE(ScreenStep(held, held, remove, ImageTime{}));
+    remove.resume = 0;
+    CHECK_FALSE(ValidScreenEffect(remove));
 }
 
 TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions",

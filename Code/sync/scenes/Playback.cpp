@@ -6,11 +6,12 @@
 
 namespace Coop
 {
-void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort)
+void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort, std::optional<ActionId> aPresented)
 {
     for (auto it = aLayers.begin(); it != aLayers.end();)
     {
-        if (it->effect.op == ScreenOp::Image)
+        // An arrival can share the frame of a new Apply, before the host's first playback.
+        if (it->effect.op == ScreenOp::Image && (!aPresented || it->id <= *aPresented))
         {
             const auto elapsed = ImageElapsed(aPort.Image(it->effect.form));
             if (!elapsed)
@@ -18,7 +19,7 @@ void RefreshImages(ScreenLayers& aLayers, const ScenePort& aPort)
                 it = aLayers.erase(it);
                 continue;
             }
-            it->effect.elapsed = *elapsed;
+            it->effect.resume = *elapsed;
         }
         ++it;
     }
@@ -31,7 +32,9 @@ void ScreenPlayback::Change(ScenePort& aPort, const ScreenChange& aChange)
     if (aChange.effect.op == ScreenOp::Image)
         RefreshImages(m_layers, aPort);
     auto next = ChangeScreen(m_layers, aChange);
-    const auto step = ScreenStep(m_layers, next, aChange.effect);
+    const auto& call = aChange.effect;
+    const auto image = call.op == ScreenOp::Image && call.release ? aPort.Image(call.form) : std::nullopt;
+    const auto step = ScreenStep(m_layers, next, call, image);
     std::optional<ScreenEffect> perspective;
     if (aChange.effect.release && aChange.effect.op != ScreenOp::Perspective)
         perspective = ScreenStep(m_layers, next, {.op = ScreenOp::Perspective, .release = true});
