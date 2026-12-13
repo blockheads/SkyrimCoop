@@ -52,7 +52,9 @@ A missing target counts as a no when the viewer reports it, including an unloade
 missing actor copy. A marker needs no mesh. The host excludes a guest until its first location and
 while joining, travelling, recalled or returning. A pending travel vote leaves cameras available.
 
-Each waiting Papyrus stack has its own one-second deadline. On expiry the host resumes that call
+Each waiting Papyrus stack gets one second from the first host frame that can ask the camera.
+The same frame dates a fresh read for renewal. A pause before a new call consumes none of its
+wait. A pause after dispatch counts toward the deadline. On expiry the host resumes that call
 once with false and releases the save boundary. The deadline leaves the shared camera result alone.
 Until the first answer, the condition stays unknown in either direction. During renewal the last
 confirmed answer stands until the guest reports a change or the watch ends. The

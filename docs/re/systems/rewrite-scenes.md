@@ -146,6 +146,14 @@ ordinary Apply, the last matching instance gives the current playback position.
   A timed image with no recorded holder, such as one loaded before hosting,
   continues at its saved age on the guest and ends later by the transfer time.
 
+For the harness check, [ScreenStatus](../../../Code/harness/TestHarness/Play/ScreenStatus.cpp)
+copies form IDs and strengths at `TESLoadGameEvent` during the
+[main-thread load](save-game.md#loading). The command that reads this copy runs in
+[Poll](../../../Code/harness/TestHarness/TestHarness.cpp) on the main frame. The
+[scenario](../../../scripts/coop_harness/scenarios/native_images.py) first requires a
+new load and the earlier strength on the guest. Only then can sustained agreement at
+the replacement strength demonstrate a change to the restored effect.
+
 The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
 and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).
 This is true of both OnlineFrame and the harness session. The [VM callback](../../../Code/adapters/Scripts/NativeCalls.cpp)
