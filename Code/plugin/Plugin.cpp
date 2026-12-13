@@ -7,6 +7,7 @@
 #include <Hooks/Diagnostics.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <HotReload/Log.h>
 #include <Intercepts/FrameGuards.h>
 #include <Intercepts/Frames.h>
 #include <adapters/World/FrameGuards.h>
@@ -54,8 +55,7 @@ Plugin::Plugin()
     const auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
     console->set_pattern("%^[%H:%M:%S.%e] [%l] [tid %t] %$ %v");
 
-    const auto logger = std::make_shared<spdlog::logger>(
-        "", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
+    const auto logger = CoopReload::MakeLogger({console, rotatingLogger, Diagnostics::MakePluginLogSink()});
     set_default_logger(logger);
     // e.g. SKYRIMCOOP_LOG_LEVEL=debug (set by scripts/coop_test.py)
     char level[16]{};

@@ -34,8 +34,8 @@ target(name)
     add_files("Diagnostics/EngineReads.cpp", "Diagnostics/Snapshot.cpp")
     add_files("Diagnostics/Perf.cpp", "Diagnostics/MessageTrail.cpp", "Diagnostics/ReportFiles.cpp")
     add_files("../hooks/**.cpp", "../adapters/**.cpp", "Play/*.cpp")
-    -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.
-    add_headerfiles("../harness/HotReload/Handoff.h")
+    -- Lifecycle bindings select their ordinary, non-reloading versions in the player build.
+    add_headerfiles("../harness/HotReload/Handoff.h", "../harness/HotReload/Log.h")
     add_test_harness_define()
     if has_config("test_harness") then
         add_files("../harness/HotReload/*.cpp", "../harness/TestHarness/**.cpp")

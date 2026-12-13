@@ -41,6 +41,11 @@ class HookInstall(unittest.TestCase):
         self.assertLess(swap.rindex("RefuseReload();"), swap.index("MH_RemoveHook("))
         self.assertNotIn("++s_generation", swap)
 
+    def test_late_worker_logging_keeps_a_valid_default_logger(self):
+        unload = (CODE / "harness/HotReload/PluginUnload.cpp").read_text()
+        self.assertNotIn("spdlog::shutdown()", unload)
+        self.assertLess(unload.index("g_plugin.reset();"), unload.index("set_sinks({})"))
+
     def test_hook_budget_precedes_departure_and_a_partial_start_is_visible(self):
         loader = (CODE / "hotreload/Loader.cpp").read_text().split("void Reload()", 1)[1]
         self.assertLess(loader.index("EnoughForSwap()"), loader.index("s_client.PrepareUnload()"))

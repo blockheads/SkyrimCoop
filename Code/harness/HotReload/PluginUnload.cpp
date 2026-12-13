@@ -1,3 +1,4 @@
+#include <HotReload/Log.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -11,11 +12,23 @@
 #include <SkseRipAllocator.h>
 #include <VersionDb.h>
 #include <core/Profile.h>
+#include <spdlog/sinks/dist_sink.h>
 
 // Hot reload (scripts/coop_test.py reload), test builds only: the resident loader
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
 // the main thread from the loader's own main-loop hook, so none of our frames are on that stack.
-// The loader keeps the old copy mapped, but its workers must stop before plugin and logger teardown.
+// The loader keeps the old copy mapped. An engine worker can still return into an old detour.
+
+namespace
+{
+std::shared_ptr<spdlog::sinks::dist_sink_mt> s_output;
+}
+
+std::shared_ptr<spdlog::logger> CoopReload::MakeLogger(spdlog::sinks_init_list aSinks)
+{
+    s_output = std::make_shared<spdlog::sinks::dist_sink_mt>(aSinks);
+    return std::make_shared<spdlog::logger>("", s_output);
+}
 
 // The resident loader runs the client from a copy outside Plugins.
 extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
@@ -67,9 +80,12 @@ extern "C" bool SkyrimCoop_TryUnload(bool aLoaderDetached)
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
     Profile::Stop();        // its threads run our code
 
-    // CrashHandler signals the watchdog and waits up to three seconds before logger shutdown.
+    // CrashHandler signals the watchdog before we retire the log outputs.
     g_plugin.reset();
     spdlog::info("Hot reload: unloaded");
-    spdlog::shutdown();
+    // The spdlog free functions borrow the default logger without locking. Keep it
+    // stable and detach the file and other destinations under the sink's write lock.
+    spdlog::default_logger()->flush();
+    s_output->set_sinks({});
     return true;
 }
