@@ -57,7 +57,7 @@ TEST_CASE_METHOD(SaveGames, "Arvel's Journal in the transferred save survives a 
     CHECK(awayBag.aliasEvents == 0);
 
     const auto image = SaveNow();
-    REQUIRE(host.Load(rewindWorld, image));
+    Resume(rewindWorld, image);
     Frame(28);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     CHECK(awayBag.bag.at(book) == 1);
@@ -324,7 +324,7 @@ TEST_CASE_METHOD(SaveGames, "A bound key is one world item across a holder move,
     const auto records = ReadRecords(files);
     REQUIRE(records);
     CHECK(records->rewards.empty());
-    REQUIRE(host.Load(rewindWorld, files));
+    Resume(rewindWorld, files);
     Frame(28);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     CHECK(homeBag.aliasEvents == 1);

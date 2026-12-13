@@ -257,7 +257,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
         CHECK(current.effects == std::vector<TimedEffect>{{31, 2, 2.25f, 10}});
         CHECK(current.cooldowns.at(71) == 1.75f);
 
-        REQUIRE(games.host.Load(rewindWorld, files));
+        games.Resume(rewindWorld, files);
         clock.local.processSeconds = 9999;
         games.Frame(32);
         REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
@@ -304,7 +304,13 @@ TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, cha
     brought.sheet = PlayerSheet("Ben");
     Arrive();
     const auto local = host.PlayingCharacter(ana);
-    host.ReportCharacter(hostId, first, PlayerSheet("Anonymous"));
+    FakeInventory bag;
+    Game anonymous{world, ana, ana, first, {.inventory = bag}};
+    REQUIRE(anonymous.Join(ana, {first}, {}, hostId));
+    anonymous.ReportCharacter(hostId, first, PlayerSheet("Anonymous"));
+    anonymous.UpdateAt(now);
+    REQUIRE(anonymous.PlayingCharacter(ana));
+    CHECK_FALSE(anonymous.PlayingCharacter(ana)->sheet);
     host.ReportCharacter(guestId, second, PlayerSheet("Wrong sender"));
     guest.ReportCharacter(hostId, second, PlayerSheet("Wrong character"));
     guest.ReportCharacter(guestId, first, PlayerSheet("Wrong actor"));

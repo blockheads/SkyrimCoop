@@ -35,7 +35,7 @@ TEST_CASE_METHOD(SaveGames, "One authenticated connection survives installation 
     auto delayed = guest.Outgoing();
     REQUIRE(delayed.size() == 1);
 
-    REQUIRE(host.Load(rewindWorld, earlier));
+    Resume(rewindWorld, earlier);
     advance(30);
     REQUIRE(guest.World() == rewindWorld);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);

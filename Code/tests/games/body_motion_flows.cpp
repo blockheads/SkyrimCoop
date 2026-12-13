@@ -537,7 +537,7 @@ TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion wi
     Frame(2);
     script(falling);
     constexpr WorldId before{199};
-    REQUIRE(host.Load(before, home.files.saved));
+    home.files.Resume(host, before, home.files.saved);
     Frame(48);
     REQUIRE(host.World() == before);
     REQUIRE(away.game.World() == before);

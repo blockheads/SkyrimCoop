@@ -390,7 +390,7 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     home.pin = west;
     home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};
     SaveGames games(&home, &away);
-    games.host.Movement().Change({MotionChange::Start, {first, {}, 800, {hall, 15}}});
+    games.home.player = Location{hall, 15};
     const auto before = games.SaveNow();
     games.Arrive();
     CHECK(away.pin == west);
@@ -405,7 +405,8 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     CHECK(home.places.at(discovered.reference) == discovered);
 
     const auto clears = away.clears;
-    REQUIRE(games.host.Load(rewindWorld, before));
+    games.Resume(rewindWorld, before);
+    games.awayActors.player = Dressed(second);
     // FakeSave transfers the co-save. Supply the native marker state restored by the earlier ESS.
     home.pin = west;
     home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};

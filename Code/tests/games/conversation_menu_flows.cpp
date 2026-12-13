@@ -325,9 +325,9 @@ TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
         REQUIRE(games.home.save.key.world == rewindWorld);
         games.Finish(games.away);
     }
-    SECTION("The host requested the earlier image")
+    SECTION("Skyrim loaded the earlier image and it was available to send")
     {
-        REQUIRE(games.host.Load(rewindWorld, games.home.save.saved));
+        games.home.save.Resume(games.host, rewindWorld, games.home.save.saved);
         games.Frame(24);
     }
     REQUIRE(guest.World() == rewindWorld);

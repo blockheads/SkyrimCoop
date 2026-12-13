@@ -116,7 +116,8 @@ TEST_CASE_METHOD(BodyGames, "Loading a held cup restores its position without re
     Frame(10);
     REQUIRE(home.items.positions.at(id).z == 144);
     constexpr WorldId restored{199};
-    REQUIRE(host.Load(restored, home.files.saved));
+    home.files.Resume(host, restored, home.files.saved);
+    home.files.ObservePlaced(host, id);
     Frame(48);
     REQUIRE(host.World() == restored);
     REQUIRE(away.game.World() == restored);

@@ -8,19 +8,6 @@
 
 namespace Coop::Tests
 {
-inline CharacterSheet Trained()
-{
-    CharacterSheet sheet;
-    sheet.name = "Traveler";
-    sheet.base = "player base";
-    for (uint8_t id = 6; id <= 23; ++id)
-        sheet.values[id] = 15;
-    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
-    sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
-    sheet.values[133] = 0;
-    return sheet;
-}
-
 struct FakeRewards final : RewardPort
 {
     explicit FakeRewards(FakeSave& aSave) : save(aSave)

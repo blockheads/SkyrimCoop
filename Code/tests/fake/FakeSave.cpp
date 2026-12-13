@@ -1,9 +1,14 @@
 #include <algorithm>
 #include <fake/FakeSave.h>
+#include <fake/Party.h>
 #include <join/Images.h>
+#include <join/Installation.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
+#include <join/rules/Ordinary.h>
 #include <join/rules/Personal.h>
+#include <join/rules/Travelers.h>
+#include <physics/BodyTypes.h>
 #include <random>
 #include <string_view>
 
@@ -15,6 +20,56 @@ namespace
 using namespace std::string_view_literals;
 constexpr auto kHeader = "TESV_SAVEGAME\x0e\0\0\0\x0c\0\0\0\0\0\0\0\0\0\0\0\0\0"sv;
 } // namespace
+
+void FakeSave::OpenHost(Game& aHost, CharacterId aId, const Bag& aBag)
+{
+    inventory.bag = aBag;
+    inheritedSheet = Trained();
+    inheritedSheet.name = "Ria";
+    inheritedSheet.level = 27;
+    if (aId == CharacterId{})
+        aId = static_cast<CharacterId>(first.actor);
+    REQUIRE(aHost.OpenHost({aId, first, aBag, static_cast<StoryId>(aHost.World()), 0, true, 101, inheritedSheet}));
+}
+
+void FakeSave::Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles)
+{
+    ++ordinaryLoads;
+    loaded = aFiles;
+    REQUIRE(CompleteGame(loaded.game));
+    constexpr auto file = "Save1.ess";
+    REQUIRE(BeginLoad(file, true).ordinary == LoadResult::Reverting);
+    const auto update = FinishLoad(file);
+    REQUIRE(update.ordinary == LoadResult::Loaded);
+    REQUIRE_FALSE(update.transfer);
+
+    // Use the loaded player's native bag and sheet. Only the identity and story come from the co-save.
+    const auto records = observations.Archive().Open();
+    REQUIRE(records);
+    const auto owner = DecideTraveler(TravelerUse::Host, 101, &*records);
+    REQUIRE(owner);
+    const auto player = ReadCharacter(*this);
+    REQUIRE(player.sheet);
+    const auto bag = inventory.ReadStacks({});
+    REQUIRE(bag);
+    const Character local{owner->id, first, *bag, owner->story, 0, true, 101, player.sheet};
+    justLoaded = ShareWorld(loaded);
+    REQUIRE(justLoaded);
+    REQUIRE(aHost.ResumeHost(aNext, local, &*records));
+    justLoaded.reset();
+}
+
+void FakeSave::ObservePlaced(Game& aHost, SubjectId aObject)
+{
+    LooseItem object{aObject, inventory.stacks.at(aObject).item, inventory.objects.at(aObject)};
+    if (const auto pose = inventory.Position(aObject))
+    {
+        object.pose = *pose;
+        object.pose.action = {};
+        object.pose.tick = 0;
+    }
+    aHost.HostItems()->Place(object);
+}
 
 PendingImage FakeSave::UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase)
 {
@@ -45,9 +100,16 @@ bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
         return false;
     Wire::Buffer bytes;
     Wire::Buffer::Writer writer(&bytes);
+    std::vector<BodySample> corpses;
+    if (bodies)
+        for (const auto& [id, read] : bodies->reads)
+            if (read.sample.phase == BodyPhase::Dead)
+                corpses.push_back({id, {}, 0, BodyPhase::Dead, read.sample.root, read.sample.parts});
+    const auto place = playerPlace ? *playerPlace : std::nullopt;
     Wire::WriteArchive{writer}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                                Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
-                               Wire::List(inventory.bound, 65536));
+                               Wire::List(inventory.bound, 65536), Wire::List(inventory.positions, 65536),
+                               place, sheet ? *sheet : inheritedSheet, Wire::List(corpses, 65536));
     if (motions)
         Wire::WriteArchive{writer}(Wire::List(*motions, 65536));
     // SKSE 2.3.1 header and a second plugin's record. A bare WRLD cannot be loaded as a co-save.
@@ -331,7 +393,8 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
         static_cast<void>(BeginLoad(aFile, aAttached));
     prepared = false;
     // 442580 derives the character from the filename. A private stem always has id zero.
-    identity = display = SaveIdentity{0, identity.modded};
+    if (observations.Transferring())
+        identity = display = SaveIdentity{0, identity.modded};
     Wire::Buffer::Reader reader(std::string_view(loaded.game).substr(kHeader.size()));
     inventory.bag.clear();
     inventory.objects.clear();
@@ -340,12 +403,32 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
     inventory.holders.clear();
     inventory.marked.clear();
     inventory.held.reset();
+    inventory.positions.clear();
+    inventory.supported.clear();
+    std::optional<Location> place;
+    CharacterSheet local;
+    std::vector<BodySample> corpses;
     // A Skyrim load replaces models. The adapter still owns the old registrations until cleared.
     actors.localModels.clear();
     actors.hidden.clear();
     Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                               Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
-                              Wire::List(inventory.bound, 65536));
+                              Wire::List(inventory.bound, 65536), Wire::List(inventory.positions, 65536),
+                              place, local, Wire::List(corpses, 65536));
+    if (bodies)
+    {
+        // New Havok models keep the native pose, never the old springs, driver or timing.
+        std::erase_if(bodies->reads, [](const auto& row) { return row.second.sample.phase == BodyPhase::Dead; });
+        for (auto& corpse : corpses)
+        {
+            const auto id = corpse.id;
+            bodies->reads[id] = {std::move(corpse), 1};
+        }
+    }
+    if (playerPlace)
+        *playerPlace = place;
+    if (!observations.Transferring())
+        sheet = std::move(local);
     if (motions)
     {
         motions->clear();

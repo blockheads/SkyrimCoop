@@ -98,7 +98,10 @@ struct RideGames
     {
         for (auto* player : {&home, &benGame, &cyGame})
         {
-            REQUIRE(host.Join(player->player, {player->body}, aBag));
+            if (player == &home)
+                home.files.OpenHost(host, {}, aBag);
+            else
+                REQUIRE(host.Join(player->player, {player->body}, aBag));
             player->game.Actors().Report(Dressed(player->body));
         }
         for (const auto horse : {bay, grey})

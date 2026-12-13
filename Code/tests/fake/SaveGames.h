@@ -37,12 +37,20 @@ struct SaveGames
                  .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld,
                  .crime = apAwayCrime, .maps = apAwayMap, .library = held}}
     {
-        REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
+        writer.playerPlace = &home.player;
+        reader.playerPlace = &away.player;
+        writer.OpenHost(host, hostId, {{StackKey{keepsake}, 8}, {goldStack, 12}});
         host.HostItems()->Place({cup, plainMug, true});
         homeBag.objects[cup] = true;
         homeBag.stacks[cup] = {plainMug, 1};
         home.local[guard.actor] = source;
         Frame(4);
+    }
+    void Resume(WorldId aNext, const NativeSave& aFiles)
+    {
+        writer.Resume(host, aNext, aFiles);
+        writer.ObservePlaced(host, cup);
+        home.local[guard.actor].world = aNext;
     }
     void Deliver()
     {

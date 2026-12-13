@@ -355,7 +355,7 @@ TEST_CASE("A host load restarts conversation ordering on the same authenticated 
     const auto old = deliver(close);
     REQUIRE(old != ActionId{});
     REQUIRE_FALSE(mirror.screen.open);
-    REQUIRE(games.host.Load(rewindWorld, save));
+    games.Resume(rewindWorld, save);
     games.Frame(24);
     REQUIRE(guest.World() == rewindWorld);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);

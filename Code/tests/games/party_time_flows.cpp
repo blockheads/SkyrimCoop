@@ -32,7 +32,7 @@ struct ClockGames
 
     ClockGames()
     {
-        REQUIRE(host.Join(ana, {first}));
+        writer.OpenHost(host);
         REQUIRE(host.Join(ben, {second}));
         away.local.calendar = TimeModel{};
         Settle();
@@ -883,7 +883,7 @@ TEST_CASE_METHOD(ClockGames, "A host load retires the old countdown on both game
     guest.Time().Choose({2, true});
     Settle();
     REQUIRE(home.driver);
-    REQUIRE(host.Load(rewindWorld, writer.saved));
+    writer.Resume(host, rewindWorld, writer.saved);
     Settle(32);
     CHECK(host.World() == rewindWorld);
     CHECK(guest.World() == rewindWorld);

@@ -438,7 +438,7 @@ TEST_CASE_METHOD(SaveGames, "A save with a fallen guest starts its countdown on 
     host.SetPlayer(ben, {NextLife(second).value()});
     Frame(4);
     REQUIRE(host.PlayingCharacter(ben)->alive);
-    REQUIRE(host.Load(rewindWorld, fallen));
+    Resume(rewindWorld, fallen);
     Frame(30);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
@@ -452,7 +452,7 @@ TEST_CASE_METHOD(SaveGames, "A save with a fallen guest starts its countdown on 
     host.SetPlayer(ana, {first, false});
     Frame(4);
     REQUIRE(guest.Life().Screen().stage == RecoveryStage::Wiped);
-    REQUIRE(host.Load(nextWorld, fallen));
+    Resume(nextWorld, fallen);
     Frame(30);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     CHECK(host.PlayingCharacter(ben)->alive);
@@ -484,7 +484,7 @@ TEST_CASE_METHOD(SaveGames, "A mid-wipe guest chats immediately and loads only t
     REQUIRE(chat.size() == 2);
     CHECK(chat.front().text == "Ready");
     CHECK(chat.back().text == "Wait for me");
-    REQUIRE(host.Load(rewindWorld, before));
+    Resume(rewindWorld, before);
     Frame(30);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     CHECK(guest.World() == rewindWorld);
@@ -698,12 +698,14 @@ TEST_CASE_METHOD(SaveGames, "A wiped party waits for the host to rewind both the
     CHECK(host.Life().Screen().stage == RecoveryStage::Wiped);
     CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
     CHECK(writer.loads == 0);
+    CHECK(writer.ordinaryLoads == 0);
     CHECK(reader.loads == loads);
     REQUIRE(host.HasSeat(ben));
-    REQUIRE(host.Load(rewindWorld, checkpoint));
+    Resume(rewindWorld, checkpoint);
     Frame(32);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(writer.loads == 1);
+    CHECK(writer.loads == 0);
+    CHECK(writer.ordinaryLoads == 1);
     CHECK(reader.loads == loads + 1);
     CHECK(writer.saves == count);
     CHECK(guest.World() == rewindWorld);

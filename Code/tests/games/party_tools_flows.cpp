@@ -182,7 +182,7 @@ TEST_CASE_METHOD(SaveGames, "An installed guest gets the current party and diffi
 
     CHECK(guest.Tools().Submit("old world").action == ChatAction::Ignore);
     Frame(4); // Leave these lines undrained at both ends.
-    REQUIRE(host.Load(rewindWorld, earlier));
+    Resume(rewindWorld, earlier);
     Frame(24);
     REQUIRE(guest.World() == rewindWorld);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);

@@ -6,9 +6,29 @@
 #include <join/SaveObservations.h>
 #include <join/SavePort.h>
 #include <map>
+#include <utility>
+
+namespace Coop
+{
+class Game;
+struct BodyScene;
+} // namespace Coop
 
 namespace Coop::Tests
 {
+inline CharacterSheet Trained()
+{
+    CharacterSheet sheet;
+    sheet.name = "Traveler";
+    sheet.base = "player base";
+    for (uint8_t id = 6; id <= 23; ++id)
+        sheet.values[id] = 15;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
+    sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
+    sheet.values[133] = 0;
+    return sheet;
+}
+
 struct FakeSave final : SavePort, CharacterPort
 {
     FakeSave(FakeInventory& aBag, FakeCopies& aActors) : inventory(aBag), actors(aActors)
@@ -36,8 +56,20 @@ struct FakeSave final : SavePort, CharacterPort
     static constexpr std::string_view kStem = "SkyrimCoopa13f";
     static constexpr std::string_view kFile = "SkyrimCoopa13f.ess";
     NativeSave saved, loaded;
+    // An ordinary host load is driven by Skyrim. Only guests submit private loads to SavePort.
+    int ordinaryLoads{};
+    std::optional<Location>* playerPlace{};
+    SharedImage justLoaded;
+    void OpenHost(Game& aHost, CharacterId aId = {}, const Bag& aBag = {});
+    void Resume(Game& aHost, WorldId aNext, const NativeSave& aFiles);
+    void ObservePlaced(Game& aHost, SubjectId aObject);
+    [[nodiscard]] SharedImage LoadedWorld() override
+    {
+        return std::exchange(justLoaded, {});
+    }
     // Detailed Havok state is in Skyrim's file. A script command only describes its current model.
     std::map<SubjectId, BodySetting>* motions{};
+    BodyScene* bodies{};
     Bag inherited;
     std::function<void()> onSave;
     bool delayDecode{};

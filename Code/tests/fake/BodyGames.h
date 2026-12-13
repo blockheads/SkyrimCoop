@@ -202,6 +202,7 @@ struct BodyGame
                 .saves = &files, .physics = &native, .objects = &objects})
     {
         files.motions = &native.applied;
+        files.bodies = &native.scene;
         items.objects[bucket.subject] = true;
         items.stacks[bucket.subject] = {plainMug, 1};
         native.Add(bucket);
@@ -231,7 +232,7 @@ struct BodyGames
     {
         if (aAnimation)
             away.native.knock = &away.playback.knock;
-        REQUIRE(host.Join(ana, {first}));
+        home.files.OpenHost(host);
         REQUIRE(host.Join(ben, {second}));
         host.HostItems()->Place({bucket.subject, plainMug, true});
         Frame(5);

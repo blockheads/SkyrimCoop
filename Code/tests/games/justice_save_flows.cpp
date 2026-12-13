@@ -95,7 +95,7 @@ TEST_CASE_METHOD(SentenceGames,
     Serve();
     games.Frame(5);
     REQUIRE(away.state == PartyCrime{});
-    REQUIRE(games.host.Load(rewindWorld, before));
+    games.Resume(rewindWorld, before);
     // The native player's bounty map and warning counter are in the ESS, independent of the character records.
     home.state = saved;
     games.Frame(30);

@@ -323,7 +323,7 @@ TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one 
     CHECK(records->followers.front().character == guestId);
     host.FollowerChanged(Order(placed, FollowerWrite::Follow, ana, first));
     Frame();
-    REQUIRE(host.Load(rewindWorld, save));
+    Resume(rewindWorld, save);
     Frame(28);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     auto replacement = original;
@@ -408,7 +408,7 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     games.Frame(6);
     REQUIRE(home.files.Write(host.SavePoint()));
     games.Frame(2);
-    REQUIRE(host.Load(rewindWorld, home.files.saved));
+    home.files.Resume(host, rewindWorld, home.files.saved);
     games.Frame(60);
     REQUIRE(buyer.game.Entry().phase == EntryPhase::Ready);
     const auto loaded = host.SavePoint();
@@ -466,7 +466,7 @@ TEST_CASE_METHOD(SaveGames, "A removed character loses its claims without strand
     const auto patched = ProjectCoSave(saved.coSave, WriteRecords(*records));
     REQUIRE(patched);
     saved.coSave = *patched;
-    REQUIRE(host.Load(rewindWorld, saved));
+    Resume(rewindWorld, saved);
     Frame(32);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
     const auto next = host.SavePoint();
