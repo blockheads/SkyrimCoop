@@ -1127,8 +1127,7 @@ TEST_CASE_METHOD(NamedParty, "Connection measurements follow direct routes and t
 }
 
 TEST_CASE_METHOD(NamedParty, "Three player lists and copies distinguish equal names and preserve UTF-8 at join",
-                 "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]"
-                 "[req:general/same-on-every-game:R1]")
+                 "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]")
 {
     auto& other = Add(install);
     Name(local, "Prisoner");

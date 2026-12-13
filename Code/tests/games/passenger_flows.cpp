@@ -98,7 +98,7 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
 }
 
 TEST_CASE_METHOD(RideGames, "Driver death, loss or actual detach puts both passengers off with no takeover",
-                 "[mounts][passengers][ride-end][req:features/mounts:R3][req:general/once:R4]")
+                 "[mounts][passengers][ride-end][req:features/mounts:R3][req:features/session:R4]")
 {
     Drive(benGame);
     JoinSeat(home);

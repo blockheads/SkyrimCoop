@@ -55,8 +55,21 @@ Checked by: `GameTests "[a][b]"` (movement), `"[c]"`, `UnitTests "[d]"`, `"[e]"`
 - **E2. Seat**
 '''})
         self.assertEqual(ids, {"features/a:R1", "features/a:E2"})
-        self.assertEqual(bullets, {"features/a#One rider"})
+        self.assertEqual(bullets, {"features/a#One rider": set()})
         self.assertEqual(filters, {("features/a", "[a][b]"), ("features/a", "[c]")})
+
+    def test_inherited_rule_must_match_one_of_the_bullets_citations(self):
+        item = "See [speech](speech.md) R2 to R4 and [paid](../party/gold.md) R1, R3."
+        cited = coverage.cited_rules("features/hire", item)
+        self.assertEqual(cited, {"features/speech:R2", "features/speech:R3", "features/speech:R4",
+                                 "party/gold:R1", "party/gold:R3"})
+        case = 'TEST_CASE("Offer", "[req:features/speech:R3][req:party/gold:R2]")'
+        active = coverage.index(coverage.declarations("talk.cpp", case))
+        args = (set(), active, cited | {"party/gold:R2"}, {"features/hire#Offer": cited})
+        row = "inherited\tfeatures/speech:R3\tfeatures/hire#Offer\tOffer\tAll see the hire option"
+        coverage.reviewed([row], *args)
+        with self.assertRaisesRegex(ValueError, "cites"):
+            coverage.reviewed([row.replace("features/speech:R3", "party/gold:R2")], *args)
 
     def test_review_requires_a_live_tagged_destination_or_explicit_reason(self):
         active = coverage.index(coverage.declarations("new.cpp", 'TEST_CASE("New", "[req:x:R1]")'))

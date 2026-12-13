@@ -12,6 +12,7 @@ titles have neither a declaration nor a reviewed disposition.
 import argparse
 import ast
 import io
+import posixpath
 import re
 import subprocess
 import tarfile
@@ -116,8 +117,18 @@ def inventory(old, files, built):
     return index(live), parked, old.keys() - retained
 
 
+def cited_rules(key, item):
+    """Collect numbered references such as [dialogue](dialogue.md) R1 to R5."""
+    rules = set()
+    for path, numbers in re.findall(r"\]\(([^)]+)\.md\) (R\d+(?:(?:, | and | to )R\d+)*)", item):
+        doc = posixpath.normpath(posixpath.join(posixpath.dirname(key), path))
+        for start, end in re.findall(r"R(\d+)(?: to R(\d+))?", numbers):
+            rules.update(f"{doc}:R{i}" for i in range(int(start), int(end or start) + 1))
+    return rules
+
+
 def documents(texts):
-    ids, bullets, filters = set(), set(), set()
+    ids, bullets, filters = set(), {}, set()
     for key, text in texts.items():
         # Same ID convention as check_game_requirements.py.
         ids.update(f"{key}:{n}" for n in re.findall(r"\*\*([RE]\d+)\.", text))
@@ -126,7 +137,8 @@ def documents(texts):
             heading = re.match(r"\*\*(.*?)\*\*", item, re.S)
             if not heading:
                 raise ValueError(f"{key} expected bold inherited heading: {item[:50]}")
-            bullets.add(key + "#" + " ".join(heading[1].split()))
+            name = key + "#" + " ".join(heading[1].split())
+            bullets[name] = cited_rules(key, " ".join(item.split()))
         # A bare filter continues the last named suite, even after explanatory prose.
         suite = None
         checked = text.partition("Checked by:")[2].partition("## Engine facts")[0]
@@ -149,7 +161,12 @@ def reviewed(lines, old, active, ids, bullets):
             raise ValueError(f"{MAP.name}:{number} expected five tab-separated fields")
         kind, rule, source, target, note = fields
         if kind == "inherited":
-            valid = source in bullets and rule.startswith(("general/", "party/"))
+            if source not in bullets:
+                raise ValueError(f"{MAP.name}:{number} unknown inherited bullet {source}")
+            cited = bullets[source]
+            if cited and rule not in cited:
+                raise ValueError(f"{MAP.name}:{number} {source} cites {sorted(cited)}, got {rule}")
+            valid = bool(cited) or rule.startswith(("general/", "party/"))
         else:
             valid = source in old and kind in {"replaced", "changed", "retired", "engine-only"}
         if kind in {"retired", "engine-only"}:
@@ -236,7 +253,7 @@ def main():
         for key in keys:
             if args.requirements or (args.holes and not evidence[key]):
                 print(f"  {key}  {', '.join(evidence[key]) or 'untagged'}")
-    print(f"Inherited bullets mapped: {len(bullets & links.keys())}/{len(bullets)}")
+    print(f"Inherited bullets mapped: {len(bullets.keys() & links.keys())}/{len(bullets)}")
     for key in sorted(bullets):
         if args.requirements or (args.holes and key not in links):
             print(f"  {key}  {links[key][1] if key in links else 'unmapped'}")
@@ -248,6 +265,8 @@ def main():
     for (doc, spec), count in sorted(counts.items()):
         if args.checked or (args.holes and not count):
             print(f"  {doc} {spec}  {count}")
+    if bullets.keys() - links.keys() or not all(counts.values()) or groups["missing"] or groups["skipped"]:
+        raise ValueError("Incomplete rewrite coverage. Check --holes, --cases missing and --cases skipped.")
 
 
 if __name__ == "__main__":

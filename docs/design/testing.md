@@ -58,6 +58,9 @@ The [migration ledger](../../scripts/rewrite_coverage.tsv) and
 or a passing run. Report coverage per target. Run `python3 scripts/rewrite_coverage.py --holes`
 to find unlinked rules, inherited bullets and stale GameTests filters in the requirements' original
 “Checked by” lists. Use `--requirements` for the case and evidence behind each inherited bullet.
+When a bullet cites numbered rules, use one of its own citations, including links to another
+feature. For an uncited bullet, choose the governing general or party rule. The report fails on
+a mismatched citation, an unmapped bullet, an empty documented filter or an unaccounted legacy case.
 A link can cover the sync side of an engine behavior. Read its note for remaining native checks.
 
 ### Harness observers

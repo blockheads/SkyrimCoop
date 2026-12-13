@@ -849,8 +849,7 @@ TEST_CASE_METHOD(DeathGames, "Losing the last fighting NPC starts a fresh ten se
 }
 
 TEST_CASE_METHOD(DeathGames, "A fallen guest and both dead copies follow a door during combat without reviving",
-                 "[travel][death][req:features/travel:R1][req:features/spectating:R3]"
-                 "[req:general/same-on-every-game:R1]")
+                 "[travel][death][req:features/travel:R1][req:features/spectating:R3]")
 {
     host.Actors().Report(Dressed(guard));
     Frames(12);

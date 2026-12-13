@@ -340,7 +340,7 @@ TEST_CASE("Only a guest carries stolen goods into a fine with an untouched evide
 
 TEST_CASE("The jail marker and release carry every player and only serving costs skill progress",
           "[travel][crime][dialogue][req:features/crime:R2][req:features/travel:R1][req:features/"
-          "dialogue:R8][req:features/crime:E4][req:party/who-the-player-is:R7]")
+          "dialogue:R8][req:features/crime:E4]")
 {
     CrimeGames games({{Stolen(), 1}});
     games.Join({{Stolen(), 2}});

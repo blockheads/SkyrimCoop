@@ -96,7 +96,7 @@ TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyri
 }
 
 TEST_CASE_METHOD(ConversationGames, "All three players see the same order and a guest can stop the host's follower",
-                 "[dialogue][followers][req:party/the-partys:R9]")
+                 "[dialogue][followers][req:party/the-partys:R9][req:features/dialogue:R4]")
 {
     JoinThird();
     auto& npc = home.followers.Add(kPlaced, guard);
@@ -714,7 +714,7 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
 
 TEST_CASE("The trade picker takes a follower's item once without changing who it follows",
           "[followers][items][dialogue][req:features/followers:R1][req:features/followers:R2][req:features/items:R1]"
-          "[req:party/each-players-own:R8][req:party/each-players-own:R3]")
+          "[req:party/each-players-own:R8]")
 {
     ConversationGames party{true};
     auto& home = party.home;

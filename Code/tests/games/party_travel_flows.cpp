@@ -642,7 +642,7 @@ TEST_CASE_METHOD(TravelGames, "The guest queues an exterior cell only between fr
 }
 
 TEST_CASE_METHOD(TravelGames, "A copy never steps towards the old room after the first frame in the new room",
-                 "[travel][copy-step][req:features/movement:R1][req:general/close-enough:R2]")
+                 "[travel][copy-step][req:features/movement:R1]")
 {
     DressPlayers();
     const bool far = GENERATE(false, true);
@@ -823,8 +823,7 @@ TEST_CASE_METHOD(TravelGames, "A follower appearing on a guest leader's landing 
 }
 
 TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the guest can join the next speaker",
-                 "[travel][dialogue][req:features/travel:R1][req:features/dialogue:R5]"
-                 "[req:party/who-the-player-is:R7]")
+                 "[travel][dialogue][req:features/travel:R1][req:features/dialogue:R5]")
 {
     DressPlayers();
     host.Actors().Report(Dressed(guard));
