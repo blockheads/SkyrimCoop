@@ -5,7 +5,6 @@
 #include <game/NetworkGame.h>
 #include <join/SteamRoom.h>
 #include <string>
-#include <string_view>
 
 namespace Coop
 {
@@ -34,14 +33,10 @@ class Visit
     {
         return m_network;
     }
-    // The last failure lasts until the next start. A refusal on a live host is only a notice.
+    // A failed visit keeps its reason until the next start.
     [[nodiscard]] const std::string& Problem() const
     {
         return m_network.Problem();
-    }
-    [[nodiscard]] std::string_view Notification() const
-    {
-        return m_network.Notification();
     }
     [[nodiscard]] JoinReason Reason() const
     {

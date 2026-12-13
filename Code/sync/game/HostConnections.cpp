@@ -205,7 +205,7 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
 bool NetworkGame::HostConnections::Refuse(Peer aPeer, Refusal aReason, std::string aMismatch)
 {
     const Answer answer{.reason = aReason, .mismatch = std::move(aMismatch)};
-    net.m_notification = Admission::DescribeRefusal(answer).message;
+    net.m_game->Tools().Refuse(HostRefusalNotice(Admission::DescribeRefusal(answer)));
     const bool sent = net.Send(aPeer, Wire::ToBytes(answer), true);
     net.m_line->link->Disconnect(aPeer, 1, sent);
     connections.erase(aPeer);

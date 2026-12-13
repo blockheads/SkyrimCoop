@@ -70,10 +70,6 @@ class NetworkGame final
     {
         return m_failure.reason;
     }
-    [[nodiscard]] std::string_view Notification() const
-    {
-        return m_notification;
-    }
     [[nodiscard]] bool Closed() const
     {
         return !m_line && !m_game;
@@ -114,7 +110,6 @@ class NetworkGame final
     SteamRoom* m_room{};
     PacketObserver m_observer;
     JoinFailure m_failure;
-    std::string m_notification;
     std::optional<Bag> m_resumeBag;
     std::optional<uint64_t> m_finishing;
     std::unique_ptr<Line> m_line;

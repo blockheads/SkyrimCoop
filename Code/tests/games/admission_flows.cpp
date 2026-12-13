@@ -248,7 +248,12 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
     CHECK(other.Reason() == reason);
     CHECK(host.Reason() == JoinReason::None);
     CHECK(host.Problem().empty());
-    CHECK(host.Notification() == other.Problem());
+    const auto lines = host.Playing()->Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text == "A guest couldn't join. " + mismatch->message);
+    Step();
+    CHECK(host.Playing()->Tools().DrainChat().empty());
     CHECK(writer.saves == 0);
     CHECK_FALSE(host.HasGuests());
 }

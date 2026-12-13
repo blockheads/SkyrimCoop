@@ -275,6 +275,5 @@ void NetworkGame::Close(JoinFailure aFailure)
     m_input.reset();
     m_resumeBag.reset();
     m_finishing.reset();
-    m_notification.clear();
 }
 } // namespace Coop

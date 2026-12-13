@@ -362,7 +362,12 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     CHECK(guest.net.Reason() == JoinReason::Refused);
     CHECK(host.net.Reason() == JoinReason::None);
     CHECK(guest.visit.Room().GetStatus().state == SteamRoom::State::Idle);
-    CHECK(host.visit.Notification() == guest.visit.Problem());
+    const auto lines = host.net.Playing()->Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().system);
+    CHECK(lines.front().text == "A guest couldn't join. " + guest.visit.Problem());
+    Frame();
+    CHECK(host.net.Playing()->Tools().DrainChat().empty());
     CHECK(host.visit.Problem().empty());
     CHECK(host.net.Problem().empty());
     CHECK(host.visit.Room().Ready());
