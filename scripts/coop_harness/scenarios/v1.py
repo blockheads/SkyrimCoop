@@ -181,18 +181,29 @@ def learn_ingredient(ctx):
     ctx.open_inventory("host", "$Ingredients")
     ctx.select_entry("host", "InventoryMenu", ITEM_LISTS + ".ItemsList", before["name"])
     ctx.tap_key("host", ACTIVATE_KEY)
-    ctx.wait_for("eating teaches the first ingredient effect", lambda: knowledge(ctx, form)["effects"] & 1, 10)
+
+    def discovered():
+        effects = knowledge(ctx, form)["effects"]
+        return effects if effects & 1 else None
+
+    eaten = ctx.wait_for("eating teaches the first ingredient effect", discovered, 10)
     ctx.tap_key("host", TAB_KEY)
     ctx.wait_for("Inventory closes", lambda: "InventoryMenu" not in ctx.menus("host"), 5)
     learned = knowledge(ctx, form)["effects"]
-    required = before["effects"] | 1
+    required = before["effects"] | eaten
     if learned & required != required:
         raise ctx.failure(f"Ingredient {form:X} lost effects on closing Inventory, expected {required:#x}, got {learned:#x}")
     return form, learned
 
 
+def require_isolated_saves(ctx):
+    if WINDOWS:
+        raise ctx.failure("The host knowledge controls need isolated Proton saves. Windows shares Documents.")
+
+
 def ingredient_host_control(ctx):
     """The same native ingredient knowledge survives the host's own save/load."""
+    require_isolated_saves(ctx)
     form, learned = learn_ingredient(ctx)
     for when, row in reload_host_save(ctx, form):
         if row["effects"] & learned != learned:
@@ -241,6 +252,7 @@ def learn_enchantment(ctx):
 
 def enchantment_host_control(ctx):
     """The host learns by disenchanting and retains that knowledge across its own save/load."""
+    require_isolated_saves(ctx)
     form, base = learn_enchantment(ctx)
     for when, row in reload_host_save(ctx, form):
         if row["form"] != base or row["known"] is not True:

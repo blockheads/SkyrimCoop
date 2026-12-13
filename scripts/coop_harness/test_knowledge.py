@@ -8,6 +8,9 @@ from .scenarios import v1
 
 class KnowledgeControls(unittest.TestCase):
     def setUp(self):
+        windows = patch.object(v1, "WINDOWS", False)
+        windows.start()
+        self.addCleanup(windows.stop)
         self.ctx = Mock(failure=AssertionError)
         self.ctx.game_state.return_value = {"online": True}
         self.ctx.stop_game.return_value = True
@@ -17,7 +20,26 @@ class KnowledgeControls(unittest.TestCase):
         self.addCleanup(checkpoint.stop)
 
     def observe(self, label, predicate, timeout):
-        self.assertTrue(predicate(), label)
+        value = predicate()
+        self.assertTrue(value, label)
+        return value
+
+    def test_shared_windows_saves_are_refused_before_the_menu_actions(self):
+        with patch.object(v1, "WINDOWS", True):
+            for scenario in (v1.ingredient_host_control, v1.enchantment_host_control):
+                with self.assertRaisesRegex(AssertionError, "isolated"):
+                    scenario(self.ctx)
+        self.ctx.player_command.assert_not_called()
+        self.checkpoint.assert_not_called()
+
+    def test_eating_cannot_lose_an_additional_new_effect_on_closing_inventory(self):
+        before = dict(name="Flower", effects=0)
+        closed = dict(before, effects=1)
+        self.ctx.menus.return_value = set()
+        self.ctx.player_command.side_effect = [before, dict(ok=True), dict(before, effects=5), closed, closed, closed]
+        with self.assertRaisesRegex(AssertionError, "closing Inventory"):
+            v1.ingredient_host_control(self.ctx)
+        self.checkpoint.assert_not_called()
 
     def test_inventory_uses_the_first_unknown_effect_and_the_native_name(self):
         ctx = self.ctx
