@@ -109,7 +109,7 @@ struct FakeHolders final : HolderPort
     {
         if (beforeWrite)
             beforeWrite();
-        if (aEdit.player && m_inventory.reader)
+        if (gift || (aEdit.player && m_inventory.reader))
             return {};
         auto before = Read(aTarget);
         if (!before || !before->handle || refuse)

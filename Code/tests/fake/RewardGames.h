@@ -114,6 +114,7 @@ struct RewardPlayer
 {
     PlayerId seat;
     FakeInventory bag;
+    FakeHolders holders{bag};
     FakeCopies copies;
     FakePlayback playback{copies};
     FakeSave save{bag, copies};
@@ -129,6 +130,7 @@ struct RewardPlayer
                              .movement = &playback,
                              .animation = &playback,
                              .saves = &save,
+                             .holders = &holders,
                              .dialogue = apDialogue,
                              .scripts = apScripts,
                              .rewards = &native}),

@@ -392,6 +392,54 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     CHECK(awayBag.bag[potion] == 3 - expected);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the host values the actual stack",
+                 "[gift-menu][scripts][req:features/dialogue:R5][req:party/each-players-own:R8]")
+{
+    const auto provider = awayActors.actors.at(speaker.actor).key;
+    StackKey item{ItemId{0x1cf2b}};
+    item.name = "A keepsake";
+    holders.objects[innkeeper] = {22, {}, {{item, 1}}};
+    replicas.objects[provider.form] = {88, {}, {{item, 1}}};
+    holders.values[item] = 71;
+    constexpr WaitingStack stack{77, 401, 12};
+    const auto cause = Pick();
+    CHECK(vm->WaitForGift(stack, cause, innkeeper, {.filter = 0xff001234}) == ScriptPost::Refused);
+    CHECK(vm->WaitForGift(stack, cause, 0x14, {}) == ScriptPost::Refused);
+    REQUIRE(vm->WaitForGift(stack, cause, innkeeper, {}) == ScriptPost::Queued);
+    int expected = 0;
+    SECTION("The native movie never appears")
+    {
+        replicas.delayGift = true;
+        Frames();
+        now += 2100;
+        REQUIRE(replicas.offers.size() == 1);
+    }
+    SECTION("Only one of two requested supplies exists")
+    {
+        Frames();
+        REQUIRE(replicas.gift);
+        CHECK_FALSE(replicas.offers.front().giving);
+        guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 2}}});
+        replicas.gift = false;
+        expected = 1;
+    }
+    SECTION("A save requested inside the write counts that transfer, then closes the menu")
+    {
+        Frames();
+        holders.duringWrite = [&] { vm->InterruptGifts(); };
+        guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 1}}});
+        expected = 1;
+    }
+    Frames(10);
+    CHECK_FALSE(replicas.gift);
+    REQUIRE(home.numberReturns.size() == 1);
+    CHECK(home.numberReturns.front().first == stack);
+    CHECK(home.numberReturns.front().second == 71 * expected);
+    CHECK(holders.objects.at(innkeeper).items[item] == 1 - expected);
+    CHECK(awayBag.bag[item] == expected);
+    CHECK(homeBag.bag[item] == 0);
+}
+
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
                  "[scripts][req:features/dialogue:R5][req:party/each-players-own:R4][req:party/each-players-own:R8]")
 {

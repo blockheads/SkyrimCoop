@@ -293,6 +293,50 @@ TEST_CASE("A spoken barter fragment opens on its picker and advances only that c
     CHECK(observer.native.applied.empty());
 }
 
+TEST_CASE("Gift tickets can start over after a host load without answering an earlier stack",
+          "[dialogue][scripts][gift-menu][load][req:features/dialogue:R5][req:features/session:R3]")
+{
+    FakeScripts home, away;
+    RewardGames games(nullptr, nullptr, &away, &home);
+    games.Start();
+    games.Join(games.away);
+    constexpr uint32_t merchant = 0x13486;
+    games.home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
+    games.Frame(14);
+    const auto saved = games.host.SavePoint();
+    REQUIRE(saved);
+    auto& guest = games.away;
+    const auto open = [&](WorldId current) {
+        const ScriptCause deed{current, {{}, {}, ben, second}};
+        REQUIRE(games.host.ScriptInput()->WaitForGift({77, 401, 12}, deed, merchant, {}) == ScriptPost::Queued);
+        games.Frame(6);
+        REQUIRE(guest.holders.gift);
+    };
+    open(world);
+    const auto firstTicket = guest.holders.offers.back().ticket;
+    guest.holders.gift = false;
+    games.Frame(6);
+    REQUIRE(home.numberReturns.size() == 1);
+    open(world);
+    REQUIRE(guest.holders.offers.back().ticket > firstTicket);
+    const auto old = games.host.ScriptInput();
+    games.host.AbandonWorld();
+    REQUIRE(games.host.ResumeHost(rewindWorld, games.home.profile, &*saved));
+    games.Frame(5);
+    games.Finish(guest);
+    REQUIRE(games.host.ScriptInput() != old);
+    REQUIRE(home.numberReturns.size() == 1);
+    guest.holders.gift = false; // Skyrim destroyed the old movie during the load.
+    games.home.copies.population = std::vector<NpcObservation>{{merchant, 45, Dressed({})}};
+    games.Frame(14);
+    open(rewindWorld);
+    CHECK(guest.holders.offers.back().ticket == firstTicket);
+    guest.holders.gift = false;
+    games.Frame(6);
+    CHECK(home.numberReturns.size() == 2);
+    CHECK(away.numberReturns.empty());
+}
+
 TEST_CASE("A host reload restarts stat tickets for the guest's next persuasion",
           "[dialogue][scripts][player-stats][load][req:party/each-players-own:R2][req:features/session:R3]")
 {
