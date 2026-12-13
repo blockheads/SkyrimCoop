@@ -107,7 +107,7 @@ TEST_CASE_METHOD(Party, "A death is red once per life and leaving removes exactl
 }
 
 TEST_CASE_METHOD(SaveGames, "The latest sheet names the player on arrival, in chat and on death",
-                 "[session][chat][death][req:features/tools:R2]")
+                 "[session][chat][death][req:features/tools:R2][req:features/tools:R3]")
 {
     CharacterSheet sheet{"Ben", 13, "player base"};
     for (uint8_t id = 6; id <= 23; ++id)
@@ -128,6 +128,13 @@ TEST_CASE_METHOD(SaveGames, "The latest sheet names the player on arrival, in ch
     guest.ReportCharacter(guestId, second, sheet);
     CHECK(guest.Tools().Submit("here").action == ChatAction::Ignore);
     Frame(4);
+    const std::vector<PartyRow> renamed{{ben, "Vilkas", false, 28, .9f}};
+    REQUIRE(host.Tools().Roster() == renamed);
+    // Confirming the same life cannot republish Ria's older appearance over the sheet.
+    host.SetPlayer(ben, {second, true});
+    Frame(4);
+    CHECK(host.Tools().Roster() == renamed);
+    CHECK(guest.Tools().Name(ben) == "Vilkas");
     host.SetPlayer(ben, {second, false});
     Frame(4);
     const auto lines = host.Tools().DrainChat();
