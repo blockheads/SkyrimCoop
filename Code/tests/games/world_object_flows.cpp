@@ -9,6 +9,7 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/ostream_sink.h>
 #include <sstream>
+#include <variant>
 #include <world/rules/Traps.h>
 
 using namespace Coop;
@@ -1623,6 +1624,39 @@ TEST_CASE_METHOD(ObjectGames, "An owned shop opens live and a new visit corrects
     Frame();
     CHECK(away.At(shop).state.access == home.At(shop).state.access);
     CHECK(away.At(shop).state.owner == 0x93b17);
+}
+
+TEST_CASE_METHOD(ObjectGames, "The host's console gives a new loose stack one shared identity",
+                 "[dev-commands][console][req:features/tools:R6][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t cheese = 0x64b33;
+    const DropSite site{0x13487, 0, {90, 55, 20}};
+    home.sites[first.actor] = site;
+    home.items.insert(cheese);
+    REQUIRE(host.Objects().Inputs()->Console("PlaceAtMe", "player.placeatme 64B33 2", 0x14));
+    Frame(12);
+    REQUIRE(a.twins.size() == 1);
+    const auto id = a.twins.begin()->first;
+    for (const auto* inventory : {&a, &b})
+    {
+        REQUIRE(inventory->twins.size() == 1);
+        const auto& stack = inventory->loose.at(inventory->twins.at(id));
+        CHECK(stack.stack == Quantity{StackKey{ItemId{cheese}}, 2});
+        CHECK(stack.site == site);
+    }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A guest relays bounded console placements and leaves other lines to Skyrim",
+                 "[dev-commands][console][req:features/tools:R6]")
+{
+    const auto input = guest.Objects().Inputs();
+    REQUIRE(input->Console("PlaceAtMe", "player.placeatme FE001237 8", 0x14));
+    CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FE001237 9", 0x14));
+    CHECK_FALSE(input->Console("PlaceAtMe", "player.placeatme FF000800 1", 0x14));
+    const auto posted = input->Drain();
+    REQUIRE(posted.size() == 1);
+    REQUIRE(std::holds_alternative<WorldCommand>(posted.front()));
+    CHECK(std::get<WorldCommand>(posted.front()) == WorldCommand{{}, WorldOp::Place, 0xfe001237, 8});
 }
 
 TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at its copy and toggles a shared chest",

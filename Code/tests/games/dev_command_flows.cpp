@@ -85,6 +85,17 @@ TEST_CASE_METHOD(Commands, "The host's /spawn lets Skyrim roll each leveled wolf
         CHECK(away.copies.actors.at(NpcSubject(start + i)).looks.base == 0xb83c2);
 }
 
+TEST_CASE_METHOD(Commands, "A host console placement rolls a plugin NPC list absent from the chat presets",
+                 "[dev-commands][console][req:features/tools:R6]")
+{
+    const auto start = home.nextForm;
+    home.Console("player.placeatme FE001237 1");
+    Settle();
+    CHECK(objects.spawned.empty());
+    REQUIRE(home.nextForm == start + 1);
+    CHECK(away.copies.actors.at(NpcSubject(start)).looks.base == 0xfe001237);
+}
+
 TEST_CASE_METHOD(Commands, "The host's /spawn still places a concrete troll through the shared world edit once",
                  "[dev-commands][spawn][req:features/tools:R6]")
 {
