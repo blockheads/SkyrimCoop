@@ -3,6 +3,7 @@
 #include <catch2/catch.hpp>
 #include <map>
 #include <memory>
+#include <scenes/rules/Screen.h>
 #include <scripts/DirectTypes.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Body.h>
@@ -116,6 +117,58 @@ TEST_CASE("A missing doer releases the world task without handing over a persona
     view.party.front().alive = false;
     CHECK_FALSE(Addressed(view, picked));
     CHECK_FALSE(Addressed(view, ScriptCause{WorldId{8}}));
+}
+
+TEST_CASE("An NPC death shares the story while PlayerRef still means the killer",
+          "[scripts][death][screen][req:party/who-the-player-is:R2][req:party/each-players-own:R5]"
+          "[req:party/the-partys:R10]")
+{
+    const auto view = Party();
+    constexpr uint64_t dragon = 0xffff0001ca03;
+    for (const auto name : {"oNDeath", "ONDYING"})
+    {
+        const auto event = DeliverScript(view, {dragon, name}, {}, {});
+        REQUIRE(event);
+        for (const auto form : {copy, 0x14U})
+        {
+            const auto cause = Invocation(view, event, dragon, form);
+            CHECK(cause.story);
+            CHECK_FALSE(cause.personal);
+            CHECK(cause.line.character == (form == copy ? second : first));
+            CHECK(Addressed(view, cause) == ScriptPlayer(view, form));
+            CHECK(ScreenAudience(cause, host) == PlayerId{});
+            CHECK(BoxChooser(cause, host) == host);
+        }
+        const auto unclaimed = Invocation(view, event, dragon, 0);
+        CHECK(unclaimed.line.player == PlayerId{});
+        CHECK_FALSE(unclaimed.story);
+        CHECK(ScreenAudience(unclaimed, host) == PlayerId{});
+    }
+
+    const ScriptCause deed{world, {.player = guest, .character = second}};
+    const auto nested = DeliverScript(view, {dragon, "OnDeath"}, deed, {});
+    REQUIRE(nested);
+    CHECK(ScreenAudience(Invocation(view, nested, dragon, 0x14), host) == guest);
+    const auto hit = DeliverScript(view, {dragon, "OnHit"}, {}, {});
+    REQUIRE(hit);
+    CHECK(ScreenAudience(Invocation(view, hit, dragon, copy), host) == guest);
+}
+
+TEST_CASE("A death on the player's body or active effect stays with that player",
+          "[scripts][death][screen][req:party/each-players-own:R9][req:party/each-players-own:R8]")
+{
+    const auto view = Party();
+    for (const uint64_t handle : {0xffff00000014ULL, 0x2001100000014ULL})
+    {
+        const auto event = DeliverScript(view, {handle, "OnDying"}, {}, {});
+        REQUIRE(event);
+        const auto cause = Invocation(view, event, handle, copy);
+        CHECK(cause.personal);
+        CHECK_FALSE(cause.story);
+        CHECK(cause.line.character == first);
+        CHECK(ScreenAudience(cause, host) == host);
+    }
+    CHECK_FALSE(DeliverScript(view, {0xffff00000000ULL | copy, "OnDeath"}, {}, {}));
 }
 
 TEST_CASE("A lever's one-shot timer carries its guest through a stage and the queued story fragment",
