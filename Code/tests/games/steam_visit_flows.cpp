@@ -190,6 +190,7 @@ TEST_CASE_METHOD(SteamVisit, "An invite accepted during departure waits for the 
     step();
     REQUIRE(play.Leaving());
     CHECK(play.TakeInvite() == 0);
+    play.Leave(); // The character menu can request the same departure again.
     host.inventory.reader = false;
     for (int i = 0; i < 10 && !play.Idle(); ++i)
         step();

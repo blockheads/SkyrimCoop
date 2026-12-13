@@ -325,6 +325,19 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     CHECK(replicas.providers == std::vector{provider});
     int expected = 0;
     const HolderMenu menu{provider.form, 88, true};
+    SECTION("A manual save cannot dismiss a later invitation to choose another gift")
+    {
+        vm->RequestGiftClose();
+        vm->End(stack.instance);
+        Frames();
+        REQUIRE_FALSE(replicas.gift);
+        REQUIRE(vm->WaitForGift({78, 402, 12}, plan.cause, innkeeper, request) == ScriptPost::Queued);
+        CHECK_FALSE(host.SavingRecords());
+        Frames();
+        CHECK(replicas.gift);
+        CHECK(home.numberReturns.empty());
+        return;
+    }
     SECTION("The close waits behind a delayed list. A refused remainder is worth nothing")
     {
         holders.chunk = 1;

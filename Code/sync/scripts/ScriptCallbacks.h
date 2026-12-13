@@ -123,7 +123,7 @@ class ScriptCallbacks
         int32_t value{};
     };
     std::map<PlayerId, GiftWait> m_gifts;
-    uint64_t m_saveThrough{};
+    uint64_t m_saveThrough{}; // A delayed save may close only the gift windows that existed at the press.
     [[nodiscard]] bool PendingWork() const; // under m_lock, excluding gift windows
     void CloseGiftsThrough(uint64_t aTicket);
     struct StatWait
