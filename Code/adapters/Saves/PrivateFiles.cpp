@@ -2,6 +2,7 @@
 #include <format>
 #include <join/TransferTypes.h>
 #include <optional>
+#include <utility>
 #include <windows.h>
 
 namespace Coop::Native
@@ -11,10 +12,22 @@ namespace
 constexpr size_t kMaxFile = SaveTransfer::kMaxSave;
 constexpr auto kCaptureFolder = "SkyrimCoop";
 
+enum class Removal
+{
+    Absent,
+    Removed,
+    Different,
+    Busy
+};
+
+bool Gone(Removal aResult)
+{
+    return aResult == Removal::Absent || aResult == Removal::Removed;
+}
+
 struct File
 {
     std::filesystem::path path;
-    bool owned{};
     std::optional<BY_HANDLE_FILE_INFORMATION> identity;
     bool stamped{}; // The writer has closed and the size and times are final.
 
@@ -26,7 +39,7 @@ struct File
         if ((aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || aInfo.nNumberOfLinks != 1 ||
             (identity && !Matches(aInfo)))
         {
-            owned = false;
+            identity.reset();
             return false;
         }
         identity = aInfo;
@@ -68,35 +81,41 @@ struct File
         if (file == INVALID_HANDLE_VALUE)
             return false;
         BY_HANDLE_FILE_INFORMATION info{};
-        owned = Identify(file, info);
+        const bool created = Identify(file, info);
         DWORD count{};
-        const bool ok = owned && WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
+        const bool ok = created && WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
                         count == aBytes.size() && FlushFileBuffers(file);
         return CloseHandle(file) && ok;
     }
 
-    bool Remove(bool aRecovering = false)
+    Removal Remove(bool aRecovering = false)
     {
-        if (!owned)
-            return true;
+        if (!identity)
+            return Removal::Absent;
         const HANDLE file = CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES,
                                         aRecovering ? 0 : FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                         FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
         if (file == INVALID_HANDLE_VALUE)
         {
             const auto error = GetLastError();
-            owned = error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
-            return !owned;
+            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                return Removal::Busy;
+            identity.reset();
+            return Removal::Absent;
         }
         BY_HANDLE_FILE_INFORMATION info{};
-        const bool identified = identity && Identify(file, info);
-        if (identified)
+        if (!Identify(file, info))
         {
-            FILE_DISPOSITION_INFO remove{TRUE};
-            owned = !SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
+            CloseHandle(file);
+            return identity ? Removal::Busy : Removal::Different;
         }
+        FILE_DISPOSITION_INFO remove{TRUE};
+        const bool removed = SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
         CloseHandle(file);
-        return !owned && (identified || !aRecovering);
+        if (!removed)
+            return Removal::Busy;
+        identity.reset();
+        return Removal::Removed;
     }
 };
 
@@ -119,9 +138,19 @@ bool Stamp(File& aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
                           !aInfo.nFileSizeHigh && aInfo.nFileSizeLow && aInfo.nFileSizeLow <= kMaxFile;
     if (!CloseHandle(file) || !verified)
         return false;
-    aFile.owned = true;
     aFile.stamped = true;
     return true;
+}
+
+bool Publish(File& aSource, File& aDestination)
+{
+    // Continue sees .ess immediately. Never replace a save created since we reserved the name.
+    if (!MoveFileExW(aSource.path.c_str(), aDestination.path.c_str(), MOVEFILE_WRITE_THROUGH))
+        return false;
+    aDestination.identity = std::exchange(aSource.identity, std::nullopt);
+    aDestination.stamped = true;
+    BY_HANDLE_FILE_INFORMATION info{};
+    return Stamp(aDestination, info);
 }
 
 bool RecoverPair(std::filesystem::path aMarker)
@@ -142,17 +171,45 @@ bool RecoverPair(std::filesystem::path aMarker)
         (receipt.coSave.nFileIndexHigh || receipt.coSave.nFileIndexLow))
     {
         // A guest can exit on either side of the rename. The same identity covers both names.
-        File game{aMarker.replace_extension(".ess"), true, receipt.game, true};
-        File coSave{aMarker.replace_extension(".skse"), true, receipt.coSave, true};
-        File staging{aMarker.replace_extension(".ess.tmp"), true, receipt.game, true};
-        changed = game.Remove(true);
-        if (changed && coSave.Remove(true) && staging.Remove(true))
+        File game{aMarker.replace_extension(".ess"), receipt.game, true};
+        File coSave{aMarker.replace_extension(".skse"), receipt.coSave, true};
+        File staging{aMarker.replace_extension(".ess.tmp"), receipt.game, true};
+        auto world = game.Remove(true);
+        if (world == Removal::Absent)
+            world = staging.Remove(true);
+        changed = world == Removal::Removed;
+        if (Gone(world) && Gone(coSave.Remove(true)))
         {
             FILE_DISPOSITION_INFO remove{TRUE};
             SetFileInformationByHandle(marker, FileDispositionInfo, &remove, sizeof(remove));
         }
     }
     CloseHandle(marker);
+    return changed;
+}
+
+bool PrivateStem(std::wstring_view aName)
+{
+    return aName.size() == 26 && aName.starts_with(L"SkyrimCoop") &&
+           aName.substr(10).find_first_not_of(L"0123456789abcdef") == std::wstring_view::npos;
+}
+
+bool RecoverIn(const std::filesystem::path& aDirectory)
+{
+    const auto pattern = aDirectory / "SkyrimCoop????????????????.slot";
+    WIN32_FIND_DATAW entry{};
+    const HANDLE search = FindFirstFileW(pattern.c_str(), &entry);
+    if (search == INVALID_HANDLE_VALUE)
+        return false;
+    bool changed = false;
+    do
+    {
+        const std::wstring_view leaf(entry.cFileName);
+        if (leaf.ends_with(L".slot") && PrivateStem(leaf.substr(0, leaf.size() - 5)) &&
+            RecoverPair(aDirectory / leaf))
+            changed = true;
+    } while (FindNextFileW(search, &entry));
+    FindClose(search);
     return changed;
 }
 } // namespace
@@ -195,15 +252,6 @@ const char* PrivateFiles::Name() const
 {
     return m_slot ? m_slot->name.c_str() : "";
 }
-
-namespace
-{
-bool PrivateStem(std::wstring_view aName)
-{
-    return aName.size() == 26 && aName.starts_with(L"SkyrimCoop") &&
-           aName.substr(10).find_first_not_of(L"0123456789abcdef") == std::wstring_view::npos;
-}
-} // namespace
 
 bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aToken, PrivateUse aUse)
 {
@@ -249,28 +297,6 @@ bool PrivateFiles::Reserve(const std::filesystem::path& aDirectory, uint64_t aTo
     return true;
 }
 
-namespace
-{
-bool RecoverIn(const std::filesystem::path& aDirectory)
-{
-    const auto pattern = aDirectory / "SkyrimCoop????????????????.slot";
-    WIN32_FIND_DATAW entry{};
-    const HANDLE search = FindFirstFileW(pattern.c_str(), &entry);
-    if (search == INVALID_HANDLE_VALUE)
-        return false;
-    bool changed = false;
-    do
-    {
-        const std::wstring_view leaf(entry.cFileName);
-        if (leaf.ends_with(L".slot") && PrivateStem(leaf.substr(0, leaf.size() - 5)) &&
-            RecoverPair(aDirectory / leaf))
-            changed = true;
-    } while (FindNextFileW(search, &entry));
-    FindClose(search);
-    return changed;
-}
-} // namespace
-
 bool PrivateFiles::Recover(const std::filesystem::path& aDirectory)
 {
     const auto captures = aDirectory / kCaptureFolder;
@@ -287,39 +313,26 @@ bool PrivateFiles::ReadCapture(std::string& aGame, std::string& aCoSave)
 
 bool PrivateFiles::StageLoad(std::string_view aGame, std::string_view aCoSave)
 {
-    if (!m_slot || m_slot->use != PrivateUse::Load || !m_slot->coSave.Write(aCoSave) ||
-        !m_slot->temporary.Write(aGame) ||
-        !m_slot->Remember(m_slot->temporary))
-        return false;
-
-    // Continue sees .ess immediately. Publish only after the receipt is durable and never replace a later save.
-    auto& destination = m_slot->game;
-    auto& source = m_slot->temporary;
-    if (!MoveFileExW(source.path.c_str(), destination.path.c_str(), MOVEFILE_WRITE_THROUGH))
-        return false;
-    destination.identity = source.identity;
-    destination.stamped = true;
-    destination.owned = true;
-    source.owned = false;
-    BY_HANDLE_FILE_INFORMATION info{};
-    return Stamp(destination, info);
+    return m_slot && m_slot->use == PrivateUse::Load && m_slot->coSave.Write(aCoSave) &&
+           m_slot->temporary.Write(aGame) && m_slot->Remember(m_slot->temporary) &&
+           Publish(m_slot->temporary, m_slot->game);
 }
 
 bool PrivateFiles::Clear()
 {
     if (!m_slot)
         return true;
-    const bool game = m_slot->game.Remove();
-    const bool coSave = m_slot->coSave.Remove();
-    const bool temporary = m_slot->temporary.Remove();
-    if (game && coSave && temporary)
-    {
-        FILE_DISPOSITION_INFO remove{TRUE};
-        if (!SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove)))
-            return false;
-        m_slot.reset();
-    }
-    return !m_slot;
+    // Only an inaccessible file needs another attempt. A different file belongs to someone else.
+    const auto world = m_slot->game.Remove();
+    const auto coSave = m_slot->coSave.Remove();
+    const auto staging = m_slot->temporary.Remove();
+    if (world == Removal::Busy || coSave == Removal::Busy || staging == Removal::Busy)
+        return false;
+    FILE_DISPOSITION_INFO remove{TRUE};
+    if (!SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove)))
+        return false;
+    m_slot.reset();
+    return true;
 }
 
 } // namespace Coop::Native

@@ -1,7 +1,7 @@
 #pragma once
 #include <NoCopyMove.h>
-#include <join/SaveTypes.h>
 #include <adapters/Saves/PrivateFiles.h>
+#include <join/SaveTypes.h>
 #include <optional>
 #include <string>
 #include <string_view>
