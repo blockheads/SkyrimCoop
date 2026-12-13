@@ -118,6 +118,7 @@ Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife a
     row["nodes"] = seen.nodes.has_value();
     row["serial"] = seen.link ? seen.link->serial : 0;
     row["slot"] = seen.slot ? seen.slot->serial : 0;
+    row["adopted"] = seen.soloSeat;
     row["controller"] = seen.controller.has_value();
     auto* third = aActor.Get3D1(false);
     auto* first = aActor.Get3D1(true);

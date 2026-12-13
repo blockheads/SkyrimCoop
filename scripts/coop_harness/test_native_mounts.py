@@ -3,6 +3,10 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
+from .errors import TestFailure as Failure
+from .registrations import register_flows
+from .registry import Registry
+from .runner import Runner
 from .scenarios import native_mounts as mounts
 
 
@@ -28,6 +32,56 @@ def views(driver=None, passenger=False):
 
 
 class NativeSeats(unittest.TestCase):
+    def test_mounted_join_requires_explicit_selection(self):
+        runner = Runner()
+        runner.registry = Registry()
+        register_flows(runner.registry)
+        name = "native-mounted-join"
+        self.assertEqual(runner.registry[name].fixture, "loaded")
+        self.assertNotIn(name, runner.scenario_names([], None))
+        self.assertNotIn(name, runner.scenario_names([], "mounts,join"))
+        self.assertEqual(runner.scenario_names([name], None), [name])
+
+    def test_only_the_hosts_original_seat_predates_the_binding_callbacks(self):
+        rows = views("1", True)
+        original = rows["host"]["riders"]["1"]
+        self.assertFalse(mounts.agree(rows, "1", True, adopted=True))
+        original.update(adopted=True, graph=False, controller=False, installed=False)
+        self.assertTrue(mounts.agree(rows, "1", True, adopted=True))
+        self.assertFalse(mounts.agree(rows, "1", True))
+        original["third_controllers"] = 0
+        self.assertFalse(mounts.agree(rows, "1", True, adopted=True))
+        original["third_controllers"] = 1
+        for who, player in (("host", "2"), ("guest", "1"), ("guest", "2")):
+            with self.subTest(who=who, player=player):
+                with patch.dict(rows[who]["riders"][player], adopted=True, graph=False, installed=False):
+                    self.assertFalse(mounts.agree(rows, "1", True, adopted=True))
+
+    def test_no_session_starts_before_the_native_seat_is_ready(self):
+        def sample(label, observe, timeout, **kw):
+            if result := observe():
+                return result
+            raise Failure(label)
+
+        ctx = Mock(failure=Failure)
+        ctx.wait_for.side_effect = sample
+        horse = dict(form=0xff001122, base=mounts.HORSE, handle=101, yaw=0, position=[100, 100, 0],
+                     mode="local", model=True, root=[100, 100, 0], dead=False)
+        placement = dict(riding=True, ridden=True, getting_on_off=False)
+        with patch.object(mounts.population, "fresh"), patch.object(mounts.pickup, "connect") as connect:
+            for sit, rider, mount in ((2, False, False), (3, True, False), (3, False, True)):
+                with self.subTest(sit=sit, rider=rider, mount=mount):
+                    player = dict(state={"sit_sleep": sit}, placement=placement)
+                    body = dict(mod={"fade_state": 0}, placement=placement)
+                    ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body),
+                                                      dict(actor=player), dict(actor=body)]
+                    ctx.graph_bools.side_effect = [dict(bIsRiding=True, bIsSynced=rider), dict(bIsSynced=mount)]
+                    with self.assertRaisesRegex(Failure, "seated"):
+                        mounts.mounted_join(ctx)
+                    ctx.activate_ref.assert_called_once_with("host", horse["form"], "horse")
+                    ctx.activate_ref.reset_mock()
+            connect.assert_not_called()
+
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
         row = views()["guest"]
