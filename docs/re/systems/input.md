@@ -125,8 +125,10 @@ chain)`, each sink's `ProcessEvent` is vfunc 1 with `(sink, chain, source)`; its
 
 - Chat closed: an Enter press (scan code 0x1C, or 0x9C on the numpad) while only the HUD is up opens it;
   nothing else is touched.
-- Chat open: it keeps the keyboard presses and the chain goes nowhere, so the game gets no input at all
-  (no walking while typing, Escape opens no menu). A menu opening or the session ending closes it.
+- Chat takes the keyboard presses, including Escape. Skyrim still receives button releases from
+  that poll. The same filter applies to picker keys and guest transitions, so letting go of W
+  while typing can end the walk started before Enter. A menu opening or the session ending closes chat.
+  The `native-tools` scenario checks the character comes to rest and stays there after Escape.
 - Text: scan code → virtual key → `ToUnicodeEx` with the thread's keyboard layout, shift from the events
   and Caps Lock from Windows, as skymp's `InputConverter` does (`reference/plugins/skymp`). No dead keys
   or IME.

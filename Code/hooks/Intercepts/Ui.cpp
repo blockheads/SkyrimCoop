@@ -103,30 +103,20 @@ struct ButtonReleases
 
 struct SendInputChain : Hooks::Detour<68655>
 {
-    static Hooks::InputRoute Route(InputEvent* const* appChain)
-    {
-        // The UI borrows the entire chain, including text and controller events.
-        if (!appChain)
-            return Hooks::InputRoute::Forward;
-        const auto route = s_callbacks.takeInput ? s_callbacks.takeInput(*appChain) : Hooks::InputRoute::Forward;
-#if COOP_TEST_HARNESS
-        if (const auto observe = Hooks::g_inputObserver.load())
-            observe(*appChain, route);
-#endif
-        return route;
-    }
-
     static void Hook(void* apSource, InputEvent* const* appChain)
     {
-        const auto route = Route(appChain);
-        if (route == Hooks::InputRoute::Forward)
+        if (!appChain)
             return Real(apSource, appChain);
-        if (route == Hooks::InputRoute::Releases)
-        {
-            const ButtonReleases releases(*appChain);
-            if (releases.head)
-                Real(apSource, &releases.head);
-        }
+        const bool releasesOnly = s_callbacks.releasesOnly && s_callbacks.releasesOnly(*appChain);
+#if COOP_TEST_HARNESS
+        if (const auto observe = Hooks::g_inputObserver.load())
+            observe(*appChain, releasesOnly);
+#endif
+        if (!releasesOnly)
+            return Real(apSource, appChain);
+        const ButtonReleases releases(*appChain);
+        if (releases.head)
+            Real(apSource, &releases.head);
     }
 };
 

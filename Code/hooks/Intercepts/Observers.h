@@ -17,8 +17,7 @@ using ChangeObserver = void (*)(const TESForm*, uint32_t, bool, bool);
 using SwingObserver = void (*)(const void*, const float*, const float*, float, bool);
 using GraphObserver = void (*)(const BShkbAnimationGraph*, const BSFixedString*, bool);
 using HudObserver = void (*)(const char*);
-enum class InputRoute : uint8_t;
-using InputObserver = void (*)(const InputEvent*, InputRoute);
+using InputObserver = void (*)(const InputEvent*, bool aReleasesOnly);
 
 struct QuestTrace
 {

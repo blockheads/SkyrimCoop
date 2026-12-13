@@ -93,12 +93,11 @@ void Draw(bool aBeforeCursor)
     pipeline.drawing.clear(std::memory_order_release);
 }
 
-Hooks::InputRoute TakeInput(const InputEvent* apChain)
+bool ReleasesOnly(const InputEvent* apChain)
 {
-    using enum Hooks::InputRoute;
     const Callback callback;
     if (!s_enabled)
-        return Forward;
+        return false;
     std::vector<Ui::Button> buttons;
     using Device = Ui::Button::Device;
     while (const auto cButton = Adapter::NextButton(apChain))
@@ -106,9 +105,7 @@ Hooks::InputRoute TakeInput(const InputEvent* apChain)
             {cButton->mouse ? Device::Mouse : Device::Keyboard, cButton->code, cButton->press, cButton->release});
     const auto input = s_pipeline->ui.TakeInput(buttons);
     // A pick commits after publication. Read the same live boundary as save requests.
-    if (input.guardGuest && Runtime::Access()->mode == SaveMode::Guest)
-        return Releases;
-    return input.taken ? Overlay : Forward;
+    return input.taken || (input.guardGuest && Runtime::Access()->mode == SaveMode::Guest);
 }
 } // namespace
 
@@ -125,7 +122,7 @@ void Initialize() noexcept
                            .cursorDisplay = [] { Draw(true); },
                            .render = [] { Draw(false); },
                            .pollDevices = &PollDevices,
-                           .takeInput = &TakeInput});
+                           .releasesOnly = &ReleasesOnly});
     s_enabled = true;
 }
 

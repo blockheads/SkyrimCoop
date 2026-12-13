@@ -64,7 +64,7 @@ uint32_t s_animations{};
 bool s_equipping{}, s_unequipping{};
 
 // Device polling may run on the loading thread. Read just this chain, never a menu or a sink.
-void InputSent(const InputEvent* apEvent, Hooks::InputRoute aRoute)
+void InputSent(const InputEvent* apEvent, bool aReleasesOnly)
 {
     for (auto* event = apEvent; event; event = event->pNext)
     {
@@ -74,8 +74,7 @@ void InputSent(const InputEvent* apEvent, Hooks::InputRoute aRoute)
         const auto* button = reinterpret_cast<const ButtonEvent*>(event);
         if (!button->IsPress() && !button->IsRelease())
             continue;
-        const bool taken = aRoute == Hooks::InputRoute::Overlay ||
-                           (aRoute == Hooks::InputRoute::Releases && !button->IsRelease());
+        const bool taken = aReleasesOnly && !button->IsRelease();
         const auto* name = button->userEvent.AsAscii();
         spdlog::info("Input: {} 0x{:X} '{}' {} to {}", event->device == InputEvent::kMouse ? "mouse" : "keyboard",
                      button->idCode, name ? name : "", button->IsPress() ? "press" : "release", taken ? "UI" : "game");

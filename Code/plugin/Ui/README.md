@@ -193,6 +193,8 @@ The adapter samples menus, HUD clips and the cursor during publication. The rend
 view per [draw](../../../docs/re/systems/ui-rendering.md), including
 [loading frames](../../../docs/re/systems/main-loop-and-papyrus-vm.md). Input callbacks borrow one
 chain and forward plain buttons, including an empty span when chat owns a chain with no button events.
+When chat, a picker key or a guest transition takes the poll, the hook still forwards button releases.
+For example, a player who opens chat while walking can let go of W while typing.
 Drawing handles hit testing and scrolling. Copy runs on the next main-thread update.
 
 | Intent | Plugin input |
