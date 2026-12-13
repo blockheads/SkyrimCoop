@@ -172,6 +172,10 @@ cannot show acquisition age, establish a freed owner or prove the absence of a d
 
 ### Windows test gate
 
+Only the Windows `UnitTests` binary exercises `[private-files]`. The Windows tests step of
+`scripts/check.sh` runs it through `scripts/check_windows_tests.sh` on Linux. It uses disposable
+directories and real Windows file handles for transfer reservation, publication and cleanup.
+
 On Linux the full gate runs the suites first with ASan and UBSan, then with the Windows
 plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
 Steam nor a Skyrim installation. In Git Bash the suites run once as native Windows executables.

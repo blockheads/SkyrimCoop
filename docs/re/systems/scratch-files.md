@@ -38,7 +38,7 @@ the matching load callbacks. A player-load detour must let the coordinator's own
 terminal result call `Clear()` between frames. Retry failed removals. On pre-revert refusal also call
 `ClearFade()` to force-hide the Fader and Journal menus.
 
-The scratch name encodes no character ID. A guest can keep zero. If the host uses this path to restore
+The scratch name encodes no character ID. The incoming name is always a bare stem. A guest can keep zero. If the host uses this path to restore
 a checkpoint, the coordinator must reselect the checkpoint's ID after successful load with
 `SetCurrentCharacter(id)`, which obtains the live game's modded flag from 441528.
 
@@ -55,11 +55,27 @@ receipt before publishing `.ess`. [MoveFileExW](https://learn.microsoft.com/en-u
 runs in that same directory without the replacement flag. Check the identity again before Skyrim
 receives the name. On restart the same record covers either side of the rename.
 
-On output, 35773 publishes the file inside Skyrim. Record its final identity and the SKSE file's
-as soon as a successful synchronous save returns, before reading either payload. The game can
-still quit between its own rename and the receipt reaching disk. Preserve files without proof,
-including saves from versions that wrote no receipt. An ordinary player save can have a matching
-name, even with the same party data.
+On output, 35773 publishes the file inside Skyrim. Keep the pair in `Saves\SkyrimCoop`, outside
+[Continue's top-level scan](save-game.md#continue-and-the-load-list-2026-11-27). The transfer reserves
+its `.slot` with exclusive creation **before** either writer runs. On a successful capture, record the
+final identities before reading the payload. A crash in Skyrim can leave a reservation with no proof.
+Keep such files outside the list and never delete them by matching the name. A player can replace a
+file, even with another save from the same party.
+
+[Steam 1.7.104 reads](../journal/1.7.104/rewrite-handlers.tsv) show 35727 passing the supplied name
+at +0x1ce to 35724. That call stores it at file +0xbb0. SKSE 2.3.1 takes this field in
+`Hooks_SaveLoad.cpp`. In `Serialization.cpp`, `SetSaveName` removes an optional extension and
+`MakeSavePath` appends the name under the configured local save folder. On the game side, 109284
+keeps the relative name, 109357 appends it to the folder at RVA 0x159cb4e and 35773 uses the same
+field for the final rename. Check the resolved path before passing the generated name to the writer.
+The three explicit flushes on input order the two payloads and their receipt for power loss. They
+run at a loading boundary.
+
+For the Proton 10 check, [KernelBase](https://github.com/ValveSoftware/wine/blob/proton_10.0/dlls/kernelbase/file.c#L2821-L2829)
+gets the serial through the volume query. [NTDLL](https://github.com/ValveSoftware/wine/blob/proton_10.0/dlls/ntdll/unix/file.c#L7033-L7052)
+returns the mount manager's value. [The mount manager](https://github.com/ValveSoftware/wine/blob/proton_10.0/dlls/mountmgr.sys/device.c#L151-L162)
+can read `.windows-serial` for a mapped directory. A file index can be reused. Keep all the
+comparisons, including size and timestamps. A changed volume identity preserves the files.
 
 Windows `UnitTests "[private-files]"` uses actual files in a disposable directory. It checks the
 two sides of publication, a failed receipt, a live owner, an interrupted capture, replacement,
