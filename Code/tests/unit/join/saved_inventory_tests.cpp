@@ -10,7 +10,7 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     const ItemId mug{12};
     save.inventory.stock.push_back({merchant, mug, 10, 2, 20});
     save.inventory.objects.push_back({cup, StackKey{mug}, true, {}, {cup}});
-    save.inventory.aliases.push_back({SubjectId{33}, merchant, mug});
+    save.inventory.legacyAliases.push_back({SubjectId{33}, merchant, mug});
     REQUIRE(ValidSave(save));
 
     SECTION("the same cup is present and absent")
@@ -21,9 +21,9 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     {
         save.inventory.stock.push_back({merchant, ItemId{13}, 11, 3, 21});
     }
-    SECTION("the same quest stack appears twice")
+    SECTION("a legacy save repeats the same quest stack")
     {
-        save.inventory.aliases.push_back({SubjectId{33}, cup, mug});
+        save.inventory.legacyAliases.push_back({SubjectId{33}, cup, mug});
     }
     SECTION("a merchant lists an item twice")
     {

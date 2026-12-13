@@ -104,11 +104,12 @@ struct SavedStock
 struct SavedInventory
 {
     std::vector<LooseItem> objects;
-    std::vector<AliasStack> aliases;
+    // Reserved by co-save v23. Validate older records on read. Live bindings travel with their exact stacks.
+    std::vector<AliasStack> legacyAliases;
     std::vector<SavedStock> stock;
     template <class T> void Fields(T& a) noexcept
     {
-        a(Wire::List(objects, 1000000), Wire::List(aliases, 65536), Wire::List(stock, 65536));
+        a(Wire::List(objects, 1000000), Wire::List(legacyAliases, 65536), Wire::List(stock, 65536));
     }
     bool operator==(const SavedInventory&) const = default;
 };

@@ -146,7 +146,7 @@ bool ValidInventory(const SavedInventory& aInventory)
         }
     }
     std::set<SubjectId> stacks;
-    for (const auto& list : aInventory.aliases)
+    for (const auto& list : aInventory.legacyAliases)
         if (!stacks.insert(list.stack).second)
             return false;
 
@@ -210,7 +210,6 @@ WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey
     result.characters.push_back(aCharacter);
     result.characters.back().receivedThrough = 0;
     result.inventory.objects = aWorld.inventory.objects;
-    result.inventory.aliases = aWorld.inventory.aliases;
     result.actors = aWorld.actors;
     // Motion and graph points come from their current writers when the image has loaded.
     return result;
