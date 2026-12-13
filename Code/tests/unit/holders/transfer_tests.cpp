@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 #include <holders/rules/Transfer.h>
 #include <inventory/StackTypes.h>
+#include <party/rules/Payment.h>
 
 namespace
 {

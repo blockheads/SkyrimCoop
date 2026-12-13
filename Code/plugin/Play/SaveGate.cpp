@@ -177,6 +177,8 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
             if (const auto chooser = screens->WaitingFor())
                 return Refuse(request, *view, SaveFailure::Question, *chooser);
         const auto scripts = input ? input->ActiveScripts() : nullptr;
+        if (scripts && !IsAutosave(request))
+            scripts->InterruptGifts();
         if (scripts && scripts->PaymentPending())
             return Refuse(request, *view, SaveFailure::Busy);
     }

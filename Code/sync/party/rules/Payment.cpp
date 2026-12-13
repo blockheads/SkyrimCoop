@@ -3,6 +3,13 @@
 
 namespace Coop
 {
+int32_t AddGiftValue(int32_t aTotal, int32_t aUnit, int32_t aMoved)
+{
+    const auto count = aMoved < 0 ? -static_cast<int64_t>(aMoved) : aMoved;
+    const auto value = count * std::max(0, aUnit);
+    return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aTotal + value));
+}
+
 int64_t CountItem(const Bag& aBag, ItemId aItem, ItemScope aScope)
 {
     int64_t count{};

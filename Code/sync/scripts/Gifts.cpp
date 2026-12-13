@@ -1,6 +1,7 @@
 #include <Messages/HolderMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <party/rules/Payment.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Invocation.h>
 
@@ -27,6 +28,18 @@ ScriptPost ScriptCallbacks::WaitForGift(WaitingStack aStack, const ScriptCause& 
     return ScriptPost::Queued;
 }
 
+void ScriptCallbacks::InterruptGifts()
+{
+    const std::lock_guard lock(m_lock);
+    for (auto& [_, wait] : m_gifts)
+    {
+        if (wait.step == GiftStep::Pending)
+            wait.step = GiftStep::Closed;
+        else if (wait.step == GiftStep::Showing)
+            wait.step = GiftStep::Interrupted;
+    }
+}
+
 std::optional<GiftOffer> Scripts::GiftFor(GameLoop, PlayerId aPlayer) const
 {
     const std::lock_guard lock(m_input->m_lock);
@@ -41,9 +54,11 @@ void Scripts::RecordGift(GameLoop, PlayerId aPlayer, GiftProgress aProgress)
     using Step = ScriptCallbacks::GiftStep;
     const std::lock_guard lock(m_input->m_lock);
     auto* wait = Find(m_input->m_gifts, aPlayer);
-    if (!wait || wait->step != Step::Showing || wait->offer.ticket != aProgress.ticket)
+    // A save request can arrive inside the native transfer. Its observed part still counts.
+    if (!wait || wait->offer.ticket != aProgress.ticket ||
+        (wait->step != Step::Showing && wait->step != Step::Interrupted))
         return;
-    wait->value = GiftTotal(wait->value, aProgress.value);
+    wait->value = AddGiftValue(wait->value, aProgress.value);
     if (aProgress.closed)
         wait->step = Step::Closed;
 }
@@ -72,7 +87,8 @@ void Scripts::Gifts(GameLoop, bool aHasHolders)
                 ++it;
                 continue;
             }
-            if (!m_input->m_closed && (wait.step == Step::Showing || wait.step == Step::Abandoned))
+            if (!m_input->m_closed &&
+                (wait.step == Step::Showing || wait.step == Step::Interrupted || wait.step == Step::Abandoned))
             {
                 wait.offer.cancelled = true;
                 send.emplace_back(player, wait.offer);

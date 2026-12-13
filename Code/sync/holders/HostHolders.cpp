@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
 #include <holders/rules/Barter.h>
+#include <party/rules/Payment.h>
 #include <utility>
 
 namespace Coop

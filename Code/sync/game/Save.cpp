@@ -189,6 +189,7 @@ std::optional<WorldSave> Game::SavePoint()
 {
     if (!m_live->host)
         return {};
+    m_live->scripts.Input()->InterruptGifts();
     auto& host = *m_live->host;
     const auto& batch = host.visits.capture;
     if (!ReadyToSave(host, batch ? &*batch : nullptr))
@@ -236,6 +237,8 @@ PartyArchive::Record DepartureRecords(SaveAccess aPoint)
 
 PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
 {
+    if (aLeaving)
+        aHost.ScriptInput()->InterruptGifts();
     auto bytes = aHost.SavingRecords();
     m_samples = bytes ? aHost.SaveSamples() : GuestSamples{};
     if (bytes && aLeaving)

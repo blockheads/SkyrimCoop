@@ -1,11 +1,11 @@
-#include <algorithm>
 #include <holders/rules/Transfer.h>
 
 namespace Coop
 {
 GiftAction NextGiftStep(const GiftWindow& aWindow, bool aReady, bool aVisible, uint64_t aNow)
 {
-    const bool expired = aWindow.since && aNow - *aWindow.since >= 2000;
+    constexpr uint64_t kOpenTimeoutMs = 2000;
+    const bool expired = aWindow.since && aNow - *aWindow.since >= kOpenTimeoutMs;
     const bool ours = aWindow.step != GiftStep::WaitingForCopy;
     if (aWindow.offer.cancelled || (ours && !aReady))
     {
@@ -39,10 +39,4 @@ bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& 
            (aOffer->showStolen || move.stack.item.owner == ItemId{});
 }
 
-int32_t AddGiftValue(int32_t aTotal, int32_t aUnit, int32_t aMoved)
-{
-    const auto count = aMoved < 0 ? -static_cast<int64_t>(aMoved) : aMoved;
-    const auto value = count * std::max(0, aUnit);
-    return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aTotal + value));
-}
 } // namespace Coop

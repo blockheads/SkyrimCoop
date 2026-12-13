@@ -9,7 +9,6 @@ namespace Coop
 [[nodiscard]] const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause);
 [[nodiscard]] bool RemoteOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody);
 [[nodiscard]] bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer& aOffer, uint32_t aForm);
-[[nodiscard]] int32_t GiftTotal(int32_t aTotal, int32_t aValue);
 [[nodiscard]] ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause);
 [[nodiscard]] ScriptCause MarkSetup(ScriptCause aCause, std::string_view aName);
 [[nodiscard]] UpdateEvent UpdateFor(std::string_view aName);

@@ -129,11 +129,6 @@ bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer
     return owner->alive && std::ranges::none_of(aView.party, [&](const auto& p) { return p.body == aOffer.provider; });
 }
 
-int32_t GiftTotal(int32_t aTotal, int32_t aValue)
-{
-    return aTotal + std::clamp(aValue, 0, INT32_MAX - aTotal);
-}
-
 ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
 {
     if (aCause.personal || aCause.world != aView.world || aCause.line.player == PlayerId{})
