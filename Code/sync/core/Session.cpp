@@ -132,9 +132,11 @@ std::vector<Delivery> Session::Drain()
 {
     auto batch = m_inbox->Take();
     std::vector<Delivery> result;
-    for (auto it = batch.begin(); it != batch.end(); ++it)
+    std::span remaining{batch};
+    while (!remaining.empty())
     {
-        const auto& entry = *it;
+        const auto& entry = remaining.front();
+        remaining = remaining.subspan(1);
         Wire::Buffer::Reader reader(entry.bytes);
         WorldId world{};
         Wire::Read(reader, world);
@@ -158,12 +160,12 @@ std::vector<Delivery> Session::Drain()
             continue;
         result.push_back(std::move(message));
         const auto& notice = result.back().notice;
-        if (m_local != m_host && notice && notice->GetOpcode() == kNotifyReload && it + 1 != batch.end())
+        if (m_local != m_host && notice && notice->GetOpcode() == kNotifyReload && !remaining.empty())
         {
             // The next packet may be another transition, stamped with the replacement world.
             // Keep it ahead of later arrivals. If the reload is refused, the current session's
             // world check discards the replacement world's packets on the next drain.
-            m_inbox->Prepend({it + 1, batch.end()});
+            m_inbox->Prepend(remaining);
             break;
         }
     }
