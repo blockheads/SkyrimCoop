@@ -805,8 +805,11 @@ TEST_CASE_METHOD(ClockGames, "Either player's wait holds for the other player's 
 }
 
 TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated request order",
-                 "[time][wait][req:features/time:R1][req:party/the-partys:R7]")
+                 "[time][wait][rest-refusal][req:features/time:R1][req:party/the-partys:R7]"
+                 "[req:general/own-game-first:R2][req:features/tools:R2]")
 {
+    static_cast<void>(host.Tools().DrainChat());
+    static_cast<void>(guest.Tools().DrainChat());
     SECTION("The host cannot start while the guest fights")
     {
         away.local.combat = true;
@@ -822,6 +825,9 @@ TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated re
     {
         guest.Time().Choose({1, true});
         guest.Time().Cancel();
+        Settle();
+        CHECK(host.Tools().DrainChat().empty());
+        CHECK(guest.Tools().DrainChat().empty());
     }
     SECTION("A guest already in the inbox beats the host, and the losing choice still follows")
     {
@@ -835,6 +841,11 @@ TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated re
         CHECK(home.sleeping);
         CHECK(home.remaining == 3600);
         CHECK(away.remaining == 3600);
+        const auto lines = host.Tools().DrainChat();
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front().system);
+        CHECK(lines.front().text.find("already") != std::string::npos);
+        CHECK(guest.Tools().DrainChat().empty());
         return;
     }
     Settle();

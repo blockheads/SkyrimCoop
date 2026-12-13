@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/ConversationGames.h>
+#include <fake/FakeCombat.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMap.h>
 #include <fake/FakeSave.h>
@@ -28,6 +29,7 @@ struct TravelingGame
     FakeTravel native{playback};
     FakeSave files{items, copies};
     FakeTime clock;
+    FakeCombat combat;
     FakeMap map;
     FakeScripts scripts;
     FakeScenes scenes;
@@ -58,6 +60,7 @@ struct TravelingGame
                 .movement = &playback,
                 .saves = aTransfer ? &files : nullptr,
                 .time = &clock,
+                .combat = &combat,
                 .travel = &native,
                 .companions = &native,
                 .dialogue = &menu,
