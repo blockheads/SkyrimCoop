@@ -101,6 +101,8 @@ TEST_CASE("Boarding uses current nodes behind the driver of this ride", "[mounts
     SeatView seen;
     seen.nodes = nodes;
     CHECK_FALSE(BoardingNodes(world, rider, driven, seen));
+    seen.slot = Interaction{world, rider, horse, 44, 1, ride};
+    CHECK_FALSE(BoardingNodes(world, rider, driven, seen));
     seen.slot = Interaction{world, driver, horse, 44, 1, ride};
     CHECK(BoardingNodes(world, rider, driven, seen) == nodes);
     CHECK_FALSE(BoardingNodes(WorldId{10}, rider, driven, seen));
