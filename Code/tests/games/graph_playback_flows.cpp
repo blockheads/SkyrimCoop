@@ -509,13 +509,25 @@ TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops
 }
 
 TEST_CASE_METHOD(PlaybackGames, "Copy hands settle against the owner even if a graph replacement lost the draw event",
-                 "[equipment][animation][req:features/actors:E5][req:general/same-on-every-game:R4]")
+                 "[equipment][animation][players][weapon-draw]"
+                 "[req:features/actors:E5][req:general/same-on-every-game:R4]")
 {
-    auto owner = Dressed(guard);
-    auto& shown = awayActors.actors.at(guard.actor);
+    const auto body = GENERATE(guard, first);
+    auto owner = Dressed(body);
+    host.Actors().Report(owner);
+    Frames(9);
+    auto& shown = awayActors.actors.at(body.actor);
+    const auto startStream = [&] {
+        const auto& local = home.local.at(body.actor);
+        auto point = Loop(local.graph);
+        point.next.stream.body = body;
+        home.captured = point;
+        home.Emit(local, point);
+        Frames(2);
+    };
     const bool before = GENERATE(true, false);
     if (before)
-        Point(Loop());
+        startStream();
     for (const bool drawn : {false, true})
     {
         owner.state.drawn = drawn;
@@ -525,7 +537,7 @@ TEST_CASE_METHOD(PlaybackGames, "Copy hands settle against the owner even if a g
         // A state of 2 still reads sheathed, and 5 still reads drawn. Neither has reached its end.
         shown.weaponChanging = true;
         if (!before && !drawn)
-            Point(Loop());
+            startStream();
         Frames(5);
         CHECK_FALSE(shown.weaponChanging);
         CHECK(shown.state.drawn == drawn);
