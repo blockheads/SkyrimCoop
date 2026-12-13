@@ -35,3 +35,12 @@ the former working harness and the address library. Only a harness build registe
   order. The two known callers retain their classification. Other calls go straight through.
 
 The harness-only callbacks still need live scenario coverage after the rewrite.
+
+## Ingredient and enchantment knowledge
+
+The harness command `knowledge` reads the form directly in
+[ItemFixture](../../../Code/harness/TestHarness/Play/ItemFixture.cpp). It reports the low four
+bits of an ingredient's known effects and its use count. For an enchantment it follows the base
+link, when present, and reports the player's knowledge flag there. This command only observes.
+The scenario still has to eat the ingredient or disenchant an item at the table. The read can run
+with that menu open because it holds no pointer into the inventory.

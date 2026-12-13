@@ -100,10 +100,15 @@ The check pins the reviewed observer headers and slots to their files and reject
 [HostInventory](../../Code/sync/inventory/HostInventory.h) each declare `friend struct InventoryOrders`.
 These two unconditional declarations grant private access in production headers. They are outside
 the conditional count because neither compiles a harness branch. Only the
-[fake fixture](../../Code/tests/fake/FakeInventory.cpp) defines `Restock`, `Quote`, `TradeAt` and
-`TakeAlias`. They stage stock and prices or submit packets, including host loopback. Use the
-[holder flows](../../Code/tests/games/holder_transfer_flows.cpp) for the `HolderInput` route a menu
-uses. Keep test methods out of production interfaces.
+[fake fixture](../../Code/tests/fake/FakeInventory.cpp) defines `Restock`, `Quote` and `TradeAt`.
+They stage stock and prices or submit packets, including host loopback. The
+[holder flows](../../Code/tests/games/holder_transfer_flows.cpp) use the same `HolderInput` as a menu.
+
+A third access point is the protected `Game::Active()`. It lends the current world's seats to
+host startup and to [FixtureGame](../../Code/tests/fake/FixtureGame.h). Only the fixture can
+seat test players directly with a default character ID. This skips authentication and save transfer.
+Use the [transport flows](../../Code/tests/games/transport_flows.cpp) to exercise those steps.
+A host reload prepares the same seats on the new world before it replaces the old one.
 
 The online callback sees only the account and friend queries in `SteamDirectory`, the room,
 the game and the join panel. It cannot accept a Steam invite or poll the transport. Tests drive
@@ -860,7 +865,9 @@ named or when a second-account configuration is present; they are not part of an
 `COOP_PACK=1` (or a pack name/directory, MCP `duo_start(pack=true)` or `pack="<name>"`)
 uses the pack's SKSE, load order and INIs. The Linux harness detects the runtime from `SkyrimSE.exe`
 unless overridden. Verify Steam 1.7.104 before normal development runs. Historical pack timings
-below describe a different runtime. Pack preparation and optimization stay outside SkyrimCoop
+below describe a different runtime. The configured `gts` pack reported 1.6.1170 on 2026-12-12.
+Keep its launch check with the deferred compatibility work until a 1.7.104 pack is available or
+legacy validation is requested. Pack preparation and optimization stay outside SkyrimCoop
 (for example `SSESlopTweaks/scripts/prepare-pack.sh`).
 
 - **Lookup order (`COOP_PACK`)**:
