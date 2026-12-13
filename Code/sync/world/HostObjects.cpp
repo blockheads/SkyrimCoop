@@ -102,6 +102,7 @@ void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
 {
     if (const auto* cell = std::get_if<LoadedCell>(&aEvent))
     {
+        ++m_cellLoads;
         if (!m_missing.empty())
             m_loadedCells.insert(cell->form);
         return;
@@ -286,6 +287,7 @@ void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
             row.due = m_frame;
             m_nextRetry = m_frame;
             row.retries = 0;
+            row.cellProbe = false;
             return;
         }
     }
@@ -310,7 +312,7 @@ void HostObjects::RetryRefreshes(WorldPort& aPort)
         return;
     m_nextRetry = UINT64_MAX;
     constexpr size_t budget = 8;
-    std::vector<ObjectOrder> ready;
+    std::vector<std::pair<ObjectOrder, bool>> ready;
     for (auto& [player, waiting] : m_missing)
     {
         for (auto& row : waiting)
@@ -320,16 +322,18 @@ void HostObjects::RetryRefreshes(WorldPort& aPort)
             {
                 row.due = m_frame;
                 row.retries = 0;
+                row.cellProbe = false;
             }
             else if (!m_loadedCells.empty() && ProbeOnCellLoad(row.request.observed, row.due))
             {
                 // 19146 fires even when some references never get 3D. Check once next frame
                 // so exact matches have this frame's budget and a miss goes back to sleep.
                 row.due = m_frame + 1;
+                row.cellProbe = true;
             }
             if (row.due <= m_frame && ready.size() < budget)
             {
-                ready.push_back({player, row.request});
+                ready.emplace_back(ObjectOrder{player, row.request}, std::exchange(row.cellProbe, false));
                 row.due = NextRefreshRead(m_frame, row.retries);
                 if (row.due != UINT64_MAX)
                     ++row.retries;
@@ -338,10 +342,12 @@ void HostObjects::RetryRefreshes(WorldPort& aPort)
         }
     }
     // Native reads can reenter Leave. Keep values across the call and find the same reader afterwards.
-    for (const auto& order : ready)
+    for (const auto& [order, cellProbe] : ready)
     {
         if (!Current(order))
             continue;
+        if (cellProbe)
+            ++m_sleepingCellReads;
         const auto here = Read(aPort, order.use.id);
         auto* waiting = Find(m_missing, order.player);
         if (!here || !waiting)

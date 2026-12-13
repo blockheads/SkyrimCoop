@@ -42,7 +42,7 @@ class HostObjects
     }
     [[nodiscard]] ObjectCounts Counts() const
     {
-        return {m_records.size(), m_picks.size(), m_ignoredMoves};
+        return {m_records.size(), m_picks.size(), m_ignoredMoves, m_cellLoads, m_sleepingCellReads};
     }
     [[nodiscard]] ObjectId Id(uint32_t aForm) const;
     [[nodiscard]] ObjectAddress CreatedAddress(ObjectId aId) const;
@@ -59,6 +59,7 @@ class HostObjects
         ObjectUse request;
         uint64_t due{};
         unsigned retries{};
+        bool cellProbe{}; // Keep the wake reason until the read gets its turn in the frame budget.
 
         [[nodiscard]] bool Matches(const ObjectUse& aUse) const
         {
@@ -110,6 +111,7 @@ class HostObjects
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
     std::map<PlayerId, ActionId> m_joining;
     uint64_t m_ignoredMoves{};
+    uint64_t m_cellLoads{}, m_sleepingCellReads{};
     std::vector<NpcMove> m_moves;
     std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;

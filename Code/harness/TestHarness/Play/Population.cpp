@@ -321,6 +321,7 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     const auto hits = Coop::LocalPlay::SpellCounts();
     const auto waits = Coop::LocalPlay::ReadCopyWaits();
     const auto motion = Coop::LocalPlay::SentMotion();
+    const auto objects = Coop::LocalPlay::ReadObjects();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
             {"leveled_picks", registry->LeveledPicks()},
@@ -332,6 +333,8 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             {"sent_motion", {{"samples", motion.samples}, {"bytes", motion.bytes}}},
             {"package_changes", view ? view->packageChanges : 0},
             {"package_only", view ? view->packageOnly : 0},
+            {"cell_loads", objects.host.cellLoads},
+            {"sleeping_cell_reads", objects.host.sleepingCellReads},
             {"spell_landings",
              {{"unsupported", hits.unsupported},
               {"rejected", hits.rejected},

@@ -27,6 +27,7 @@ struct ObjectCounts
     uint64_t records{};
     uint64_t pendingGrants{};
     uint64_t ignoredMoves{};
+    uint64_t cellLoads{}, sleepingCellReads{};
 };
 
 struct ObjectFacts
