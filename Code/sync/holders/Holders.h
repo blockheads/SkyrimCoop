@@ -55,6 +55,8 @@ class Holders
     Session& m_session;
     HolderPort* m_pPort{};
     std::deque<HolderInput> m_inputs;
+    void RequestList(ActorLife aViewer, const std::optional<HolderTarget>& aTarget,
+                     std::shared_ptr<HolderList> aList, bool aBarter = false);
     void CloseMenu();
     std::optional<HolderTarget> m_open;
     std::shared_ptr<HolderList> m_list;

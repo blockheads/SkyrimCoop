@@ -30,6 +30,27 @@ void Holders::Changed(uint32_t aForm)
         m_changed.insert(aForm);
 }
 
+void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& aTarget,
+                          std::shared_ptr<HolderList> aList, bool aBarter)
+{
+    const bool closing = m_open.has_value();
+    if (m_open && m_open->id.life == LifeId{})
+        m_replicas.erase(m_open->id);
+    CloseMenu();
+    if (closing || aTarget)
+    {
+        HolderRequest open{aViewer, aTarget ? aTarget->id : HolderId{}, ++m_press};
+        if (aTarget && aBarter)
+        {
+            open.barter.emplace();
+            m_opening = open.press;
+        }
+        m_session.Send(MessageFrom<RequestHolder>(open));
+    }
+    m_open = aTarget;
+    m_list = std::move(aList);
+}
+
 void Holders::CloseMenu()
 {
     if (m_list)
@@ -155,22 +176,7 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
                 if (current->handle != target->handle)
                     target.reset();
             }
-            const bool closing = m_open.has_value();
-            if (m_open && m_open->id.life == LifeId{})
-                m_replicas.erase(m_open->id);
-            CloseMenu();
-            if (closing || target)
-            {
-                HolderRequest open{aView.local, target ? target->id : HolderId{}, ++m_press};
-                if (target && input.barter)
-                {
-                    open.barter.emplace();
-                    m_opening = open.press;
-                }
-                m_session.Send(MessageFrom<RequestHolder>(open));
-            }
-            m_open = target;
-            m_list = input.list;
+            RequestList(aView.local, target, input.list, input.barter.has_value());
             if (m_list && !m_open)
                 m_refusal = Reason::Gone;
         }
@@ -323,8 +329,6 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     if (!m_pPort)
         return {};
     Send(aView, aSources, aCreated);
-    if (m_gift && m_inputs.empty())
-        ShowGift(aView, aNow);
     if (apHost)
     {
         for (const auto id : m_births)
@@ -334,6 +338,8 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     }
     else
         Present(aView, aCreated);
+    if (m_gift && m_inputs.empty())
+        ShowGift(aView, aNow);
     m_changed.clear();
     for (const auto earned : m_earned)
         m_pPort->EarnSpeech(earned);

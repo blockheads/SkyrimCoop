@@ -33,13 +33,14 @@ enum class LootOwner : uint8_t
     Copy
 };
 
-// One ContainerMenu show. The UI may close it or reopen the same handle while a read is pending.
+// One list, including a hidden read before choosing a gift. The same handle can reopen during a read.
 struct HolderList
 {
-    explicit HolderList(uint32_t aHandle) : handle(aHandle)
+    explicit HolderList(uint32_t aHandle, uint64_t aGift = 0) : handle(aHandle), gift(aGift)
     {
     }
     const uint32_t handle;
+    const uint64_t gift;
     std::atomic<bool> ready;
 };
 

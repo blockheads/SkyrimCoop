@@ -33,20 +33,41 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
 {
     auto& window = *m_gift;
     const auto& offer = window.offer;
-    const auto target = LocalTarget({offer.provider.actor, offer.provider.life}, aView);
+    auto target = LocalTarget({offer.provider.actor, offer.provider.life}, aView);
     if (!window.since)
         window.since = aNow;
-    const bool ready = aView.local == offer.picker && target && target->copy;
+    const bool listed = m_list && m_list->gift == offer.ticket;
+    auto ready = GiftReady::Missing;
+    if (aView.local == offer.picker && target && target->copy && GiftProviderAlive(aView, offer.provider))
+    {
+        ready = GiftReady::Copy;
+        if (listed && m_list->ready && m_open && m_open->copy == target->copy)
+            ready = GiftReady::Stock;
+    }
     switch (NextGiftStep(window, ready, m_pPort->GiftOpen(), aNow))
     {
     case GiftAction::Wait:
         return;
-    case GiftAction::Open:
-        if (m_pPort->OpenGift(*target->copy, offer))
+    case GiftAction::ReadStock:
+        // An actor report includes equipment only. GiftMenu takes its list once, at Show.
+        if (!m_open)
         {
-            window.step = GiftStep::Opening;
+            const auto local = m_pPort->Read(*target);
+            if (!local || !local->handle)
+                return;
+            target->handle = local->handle;
+            RequestList(aView.local, target, std::make_shared<HolderList>(local->handle, offer.ticket));
+            window.step = GiftStep::WaitingForStock;
             window.since = aNow;
         }
+        return;
+    case GiftAction::Open:
+        if (!m_pPort->OpenGift(*target->copy, offer))
+            return;
+        if (listed)
+            RequestList(aView.local, {}, {});
+        window.step = GiftStep::Opening;
+        window.since = aNow;
         return;
     case GiftAction::Showing:
         window.step = GiftStep::Open;
@@ -57,6 +78,8 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
     case GiftAction::Finish:
         break;
     }
+    if (listed)
+        RequestList(aView.local, {}, {});
     if (!offer.cancelled)
         FinishGift(offer);
     m_gift.reset();
@@ -64,7 +87,7 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
 
 void Holders::EndGift(GameLoop, bool aReplaced)
 {
-    if (m_gift && !aReplaced && m_gift->step != GiftStep::WaitingForCopy)
+    if (m_gift && !aReplaced && (m_gift->step == GiftStep::Opening || m_gift->step == GiftStep::Open))
         m_pPort->CloseGift();
     m_gift.reset();
 }
