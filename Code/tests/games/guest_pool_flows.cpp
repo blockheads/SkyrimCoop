@@ -98,6 +98,30 @@ TEST_CASE("A host reload restores the guest's pools at the save, even between fu
     CHECK(restored.cooldowns.at(0xe40c8) == (earlier ? 97 : 93));
 }
 
+TEST_CASE_METHOD(SaveGames, "One unusable guest pool cannot undo recovery or spending in the others",
+                 "[guest-pools][records][save][req:features/session:R2][req:party/each-players-own:R1]")
+{
+    brought.account = 202;
+    brought.sheet = Trained();
+    brought.sheet->personal.damage = {-80, -40, 0};
+    Arrive();
+    auto actor = Dressed(second);
+    actor.state.health = {100, 25, 125};
+    actor.state.magicka = GENERATE(ActorPool{110, -110, 0}, ActorPool{175, 0, 105}, ActorPool{110, 0, 111});
+    actor.state.stamina = {120, 0, 60};
+    guest.Actors().Report(actor);
+    Frame(4);
+
+    const std::array<float, 3> expected{0, -40, -60};
+    const SaveAccess point{SaveMode::Host, static_cast<uint64_t>(world), host.SavingRecords(), host.SaveSamples()};
+    CHECK(SavedGuest(point).damage == expected);
+    host.Leave(ben);
+    const auto offline = host.SavedCharacters(brought.account);
+    REQUIRE(offline.size() == 1);
+    REQUIRE(offline.front().sheet);
+    CHECK(offline.front().sheet->personal.damage == expected);
+}
+
 TEST_CASE_METHOD(SaveGames, "A pool report alone reaches the save until the guest reports a newer sheet",
                  "[guest-pools][records][save][req:features/session:R2][req:features/session:R3]"
                  "[req:party/each-players-own:R1]")
@@ -118,6 +142,12 @@ TEST_CASE_METHOD(SaveGames, "A pool report alone reaches the save until the gues
     const std::array<float, 3> damage{-70, -70, -50};
     CHECK(saved().damage == damage);
 
+    SECTION("A rejected sheet for another life cannot hide the pool observation")
+    {
+        guest.ReportCharacter(guestId, {second.actor, LifeId{99}}, *brought.sheet);
+        Frame();
+        CHECK(saved().damage == damage);
+    }
     SECTION("Leaving before the next host save keeps the last observed damage")
     {
         host.Leave(ben);
@@ -137,6 +167,12 @@ TEST_CASE_METHOD(SaveGames, "A pool report alone reaches the save until the gues
         newer.personal.damage = {-90, 0, -3};
         guest.ReportCharacter(guestId, second, newer);
         Frame();
+        CHECK(saved().damage == newer.personal.damage);
+
+        // A rejected appearance must not make the previous actor report newer than this sheet.
+        actor.looks.race = 0;
+        guest.Actors().Report(actor);
+        Frame(4);
         CHECK(saved().damage == newer.personal.damage);
     }
 }
