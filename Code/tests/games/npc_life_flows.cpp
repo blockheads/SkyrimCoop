@@ -360,7 +360,8 @@ TEST_CASE_METHOD(Village, "Health loss, healing and fractional hits converge on 
 }
 
 TEST_CASE_METHOD(Village, "An enchanted NPC spends and regains fortified magicka through a missing model",
-                 "[values][fortified-pools][req:general/same-on-every-game:R2][req:general/arriving-later:R1]")
+                 "[values][fortified-pools][fortified-record][req:general/same-on-every-game:R2]"
+                 "[req:general/arriving-later:R1]")
 {
     auto& magicka = Resident().actor->state.magicka;
     magicka = {175, 30, 205};
@@ -443,7 +444,7 @@ TEST_CASE_METHOD(FightGames, "The following guest retries a refused death on the
 }
 
 TEST_CASE_METHOD(Village, "A temporary NPC returning to the party dies on the replacement copy alone",
-                 "[death][death-after-travel][req:general/once:R3]")
+                 "[death][death-after-travel][travel][req:general/once:R3]")
 {
     constexpr uint32_t kTemporary = 0xff001139;
     constexpr auto kCreated = NpcSubject(kTemporary);

@@ -63,7 +63,7 @@ TEST_CASE_METHOD(PairGames, "The latest equipment change waits for native pair c
 }
 
 TEST_CASE_METHOD(PairGames, "A guest pair overtakes an earlier swing still loading on the host",
-                 "[kill-move][animation][replay][req:features/kill-moves:E4]")
+                 "[kill-move][animation][replay][pair-stream][replay-start][req:features/kill-moves:E4]")
 {
     const auto key = guest.playback.local.at(second.actor);
     home.playback.deferGraph = true;

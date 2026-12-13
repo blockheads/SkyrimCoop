@@ -515,7 +515,7 @@ TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades 
 }
 
 TEST_CASE_METHOD(Inn, "A refused draw retries without a new report and a real draw gets time to finish",
-                 "[copies][weapon-draw][req:features/animation:E15]")
+                 "[copies][weapon-draw][actor-state][req:features/animation:E15]")
 {
     auto& owner = homeActors.population->front().actor->state;
     owner.drawn = false;
@@ -574,7 +574,7 @@ TEST_CASE_METHOD(Inn, "Death between the down report and the state write wins on
 }
 
 TEST_CASE_METHOD(Inn, "A dying guard dropping his hands cannot order a sheathe on the guest",
-                 "[copies][weapon-draw][req:general/same-on-every-game:R4]")
+                 "[copies][weapon-draw][actor-state][req:general/same-on-every-game:R4]")
 {
     Scan();
     const auto& shown = awayActors.actors.at(kInnkeeper);
@@ -912,7 +912,7 @@ TEST_CASE_METHOD(Inn, "A host disable or deletion hides the placed actor without
 }
 
 TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without starting a local scene or breaking a save",
-                 "[ai][scene][copies][req:general/same-on-every-game:R1]")
+                 "[ai][scene][copies][scene-clear][req:general/same-on-every-game:R1]")
 {
     constexpr uint32_t scene = 0xc791a, package = 0x10ff42;
     Scan();

@@ -202,7 +202,8 @@ TEST_CASE_METHOD(BodyGames, "A quiet guest ragdoll cannot age the playback clock
 }
 
 TEST_CASE_METHOD(BodyGames, "A third player can move a previously dragged NPC and the host can wake it again",
-                 "[physics][corpse-drag][req:features/physics:R1][req:features/physics:E11]")
+                 "[physics][corpse-drag][mover][corpse-rest][ragdoll-part][req:features/physics:R1]"
+                 "[req:features/physics:E11]")
 {
     Fall(true);
     Frame(40);

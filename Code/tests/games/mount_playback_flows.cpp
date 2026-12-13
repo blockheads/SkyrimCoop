@@ -8,7 +8,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest can start it from the published input",
-                 "[mounts][one-rider][req:features/mounts:R1][req:features/mounts:E8]")
+                 "[mounts][one-rider][copies][guest-own-npc][req:features/mounts:R1][req:features/mounts:E8]")
 {
     constexpr uint32_t form = 0xff001234;
     const ActorLife horse{NpcSubject(form), LifeId{1}};
@@ -373,7 +373,7 @@ TEST_CASE_METHOD(RideGames, "Travel closes new ride presses but the current worl
 }
 
 TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and their synchronized mark answers",
-                 "[mounts][animation][req:features/animation:R3][req:features/mounts:R1]")
+                 "[mounts][animation][pair-stream][replay-start][req:features/animation:R3][req:features/mounts:R1]")
 {
     auto horse = Loop(1, 900);
     horse.next.stream.body = bay;

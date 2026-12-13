@@ -21,7 +21,7 @@ void Update(GraphRecorder& aGraph, uint64_t aTick, float aStep, GraphVariables a
 } // namespace
 
 TEST_CASE_METHOD(PlaybackGames, "A walking player advances a bone every viewer frame at independent frame rates",
-                 "[animation][graph-pace][copy-clock][req:features/animation:R4]")
+                 "[animation][graph-pace][copy-clock][copies][req:features/animation:R4]")
 {
     host.Actors().Report(Dressed(first));
     Frames(8);
