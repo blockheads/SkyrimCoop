@@ -506,6 +506,42 @@ TEST_CASE_METHOD(MenuFlow, "Unreadable party data explains why creation cannot b
     CHECK(port.departures.empty());
 }
 
+TEST_CASE_METHOD(MenuFlow, "A refused backup lets the player leave directly or back out through the picker",
+                 "[join][pick][req:features/session:R2][req:features/session:R6]")
+{
+    Open();
+    port.allowBackup = false;
+    Press(GENERATE(2u, 3u)); // Bring the current character or create one.
+    const auto refusal = Panel();
+    REQUIRE(refusal.state == JoinState::Refused);
+    const auto back = DecideJoinAction(refusal, refusal.revision, {});
+    REQUIRE(back.action == JoinAction::Dismiss);
+
+    SECTION("/leave cancels the live attempt under the notice")
+    {
+        const auto command = DecideJoinCommand(menu.Facts(RoomState::Connected), JoinCommand::Leave);
+        REQUIRE(command.action == JoinAction::Cancel);
+        menu.Stop();
+    }
+    SECTION("Back returns to the offer and a fresh Back withdraws it")
+    {
+        menu.Respond(back);
+        REQUIRE(Panel().state == JoinState::ChoosingCharacter);
+        REQUIRE(Panel().choices.size() == 4);
+        menu.Respond(back); // The notice's revision cannot cancel the restored picker.
+        CHECK(port.departures.empty());
+        Press({});
+    }
+
+    menu.Respond(back);
+    CHECK(port.departures == std::vector{GuestDeparture::Quit});
+    CHECK(port.selected == 0);
+    CHECK(port.sent.empty());
+    const auto idle = menu.Facts(RoomState::Idle);
+    CHECK_FALSE(DescribeJoin(idle).visible);
+    CHECK(DecideJoinCommand(idle, JoinCommand::Join).action == JoinAction::Join);
+}
+
 TEST_CASE_METHOD(MenuFlow, "A refused backup or creator start keeps the original game and picker",
                  "[join][creation][req:features/session:R6]")
 {

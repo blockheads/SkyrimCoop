@@ -345,7 +345,7 @@ TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits a
     const auto lines = host.Tools().DrainChat();
     REQUIRE(lines.size() == 1);
     CHECK(lines.front().system);
-    CHECK(lines.front().text.starts_with("A guest couldn't join."));
+    CHECK(lines.front().text == "A guest couldn't join because you loaded a save.");
     CHECK(host.Items().Status()->objects.at(cup).present);
     CHECK(homeBag.bag[plainMug] == 0);
     CHECK(host.SavingRecords());

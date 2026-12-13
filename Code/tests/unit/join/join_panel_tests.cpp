@@ -385,6 +385,29 @@ TEST_CASE("Simultaneous applicants see only their own offers, entry and failures
     CHECK(DecideJoinCommand(second, JoinCommand::Join).action == JoinAction::Join);
 }
 
+TEST_CASE("Leave follows the room behind a refusal and ignores a closed attempt",
+          "[join][panel][req:features/session:R2][req:features/session:R4][req:features/session:R6]")
+{
+    for (const auto room : {RoomState::Joining, RoomState::Connecting, RoomState::Connected})
+    {
+        const JoinFacts facts{.room = room, .reason = JoinReason::Refused};
+        CHECK(DescribeJoin(facts).state == JoinState::Refused);
+        CHECK(DecideJoinCommand(facts, JoinCommand::Leave).action == JoinAction::Cancel);
+    }
+    JoinFacts guest{
+        .room = RoomState::Connected, .hasGame = true, .entry = EntryPhase::Ready, .reason = JoinReason::Refused};
+    CHECK(DecideJoinCommand(guest, JoinCommand::Leave).action == JoinAction::Leave);
+    guest.leaving = true;
+    CHECK(DecideJoinCommand(guest, JoinCommand::Leave).action == JoinAction::Ignore);
+
+    for (const auto room : {RoomState::Idle, RoomState::Failed})
+    {
+        const JoinFacts closed{.room = room, .reason = JoinReason::Refused};
+        CHECK(DecideJoinCommand(closed, JoinCommand::Leave).action == JoinAction::Ignore);
+        CHECK(DecideJoinAction(DescribeJoin(closed), closed.revision, {}).action == JoinAction::Dismiss);
+    }
+}
+
 TEST_CASE("The host hears why entry stopped without the guest's private load details",
           "[join][panel][req:features/session:R6]")
 {
