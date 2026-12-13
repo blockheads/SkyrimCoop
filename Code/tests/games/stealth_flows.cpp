@@ -133,7 +133,8 @@ TEST_CASE_METHOD(FightGames, "A guard can lose sight of one guest and discover t
 }
 
 TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different striker independently of the eye",
-                 "[stealth][eye][req:features/stealth:R3][req:general/own-game-first:R3]")
+                 "[stealth][eye][req:features/stealth:R3][req:general/own-game-first:R3]"
+                 "[req:general/same-on-every-game:R4]")
 {
     JoinThird();
     const ActorLife wolf{SubjectId{999}, LifeId{1}};

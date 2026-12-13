@@ -74,7 +74,7 @@ TEST_CASE_METHOD(Village, "Both guests keep the party and the resident while a t
 }
 
 TEST_CASE_METHOD(Village, "A death without a player killer reaches the live NPC once and a late arrival quietly",
-                 "[death][req:general/once:R2][req:general/arriving-later:R1]")
+                 "[death][values][join][req:general/once:R2][req:general/arriving-later:R1]")
 {
     const auto key = Copy().key;
     Resident().actor->state.health.current = 0;
@@ -133,7 +133,7 @@ TEST_CASE_METHOD(Village, "A placed corpse waits for confirmed resurrection and 
 }
 
 TEST_CASE_METHOD(Village, "A new NPC life rejects delayed death and the next death rejects an old living report",
-                 "[death][resurrect-events][req:general/once:R3]")
+                 "[death][values][resurrect-events][req:general/once:R3]")
 {
     const auto before = Copy().key;
     auto delayed = Dressed(before.body);
@@ -148,12 +148,18 @@ TEST_CASE_METHOD(Village, "A new NPC life rejects delayed death and the next dea
     guest.actors.changes.push_back({before, {}});
     Frames();
     CHECK(Copy().key == current);
+    CHECK(Copy().state.health.current == 180);
     CHECK_FALSE(Copy().state.dead);
     CHECK(guest.life.deaths == 0);
+    Resident().actor->state.health.current = 0;
+    Frames();
+    REQUIRE(Copy().state.health.current == 0);
+    REQUIRE_FALSE(Copy().state.dead);
     Die();
     host.Actors().Report(Dressed(current.body));
     Frames();
     CHECK(Copy().state.dead);
+    CHECK(Copy().state.health.current == 0);
     CHECK(guest.life.deaths == 1);
     CHECK(guest.actors.resurrections == 0);
 }

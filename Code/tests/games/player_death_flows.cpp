@@ -218,7 +218,8 @@ TEST_CASE_METHOD(DeathGames, "Leaving while dead ends only that caster's remaini
 }
 
 TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to a story and resume on a rebuilt copy",
-                 "[death][cutscene][req:features/spectating:R1][req:features/spectating:R2]")
+                 "[death][cutscene][req:features/spectating:R1][req:features/spectating:R2]"
+                 "[req:party/each-players-own:R8]")
 {
     auto distant = inn;
     distant.place.x += 450;
@@ -230,6 +231,10 @@ TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to 
     guest.Life().Cycle(1);
     Frames();
     REQUIRE(guest.Life().Screen().watching == ana);
+    REQUIRE(away.death.watching);
+    CHECK(away.death.watching->body == first);
+    CHECK(home.death.watches == 0);
+    CHECK(witness.death.watches == 0);
     away.death.inHead = true;
     Frames();
     CHECK_FALSE(away.death.inHead);
@@ -384,6 +389,50 @@ TEST_CASE_METHOD(DeathGames, "A guest leaving during return frees the waiting ca
     Frames(4);
     CHECK_FALSE(home.death.summons.contains(second.actor));
     CHECK_FALSE(home.copies.actors.contains(second.actor));
+}
+
+TEST_CASE_METHOD(DeathGames, "An NPC dies beyond the door while one guest is still loading",
+                 "[death][travel][death-after-travel][req:general/arriving-later:R5]")
+{
+    constexpr uint32_t form = 0x13486;
+    constexpr ActorLife sentry{SubjectId{form}, LifeId{73}};
+    away.travel.loading = true;
+    away.copies.unavailable.insert(form);
+    home.travel.queue = QueuedMove{cave, 0, true};
+    Frames(12);
+    REQUIRE(home.travel.Here() == cave);
+    REQUIRE(witness.travel.Here() == cave);
+    REQUIRE(away.travel.Here() == inn);
+
+    auto actor = Dressed(sentry);
+    host.Actors().Report(actor);
+    host.Movement().Change({MotionChange::Start, {sentry, {}, now, cave.place}});
+    Frames(12);
+    REQUIRE(witness.movement.positions.at(sentry.actor).cell == cave.place.cell);
+    REQUIRE_FALSE(witness.copies.actors.at(sentry.actor).state.dead);
+    REQUIRE(away.copies.missing.contains(form));
+    actor.state.dead = true;
+    actor.state.health.current = 0;
+    host.Actors().Report(actor);
+    Frames(12);
+    CHECK(witness.copies.actors.at(sentry.actor).state.dead);
+    CHECK(witness.death.deaths == 1);
+    REQUIRE_FALSE(away.copies.actors.contains(sentry.actor));
+
+    away.travel.loading = false;
+    away.copies.unavailable.erase(form);
+    for (int frame = 0; frame < 24 && !away.copies.visible.contains(sentry.actor); ++frame)
+        Frames();
+    REQUIRE(away.travel.Here() == cave);
+    REQUIRE(away.copies.visible.contains(sentry.actor));
+    const auto& arrived = away.copies.actors.at(sentry.actor);
+    CHECK(arrived.key.body == sentry);
+    CHECK(arrived.state.dead);
+    Frames(8);
+    CHECK(away.copies.actors.at(sentry.actor).state.health.current == 0);
+    CHECK(away.death.quiet == 1);
+    CHECK(away.death.deaths == 0);
+    CHECK(witness.death.deaths == 1);
 }
 
 TEST_CASE_METHOD(DeathGames, "A dead host follows a guest's door and returns only after the new cell settles",

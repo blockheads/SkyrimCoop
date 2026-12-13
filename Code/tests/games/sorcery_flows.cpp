@@ -557,7 +557,7 @@ TEST_CASE_METHOD(FightGames,
 }
 
 TEST_CASE_METHOD(FightGames, "Each actor launch keeps its native aim and source without echo or catch-up",
-                 "[magic][join][req:general/once:R1][req:features/magic:R1]")
+                 "[magic][join][req:general/once:R1][req:features/magic:R1][req:general/same-on-every-game:R1]")
 {
     const SpellFlight arrow{.shooter = second,
                             .projectile = 0x106f0,

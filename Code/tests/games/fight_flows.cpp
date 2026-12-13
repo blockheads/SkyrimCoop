@@ -29,6 +29,45 @@ TEST_CASE_METHOD(FightGames,
     CHECK(other.native.bars.empty());
 }
 
+TEST_CASE_METHOD(FightGames, "A guest's arrow reaches both other games and only the host guard takes the hit",
+                 "[combat][req:general/once:R2]")
+{
+    JoinThird();
+    const SpellFlight arrow{.shooter = second,
+                            .projectile = 0x106f0,
+                            .cell = 0x124,
+                            .weapon = 0x13985,
+                            .ammo = 0x1397d,
+                            .origin = {12, -50, 80},
+                            .angles = {-1, .25f, .75f},
+                            .power = 1,
+                            .scale = 1};
+    guest.magic.input->Post(arrow);
+    Frames(9);
+    CHECK(guest.magic.launches.empty());
+    CHECK(home.magic.launches == std::vector{arrow});
+    CHECK(other.magic.launches == std::vector{arrow});
+    CHECK(home.native.hits.empty());
+
+    // Skyrim reports contact separately on the shooter's game.
+    REQUIRE(CombatCallbacks::Route(CombatSide::Here, CombatSide::NpcCopy, false) == HitRoute::Relay);
+    CHECK(CombatCallbacks::Route(CombatSide::OtherPlayer, CombatSide::Npc, false) == HitRoute::Ignore);
+    const WeaponContact contact{arrow.weapon};
+    guest.native.input->Landed({second, guard, 18, .5f, 0, contact});
+    Frames(8);
+    REQUIRE(home.native.hits == std::vector{Strike{second, guard, 18, .5f, 1, contact}});
+    CHECK(home.native.retaliated == std::vector{second});
+    auto hurt = Dressed(guard);
+    hurt.state.health.current = home.native.health.at(guard.actor);
+    host.Actors().Report(hurt);
+    Frames(10);
+    for (const auto* side : {&guest, &other})
+    {
+        CHECK(side->native.hits.empty());
+        CHECK(side->actors.actors.at(guard.actor).state.health.current == 162);
+    }
+}
+
 TEST_CASE_METHOD(FightGames, "A blocked contact carries the attacker's weapon and OnHit flags exactly once",
                  "[combat][req:general/own-game-first:R3][req:general/once:R1]")
 {
@@ -68,7 +107,8 @@ TEST_CASE_METHOD(FightGames, "A refused strike spends no friendly allowance and 
 
 TEST_CASE_METHOD(
     FightGames, "Between players only the struck game takes the hit, with no retaliation",
-    "[combat][friendly-fire][req:party/between-players:R1][req:party/between-players:R3][req:general/once:R1]")
+    "[combat][friendly-fire][req:party/between-players:R1][req:party/between-players:R3][req:general/once:R1]"
+    "[req:general/own-game-first:R3]")
 {
     JoinThird();
     if (GENERATE(false, true))
@@ -79,6 +119,8 @@ TEST_CASE_METHOD(
         for (auto* player : {&home, &guest, &other})
             REQUIRE(player->game.Tools().Difficulty() == difficulty);
     }
+    REQUIRE(CombatCallbacks::Route(CombatSide::Here, CombatSide::OtherPlayer, false) == HitRoute::Relay);
+    CHECK(CombatCallbacks::Route(CombatSide::OtherPlayer, CombatSide::Here, false) == HitRoute::Ignore);
     guest.StrikeAt(first, 17);
     home.StrikeAt(second, 19);
     guest.StrikeAt(third, 21);
@@ -174,7 +216,8 @@ TEST_CASE_METHOD(FightGames, "A guest kills another guest and all three games na
 }
 
 TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking somebody else and survives a copy warp",
-                 "[combat][compass][copy-combat][req:features/combat:R2][req:party/the-partys:R7]")
+                 "[combat][compass][copy-combat][req:features/combat:R2][req:party/the-partys:R7]"
+                 "[req:general/same-on-every-game:R1]")
 {
     auto& wolf = home.native.local[guard.actor];
     wolf = {guard, 1, 0, first, {first}};
@@ -183,7 +226,11 @@ TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking 
     CHECK(guest.game.InCombat());
     CHECK_FALSE(guest.game.InCombat(ben));
     wolf.enemies.push_back(second);
+    auto hurt = Dressed(guard);
+    hurt.state.health.current = 92;
+    host.Actors().Report(hurt);
     Frames();
+    CHECK(guest.actors.actors.at(guard.actor).state.health.current == 92);
     CHECK(guest.native.Dot(guard, second));
     CHECK(guest.native.copies.at(guard.actor).target == first);
     CHECK(guest.game.InCombat(ben));
@@ -196,6 +243,7 @@ TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking 
     CHECK(guest.native.Dot(guard, second));
     JoinThird();
     CHECK(other.native.copies.at(guard.actor) == wolf);
+    CHECK(other.actors.actors.at(guard.actor).state.health.current == 92);
     CHECK(other.game.InCombat());
     CHECK_FALSE(other.game.InCombat(cy));
     home.native.local.clear();

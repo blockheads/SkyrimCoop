@@ -6,7 +6,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up until the grant reaches that swing",
-                 "[combat][kill-move][pair-hold][req:features/kill-moves:R2]")
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:R2][req:general/once:R2]")
 {
     const auto attack = Swing();
     const auto kills = guest.Input();
@@ -48,6 +48,8 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
     CHECK_FALSE(guest.native.At(guard).clipDeath);
     CHECK(guest.native.At(second).random == 4);
     CHECK(guest.native.swings.size() == 1);
+    for (const auto* side : {&home, &guest, &observer})
+        CHECK(side->native.calls.size() == 1);
     CHECK_FALSE(Dead(guard));
 }
 
@@ -465,6 +467,32 @@ TEST_CASE_METHOD(PairGames, "A swing interrupted before HitFrame settles even wi
     CHECK(host.SavingRecords());
 }
 
+TEST_CASE_METHOD(PairGames, "A guard finishes a guest on all three games without awarding the host a kill",
+                 "[combat][kill-move][req:party/who-the-player-is:R5]")
+{
+    const auto active = Begin(home, Swing(guard, second));
+    for (auto* side : {&home, &guest, &observer})
+    {
+        REQUIRE(side->native.calls.size() == 1);
+        const auto& actors = side->native.calls.front().actors;
+        CHECK(actors.attacker.body == guard);
+        CHECK(actors.victim.body == second);
+    }
+    CHECK_FALSE(Dead(second));
+    const auto task = home.Queue(active);
+    REQUIRE(task.allowed);
+    home.Execute(task);
+    home.Input()->Ended(active);
+    Frame(10);
+    CHECK(Dead(second));
+    CHECK_FALSE(Dead(first));
+    for (auto* side : {&home, &guest, &observer})
+    {
+        CHECK(side->native.At(second).dead);
+        CHECK(side->native.awards.empty());
+    }
+}
+
 TEST_CASE_METHOD(PairGames, "An NPC that breaks off a granted swing cannot hold a host save open",
                  "[kill-move][save][req:features/kill-moves:R2]")
 {
@@ -626,7 +654,8 @@ TEST_CASE_METHOD(PairGames, "A blocked mark stops a player's own start but canno
 }
 
 TEST_CASE_METHOD(PairGames, "A victim plays both halves on time despite a stalled graph and a late victim event",
-                 "[kill-move][friendly-fire][replay][req:features/kill-moves:E4]")
+                 "[kill-move][friendly-fire][replay][animation][replay-start][pair-stream]"
+                 "[req:features/kill-moves:E4]")
 {
     const auto key = home.playback.local.at(first.actor);
     auto before = Loop(key.graph, now);
@@ -644,6 +673,8 @@ TEST_CASE_METHOD(PairGames, "A victim plays both halves on time despite a stalle
     CHECK(shown - started < 100);
     REQUIRE(guest.playback.scheduled.expired());
     const auto replay = guest.Active();
+    CHECK(guest.native.At(first).instance == replay.instance);
+    CHECK(guest.native.At(second).instance == replay.instance);
     CHECK(guest.Input()->OwnsGraph(replay.instance.actors.attacker));
     CHECK(guest.Input()->OwnsGraph(replay.instance.actors.victim));
     guest.playback.deferGraph = false;
