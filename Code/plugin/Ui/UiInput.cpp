@@ -1,10 +1,7 @@
 #include <Ui/UiInput.h>
 
 #include <ChatMessageTypes.h>
-#include <algorithm>
-#include <iterator>
 #include <utility>
-#include <windows.h>
 
 namespace
 {
@@ -36,25 +33,6 @@ int CycleDirection(const Ui::Button& acButton) noexcept
     if (acButton.code == (cMouse ? cRightButton : cLeftArrow))
         return -1;
     return 0;
-}
-
-// The text a key types with the player's keyboard layout and shift (as skymp's InputConverter).
-std::string TypedText(uint32_t aScanCode, bool aShift) noexcept
-{
-    const HKL cLayout = GetKeyboardLayout(0);
-    const UINT cVirtualKey = MapVirtualKeyExW(aScanCode, MAPVK_VSC_TO_VK_EX, cLayout);
-    BYTE state[256]{};
-    if (aShift)
-        state[VK_SHIFT] = 0x80;
-    if (GetKeyState(VK_CAPITAL) & 1)
-        state[VK_CAPITAL] = 0x01;
-    wchar_t typed[8]{};
-    const int cCount = ToUnicodeEx(cVirtualKey, aScanCode, state, typed, int(std::size(typed)), 0, cLayout);
-    if (cCount <= 0 || typed[0] < 0x20)
-        return {};
-    char utf8[32]{};
-    const int cBytes = WideCharToMultiByte(CP_UTF8, 0, typed, cCount, utf8, int(sizeof(utf8)), nullptr, nullptr);
-    return std::string(utf8, static_cast<size_t>(std::max(cBytes, 0)));
 }
 
 // Removes the last character (a whole UTF-8 sequence).
@@ -102,7 +80,7 @@ bool UiInput::TakePanel(const Ui::Button& acButton) noexcept
 }
 
 bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
-                   std::vector<Ui::Intent>& aIntents) noexcept
+                   std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept
 {
     std::scoped_lock lock(m_lock);
     // A menu can take over between frames. New controls start taking input once drawn.
@@ -170,7 +148,7 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
             PopCharacter(m_pending.draft);
         else
         {
-            const auto cText = TypedText(cCode, m_leftShift || m_rightShift);
+            const auto cText = aTranslate(cCode, m_leftShift || m_rightShift);
             if (m_pending.draft.size() + cText.size() <= kChatMaxLength)
                 m_pending.draft += cText;
         }

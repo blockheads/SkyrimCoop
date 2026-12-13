@@ -1,6 +1,29 @@
 """Player chat commands in a fresh QASmoke visit."""
 from . import pickup, population
-from ..common import CREATED_ID, HOME_CELL, WOLF
+from ..common import CREATED_ID, ESCAPE_KEY, HOME_CELL, UP_KEY, WOLF
+from ..comparisons import distance
+from ..utilities import log
+
+
+def release_in_chat(ctx, who):
+    """Start walking before opening chat. Letting go in the draft must stop the player."""
+    start = ctx.player_rests(who)
+    ctx.key(who, UP_KEY, True)
+    try:
+        ctx.wait_for(f"[{who}] walking before Enter", lambda: distance(start, ctx.my_position(who)) > 5, 3)
+        ctx.open_chat(who)
+    finally:
+        ctx.key(who, UP_KEY, False)
+    released = ctx.my_position(who)
+    ctx.type_text(who, "wow")
+    ctx.wait_for(f"[{who}] chat has the draft", lambda: ctx.chat(who)["draft"] == "wow", 5)
+    resting = ctx.player_rests(who, timeout=3)
+    ctx.tap_key(who, ESCAPE_KEY)
+    ctx.wait_for(f"[{who}] chat closed", lambda: not ctx.chat(who)["open"], 5)
+    after = ctx.player_rests(who, timeout=3)
+    if distance(resting, after) > 5 or not ctx.takes_input(who):
+        raise ctx.failure(f"[{who}] still moving or in a menu after Escape. At rest {resting}, now {after}")
+    log(f"[{who}] released W in chat at {released}, stopped at {resting} and stayed at {after} after Escape")
 
 
 def command(ctx, who, text):
@@ -28,6 +51,7 @@ def run(ctx):
     pickup.connect(ctx)
     rows = population.observe(ctx, "both player copies ready before commands",
                               lambda h, g: population.player_ready(h, 2) and population.player_ready(g, 1), timeout=15)
+    release_in_chat(ctx, "guest")
     before = {who: {a["form"] for a in row["actors"]} for who, row in rows.items()}
     hour = (int(ctx.calendar("host")["hour"]) + 1) % 24
     command(ctx, "host", f"/settime {hour} 30")

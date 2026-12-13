@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <d3d11.h>
 #include <filesystem>
+#include <iterator>
 #include <spdlog/spdlog.h>
 #include <utility>
 #if COOP_TEST_HARNESS
@@ -19,6 +20,25 @@
 
 namespace
 {
+// The text a key types with the player's keyboard layout and shift (as skymp's InputConverter).
+std::string TypedText(uint32_t aScanCode, bool aShift) noexcept
+{
+    const HKL cLayout = GetKeyboardLayout(0);
+    const UINT cVirtualKey = MapVirtualKeyExW(aScanCode, MAPVK_VSC_TO_VK_EX, cLayout);
+    BYTE state[256]{};
+    if (aShift)
+        state[VK_SHIFT] = 0x80;
+    if (GetKeyState(VK_CAPITAL) & 1)
+        state[VK_CAPITAL] = 0x01;
+    wchar_t typed[8]{};
+    const int cCount = ToUnicodeEx(cVirtualKey, aScanCode, state, typed, int(std::size(typed)), 0, cLayout);
+    if (cCount <= 0 || typed[0] < 0x20)
+        return {};
+    char utf8[32]{};
+    const int cBytes = WideCharToMultiByte(CP_UTF8, 0, typed, cCount, utf8, int(sizeof(utf8)), nullptr, nullptr);
+    return std::string(utf8, static_cast<size_t>(std::max(cBytes, 0)));
+}
+
 // RmlUi's clock and log.
 struct UiSystem final : Rml::SystemInterface
 {
@@ -152,7 +172,7 @@ UiService::Input UiService::TakeInput(std::span<const Ui::Button> aButtons) noex
 {
     const auto cView = m_published.load(std::memory_order_acquire);
     std::vector<Ui::Intent> intents;
-    const bool cTaken = m_input.Take(aButtons, *cView, intents);
+    const bool cTaken = m_input.Take(aButtons, *cView, intents, TypedText);
     // The input lock is released before taking the post queue's lock.
     for (auto& intent : intents)
         m_intents.Post(std::move(intent));

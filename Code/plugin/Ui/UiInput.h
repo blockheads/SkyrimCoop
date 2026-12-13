@@ -33,8 +33,11 @@ class UiInput
         std::vector<Action> actions;
     };
 
+    using Translate = std::string (*)(uint32_t, bool) noexcept;
+
+    // When taken, forward only releases so held controls can still come up.
     [[nodiscard]] bool Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
-                            std::vector<Ui::Intent>& aIntents) noexcept;
+                            std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept;
     [[nodiscard]] Frame Read(const Ui::Snapshot& acShown, bool aChatLoaded, bool aJoinLoaded) noexcept;
 
     void Reset() noexcept;

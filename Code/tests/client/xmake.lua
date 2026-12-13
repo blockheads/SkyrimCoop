@@ -6,7 +6,7 @@ target("UnitTests")
     add_files("../../sync/join/PortableRecord.cpp", "../../sync/scripts/ScriptCallbacks.cpp", "../../sync/scripts/SightCallbacks.cpp")
     add_files("../../sync/animation/PoseExchange.cpp", "../../plugin/Diagnostics/CrashReports.cpp", "../../plugin/Diagnostics/Export.cpp")
     add_files("../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/ReportPaths.cpp", "../../plugin/Diagnostics/Perf.cpp")
-    add_files("../../plugin/Diagnostics/MessageTrail.cpp")
+    add_files("../../plugin/Diagnostics/MessageTrail.cpp", "../../plugin/Ui/UiInput.cpp")
     if is_plat("windows") then add_files("../../adapters/Saves/PrivateFiles.cpp") end
     add_deps("SkyrimCoopRules", "SkyrimSaveTransfer", "Network")
     add_packages("enet6")

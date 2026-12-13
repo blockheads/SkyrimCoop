@@ -48,6 +48,7 @@ TEST_HELPERS = {
     "plugin/Play/CoSave.h",
     "plugin/Play/LocalCharacters.h",
     "plugin/Play/SaveGate.h",
+    "plugin/Ui/UiInput.h",  # Keyboard translation is supplied by the platform.
     "plugin/Ui/UiSnapshot.h",
 }
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
