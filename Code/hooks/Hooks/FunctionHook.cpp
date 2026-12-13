@@ -3,6 +3,7 @@
 
 #include <cstring>
 #include <initializer_list>
+#include <memory>
 #include <string>
 
 #include <Hooks/FunctionHook.h>
@@ -15,6 +16,7 @@ namespace Hooks
         HookObserver s_observer = nullptr;
         // Executable pages holding the observer stubs; freed when every hook is removed.
         std::vector<uint8_t*> s_stubPages;
+        std::vector<std::unique_ptr<void*>> s_probeSlots;
         size_t s_stubPageUsed = 0;
         constexpr size_t cStubPageSize = 4096;
         constexpr size_t cStubSize = 128;
@@ -79,11 +81,29 @@ namespace Hooks
             return BuildStub(apHook, nullptr, acpName);
         }
 
+        MH_STATUS CreateAndEnable(void* apTarget, void* apReplacement, void** appOriginal) noexcept
+        {
+            if (!apTarget)
+                return MH_ERROR_NOT_EXECUTABLE;
+            const auto created = MH_CreateHook(apTarget, apReplacement, appOriginal);
+            if (created != MH_OK)
+                return created; // A duplicate belongs to the first installer.
+            const auto enabled = MH_EnableHook(apTarget);
+            if (enabled != MH_OK)
+            {
+                // Direct calls to Real() still need the original after the trampoline is freed.
+                *appOriginal = apTarget;
+                MH_RemoveHook(apTarget);
+            }
+            return enabled;
+        }
+
         void FreeStubs() noexcept
         {
             for (auto* pPage : s_stubPages)
                 VirtualFree(pPage, 0, MEM_RELEASE);
             s_stubPages.clear();
+            s_probeSlots.clear();
             s_stubPageUsed = 0;
         }
 
@@ -167,27 +187,7 @@ namespace Hooks
     void FunctionHookManager::InstallDelayedHooks() noexcept
     {
         for (auto& hook : m_delayedHooks)
-        {
-            const MH_STATUS cCreated = hook.m_pSystemFunction ?
-                MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction) : MH_ERROR_NOT_EXECUTABLE;
-            const MH_STATUS cEnabled = cCreated == MH_OK ? MH_EnableHook(hook.m_pSystemFunction) : cCreated;
-            if (cEnabled != MH_OK)
-            {
-                if (cCreated == MH_OK)
-                {
-                    // Direct calls to Real() still need the original after MinHook frees the trampoline.
-                    *hook.m_ppDetourFunction = hook.m_pSystemFunction;
-                    MH_RemoveHook(hook.m_pSystemFunction);
-                }
-                // Disarm the destructor even on ALREADY_CREATED, where another hook owns the target.
-                hook.m_ppDetourFunction = nullptr;
-                spdlog::error("Hooks: {} not installed: {}", hook.m_pName ? hook.m_pName : "?", MH_StatusToString(cEnabled));
-                continue;
-            }
-            RememberHead(hook.m_pSystemFunction);
-            m_installedHooks.emplace_back(std::move(hook));
-        }
-
+            Add(std::move(hook));
         m_delayedHooks.clear();
     }
 
@@ -227,10 +227,11 @@ namespace Hooks
             return false;
         auto pTrampoline = std::make_unique<void*>(nullptr); // read by the stub on every call: kept once hooked
         void* pStub = BuildStub(nullptr, pTrampoline.get(), acpName);
-        if (!pStub || MH_CreateHook(apFunction, pStub, pTrampoline.get()) != MH_OK || MH_EnableHook(apFunction) != MH_OK)
+        if (!pStub || CreateAndEnable(apFunction, pStub, pTrampoline.get()) != MH_OK)
             return false;
         FunctionHook hook;
-        hook.m_ppDetourFunction = pTrampoline.release();
+        hook.m_ppDetourFunction = pTrampoline.get();
+        s_probeSlots.push_back(std::move(pTrampoline));
         hook.m_pSystemFunction = apFunction;
         hook.m_pHookFunction = pStub;
         hook.m_pName = acpName;
@@ -277,19 +278,25 @@ namespace Hooks
     void FunctionHookManager::Add(FunctionHook aFunctionHook, const bool aDelayed) noexcept
     {
         if (PatchesSuppressed())
+        {
+            aFunctionHook.m_ppDetourFunction = nullptr;
             return;
+        }
         if (aDelayed)
+        {
             m_delayedHooks.emplace_back(std::move(aFunctionHook));
-        else if (MH_CreateHook(aFunctionHook.m_pSystemFunction, aFunctionHook.m_pHookFunction, aFunctionHook.m_ppDetourFunction) == MH_OK &&
-                 MH_EnableHook(aFunctionHook.m_pSystemFunction) == MH_OK)
-        {
-            RememberHead(aFunctionHook.m_pSystemFunction);
-            m_installedHooks.emplace_back(std::move(aFunctionHook));
+            return;
         }
-        else
+        const auto result = CreateAndEnable(aFunctionHook.m_pSystemFunction, aFunctionHook.m_pHookFunction,
+                                            aFunctionHook.m_ppDetourFunction);
+        if (result != MH_OK)
         {
-            spdlog::error("Hooks: {} not installed", aFunctionHook.m_pName ? aFunctionHook.m_pName : "?");
-            aFunctionHook.m_ppDetourFunction = nullptr; // a failed hook does not own the target (see InstallDelayedHooks)
+            aFunctionHook.m_ppDetourFunction = nullptr; // No target for the destructor to remove.
+            spdlog::error("Hooks: {} not installed: {}", aFunctionHook.m_pName ? aFunctionHook.m_pName : "?",
+                          MH_StatusToString(result));
+            return;
         }
+        RememberHead(aFunctionHook.m_pSystemFunction);
+        m_installedHooks.emplace_back(std::move(aFunctionHook));
     }
 }
