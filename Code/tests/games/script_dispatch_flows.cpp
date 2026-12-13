@@ -720,7 +720,8 @@ TEST_CASE_METHOD(ScriptGames, "An oversized script withdrawal cannot take a late
 }
 
 TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead with one entry in the saved history",
-                 "[script-items][req:party/the-partys:R2][req:party/the-partys:R4][req:party/the-partys:R5]")
+                 "[script-items][party-items][purse][req:party/the-partys:R2]"
+                 "[req:party/the-partys:R4][req:party/the-partys:R5]")
 {
     const bool guestPicks = GENERATE(true, false);
     const auto cause = guestPicks ? Pick() : ScriptCause{world};

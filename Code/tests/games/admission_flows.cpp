@@ -819,8 +819,8 @@ TEST_CASE_METHOD(AdmissionGames, "An interrupted world replacement cannot retire
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and condition after rewind and reconnect",
-                 "[transport][join][load][records][req:features/session:R2][req:features/session:R3][req:party/each-players-own:R2]"
-                 "[req:party/each-players-own:R3][req:party/each-players-own:R6]")
+                 "[transport][join][load][records][potions][magic][req:features/session:R2][req:features/session:R3]"
+                 "[req:party/each-players-own:R2][req:party/each-players-own:R3][req:party/each-players-own:R6]")
 {
     const auto port = host.Host(world, local);
     REQUIRE(port);

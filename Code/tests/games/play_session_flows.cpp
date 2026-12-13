@@ -764,7 +764,7 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
 }
 
 TEST_CASE_METHOD(TransportGames, "A voluntary return ignores the saved place even for a host-kept character",
-                 "[play][join][movement][req:features/session:R2][req:features/travel:R3]")
+                 "[play][join][join-placement][movement][req:features/session:R2][req:features/travel:R3]")
 {
     const Location anchor{SubjectId{123}, 10};
     auto kept = visitor.native.Current();
@@ -876,7 +876,8 @@ TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit a
 }
 
 TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three guests and the world on the same listener",
-                 "[play][load][saves][transport][arrival-stack][req:features/session:R3][req:party/between-players:R5]")
+                 "[play][load][join][saves][transport][arrival-stack]"
+                 "[req:features/session:R3][req:party/between-players:R5]")
 {
     const Location anchor{SubjectId{123}, 10};
     local.playback.player = anchor;

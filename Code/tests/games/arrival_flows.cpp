@@ -413,7 +413,7 @@ TEST_CASE_METHOD(SaveGames, "An inventory that never becomes readable fails the 
 }
 
 TEST_CASE("New and returning guests land at the host with its player, placed companion and dead guard",
-          "[copies][join][session][req:general/arriving-later:R1][req:features/travel:R3]")
+          "[copies][join][join-placement][session][req:general/arriving-later:R1][req:features/travel:R3]")
 {
     auto destination = inn;
     auto start = cave;
