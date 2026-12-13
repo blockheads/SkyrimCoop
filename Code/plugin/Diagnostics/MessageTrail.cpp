@@ -16,6 +16,15 @@ std::vector<MessageEntry> MessageTrail::Since() const
     return {m_entries.begin(), m_entries.end()};
 }
 
+uint64_t MessageTrail::NetworkBytesSince(int64_t aSinceMs) const noexcept
+{
+    uint64_t bytes{};
+    for (const auto& entry : m_entries)
+        if (!entry.Local && entry.TimeMs >= aSinceMs)
+            bytes += entry.Size;
+    return bytes;
+}
+
 MessageTrail& Messages()
 {
     static MessageTrail recent(65536, 300000);

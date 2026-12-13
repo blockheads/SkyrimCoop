@@ -1,7 +1,7 @@
 #include <Play/PartyHud.h>
 #include <Play/Runtime.h>
 #include <death/rules/Spectating.h>
-#include <game/Game.h>
+#include <game/NetworkGame.h>
 #include <join/rules/JoinPanel.h>
 #include <tools/rules/Chat.h>
 
@@ -18,31 +18,33 @@ void PartyHud::Say(std::string_view aMessage)
         m_recent.push_back({{}, std::string(aMessage), true});
 }
 
-std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, std::vector<Ui::Intent>& aMenu)
+std::vector<ChatCommand> PartyHud::Draw(const NetworkGame* apNetwork, const JoinPanel& aPanel,
+                                        std::vector<Ui::Intent>& aMenu)
 {
+    auto* game = apNetwork ? apNetwork->Playing() : nullptr;
     Ui::Content content;
     Say(m_reports.Poll());
     // Chat is also the way to invite somebody from your solo game.
-    content.connected = apGame || Ready();
-    if (apGame)
+    content.connected = game || Ready();
+    if (game)
     {
-        for (auto& job : apGame->Tools().DrainReports())
-            Say(m_reports.Start(std::move(job), apGame));
-        const auto screen = apGame->Life().Screen();
+        for (auto& job : game->Tools().DrainReports())
+            Say(m_reports.Start(std::move(job), game));
+        const auto screen = game->Life().Screen();
         if (screen.visible)
         {
             content.death.visible = true;
-            content.death.waiting = apGame->Life().Waiting();
-            content.death.status = RecoveryText(screen, apGame->HostItems() != nullptr);
+            content.death.waiting = game->Life().Waiting();
+            content.death.status = RecoveryText(screen, game->HostItems() != nullptr);
             content.spectating = screen.watching != PlayerId{};
             if (content.spectating)
-                content.death.name = apGame->Tools().Name(screen.watching);
+                content.death.name = game->Tools().Name(screen.watching);
         }
         else
-            content.death.leashSeconds = apGame->Trips().LeashSeconds();
-        for (auto& row : apGame->Tools().Roster())
+            content.death.leashSeconds = game->Trips().LeashSeconds();
+        for (auto& row : game->Tools().Roster())
             content.party.push_back({std::move(row.name), row.host, row.level, row.health});
-        for (auto& line : apGame->Tools().DrainChat())
+        for (auto& line : game->Tools().DrainChat())
             m_recent.push_back({std::move(line.name), std::move(line.text), line.system, line.perished});
     }
     constexpr size_t kHistory = 100;
@@ -54,8 +56,8 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
     {
         if (const auto* cycle = std::get_if<Ui::CycleSpectator>(&input))
         {
-            if (apGame && apGame->AcceptingInput())
-                apGame->Life().Cycle(cycle->direction);
+            if (game && game->AcceptingInput())
+                game->Life().Cycle(cycle->direction);
             continue;
         }
         const auto* text = std::get_if<Ui::SubmitChat>(&input);
@@ -64,17 +66,20 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
             aMenu.push_back(std::move(input));
             continue;
         }
-        auto command = apGame ? apGame->Tools().Submit(text->text) : DecideCommand(text->text, false, false, {});
+        auto command = game ? game->Tools().Submit(text->text) : DecideCommand(text->text, false, false, {});
         if (command.action == ChatAction::Notify)
             Say(command.text);
         else if (command.action == ChatAction::Performance)
-            Say(Performance());
+        {
+            for (const auto& line : Performance(apNetwork))
+                Say(line);
+        }
         else if (command.action == ChatAction::Export)
             Say(m_reports.Start({.player = "player"}, nullptr));
-        else if (apGame && command.action == ChatAction::Gather)
-            apGame->Trips().Gather();
-        else if (apGame && command.action == ChatAction::Leash)
-            apGame->Trips().Leash(command.leash);
+        else if (game && command.action == ChatAction::Gather)
+            game->Trips().Gather();
+        else if (game && command.action == ChatAction::Leash)
+            game->Trips().Leash(command.leash);
         else if (command.action != ChatAction::Ignore)
             commands.push_back(std::move(command));
     }

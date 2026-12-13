@@ -2,15 +2,17 @@
 #include <future>
 #include <string>
 #include <tools/PartyTypes.h>
+#include <vector>
 
 namespace Coop
 {
 class Game;
+class NetworkGame;
 struct PacketView;
 namespace Runtime
 {
 void ObserveTraffic(const PacketView& aPacket);
-[[nodiscard]] std::string Performance();
+[[nodiscard]] std::vector<std::string> Performance(const NetworkGame* apNetwork);
 
 class Reports
 {

@@ -390,9 +390,9 @@ void BetweenFrames()
     ObserveMenu();
     const bool waiting = s_session->Playing() && s_session->Playing()->Life().Waiting() && !s_play->Leaving();
     const JoinPanel hidden{.revision = s_panel.revision};
-    auto* game = s_session->InParty() || waiting ? s_session->Playing() : nullptr;
+    const auto* session = s_session->InParty() || waiting ? s_session.get() : nullptr;
     std::vector<Ui::Intent> inputs;
-    for (const auto& command : s_hud.Draw(game, waiting ? hidden : s_panel, inputs))
+    for (const auto& command : s_hud.Draw(session, waiting ? hidden : s_panel, inputs))
         if (command.action == ChatAction::Leave && InSession())
             Disconnect();
     if (!waiting)

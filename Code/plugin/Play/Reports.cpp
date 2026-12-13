@@ -93,13 +93,39 @@ void ObserveTraffic(const PacketView& aPacket)
         {Now(), aPacket.tick, way, name, aPacket.peer, static_cast<uint32_t>(aPacket.bytes.size())});
 }
 
-std::string Performance()
+std::vector<std::string> Performance(const NetworkGame* apNetwork)
 {
+    std::vector<std::string> lines;
     const auto frames = Diagnostics::Frames().Last(60000);
     if (frames.Frames < 2)
-        return "Waiting for frame timings.";
-    return std::format("Last {:.1f}s, frame p50 {:.1f} ms, p95 {:.1f} ms, co-op update p95 {:.2f} ms.", frames.Seconds,
-                       frames.FrameP50, frames.FrameP95, frames.UpdateP95);
+        lines.emplace_back("Waiting for frame timings.");
+    else
+        lines.push_back(std::format("Last {:.1f}s, frame p50 {:.1f} ms, p95 {:.1f} ms, co-op update p95 {:.2f} ms.",
+                                    frames.Seconds, frames.FrameP50, frames.FrameP95, frames.UpdateP95));
+
+    constexpr int64_t kSeconds = 10;
+    const auto bytes = Diagnostics::Messages().NetworkBytesSince(Now() - kSeconds * 1000);
+    lines.push_back(std::format("Network messages: {:.1f} KiB/s over {} s, before transport compression.",
+                                static_cast<double>(bytes) / 1024.0 / kSeconds, kSeconds));
+    if (!apNetwork)
+        return lines;
+
+    // Closed chat shows six lines. Reserve two for the summaries and one for overflow when needed.
+    constexpr size_t kConnectionLines = 4;
+    const auto rows = apNetwork->Connections();
+    const auto shown = rows.size() > kConnectionLines ? kConnectionLines - 1 : rows.size();
+    for (size_t i = 0; i < shown; ++i)
+    {
+        const auto& row = rows[i];
+        auto line = std::format("{}: {} ms round trip, {:.1f}% reliable loss", row.name, row.quality.RoundTripMs,
+                                row.quality.LossPercent);
+        if (row.steamPingMs)
+            line += std::format(", {} ms Steam ping", *row.steamPingMs);
+        lines.push_back(std::move(line));
+    }
+    if (shown < rows.size())
+        lines.push_back(std::format("Showing {} of {} connections.", shown, rows.size()));
+    return lines;
 }
 
 std::string Reports::Start(ReportJob aJob, Game* apGame)

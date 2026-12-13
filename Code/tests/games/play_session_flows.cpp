@@ -1076,11 +1076,20 @@ TEST_CASE_METHOD(NamedParty, "Connection measurements follow direct routes and t
     CHECK(host.Connections().empty());
     CHECK(guest.Connections().empty());
 
+    uint64_t toVisitor{};
+    host.ObservePackets([&](const PacketView& aPacket) {
+        if (!aPacket.incoming)
+            toVisitor = aPacket.peer;
+    });
     Choose(visitor);
     Until([&] { return guest.InParty(); });
+    host.ObservePackets({});
+    REQUIRE(toVisitor != 0);
     Dial(other);
     Choose(other);
     Until([&] { return Named(); });
+    CHECK(host.Playing()->Tools().Submit("/perf").action == ChatAction::Performance);
+    CHECK(guest.Playing()->Tools().Submit("/perf").action == ChatAction::Performance);
     const auto rows = host.Connections();
     REQUIRE(rows.size() == 2);
     CHECK(rows[0].quality.Connection != rows[1].quality.Connection);
@@ -1091,6 +1100,8 @@ TEST_CASE_METHOD(NamedParty, "Connection measurements follow direct routes and t
         REQUIRE(row != rows.end());
         CHECK(row->name == owner->copies.player->looks.name);
         CHECK(row->quality.Connection != 0);
+        if (owner == &visitor)
+            CHECK(row->quality.Connection == toVisitor);
         CHECK(row->quality.LossPercent >= 0);
         CHECK(row->quality.LossPercent <= 100);
         CHECK_FALSE(row->steamPingMs);

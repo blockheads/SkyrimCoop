@@ -157,7 +157,7 @@ void Online::Draw()
 {
     const auto& network = m_visit.Network();
     const bool waiting = network.Playing() && network.Playing()->Life().Waiting() && !m_play.Leaving();
-    auto* game = network.InParty() || waiting ? network.Playing() : nullptr;
+    const auto* session = network.InParty() || waiting ? &network : nullptr;
     const auto& room = m_visit.Room();
     auto panel = DescribeJoin(m_menu.Facts(room.GetStatus().state));
     if (waiting)
@@ -167,7 +167,7 @@ void Online::Draw()
         observe(m_steam, room, network, panel);
 #endif
     std::vector<Ui::Intent> inputs;
-    for (const auto& command : m_hud.Draw(game, panel, inputs))
+    for (const auto& command : m_hud.Draw(session, panel, inputs))
         Command(command);
     if (waiting)
         return;

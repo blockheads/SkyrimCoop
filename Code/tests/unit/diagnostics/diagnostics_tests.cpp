@@ -54,6 +54,19 @@ TEST_CASE("The message trail keeps the newest messages and writes one line each"
     CHECK(FormatMessages(cAll) == "2 t=11 R NotifyBugReport peer=0 40B network\n3 t=12 O NotifyBugReport peer=2a 40B network\n");
 }
 
+TEST_CASE("The network rate counts both directions inside the window and excludes local delivery", "[diagnostics][perf]")
+{
+    MessageTrail trail(20, 60000);
+    trail.Add({99, 0, MessageWay::HostOut, "Old", 1, 4096});
+    trail.Add({100, 0, MessageWay::HostIn, "Request", 1, 24});
+    trail.Add({101, 0, MessageWay::HostOut, "Notify", 1, 1000});
+    trail.Add({102, 0, MessageWay::HostOut, "Notify", 2, 1000});
+    trail.Add({103, 0, MessageWay::HostOut, "Notify", 0, 1000, 0, true});
+    CHECK(trail.NetworkBytesSince(100) == 2024);
+    CHECK(trail.NetworkBytesSince(103) == 0);
+    CHECK(trail.NetworkBytesSince(104) == 0);
+}
+
 TEST_CASE("Report ids and folders are file names", "[diagnostics]")
 {
     std::tm local{};

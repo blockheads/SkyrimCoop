@@ -756,7 +756,7 @@ TEST_CASE_METHOD(SteamVisit, "Steam ping belongs to the measured tunnel and can 
     Choose(guest, brought, CharacterSourceRow::Current);
     Until([&] { return guest.net.InParty(); });
     Choose(other, retained, CharacterSourceRow::Host);
-    Until([&] { return other.net.InParty(); });
+    Until([&] { return other.net.InParty() && host.net.Playing()->Tools().Roster().size() == 2; });
     host.steam.pings.emplace(kGuest, 37);
     other.steam.pings.emplace(kHost, 0);
     const auto rows = host.net.Connections();

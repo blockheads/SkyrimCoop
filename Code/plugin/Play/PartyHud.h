@@ -5,7 +5,7 @@
 
 namespace Coop
 {
-class Game;
+class NetworkGame;
 namespace Runtime
 {
 // One history per visit. Receipt times survive HUD refreshes.
@@ -20,7 +20,8 @@ class PartyHud
     }
     void Say(std::string_view aMessage);
     // Returns actions for the Steam owner. Only the chosen panel can consume picker input.
-    [[nodiscard]] std::vector<ChatCommand> Draw(Game* apGame, const JoinPanel& aPanel, std::vector<Ui::Intent>& aMenu);
+    [[nodiscard]] std::vector<ChatCommand> Draw(const NetworkGame* apNetwork, const JoinPanel& aPanel,
+                                                std::vector<Ui::Intent>& aMenu);
 
   private:
     Reports m_reports;

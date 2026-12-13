@@ -98,7 +98,7 @@ class NetworkGame final
     // On demand only. ENet counts the queued reliable commands and Steam may query its sockets.
     [[nodiscard]] std::vector<PlayerConnection> Connections() const;
 
-    // Successful gameplay sends and admitted gameplay deliveries. No save transfers.
+    // Session packets include encoded save chunks. Admission and local delivery bypass the observer.
     void ObservePackets(PacketObserver aObserver)
     {
         m_observer = std::move(aObserver);

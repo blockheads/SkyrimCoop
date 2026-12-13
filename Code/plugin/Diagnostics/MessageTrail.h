@@ -37,6 +37,7 @@ class MessageTrail
     }
     void Add(MessageEntry aEntry);
     [[nodiscard]] std::vector<MessageEntry> Since() const;
+    [[nodiscard]] uint64_t NetworkBytesSince(int64_t aSinceMs) const noexcept;
 
   private:
     size_t m_limit;
