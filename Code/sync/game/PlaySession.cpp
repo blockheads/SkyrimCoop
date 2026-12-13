@@ -117,7 +117,9 @@ void PlaySession::Service(uint64_t aNow)
     if (m_visit)
     {
         const auto events = m_visit->Update(aNow);
-        m_invites.insert(m_invites.end(), events.joinRequests.begin(), events.joinRequests.end());
+        // The last accepted invitation wins, including while the previous game closes.
+        if (!events.joinRequests.empty())
+            m_nextLobby = events.joinRequests.back();
     }
     else
         m_network.Update(aNow);
@@ -155,8 +157,9 @@ ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aB
     return m_progress.Capture(game, m_port.ProgressSource(), m_network.Hosting(), aFrame.now, aBoundary);
 }
 
-void PlaySession::Leave(GuestDeparture aCause)
+void PlaySession::Leave(GuestDeparture aCause, uint64_t aNextLobby)
 {
+    m_nextLobby = aNextLobby;
     if (!Idle() && !Leaving())
     {
         m_exit.cause = aCause;

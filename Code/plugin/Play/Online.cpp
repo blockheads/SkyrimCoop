@@ -35,7 +35,7 @@ class Online
     void Frame();
     [[nodiscard]] bool Busy() const
     {
-        return !m_play.Idle() || m_menu.Creating() || m_nextLobby;
+        return !m_play.Idle() || m_menu.Creating();
     }
     [[nodiscard]] bool Stop();
 
@@ -51,7 +51,6 @@ class Online
     PlaySession m_play;
     CharacterMenu m_menu;
     PartyHud m_hud;
-    uint64_t m_nextLobby{};
     std::optional<uint64_t> m_friend;
 };
 
@@ -67,8 +66,7 @@ void Online::Join(uint64_t aLobby)
     switch (decision.action)
     {
     case JoinAction::LeaveThenJoin:
-        m_nextLobby = aLobby;
-        m_play.Leave();
+        m_play.Leave(GuestDeparture::Quit, aLobby);
         break;
     case JoinAction::Join: {
         const auto account = m_steam.GetUserId();
@@ -198,9 +196,7 @@ void Online::Frame()
                                                                          : m_visit.Network().Reason(),
                           m_play.Problem());
     }
-    if (m_nextLobby && m_play.Idle())
-        Join(std::exchange(m_nextLobby, 0));
-    for (const auto lobby : m_play.Invites())
+    if (const auto lobby = m_play.TakeInvite())
         Join(lobby);
     ShowInvite();
     Draw();
@@ -212,7 +208,6 @@ bool Online::Stop()
         return false;
     if (!Busy())
         return true;
-    m_nextLobby = 0;
     m_menu.Stop();
     return !Busy();
 }

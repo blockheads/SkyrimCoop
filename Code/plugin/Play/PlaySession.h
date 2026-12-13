@@ -29,9 +29,9 @@ class PlaySession final : private PlayPort
         m_play.Selected();
     }
     void BetweenFrames(bool aCreating = false);
-    void Leave(GuestDeparture aCause = GuestDeparture::Quit)
+    void Leave(GuestDeparture aCause, uint64_t aNextLobby = 0)
     {
-        m_play.Leave(aCause);
+        m_play.Leave(aCause, aNextLobby);
     }
     [[nodiscard]] bool Idle() const
     {
@@ -49,9 +49,9 @@ class PlaySession final : private PlayPort
     {
         return m_profiles;
     }
-    [[nodiscard]] std::vector<uint64_t> Invites()
+    [[nodiscard]] uint64_t TakeInvite()
     {
-        return m_play.Invites();
+        return m_play.TakeInvite();
     }
     void Displaced()
     {

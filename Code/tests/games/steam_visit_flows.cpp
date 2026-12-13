@@ -143,8 +143,8 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     host.steam.ChooseJoin(123);
     step();
     step();
-    CHECK(play.Invites() == std::vector<uint64_t>{123});
-    CHECK(play.Invites().empty());
+    CHECK(play.TakeInvite() == 123);
+    CHECK(play.TakeInvite() == 0);
     REQUIRE(play.Host(kHost));
     for (int i = 0; i < 10 && host.visit.Room().GetStatus().state != RoomState::Hosting; ++i)
         step();
@@ -182,17 +182,19 @@ TEST_CASE_METHOD(SteamVisit, "An invite accepted during departure waits for the 
 
     host.inventory.reader = true;
     host.net.Callbacks()->changed.Post(mug);
-    play.Leave();
-    host.steam.ChooseJoin(123);
+    play.Leave(GuestDeparture::Quit, 99);
+    const bool changed = GENERATE(false, true);
+    if (changed)
+        host.steam.ChooseJoin(123);
     step();
     REQUIRE(play.Leaving());
-    CHECK(play.Invites().empty());
+    CHECK(play.TakeInvite() == 0);
     host.inventory.reader = false;
     for (int i = 0; i < 10 && !play.Idle(); ++i)
         step();
     REQUIRE(play.Idle());
-    CHECK(play.Invites() == std::vector<uint64_t>{123});
-    CHECK(play.Invites().empty());
+    CHECK(play.TakeInvite() == (changed ? 123 : 99));
+    CHECK(play.TakeInvite() == 0);
 }
 
 TEST_CASE("Losing Steam keeps the last guest timers for solo saves and returns the visitor to its own game",

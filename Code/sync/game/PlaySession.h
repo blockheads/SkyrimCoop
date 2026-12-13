@@ -28,7 +28,7 @@ class PlaySession final
     {
         m_exit.changedRoom = true;
     }
-    void Leave(GuestDeparture aCause = GuestDeparture::Quit);
+    void Leave(GuestDeparture aCause = GuestDeparture::Quit, uint64_t aNextLobby = 0);
     void BetweenFrames(bool aCreating = false);
 
     [[nodiscard]] bool Idle() const
@@ -43,9 +43,9 @@ class PlaySession final
     {
         return m_exit.stalled;
     }
-    [[nodiscard]] std::vector<uint64_t> Invites()
+    [[nodiscard]] uint64_t TakeInvite()
     {
-        return std::exchange(m_invites, {});
+        return Leaving() ? 0 : std::exchange(m_nextLobby, 0);
     }
     [[nodiscard]] const std::string& Problem() const
     {
@@ -82,6 +82,6 @@ class PlaySession final
     std::shared_ptr<const SaveAccess> m_lastHost;
     bool m_reading{};
     std::string m_problem;
-    std::vector<uint64_t> m_invites;
+    uint64_t m_nextLobby{};
 };
 } // namespace Coop
