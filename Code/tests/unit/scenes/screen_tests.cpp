@@ -31,6 +31,28 @@ TEST_CASE("A story stage keeps the doer and shares its screen across subsequent 
     CHECK(ScreenAudience(*load, host) == host);
 }
 
+TEST_CASE("A second absorb can reapply the same image without duplicating a hold or replaying an old change",
+          "[screen][dragonborn][req:party/the-partys:R10][req:general/once:R2]")
+{
+    const ScreenEffect image{.op = ScreenOp::Image, .form = 0x280be, .strength = 1.f};
+    const ScreenChange first{ActionId{1}, ActionId{1}, image};
+    const ScreenChange again{ActionId{2}, first.holder, image};
+    const auto held = ChangeScreen({}, first);
+    const auto repeated = ChangeScreen(held, again);
+    REQUIRE(repeated == ScreenLayers{again});
+    CHECK(ScreenStep(held, repeated, image) == image);
+    CHECK_FALSE(ScreenStep(repeated, ChangeScreen(repeated, again), image));
+
+    const ScreenChange other{ActionId{3}, ActionId{3}, image};
+    const auto both = ChangeScreen(repeated, other);
+    CHECK_FALSE(ScreenStep(repeated, both, image));
+    auto stop = image;
+    stop.release = true;
+    const auto remaining = ChangeScreen(both, {ActionId{4}, first.holder, stop});
+    CHECK_FALSE(ScreenStep(both, remaining, stop));
+    CHECK(ScreenStep(remaining, ChangeScreen(remaining, {ActionId{5}, other.holder, stop}), stop) == stop);
+}
+
 TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions",
           "[messages][req:party/who-the-player-is:R7]")
 {
