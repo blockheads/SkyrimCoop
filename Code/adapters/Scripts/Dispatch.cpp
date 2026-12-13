@@ -19,6 +19,7 @@
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
