@@ -13,7 +13,9 @@ def visited(logs):
     for log in logs:
         for entry in log:
             if entry.startswith("Visited "):
-                filename, number = entry.removeprefix("Visited ").rstrip().rsplit(":", 1)
+                filename, _, number = entry.removeprefix("Visited ").rstrip().rpartition(":")
+                if not filename or not number.isdecimal():
+                    raise SystemExit(f"Invalid Catch2 section record: {entry.strip()}")
                 hits[Path(filename.replace("\\", "/"))].add(int(number))
     return hits
 

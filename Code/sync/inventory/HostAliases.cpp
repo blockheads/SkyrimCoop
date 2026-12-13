@@ -91,7 +91,7 @@ std::vector<Taken> HostInventory::Complete(bool aReadersFinished, const std::set
 
 std::optional<Taken> HostInventory::Finish(SubjectId aStack)
 {
-    auto finished = m_pending.extract(aStack);
+    const auto finished = m_pending.extract(aStack);
     auto& move = finished.mapped().work.move;
     auto& item = m_objects.at(move.list.source);
     if (finished.mapped().step != AliasStep::Commit)

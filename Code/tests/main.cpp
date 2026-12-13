@@ -1,6 +1,9 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
 #include <ostream>
+#include <set>
+#include <string_view>
+#include <utility>
 
 #ifdef _WIN32
 #include <atomic>
@@ -21,16 +24,23 @@ struct GateReporter final : Catch::ConsoleReporter
     void sectionStarting(const Catch::SectionInfo& aSection) override
     {
         ConsoleReporter::sectionStarting(aSection);
-        stream << "Visited " << aSection.lineInfo.file << ':' << aSection.lineInfo.line << '\n';
+        m_visited.emplace(aSection.lineInfo.file, aSection.lineInfo.line);
     }
 
     void testRunEnded(const Catch::TestRunStats& aRun) override
     {
         ConsoleReporter::testRunEnded(aRun);
         const auto& totals = aRun.totals;
+        // The network logger shares stdout on Windows. Emit complete records once the fixtures are gone.
+        if (!totals.testCases.failed)
+            for (const auto& [file, line] : m_visited)
+                stream << "Visited " << file << ':' << line << '\n';
         stream << "Gate " << aRun.runInfo.name << " cases=" << totals.testCases.total()
                << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed << '\n';
     }
+
+  private:
+    std::set<std::pair<std::string_view, size_t>> m_visited;
 };
 CATCH_REGISTER_REPORTER("coop", GateReporter)
 
