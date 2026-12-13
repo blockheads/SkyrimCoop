@@ -12,7 +12,7 @@ namespace Coop
 struct RestRefusal
 {
     PlayerId starter{};
-    std::string_view reason;
+    std::string_view reason; // Always a string literal. A refusal may wait for the next frame.
 };
 
 class HostTime

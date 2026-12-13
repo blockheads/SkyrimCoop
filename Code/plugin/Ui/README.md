@@ -89,7 +89,8 @@ a color. Levels remain gold, and unavailable characters remain dimmed.
 The party panel shows for eight seconds after someone joins/leaves, dies/revives, becomes available,
 or their health changes, then fades out over 400ms. A 0.1%-of-max-health threshold accumulates changes
 against the previous significant sample to ignore float jitter; death/revival always trigger, even
-below that threshold. Steady low health, level updates and row reordering do not keep the panel awake.
+below that threshold. Steady low health and row reordering leave the timer unchanged.
+A level change updates the label immediately. On a faded panel the new level appears at the next wake.
 Chat announces arrivals, departures and deaths. Disconnect clears activity.
 
 The plugin supplies `hudVisible` from `Ui::HudVisibility::AllowsParty()` in `Code/ui_models/HudVisibility.h`.

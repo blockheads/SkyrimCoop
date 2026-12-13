@@ -83,8 +83,9 @@ between the checks. Once a check fails, the rest of this write stays marked.
 party bytes pinned before entering 35727. Set the high bit on the WRLD version
 (`0x80000001` for version 1). The native file may already exist. Return false to the
 save caller, skip background publication and warn the host to save again, including
-after a previous quiet autosave refusal. A failed record write still reports a write
-failure. A private join image or solo backup is discarded on failure. Its caller
+after a previous quiet autosave refusal. Keep this warning even with no guests
+connected. A host's save can still contain returning characters and rewards they
+have yet to receive. A failed record write still reports a write failure. A private join image or solo backup is discarded on failure. Its caller
 reports the failed join or backup, without a warning about an ordinary save.
 
 [SaveObservations](../../../Code/sync/join/SaveObservations.h) validates the payload

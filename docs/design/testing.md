@@ -568,8 +568,9 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 
 | Scenario | Native evidence still needed |
 | --- | --- |
+| Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
 | `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
-| `native-pairs` | Interrupt an active pair. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
+| `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
 | `native-gift` | Follow Valdr's potion line through stage 20. Check Back without selecting, interruption with Hide and a host save while the picker transfers. |
 | `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
