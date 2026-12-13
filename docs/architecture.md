@@ -415,8 +415,9 @@ outside its library. Put `*_tests.cpp` and `*_flows.cpp` under `Code/tests/`.
 [SteamRoom](../Code/sync/join/SteamRoom.cpp) creates a [private lobby](re/systems/character-start.md#who-can-join-a-running-game).
 The [join rule](../Code/sync/join/rules/JoinPanel.cpp) keeps the first invitation while Steam
 opens a lobby. A second invite command reports that Steam is busy. While choosing a character,
-accepting another invitation leaves the picker intact. A chat line asks the player to wait for the
-current join. A retryable backup refusal ends with the offer so it cannot hide a later disconnect.
+accepting another invitation leaves the picker intact. A chat line asks the player to pick a
+character or cancel the current join. A retryable backup refusal ends with the offer so it
+cannot hide a later disconnect.
 
 Once the host assigns a seat, a second invitation asks the guest to leave first. The seat
 persists through the initial transfer and host reloads. A host with guests must end the session

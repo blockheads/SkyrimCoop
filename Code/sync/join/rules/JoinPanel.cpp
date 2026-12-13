@@ -348,10 +348,15 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     if (state == JoinState::Leaving)
         return {};
     const bool available = aFacts.room == RoomState::Idle || aFacts.room == RoomState::Failed;
-    if (aCommand != JoinCommand::Leave && aFacts.creating)
-        return {Notify, {}, "Finish character creation before sending or accepting an invite."};
-    if (aCommand != JoinCommand::Leave && !available && !hosting && !guest)
-        return {Notify, {}, "Wait for the current join to finish before sending or accepting an invite."};
+    if (aCommand != JoinCommand::Leave)
+    {
+        if (aFacts.creating)
+            return {Notify, {}, "Finish character creation before sending or accepting an invite."};
+        if (state == JoinState::ChoosingCharacter)
+            return {Notify, {}, "Pick a character or cancel this join before sending or accepting an invite."};
+        if (!available && !hosting && !guest)
+            return {Notify, {}, "Wait for the current join to finish before sending or accepting an invite."};
+    }
 
     switch (aCommand)
     {
