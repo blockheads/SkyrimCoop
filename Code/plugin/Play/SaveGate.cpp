@@ -301,7 +301,7 @@ void DrainSaves(PartyTools* apParty)
             Native::ClearRefusedLoad();
         if (answer.notice.empty())
             continue;
-        if (apParty && refusal.reason == SaveFailure::Question)
+        if (apParty)
             apParty->Refuse(answer.notice);
         else
             Utils::ShowHudMessage(answer.notice);
