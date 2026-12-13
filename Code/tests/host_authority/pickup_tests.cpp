@@ -1,9 +1,49 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <fake/ActorGames.h>
 #include <fake/ChestGames.h>
 #include <party/rules/Ownership.h>
 using namespace Coop;
 using namespace Coop::Tests;
+
+TEST_CASE("Only the host's native gift menu can transfer without a script ticket",
+          "[Items][gift-menu][req:features/dialogue:R5][req:general/once:R4]")
+{
+    constexpr HolderMenu innkeeper{0x13486, 22, true};
+    FakeInventory inventory;
+    FakeHolders menus{inventory};
+    FakeCopies actors;
+    FixtureGame host{world, ana, ana, first, {.inventory = inventory, .copies = &actors, .holders = &menus}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    actors.population = std::vector<NpcObservation>{{innkeeper.form, innkeeper.handle, Dressed({})}};
+    menus.objects[innkeeper.form] = {innkeeper.handle, {}, {{plainMug, 1}}};
+    uint64_t now{};
+    const auto settle = [&] {
+        for (int i = 0; i < 12; ++i)
+        {
+            host.UpdateAt(now += 16);
+            host.BetweenFrames();
+        }
+    };
+    settle();
+
+    const HolderMove take{HolderActions::Receive, {plainMug, 1}};
+    const HolderId npc{SubjectId{innkeeper.form}, LifeId{1}};
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestHolder>({second, npc, 1, take}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    settle();
+    CHECK(host.HostItems()->CountStack(ben, plainMug) == 0);
+    CHECK(menus.objects.at(innkeeper.form).items[plainMug] == 1);
+
+    host.Holders().Use({innkeeper, take});
+    settle();
+    CHECK(host.HostItems()->CountStack(ana, plainMug) == 1);
+    CHECK(inventory.bag[plainMug] == 1);
+    CHECK_FALSE(menus.objects.at(innkeeper.form).items.contains(plainMug));
+}
 
 TEST_CASE("Host input queues behind a guest already received", "[Items][req:general/own-game-first:R4]")
 {
