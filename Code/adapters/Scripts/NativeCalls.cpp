@@ -19,6 +19,7 @@
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
 #include <core/ProfileTypes.h>
+#include <core/ReferenceTypes.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Scripts/ScriptObserver.h>
 #endif
@@ -34,13 +35,23 @@ using namespace Papyrus;
 
 namespace
 {
+constexpr uint32_t kEquipItem = 54661;
+constexpr uint32_t kPlayIdle = 54732;
+constexpr uint32_t kPlaySubGraphAnimation = 54734;
+constexpr uint32_t kShowMessage = 55255;
+constexpr uint32_t kSendAnimationEvent = 55380;
+constexpr uint32_t kRemoveCrossFade = 55949;
+constexpr uint32_t kMoveTo = 56199;
+constexpr uint32_t kPlaceAtMe = 56203;
+constexpr uint32_t kPlaceActorAtMe = 56204;
+
 // Own the displaced script values until the native has copied them. No process-wide player switch.
-class Frame : public ScriptArguments
+class BorrowedArguments : public ScriptArguments
 {
   public:
     using ScriptArguments::ScriptArguments;
-    NO_COPY_MOVE(Frame);
-    ~Frame()
+    NO_COPY_MOVE(BorrowedArguments);
+    ~BorrowedArguments()
     {
         for (const auto& saved : m_saved)
         {
@@ -86,12 +97,12 @@ class Frame : public ScriptArguments
     std::vector<Saved> m_saved;
 };
 
-StoryReward ReadAward(Frame& aFrame, Award aKind)
+StoryReward ReadAward(BorrowedArguments& aArgs, Award aKind)
 {
     using enum Award;
     using Value = BSScript::Variable;
-    const auto* first = aFrame.Argument(0);
-    const auto* second = aFrame.Argument(1);
+    const auto* first = aArgs.Argument(0);
+    const auto* second = aArgs.Argument(1);
     if (!first)
         return {};
     StoryReward reward{aKind};
@@ -174,7 +185,7 @@ using Handled = std::optional<Result>;
 } // namespace
 
 // Lives for one synchronous call. Keep the view and displaced VM values pinned until the original returns.
-struct Dispatch::NativeFrame
+struct Dispatch::PapyrusCall
 {
     Dispatch& dispatch;
     const std::shared_ptr<ScriptGate>& input;
@@ -185,16 +196,17 @@ struct Dispatch::NativeFrame
     uint32_t callback;
 
     BSScript::StackFrame& top = *stack.pTop;
-    Frame frame{top, original.function->GetParamCount()};
+    BorrowedArguments args{top, original.function->GetParamCount()};
     const uint64_t handle = HandleOf(&top.self);
     const uint32_t self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     const uint64_t caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
     const ScriptInvocation invocation = calls->Native(Key(&stack), caller);
     const ScriptView& view = *invocation.view;
+    // Observe reads the stack and the pinned invocation above. Plan uses only its value result.
     const NativeCall call = Observe();
     const NativePlan plan = invocation.Plan(call);
 
-    Result Execute();
+    Result Run();
     NativeCall Observe();
     void ReadItem(NativeCall& aCall);
     Result Gift();
@@ -207,11 +219,11 @@ struct Dispatch::NativeFrame
     Handled StagePlayer();
     Result MovePlayer(PlayerPart aPart, uint32_t aTarget);
     Handled Screen();
-    Handled Answer();
+    Handled ReplyHere();
     AwardPlan PrepareAward();
-    Result Invoke(AwardPlan aAward);
-    Handled Substitute(Actor* apActor);
-    Result Perform(Actor* apActor, std::optional<ScriptGrant>& aGrant);
+    Result RunWithAward(AwardPlan aAward);
+    Handled AddressGuest(Actor* apActor);
+    Result CallOriginal(Actor* apActor, std::optional<ScriptGrant>& aGrant);
 };
 
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
@@ -234,11 +246,11 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (!nativeKind)
         return original();
     const auto& [kind, callback] = *nativeKind;
-    NativeFrame frame{*this, input, calls, original, *stack, kind, callback};
-    return frame.Execute();
+    PapyrusCall native{*this, input, calls, original, *stack, kind, callback};
+    return native.Run();
 }
 
-Result Dispatch::NativeFrame::Execute()
+Result Dispatch::PapyrusCall::Run()
 {
     if (plan.remote || plan.suppress)
     {
@@ -260,9 +272,9 @@ Result Dispatch::NativeFrame::Execute()
     if (kind.disable && plan.cause.personal && view.local != view.host && input->CanAct() &&
         calls->DisablePlaced({stack.stackId, Key(&stack), Key(original.vm)}, self))
         return Empty(stack);
-    if ((callback == 56203 || callback == 56204) && view.local != view.host && self == kPlayer)
+    if ((callback == kPlaceAtMe || callback == kPlaceActorAtMe) && view.local != view.host && self == kPlayer)
         return Place();
-    if (callback == 56199 && self != kPlayer)
+    if (callback == kMoveTo && self != kPlayer)
         if (const auto result = MoveCopy())
             return *result;
     if (plan.task == NativeTask::Dress && plan.items)
@@ -271,48 +283,48 @@ Result Dispatch::NativeFrame::Execute()
             calls->Dress(plan);
         return Empty(stack);
     }
-    if (callback == 54732 || callback == 55380 || callback == 56199)
+    if (callback == kPlayIdle || callback == kSendAnimationEvent || callback == kMoveTo)
         if (const auto result = StagePlayer())
             return *result;
-    if (const auto result = Answer())
+    if (const auto result = ReplyHere())
         return *result;
-    return Invoke(PrepareAward());
+    return RunWithAward(PrepareAward());
 }
 
-NativeCall Dispatch::NativeFrame::Observe()
+NativeCall Dispatch::PapyrusCall::Observe()
 {
     NativeCall observed{kind, self};
     if (kind.task == NativeTask::Inventory)
     {
         const auto* receiver = self ? Cast<Actor>(TESForm::GetById(self)) : nullptr;
         observed.teammate = receiver && (receiver->flags1 & Actor::kPlayerTeammate) != 0;
-        observed.forceInventory = frame.Flag(0);
+        observed.forceInventory = args.Flag(0);
     }
     if (kind.task == NativeTask::Story && self)
         observed.bodyQuest = calls->BodyQuest(self);
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
-        observed.overrideWeather = frame.Flag(0);
-        observed.accelerate = *kind.weather == WeatherAction::Set && frame.Flag(1);
+        observed.overrideWeather = args.Flag(0);
+        observed.accelerate = *kind.weather == WeatherAction::Set && args.Flag(1);
     }
     if (kind.target)
-        observed.target = Form(frame.Argument(kind.target));
+        observed.target = Form(args.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || kind.task == NativeTask::Add ||
                        (kind.task == NativeTask::Count && !kind.gold);
     if (items || kind.task == NativeTask::Training || kind.relationship)
-        observed.form = frame.FirstForm();
+        observed.form = args.FirstForm();
     if (items && observed.form)
         ReadItem(observed);
     // 54661 adds missing clothes directly through 16053. There is no delayed AddItem job to observe.
-    if (callback == 54661 && top.pPrevious)
+    if (callback == kEquipItem && top.pPrevious)
     {
-        const auto form = frame.FirstForm();
-        const auto* armor = form && form < 0xff000000 ? TESForm::GetById(form) : nullptr;
+        const auto form = args.FirstForm();
+        const auto* armor = IsFileForm(form) ? TESForm::GetById(form) : nullptr;
         if (armor && armor->formType == FormType::Armor)
         {
             observed.kind.task = NativeTask::Dress;
             observed.form = form;
-            observed.preventRemoval = frame.Flag(1);
+            observed.preventRemoval = args.Flag(1);
         }
     }
     if ((observed.kind.task == NativeTask::Add || observed.kind.task == NativeTask::Dress) && top.pPrevious)
@@ -320,11 +332,11 @@ NativeCall Dispatch::NativeFrame::Observe()
     return observed;
 }
 
-void Dispatch::NativeFrame::ReadItem(NativeCall& aCall)
+void Dispatch::PapyrusCall::ReadItem(NativeCall& aCall)
 {
     if (kind.task == NativeTask::Remove)
     {
-        const auto to = HandleOf(frame.Argument(3));
+        const auto to = HandleOf(args.Argument(3));
         // A supplied but invalid target must never turn a transfer into a party price.
         if (to)
             aCall.destination =
@@ -343,11 +355,11 @@ void Dispatch::NativeFrame::ReadItem(NativeCall& aCall)
     }
 }
 
-Result Dispatch::NativeFrame::Gift()
+Result Dispatch::PapyrusCall::Gift()
 {
-    const auto* list = frame.Argument(1);
+    const auto* list = args.Argument(1);
     const GiftOffer offer{
-        .filter = Form(list), .giving = frame.Flag(0), .showStolen = frame.Flag(2), .useFavorPoints = frame.Flag(3)};
+        .filter = Form(list), .giving = args.Flag(0), .showStolen = args.Flag(2), .useFavorPoints = args.Flag(3)};
     const WaitingStack waiting{stack.stackId, Key(&stack), Key(original.vm)};
     if (plan.suppress || input->ActiveScripts() != calls || !list || (!offer.filter && list->GetObject()) ||
         !BeginWait(original.vm, waiting))
@@ -360,7 +372,7 @@ Result Dispatch::NativeFrame::Gift()
     return Result::kInProgress;
 }
 
-Result Dispatch::NativeFrame::Stat()
+Result Dispatch::PapyrusCall::Stat()
 {
     const bool query = kind.stat == StatKind::Query;
     const auto fallback = [&] {
@@ -373,10 +385,10 @@ Result Dispatch::NativeFrame::Stat()
         return fallback();
     PlayerStat request{kind.stat};
     if (kind.stat != StatKind::Achievement)
-        request.name = frame.Text();
+        request.name = args.Text();
     if (!query)
     {
-        const auto* amount = frame.Argument(kind.stat == StatKind::Increment ? 1U : 0U);
+        const auto* amount = args.Argument(kind.stat == StatKind::Increment ? 1U : 0U);
         if (!amount || amount->type != BSScript::Variable::kInteger)
             return fallback();
         request.amount = amount->data.i;
@@ -389,7 +401,7 @@ Result Dispatch::NativeFrame::Stat()
     return Result::kInProgress;
 }
 
-Result Dispatch::NativeFrame::Suppress()
+Result Dispatch::PapyrusCall::Suppress()
 {
     // Quest.SetStage is a script wrapper around SetCurrentStageID.
     if (plan.task == NativeTask::Story && kind.stage && invocation.cause.personal && !call.bodyQuest && input->CanAct())
@@ -397,14 +409,14 @@ Result Dispatch::NativeFrame::Suppress()
         auto* source = top.pPrevious;
         if (source && Form(&source->self) == self)
             source = source->pPrevious;
-        const auto* index = frame.Argument(0);
+        const auto* index = args.Argument(0);
         if (source && index && index->type == BSScript::Variable::kInteger)
-            calls->RequestStage(invocation.cause, Form(&source->self), self, frame.Number(0));
+            calls->RequestStage(invocation.cause, Form(&source->self), self, args.Number(0));
     }
     return Empty(stack);
 }
 
-void Dispatch::NativeFrame::RecordPersonalCall() const
+void Dispatch::PapyrusCall::RecordPersonalCall() const
 {
     // Observe dispatch, including methods with their own relay. The worker can prove NPC registration
     // from the published copy list. Neither a temporary form ID nor an argument implies host ownership.
@@ -417,13 +429,13 @@ void Dispatch::NativeFrame::RecordPersonalCall() const
     }
 }
 
-Handled Dispatch::NativeFrame::ChangeRace()
+Handled Dispatch::PapyrusCall::ChangeRace()
 {
     if (self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
     {
         auto* owner = top.pPrevious->self.GetObject();
         auto* player = PlayerCharacter::Get();
-        auto* target = frame.Argument(0);
+        auto* target = args.Argument(0);
         if (owner && target && player && player->race)
         {
             // The two tracking scripts in the transferred ESS may still name the host's original race.
@@ -446,21 +458,21 @@ Handled Dispatch::NativeFrame::ChangeRace()
     return {};
 }
 
-Result Dispatch::NativeFrame::Place()
+Result Dispatch::PapyrusCall::Place()
 {
-    ScriptPlacement what{frame.FirstForm()};
-    if (callback == 56204)
+    ScriptPlacement what{args.FirstForm()};
+    if (callback == kPlaceActorAtMe)
     {
-        if (HandleOf(frame.Argument(2)))
+        if (HandleOf(args.Argument(2)))
             return Empty(stack); // A supplied encounter zone cannot be treated as the default zone.
         what.actor = true;
-        what.level = frame.Number(1);
+        what.level = args.Number(1);
     }
     else
     {
-        what.count = frame.Number(1);
-        what.persistent = frame.Flag(2);
-        what.disabled = frame.Flag(3);
+        what.count = args.Number(1);
+        what.persistent = args.Flag(2);
+        what.disabled = args.Flag(3);
     }
     const auto request = invocation.Place(self, what);
     if (!request || !input->CanAct() || input->ActiveScripts() != calls)
@@ -474,15 +486,15 @@ Result Dispatch::NativeFrame::Place()
     return Result::kInProgress;
 }
 
-Handled Dispatch::NativeFrame::MoveCopy()
+Handled Dispatch::PapyrusCall::MoveCopy()
 {
     // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
     // Player movement (including a story trip) retains its separate travel path.
     if (const auto copy = dispatch.m_actors.GuestCopy(self, true))
     {
-        const auto marker = frame.FirstForm();
-        const auto move = invocation.MoveCopy(*copy, marker, {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
-                                              frame.Flag(4), dispatch.m_actors.GuestCopy(marker, false));
+        const auto marker = args.FirstForm();
+        const auto move = invocation.MoveCopy(*copy, marker, {args.Scalar(1), args.Scalar(2), args.Scalar(3)},
+                                              args.Flag(4), dispatch.m_actors.GuestCopy(marker, false));
         if (move && input->CanAct())
             input->MoveNpc(*move);
         else
@@ -492,47 +504,47 @@ Handled Dispatch::NativeFrame::MoveCopy()
     return {};
 }
 
-Handled Dispatch::NativeFrame::StagePlayer()
+Handled Dispatch::PapyrusCall::StagePlayer()
 {
-    const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
-    const auto part = SceneSource{plan.cause}.Part(view, target, callback == 56199);
+    const uint32_t target = callback == kSendAnimationEvent ? args.FirstForm() : self;
+    const auto part = SceneSource{plan.cause}.Part(view, target, callback == kMoveTo);
     if (part == PlayerPart::Ignore)
         return Empty(stack);
     if (part == PlayerPart::Original)
         return {};
     const auto screens = input->screens.load();
-    if (!input->CanAct() || (callback != 56199 && !screens))
+    if (!input->CanAct() || (callback != kMoveTo && !screens))
         return Empty(stack);
     Invocation native{calls.get(), plan.cause, stack.stackId, &plan};
-    native.playerMove = callback == 56199;
+    native.playerMove = callback == kMoveTo;
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const SceneSource source{plan.cause, caller};
     if (native.playerMove)
         return MovePlayer(part, target);
 
-    ScreenEffect effect = callback == 54732 ? ScreenEffect{.op = ScreenOp::Idle, .form = frame.FirstForm()}
-                                            : ScreenEffect{.op = ScreenOp::Animation, .text = frame.Text(1)};
+    ScreenEffect effect = callback == kPlayIdle ? ScreenEffect{.op = ScreenOp::Idle, .form = args.FirstForm()}
+                                                : ScreenEffect{.op = ScreenOp::Animation, .text = args.Text(1)};
     if (part == PlayerPart::Guest)
     {
         // A synchronous VM call can observe admission here, before the guest performs the idle.
         const bool accepted = screens->Post(source, std::move(effect));
-        if (callback == 54732)
+        if (callback == kPlayIdle)
         {
             stack.returnValue.Set(accepted);
             return Result::kCompleted;
         }
         return Empty(stack);
     }
-    if (target != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, target))
+    if (target != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, target))
         return Empty(stack);
     const auto result = original();
     if (part == PlayerPart::Party && result == Result::kCompleted && input->CanAct() &&
-        (callback != 54732 || (stack.returnValue.type == BSScript::Variable::kBoolean && stack.returnValue.data.b)))
+        (callback != kPlayIdle || (stack.returnValue.type == BSScript::Variable::kBoolean && stack.returnValue.data.b)))
         screens->Post(source, std::move(effect));
     return result;
 }
 
-Result Dispatch::NativeFrame::MovePlayer(PlayerPart aPart, uint32_t aTarget)
+Result Dispatch::PapyrusCall::MovePlayer(PlayerPart aPart, uint32_t aTarget)
 {
     // 56199 creates the job. Its target marker must not change with the mover.
     if (aPart == PlayerPart::Guest)
@@ -542,24 +554,24 @@ Result Dispatch::NativeFrame::MovePlayer(PlayerPart aPart, uint32_t aTarget)
             return Empty(stack);
         const Reference mover(member->handle, nullptr, member->copy->form);
         if (!mover.Get() || dispatch.m_actors.Key(mover.Get()) != *member->copy ||
-            !frame.Substitute(mover.Get(), original.vm, aTarget, true))
+            !args.Substitute(mover.Get(), original.vm, aTarget, true))
             return Empty(stack);
         return original(); // Keep the guest registration's strong handle through job construction.
     }
-    if (aTarget != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
+    if (aTarget != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
         return Empty(stack);
     return original();
 }
 
-Handled Dispatch::NativeFrame::Answer()
+Handled Dispatch::PapyrusCall::ReplyHere()
 {
     if (ScriptQuestion::Recognizes(plan.task))
     {
-        const auto answer = dispatch.Question(*calls, view, plan, self, Form(frame.Argument(0)), stack, original.vm);
+        const auto answer = dispatch.Question(*calls, view, plan, self, Form(args.Argument(0)), stack, original.vm);
         if (answer)
             return *answer;
     }
-    if (callback >= 55255 && callback <= 55949)
+    if (callback >= kShowMessage && callback <= kRemoveCrossFade)
         if (const auto result = Screen())
             return *result;
     if (plan.suppress)
@@ -588,13 +600,13 @@ Handled Dispatch::NativeFrame::Answer()
     return {};
 }
 
-Handled Dispatch::NativeFrame::Screen()
+Handled Dispatch::PapyrusCall::Screen()
 {
     const auto screens = input->screens.load();
     if (!screens || input->ActiveScripts() != calls)
         return {};
     ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack.stackId, Key(&stack)}};
-    switch (capture.Read(callback, view, frame, self))
+    switch (capture.Read(callback, view, args, self))
     {
     case ScreenPath::Original:
         if (ScreenCapture::IsMessage(callback))
@@ -618,16 +630,16 @@ Handled Dispatch::NativeFrame::Screen()
     return {};
 }
 
-AwardPlan Dispatch::NativeFrame::PrepareAward()
+AwardPlan Dispatch::PapyrusCall::PrepareAward()
 {
     AwardPlan award;
     if (plan.rankPlayer)
     {
-        if (plan.rankPlayer != kPlayer && !frame.Substitute(PlayerCharacter::Get(), original.vm, plan.rankPlayer))
+        if (plan.rankPlayer != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, plan.rankPlayer))
             return {.runNative = false};
         if (kind.award == Award::Relationship)
         {
-            const auto* rank = frame.Argument(1);
+            const auto* rank = args.Argument(1);
             const auto* other = Cast<Actor>(TESForm::GetById(plan.rankOther));
             if (rank && rank->type == BSScript::Variable::kInteger && other && other->baseForm)
             {
@@ -645,15 +657,15 @@ AwardPlan Dispatch::NativeFrame::PrepareAward()
             source.script = Text(origin.GetObjectTypeName());
             source.function = Text(origin.GetName());
         }
-        award = invocation.PlanAward(source, ReadAward(frame, kind.award));
+        award = invocation.PlanAward(source, ReadAward(args, kind.award));
         if (award.runNative && award.grant && kind.method && self != kPlayer &&
-            !frame.Substitute(PlayerCharacter::Get(), original.vm, self))
+            !args.Substitute(PlayerCharacter::Get(), original.vm, self))
             return {.runNative = false};
     }
     return award;
 }
 
-Result Dispatch::NativeFrame::Invoke(AwardPlan aAward)
+Result Dispatch::PapyrusCall::RunWithAward(AwardPlan aAward)
 {
     auto& grant = aAward.grant;
     if (!aAward.runNative)
@@ -673,12 +685,12 @@ Result Dispatch::NativeFrame::Invoke(AwardPlan aAward)
     const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
     auto* actor = key && ref.Get() && dispatch.m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
     if (plan.remote && !grant)
-        if (const auto result = Substitute(actor))
+        if (const auto result = AddressGuest(actor))
             return *result;
-    return Perform(actor, grant);
+    return CallOriginal(actor, grant);
 }
 
-Handled Dispatch::NativeFrame::Substitute(Actor* apActor)
+Handled Dispatch::PapyrusCall::AddressGuest(Actor* apActor)
 {
     if (plan.task == NativeTask::Player)
     {
@@ -695,19 +707,19 @@ Handled Dispatch::NativeFrame::Substitute(Actor* apActor)
         stack.returnValue.Set(dispatch.Bribe(*npc, *apActor));
         return Result::kCompleted;
     }
-    if (!frame.Substitute(apActor, original.vm))
+    if (!args.Substitute(apActor, original.vm))
         return Empty(stack);
     return {};
 }
 
-Result Dispatch::NativeFrame::Perform(Actor* apActor, std::optional<ScriptGrant>& aGrant)
+Result Dispatch::PapyrusCall::CallOriginal(Actor* apActor, std::optional<ScriptGrant>& aGrant)
 {
-    // Actor.PlaySubGraphAnimation is a void call. Copy the argument before the VM releases the frame.
+    // Actor.PlaySubGraphAnimation is a void call. Copy its argument before the VM releases the frame.
     uint32_t graphTarget{};
     std::string subgraph;
-    if (callback == 54734 && self)
+    if (callback == kPlaySubGraphAnimation && self)
     {
-        const auto* name = frame.Argument(0);
+        const auto* name = args.Argument(0);
         auto* target = self == kPlayer && plan.remote ? apActor : Cast<Actor>(TESForm::GetById(self));
         if (target && name && name->type == BSScript::Variable::kString && name->data.s && *name->data.s &&
             std::string_view(name->data.s).size() <= kSubgraphLength)
@@ -717,7 +729,7 @@ Result Dispatch::NativeFrame::Perform(Actor* apActor, std::optional<ScriptGrant>
         }
     }
     const bool guestStat = kind.stat != StatKind::None && kind.stat == plan.cause.guestStat;
-    const auto achievement = guestStat && kind.stat == StatKind::Achievement ? frame.Number(0) : 0;
+    const auto achievement = guestStat && kind.stat == StatKind::Achievement ? args.Number(0) : 0;
     const Invocation native{calls.get(), plan.cause, stack.stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = original();

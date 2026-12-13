@@ -87,7 +87,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     bool Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
 
   private:
-    struct NativeFrame;
+    struct PapyrusCall;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> Active() const;
     [[nodiscard]] std::optional<BSScript::CallResult> Question(ScriptCallbacks& aCalls, const ScriptView& aView,
                                                                const NativePlan& aPlan, uint32_t aSelf, uint32_t aOther,

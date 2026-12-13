@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <cmath>
-#include <core/rules/Form.h>
+#include <core/ReferenceTypes.h>
 #include <scenes/rules/Screen.h>
 
 namespace Coop
