@@ -1,4 +1,4 @@
-"""Guard the order of native hook operations in the Windows plugin sources."""
+"""Source-order checks only. These never install a detour or exercise a MinHook failure."""
 import unittest
 from pathlib import Path
 

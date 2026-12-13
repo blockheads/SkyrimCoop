@@ -4701,9 +4701,28 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.make_host_quicksave.return_value = quick
                 ctx.save_file.side_effect = lambda _inst, name: target if "GuestLoadRefused_" in name else quick_target
                 refusal = join_scenarios.LOAD_REFUSAL
-                ctx.system_chat.side_effect = [refusal, refusal * 2, refusal * 3]
+                page = {"open": False, "system": [refusal]}
+
+                def key(_instance, code):
+                    if code == join_scenarios.ENTER_KEY:
+                        page["open"] = True
+                    elif code == join_scenarios.ESCAPE_KEY:
+                        page["open"] = False
+
+                def refuse(*_args):
+                    page["system"].append(refusal)
+
+                def wait_for(what, fn, timeout):
+                    result = fn()
+                    self.assertTrue(result, what)
+                    return result
+
+                ctx.session_ui.side_effect = lambda _instance: copy.deepcopy(page)
+                ctx.tap_key.side_effect = key
+                ctx.console_on.side_effect = refuse
+                ctx.press_key.side_effect = refuse
                 ctx.saves_written.side_effect = lambda path: lambda: path.exists() and path.with_suffix(".skse").exists()
-                ctx.wait_for.side_effect = lambda what, fn, timeout: self.assertTrue(fn(), what)
+                ctx.wait_for.side_effect = wait_for
                 ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
@@ -4719,8 +4738,9 @@ class TestAuditScenarioFixes(unittest.TestCase):
                             join_scenarios.scenario_guest_cannot_load(ctx)
                     else:
                         join_scenarios.scenario_guest_cannot_load(ctx)
-                        ctx.takes_input.assert_called_once_with("client")
-                    self.assertEqual(ctx.system_chat.call_count, 3)
+                        self.assertEqual(ctx.takes_input.call_count, 4)
+                    self.assertEqual(ctx.tap_key.call_count, 6)
+                    self.assertFalse(ctx.session_ui("client")["open"])
                     ctx.journal_character_rows.assert_called_once_with("client")
                     for path in (checkpoint, target, quick_target):
                         self.assertFalse(path.exists())
