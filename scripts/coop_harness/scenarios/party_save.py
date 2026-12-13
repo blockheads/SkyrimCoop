@@ -3,9 +3,7 @@ import os
 from contextlib import ExitStack
 
 from . import arrival, native_save, solo_save
-from ..common import (
-    ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, INN_DOOR_INSIDE, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKLOAD_KEY, QUICKSAVE_KEY,
-)
+from ..common import INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..utilities import log
 
 
@@ -65,61 +63,17 @@ def ready(ctx):
                  45, explain=lambda: {who: sorted(ctx.menus(who)) for who in native_save.PLAYERS})
 
 
-def guest_journal(ctx):
-    # The shared guest shortcut closes the Journal with a legacy menu command. Use the player's keys.
-    menu = "Journal Menu"
-
-    def value(field):
-        return ctx.menu_var("guest", menu, JOURNAL_SYSTEM + field)
-
-    ctx.tap_key("guest", ESCAPE_KEY)
-    ctx.wait_for("the guest opens the Journal", lambda: menu in ctx.menus("guest"), 5)
-    ctx.move_cursor("guest", (910, 100))
-    ctx.click("guest")
-    ctx.wait_for("the guest opens System", lambda: ctx.menu_var("guest", menu, JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
-    ctx.move_cursor("guest", (700, 300))
-    for _ in range(12):
-        selected = value("CategoryList.selectedIndex")
-        if value(f"CategoryList.entryList.{int(selected)}.text") == "$SAVE":
-            break
-        ctx.tap_key("guest", DOWN_KEY)
-        ctx.wait_for("the System highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
-    else:
-        raise ctx.failure("Save is absent from the guest's System menu")
-    ctx.tap_key("guest", ACTIVATE_KEY)
-    listing = "SaveLoadListHolder.List_mc."
-    ctx.wait_for("the guest sees only New Save", lambda: value("iCurrentState") == 1
-                 and value(listing + "entryList.length") == 1, 10,
-                 explain=lambda: (value("iCurrentState"), value(listing + "entryList.length")))
-    ctx.move_cursor("guest", (700, 150))
-    if value(listing + "selectedIndex") != 0:
-        ctx.tap_key("guest", DOWN_KEY)
-    ctx.wait_for("New Save is highlighted", lambda: value(listing + "selectedIndex") == 0, 5)
-    ctx.tap_key("guest", ACTIVATE_KEY)
-
-
 def guest_refusals(ctx, guest):
-    def state():
-        return ctx.menu_var("guest", "Journal Menu", JOURNAL_SYSTEM + "iCurrentState")
-
     ready(ctx)
     for total, action in enumerate(("Journal", "F5"), 1):
         check_folder(ctx, guest, {})
         since = ctx.log_mark("guest")
         if action == "Journal":
-            guest_journal(ctx)
+            ctx.journal_new_save("guest", only_new=True)
         else:
             ctx.tap_key("guest", QUICKSAVE_KEY)
         log(ctx.expect_logged("guest", "Save or load declined: Only the host saves", since))
         refusals(ctx, total)
-        # Back out of the save list and then System if Skyrim left either open.
-        if action == "Journal":
-            for _ in range(2):
-                before = state()
-                if before is None:
-                    break
-                ctx.tap_key("guest", ESCAPE_KEY)
-                ctx.wait_for("the guest can back out of the Journal", lambda: state() != before, 5)
         ready(ctx)
         check_folder(ctx, guest, {})
 

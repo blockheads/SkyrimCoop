@@ -5,7 +5,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .common import ACTIVATE_KEY, ESCAPE_KEY, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKSAVE_KEY
+from .actions.join import JoinActions
+from .common import ACTIVATE_KEY, ESCAPE_KEY, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKSAVE_KEY, TAB_KEY
 from .scenarios import party_save
 
 
@@ -74,26 +75,38 @@ class PartySave(unittest.TestCase):
         self.assertEqual(list(self.host.iterdir()), [manual])
         self.assertEqual(manual.read_bytes(), b"keep")
 
-    def test_each_guest_key_needs_its_own_log_and_count(self):
-        self.ctx.log_mark.side_effect = [12, 37]
+    def guest_journal(self, rows):
         fields = {
             JOURNAL_ROOT + ".iCurrentTab": 2,
             JOURNAL_SYSTEM + "CategoryList.selectedIndex": 0,
             JOURNAL_SYSTEM + "CategoryList.entryList.0.text": "$SAVE",
-            JOURNAL_SYSTEM + "SaveLoadListHolder.List_mc.entryList.length": 1,
+            JOURNAL_SYSTEM + "SaveLoadListHolder.List_mc.entryList.length": rows,
             JOURNAL_SYSTEM + "SaveLoadListHolder.List_mc.selectedIndex": 0,
         }
-        states = iter([1, 1, 0, 0, None])
+        states = iter([1, 1, 0, 0])
+        self.ctx.save_file.return_value = self.guest / "menus.ess"
+        self.ctx.journal_new_save.side_effect = lambda who, **kw: JoinActions.journal_new_save(self.ctx, who, **kw)
 
         def value(who, menu, field):
             self.assertEqual((who, menu), ("guest", "Journal Menu"))
             return next(states) if field == JOURNAL_SYSTEM + "iCurrentState" else fields[field]
 
         self.ctx.menu_var.side_effect = value
-        self.ctx.menus.return_value = {"Journal Menu"}
+        self.ctx.menus.side_effect = lambda who: (
+            set() if call(who, TAB_KEY) in self.ctx.tap_key.call_args_list else {"Journal Menu"})
+
+    def test_guest_must_see_only_new_save_before_selecting_it(self):
+        self.guest_journal(2)
+        with self.assertRaisesRegex(AssertionError, "only New Save"):
+            self.ctx.journal_new_save("guest", only_new=True)
+        self.assertEqual(self.ctx.tap_key.call_args_list.count(call("guest", ACTIVATE_KEY)), 1)
+
+    def test_each_guest_key_needs_its_own_log_and_count(self):
+        self.guest_journal(1)
+        self.ctx.log_mark.side_effect = [12, 37]
         with patch.object(party_save, "ready"), patch.object(party_save, "refusals") as check:
             party_save.guest_refusals(self.ctx, self.guest)
-        keys = [ESCAPE_KEY, ACTIVATE_KEY, ACTIVATE_KEY, ESCAPE_KEY, ESCAPE_KEY, QUICKSAVE_KEY]
+        keys = [ESCAPE_KEY, ACTIVATE_KEY, ACTIVATE_KEY, ESCAPE_KEY, TAB_KEY, QUICKSAVE_KEY]
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("guest", key) for key in keys])
         notice = "Save or load declined: Only the host saves"
         self.assertEqual(self.ctx.expect_logged.call_args_list, [call("guest", notice, 12), call("guest", notice, 37)])

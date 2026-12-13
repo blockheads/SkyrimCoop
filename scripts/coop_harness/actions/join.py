@@ -612,7 +612,7 @@ class JoinActions:
         ctx.hold_key(instance, "Return", 0.16)
 
 
-    def journal_new_save(ctx, instance, *, verify_overwrite=None):
+    def journal_new_save(ctx, instance, *, verify_overwrite=None, only_new=False):
         """The player opens the Journal's System, Save and picks New Save, as a player saves (the engine names it:
         MakeSaveName 35749). The save written (.ess), or None when none was (a guest's refused)."""
         folder = ctx.save_file(instance, "menus").parent
@@ -646,6 +646,8 @@ class JoinActions:
                 ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
             else:
                 raise ctx.failure(f"couldn't select save row {row}")
+            if only_new and value("SaveLoadListHolder.List_mc.entryList.length") != 1:
+                raise ctx.failure("Expected only New Save in the Journal")
             if verify_overwrite:
                 verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
             ctx.tap_key(instance, ACTIVATE_KEY)
