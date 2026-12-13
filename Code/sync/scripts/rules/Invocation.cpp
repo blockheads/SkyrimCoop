@@ -138,13 +138,15 @@ bool RemoteOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody)
 
 bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer& aOffer, uint32_t aForm)
 {
-    if (aOffer.filter >= 0xff000000 || aOffer.cancelled || !RemoteOwner(aView, aPlayer, aOffer.picker))
+    if (aView.local != aView.host || aPlayer == PlayerId{} || aOffer.picker == ActorLife{} ||
+        aOffer.filter >= 0xff000000 || aOffer.cancelled)
         return false;
     const auto it = aView.targets.find(aForm);
     if (it == aView.targets.end() || it->second == ActorLife{} || it->second != aOffer.provider)
         return false;
     const auto owner = std::ranges::find(aView.party, aPlayer, &ScriptMember::player);
-    return owner->alive && std::ranges::none_of(aView.party, [&](const auto& p) { return p.body == aOffer.provider; });
+    return owner != aView.party.end() && owner->body == aOffer.picker && owner->alive && !owner->travelling &&
+           std::ranges::none_of(aView.party, [&](const auto& p) { return p.body == aOffer.provider; });
 }
 
 ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
@@ -481,13 +483,20 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
             plan.itemPlayer = aCall.self;
         return plan;
     }
-    // Only a host script can offer an NPC's inventory. A guest displays that offer directly.
-    if (plan.task == NativeTask::Gift && party.local != party.host)
+    // Only the host's script can offer an NPC's inventory. Both pickers return the
+    // value actually transferred, never GiftMenu's speculative selection total.
+    if (plan.task == NativeTask::Gift)
     {
-        plan.suppress = true;
+        if (party.local != party.host || !actor || cause.departed)
+            plan.suppress = true;
+        else if (cause.line.player == PlayerId{})
+        {
+            plan.cause.line.player = actor->player;
+            plan.cause.line.character = actor->body;
+        }
         return plan;
     }
-    if (cause.departed && (menu || plan.task == NativeTask::Gift || aCall.kind.stat != StatKind::None))
+    if (cause.departed && (menu || aCall.kind.stat != StatKind::None))
     {
         plan.suppress = true;
         return plan;

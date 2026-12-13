@@ -35,12 +35,10 @@ GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisib
     return aWindow.offer.giving || aReady == GiftReady::Stock ? GiftAction::Open : GiftAction::ReadStock;
 }
 
-bool MatchesGift(PlayerId aSender, PlayerId aHost, const HolderRequest& aRequest,
-                 const std::optional<GiftOffer>& aOffer)
+bool MatchesGift(const HolderRequest& aRequest, const std::optional<GiftOffer>& aOffer)
 {
-    // Only the host's own native GiftMenu has a local script instead of a remote ticket.
     if (!aRequest.gift)
-        return !aOffer && (aSender == aHost || !aRequest.move || !aRequest.move->action.gift);
+        return !aOffer && (!aRequest.move || !aRequest.move->action.gift);
     if (!aOffer || aOffer->cancelled || aRequest.gift != aOffer->ticket || aRequest.actor != aOffer->picker ||
         aRequest.barter || aRequest.holder != HolderId{aOffer->provider.actor, aOffer->provider.life})
         return false;

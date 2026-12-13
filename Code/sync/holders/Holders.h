@@ -40,11 +40,10 @@ class Holders
     std::set<ObjectId> m_births;
     std::deque<HolderBinding> m_bindings;
     void GiftNotice(const GiftOffer& aOffer);
-    void ShowGift(const CopyView& aView, uint64_t aNow);
+    void ShowGift(const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow);
     void FinishGift(const GiftOffer& aOffer);
     std::optional<GiftWindow> m_gift;
     uint64_t m_lastGift{};
-    bool m_closingGift{};
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;

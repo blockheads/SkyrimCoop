@@ -11,6 +11,14 @@ std::optional<HolderTarget> Placed(HolderId aId)
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
 }
+
+std::optional<HolderTarget> SourceTarget(ActorLife aBody, std::span<const ActorSource> aSources)
+{
+    for (const auto& source : aSources)
+        if (source.body == aBody && source.form && source.form != 0x14 && source.handle)
+            return HolderTarget{{aBody.actor, aBody.life}, source.form, source.handle};
+    return {};
+}
 } // namespace
 
 std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere)
@@ -26,10 +34,7 @@ std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole, st
         return Placed(aId);
     if (aId.birth != ActionId{} || apRole->player || aId.life == LifeId{} || apRole->body != ActorLife{aId.object, aId.life})
         return {};
-    for (const auto& source : aSources)
-        if (source.body == apRole->body && source.form && source.form != 0x14 && source.handle)
-            return HolderTarget{aId, source.form, source.handle};
-    return {};
+    return SourceTarget(apRole->body, aSources);
 }
 
 std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
@@ -44,6 +49,16 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
         key->body != actor.record.actor.body)
         return {};
     return HolderTarget{aId, key->form, 0, key};
+}
+
+std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& aView,
+                                       std::span<const ActorSource> aSources)
+{
+    if (aView.local != aOffer.picker || !aView.LivingNpc(aOffer.provider))
+        return {};
+    if (aView.here == aView.host)
+        return SourceTarget(aOffer.provider, aSources);
+    return LocalTarget({aOffer.provider.actor, aOffer.provider.life}, aView);
 }
 
 std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,

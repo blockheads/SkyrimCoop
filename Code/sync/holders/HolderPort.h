@@ -15,7 +15,7 @@ enum class ProviderWork : uint8_t
 struct HolderPort
 {
     virtual ~HolderPort() = default;
-    [[nodiscard]] virtual bool OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer) = 0;
+    [[nodiscard]] virtual bool OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer) = 0;
     [[nodiscard]] virtual bool GiftOpen() = 0;
     // Caller owns a posted Show or saw an open gift. Hide queues even before the first UI pass.
     virtual void CloseGift() = 0;

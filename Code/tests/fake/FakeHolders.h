@@ -51,10 +51,10 @@ struct FakeHolders final : HolderPort
     std::vector<std::string> notices;
     bool gift{}, refuseGift{}, delayGift{}, postedGift{}, delayHide{};
     std::vector<GiftOffer> offers;
-    std::vector<ActorKey> providers;
+    std::vector<HolderTarget> providers;
     std::map<uint32_t, std::set<ItemId>> filters;
     std::map<StackKey, int32_t> values;
-    bool OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer) override
+    bool OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer) override
     {
         if (refuseGift || gift)
             return false;

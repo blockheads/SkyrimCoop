@@ -124,7 +124,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return HolderResult{};
     };
-    if (!MatchesGift(sender, m_host, request, aOffer))
+    if (!MatchesGift(request, aOffer))
         return reject(Reason::StaleOffer);
     if (aOffer && !request.move)
     {

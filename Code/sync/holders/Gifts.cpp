@@ -36,20 +36,21 @@ void Holders::FinishGift(const GiftOffer& aOffer)
     m_session.Send(MessageFrom<RequestHolder>(close));
 }
 
-void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
+void Holders::ShowGift(const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow)
 {
     if (!m_gift)
         return;
     auto& window = *m_gift;
     const auto& offer = window.offer;
-    auto target = LocalTarget({offer.provider.actor, offer.provider.life}, aView);
+    auto target = GiftTarget(offer, aView, aSources);
     if (!window.since)
         window.since = aNow;
     const bool listed = m_list && m_list->gift == offer.ticket;
     auto ready = GiftReady::Missing;
-    if (aView.local == offer.picker && target && target->copy && aView.LivingNpc(offer.provider))
+    if (target)
     {
-        ready = GiftReady::Copy;
+        // The host already has the NPC's real inventory. A copy needs the supplier's list.
+        ready = target->copy ? GiftReady::Copy : GiftReady::Stock;
         if (listed)
             ready = m_list->ready && m_open && m_open->copy == target->copy ? GiftReady::Stock : GiftReady::Reading;
         else if (m_open)
@@ -75,7 +76,7 @@ void Holders::ShowGift(const CopyView& aView, uint64_t aNow)
         }
         return;
     case GiftAction::Open:
-        if (!target || !target->copy || !m_pPort->OpenGift(*target->copy, offer))
+        if (!target || !m_pPort->OpenGift(*target, offer))
             return;
         if (listed)
             RequestList(aView.local, {}, {});

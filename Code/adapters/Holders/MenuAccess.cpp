@@ -88,16 +88,17 @@ bool Containers::GiftOpen()
     return ui && ui->GetMenuOpen("GiftMenu");
 }
 
-bool Containers::OpenGift(const ActorKey& aProvider, const GiftOffer& aOffer)
+bool Containers::OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer)
 {
-    const auto actor = m_actors.Resolve(aProvider);
+    const auto actor =
+        aProvider.copy ? m_actors.Resolve(*aProvider.copy) : Reference(aProvider.handle, nullptr, aProvider.form);
     auto* other = actor.Get();
     auto* player = PlayerCharacter::Get();
     auto* filter = GiftFilter(aOffer.filter);
     if (!player || !other || !other->currentProcess || other->IsDead() || other->IsDisabled() ||
         (aOffer.filter && !filter) || !UI::Get() || GiftOpen())
         return false;
-    // 51576 dereferences its smart-pointer argument. The only WaitingStack lives on the host.
+    // 51576 dereferences the smart pointer. Both pickers use the host's settled value, not a native callback.
     ENGINE_FUNCTION(open, 51576);
     void* callback = nullptr;
     open(aOffer.giving ? player : other, aOffer.giving ? other : player, &callback, filter, aOffer.showStolen,

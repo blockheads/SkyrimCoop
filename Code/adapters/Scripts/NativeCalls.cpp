@@ -263,13 +263,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
 
 Result Dispatch::PapyrusCall::Run()
 {
-    if (plan.remote || plan.suppress)
-    {
-        if (plan.task == NativeTask::Gift)
-            return Gift();
-        if (kind.stat != StatKind::None)
-            return Stat();
-    }
+    if (plan.task == NativeTask::Gift)
+        return Gift();
+    if ((plan.remote || plan.suppress) && kind.stat != StatKind::None)
+        return Stat();
     if (plan.weather)
         input->CastWeather(*plan.weather);
     // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.

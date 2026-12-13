@@ -144,7 +144,7 @@ struct HolderRequest
     uint64_t press{};
     std::optional<HolderMove> move;    // absent on open, empty holder on close
     std::optional<BarterPrice> barter; // present even on a shop open
-    uint64_t gift{};                   // ticket on a remote selection or its ordered close (no move)
+    uint64_t gift{};                   // ticket on a selection or its ordered close (no move)
     template <class T> void Fields(T& a) noexcept
     {
         a(actor, holder, press, move, barter, gift);

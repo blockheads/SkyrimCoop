@@ -323,6 +323,10 @@ TEST_CASE_METHOD(ScriptGames, "A host taking supplies gets the value of accepted
     REQUIRE(vm->WaitForGift(stack, line, innkeeper, {}) == ScriptPost::Queued);
     Frames();
     REQUIRE(holders.gift);
+    REQUIRE(holders.providers.size() == 1);
+    CHECK_FALSE(holders.providers.front().copy);
+    CHECK(holders.providers.front().form == menu.form);
+    CHECK(holders.providers.front().handle == menu.handle);
     CHECK_FALSE(replicas.gift);
     CHECK(home.numberReturns.empty());
     // A native list can accept two presses while the host has only one item.
@@ -392,7 +396,8 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     REQUIRE(replicas.offers.size() == 1);
     CHECK(replicas.offers.front().filter == list);
     CHECK(replicas.offers.front().useFavorPoints);
-    CHECK(replicas.providers == std::vector{provider});
+    REQUIRE(replicas.providers.size() == 1);
+    CHECK(replicas.providers.front().copy == provider);
     const auto checkResult = [&](int count) {
         Frames(12);
         REQUIRE(home.numberReturns.size() == 1);
