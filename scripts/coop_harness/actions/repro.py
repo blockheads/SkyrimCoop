@@ -1050,7 +1050,7 @@ class ReproActions:
         """The correct behaviour, checked now: "same_place" (the two games within `within` units), "at" (that game's
         place within `within` of `value`), "at_rest_of" (that game's place within `within` of where the `of` game's body
         rested, as wait_rest saw it, all through `seconds`), "steady" (`game`'s body of `name` never jumped in a frame after its player moved
-        it, from moves_and_watches' trace), "stage" (quest `name` at stage value[0] in both games), "items" (container `name`
+        it, from moves_and_watches' trace), "stage" (both games reach quest stage value[0] within `seconds`), "items" (container `name`
         holds the same in both games), "crosshair" (that game's player, or each, faces `name` in first person and the engine's
         crosshair takes it within `seconds`), "actor" (`field` of the snapshot equals `value` in `game` or both, within `seconds`;
         value "set": anything but nothing; no value: the two games equal), "faces" (actor `name`'s body faces handle `of`
@@ -1319,14 +1319,30 @@ class ReproActions:
             if problems:
                 raise ctx.failure(f"{name}: the games disagree: " + " | ".join(problems[:8]))
             return {"agree": True}
-        if check == "stage":  # `name` a quest's editor id, `value` [stage]: both games at it
+        if check == "stage":
+            expected = float(value[0])
+            # Numeric form IDs use the native quest read. Editor IDs still need GetStage.
+            numeric = name[:1].isdigit() and re.fullmatch(r"(?:0x)?[0-9a-f]{1,8}", name, re.I)
+            quest = int(name, 16) if numeric else None
             stages = {}
-            for label, instance in (("host", ""), ("guest", "client")):
+
+            def stage(instance):
+                if quest is not None:
+                    return ctx.quest_stage(instance, quest)
                 printed = " ".join(ctx.console_on(instance, f"getstage {name}") or [])
                 found = re.search(r">>\s*(-?[\d.]+)", printed)
-                stages[label] = float(found.group(1)) if found else None
-            if any(stage != float(value[0]) for stage in stages.values()):
-                raise ctx.failure(f"{name}: not at stage {value[0]:g} in both games: {stages}")
+                return float(found.group(1)) if found else None
+
+            def both():
+                stages["host"] = stage("")
+                stages["guest"] = stage("client")
+                return stages["host"] == stages["guest"] == expected
+
+            label = f"{name} at stage {expected:g} in both games"
+            if seconds > 0:
+                ctx.wait_for(label, both, seconds, explain=lambda: str(stages))
+            elif not both():
+                raise ctx.failure(f"Expected {label}, observed {stages}")
             return {"stages": stages}
         shown = ctx.observe_one(name)
         if check == "steady":

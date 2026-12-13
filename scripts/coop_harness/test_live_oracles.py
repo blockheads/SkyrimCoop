@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .actions.repro import ReproActions
 from .errors import TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
@@ -49,3 +50,21 @@ class LiveOracles(unittest.TestCase):
             call("host", "player.setpos x 1200"), call("guest", "player.setpos x 1350")])
         self.assertEqual(self.ctx.player_command.call_args_list.count(
             call("host", {"cmd": "package_condition", "actor": 41})), 4)
+
+    def test_golden_claw_waits_for_the_guest_without_replaying_the_take(self):
+        self.ctx.quest_stage.side_effect = [40, 30, 40, 40]
+        result = ReproActions.expect(self.ctx, "39645", "stage", value=[40], seconds=10)
+        self.assertEqual(result, {"stages": {"host": 40, "guest": 40}})
+        self.assertEqual(self.ctx.quest_stage.call_args_list, [call("", 0x39645), call("client", 0x39645)] * 2)
+        self.ctx.console_on.assert_not_called()
+
+    def test_both_games_must_be_at_the_stage_in_the_same_poll(self):
+        self.ctx.quest_stage.side_effect = [40, 30, 50, 40, 50, 40]
+        with self.assertRaisesRegex(Failure, "10s.*host.*50.*guest.*40"):
+            ReproActions.expect(self.ctx, "39645", "stage", value=[40], seconds=10)
+
+    def test_editor_id_without_a_wait_still_checks_both_games_immediately(self):
+        self.ctx.console_on.side_effect = [[">> 10.00"], [">> 0.00"]]
+        with self.assertRaisesRegex(Failure, "FreeformRiverwood01.*guest.*0"):
+            ReproActions.expect(self.ctx, "FreeformRiverwood01", "stage", value=[10])
+        self.ctx.quest_stage.assert_not_called()
