@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <core/Lookup.h>
 #include <quests/QuestInput.h>
 #include <utility>
@@ -101,15 +100,12 @@ StoryChoice QuestInput::Begin(StoryVisit aVisit, const ScriptView& aView)
     // A non-player's location change is ordinary world work.
     if (!ticket && (!m_localHandle || aVisit.character != m_localHandle))
         return choice;
-    std::erase_if(m_locations.occupied, [&](const auto& at) {
-        return std::ranges::find(aView.party, at.first, &ScriptMember::player) == aView.party.end();
-    });
+    std::erase_if(m_locations.occupied, [&](const auto& at) { return !aView.Member(at.first); });
     if (!m_locations.Enter(ticket ? ticket->player : aView.local, aVisit.location))
         return {};
     if (!ticket)
     {
-        const auto local = std::ranges::find(aView.party, aView.local, &ScriptMember::player);
-        if (local != aView.party.end())
+        if (const auto* local = aView.Member(aView.local))
             m_raised[aVisit.id] = {local->player, local->body, local->handle, true};
     }
     else

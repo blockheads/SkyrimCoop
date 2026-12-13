@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <core/rules/NpcSubject.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Placement.h>
@@ -33,10 +32,10 @@ const ScriptMember* PlacementOwner(const ScriptView& aView, PlayerId aSender, co
 {
     if (aView.local != aView.host || aSender == aView.host || !aCall.ticket || !Valid(aCall.what))
         return nullptr;
-    const auto member = std::ranges::find(aView.party, aSender, &ScriptMember::player);
-    if (member == aView.party.end() || member->body != aCall.player || !member->alive || member->travelling)
+    const auto* member = aView.Member(aSender);
+    if (!member || member->body != aCall.player || !member->alive || member->travelling)
         return nullptr;
-    return &*member;
+    return member;
 }
 
 bool TemporaryMarker(const ScriptPlacement& aWhat, const CreatedReference& aMade)

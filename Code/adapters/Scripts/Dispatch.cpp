@@ -164,8 +164,8 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     if (!calls)
         return false;
     const auto view = calls->View();
-    const auto local = std::ranges::find(view->party, view->local, &ScriptMember::player);
-    if (local == view->party.end())
+    const auto* local = view->Member(view->local);
+    if (!local)
         return false;
 
     // Query and Start carry this owner through the worker handoff. The guest runs only this

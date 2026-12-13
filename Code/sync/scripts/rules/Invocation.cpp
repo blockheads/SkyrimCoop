@@ -120,10 +120,18 @@ NativeTask Task(std::string_view aType, std::string_view aName)
 }
 } // namespace
 
+const ScriptMember* ScriptView::Member(PlayerId aPlayer) const
+{
+    const auto it = std::ranges::find(party, aPlayer, &ScriptMember::player);
+    return it == party.end() ? nullptr : &*it;
+}
+
 const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
 {
+    if (aForm == kLocalPlayer)
+        return aView.Member(aView.local);
     for (const auto& row : aView.party)
-        if (aForm == kLocalPlayer ? row.player == aView.local : row.copy && row.copy->form == aForm && aForm)
+        if (row.copy && row.copy->form == aForm && aForm)
             return &row;
     return nullptr;
 }
@@ -144,8 +152,8 @@ bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer
     const auto it = aView.targets.find(aForm);
     if (it == aView.targets.end() || it->second == ActorLife{} || it->second != aOffer.provider)
         return false;
-    const auto owner = std::ranges::find(aView.party, aPlayer, &ScriptMember::player);
-    return owner != aView.party.end() && owner->body == aOffer.picker && owner->alive && !owner->travelling &&
+    const auto* owner = aView.Member(aPlayer);
+    return owner && owner->body == aOffer.picker && owner->alive && !owner->travelling &&
            std::ranges::none_of(aView.party, [&](const auto& p) { return p.body == aOffer.provider; });
 }
 
@@ -154,14 +162,13 @@ ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
     if (aCause.personal || aCause.world != aView.world || aCause.line.player == PlayerId{})
         return aCause;
     // A respawn changes the body. Session retires the player number on leave, even across a host reload.
-    for (const auto& member : aView.party)
-        if (member.player == aCause.line.player)
-        {
-            aCause.line.character = member.body;
-            if (member.copy)
-                aCause.copyForm = member.copy->form;
-            return aCause;
-        }
+    if (const auto* member = aView.Member(aCause.line.player))
+    {
+        aCause.line.character = member->body;
+        if (member->copy)
+            aCause.copyForm = member->copy->form;
+        return aCause;
+    }
     aCause.departed = aCause.line.player;
     aCause.line.player = {};
     aCause.line.character = {};

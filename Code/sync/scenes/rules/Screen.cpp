@@ -31,8 +31,8 @@ PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm, bool aMove
         return PlayerPart::Ignore;
     if (audience == PlayerId{})
         return PlayerPart::Party;
-    const auto member = std::ranges::find(aView.party, audience, &ScriptMember::player);
-    return member != aView.party.end() && member->body == cause.line.character && (aMove || !member->travelling)
+    const auto* member = aView.Member(audience);
+    return member && member->body == cause.line.character && (aMove || !member->travelling)
                ? PlayerPart::Guest
                : PlayerPart::Ignore;
 }

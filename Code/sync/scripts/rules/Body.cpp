@@ -8,8 +8,8 @@ namespace Coop
 {
 StageDelivery DecideStageDelivery(const ScriptView& aView, const ScriptAction& aOrder, bool aInTransit)
 {
-    const auto member = std::ranges::find(aView.party, aOrder.player, &ScriptMember::player);
-    if (member == aView.party.end() || !member->alive || member->body != aOrder.character)
+    const auto* member = aView.Member(aOrder.player);
+    if (!member || !member->alive || member->body != aOrder.character)
         return StageDelivery::Discard;
     // A deed accepted before departure still runs. Later requests wait for the same living player.
     return aInTransit && member->travelling ? StageDelivery::Wait : StageDelivery::Apply;

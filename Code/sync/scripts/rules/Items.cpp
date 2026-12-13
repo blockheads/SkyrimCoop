@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <party/rules/Ownership.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
@@ -157,12 +156,12 @@ std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const Delayed
 
     // A return to life can retire the old copy during a wait. Never switch to a new owner.
     const auto* owner = ScriptPlayer(aView, bag);
-    const auto member = std::ranges::find(aView.party, action.player, &ScriptMember::player);
     if (owner && owner->player != action.player)
         return {};
     action.count = aRun.count;
     // A verified story grant can outlive the copy that received the native call.
-    if (member == aView.party.end())
+    const auto* member = aView.Member(action.player);
+    if (!member)
         return action.operation == ScriptOp::Gift ? std::optional{action} : std::nullopt;
     if (!owner && member->body == action.character)
         return {};

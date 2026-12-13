@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <scripts/SightCallbacks.h>
 #include <scripts/rules/Sight.h>
 
@@ -79,9 +78,9 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     std::erase_if(m_cameras, [&](const auto& row) {
         const auto& camera = row.second;
         const auto& check = camera.check;
-        const auto member = std::ranges::find(aView.party, camera.player, &ScriptMember::player);
+        const auto* member = aView.Member(camera.player);
         const SightQuestion question{check.target, check.viewer};
-        return member == aView.party.end() || !question.Asks(*member) || !question.Current(aView) ||
+        return !member || !question.Asks(*member) || !question.Current(aView) ||
                (check.ticket != ActionId{} && SightIdle(aNow, camera.sent));
     });
     // The VM can post after a long pause. Start each deadline on the first frame

@@ -39,6 +39,18 @@ ScriptView Party()
 }
 } // namespace
 
+TEST_CASE("A script looks up the exact party member before checking life and travel", "[scripts]")
+{
+    auto view = Party();
+    auto& sender = view.party.back();
+    sender.alive = false;
+    sender.travelling = true;
+    CHECK(view.Member(guest) == &sender);
+    CHECK(view.Member(host) == &view.party.front());
+    view.party.pop_back();
+    CHECK_FALSE(view.Member(guest));
+}
+
 TEST_CASE("Only a stage received in transit waits for the same living player to arrive",
           "[scripts][system-quests][travel]")
 {

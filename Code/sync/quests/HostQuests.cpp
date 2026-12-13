@@ -1,6 +1,5 @@
 #include <Messages/ScriptMessages.h>
 #include <Messages/WorldMessages.h>
-#include <algorithm>
 #include <core/Lookup.h>
 #include <quests/HostQuests.h>
 #include <quests/rules/Journal.h>
@@ -33,8 +32,8 @@ void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& a
     // A fresh seat can report arrival before its first copy has finished building.
     std::erase_if(m_deeds, [&](const Pending& pending) {
         const auto& deed = pending.deed;
-        const auto who = std::ranges::find(aView.party, pending.sender, &ScriptMember::player);
-        if (who == aView.party.end() || who->body != deed.player || !who->alive)
+        const auto* who = aView.Member(pending.sender);
+        if (!who || who->body != deed.player || !who->alive)
             return true;
         const auto* actor = Find(aActors.actors, deed.player.actor);
         if (!who->copy || !who->handle || !actor || !actor->ready || actor->binding != who->copy)

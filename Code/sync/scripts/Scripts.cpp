@@ -95,8 +95,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
         member.counters = profile.counters;
         if (member.copy)
         {
-            const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);
-            if (previous != old->party.end() && previous->copy == member.copy)
+            if (const auto* previous = old->Member(member.player); previous && previous->copy == member.copy)
                 member.handle = previous->handle;
             if (!member.handle && m_port)
                 member.handle = m_port->Handle(*member.copy);
@@ -115,8 +114,8 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     // The host engine already relays its own player's events. Compare net guest changes only after entry.
     for (const auto& profile : aProfiles)
     {
-        const auto previous = std::ranges::find(old->party, profile.player, &ScriptMember::player);
-        if (profile.player == aView.here || previous == old->party.end() || previous->body != profile.body)
+        const auto* previous = old->Member(profile.player);
+        if (profile.player == aView.here || !previous || previous->body != profile.body)
             continue;
         const auto& before = old->balances->bags.at(profile.player);
         const auto& after = balances->bags.at(profile.player);

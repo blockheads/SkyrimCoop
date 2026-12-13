@@ -126,6 +126,7 @@ struct ScriptView
     std::vector<ScriptMember> party;
     std::shared_ptr<const ScriptBalances> balances;
     std::map<uint32_t, ActorLife> targets;
+    [[nodiscard]] const ScriptMember* Member(PlayerId aPlayer) const;
     [[nodiscard]] bool DeliverEquipment(uint32_t aWearer) const;
     [[nodiscard]] const ScriptMember* Directed(const ScriptCause& aCause, std::span<const ScriptRange> aRanges) const;
 };
