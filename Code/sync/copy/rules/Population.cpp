@@ -33,6 +33,18 @@ ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered)
     return aGuest && !aPlayer ? ActorMode::Hidden : ActorMode::Local;
 }
 
+ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aFollowing)
+{
+    // A local rider takes over at once, even while the last remote pose is still published.
+    if (aDriving)
+        return ActorStep::Native;
+    if (aFollowing || aMode == ActorMode::Hidden)
+        return ActorStep::Suppress;
+    if (aMode == ActorMode::Local)
+        return ActorStep::Native;
+    return aJob == ActorJob::Update ? ActorStep::MaintainCopy : ActorStep::KeepIdle;
+}
+
 bool ReadDeparture(const ActorSource& aSource, bool aReplaced)
 {
     return !aReplaced && aSource.handle && aSource.form && aSource.form < 0xff000000 &&

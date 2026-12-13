@@ -423,34 +423,27 @@ void ValueChanged(const Actor* apActor, uint32_t aValue)
         s_live->actors.ValueChanged(apActor, aValue, &SharedValues);
 }
 
-bool UpdateCopy(Actor* apActor)
+bool InterceptActorJob(Actor* apActor, ActorJob aJob)
 {
-    if (Riding::Driving(apActor))
-        return false;
     const auto& live = *s_live;
-    if (live.actors.Following(apActor))
-        return true;
-    const auto mode = live.actors.Mode(apActor);
-    if (mode == ActorMode::Copy)
+    const bool driving = Riding::Driving(apActor);
+    const auto seen = live.actors.ReadSimulation(apActor);
+    switch (DecideActorStep(aJob, seen.mode, driving, seen.following))
     {
-        const auto key = live.actors.Key(apActor);
-        if (key)
-            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*key), &MaintainCopyLife);
-    }
-    return mode != ActorMode::Local;
-}
-
-bool ChoosePackage(Actor* apActor)
-{
-    if (Riding::Driving(apActor))
+    case ActorStep::Native:
         return false;
-    const auto& actors = s_live->actors;
-    if (actors.Following(apActor))
+    case ActorStep::Suppress:
         return true;
-    const auto mode = actors.Mode(apActor);
-    if (mode == ActorMode::Copy)
-        actors.KeepIdlePackage(*apActor);
-    return mode != ActorMode::Local;
+    case ActorStep::MaintainCopy:
+        if (seen.copy)
+            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*seen.copy), &MaintainCopyLife);
+        break;
+    case ActorStep::KeepIdle:
+        if (seen.copy)
+            live.actors.KeepIdlePackage(*apActor, *seen.copy);
+        break;
+    }
+    return true;
 }
 
 } // namespace
@@ -550,40 +543,43 @@ void ConnectHooks()
     Hooks::SetActorCallbacks(
         {.level = &ReadLevel,
          .scene = [](const Actor* actor, BGSScene*& scene) { return s_live->actors.CurrentScene(actor, scene); },
-         .currentPackage = [](const Actor* actor, TESPackage*& pkg) {
-             return s_live->actors.CurrentPackage(actor, pkg);
-         },
+         .currentPackage = [](const Actor* actor,
+                              TESPackage*& pkg) { return s_live->actors.CurrentPackage(actor, pkg); },
          .keepName = [](const ExtraTextDisplayData* text) { return s_live->actors.KeepName(text); },
          .combat = &SuppressCombat,
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
-         .resurrect = [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {
-             if (CanAct())
-                 s_live->actors.Resurrect(apActor, aReset, apReal);
-             else
-                 apReal(apActor, aReset);
-         },
-         .reanimate = [](Actor* apActor, void (*apReal)(Actor*)) {
-             if (CanAct())
-                 s_live->actors.FinishReanimate(apActor, apReal);
-             else
-                 apReal(apActor);
-         },
-         .update = &UpdateCopy,
-         .package = &ChoosePackage,
-         .move = [](Actor* apActor, float aDelta) {
-             return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);
-         },
+         .resurrect =
+             [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {
+                 if (CanAct())
+                     s_live->actors.Resurrect(apActor, aReset, apReal);
+                 else
+                     apReal(apActor, aReset);
+             },
+         .reanimate =
+             [](Actor* apActor, void (*apReal)(Actor*)) {
+                 if (CanAct())
+                     s_live->actors.FinishReanimate(apActor, apReal);
+                 else
+                     apReal(apActor);
+             },
+         .update = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::Update); },
+         .package = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::ChoosePackage); },
+         .move =
+             [](Actor* apActor, float aDelta) {
+                 return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);
+             },
          .height = [](Actor* actor, const NiPoint3& at) { return CanAct() && s_live->actors.FootHeight(actor, at); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_live->actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_live->actors.FinishedLoading(aHandle); },
          .queueDelete = [](const void* apJob, uint32_t aHandle) { s_live->actors.QueueDelete(apJob, aHandle); },
          .finishDelete = [](const void* apJob, uint32_t aHandle) { s_live->actors.FinishDelete(apJob, aHandle); },
          .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_live->actors.PassThrough(aFirst, aSecond); },
-         .factions = [](const Actor* apActor) {
-             if (CanAct())
-                 s_live->actors.FactionChanged(apActor);
-         }});
+         .factions =
+             [](const Actor* apActor) {
+                 if (CanAct())
+                     s_live->actors.FactionChanged(apActor);
+             }});
     Hooks::SetGraphCallbacks(
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
                       void* apScratch) { return s_live->animation.Update(apGraph, apData, apScratch); },

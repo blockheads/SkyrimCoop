@@ -247,9 +247,10 @@ bool Contact(const TESTrapHitEvent* apEvent)
     if (!input || !apEvent || !apEvent->trap || !apEvent->target || apEvent->target->formType != Actor::Type)
         return false;
     auto* target = static_cast<Actor*>(apEvent->target);
-    const auto horse = Native::Riding::Driving(target) ? s_copies->Key(target) : std::nullopt;
-    const bool owned = input->Hosting() ? !s_copies->Owns(target) && !s_copies->Following(target)
-                                        : target == PlayerCharacter::Get() || horse.has_value();
+    const auto seen = s_copies->ReadSimulation(target);
+    const auto horse = Native::Riding::Driving(target) ? seen.copy : std::nullopt;
+    const bool owned =
+        input->Hosting() ? !seen.copy && !seen.following : target == PlayerCharacter::Get() || horse.has_value();
     const auto step = ContactStep(input->Hosting(), owned, WorldRefs::relaying);
     if (step == TrapStep::Send && !target->IsDead() && apEvent->type <= TESTrapHitEvent::kHit)
     {

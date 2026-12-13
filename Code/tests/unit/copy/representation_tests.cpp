@@ -7,6 +7,23 @@
 #include <limits>
 using namespace Coop;
 
+TEST_CASE("A horse runs both native actor jobs only on the driving game", "[copies][mounts]")
+{
+    for (const auto job : {ActorJob::Update, ActorJob::ChoosePackage})
+    {
+        CHECK(DecideActorStep(job, ActorMode::Local, false, false) == ActorStep::Native);
+        CHECK(DecideActorStep(job, ActorMode::Hidden, false, false) == ActorStep::Suppress);
+        for (const auto mode : {ActorMode::Copy, ActorMode::Local})
+        {
+            CHECK(DecideActorStep(job, mode, false, true) == ActorStep::Suppress);
+            CHECK(DecideActorStep(job, mode, true, false) == ActorStep::Native);
+            CHECK(DecideActorStep(job, mode, true, true) == ActorStep::Native);
+        }
+    }
+    CHECK(DecideActorStep(ActorJob::Update, ActorMode::Copy, false, false) == ActorStep::MaintainCopy);
+    CHECK(DecideActorStep(ActorJob::ChoosePackage, ActorMode::Copy, false, false) == ActorStep::KeepIdle);
+}
+
 TEST_CASE("A copy finishes a native death once after it falls free of the pair", "[copies][kill-move]")
 {
     CHECK(MaintainCopyLife({}) == CopyLifeAction::DeferKill);

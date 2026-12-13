@@ -185,10 +185,16 @@ const ActorCopies::Body* ActorCopies::JobView::Driven(const Actor* apActor) cons
     return nullptr;
 }
 
-bool ActorCopies::Following(const Actor* apActor) const
+ActorCopies::Simulation ActorCopies::ReadSimulation(const Actor* apActor) const
 {
+    // A publication can change between lookups. Take the registration and the
+    // remote driver's claim from the same view before allowing either actor job.
     const auto* jobs = m_jobs.Published();
-    return jobs && jobs->Driven(apActor);
+    if (!jobs || !apActor)
+        return {};
+    const auto* body = jobs->Find(apActor);
+    const auto mode = m_chooseMode(jobs->guest, apActor->formID == 0x14, body != nullptr);
+    return {mode, jobs->Driven(apActor) != nullptr, body ? std::optional{body->key} : std::nullopt};
 }
 
 std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLife aBody) const
@@ -379,11 +385,11 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
 
 // A low-process actor with no package may get only the package check. Install
 // the inert package as 37402 does. An unfilled procedure type is an invalid index.
-void ActorCopies::KeepIdlePackage(Actor& aActor) const
+void ActorCopies::KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const
 {
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->Find(&aActor) : nullptr;
-    if (!body || !aActor.currentProcess)
+    if (!body || body->key != aExpected || jobs->Driven(&aActor) || !aActor.currentProcess)
         return;
     const auto* running = aActor.currentProcess->currentPackage.package;
     if (running && running->packType == TESPackage::kDoNothing)

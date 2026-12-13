@@ -11,6 +11,20 @@ namespace Coop
 [[nodiscard]] CopyKind KindOf(const ActorRecord& aRecord);
 [[nodiscard]] ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered);
 
+enum class ActorJob : uint8_t
+{
+    Update,
+    ChoosePackage
+};
+enum class ActorStep : uint8_t
+{
+    Native,
+    Suppress,
+    MaintainCopy,
+    KeepIdle
+};
+[[nodiscard]] ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aFollowing);
+
 [[nodiscard]] bool ReadDeparture(const ActorSource& aSource, bool aReplaced);
 [[nodiscard]] NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture);
 

@@ -165,8 +165,14 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     // Host horses keep their original registration. They never enter the copy population or deletion queue.
     void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);
-    void KeepIdlePackage(Actor& aActor) const;
-    [[nodiscard]] bool Following(const Actor* apActor) const;
+    struct Simulation
+    {
+        ActorMode mode{ActorMode::Local};
+        bool following{};
+        std::optional<ActorKey> copy;
+    };
+    [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
+    void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
