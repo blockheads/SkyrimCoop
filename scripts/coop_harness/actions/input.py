@@ -1,4 +1,5 @@
 """Actions for the co-op harness."""
+import math
 import os
 import subprocess
 import time
@@ -25,6 +26,21 @@ from ..utilities import log
 KEYSYMS = {name.lower(): name for name in ("Tab", "Escape", "Return", "BackSpace", "Shift_L", "Control_L", "Alt_L", "Up",
                                            "Down", "Left", "Right", "Home", "End", "Delete", "Insert", "Page_Up", "Page_Down")}
 KEYSYMS.update({"esc": "Escape", "enter": "Return", "shift": "Shift_L", "ctrl": "Control_L", "alt": "Alt_L"})
+
+
+def aim_angles(eye, body, lift):
+    x, y, z = (b - a for a, b in zip(eye, body))
+    return math.degrees(math.atan2(x, y)) % 360, -math.degrees(math.atan2(z + lift, math.hypot(x, y)))
+
+
+def key(ctx, who, button, seconds):
+    # XTEST on this game's own display. The normal input handler sees the hold and its release.
+    # A usable crosshair can appear before the arrival fade stops swallowing input.
+    ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
+    log(f"[{who}] {button} down for {seconds:.2f}s")
+    start = time.monotonic()
+    ctx.hold_key(who, button, seconds)
+    log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
 
 
 class InputActions:
@@ -464,10 +480,12 @@ class InputActions:
         the game polls the keyboard once a frame, so a quick synthetic press can fall between two)."""
         key = KEYSYMS.get(key.lower(), key)  # xdotool drops a misspelt keysym ("tab") without an error
         env, window = ctx.game_window(instance)
-        for command in (["windowfocus", window], ["keydown", key]):
-            subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
-        time.sleep(seconds)
-        subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
+            time.sleep(seconds)
+        finally:
+            subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
 
 
     def key_on(ctx, instance, key):

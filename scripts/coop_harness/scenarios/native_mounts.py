@@ -1,17 +1,143 @@
 """Both players drive the same horse, board with E and get off again in Riverwood."""
 # hand-written: observe the actual single slot, each native installation and the copy's rendered gait.
 import math
-from itertools import combinations
 from time import monotonic
 
-from . import carry, pickup, population
+from . import pickup, population
+from ..actions.input import aim_angles, key
+from ..checks.mounts import PLAYERS, identities, release_problems, screen_problems, seat_problems, stop_problems, strides
 from ..common import CREATED_ID
 from ..utilities import log
 
-
 HORSE = 0x109E3D
 FLANK_GAP = 130
-PLAYERS = {"host": "1", "guest": "2"}
+
+
+def run(ctx):
+    """Ride together, restore the driver's slot on passenger exit, then swap drivers and leave as a pair."""
+    ride = Ride(ctx, spawn(ctx))
+    ride.until("both games see a free horse", seat_problems)
+
+    host = board_driver(ride, "host")
+    stopped = ride_together(ride, "host", "guest", host)
+    passenger_gets_off(ride, stopped)
+    driver_gets_off(ride, "host", stopped)
+
+    guest = board_driver(ride, "guest")
+    stopped = ride_together(ride, "guest", "host", guest)
+    driver_gets_off(ride, "guest", stopped)
+
+
+def board_driver(ride, driver):
+    mount(ride.ctx, ride.subject, driver)
+    return ride.until(f"{driver} controls the horse and the entry pair has ended",
+                      lambda rows: seat_problems(rows, PLAYERS[driver]))
+
+
+def ride_together(ride, driver, passenger, solo, *, adopted=False):
+    number = PLAYERS[driver]
+    mount(ride.ctx, ride.subject, passenger)
+    both = ride.until(f"{passenger} joins the same driver on both games",
+                      lambda rows: seat_problems(rows, number, True, adopted=adopted))
+    ride.check_link(solo, both, number)
+    return drive(ride, driver, both, adopted=adopted)
+
+
+def passenger_gets_off(ride, stopped, *, adopted=False):
+    off(ride, "guest")
+    alone = ride.until("guest exit restores the original driver's slot and steering",
+                       lambda rows: seat_problems(rows, "1", adopted=adopted))
+    ride.check_link(stopped, alone, "1")
+
+
+def driver_gets_off(ride, driver, stopped):
+    off(ride, driver)
+
+    def dismounted(rows):
+        if problems := stop_problems(stopped, rows):
+            raise ride.ctx.failure(" | ".join(problems))
+        return release_problems(rows)
+
+    free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
+    ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
+
+
+class Ride:
+    """Hold the subject through both drives. Every wait reads each game once per poll."""
+
+    def __init__(self, ctx, subject):
+        self.ctx = ctx
+        self.subject = subject
+        self.initial = None
+        self.last = None
+
+    def until(self, label, check, timeout=15):
+        problems = []
+
+        def observed():
+            self.last = {who: read(self.ctx, who, self.subject) for who in PLAYERS}
+            if self.initial and all(set(row["riders"]) == set(PLAYERS.values()) for row in self.last.values()):
+                if identities(self.last) != self.initial:
+                    raise self.ctx.failure(f"{label}: world, horse or rider replaced")
+            problems[:] = check(self.last)
+            return None if problems else self.last
+
+        rows = self.ctx.wait_for(label, observed, timeout, explain=lambda: " | ".join(problems))
+        if self.initial is None:
+            self.initial = identities(rows)
+        return rows
+
+    def check_link(self, before, after, number):
+        for who in PLAYERS:
+            if before[who]["riders"][number]["serial"] != after[who]["riders"][number]["serial"]:
+                raise self.ctx.failure(f"[{who}] rider {number} seat replaced")
+
+
+def mounted_join(ctx):
+    """A solo Riverwood rider starts hosting. The guest rides along, then each player gets off with E."""
+    population.fresh(ctx, "Riverwood")
+    created = place_horse(ctx)
+
+    # Before hosting there is no mount port view or shared subject.
+    def actor(ref):
+        return ctx.player_command("host", {"cmd": "actor", "actor": ref})["actor"]
+
+    def rendered():
+        row = created(ctx.player_command("host", {"cmd": "population"})["actors"])
+        if population.rendered(row, "local") and actor(row["form"])["mod"]["fade_state"] == 0:
+            return row
+
+    horse = ctx.wait_for("the solo horse finishes fading in", rendered, 15)
+    form = horse["form"]
+    last = {}
+
+    def seated():
+        player = actor(0x14)
+        last.clear()
+        last.update(sit=player["state"]["sit_sleep"], riding=player["placement"]["riding"],
+                    changing=player["placement"]["getting_on_off"], ridden=actor(form)["placement"]["ridden"])
+        if last["sit"] != 3 or not last["riding"] or last["changing"] or not last["ridden"]:
+            return False
+        last.update(ctx.graph_bools("host", "bIsRiding", "bIsSynced"))
+        last["horse_synced"] = ctx.graph_bools("host", "bIsSynced", actor=form)["bIsSynced"]
+        return last["bIsRiding"] and not last["bIsSynced"] and not last["horse_synced"]
+
+    flank(ctx, "host", horse)
+    ctx.held_a_frame("host")
+    ctx.activate_ref("host", form, "horse")
+    ctx.wait_for("host seated before starting a session, both entry clips finished", seated, 15,
+                 explain=lambda: f"horse {form:X}, last solo readings {last}")
+    log(f"[host] solo seat on {form:X} handle {horse['handle']}, {last}")
+    connect(ctx)
+    subject = shared_horse(ctx, created)
+    ride = Ride(ctx, subject)
+    solo = ride.until("guest sees the host's adopted seat", lambda rows: seat_problems(rows, "1", adopted=True))
+    if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
+        raise ctx.failure("Hosting replaced the solo horse")
+    log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
+    stopped = ride_together(ride, "host", "guest", solo, adopted=True)
+    passenger_gets_off(ride, stopped, adopted=True)
+    driver_gets_off(ride, "host", stopped)
 
 
 def connect(ctx):
@@ -54,76 +180,6 @@ def read(ctx, who, subject):
     return ctx.player_command(who, {"cmd": "mount_status", "subject": subject})
 
 
-def ready(body):
-    return (body["root"] is not None and body["handle"] and body["life"]
-            and not (body["dead"] or body["changing"] or body["paired"]))
-
-
-def riding(row, driver, passenger, *, adopted=False):
-    """Check the engine handles independently of the installation reported by the port."""
-    horse, riders = row["horse"], row["riders"]
-    if not ready(horse) or set(riders) != set(PLAYERS.values()):
-        return False
-    aboard = set(PLAYERS.values()) if passenger else ({driver} if driver else set())
-    if len({horse["handle"], riders["1"]["handle"], riders["2"]["handle"]}) != 3:
-        return False
-    if (horse["interaction"] != bool(driver) or horse["driver"] != (riders[driver]["handle"] if driver else 0)
-            or horse["target"] != (horse["handle"] if driver else 0)
-            or horse["steering"] != (str(row["player"]) == driver)
-            or row.get("mount_camera") != (str(row["player"]) in aboard)):
-        return False
-    for number, rider in riders.items():
-        original = adopted and number == driver == "1" and row["player"] == 1
-        if (rider.get("adopted") is not original or not ready(rider) or not rider["nodes"] or rider["pending"]
-                or rider["slot"] != (riders[driver]["serial"] if driver else 0)):
-            return False
-        roots = rider["third_controllers"], rider["first_controllers"]
-        if max(roots) != int(number in aboard):
-            return False
-        if number in aboard:
-            # A solo installation predates the port. Still require its real root controller, pose and slot.
-            if not original and not (rider["installed"] and rider["graph"] and rider["controller"]):
-                return False
-            if not (rider["interaction"] and rider["rider"] == rider["handle"] and rider["target"] == horse["handle"]
-                    and rider["sit"] == 3 and rider["pose"] and rider["serial"]
-                    and math.dist(rider["position"][:2], horse["position"][:2]) < 80
-                    and math.dist(rider["root"][:2], horse["root"][:2]) < 80):
-                return False
-        elif any(rider[key] for key in ("interaction", "rider", "target", "sit", "pose", "serial",
-                                        "installed", "graph", "controller", "readers")):
-            return False
-    return True
-
-
-def identities(rows):
-    def key(body):
-        return body["handle"], body["life"]
-
-    return {who: (row["world"], key(row["horse"]), key(row["riders"]["1"]), key(row["riders"]["2"]))
-            for who, row in rows.items()}
-
-
-def agree(rows, driver=None, passenger=False, *, adopted=False):
-    host, guest = rows["host"], rows["guest"]
-    return (host["world"] == guest["world"] and host["horse"]["life"] == guest["horse"]["life"]
-            and all(str(row["player"]) == PLAYERS[who] and riding(row, driver, passenger, adopted=adopted)
-                    for who, row in rows.items())
-            and all(host["riders"][n]["life"] == guest["riders"][n]["life"] for n in PLAYERS.values())
-            and math.dist(host["horse"]["position"], guest["horse"]["position"]) < 10
-            and math.dist(host["horse"]["root"], guest["horse"]["root"]) < 12)
-
-
-def wait(ctx, subject, label, check, timeout=15):
-    rows = {}
-
-    def observed():
-        for who in PLAYERS:
-            rows[who] = read(ctx, who, subject)
-        return rows if check(rows) else None
-
-    return ctx.wait_for(label, observed, timeout, explain=lambda: f"last native observations {rows}")
-
-
 def flank(ctx, who, horse, other=None):
     x, y, _ = horse["position"]
     bearing = math.degrees(horse["yaw"]) + (90 if who == "host" else -90)
@@ -155,7 +211,7 @@ def mount(ctx, subject, who):
     ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
     ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
     row = here()
-    yaw, pitch = carry.aim_angles(row["eye"], row["horse"]["position"], 75)
+    yaw, pitch = aim_angles(row["eye"], row["horse"]["position"], 75)
     ctx.console_on(who, f"player.setangle z {yaw:.3f}")
     ctx.console_on(who, f"player.setangle x {pitch:.3f}")
 
@@ -164,42 +220,22 @@ def mount(ctx, subject, who):
         return row["target"] == row["horse"]["form"] and row["ride_prompt"]
 
     ctx.wait_for(f"[{who}] crosshair offers Ride on this horse", offered, 5, explain=lambda: str(here()))
-    carry.key(ctx, who, "e", 0.12)
+    key(ctx, who, "e", 0.12)
 
 
-def strides(samples):
-    """Articulation changes distances between feet even as the whole model translates and turns."""
-    if len(samples) < 5:
-        return False
-    first, last = samples[0], samples[-1]
-    if (not first.get("graph") or not first["played"] or len({s["played"] for s in samples}) < 4
-            or math.dist(first["root"][:2], last["root"][:2]) < 120):
-        return False
-    spans = {}
-    previous = first
-    for horse in samples:
-        if (horse["handle"] != first["handle"] or horse["life"] != first["life"]
-                or horse.get("graph") != first["graph"] or horse["played"] < previous["played"]
-                or math.dist(previous["root"], horse["root"]) >= 200):
-            return False
-        previous = horse
-        feet = horse.get("feet", {})
-        for pair in combinations(sorted(feet), 2):
-            spans.setdefault(pair, []).append(math.dist(feet[pair[0]], feet[pair[1]]))
-    return any(len(trace) >= 5 and max(trace) - min(trace) > 18 for trace in spans.values())
-
-
-def drive(ctx, subject, driver, start, *, adopted=False):
+def drive(ride, driver, start, *, adopted=False):
+    ctx = ride.ctx
     other = "guest" if driver == "host" else "host"
     number = PLAYERS[driver]
     samples = []
 
     def moving():
-        row = read(ctx, other, subject)
-        if (not riding(row, number, True, adopted=adopted)
-                or any(row["riders"][n]["serial"] != start[other]["riders"][n]["serial"]
-                       for n in PLAYERS.values())):
-            raise ctx.failure(f"[{other}] lost a rider or controls changed while moving: {row}")
+        row = read(ctx, other, ride.subject)
+        if problems := screen_problems(other, row, number, True, adopted=adopted):
+            raise ctx.failure(" | ".join(problems))
+        for rider in PLAYERS.values():
+            if row["riders"][rider]["serial"] != start[other]["riders"][rider]["serial"]:
+                raise ctx.failure(f"[{other}] rider {rider} seat replaced while moving")
         horse = row["horse"]
         if len(horse.get("feet", {})) >= 2 and horse["played"]:
             samples.append(horse)
@@ -207,154 +243,37 @@ def drive(ctx, subject, driver, start, *, adopted=False):
 
     def watch():
         ctx.wait_for(f"[{other}] the horse takes visible strides during {driver}'s ride", moving, 5,
-                     explain=lambda: f"{len(samples)} drawn samples, last {read(ctx, other, subject)}")
+                     explain=lambda: f"{len(samples)} drawn samples with hoof positions and playback")
 
-    ctx.together([lambda: carry.key(ctx, driver, "w", 2.5), watch], sync="start")
+    ctx.together([lambda: key(ctx, driver, "w", 2.5), watch], sync="start")
     log(f"[{other}] horse gait over {len(samples)} samples, playback {samples[0]['played']} -> {samples[-1]['played']}")
     resting = None
 
     def stopped(rows):
         nonlocal resting
-        positions = [rows[who]["horse"]["position"] for who in PLAYERS]
-        if not (agree(rows, number, True, adopted=adopted) and identities(rows) == identities(start)
-                and all(math.dist(start[who]["horse"]["position"][:2], point[:2]) >= 300
-                        for who, point in zip(PLAYERS, positions))):
+        problems = seat_problems(rows, number, True, adopted=adopted)
+        positions = {who: row["horse"]["position"] for who, row in rows.items()}
+        for who, point in positions.items():
+            moved = math.dist(start[who]["horse"]["position"][:2], point[:2])
+            if moved < 300:
+                problems.append(f"[{who}] horse moved {moved:.1f} units, expected at least 300")
+        if problems:
             resting = None
-        elif not resting or any(math.dist(p, q) >= 2 for p, q in zip(positions, resting[1])):
+            return problems
+        if not resting or any(math.dist(point, resting[1][who]) >= 2 for who, point in positions.items()):
             resting = monotonic(), positions
-        else:
-            return monotonic() - resting[0] >= 0.3
+        return [] if monotonic() - resting[0] >= 0.3 else ["horse has not stopped for 0.3s"]
 
-    end = wait(ctx, subject, f"{driver} drives both riders 300 units and stops on both games", stopped)
-    for who in PLAYERS:
-        if any(end[who]["riders"][n]["serial"] != start[who]["riders"][n]["serial"] for n in PLAYERS.values()):
-            raise ctx.failure(f"[{who}] a rider's link changed during the drive")
+    end = ride.until(f"{driver} drives both riders 300 units and stops on both games", stopped)
+    for rider in PLAYERS.values():
+        ride.check_link(start, end, rider)
     return end
 
 
-def off(ctx, subject, who):
+def off(ride, who):
     def clear():
-        row = read(ctx, who, subject)
+        row = read(ride.ctx, who, ride.subject)
         return row["target"] in (0, row["horse"]["form"]) and row.get("mount_camera")
 
-    ctx.wait_for(f"[{who}] clear crosshair before dismount", clear, 4, explain=lambda: str(read(ctx, who, subject)))
-    carry.key(ctx, who, "e", 0.12)
-
-
-def free_horse(rows, previous=None):
-    """Both players are on foot, their copies match and the horse's animation resumes on the guest."""
-    if not agree(rows):
-        return False
-    for who, number in PLAYERS.items():
-        owner = rows[who]["riders"][number]
-        copy = rows["guest" if who == "host" else "host"]["riders"][number]
-        if not (math.dist(copy["position"], owner["position"]) < 10
-                and math.dist(copy["root"], owner["position"]) < 12):
-            return False
-    horse = rows["guest"]["horse"]
-    if not horse.get("graph") or horse["played"] <= 0:
-        return False
-    if previous is None:
-        return True
-    last = previous["guest"]["horse"]
-    return (identities(rows) == identities(previous) and horse["graph"] == last["graph"]
-            and horse["played"] > last["played"])
-
-
-def check_stop(ctx, stopped, rows):
-    for who, row in rows.items():
-        horse = row["horse"]
-        end = stopped[who]["horse"]["position"]
-        if not horse["interaction"] and math.dist(horse["position"], end) > 100:
-            raise ctx.failure(f"[{who}] horse moved on dismount from {end} to {horse['position']}")
-
-
-def ride_together(ctx, subject, driver, solo, *, adopted=False):
-    number = PLAYERS[driver]
-    passenger = "guest" if driver == "host" else "host"
-
-    def check_driver(rows):
-        if identities(rows) != identities(solo) or any(
-                rows[who]["riders"][number]["serial"] != solo[who]["riders"][number]["serial"] for who in PLAYERS):
-            raise ctx.failure(f"Passenger activity replaced {driver}'s ride")
-
-    mount(ctx, subject, passenger)
-    both = wait(ctx, subject, f"{passenger} joins the same driver on both games",
-                lambda rows: agree(rows, number, True, adopted=adopted))
-    check_driver(both)
-    stopped = drive(ctx, subject, driver, both, adopted=adopted)
-    if driver == "host":
-        off(ctx, subject, passenger)
-        alone = wait(ctx, subject, "guest exit restores the original driver's slot and steering",
-                     lambda rows: agree(rows, number, adopted=adopted))
-        check_driver(alone)
-    off(ctx, subject, driver)
-
-    def dismounted(rows):
-        check_stop(ctx, stopped, rows)
-        return free_horse(rows)
-
-    free = wait(ctx, subject, f"{driver} exits, both games show two standing players and a free horse", dismounted)
-    if identities(free) != identities(solo):
-        raise ctx.failure("Horse or player replaced during the ride")
-    wait(ctx, subject, "the free horse's graph advances again on the guest",
-         lambda rows: free_horse(rows, free))
-
-
-def mounted_join(ctx):
-    """A solo Riverwood rider starts hosting. The guest rides along, then each player gets off with E."""
-    population.fresh(ctx, "Riverwood")
-    created = place_horse(ctx)
-
-    # Before hosting there is no mount port view or shared subject.
-    def actor(ref):
-        return ctx.player_command("host", {"cmd": "actor", "actor": ref})["actor"]
-
-    def rendered():
-        row = created(ctx.player_command("host", {"cmd": "population"})["actors"])
-        if population.rendered(row, "local") and actor(row["form"])["mod"]["fade_state"] == 0:
-            return row
-
-    horse = ctx.wait_for("the solo horse finishes fading in", rendered, 15)
-    form = horse["form"]
-    last = {}
-
-    def seated():
-        player = actor(0x14)
-        last.clear()
-        last.update(sit=player["state"]["sit_sleep"], riding=player["placement"]["riding"],
-                    changing=player["placement"]["getting_on_off"], ridden=actor(form)["placement"]["ridden"])
-        if last["sit"] != 3 or not last["riding"] or last["changing"] or not last["ridden"]:
-            return False
-        last.update(ctx.graph_bools("host", "bIsRiding", "bIsSynced"))
-        last["horse_synced"] = ctx.graph_bools("host", "bIsSynced", actor=form)["bIsSynced"]
-        return last["bIsRiding"] and not last["bIsSynced"] and not last["horse_synced"]
-
-    flank(ctx, "host", horse)
-    ctx.held_a_frame("host")
-    ctx.activate_ref("host", form, "horse")
-    ctx.wait_for("host seated before starting a session, both entry clips finished", seated, 15,
-                 explain=lambda: f"horse {form:X}, last solo readings {last}")
-    log(f"[host] solo seat on {form:X} handle {horse['handle']}, {last}")
-    connect(ctx)
-    subject = shared_horse(ctx, created)
-    solo = wait(ctx, subject, "guest sees the host's adopted seat",
-                lambda rows: agree(rows, "1", adopted=True))
-    if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
-        raise ctx.failure("Hosting replaced the solo horse")
-    log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
-    ride_together(ctx, subject, "host", solo, adopted=True)
-
-
-def run(ctx):
-    """Ride together, restore the driver's slot on passenger exit, then swap drivers and leave as a pair."""
-    subject = spawn(ctx)
-    initial = wait(ctx, subject, "both games see a free horse", agree)
-    for driver in PLAYERS:
-        number = PLAYERS[driver]
-        mount(ctx, subject, driver)
-        solo = wait(ctx, subject, f"{driver} controls the horse and the entry pair has ended",
-                    lambda rows: agree(rows, number))
-        if identities(solo) != identities(initial):
-            raise ctx.failure("Horse or player replaced while boarding")
-        ride_together(ctx, subject, driver, solo)
+    ride.ctx.wait_for(f"[{who}] clear crosshair before dismount", clear, 4)
+    key(ride.ctx, who, "e", 0.12)

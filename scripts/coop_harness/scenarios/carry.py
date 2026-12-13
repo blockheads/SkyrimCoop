@@ -3,15 +3,11 @@ import math
 import time
 
 from . import pickup
+from ..actions.input import aim_angles, key
 from ..utilities import log
 
 TANKARD = 0x00060185
 INN = 0x000133C6
-
-
-def aim_angles(eye, body, lift):
-    x, y, z = (b - a for a, b in zip(eye, body))
-    return math.degrees(math.atan2(x, y)) % 360, -math.degrees(math.atan2(z + lift, math.hypot(x, y)))
 
 
 def shows_player(row, owner, number):
@@ -71,16 +67,6 @@ def watch_walk(ctx, start):
     ctx.wait_for("host sees the guest walking before the turn", animated, 2,
                  explain=lambda: f"guest copy {copy}, gait {gait}")
     log(f"[host] guest gait before turn {gait}")
-
-
-def key(ctx, who, button, seconds):
-    # XTEST on this game's own display. The normal input handler sees the hold and its release.
-    # A usable crosshair can appear before the arrival fade stops swallowing input.
-    ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
-    log(f"[{who}] {button} down for {seconds:.2f}s")
-    start = time.monotonic()
-    ctx.hold_key(who, button, seconds)
-    log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
 
 
 def read(ctx, who):
