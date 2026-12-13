@@ -1,4 +1,5 @@
 #include <Messages/ObjectMessages.h>
+#include <Messages/TimeMessages.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeTime.h>
@@ -125,6 +126,58 @@ TEST_CASE_METHOD(ClockGames, "A guest weather spell orders a real sky change and
     input.Deliver(guest, true);
     Settle();
     CHECK(home.weather.size() == 2);
+}
+
+TEST_CASE_METHOD(ClockGames, "Only current players hear who changed the time or weather, once per command",
+                 "[time][weather][dev-commands][chat][req:features/tools:R2][req:features/tools:R6]")
+{
+    static_cast<void>(host.Tools().DrainChat());
+    static_cast<void>(guest.Tools().DrainChat());
+    REQUIRE(guest.Tools().Submit("/weather storm").action == ChatAction::Ignore);
+    Settle();
+    REQUIRE(host.Tools().Submit("/settime 1 30").action == ChatAction::Ignore);
+    Settle();
+    const std::vector<ChatLine> expected{
+        {{}, {}, host.Tools().Name(ben) + " used /weather storm.", true},
+        {{}, {}, host.Tools().Name(ana) + " used /settime 1 30.", true}};
+    CHECK(host.Tools().DrainChat() == expected);
+    CHECK(guest.Tools().DrainChat() == expected);
+    CHECK(home.weather.size() == 1);
+    CHECK(home.advances == 1);
+    REQUIRE(guest.Tools().Submit("/weather 14").action == ChatAction::Ignore);
+    REQUIRE(guest.Tools().Submit("/settime 24 00").action == ChatAction::Ignore);
+    Settle();
+    CHECK(host.Tools().DrainChat().empty());
+    const auto errors = guest.Tools().DrainChat();
+    REQUIRE(errors.size() == 2);
+    CHECK(errors.front().system);
+    CHECK(errors.front().text.starts_with("Use /weather"));
+    CHECK(errors.back().system);
+    CHECK(errors.back().text.starts_with("Use /settime"));
+    JoinThird();
+    CHECK(third.Tools().DrainChat().empty());
+    CHECK(last.held == 0xc8220);
+    CHECK(last.local.calendar == home.local.calendar);
+    CHECK(home.weather.size() == 1);
+    CHECK(home.advances == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "Malformed clock commands neither change the world nor announce a fallback",
+                 "[time][weather][dev-commands][chat][req:features/tools:R2][req:features/tools:R6]")
+{
+    static_cast<void>(host.Tools().DrainChat());
+    static_cast<void>(guest.Tools().DrainChat());
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<SetTimeCommandRequest>({1440, 0}));
+    sender.Send(MessageFrom<SetTimeCommandRequest>({0, 0x14}));
+    sender.Send(MessageFrom<SetTimeCommandRequest>({90, 0xc8220}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Settle();
+    CHECK(home.weather.empty());
+    CHECK(home.advances == 0);
+    CHECK(host.Tools().DrainChat().empty());
+    CHECK(guest.Tools().DrainChat().empty());
 }
 
 TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from the host",

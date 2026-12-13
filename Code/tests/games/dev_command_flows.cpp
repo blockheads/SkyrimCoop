@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/FakeDeveloper.h>
+#include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
 #include <format>
 
@@ -11,12 +12,15 @@ namespace
 struct Commands
 {
     FakeDeveloper home, away;
-    FixtureGame host{world, ana, ana, first, {.inventory = home.inventory, .copies = &home.copies, .developer = &home}};
+    FakeWorld objects;
+    FixtureGame host{world, ana, ana, first,
+                     {.inventory = home.inventory, .copies = &home.copies, .objects = &objects, .developer = &home}};
     Game guest{world, ben, ana, second, {.inventory = away.inventory, .copies = &away.copies, .developer = &away}};
     uint64_t now{1000};
 
     Commands()
     {
+        home.console = host.Objects().Inputs();
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
         host.Actors().Report(Dressed(first));
@@ -64,6 +68,38 @@ TEST_CASE_METHOD(Commands, "A guest's /heal heals every player, each on its own 
     CHECK(guest.Tools().DrainChat() == lines);
 }
 
+TEST_CASE_METHOD(Commands, "The host's /spawn lets Skyrim roll each leveled wolf and shares each result once",
+                 "[dev-commands][spawn][req:features/tools:R6]")
+{
+    const auto start = home.nextForm;
+    const auto before = away.copies.actors.size();
+    // Nine already exceeds the shared console's eight-object limit.
+    const auto count = GENERATE(2u, 9u);
+    Run(host, std::format("/spawn wolf {}", count));
+    CHECK(away.lines.empty());
+    CHECK(home.lines == std::vector<std::string>{std::format("player.placeatme B83C2 {}", count)});
+    CHECK(objects.spawned.empty());
+    REQUIRE(home.nextForm == start + count);
+    REQUIRE(away.copies.actors.size() == before + count);
+    for (uint32_t i = 0; i < count; ++i)
+        CHECK(away.copies.actors.at(NpcSubject(start + i)).looks.base == 0xb83c2);
+}
+
+TEST_CASE_METHOD(Commands, "The host's /spawn still places a concrete troll through the shared world edit once",
+                 "[dev-commands][spawn][req:features/tools:R6]")
+{
+    constexpr uint32_t troll = 0x23aba;
+    const auto start = home.nextForm;
+    objects.sites[first.actor] = {0x13487, 0, {90, 55, 20}};
+    objects.npcs.insert(troll);
+    objects.onSpawn = [&](uint32_t base, const DropSite&) { home.Place(base, 1); };
+    Run(host, "/spawn troll");
+    CHECK(objects.spawned == std::vector{troll});
+    CHECK(away.lines.empty());
+    REQUIRE(home.nextForm == start + 1);
+    CHECK(away.copies.actors.at(NpcSubject(start)).looks.base == troll);
+}
+
 TEST_CASE_METHOD(Commands, "A guest's /spawn places the wolves at its character in the host's game; the guest sees copies",
                  "[dev-commands][req:features/tools:R6][req:general/same-on-every-game:R1]")
 {
@@ -71,6 +107,8 @@ TEST_CASE_METHOD(Commands, "A guest's /spawn places the wolves at its character 
     const auto firstWolf = home.nextForm;
     Run(guest, "/spawn wolf 2");
     CHECK(away.lines.empty());
+    CHECK(home.nextForm == firstWolf + 2);
+    CHECK(objects.spawned.empty());
     CHECK(home.lines == std::vector<std::string>{std::format("{:08X}.placeatme B83C2 2", copy.form)});
     for (uint32_t i = 0; i < 2; ++i)
     {

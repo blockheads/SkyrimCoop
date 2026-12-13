@@ -1,7 +1,9 @@
 #pragma once
 #include <charconv>
 #include <fake/ActorGames.h>
+#include <memory>
 #include <tools/DeveloperPort.h>
+#include <world/WorldInput.h>
 
 namespace Coop::Tests
 {
@@ -9,6 +11,7 @@ struct FakeDeveloper final : DeveloperPort
 {
     FakeCopies copies;
     FakeInventory inventory;
+    std::shared_ptr<WorldInput> console;
     std::vector<std::string> lines;
     bool god{};
     unsigned toggles{}, kills{};
@@ -37,6 +40,9 @@ struct FakeDeveloper final : DeveloperPort
         constexpr std::string_view prefix = ".placeatme ";
         const auto name = aLine.find(prefix);
         if (name == std::string::npos)
+            return;
+        // The queued player command goes through the same interpreter as a typed console line.
+        if (console && aLine.starts_with("player.") && console->Console("PlaceAtMe", aLine, 0x14))
             return;
         const auto* end = aLine.data() + aLine.size();
         uint32_t base{}, count{};
