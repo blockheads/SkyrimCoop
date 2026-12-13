@@ -64,20 +64,22 @@ TEST_CASE("A copy deletion stays guarded through the observed job", "[copies][lo
         signal.Returned(true, false);
         signal.Ran(&other);
         CHECK_FALSE(signal.Finished());
-        return;
     }
-    signal.Submitted(&job);
-    SECTION("the actor becomes persistent while the worker has the job")
+    SECTION("The worker receives this job")
     {
-        signal.Returned(true, true);
-        signal.Ran(&other);
-        CHECK_FALSE(signal.Finished());
-        signal.Ran(&job);
+        signal.Submitted(&job);
+        SECTION("the actor becomes persistent while the worker has the job")
+        {
+            signal.Returned(true, true);
+            signal.Ran(&other);
+            CHECK_FALSE(signal.Finished());
+            signal.Ran(&job);
+        }
+        SECTION("the worker already ran when the native returns")
+        {
+            signal.Ran(&job);
+            signal.Returned(true, false);
+        }
+        CHECK(signal.Finished());
     }
-    SECTION("the worker already ran when the native returns")
-    {
-        signal.Ran(&job);
-        signal.Returned(true, false);
-    }
-    CHECK(signal.Finished());
 }

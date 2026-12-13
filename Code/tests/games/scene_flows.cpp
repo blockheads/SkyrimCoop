@@ -1014,31 +1014,6 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     CHECK_FALSE(home.view.driven);
     report(Dressed(third));
     CHECK(away.view.driven);
-    SECTION("The host's scene ends")
-    {
-        away.busyPlayer = true;
-        host.Actors().Report(Dressed(first));
-        Frames();
-        CHECK(away.view.driven);
-        away.busyPlayer = false;
-        Frames();
-    }
-    SECTION("The host dies during the walk")
-    {
-        host.SetPlayer(ana, {first, false});
-        Frames();
-    }
-    SECTION("A guest's death reaches the session before its native ragdoll")
-    {
-        guest.Actors().Report(Dressed(second));
-        Frames();
-        host.SetPlayer(ben, {second, false});
-        Frames();
-    }
-    SECTION("Disconnect releases the player's scene")
-    {
-        REQUIRE(guest.ReleaseWorld());
-    }
     SECTION("A new package with the same form belongs to Skyrim")
     {
         ++away.player.running.data;
@@ -1046,26 +1021,53 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
         CHECK_FALSE(away.view.driven);
         CHECK(away.player.running.form == held.state.package);
         CHECK(away.stops == 0);
-        return;
     }
-    SECTION("A second package replaces the first without taking a script's hold")
+    SECTION("The guest still owns the running package")
     {
-        vm->Post(quest, {.op = ScreenOp::Driven});
-        ++held.state.package;
-        host.Actors().Report(held);
-        Frames();
-        CHECK(away.player.running.form == held.state.package);
-        CHECK(away.starts == 2);
-        host.Actors().Report(Dressed(first));
-        Frames();
-        CHECK(away.view.driven);
+        SECTION("The host's scene ends")
+        {
+            away.busyPlayer = true;
+            host.Actors().Report(Dressed(first));
+            Frames();
+            CHECK(away.view.driven);
+            away.busyPlayer = false;
+            Frames();
+        }
+        SECTION("The host dies during the walk")
+        {
+            host.SetPlayer(ana, {first, false});
+            Frames();
+        }
+        SECTION("A guest's death reaches the session before its native ragdoll")
+        {
+            guest.Actors().Report(Dressed(second));
+            Frames();
+            host.SetPlayer(ben, {second, false});
+            Frames();
+        }
+        SECTION("Disconnect releases the player's scene")
+        {
+            REQUIRE(guest.ReleaseWorld());
+        }
+        SECTION("A second package replaces the first without taking a script's hold")
+        {
+            vm->Post(quest, {.op = ScreenOp::Driven});
+            ++held.state.package;
+            host.Actors().Report(held);
+            Frames();
+            CHECK(away.player.running.form == held.state.package);
+            CHECK(away.starts == 2);
+            host.Actors().Report(Dressed(first));
+            Frames();
+            CHECK(away.view.driven);
+            CHECK(away.player.running.form == 0);
+            vm->Post(quest, {.op = ScreenOp::Driven, .release = true});
+            Frames();
+        }
+        CHECK_FALSE(away.view.driven);
         CHECK(away.player.running.form == 0);
-        vm->Post(quest, {.op = ScreenOp::Driven, .release = true});
-        Frames();
+        CHECK(away.stops == away.starts);
     }
-    CHECK_FALSE(away.view.driven);
-    CHECK(away.player.running.form == 0);
-    CHECK(away.stops == away.starts);
 }
 
 TEST_CASE_METHOD(SceneGames, "A walk waits for the host's cell and yields to the guest's native activity",

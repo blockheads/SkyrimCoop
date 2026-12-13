@@ -979,37 +979,39 @@ TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo sav
         CHECK(archive.Current() == original);
         CHECK(archive.Open());
         CHECK(archive.Solo().version == kWorldRecordVersion);
-        return;
     }
-    WorldRecord unreadable{original};
-    SECTION("A marker cannot make a damaged record playable")
+    SECTION("Incompatible or damaged party records block cooperative play")
     {
-        unreadable = {std::make_shared<const std::string>("broken"), kInterruptedWorldVersion};
+        WorldRecord unreadable{original};
+        SECTION("A marker cannot make a damaged record playable")
+        {
+            unreadable = {std::make_shared<const std::string>("broken"), kInterruptedWorldVersion};
+        }
+        SECTION("A future WRLD version, even with a readable payload")
+        {
+            ++unreadable.version;
+        }
+        SECTION("A damaged payload inside a complete WRLD")
+        {
+            unreadable.bytes = std::make_shared<const std::string>("broken");
+        }
+        CHECK(ordinary(unreadable) == LoadResult::Failed);
+        CHECK(loads.InvalidRecords());
+        CHECK_FALSE(archive.Open());
+        CHECK_FALSE(archive.Current());
+        CHECK(archive.Solo().bytes == unreadable.bytes);
+        CHECK(archive.Solo().version == unreadable.version);
+        bool attempted{};
+        CHECK_FALSE(loads.BackUp({}, [&](const PartyArchive::Record&) -> std::optional<NativeSave> {
+            attempted = true;
+            return {};
+        }));
+        CHECK_FALSE(attempted);
+        CHECK_FALSE(loads.ChangingWorld());
+        CHECK(ordinary({}) == LoadResult::Loaded);
+        CHECK_FALSE(loads.InvalidRecords());
+        CHECK_FALSE(archive.Solo().bytes);
     }
-    SECTION("A future WRLD version, even with a readable payload")
-    {
-        ++unreadable.version;
-    }
-    SECTION("A damaged payload inside a complete WRLD")
-    {
-        unreadable.bytes = std::make_shared<const std::string>("broken");
-    }
-    CHECK(ordinary(unreadable) == LoadResult::Failed);
-    CHECK(loads.InvalidRecords());
-    CHECK_FALSE(archive.Open());
-    CHECK_FALSE(archive.Current());
-    CHECK(archive.Solo().bytes == unreadable.bytes);
-    CHECK(archive.Solo().version == unreadable.version);
-    bool attempted{};
-    CHECK_FALSE(loads.BackUp({}, [&](const PartyArchive::Record&) -> std::optional<NativeSave> {
-        attempted = true;
-        return {};
-    }));
-    CHECK_FALSE(attempted);
-    CHECK_FALSE(loads.ChangingWorld());
-    CHECK(ordinary({}) == LoadResult::Loaded);
-    CHECK_FALSE(loads.InvalidRecords());
-    CHECK_FALSE(archive.Solo().bytes);
 }
 
 TEST_CASE_METHOD(SaveGames, "A held host can finish a long load or return to the main menu without a world",

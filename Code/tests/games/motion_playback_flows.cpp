@@ -442,47 +442,49 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
         CHECK(pose.dynamic);
         CHECK(pose.inWorld);
         CHECK(pose.graphsStep);
-        return;
     }
-    awayActors.knocked = true;
-    Frames(5);
-    CHECK_FALSE(awayActors.linked.contains(guard.actor));
-    CHECK(pose.dynamic);
-    CHECK(pose.inWorld);
-    CHECK(pose.graphsStep);
-    const auto yielded = awayActors.seatCalls;
-    Frames(30);
-    CHECK(awayActors.seatCalls == yielded);
-
-    SECTION("The worker gets up with the owner's standing collision setting")
+    SECTION("A knockdown releases the chair until the worker is standing")
     {
-        auto standing = Dressed(guard);
-        standing.state.biped = {8, true};
-        host.Actors().Report(standing);
-        Frames(6);
-        CHECK(pose.dynamic);
-        CHECK(pose.layer == 32);
-        awayActors.knocked = false;
-        Frames(6);
-        CHECK_FALSE(pose.dynamic);
-        CHECK(pose.layer == 8);
-        CHECK(pose.inWorld);
-        CHECK(pose.graphsStep);
-    }
-    SECTION("The knocked worker dies before getting up")
-    {
-        actor.state.dead = true;
-        actor.state.health.current = 0;
-        host.Actors().Report(actor);
-        Frames(6);
-        REQUIRE(awayActors.actors.at(guard.actor).state.dead);
-        awayActors.knocked = false;
-        Frames(30);
-        CHECK(pose.layer == 32);
-        CHECK(pose.dynamic);
-        CHECK(pose.inWorld);
-        CHECK(pose.graphsStep);
+        awayActors.knocked = true;
+        Frames(5);
         CHECK_FALSE(awayActors.linked.contains(guard.actor));
+        CHECK(pose.dynamic);
+        CHECK(pose.inWorld);
+        CHECK(pose.graphsStep);
+        const auto yielded = awayActors.seatCalls;
+        Frames(30);
+        CHECK(awayActors.seatCalls == yielded);
+
+        SECTION("The worker gets up with the owner's standing collision setting")
+        {
+            auto standing = Dressed(guard);
+            standing.state.biped = {8, true};
+            host.Actors().Report(standing);
+            Frames(6);
+            CHECK(pose.dynamic);
+            CHECK(pose.layer == 32);
+            awayActors.knocked = false;
+            Frames(6);
+            CHECK_FALSE(pose.dynamic);
+            CHECK(pose.layer == 8);
+            CHECK(pose.inWorld);
+            CHECK(pose.graphsStep);
+        }
+        SECTION("The knocked worker dies before getting up")
+        {
+            actor.state.dead = true;
+            actor.state.health.current = 0;
+            host.Actors().Report(actor);
+            Frames(6);
+            REQUIRE(awayActors.actors.at(guard.actor).state.dead);
+            awayActors.knocked = false;
+            Frames(30);
+            CHECK(pose.layer == 32);
+            CHECK(pose.dynamic);
+            CHECK(pose.inWorld);
+            CHECK(pose.graphsStep);
+            CHECK_FALSE(awayActors.linked.contains(guard.actor));
+        }
     }
 }
 

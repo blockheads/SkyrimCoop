@@ -783,72 +783,74 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
         const auto valid = ReadRecords(*mixed);
         REQUIRE(valid);
         CHECK(valid->characters.back().position == earlier);
-        return;
     }
-    const auto bytes = WriteParty(*pinned);
-    REQUIRE(bytes);
-    const auto saved = ReadRecords(*bytes);
-    REQUIRE(saved);
-    REQUIRE(saved->characters.size() == 2);
-    CHECK_FALSE(saved->characters.front().position);
-    CHECK(saved->characters.back().position == earlier);
-    CHECK(saved->motion.empty());
-    const auto newer = WriteParty(*current);
-    REQUIRE(newer);
-    const auto moved = ReadRecords(*newer);
-    REQUIRE(moved);
-    CHECK(moved->characters.back().position == later);
+    SECTION("Loading a valid location follows the selected save")
+    {
+        const auto bytes = WriteParty(*pinned);
+        REQUIRE(bytes);
+        const auto saved = ReadRecords(*bytes);
+        REQUIRE(saved);
+        REQUIRE(saved->characters.size() == 2);
+        CHECK_FALSE(saved->characters.front().position);
+        CHECK(saved->characters.back().position == earlier);
+        CHECK(saved->motion.empty());
+        const auto newer = WriteParty(*current);
+        REQUIRE(newer);
+        const auto moved = ReadRecords(*newer);
+        REQUIRE(moved);
+        CHECK(moved->characters.back().position == later);
 
-    Prepare(local);
-    Step();
-    bool move = false;
-    bool stalled = false;
-    SECTION("A lost movement confirmation cannot refuse an otherwise restored guest")
-    {
-        local.native.archive.Replace(bytes);
-        move = true;
-        stalled = true;
-    }
-    SECTION("The native move must finish before admission")
-    {
-        local.native.archive.Replace(bytes);
-        move = true;
-    }
-    SECTION("This world predates the guest")
-    {
-        auto before = *saved;
-        before.characters.pop_back();
-        local.native.archive.Replace(std::make_shared<const std::string>(WriteRecords(before)));
-    }
-    SECTION("There is no party record")
-    {
-        local.native.archive.Replace({});
-    }
-    SECTION("The saved cell is no longer attached")
-    {
-        local.native.archive.Replace(bytes);
-        visitor.playback.unreachable = true;
-    }
-    local.native.nextWorld = WorldId{42};
-    visitor.playback.deferPlacement = true;
-    Loaded(local);
-    if (move)
-    {
-        Until([&] { return visitor.playback.placements == 1; });
+        Prepare(local);
         Step();
-        CHECK_FALSE(guest.InParty());
-        CHECK(visitor.playback.player == anchor);
-        if (stalled)
-            now += 3000;
-        else
-            visitor.playback.player = earlier; // Skyrim finishes the queued move.
+        bool move = false;
+        bool stalled = false;
+        SECTION("A lost movement confirmation cannot refuse an otherwise restored guest")
+        {
+            local.native.archive.Replace(bytes);
+            move = true;
+            stalled = true;
+        }
+        SECTION("The native move must finish before admission")
+        {
+            local.native.archive.Replace(bytes);
+            move = true;
+        }
+        SECTION("This world predates the guest")
+        {
+            auto before = *saved;
+            before.characters.pop_back();
+            local.native.archive.Replace(std::make_shared<const std::string>(WriteRecords(before)));
+        }
+        SECTION("There is no party record")
+        {
+            local.native.archive.Replace({});
+        }
+        SECTION("The saved cell is no longer attached")
+        {
+            local.native.archive.Replace(bytes);
+            visitor.playback.unreachable = true;
+        }
+        local.native.nextWorld = WorldId{42};
+        visitor.playback.deferPlacement = true;
+        Loaded(local);
+        if (move)
+        {
+            Until([&] { return visitor.playback.placements == 1; });
+            Step();
+            CHECK_FALSE(guest.InParty());
+            CHECK(visitor.playback.player == anchor);
+            if (stalled)
+                now += 3000;
+            else
+                visitor.playback.player = earlier; // Skyrim finishes the queued move.
+        }
+        Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+        const auto expected = move && !stalled ? earlier : anchor;
+        CHECK(visitor.playback.player == expected);
+        CHECK(visitor.playback.placements == (move ? 1 : 0));
+        Until([&] { return at(expected); });
+        CHECK(local.playback.player == anchor);
     }
-    Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
-    const auto expected = move && !stalled ? earlier : anchor;
-    CHECK(visitor.playback.player == expected);
-    CHECK(visitor.playback.placements == (move ? 1 : 0));
-    Until([&] { return at(expected); });
-    CHECK(local.playback.player == anchor);
 }
 
 TEST_CASE_METHOD(TransportGames, "A voluntary return ignores the saved place even for a host-kept character",

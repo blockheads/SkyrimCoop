@@ -323,7 +323,16 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     CHECK(replicas.offers.front().filter == list);
     CHECK(replicas.offers.front().useFavorPoints);
     CHECK(replicas.providers == std::vector{provider});
-    int expected = 0;
+    const auto checkResult = [&](int count) {
+        Frames(12);
+        REQUIRE(home.numberReturns.size() == 1);
+        CHECK(home.numberReturns.front().first == stack);
+        CHECK(home.numberReturns.front().second == 17 * count);
+        CHECK_FALSE(vm->SavePending());
+        CHECK(holders.objects.at(innkeeper).items[potion] == count);
+        CHECK(homeBag.bag[potion] == 0);
+        CHECK(awayBag.bag[potion] == 3 - count);
+    };
     const HolderMenu menu{provider.form, 88, true};
     SECTION("A manual save cannot dismiss a later invitation to choose another gift")
     {
@@ -336,7 +345,6 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         Frames();
         CHECK(replicas.gift);
         CHECK(home.numberReturns.empty());
-        return;
     }
     SECTION("The close waits behind a delayed list. A refused remainder is worth nothing")
     {
@@ -350,7 +358,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK(vm->SavePending());
         holders.reading = false;
         holders.refuse = true;
-        expected = 1;
+        checkResult(1);
     }
     SECTION("Only matching items in the offered direction increase the return value")
     {
@@ -363,7 +371,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK(awayBag.bag[goldStack] == 5);
         CHECK(holders.objects.at(innkeeper).items[goldStack] == 0);
         replicas.gift = false;
-        expected = 3;
+        checkResult(3);
     }
     SECTION("Background checks, a blocked manual save and routine publication leave the picker alone")
     {
@@ -389,6 +397,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         Frames();
         CHECK_FALSE(replicas.gift);
         CHECK(host.SavingRecords());
+        checkResult(0);
     }
     SECTION("A private world request interrupts an idle gift but a routine save publication leaves it alone")
     {
@@ -402,7 +411,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         Frames();
         CHECK_FALSE(replicas.gift);
         CHECK(host.SavePoint());
-        expected = 1;
+        checkResult(1);
     }
     SECTION("A speaker dying in the same body ends the wait with the value already accepted")
     {
@@ -414,15 +423,17 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         actor->state.dead = true;
         Frames(10);
         CHECK_FALSE(replicas.gift);
-        expected = 1;
+        checkResult(1);
     }
     SECTION("Back cancels without advancing the quest")
     {
         replicas.gift = false;
+        checkResult(0);
     }
     SECTION("Losing the picker wakes the live stack")
     {
         host.Leave(ben);
+        checkResult(0);
     }
     SECTION("Ending the VM stack closes the guest menu and never returns into a reused stack")
     {
@@ -431,16 +442,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         CHECK_FALSE(replicas.gift);
         CHECK_FALSE(vm->SavePending());
         CHECK(home.numberReturns.empty());
-        return;
     }
-    Frames(12);
-    REQUIRE(home.numberReturns.size() == 1);
-    CHECK(home.numberReturns.front().first == stack);
-    CHECK(home.numberReturns.front().second == 17 * expected);
-    CHECK_FALSE(vm->SavePending());
-    CHECK(holders.objects.at(innkeeper).items[potion] == expected);
-    CHECK(homeBag.bag[potion] == 0);
-    CHECK(awayBag.bag[potion] == 3 - expected);
 }
 
 TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the host values the actual stack",
@@ -457,13 +459,24 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
     CHECK(vm->WaitForGift(stack, cause, innkeeper, {.filter = 0xff001234}) == ScriptPost::Refused);
     CHECK(vm->WaitForGift(stack, cause, 0x14, {}) == ScriptPost::Refused);
     REQUIRE(vm->WaitForGift(stack, cause, innkeeper, {}) == ScriptPost::Queued);
-    int expected = 0;
+    const auto checkResult = [&](int count) {
+        Frames(10);
+        CHECK_FALSE(replicas.gift);
+        CHECK_FALSE(replicas.postedGift);
+        REQUIRE(home.numberReturns.size() == 1);
+        CHECK(home.numberReturns.front().first == stack);
+        CHECK(home.numberReturns.front().second == 71 * count);
+        CHECK(holders.objects.at(innkeeper).items[item] == 1 - count);
+        CHECK(awayBag.bag[item] == count);
+        CHECK(homeBag.bag[item] == 0);
+    };
     SECTION("The native movie never appears")
     {
         replicas.delayGift = true;
         Frames();
         now += 2100;
         REQUIRE(replicas.offers.size() == 1);
+        checkResult(0);
     }
     SECTION("Departure after Show and before the first visible frame leaves no movie queued")
     {
@@ -472,7 +485,6 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         REQUIRE(replicas.postedGift);
         REQUIRE(guest.ReleaseWorld());
         CHECK_FALSE(replicas.postedGift);
-        return;
     }
     SECTION("A refused stock read ends the gift without mentioning an invisible container")
     {
@@ -482,6 +494,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         CHECK(replicas.offers.empty());
         CHECK_FALSE(vm->SavePending());
         holders.objects[innkeeper] = {22, {}, {{item, 1}}};
+        checkResult(0);
     }
     SECTION("A permanently mismatched stock list never opens or blames the picker")
     {
@@ -490,6 +503,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         CHECK(replicas.notices.empty());
         CHECK(replicas.offers.empty());
         CHECK_FALSE(vm->SavePending());
+        checkResult(0);
     }
     SECTION("Only one of two requested supplies exists")
     {
@@ -503,24 +517,15 @@ TEST_CASE_METHOD(ScriptGames, "A guest takes a gift from the speaker and the hos
         CHECK_FALSE(replicas.offers.front().giving);
         guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 2}}});
         replicas.gift = false;
-        expected = 1;
+        checkResult(1);
     }
     SECTION("A save requested inside the write counts that transfer, then closes the menu")
     {
         Frames();
         holders.duringWrite = [&] { vm->InterruptGifts(); };
         guest.Holders().Use({{provider.form, 88, true}, HolderMove{HolderActions::Receive, {item, 1}}});
-        expected = 1;
+        checkResult(1);
     }
-    Frames(10);
-    CHECK_FALSE(replicas.gift);
-    CHECK_FALSE(replicas.postedGift);
-    REQUIRE(home.numberReturns.size() == 1);
-    CHECK(home.numberReturns.front().first == stack);
-    CHECK(home.numberReturns.front().second == 71 * expected);
-    CHECK(holders.objects.at(innkeeper).items[item] == 1 - expected);
-    CHECK(awayBag.bag[item] == expected);
-    CHECK(homeBag.bag[item] == 0);
 }
 
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
