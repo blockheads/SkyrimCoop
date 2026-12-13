@@ -150,7 +150,7 @@ bool FavoriteMagic(MagicFavorites& aMagic, TESForm& aForm, int8_t aKey)
         {
             if (aKey < 0)
                 return true;
-            const auto slot = static_cast<uint32_t>(aKey);
+            const auto slot = static_cast<uint8_t>(aKey);
             if (slot >= aMagic.hotkeys.length || aMagic.hotkeys[slot])
                 return false;
             aMagic.hotkeys[slot] = &aForm;

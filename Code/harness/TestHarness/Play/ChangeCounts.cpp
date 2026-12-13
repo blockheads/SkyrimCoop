@@ -18,12 +18,12 @@ using Clock = std::chrono::steady_clock;
 
 struct Key
 {
-    std::atomic<uint64_t> key{};
+    std::atomic<uint64_t> key;
 };
 
 struct Bucket : Key
 {
-    std::atomic<uint64_t> recorded{}, declined{};
+    std::atomic<uint64_t> recorded, declined;
     std::array<std::atomic<uint32_t>, 4> samples{};
 };
 
@@ -48,7 +48,7 @@ struct Window
 {
     std::array<Bucket, 4096> buckets{};
     std::array<Key, 65536> forms{};
-    std::atomic<bool> full{};
+    std::atomic<bool> full;
     Clock::time_point start{Clock::now()};
 };
 

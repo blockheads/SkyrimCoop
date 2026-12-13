@@ -252,8 +252,6 @@ Json ResetFragments()
 
 Json Fragments(const Json& aRequest)
 {
-    if (!s_events)
-        return {{"ok", false}, {"error", "call quest_fragments_reset first"}};
     const auto field = aRequest.find("quest");
     const auto id = field != aRequest.end() && field->is_number_integer() ? field->get<uint64_t>() : 0;
     const auto* quest = id && id <= UINT32_MAX ? TESForm::GetById(static_cast<uint32_t>(id)) : nullptr;
@@ -262,6 +260,8 @@ Json Fragments(const Json& aRequest)
     Events counts;
     {
         const std::lock_guard lock(s_lock);
+        if (!s_fragments)
+            return {{"ok", false}, {"error", "call quest_fragments_reset first"}};
         if (const auto it = s_fragments->find(static_cast<uint32_t>(id)); it != s_fragments->end())
             counts = it->second;
     }

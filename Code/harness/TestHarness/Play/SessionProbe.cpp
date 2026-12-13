@@ -194,7 +194,7 @@ Json ReadPanel(const Coop::JoinPanel& aPanel)
 struct TransferClock
 {
     using Clock = std::chrono::steady_clock;
-    Clock::time_point previous{}, start{};
+    Clock::time_point previous, start;
     Coop::SaveKey key{};
     std::optional<double> elapsed;
 

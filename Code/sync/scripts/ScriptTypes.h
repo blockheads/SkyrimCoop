@@ -51,7 +51,7 @@ inline constexpr std::array kStatNatives{StatNative{StatKind::Query, "QueryStat"
 struct StatCompletion
 {
     int32_t value{};
-    std::atomic_bool done{};
+    std::atomic_bool done;
 };
 
 struct CreatedReference
