@@ -426,7 +426,9 @@ TEST_CASE("Hosting can invite more friends and only steps down when its last gue
     host.room = RoomState::Creating;
     host.hasGame = true;
     CHECK(DescribeJoin(host).state == JoinState::Hosting);
-    CHECK(DecideJoinCommand(host, JoinCommand::Invite).action == Ignore);
+    const auto busy = DecideJoinCommand(host, JoinCommand::Invite);
+    CHECK(busy.action == Notify);
+    CHECK(busy.notice.contains("Steam"));
     host.room = RoomState::Hosting;
     CHECK_FALSE(DescribeJoin(host).visible);
     CHECK(DecideJoinCommand(host, JoinCommand::Invite).action == Invite);
@@ -447,6 +449,21 @@ TEST_CASE("Hosting can invite more friends and only steps down when its last gue
     CHECK(DecideJoinCommand(host, JoinCommand::Invite).action == Invite);
     host.hasGuests = false;
     CHECK(DecideJoinCommand(host, JoinCommand::Join).action == LeaveThenJoin);
+}
+
+TEST_CASE("An invitation cannot replace a guest's seat during a transfer or a reload",
+          "[join][panel][req:features/session:R1]")
+{
+    JoinFacts guest{.room = RoomState::Connected, .hasGame = true};
+    for (const auto phase : {EntryPhase::Waiting, EntryPhase::Transfer, EntryPhase::MissingBase, EntryPhase::Installed,
+                             EntryPhase::Ready})
+    {
+        guest.entry = phase;
+        const auto reply = DecideJoinCommand(guest, JoinCommand::Join);
+        CHECK(reply.action == JoinAction::Notify);
+        CHECK(reply.notice.contains("Leave"));
+        CHECK(DecideJoinCommand(guest, JoinCommand::Invite).action == JoinAction::Notify);
+    }
 }
 
 TEST_CASE("Simultaneous applicants see only their own offers, entry and failures",
