@@ -35,14 +35,27 @@ TEST_CASE("A guest load is invisible to Continue until its recovery record exist
 {
     const SaveDirectory files;
     PrivateFiles transfer;
-    REQUIRE(transfer.Reserve(files.game));
     Write(files.receipt, "other owner");
+    CHECK_FALSE(transfer.Reserve(files.game));
     CHECK_FALSE(transfer.StageLoad("world", "mods"));
     CHECK_FALSE(fs::exists(files.game));
     REQUIRE(transfer.Clear());
     CHECK(fs::exists(files.receipt));
     CHECK_FALSE(fs::exists(files.staging));
     CHECK_FALSE(fs::exists(files.coSave));
+}
+
+TEST_CASE("A transfer holds an exclusive reservation before either writer runs", "[session][private-files]")
+{
+    const SaveDirectory files;
+    PrivateFiles transfer;
+    REQUIRE(transfer.Reserve(files.game));
+    CHECK(fs::exists(files.receipt));
+    PrivateFiles contender;
+    CHECK_FALSE(contender.Reserve(files.game));
+    CHECK_FALSE(PrivateFiles::Recover(files.directory));
+    CHECK(transfer.Clear());
+    CHECK(fs::is_empty(files.directory));
 }
 
 TEST_CASE("A returned native capture can be recovered before Continue", "[session][private-files]")
