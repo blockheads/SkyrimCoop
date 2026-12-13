@@ -42,8 +42,19 @@ push dispatches that same input buffer inline through 36991.
 For a queued task, 36778 holds the queue spin lock across 36772. The latter copies 0x80 bytes into a new
 node at +8 and writes the queue tail at +0x20. 36770 copies the head at +0x18 to its output and frees the
 node. Remember the node **before** pop. Both 36890 and 36891 pass that same output buffer to the queue
-handler after the lock is released. A discard through 36669 has no dispatch. The adapter transfers one
-local task ID from input to node to output without touching Skyrim's payload.
+handler after the lock is released. The adapter transfers one local task ID from input to node to output
+without touching Skyrim's payload.
+
+36669 changes the queue vtable and repeatedly pops a 128-byte buffer at 0x6603AC. There is no dispatch
+or actor access to clear a bit. Its direct callers are teardown paths. 36546 destroys the two Main queues
+at 0x652A10 and 0x652A63. 36708 drains a queue and closes its event handle before tail-calling 36669.
+36730 is the deleting destructor. A discarded entry may therefore be observed after its actor has gone.
+Only a still-live world may resolve a discarded task on the frame thread.
+
+The queued bit belongs to the actor's middle process. A new graph or model alone can change the
+[registration](../../../Code/adapters/Animation/ActorAnimation.cpp) without replacing that process.
+A stale clip may release its own flag, but its animation and death permissions end with that clip.
+Compare the process pointer only after resolving the original handle, actor and form again.
 
 On Steam 1.7.104, 36911 sets the victim's queued bit through 37319 at RVA 0x66810A, **before** calling
 36993 at 0x668117. The matching clear runs in 36991 at 0x669F94, before reading the killer at 0x669F9F.

@@ -213,3 +213,7 @@ time	op	id	rva	item
 2026-12-13T11:31:47Z	read	37316	0x6779c0	{"name":"Actor::QueueKill"}
 2026-12-13T11:31:47Z	read	36911	0x668030	{"name":"TaskQueueInterface::QueueKillActor"}
 2026-12-13T11:32:05Z	name	37319	0x677c70	{"addr":"0x140677c70","name":"Actor::SetKillQueued"}
+2026-12-13T11:52:04Z	read	36669	0x660360	{"name":"sub_140660360"}
+2026-12-13T11:52:04Z	read	36546	0x652600	{"name":"sub_140652600"}
+2026-12-13T11:52:04Z	read	36708	0x6609b0	{"name":"sub_1406609B0"}
+2026-12-13T11:52:04Z	read	36730	0x661ad0	{"name":"BSTCommonScrapHeapMessageQueue_gs_T1_ge_::dtor"}
