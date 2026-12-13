@@ -64,5 +64,26 @@ The real two-account closed-game test found that the standard SKSE loader loses 
 `CreateProcess` has a null command line. Although the installed Steam DLL provides the Apps launch API,
 Skyrim's `joinlobby` URL parameters did not appear there. Our launcher (`Code/launcher/`) carried Steam's original
 command line to the game in `SKYRIMCOOP_LAUNCH_ARGS` until 2026-11-25; it is deleted with invites to a closed game
-([launcher.md](../../design/launcher.md)). `SteamBridge::GetLaunchLobby` still reads the game's own command line
-and the optional Apps API.
+([launcher.md](../../design/launcher.md)). In the rewrite, [Steam::GetLaunchArguments](../../../Code/adapters/Steam/Steam.cpp)
+reads the game's command line and the optional Apps API.
+
+## Who can join a running game
+
+The 1.7.104 plugin now requests a private lobby (type 0). Steam describes a private lobby as
+invitation only. Type 1 also admits friends without a separate invitation. See
+[Valve's ELobbyType table](https://partner.steamgames.com/doc/api/ISteamMatchmaking#ELobbyType).
+This intentionally changes joining through the Steam friends list to match
+[Session R1](../../requirements/features/session.md).
+
+A named invitation goes through `SteamRoom::Invite`. With `/steam`, the host opens
+Steam's own overlay. The overlay sends its invitations directly, so the plugin has
+no complete list of invitees. An allowlist of just the names typed by the host would
+exclude those friends. [SteamRoom](../../../Code/sync/join/SteamRoom.cpp) checks the
+owner, lobby membership and the account on the connection before opening a route.
+A connection can arrive before the membership update. It waits on the original deadline.
+
+[The fake](../../../Code/tests/fake/FakeSteam.cpp) models the documented restriction.
+[Offline games](../../../Code/tests/games/lobby_flows.cpp) exercise refusal and an
+invited retry. A real check requires two test accounts. Record the result of a normal
+friends-list join before the invitation, then check the named and overlay invitation paths
+in separate fresh lobbies. Local ENet runs establish none of those Steam results.

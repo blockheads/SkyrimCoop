@@ -66,14 +66,32 @@ and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use fil
   If Show is still queued at cancellation or timeout, Hide queues behind it.
   Failure to appear returns zero. Back, dismissal or departure returns the value
   already committed. The death of the original speaker also ends the offer, even
-  when the body retains the same identity. An explicit host save or a join capture interrupts an open
-  gift. The next frame performs the VM return outside the callback lock. The first
-  attempt at a manual save may report busy. Periodic publication leaves a picker alone.
-  A replaced VM never receives a reply.
+  when the body retains the same identity.
+- A manual save with a guest picker open reports that the party is not ready. When
+  no other work blocks the save, the next publication interrupts just the offers
+  open at the press. An offer that arrives later keeps its window. The serial
+  update resumes the script outside the callback lock. Save again after settlement.
+  Autosaves and routine publication leave the picker alone. A private join capture
+  or departure interrupts it. A replaced VM never receives a reply.
 
 The [live checklist](../../design/testing.md#session-checks-at-final-integration)
 includes Back, kHide and an interrupted selection. The fake cannot verify Scaleform
 focus, favor changes, or a native menu's cleanup with an empty callback.
+
+### A guest takes supplies from Alvor
+
+In the installed 1.7.104 records and scripts, `MQ102A` (0002BF9C) binds Alvor
+(00013482) in alias 3. The supplies topic 0002D74B has different responses.
+At stage 40 before 50, both `TIF__0002C44F` and `TIF__000D2325` set stage
+47 in the opening fragment. The closing fragment calls `ShowGiftMenu(false)`
+and discards its result. A player who backs out can therefore also reach 47.
+
+[`native-supplies`](../../../scripts/coop_harness/scenarios/native_quests.py)
+adds one sweetroll to Alvor on the host after the guest arrives. The guest's
+copy must have that stock when its menu opens. One selection must take one from
+Alvor, leave the host player unchanged, and give the guest one on both the
+guest's screen and the host's roster. The script on the guest must stay idle.
+This is a check to run in Skyrim. A passing stage check alone cannot establish it.
 
 ## Whose stock and how much
 

@@ -571,8 +571,9 @@ The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473b
 | `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
 | `native-pairs` | Interrupt an active pair. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
 | `native-gift` | Follow Valdr's potion line through stage 20. Check Back without selecting, interruption with Hide and a host save while the picker transfers. |
+| `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
-| `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
+| `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Both games must attach the same exterior cell with 3D ready and return to that worldspace and cell on reload. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
 | `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
 | Copies after transfer | With only the exclusion bit set, activate a copy, leave the cell and return, then let exterior cells unload. Check visibility, live handles, private bases and cleanup after interrupted loads. |
 
@@ -790,7 +791,10 @@ Name `scene` and `loaded` fixtures explicitly. Run one `loaded` scenario at a ti
 `--repeat` or `--until-fail`. Start from the game state it specifies, often
 `duo --load-only --keep-running`. Save its output separately. See [harness evidence](#reading-harness-evidence).
 
-Use `scenario --tag gate --dry-run` for the current selection. The earlier guide counted 37 flows.
+The following tiers describe the earlier scenario suite. Treat those registrations as
+porting references until the flow has evidence on the rewrite. A tag, a dry run or a
+matching command name cannot establish that a scenario still reads the correct fields.
+Use `scenario --tag gate --dry-run` to list the selection.
 [Registrations](../../scripts/coop_harness/registrations.py) define the tiers.
 
 - **`gate`** (`--tag gate`): one flow per engine seam the fake cannot show: a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.

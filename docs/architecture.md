@@ -325,7 +325,13 @@ The [Windows plugin](../Code/plugin/xmake.lua) links all hook and adapter source
 per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) compiles
 `*/rules/*.cpp` separately from feature operations. Keep gameplay choices in those shared handlers.
 
-[Online play](../Code/plugin/Play/Online.cpp) drives Steam admission. Only the harness builds
+[Online play](../Code/plugin/Play/Online.cpp) drives Steam admission.
+[SteamRoom](../Code/sync/join/SteamRoom.cpp) creates a [private lobby](re/systems/character-start.md#who-can-join-a-running-game).
+The join rule asks a guest to leave first and asks a host with guests to end the session.
+When a solo host accepts, [PlaySession](../Code/sync/game/PlaySession.cpp) keeps that
+destination until cleanup ends. A newer accepted invitation replaces it.
+
+Only the harness builds
 [local admission](../Code/harness/TestHarness/Play/LocalPlay.cpp), which supplies loopback identities
 and drives the same [NetworkGame](../Code/sync/game/NetworkGame.cpp) and
 [PlaySession](../Code/sync/game/PlaySession.cpp) path. Both use the production character and
