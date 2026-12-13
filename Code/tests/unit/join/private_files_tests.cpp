@@ -86,6 +86,21 @@ TEST_CASE("Failed private captures clean only their reserved files", "[session][
     CHECK(fs::exists(other));
 }
 
+TEST_CASE("A second link in an unfinished capture is left alone without blocking the next transfer",
+          "[session][private-files]")
+{
+    const SaveDirectory files;
+    PrivateFiles transfer;
+    REQUIRE(transfer.Reserve(files.directory, kToken, PrivateUse::Capture));
+    const auto linked = files.directory / "SkyrimCoop" / files.game.filename();
+    Write(files.game, "solo");
+    fs::create_hard_link(files.game, linked);
+    CHECK(transfer.Clear());
+    CHECK(fs::exists(linked));
+    CHECK(fs::exists(files.game));
+    CHECK_FALSE(transfer.Active());
+}
+
 TEST_CASE("An interrupted reservation in the player folder never owns a later save", "[session][private-files]")
 {
     const SaveDirectory files;
