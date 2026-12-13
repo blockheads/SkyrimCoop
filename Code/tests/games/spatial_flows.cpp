@@ -1,12 +1,15 @@
 #include <array>
 #include <fake/ActorGames.h>
+#include <fake/FakeScenes.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
+#include <optional>
 #include <scripts/DirectTypes.h>
 #include <scripts/rules/Invocation.h>
+#include <vector>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -22,13 +25,13 @@ struct Watchers
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
     FakeWorld homeWorld, awayWorld;
-    FixtureGame host{
-        world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home}};
-    Game guest{world,
-               ben,
-               ana,
-               second,
-               {.inventory = awayBag, .copies = &awayActors, .objects = &awayWorld, .scripts = &away}};
+    FakeScenes homeScreen, awayScreen;
+    FixtureGame host{world, ana, ana, first,
+                     {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home,
+                      .scenes = &homeScreen}};
+    Game guest{world, ben, ana, second,
+               {.inventory = awayBag, .copies = &awayActors, .objects = &awayWorld, .scripts = &away,
+                .scenes = &awayScreen}};
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
@@ -258,6 +261,34 @@ TEST_CASE_METHOD(Watchers, "A guest alone in the Bleak Falls trigger starts one 
     vm->Start(12, 13);
     CHECK(vm->SamePlayer(13, copy, 0x14));
     vm->End(13);
+}
+
+TEST_CASE_METHOD(Watchers, "An NPC's death script names the killer and shakes both screens once",
+                 "[scripts][death][screen][req:party/who-the-player-is:R2][req:party/each-players-own:R5]"
+                 "[req:party/the-partys:R10][req:general/once:R2]")
+{
+    constexpr uint64_t dragon = 0xffff0001ca03;
+    const auto killer = GENERATE(first, second);
+    const auto form = killer == first ? 0x14U : homeActors.actors.at(second.actor).key.form;
+    const auto name = GENERATE("OnDeath", "onDying");
+    CHECK_FALSE(guest.ScriptInput()->Event({dragon, name}, {}));
+    const bool direct = GENERATE(false, true);
+    std::optional<ScriptCause> event;
+    if (!direct)
+    {
+        event = vm->Event({dragon, name}, {});
+        REQUIRE(event);
+    }
+    vm->Query(10, event, dragon, std::array{form}, name);
+    vm->Start(10, 11);
+    const auto script = vm->Native(11, dragon);
+    CHECK(script.Plan({{"Game", "GetPlayer"}}).cause.line.character == killer);
+    const ScreenEffect shake{.op = ScreenOp::Shake, .strength = 0.5f, .duration = 2.f};
+    REQUIRE(host.ScreenInput()->Post({script.Plan({{"Game", "ShakeCamera"}}).cause, dragon}, shake));
+    vm->End(11);
+    Frames(8);
+    CHECK(homeScreen.played == std::vector{shake});
+    CHECK(awayScreen.played == std::vector{shake});
 }
 
 TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player and its copy of the other actor",
