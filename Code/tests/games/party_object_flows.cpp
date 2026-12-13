@@ -26,7 +26,184 @@ void PlaceItem(FakeInventory& aGame, const StackKey& aStack)
     aGame.objects[plate] = true;
     aGame.stacks[plate] = {aStack, 1};
 }
+
+void CheckChat(Party& aParty, const std::vector<ChatLine>& aLines)
+{
+    CHECK(aParty.host.Tools().DrainChat() == aLines);
+    CHECK(aParty.guest.Tools().DrainChat() == aLines);
+}
 } // namespace
+
+TEST_CASE_METHOD(Party, "A guest finding a key is named at the take, once despite a second tap",
+                 "[party-items][chat][loose][req:features/tools:R2][req:party/the-partys:R4][req:general/once:R2]")
+{
+    const StackKey key{ItemId{0x93b08}};
+    home.keys.insert(key.base);
+    homeHolders.names[key.base] = "Key to Breezehome";
+    PlaceItem(home, key);
+    PlaceItem(away, key);
+    REQUIRE(host.Tools().DrainChat().size() == 1);
+    auto finder = Dressed(second);
+    guest.Actors().Report(finder);
+    REQUIRE(guest.Items().PickUp(plate));
+    REQUIRE(guest.Items().PickUp(plate));
+    finder.looks.name = "Runa";
+    guest.Actors().Report(finder);
+    Tap(guest);
+    Settle();
+    CHECK(host.Tools().Name(ben) == "Runa");
+    CHECK(away.bag.at(plainMug) == 1);
+    CHECK(away.bag.at(key) == 1);
+    CHECK(home.bag.at(key) == 1);
+    CHECK(host.StoryRewardCount() == 1);
+    CheckChat(*this, {{{}, {}, "Ria found Key to Breezehome for the party", true}});
+}
+
+TEST_CASE_METHOD(Party, "Only the confirmed quest pickup names its guest finder on both games",
+                 "[party-items][chat][loose][req:features/tools:R2][req:party/the-partys:R4][req:general/once:R2]")
+{
+    auto item = Bound(claw, 11, true);
+    item.name = "Lucan's Claw";
+    homeHolders.names[claw] = "Golden Claw";
+    PlaceItem(home, item);
+    PlaceItem(away, item);
+    REQUIRE(host.Tools().DrainChat().size() == 1);
+    guest.Actors().Report(Dressed(second));
+    home.refusePickup = true;
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(home.pickupAttempts == 1);
+    CheckChat(*this, {});
+
+    home.refusePickup = false;
+    home.unreadable = item.alias;
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(home.bag.at(item) == 1);
+    CHECK(away.pickups.empty());
+    CheckChat(*this, {});
+    home.unreadable = {};
+    host.Items().Appeared(world, plate);
+    Settle();
+    CHECK(home.pickupAttempts == 2);
+    CHECK(away.bag.at(item) == 1);
+    CHECK(host.StoryRewardCount() == 0);
+    CheckChat(*this, {{{}, {}, "Ria found Lucan's Claw for the party", true}});
+}
+
+TEST_CASE_METHOD(ChestGames, "A split key take and a quest list each say who took them, storing stays quiet",
+                 "[party-items][chat][container-transfer][req:features/tools:R2][req:general/once:R2]"
+                 "[req:party/the-partys:R4]")
+{
+    const StackKey key{ItemId{0x93b08}};
+    const auto book = Bound(journal, 16);
+    home.keys.insert(key.base);
+    homeHolders.names[key.base] = "Key to Breezehome";
+    homeHolders.names[journal] = "Arvel's Journal";
+    homeHolders.objects[here.form].items[key] = 2;
+    PutList(book);
+    guest.Actors().Report(Dressed(second));
+    OpenChest();
+    REQUIRE(host.Tools().DrainChat().size() == 1);
+    homeHolders.chunk = 1;
+    homeHolders.duringWrite = [&] { homeHolders.reading = true; };
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, {key, 2}}});
+    Settle();
+    REQUIRE(away.bag.at(key) == 1);
+    CheckChat(*this, {{{}, {}, "Ria found Key to Breezehome for the party", true}});
+
+    homeHolders.duringWrite = {};
+    homeHolders.reading = false;
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, {book, 1}}});
+    Settle();
+    CHECK(away.bag.at(key) == 2);
+    CHECK(home.bag.at(key) == 1);
+    CHECK(away.bag.at(book) == 1);
+    CHECK(home.bag.at(book) == 1);
+    CHECK(host.StoryRewardCount() == 1);
+    CheckChat(*this, {{{}, {}, "Ria found Arvel's Journal for the party", true}});
+    guest.Holders().Use({there, HolderMove{HolderActions::Store, {book, 1}}});
+    Settle();
+    CHECK(home.holders.at(book.alias) == SubjectId{here.form});
+    CheckChat(*this, {});
+}
+
+TEST_CASE_METHOD(Party, "A story gift for two gets one chat line even when one bag has to wait",
+                 "[party-items][chat][script-items][req:features/tools:R2][req:party/the-partys:R4]"
+                 "[req:general/once:R2]")
+{
+    const StackKey skooma{ItemId{0x57a7a}};
+    homeHolders.names[skooma.base] = "Skooma";
+    REQUIRE(host.Tools().DrainChat().size() == 1);
+    const auto vm = host.ScriptInput();
+    const ScriptInvocation story{vm->View(), {world}};
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 0x57a7a};
+    give.origin = RewardSource{.self = 0x14, .questFragment = true};
+    const auto plan = story.Plan(give);
+    REQUIRE(plan.items);
+    REQUIRE(plan.items->operation == ScriptOp::Gift);
+    vm->Queue(31, DelayedScript{72, plan.cause, false, {}, false, plan.items});
+    const auto job = vm->Run(31, 72);
+    REQUIRE(job);
+    vm->CompleteItem(*job, {skooma.base, 3, {}, 0x14});
+    CHECK_FALSE(vm->Run(31, 72));
+    away.reader = true;
+    Settle();
+    REQUIRE(home.bag.at(skooma) == 3);
+    CHECK_FALSE(away.bag.contains(skooma));
+    CheckChat(*this, {{{}, {}, "The party received Skooma", true}});
+    away.reader = false;
+    guest.Items().ReadersFinished();
+    Settle();
+    CHECK(away.bag.at(skooma) == 3);
+    CHECK(host.StoryRewardCount() == 1);
+    CHECK_FALSE(host.Grant({skooma.base, INT32_MAX}));
+    REQUIRE(host.Grant({kGold, 25}));
+    Settle();
+    CheckChat(*this, {});
+}
+
+TEST_CASE_METHOD(SaveGames, "A late guest gets the key and gift without replaying their chat on entry or load",
+                 "[party-items][chat][join][load][req:features/tools:R2][req:party/the-partys:R2]"
+                 "[req:general/arriving-later:R3][req:general/arriving-later:R4]")
+{
+    const StackKey key{ItemId{0x93b08}}, sword{ItemId{0x12eb7}};
+    homeBag.keys.insert(key.base);
+    homeHolders.names[key.base] = "Key to Breezehome";
+    homeHolders.names[sword.base] = "Iron Sword";
+    PlaceItem(homeBag, key);
+    REQUIRE(host.Items().PickUp(plate));
+    Frame(5);
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    REQUIRE(writer.saves == 1);
+    REQUIRE(host.Grant({sword.base, 1}));
+    Frame(5);
+    CHECK(host.Tools().DrainChat() ==
+          std::vector<ChatLine>{{{}, {}, host.Tools().Name(ana) + " found Key to Breezehome for the party", true},
+                                {{}, {}, "The party received Iron Sword", true}});
+    PickUp();
+    Frame(22);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(awayBag.bag.at(key) == 1);
+    CHECK(awayBag.bag.at(sword) == 1);
+    CHECK(guest.Tools().DrainChat().empty());
+    CHECK(host.Tools().DrainChat() ==
+          std::vector<ChatLine>{{{}, {}, host.Tools().Name(ben) + " joined the party.", true}});
+
+    const auto image = SaveNow();
+    Resume(rewindWorld, image);
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(host.Tools().DrainChat().empty());
+    CHECK(guest.Tools().DrainChat().empty());
+    REQUIRE(host.Grant({sword.base, 1}));
+    Frame(6);
+    CHECK(awayBag.bag.at(sword) == 2);
+    const std::vector<ChatLine> received{{{}, {}, "The party received Iron Sword", true}};
+    CHECK(host.Tools().DrainChat() == received);
+    CHECK(guest.Tools().DrainChat() == received);
+}
 
 TEST_CASE_METHOD(SaveGames, "Arvel's Journal in the transferred save survives a different character's installation",
                  "[party-items][join][req:party/the-partys:R4]")

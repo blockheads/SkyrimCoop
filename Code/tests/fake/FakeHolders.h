@@ -69,9 +69,11 @@ struct FakeHolders final : HolderPort
     {
         postedGift = gift = false;
     }
+    std::map<ItemId, std::string> names{{kGold, "Gold"}};
     std::string ItemName(ItemId aItem) override
     {
-        return aItem == kGold ? "Gold" : "";
+        const auto name = names.find(aItem);
+        return name != names.end() ? name->second : std::string{};
     }
     void Notify(std::string_view aMessage) override
     {
