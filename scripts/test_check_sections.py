@@ -25,6 +25,7 @@ class SectionCoverage(unittest.TestCase):
         source = ['TEST_CASE("a",', '          "[save]")', '{', '    SECTION("b") {}', '}']
         for opening in (1, 2):
             self.assertEqual(list(sections(source, {opening})), [4])
+            self.assertEqual(list(sections(["    " + line for line in source], {opening})), [4])
 
     def test_nested_sections_and_windows_paths(self):
         rows = visited([[r"Visited C:\coop\Code\tests\f.cpp:3", "noise", "Visited C:/coop/Code/tests/f.cpp:1"]])

@@ -24,14 +24,22 @@ struct GateReporter final : Catch::ConsoleReporter
     void sectionStarting(const Catch::SectionInfo& aSection) override
     {
         ConsoleReporter::sectionStarting(aSection);
-        m_visited.emplace(aSection.lineInfo.file, aSection.lineInfo.line);
+        m_path = {aSection.lineInfo.file, aSection.lineInfo.line};
+        m_visited.insert(m_path);
+        m_checked = false;
+    }
+
+    void assertionStarting(const Catch::AssertionInfo& aInfo) override
+    {
+        ConsoleReporter::assertionStarting(aInfo);
+        m_checked = true;
     }
 
     void sectionEnded(const Catch::SectionStats& aSection) override
     {
         // Each run of a case includes the shared assertions after its chosen SECTION.
-        if (m_sectionStack.size() == 1 && !aSection.assertions.total())
-            m_unchecked.emplace(aSection.sectionInfo.lineInfo.file, aSection.sectionInfo.lineInfo.line);
+        if (m_sectionStack.size() == 1 && (!m_checked || !aSection.assertions.total()))
+            m_unchecked.insert(m_path);
         ConsoleReporter::sectionEnded(aSection);
     }
 
@@ -46,11 +54,15 @@ struct GateReporter final : Catch::ConsoleReporter
             for (const auto& [file, line] : m_visited)
                 stream << "Visited " << file << ':' << line << '\n';
         stream << "Gate " << aRun.runInfo.name << " cases=" << totals.testCases.total()
-               << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed + m_unchecked.size() << '\n';
+               << " assertions=" << totals.assertions.total()
+               << " failed=" << totals.testCases.failed + m_unchecked.size() << '\n';
     }
 
   private:
-    std::set<std::pair<std::string_view, size_t>> m_visited, m_unchecked;
+    using Site = std::pair<std::string_view, size_t>;
+    Site m_path{};
+    bool m_checked{};
+    std::set<Site> m_visited, m_unchecked;
 };
 CATCH_REGISTER_REPORTER("coop", GateReporter)
 

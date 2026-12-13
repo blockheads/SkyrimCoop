@@ -26,9 +26,10 @@ def sections(source, hits):
     start = None
     active = False
     for number, line in enumerate(source, 1):
-        if CASE.match(line):
+        if CASE.match(line.lstrip()):
             start = number
-        elif start and line.startswith("{"):
+            active = False
+        elif start and line.lstrip().startswith("{"):
             active = any(n in hits for n in range(start, number))
             start = None
         elif line.startswith("}"):
