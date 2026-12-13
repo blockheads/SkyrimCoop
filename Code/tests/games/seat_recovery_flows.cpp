@@ -4,6 +4,18 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+namespace
+{
+void LoadedSaddle(RiderGame& aHome)
+{
+    aHome.native.horses = {{bay, {}, {hall, 5}, 900}};
+    // Skyrim seated the player before co-op could record the press or the two installations.
+    aHome.native.controller = aHome.native.graph = false;
+    aHome.native.FinishApproach({bay, first});
+    aHome.native.controller = aHome.native.graph = true;
+}
+} // namespace
+
 TEST_CASE("Hosting from the saddle keeps the original seat and lets a late guest ride along",
           "[mounts][late-ride][ride-recovery][req:general/arriving-later:R2][req:features/mounts:R2]")
 {
@@ -11,11 +23,7 @@ TEST_CASE("Hosting from the saddle keeps the original seat and lets a late guest
     auto& host = home.game;
     auto& native = home.native;
     home.playback.local[bay.actor] = {world, bay, 711, 20, 3, 4};
-    native.horses = {{bay, {}, {hall, 5}, 900}};
-    // Skyrim seated the player before co-op could record the press or the two installations.
-    native.controller = native.graph = false;
-    native.FinishApproach({bay, first});
-    native.controller = native.graph = true;
+    LoadedSaddle(home);
     const auto serial = native.links.at(first.actor).serial;
     home.files.OpenHost(host);
     host.Actors().Report(Dressed(first));
@@ -76,6 +84,46 @@ TEST_CASE("Hosting from the saddle keeps the original seat and lets a late guest
     CHECK(std::holds_alternative<Free>(guest.HorseAt().state));
     CHECK_FALSE(host.Rides().Driving());
     CHECK(guest.native.links.empty());
+}
+
+TEST_CASE_METHOD(RideGames, "A host reloads in the saddle and returning guests see the restored driver",
+                 "[mounts][load][ride-recovery][req:features/session:R3][req:features/mounts:R2]")
+{
+    Drive(home);
+    const auto previous = home.native.links.at(first.actor);
+    REQUIRE(home.files.Write(host.SavePoint()));
+    Frame(2);
+    home.Dismount();
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(benGame.HorseAt().state));
+
+    constexpr WorldId restored{242};
+    home.files.Resume(host, restored, home.files.saved);
+    for (auto* game : {&home, &benGame, &cyGame})
+        game->playback.local.at(game->body.actor).world = restored;
+    home.playback.local.at(bay.actor).world = restored;
+    LoadedSaddle(home);
+    const auto serial = home.native.links.at(first.actor).serial;
+    REQUIRE(serial != previous.serial);
+    host.Actors().Report(Dressed(first));
+    host.Actors().Report(Dressed(bay));
+    home.Pose();
+    Frame(60);
+    REQUIRE(host.Rides().Inputs()->Driving(restored) == bay);
+    CHECK_FALSE(host.Rides().Inputs()->Driving(world));
+    CHECK(home.native.starts == 1);
+    CHECK(home.native.seated.size() == 2);
+    for (auto* guest : guests)
+    {
+        REQUIRE(guest->game.World() == restored);
+        REQUIRE(guest->game.Entry().phase == EntryPhase::Ready);
+        REQUIRE(guest->Ride().driver.body == first);
+        REQUIRE(guest->native.controllers.contains(first.actor));
+        CHECK(guest->native.controllers.at(first.actor).link.world == restored);
+        CHECK(guest->native.slots.at(bay.actor).rider == first);
+    }
+    JoinSeat(benGame);
+    CHECK(home.native.slots.at(bay.actor).serial == serial);
 }
 
 TEST_CASE_METHOD(RideGames, "Closing the session during a guest's exit ends the horse half in the surviving world",

@@ -122,13 +122,25 @@ TEST_CASE("Only the wait for a seat before native installation expires", "[mount
     SeatAttempt attempt{offer};
     CHECK_FALSE(OfferExpired(attempt, 5000));
     attempt.waitingSince = 5000;
-    CHECK_FALSE(OfferExpired(attempt, 7999));
-    CHECK(OfferExpired(attempt, 8000));
-    CHECK(OfferExpired(attempt, 4999));
-    attempt.phase = OfferPhase::Installing;
-    CHECK_FALSE(OfferExpired(attempt, 9000));
-    attempt.phase = OfferPhase::Reported;
-    CHECK_FALSE(OfferExpired(attempt, 9000));
+    SECTION("A rebuilding seat gets three seconds")
+    {
+        CHECK_FALSE(OfferExpired(attempt, 7999));
+        CHECK(OfferExpired(attempt, 8000));
+    }
+    SECTION("A clock reset cancels the old wait immediately")
+    {
+        CHECK(OfferExpired(attempt, 4999));
+        CHECK(OfferExpired(attempt, 0));
+    }
+    SECTION("Neither a stall nor a clock reset interrupts native work")
+    {
+        attempt.phase = OfferPhase::Installing;
+        CHECK_FALSE(OfferExpired(attempt, 9000));
+        CHECK_FALSE(OfferExpired(attempt, 0));
+        attempt.phase = OfferPhase::Reported;
+        CHECK_FALSE(OfferExpired(attempt, 9000));
+        CHECK_FALSE(OfferExpired(attempt, 0));
+    }
 }
 
 TEST_CASE("A refused get-on cannot end another interaction even on the same horse", "[mounts][one-rider]")
