@@ -150,7 +150,7 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
     {
         // A quest event cannot be undone. Move this list last and never synthesize a replacement.
         const auto& holder = sale.binding->chest ? shop->chest : shop->merchant;
-        result = MoveBinding(holder, sale.binding->move);
+        result = MoveBinding(holder, sale.binding->move, std::nullopt);
         if (result.waiting && m_returns.empty())
             return result;
         if (!result.amount)
