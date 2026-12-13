@@ -202,6 +202,26 @@ TEST_CASE_METHOD(ScriptGames,
     CHECK(vm->Native(101, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == first);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A child activation cannot make the host stand in for a departed guest",
+                 "[departed-deed][scripts][req:party/who-the-player-is:R2][req:party/each-players-own:R8]")
+{
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    vm->Query(10, vm->Event({lever, "OnActivate"}, {}), lever, std::array{copy});
+    vm->Start(10, 100);
+    host.Leave(ben);
+    Frames();
+    const auto parent = vm->Native(100, lever).Plan({{"Game", "GetPlayer"}}).cause;
+    REQUIRE(parent.departed);
+    vm->Query(12, vm->Event({lever + 1, "OnActivate"}, parent), lever + 1, std::array{0x14U});
+    vm->End(100);
+    vm->Start(12, 102);
+    const auto child = vm->Native(102, lever + 1);
+    CHECK(child.cause.departed);
+    CHECK(child.Plan({{"Actor", "ShowBarterMenu"}, innkeeper}).suppress);
+    CHECK(child.Plan({{"ObjectReference", "RemoveItem"}, 0x14, 26}).suppress);
+    CHECK(child.Plan({{"ObjectReference", "RemoveItem"}, 0x14, 15}).debit);
+}
+
 TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued removal, including a dead purse",
                  "[scripts][req:features/dialogue:R5][req:party/party-payment:R1][req:party/party-payment:R2]")
 {
@@ -1038,6 +1058,43 @@ TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead
     REQUIRE(record->characters.size() == 3);
     for (const auto& progress : record->characters)
         CHECK(progress.receivedThrough == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A story payment survives the picker leaving at any point in AddItem",
+                 "[departed-deed][script-items][req:party/the-partys:R2][req:party/the-partys:R5]")
+{
+    enum class Leave : uint8_t
+    {
+        BeforeCall,
+        BeforeJob,
+        BeforeOrder
+    };
+    const auto when = GENERATE(Leave::BeforeCall, Leave::BeforeJob, Leave::BeforeOrder);
+    const auto leave = [&](Leave stage) {
+        if (when == stage)
+        {
+            host.Leave(ben);
+            Frames();
+        }
+    };
+    vm->Query(1, Pick(), lever, {});
+    vm->Start(1, 72);
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
+    give.origin = RewardSource{.self = 0x14, .questFragment = true};
+    leave(Leave::BeforeCall);
+    QueueItem(31, give);
+    leave(Leave::BeforeJob);
+    // A retired destination can no longer be resolved by Skyrim.
+    const auto destination = when == Leave::BeforeCall ? 0x14U : when == Leave::BeforeJob ? 0U : copy;
+    RunItem(31, {kGold, 400, {}, destination});
+    leave(Leave::BeforeOrder);
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 401);
+    CHECK(thirdBag.bag.at(goldStack) == 405);
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    CHECK(record->rewards == std::vector{Gift{kGold, 400}});
 }
 
 TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack and never the next quest reward",
