@@ -8,14 +8,13 @@ namespace Coop
 {
 struct CopyVitality
 {
-    bool dead{}, clipDeath{}, dying{}, lying{}, paired{};
+    bool dead{}, clipDeath{}, dying{}, lying{}, paired{}; // Skyrim reports dead even while dying.
 };
 
 enum class CopyLifeAction : uint8_t
 {
     None,
     DeferKill,
-    SetDead,
     FinishDeath
 };
 

@@ -119,6 +119,7 @@ ENGINE_SIGNATURE(37348, void(Actor*, float)); // Actor::Update
 ENGINE_SIGNATURE(37717, void(Actor*, bool, bool));
 ENGINE_SIGNATURE(39344, bool(const AIProcess*)); // IsDoingFavor
 ENGINE_SIGNATURE(41076, uint32_t*(const PlayerCharacter*, uint32_t*)); // QLastRiddenMount
+ENGINE_SIGNATURE(37735, void(Actor*)); // Actor::KillImmediate
 ENGINE_SIGNATURE(37752, void(Actor*, bool aForceEnd)); // Character::UpdateVoiceTimer
 ENGINE_SIGNATURE(37757, void*(Actor*, Actor*)); // Actor__FindKnowledgeState
 ENGINE_SIGNATURE(37758, CrimeEngine::DetectionState*(Actor*, Actor*, uint32_t)); // Actor__GetFreshDetectionStateOf

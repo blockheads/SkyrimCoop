@@ -418,15 +418,19 @@ void Upkeep(Actor& aActor, bool aClipDeath)
     {
         seen.dying = ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeDying;
         seen.lying = seen.dying && aActor.LiesInRagdoll();
-        seen.paired = aActor.IsInKillMove();
+        seen.paired = seen.dying && aActor.IsInKillMove();
     }
     const auto action = MaintainCopyLife(seen);
     if (action == CopyLifeAction::DeferKill)
         aActor.StartDeferredKill();
-    else if (action == CopyLifeAction::SetDead)
+    else if (action == CopyLifeAction::FinishDeath)
     {
-        ENGINE_FUNCTION(life, 37612);
-        life(&aActor, ActorState::kLifeDead);
+        // High AI (39637) completes the kill, including OnDeath. A copy owns neither
+        // the murder alarm nor a place in the local player's teammate count.
+        aActor.flags1 &= ~(Actor::kMurderAlarm | Actor::kPlayerTeammate);
+        ENGINE_FUNCTION(finish, 37735);
+        finish(&aActor);
+        return; // Listeners may have changed the actor or its process.
     }
     if (auto* process = aActor.currentProcess; process && process->processLevel == 0)
     {

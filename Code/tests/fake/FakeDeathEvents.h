@@ -19,16 +19,10 @@ struct FakeDeathEvents
     {
         if (!pending)
             return;
-        if (aCopy)
-        {
-            const auto step = MaintainCopyLife({.dead = true, .dying = true, .lying = true, .paired = aPaired});
-            if (step == CopyLifeAction::None)
-                return;
-            if (step == CopyLifeAction::FinishDeath)
-                ++terminal;
-        }
-        else
-            ++terminal;
+        const CopyVitality body{.dead = true, .dying = true, .lying = true, .paired = aPaired};
+        if (aCopy && MaintainCopyLife(body) != CopyLifeAction::FinishDeath)
+            return;
+        ++terminal;
         pending = false;
     }
 };
