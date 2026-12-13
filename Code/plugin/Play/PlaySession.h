@@ -29,7 +29,7 @@ class PlaySession final : private PlayPort
         m_play.Selected();
     }
     void BetweenFrames(bool aCreating = false);
-    void Leave(GuestDeparture aCause, uint64_t aNextLobby = 0)
+    void Leave(GuestDeparture aCause = GuestDeparture::Quit, uint64_t aNextLobby = 0)
     {
         m_play.Leave(aCause, aNextLobby);
     }

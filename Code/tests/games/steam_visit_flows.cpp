@@ -182,8 +182,9 @@ TEST_CASE_METHOD(SteamVisit, "An invite accepted during departure waits for the 
 
     host.inventory.reader = true;
     host.net.Callbacks()->changed.Post(mug);
-    play.Leave(GuestDeparture::Quit, 99);
-    const bool changed = GENERATE(false, true);
+    const auto previous = GENERATE(0, 99);
+    play.Leave(GuestDeparture::Quit, previous);
+    const bool changed = !previous || GENERATE(false, true);
     if (changed)
         host.steam.ChooseJoin(123);
     step();
