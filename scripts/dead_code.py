@@ -33,10 +33,14 @@ def compile_commands():
         return json.loads((output / "compile_commands.json").read_text(encoding="utf-8"))
 
 
+def arguments(entry):
+    return entry.get("arguments") or shlex.split(entry.get("command", "").replace("\\", "/"))
+
+
 def object_name(entry):
     if entry.get("output"):
         return entry["output"]
-    args = entry.get("arguments") or shlex.split(entry["command"].replace("\\", "/"))
+    args = arguments(entry)
     for i, arg in enumerate(args):
         if arg in ("-Fo", "/Fo", "-o") and i + 1 < len(args):
             return args[i + 1]
@@ -50,12 +54,14 @@ def plugin_objects(entries, objects, map_path, root=ROOT):
     linked = map_path.stat().st_mtime_ns
     sources = {}
     missing = TARGETS.copy()
+    layers = {"adapters", "base", "common", "encoding", "engine", "hooks", "network", "plugin", "sync", "ui_models"}
     for entry in entries:
         directory = root / entry["directory"].replace("\\", "/")
         source = (directory / entry["file"].replace("\\", "/")).resolve()
         if source.suffix != ".cpp" or not source.is_relative_to(root / "Code"):
             continue
-        if source.relative_to(root / "Code").parts[0] in ("external", "tests"):
+        path = source.relative_to(root / "Code")
+        if path.parts[0] in ("external", "tests"):
             continue
         obj = (directory / object_name(entry).replace("\\", "/")).resolve()
         if not obj.is_relative_to(objects):
@@ -63,12 +69,23 @@ def plugin_objects(entries, objects, map_path, root=ROOT):
         parts = obj.relative_to(objects).parts
         if len(parts) < 5 or parts[0] not in TARGETS or parts[1:4] != ("windows", "x64", "dev"):
             continue
+        if parts[0] == "SkyrimCoopObjects" and any(
+                arg in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1") for arg in arguments(entry)):
+            layers.add("harness")
+        rule = path.parts[0] == "sync" and len(path.parts) >= 4 and path.parts[2] == "rules"
+        if rule and parts[0] != "SkyrimCoopRules":
+            raise ValueError(f"{path} must compile in SkyrimCoopRules (found in {parts[0]})")
         if not source.stat().st_mtime_ns <= obj.stat().st_mtime_ns <= linked:
             raise ValueError(f"stale object or map for {source.relative_to(root)}: rebuild SkyrimCoopPlugin")
         missing.discard(parts[0])
         sources[obj] = source.relative_to(root)
     if missing:
         raise ValueError(f"no Windows dev objects for {', '.join(sorted(missing))}: check the plugin configuration")
+    # Looking only at compile commands would miss a file dropped from the build entirely.
+    expected = {p.relative_to(root) for layer in layers for p in (root / "Code" / layer).rglob("*.cpp")}
+    absent = expected.difference(sources.values())
+    if absent:
+        raise ValueError("not in the plugin build: " + ", ".join(sorted(p.as_posix() for p in absent)))
     return sources
 
 

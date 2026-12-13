@@ -42,10 +42,8 @@ class PluginObjects(unittest.TestCase):
         source = "Code/sync/dialogue/rules/Menu.cpp"
         active = self.add("SkyrimCoopRules", source)
         transfer = self.add("SkyrimSaveTransfer", "Code/sync/join/SaveTransfer.cpp")
-        # The source still exists, but it moved targets. Another file still exists outside add_files.
+        # One source moved targets. Another was deleted, leaving its old object behind.
         self.write(f"build/.objs/SkyrimCoopSync/windows/x64/dev/{source}.obj", 250)
-        self.write("Code/plugin/Unused.cpp", 100)
-        self.write("build/.objs/SkyrimCoopObjects/windows/x64/dev/Code/plugin/Unused.cpp.obj", 250)
         self.write("build/.objs/SkyrimCoopObjects/windows/x64/dev/Code/plugin/Deleted.cpp.obj", 250)
         for target in ("SkyrimCoopLoader", "SkyrimCoopVanillaHarness", "GameTests"):
             self.add(target, source)
@@ -57,6 +55,31 @@ class PluginObjects(unittest.TestCase):
         self.assertEqual(selected[active], Path(source))
         self.assertIn(transfer, selected)
         self.assertEqual(len(selected), len(dead_code.TARGETS) + 2)
+
+    def test_a_source_left_out_of_the_plugin_cannot_hide_behind_an_old_object_or_a_test_build(self):
+        source = "Code/hooks/Intercepts/Old.cpp"
+        self.add("GameTests", source)
+        self.write(f"build/.objs/SkyrimCoopObjects/windows/x64/dev/{source}.obj", 250)
+        with self.assertRaisesRegex(ValueError, source):
+            self.selected()
+
+    def test_the_harness_is_required_only_when_enabled(self):
+        source = "Code/harness/TestHarness/Fixture.cpp"
+        self.write(source, 100)
+        self.add("SkyrimCoopObjects", "Code/plugin/Main.cpp")
+        self.entries[-1]["arguments"].append("-DCOOP_TEST_HARNESS=0")
+        self.selected()
+        for flag in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1"):
+            self.entries[-1]["arguments"][-1] = flag
+            with self.assertRaisesRegex(ValueError, source):
+                self.selected()
+        self.add("SkyrimCoopObjects", source)
+        self.selected()
+
+    def test_a_rule_must_compile_in_the_isolated_rules_library(self):
+        self.add("SkyrimCoopSync", "Code/sync/mounts/rules/Board.cpp")
+        with self.assertRaisesRegex(ValueError, "SkyrimCoopRules"):
+            self.selected()
 
     def test_windows_and_quoted_outputs(self):
         obj = self.add("SkyrimCoopPlugin", "Code/plugin/Player Entry.cpp")
