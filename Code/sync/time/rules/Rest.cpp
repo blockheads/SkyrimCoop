@@ -7,12 +7,14 @@ namespace Coop
 {
 namespace
 {
-bool Fighting(const ClockParty& aParty)
+bool Fighting(const ClockParty& aParty, std::span<const RestActor> aActors)
 {
-    return std::ranges::any_of(aParty, [](const auto& aMember) {
-        const auto& clock = aMember.second;
-        const bool reported = clock.localCombat != ActorLife{} && clock.localCombat == clock.actor.body;
-        return clock.actor.alive && (clock.actor.fighting || reported);
+    return std::ranges::any_of(aActors, [&](const RestActor& aActor) {
+        const auto member = aParty.find(aActor.player);
+        if (member == aParty.end() || !aActor.alive)
+            return false;
+        const auto reported = member->second.localCombat;
+        return aActor.fighting || (reported != ActorLife{} && reported == aActor.body);
     });
 }
 
@@ -27,7 +29,8 @@ bool ValidHours(double aHours)
     return aHours >= 1 && aHours <= 24 && std::floor(aHours) == aHours;
 }
 
-RestReply DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId aSender, const RestInput& aRequest)
+RestReply DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId aSender, const RestInput& aRequest,
+                     std::span<const RestActor> aActors)
 {
     const auto member = aParty.find(aSender);
     if (member == aParty.end() || !aRequest.id)
@@ -41,7 +44,7 @@ RestReply DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId
                     apRest->sleep ? "The party already chose to sleep." : "The party already chose to wait."};
         if (!ValidHours(aRequest.hours))
             return {RestDecision::Refuse, "Choose between 1 and 24 hours."};
-        if (Fighting(aParty))
+        if (Fighting(aParty, aActors))
             return {RestDecision::Refuse, CombatRefusal(aRequest.sleep)};
         return {RestDecision::Open};
     }
@@ -59,13 +62,14 @@ RestReply DecideRest(const ClockParty& aParty, const RestState* apRest, PlayerId
     return {RestDecision::Ignore};
 }
 
-RestUpdate NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs, bool aInterrupted)
+RestUpdate NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs, bool aInterrupted,
+                    std::span<const RestActor> aActors)
 {
     if (aInterrupted || !aRest.remaining)
         return {RestPhase::Finished};
     if (aRest.phase == RestPhase::Running)
         return {aIdleMs >= 15000 ? RestPhase::Finished : RestPhase::Running};
-    if (Fighting(aParty))
+    if (Fighting(aParty, aActors))
         return {RestPhase::Finished, CombatRefusal(aRest.sleep)};
     // A movie gets a short chance to open on every game. No menu has a veto, including the host's.
     const bool together = std::ranges::all_of(aParty, [](const auto& aMember) { return aMember.second.ready; });

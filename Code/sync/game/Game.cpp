@@ -500,7 +500,11 @@ void Game::BetweenFrames()
                 m_live->objects.Rest(loop, m_live->copies.View(loop).local, *rest, m_now);
         }
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
-            m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
+        {
+            auto& host = *m_live->host;
+            const auto actors = host.RestActors(host.time.Opening());
+            host.ReportRest(host.time.BetweenFrames(loop, *m_ports.time, m_now, actors));
+        }
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
         {
             auto& host = *m_live->host;

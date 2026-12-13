@@ -42,6 +42,26 @@ void Game::Host::Retire(ActorLife aBody)
     objects.Retire(loop, aBody);
 }
 
+std::vector<RestActor> Game::Host::RestActors(bool aNeeded) const
+{
+    std::vector<RestActor> party;
+    if (!aNeeded)
+        return party;
+    party.reserve(inventory.JoinOrder().size());
+    for (const auto player : inventory.JoinOrder())
+    {
+        const auto& actor = inventory.Player(player);
+        party.push_back({player, actor.body, actor.alive, actor.alive && combat.Fighting(actor.body)});
+    }
+    return party;
+}
+
+void Game::Host::ReportRest(RestRefusal aResult)
+{
+    if (!aResult.reason.empty())
+        tools.Refuse(loop, aResult.starter, aResult.reason);
+}
+
 void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow)
 {
     if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
@@ -76,6 +96,14 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return maps.Request(loop, aSender, Facts(edit->player.actor), *edit);
     if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
         return OnTravel(aSender, *trip, aNow);
+    if (const auto* wait = MessageAs<WaitRequest>(aRequest))
+        return ReportRest(time.RequestRest(loop, aSender, *wait, RestActors(wait->action == RestAction::Start)));
+    if (const auto* clock = MessageAs<TimeScaleRequest>(aRequest))
+    {
+        if (const auto* player = inventory.FindPlayer(aSender))
+            time.ReportClock(loop, aSender, player->body, clock->rate, clock->combat);
+        return;
+    }
     if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
         return objects.Request(loop, aSender, Facts(use->player.actor), *use);
     if (const auto* move = MessageAs<RequestNpcMove>(aRequest))

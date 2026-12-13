@@ -58,23 +58,22 @@ void HostTime::Rates()
     }
 }
 
+void HostTime::ReportClock(GameLoop, PlayerId aSender, ActorLife aBody, float aRate, bool aCombat)
+{
+    auto* member = Find(m_players, aSender);
+    if (!member || !ValidRate(aRate))
+        return;
+    member->localCombat = aCombat ? aBody : ActorLife{};
+    member->rate = aRate;
+    Rates();
+}
+
 bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest)
 {
     auto* member = Find(m_players, aSender);
     if (!member)
         return false;
-    if (const auto* input = MessageAs<WaitRequest>(aRequest))
-        Request(aSender, *input);
-    else if (const auto* clock = MessageAs<TimeScaleRequest>(aRequest))
-    {
-        if (ValidRate(clock->rate))
-        {
-            member->localCombat = clock->combat ? m_world.actor(aSender).body : ActorLife{};
-            member->rate = clock->rate;
-            Rates();
-        }
-    }
-    else if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
+    if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
     {
         if (member->region != region->region && (!region->region || StaticWeatherForm(region->region)))
         {
@@ -106,46 +105,39 @@ void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
     m_trips.push_back(aHours);
 }
 
-void HostTime::ObserveCombat()
+RestRefusal HostTime::RequestRest(GameLoop, PlayerId aSender, const RestInput& aRequest,
+                                  std::span<const RestActor> aActors)
 {
-    for (auto& [player, member] : m_players)
-        member.actor = m_world.actor(player);
-}
-
-void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
-{
-    auto& member = m_players.at(aSender);
-    if (aRequest.action == RestAction::Start)
-        ObserveCombat();
-    const auto reply = DecideRest(m_players, m_rest ? &*m_rest : nullptr, aSender, aRequest);
+    const auto reply = DecideRest(m_players, m_rest ? &*m_rest : nullptr, aSender, aRequest, aActors);
     switch (reply.action)
     {
     case RestDecision::Ignore:
-        return;
+        break;
     case RestDecision::Refuse:
-        member.choice = aRequest.id;
-        m_world.refuse(aSender, reply.refusal);
-        return m_out.SendTo(aSender,
-                            MessageFrom<NotifyWaitState>({{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
+        m_players.at(aSender).choice = aRequest.id;
+        m_out.SendTo(aSender, MessageFrom<NotifyWaitState>({{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
+        return {aSender, reply.refusal};
     case RestDecision::Open:
-        member.choice = aRequest.id;
+        m_players.at(aSender).choice = aRequest.id;
         for (auto& [_, player] : m_players)
             player.ready = false;
         m_rest =
             RestState{m_out.NewAction(),    aSender, aRequest.id, aRequest.hours, aRequest.sleep, RestPhase::Opening,
                       aRequest.hours * 3600};
         m_opened = m_interrupted = false;
-        return;
+        break;
     case RestDecision::Ready:
-        member.ready = true;
-        return;
+        m_players.at(aSender).ready = true;
+        break;
     case RestDecision::Interrupt:
         m_interrupted = true;
-        return;
+        break;
     }
+    return {};
 }
 
-void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar, uint64_t aNow)
+RestRefusal HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar,
+                                uint64_t aNow, std::span<const RestActor> aActors)
 {
     if (!m_opened)
         m_since = aNow;
@@ -156,15 +148,11 @@ void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, c
         m_nextStep = NextStepAt(aNow, before, rest.remaining);
         m_since = aNow;
     }
-    if (rest.phase == RestPhase::Opening)
-        ObserveCombat();
-    const auto [phase, refusal] = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted);
-    if (!refusal.empty())
-        m_world.refuse(rest.starter, refusal);
+    const auto [phase, refusal] = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted, aActors);
     if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
         m_nextStep = aNow + 1000;
     if (m_opened && phase == rest.phase && before == rest.remaining)
-        return;
+        return {};
     rest.calendar = aCalendar;
     if (m_opened || phase != RestPhase::Finished)
     {
@@ -180,9 +168,12 @@ void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, c
     m_since = aNow;
     if (phase == RestPhase::Finished)
     {
+        const auto starter = rest.starter;
         m_rest.reset();
         m_anchor.reset();
+        return {starter, refusal};
     }
+    return {};
 }
 
 void HostTime::CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpell, const ActorFacts& aCaster)
@@ -210,7 +201,7 @@ void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
     }
 }
 
-void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
+RestRefusal HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow, std::span<const RestActor> aActors)
 {
     for (const auto& spell : std::exchange(m_weather, {}))
         aPort.ChangeWeather(spell);
@@ -230,9 +221,9 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
             member.sheetAt = m_playedSeconds;
     Weather(aPort, local.sky);
     if (!local.calendar || !ValidClock(*local.calendar))
-        return;
+        return {};
     if (m_rest)
-        return Countdown(*m_rest, counter, *local.calendar, aNow);
+        return Countdown(*m_rest, counter, *local.calendar, aNow, aActors);
     if ((!m_trips.empty() || m_minutes) && local.calendar->TimeScale > 0)
     {
         for (const float hours : m_trips)
@@ -261,5 +252,6 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
         m_anchor = ClockAnchor{*local.calendar, aNow, rate};
         m_out.Broadcast(MessageFrom<NotifyTimeSettings>({*local.calendar}), m_host);
     }
+    return {};
 }
 } // namespace Coop

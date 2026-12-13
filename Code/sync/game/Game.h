@@ -322,12 +322,7 @@ class Game
               actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
-              time(aSession, {[this](PlayerId id) {
-                                 const auto& player = inventory.Player(id);
-                                 return RestActor{player.body, player.alive, combat.Fighting(player.body)};
-                             },
-                             [this](PlayerId id, std::string_view reason) { tools.Refuse(loop, id, reason); }}),
-              combat(aSession), magic(aSession), stealth(aSession),
+              time(aSession), combat(aSession), magic(aSession), stealth(aSession),
               travel(aSession, [this](ActorLife body) { return combat.Fighting(body); }), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
@@ -390,6 +385,8 @@ class Game
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void Present(PlayerId aPlayer, bool aAtHost = true, uint64_t aJournalRevision = 0, ActionId aSave = {});
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
+        [[nodiscard]] std::vector<RestActor> RestActors(bool aNeeded) const;
+        void ReportRest(RestRefusal aResult);
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
         void Retire(ActorLife aBody);
     };

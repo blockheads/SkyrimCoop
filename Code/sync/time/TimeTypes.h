@@ -39,6 +39,7 @@ struct LocalTime
 
 struct RestActor
 {
+    PlayerId player{};
     ActorLife body;
     bool alive{};
     bool fighting{};
@@ -48,7 +49,6 @@ struct ClockMember
 {
     float rate{1.f};
     ActorLife localCombat; // The life whose own clock reported combat.
-    RestActor actor;
     float sentRate{1.f};
     std::optional<uint32_t> region;
     uint32_t sentWeather{};
