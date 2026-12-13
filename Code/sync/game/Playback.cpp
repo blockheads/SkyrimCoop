@@ -51,7 +51,7 @@ std::vector<RestActor> Game::Host::RestActors(bool aNeeded) const
     for (const auto player : inventory.JoinOrder())
     {
         const auto& actor = inventory.Player(player);
-        party.push_back({player, actor.body, actor.alive, actor.alive && combat.Fighting(actor.body)});
+        party.push_back({player, actor.body, actor.alive, Fighting(actor)});
     }
     return party;
 }

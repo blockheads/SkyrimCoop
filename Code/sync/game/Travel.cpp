@@ -23,7 +23,14 @@ void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint6
     if (!actor || !actor->player || actor->owner != aSender || actor->body != aRequest.body)
         return travel.Decline(loop, aSender, aRequest);
     travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
-    const auto effect = travel.OnRequest(loop, aSender, aRequest, aNow);
+    std::vector<PlayerId> fighting;
+    if (aRequest.event == TravelEvent::Fast || (aRequest.event == TravelEvent::Checked && travel.Checking()))
+    {
+        for (const auto player : inventory.JoinOrder())
+            if (Fighting(inventory.Player(player)))
+                fighting.push_back(player);
+    }
+    const auto effect = travel.OnRequest(loop, aSender, aRequest, aNow, fighting);
     if (effect.hours > 0)
         time.Travel(loop, aSender, static_cast<uint64_t>(aRequest.trip), effect.hours);
     if (!effect.command.empty())
@@ -55,13 +62,17 @@ void Game::TravelBetweenFrames()
         return;
     if (auto& host = m_live->host)
     {
+        std::vector<PlayerId> fighting;
         for (const auto player : host->inventory.JoinOrder())
         {
-            const auto body = host->inventory.Player(player).body;
+            const auto& actor = host->inventory.Player(player);
+            const auto body = actor.body;
             if (const auto* role = host->actors.Role(body.actor); role && role->body == body)
                 host->travel.Observe(loop, player, body, role->alive, host->motion.Position(body));
+            if (host->travel.Checking() && host->Fighting(actor))
+                fighting.push_back(player);
         }
-        host->travel.BetweenFrames(loop, *m_ports.travel, m_now);
+        host->travel.BetweenFrames(loop, *m_ports.travel, m_now, fighting);
     }
     if (const auto departure = m_live->travel.TakeDeparture(loop))
     {

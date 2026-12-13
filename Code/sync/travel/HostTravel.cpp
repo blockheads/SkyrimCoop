@@ -97,7 +97,8 @@ void HostTravel::Decline(GameLoop, PlayerId aSender, const TravelRequest& aReque
                                                               TravelBlock::Busy}));
 }
 
-TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
+TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow,
+                                   std::span<const PlayerId> aFighting)
 {
     auto* member = Find(m_players, aSender);
     if (!member || member->player.body != aRequest.body || !m_players.contains(m_host))
@@ -140,6 +141,9 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
         m_check->waiting.erase(aSender);
         if (aRequest.block != TravelBlock::None)
             Refuse(aSender, aRequest.block);
+        else if (!aFighting.empty())
+            ResolveCheck(aNow, aFighting);
+        // Even the last clear answer must wait for later combat reports in this batch.
         return {};
     }
     case TravelEvent::Denied:
@@ -174,13 +178,14 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
     member->last = aRequest.number;
     if (aRequest.event == TravelEvent::Depart)
         member->deed = {};
-    Depart(aSender, aRequest, aNow);
+    Depart(aSender, aRequest, aNow, aFighting);
     if (aRequest.event == TravelEvent::Gather)
         return {true, "/tpa"};
     return {aRequest.event == TravelEvent::Forced};
 }
 
-void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow)
+void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow,
+                        std::span<const PlayerId> aFighting)
 {
     const auto& home = m_players.at(m_host).player.here;
     const auto order = DecideDeparture(aRequest, home.value_or(Destination{}), m_map);
@@ -197,7 +202,7 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
         for (const auto& [id, member] : m_players)
             if (member.player.alive)
                 m_check->waiting.emplace(id, member.player.body);
-        ResolveCheck(aNow);
+        ResolveCheck(aNow, aFighting);
         if (m_check)
             for (const auto& [id, _] : m_check->waiting)
                 m_out.SendTo(id, MessageFrom<NotifyPartyTravel>(trip));
@@ -208,20 +213,12 @@ void HostTravel::Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_
     Start(trip);
 }
 
-void HostTravel::ResolveCheck(uint64_t aNow)
+void HostTravel::ResolveCheck(uint64_t aNow, std::span<const PlayerId> aFighting)
 {
     if (!m_check)
         return;
-    // An NPC can start attacking a player who has already answered.
-    PlayerId fighting{};
-    for (const auto& [id, member] : m_players)
-        if (member.player.alive && m_fighting(member.player.body))
-        {
-            fighting = id;
-            break;
-        }
     const auto waiting = m_check->waiting.empty() ? PlayerId{} : m_check->waiting.begin()->first;
-    const auto decision = DecideFastTravel(fighting, waiting, m_check->since, aNow);
+    const auto decision = DecideFastTravel(aFighting, waiting, m_check->since, aNow);
     if (decision.order == TravelOrder::Refuse)
         return Refuse(decision.blocker, decision.block);
     if (decision.order == TravelOrder::Start)
@@ -385,9 +382,9 @@ void HostTravel::KeepTogether(PlayerId aPlayer, Member& aMember, const Member& a
     m_out.SendTo(aPlayer, MessageFrom<NotifyPartyTravel>(move));
 }
 
-void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow)
+void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow, std::span<const PlayerId> aFighting)
 {
-    ResolveCheck(aNow);
+    ResolveCheck(aNow, aFighting);
     if (m_check)
         return; // A private recall cannot overtake this pending order.
     auto* host = Find(m_players, m_host);

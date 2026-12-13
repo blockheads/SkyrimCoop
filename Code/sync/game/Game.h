@@ -323,7 +323,7 @@ class Game
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
               time(aSession), combat(aSession), magic(aSession), stealth(aSession),
-              travel(aSession, [this](ActorLife body) { return combat.Fighting(body); }), dialogue(aSession),
+              travel(aSession), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
               crime(aSession, aPorts.crime),
@@ -387,6 +387,10 @@ class Game
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         [[nodiscard]] std::vector<RestActor> RestActors(bool aNeeded) const;
         void ReportRest(RestRefusal aResult);
+        [[nodiscard]] bool Fighting(const Taker& aPlayer) const
+        {
+            return aPlayer.alive && combat.Fighting(aPlayer.body);
+        }
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
         void Retire(ActorLife aBody);
     };

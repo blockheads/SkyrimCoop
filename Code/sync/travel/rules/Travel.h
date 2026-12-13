@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 #include <string>
 #include <string_view>
 #include <travel/TravelTypes.h>
@@ -18,8 +19,8 @@ struct FastTravelDecision
     PlayerId blocker{};
     TravelBlock block{};
 };
-[[nodiscard]] FastTravelDecision DecideFastTravel(PlayerId aFighting, PlayerId aWaiting, uint64_t aSince,
-                                                  uint64_t aNow);
+[[nodiscard]] FastTravelDecision DecideFastTravel(std::span<const PlayerId> aFighting, PlayerId aWaiting,
+                                                  uint64_t aSince, uint64_t aNow);
 [[nodiscard]] std::string TravelRefusal(std::string_view aName, TravelBlock aReason);
 [[nodiscard]] bool HoldsMove(const TravelRequest& aRequest);
 [[nodiscard]] bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious);

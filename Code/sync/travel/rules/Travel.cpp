@@ -77,10 +77,11 @@ TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions)
     return facts.allowed ? TravelBlock::None : TravelBlock::Busy;
 }
 
-FastTravelDecision DecideFastTravel(PlayerId aFighting, PlayerId aWaiting, uint64_t aSince, uint64_t aNow)
+FastTravelDecision DecideFastTravel(std::span<const PlayerId> aFighting, PlayerId aWaiting, uint64_t aSince,
+                                    uint64_t aNow)
 {
-    if (aFighting != PlayerId{})
-        return {TravelOrder::Refuse, aFighting, TravelBlock::Combat};
+    if (!aFighting.empty())
+        return {TravelOrder::Refuse, std::ranges::min(aFighting), TravelBlock::Combat};
     if (aWaiting == PlayerId{})
         return {TravelOrder::Start};
     if (aNow >= aSince && aNow - aSince >= 10000)

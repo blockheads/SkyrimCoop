@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch.hpp>
 #include <limits>
 #include <travel/rules/Leash.h>
@@ -89,9 +90,10 @@ TEST_CASE("A living combatant stops fast travel even at the last reply or a time
           "[travel][fast-travel][party-combat][req:party/the-partys:R7][req:features/travel:R1]")
 {
     constexpr PlayerId fighting{2}, waiting{3};
+    constexpr std::array fighters{PlayerId{4}, fighting}; // Join order need not be player order.
     for (const auto pending : {PlayerId{}, waiting})
     {
-        const auto blocked = DecideFastTravel(fighting, pending, 100, 10100);
+        const auto blocked = DecideFastTravel(fighters, pending, 100, 10100);
         CHECK(blocked.order == TravelOrder::Refuse);
         CHECK(blocked.blocker == fighting);
         CHECK(blocked.block == TravelBlock::Combat);
