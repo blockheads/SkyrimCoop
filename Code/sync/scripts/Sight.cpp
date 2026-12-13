@@ -10,9 +10,10 @@ std::optional<bool> Observe(ScriptPort& aPort, const CopyView& aView, SightTarge
 {
     if (aTarget.placed || aTarget.body == aView.local)
         return aPort.See(aTarget, {});
+    // Equipment can be pending on a visible model. The native read checks the model itself.
     const auto it = aView.actors.find(aTarget.body.actor);
-    if (it == aView.actors.end() || !it->second.binding || it->second.binding->body != aTarget.body ||
-        !it->second.ready)
+    if (it == aView.actors.end() || it->second.record.actor.body != aTarget.body || !it->second.binding ||
+        it->second.binding->body != aTarget.body)
         return false;
     return aPort.See(aTarget, it->second.binding);
 }

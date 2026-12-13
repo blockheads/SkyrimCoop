@@ -96,7 +96,7 @@ ScriptQuestion ScriptQuestion::Ask(const ScriptView& aView, const ScriptCause& a
         // A player looking at another player has an explicit viewer, even on a timer.
         if (party && !other)
             return {SpatialTest::Sight, true};
-        const auto* viewer = !party && aSelf == 0x14 ? Addressed(aView, aCause) : subject;
+        const auto* viewer = aSelf == 0x14 ? Addressed(aView, aCause) : subject;
         return viewer && viewer->player != aView.local ? ScriptQuestion{SpatialTest::Sight, true, viewer->body}
                                                       : ScriptQuestion{};
     }
