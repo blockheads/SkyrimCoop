@@ -1,4 +1,3 @@
-// The host's script-animated objects out of its sight (docs/design/traps.md): held for a while, each animation again.
 #include <catch2/catch.hpp>
 
 #include <animation/ClipHolds.h>

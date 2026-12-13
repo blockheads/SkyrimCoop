@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-// The host's save on its way to a guest (docs/design/join-flow.md, "Save sync"): its two files as a plain image, sent
-// as its difference from an image the guest already holds (zstd, that image as the prefix). No engine.
+// Pack the ESS and co-save together. A world the guest already holds can supply the zstd prefix.
+// See docs/re/systems/save-boundary.md for background distribution and load checks.
 namespace SaveTransfer
 {
 // A save's two files: the game's (.ess) and SKSE's co-save (.skse).

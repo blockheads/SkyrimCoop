@@ -65,7 +65,7 @@ Plugin::Plugin()
     logger->flush_on(spdlog::level::warn);
     logger->flush();
 
-    // After a crash the zip to send is ready without starting a game (docs/design/bug-reports.md).
+    // Prepare the crash report at startup so it is available from the main menu.
     if (cLastRun)
     {
         spdlog::warn("The last run did not end cleanly: {}", cLastRun->string());

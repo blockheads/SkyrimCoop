@@ -4,8 +4,7 @@
 #include <string>
 #include <vector>
 
-// The HUD's notifications this game showed (Debug.Notification, Message.Show's), the latest last: a scenario reads
-// whether another game's script's message reached this one (docs/design/party-calls.md).
+// Keep HUD notifications in display order so a scenario can compare both games.
 namespace TestHarness::HudMessages
 {
 void Shown(const char* apText);
