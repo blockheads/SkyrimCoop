@@ -1,6 +1,7 @@
 #include <Messages/HolderMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <holders/rules/Transfer.h>
 #include <party/rules/Payment.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Invocation.h>
@@ -63,7 +64,7 @@ void Scripts::RecordGift(GameLoop, PlayerId aPlayer, GiftProgress aProgress)
         wait->step = Step::Closed;
 }
 
-void Scripts::Gifts(GameLoop, bool aHasHolders)
+void Scripts::Gifts(GameLoop, const CopyView* apActors)
 {
     using Step = ScriptCallbacks::GiftStep;
     const auto view = m_input->View();
@@ -75,8 +76,8 @@ void Scripts::Gifts(GameLoop, bool aHasHolders)
         for (auto it = waits.begin(); it != waits.end();)
         {
             auto& [player, wait] = *it;
-            const bool live =
-                aHasHolders && !m_input->m_closed && GiftParticipants(*view, player, wait.offer, wait.form);
+            const bool live = apActors && !m_input->m_closed && GiftProviderAlive(*apActors, wait.offer.provider) &&
+                              GiftParticipants(*view, player, wait.offer, wait.form);
             if (live && (wait.step == Step::Pending || wait.step == Step::Showing))
             {
                 if (wait.step == Step::Pending)

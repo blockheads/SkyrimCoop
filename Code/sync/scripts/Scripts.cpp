@@ -278,7 +278,7 @@ void Scripts::Shutdown(GameLoop aLoop, bool aReplaced)
     m_cleanup.clear();
     const auto waiting = m_input->ClosePlacements(aReplaced);
     m_stats.clear();
-    Gifts(aLoop, false);
+    Gifts(aLoop, nullptr);
     HostStats(0); // The closed inbox defaults live waits and forgets replaced stacks.
     if (!aReplaced && m_port)
         for (const auto& [_, stack] : waiting)

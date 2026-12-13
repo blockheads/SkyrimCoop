@@ -68,6 +68,7 @@ struct GiftProgress
 enum class GiftStep : uint8_t
 {
     WaitingForCopy,
+    WaitingForStock,
     Opening,
     Open
 };

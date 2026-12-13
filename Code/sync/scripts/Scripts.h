@@ -42,7 +42,7 @@ class Scripts
     void Placements(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                     const ScriptObjects& aObjects, uint64_t aNow);
     void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
-    void Gifts(GameLoop, bool aHasHolders);
+    void Gifts(GameLoop, const CopyView* apActors);
     [[nodiscard]] std::optional<GiftOffer> GiftFor(GameLoop, PlayerId aPlayer) const;
     void RecordGift(GameLoop, PlayerId aPlayer, GiftProgress aProgress);
     void Stats(GameLoop, const CopyView& aView, uint64_t aNow);

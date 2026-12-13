@@ -42,7 +42,7 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
     scripts.Stats(loop, copies.View(loop), aNow);
     if (host)
-        scripts.Gifts(loop, holders.Available());
+        scripts.Gifts(loop, holders.Available() ? &copies.View(loop) : nullptr);
     const ScriptObjects links{
         [this](ObjectAddress address) {
             const auto id = host->objects.Id(address.form);

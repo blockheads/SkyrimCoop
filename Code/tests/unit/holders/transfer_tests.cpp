@@ -370,16 +370,44 @@ TEST_CASE("A remote gift belongs to one picker, direction, provider and wait",
 TEST_CASE("A delayed GiftMenu may open once and can stay visible as long as the player likes",
           "[gift-menu][req:features/dialogue:R5]")
 {
-    GiftWindow menu{{}, GiftStep::WaitingForCopy, 20};
-    CHECK(NextGiftStep(menu, false, false, 2019) == GiftAction::Wait);
-    CHECK(NextGiftStep(menu, false, false, 2020) == GiftAction::Finish);
-    CHECK(NextGiftStep(menu, true, false, 45) == GiftAction::Open);
+    GiftWindow menu{{.giving = true}, GiftStep::WaitingForCopy, 20};
+    CHECK(NextGiftStep(menu, GiftReady::Missing, false, 2019) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Missing, false, 2020) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 45) == GiftAction::Open);
     menu.step = GiftStep::Opening;
-    CHECK(NextGiftStep(menu, true, false, 46) == GiftAction::Wait);
-    CHECK(NextGiftStep(menu, true, true, 47) == GiftAction::Showing);
-    CHECK(NextGiftStep(menu, true, false, 2020) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 46) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, true, 47) == GiftAction::Showing);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Finish);
     menu.step = GiftStep::Open;
-    CHECK(NextGiftStep(menu, true, true, 150000) == GiftAction::Showing);
-    CHECK(NextGiftStep(menu, false, true, 150000) == GiftAction::Hide);
-    CHECK(NextGiftStep(menu, true, false, 150000) == GiftAction::Finish);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, true, 150000) == GiftAction::Showing);
+    CHECK(NextGiftStep(menu, GiftReady::Missing, true, 150000) == GiftAction::Hide);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 150000) == GiftAction::Finish);
+}
+
+TEST_CASE("A guest can choose an NPC gift only from a fresh host list", "[gift-menu][req:features/dialogue:R5]")
+{
+    GiftWindow menu{{}, GiftStep::WaitingForCopy, 20};
+    CHECK(NextGiftStep(menu, GiftReady::Copy, true, 60) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 60) == GiftAction::ReadStock);
+    menu.step = GiftStep::WaitingForStock;
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 100) == GiftAction::Wait);
+    CHECK(NextGiftStep(menu, GiftReady::Stock, false, 100) == GiftAction::Open);
+    CHECK(NextGiftStep(menu, GiftReady::Copy, false, 2020) == GiftAction::Finish);
+    menu.offer.cancelled = true;
+    CHECK(NextGiftStep(menu, GiftReady::Stock, true, 100) == GiftAction::Finish);
+}
+
+TEST_CASE("A gift provider must be the original living NPC", "[gift-menu][req:features/dialogue:R5]")
+{
+    constexpr ActorLife provider{SubjectId{27}, LifeId{3}};
+    CopyView view;
+    CHECK_FALSE(GiftProviderAlive(view, provider));
+    auto& record = view.actors[provider.actor].record;
+    record.actor.body = provider;
+    CHECK(GiftProviderAlive(view, provider));
+    record.actor.state.dead = true;
+    CHECK_FALSE(GiftProviderAlive(view, provider));
+    record.actor.state.dead = false;
+    record.actor.body.life = LifeId{4};
+    CHECK_FALSE(GiftProviderAlive(view, provider));
 }
