@@ -125,6 +125,13 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
 
         if (closed)
             continue; // Only track modifiers for the rest of the chain that closed chat.
+        if (cCurrent && acLatest.join.cancelWait && !m_pending.open && cKeyboard && cCode == cEscape)
+        {
+            if (cButton.press)
+                aIntents.emplace_back(Ui::Back{m_revision});
+            taken = true;
+            continue;
+        }
         if (cCurrent && m_buttons && acLatest.join.Buttons() && TakePanel(cButton))
         {
             taken = true;

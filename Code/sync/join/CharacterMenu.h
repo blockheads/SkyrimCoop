@@ -34,7 +34,7 @@ class CharacterMenu
     [[nodiscard]] JoinFacts View(RoomState aRoom, const MenuStatus& aStatus) const;
     void ClearOffer();
     void Reset(MenuPhase aPhase);
-    void Refresh(bool aInGame);
+    void Refresh(const MenuStatus& aStatus);
     [[nodiscard]] bool Select(const PickRow& aRow);
     void Create();
     void Pump();
@@ -49,6 +49,7 @@ class CharacterMenu
     std::optional<uint64_t> m_unreadySince;
     std::optional<Catalogue> m_offer;
     std::optional<Character> m_current, m_created;
+    bool m_waitForItems{};
     std::vector<Character> m_local;
     std::vector<PickRow> m_rows;
     JoinReason m_reason{};

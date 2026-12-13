@@ -20,6 +20,7 @@ void CharacterMenu::ClearOffer()
     m_rows.clear();
     m_local.clear();
     m_warning.clear();
+    m_waitForItems = false;
 }
 
 void CharacterMenu::Reset(MenuPhase aPhase)
@@ -64,24 +65,32 @@ bool CharacterMenu::SameOffer() const
     return m_offer && m_offer == m_port.Offer();
 }
 
-void CharacterMenu::Refresh(bool aInGame)
+void CharacterMenu::Refresh(const MenuStatus& aStatus)
 {
     const auto revision = m_revision;
     auto offer = m_port.Offer();
-    auto local = m_port.LoadProfiles(m_account);
+    // Closing the inventory retries only the missing preview on the existing offer.
+    const bool replace = offer != m_offer;
+    std::vector<Character> local;
+    if (replace)
+        local = m_port.LoadProfiles(m_account);
     PlayerCapture capture;
-    const bool read = aInGame && !m_current && !m_created;
+    const bool read = aStatus.inGame && !m_current && !m_created;
     if (read)
         capture = m_port.Capture(m_account, CharacterSourceRow::Current);
     if (revision != m_revision || !offer || offer != m_port.Offer())
         return;
 
-    m_offer = std::move(offer);
-    m_local = std::move(local);
+    if (replace)
+    {
+        m_offer = std::move(offer);
+        m_local = std::move(local);
+    }
     if (read)
     {
         if (capture.player && DescribeCharacter(*capture.player))
             m_current = std::move(capture.player);
+        m_waitForItems = !m_current && aStatus.readingItems;
         m_warning = m_current ? std::string_view{} : PickerProblem(capture.problem);
     }
     m_rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, m_created ? &*m_created : nullptr);
@@ -170,6 +179,8 @@ void CharacterMenu::Observe()
     switch (step)
     {
     case OfferStep::None:
+        if (RetryCurrent(status, m_waitForItems, m_reason))
+            Refresh(status);
         return;
     case OfferStep::Retire:
         return Reset(MenuPhase::Idle);
@@ -194,7 +205,7 @@ void CharacterMenu::Observe()
         Notice(JoinReason::TimedOut, "Skyrim isn't ready. Try joining again from a loaded game or the main menu.");
         return End(GuestDeparture::FailedArrival);
     case OfferStep::Offer:
-        return Refresh(status.inGame);
+        return Refresh(status);
     case OfferStep::LostHost:
         // The connection owns the reason for a lost host. Preserve it through native cleanup.
         return End(GuestDeparture::LostHost);
@@ -264,6 +275,7 @@ JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const
             .choiceSent = m_phase == MenuPhase::Sent,
             .hasGuests = aStatus.hasGuests,
             .inGame = aStatus.inGame,
+            .readingItems = aStatus.readingItems,
             .entry = aStatus.entry,
             .loading = aStatus.worldLoad,
             .creating = Creating(),

@@ -272,6 +272,67 @@ TEST_CASE("A guest waiting in the original game can cancel until Skyrim starts l
     CHECK(DecideJoinAction(DescribeJoin(facts), 7, {}).action == JoinAction::Ignore);
 }
 
+TEST_CASE("Guest input protection spans the commit through entry and return, with native menu exceptions",
+          "[join][picker-input][req:features/session:R2][req:features/session:R4]")
+{
+    JoinFacts facts{.room = RoomState::Connected, .inGame = true};
+    const auto controls = [&] { return DecideJoinControls(DescribeJoin(facts), false); };
+    CHECK_FALSE(controls().guardGuest);
+    facts.hasOffer = true;
+    // The last picker frame must observe a commitment made after the draw.
+    CHECK(controls().guardGuest);
+    CHECK_FALSE(controls().cancelWait);
+    facts.readingItems = true;
+    const auto items = DescribeJoin(facts);
+    CHECK_FALSE(controls().guardGuest);
+    CHECK(DecideJoinAction(items, items.revision, 0).action == JoinAction::Ignore);
+    CHECK(DecideJoinAction(items, items.revision, {}).action == JoinAction::Ignore);
+    facts.readingItems = false;
+    facts.creating = true;
+    CHECK_FALSE(DecideJoinControls(DescribeJoin(facts), true).guardGuest);
+    facts.creating = false;
+    facts.hasOffer = false;
+    facts.choiceSent = true;
+    CHECK(controls().guardGuest);
+    CHECK(controls().cancelWait);
+    facts.choiceSent = false;
+    facts.hasGame = true;
+    facts.entry = EntryPhase::Waiting;
+    CHECK(controls().guardGuest);
+    CHECK(controls().cancelWait);
+    const auto modal = DecideJoinControls(DescribeJoin(facts), true);
+    CHECK_FALSE(modal.guardGuest);
+    CHECK_FALSE(modal.cancelWait);
+
+    facts.entry = EntryPhase::Transfer;
+    facts.loading = LoadResult::Pending;
+    CHECK(controls().guardGuest);
+    CHECK_FALSE(controls().cancelWait);
+    facts.entry = EntryPhase::Installed;
+    CHECK(controls().guardGuest);
+    facts.entry = EntryPhase::Ready;
+    CHECK_FALSE(controls().guardGuest);
+    facts.leaving = true;
+    CHECK(controls().guardGuest);
+    CHECK_FALSE(controls().cancelWait);
+    facts.stalled = true;
+    CHECK_FALSE(controls().guardGuest);
+}
+
+TEST_CASE("Inventory owns picker keys and the waiting shortcut leaves chat available",
+          "[join][picker-input][req:features/session:R2]")
+{
+    Ui::JoinPanel view{.visible = true, .choices = {{"Ria", "Current"}}, .nativeMenu = true};
+    CHECK_FALSE(view.Picker());
+    CHECK_FALSE(view.Buttons());
+    view.nativeMenu = false;
+    CHECK(view.Picker());
+    CHECK(view.Buttons());
+    view.choices.clear();
+    view.cancelWait = true;
+    CHECK_FALSE(view.Buttons());
+}
+
 TEST_CASE("Guest entry moves from the host save through transfer and installation to play",
           "[join][panel][req:features/session:R1][req:features/session:R6]")
 {

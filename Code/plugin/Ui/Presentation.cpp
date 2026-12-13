@@ -1,5 +1,6 @@
 #include <Intercepts/Ui.h>
 #include <NoCopyMove.h>
+#include <Play/SaveGate.h>
 #include <PluginOwner.h>
 #include <Ui/Presentation.h>
 #include <Ui/UiService.h>
@@ -92,18 +93,22 @@ void Draw(bool aBeforeCursor)
     pipeline.drawing.clear(std::memory_order_release);
 }
 
-bool TakeInput(const InputEvent* apChain)
+Hooks::InputRoute TakeInput(const InputEvent* apChain)
 {
+    using enum Hooks::InputRoute;
     const Callback callback;
     if (!s_enabled)
-        return false;
+        return Forward;
     std::vector<Ui::Button> buttons;
     using Device = Ui::Button::Device;
     while (const auto cButton = Adapter::NextButton(apChain))
         buttons.push_back(
             {cButton->mouse ? Device::Mouse : Device::Keyboard, cButton->code, cButton->press, cButton->release});
-    // Open chat consumes the whole chain, including chains with no buttons.
-    return s_pipeline->ui.TakeInput(buttons);
+    const auto input = s_pipeline->ui.TakeInput(buttons);
+    // A pick commits after publication. Read the same live boundary as save requests.
+    if (input.guardGuest && Runtime::Access()->mode == SaveMode::Guest)
+        return Releases;
+    return input.taken ? Overlay : Forward;
 }
 } // namespace
 
@@ -140,12 +145,16 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
                  .reason = std::string(JoinReasonName(acPanel.reason)),
                  .message = acPanel.message,
                  .details = acPanel.details,
-                 .back = acPanel.back != JoinAction::Ignore};
+                 .back = acPanel.back == JoinAction::Dismiss,
+                 .nativeMenu = acPanel.readingItems};
     view.join.choices.reserve(acPanel.choices.size());
     for (const auto& cRow : acPanel.choices)
         view.join.choices.push_back({cRow.name, cRow.source});
 
     const auto cMenus = Adapter::ReadMenus(view.join.Buttons());
+    const auto controls = DecideJoinControls(acPanel, cMenus.blockingMenu);
+    view.guardGuest = controls.guardGuest;
+    view.join.cancelWait = controls.cancelWait;
     // A guest waiting for the wipe load can still be in the main menu.
     view.onlyHudOpen = cMenus.onlyHudOpen || view.content.death.waiting;
     const Ui::HudVisibility cHud{cMenus.menuSystemVisible, cMenus.hudOpen,     cMenus.movieReady,

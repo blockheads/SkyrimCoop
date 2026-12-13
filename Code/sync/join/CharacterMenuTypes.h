@@ -10,6 +10,7 @@ struct MenuStatus
     bool inGame{};
     bool mainMenu{};
     bool loading{};
+    bool readingItems{};
     bool hasBackup{};
     bool invalidRecords{};
     bool hasGame{};

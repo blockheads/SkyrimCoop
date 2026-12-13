@@ -1,5 +1,6 @@
 #include <BSCore/LockOrder.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
+#include <BSInput/InputEvent.h>
 #include <Functions/Core.h>
 #include <Functions/Graphics.h>
 #include <HookSwitch.h>
@@ -8,10 +9,12 @@
 #include <Hooks/Memory.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Ui.h>
+#include <NoCopyMove.h>
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <spdlog/spdlog.h>
 #include <utility>
+#include <vector>
 #if COOP_TEST_HARNESS
 #include <Intercepts/Observers.h>
 #endif
@@ -70,18 +73,60 @@ struct PollDevices : Hooks::Detour<68617>
     }
 };
 
+// A release can share a poll with new presses. Borrow the original events for one dispatch.
+struct ButtonReleases
+{
+    explicit ButtonReleases(InputEvent* apChain)
+    {
+        auto** tail = &head;
+        for (auto* event = apChain; event; event = event->pNext)
+        {
+            if (event->eventType != InputEvent::kButton || !reinterpret_cast<const ButtonEvent*>(event)->IsRelease())
+                continue;
+            links.emplace_back(event, event->pNext);
+            *tail = event;
+            tail = &event->pNext;
+        }
+        *tail = nullptr;
+    }
+
+    ~ButtonReleases()
+    {
+        for (const auto& [event, next] : links)
+            event->pNext = next;
+    }
+    NO_COPY_MOVE(ButtonReleases);
+
+    InputEvent* head{};
+    std::vector<std::pair<InputEvent*, InputEvent*>> links;
+};
+
 struct SendInputChain : Hooks::Detour<68655>
 {
-    static void Hook(void* apSource, InputEvent* const* appChain)
+    static Hooks::InputRoute Route(InputEvent* const* appChain)
     {
         // The UI borrows the entire chain, including text and controller events.
-        const bool taken = appChain && s_callbacks.takeInput && s_callbacks.takeInput(*appChain);
+        if (!appChain)
+            return Hooks::InputRoute::Forward;
+        const auto route = s_callbacks.takeInput ? s_callbacks.takeInput(*appChain) : Hooks::InputRoute::Forward;
 #if COOP_TEST_HARNESS
-        if (const auto observe = Hooks::g_inputObserver.load(); observe && appChain)
-            observe(*appChain, taken);
+        if (const auto observe = Hooks::g_inputObserver.load())
+            observe(*appChain, route != Hooks::InputRoute::Forward);
 #endif
-        if (!taken)
-            Real(apSource, appChain);
+        return route;
+    }
+
+    static void Hook(void* apSource, InputEvent* const* appChain)
+    {
+        const auto route = Route(appChain);
+        if (route == Hooks::InputRoute::Forward)
+            return Real(apSource, appChain);
+        if (route == Hooks::InputRoute::Releases)
+        {
+            const ButtonReleases releases(*appChain);
+            if (releases.head)
+                Real(apSource, &releases.head);
+        }
     }
 };
 

@@ -148,7 +148,7 @@ std::vector<Ui::Intent> UiService::Drain()
     return m_intents.Drain();
 }
 
-bool UiService::TakeInput(std::span<const Ui::Button> aButtons) noexcept
+UiService::Input UiService::TakeInput(std::span<const Ui::Button> aButtons) noexcept
 {
     const auto cView = m_published.load(std::memory_order_acquire);
     std::vector<Ui::Intent> intents;
@@ -156,7 +156,7 @@ bool UiService::TakeInput(std::span<const Ui::Button> aButtons) noexcept
     // The input lock is released before taking the post queue's lock.
     for (auto& intent : intents)
         m_intents.Post(std::move(intent));
-    return cTaken;
+    return {cTaken, cView->guardGuest};
 }
 
 void UiService::Attach(IDXGISwapChain* apSwapChain) noexcept
@@ -464,7 +464,7 @@ void UiService::Documents::UpdateJoin(const Ui::Snapshot& acShown, std::span<con
     }
 
     if (!m_pJoin || !cPanel.Buttons())
-        return;
+        return ResetPointer();
     if (cReplace)
         m_pContext->Update(); // Lay out the new buttons before hit testing.
     // A row scrolling under a stationary pointer must not take the keyboard highlight.

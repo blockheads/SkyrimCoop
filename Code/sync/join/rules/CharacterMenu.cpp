@@ -38,6 +38,11 @@ OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered
     return aSameOffer ? None : Offer;
 }
 
+bool RetryCurrent(const MenuStatus& aStatus, bool aWaitingForItems, JoinReason aReason) noexcept
+{
+    return aWaitingForItems && !aStatus.readingItems && aStatus.inGame && aReason == JoinReason::None;
+}
+
 CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled, bool aSameOffer) noexcept
 {
     if (aUpdate.running)

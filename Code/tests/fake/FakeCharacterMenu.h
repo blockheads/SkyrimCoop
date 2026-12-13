@@ -18,7 +18,6 @@ struct FakeCharacterMenu : CharacterMenuPort
     std::vector<Selection> sent;
     std::vector<GuestDeparture> departures;
     bool allowBackup{true}, allowStart{true}, allowChoice{true}, displaced{};
-    bool readingItems{};
     unsigned loads{}, reads{}, createdReads{}, backups{}, starts{}, cancelled{}, selected{};
     uint64_t account{};
 
@@ -45,7 +44,7 @@ struct FakeCharacterMenu : CharacterMenuPort
             return created;
         }
         ++reads;
-        if (readingItems)
+        if (status.readingItems)
             return {{}, "Close the inventory menu before bringing this character."};
         return current;
     }

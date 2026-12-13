@@ -2,6 +2,7 @@
 #include <Play/CharacterMenu.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
+#include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
 #include <chrono>
 
@@ -17,6 +18,7 @@ MenuStatus CharacterMenu::Status() const
             .inGame = !loading && !main && Ready(),
             .mainMenu = main,
             .loading = loading,
+            .readingItems = Native::ReadingItems(),
             .hasBackup = Saves().HasBackup(),
             .invalidRecords = Saves().InvalidRecords(),
             .hasGame = game != nullptr,

@@ -41,14 +41,14 @@ struct JoinPanel
     std::vector<Choice> choices;
 
     // The handler supplies the available controls. State is only a document binding.
-    bool back{};
+    bool back{}, nativeMenu{}, cancelWait{};
     [[nodiscard]] bool Picker() const noexcept
     {
-        return visible && !choices.empty();
+        return visible && !nativeMenu && !choices.empty();
     }
     [[nodiscard]] bool Buttons() const noexcept
     {
-        return visible && (back || !choices.empty());
+        return visible && !nativeMenu && (back || !choices.empty());
     }
 };
 
@@ -81,7 +81,7 @@ struct Snapshot
     Content content;
     uint64_t revision{};
     JoinPanel join;
-    bool hudVisible{}, onlyHudOpen{};
+    bool hudVisible{}, onlyHudOpen{}, guardGuest{};
     std::optional<Cursor> cursor;
 };
 

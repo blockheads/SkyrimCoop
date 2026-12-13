@@ -70,6 +70,7 @@ struct JoinFacts
     bool choiceSent{}; // Choose() succeeded and the host may still be admitting another guest.
     bool hasGuests{};  // NetworkGame::HasGuests() now.
     bool inGame{};     // The player's own game is loaded.
+    bool readingItems{};
     EntryPhase entry{};
     LoadResult loading{};
     float progress{-1.f};
@@ -128,9 +129,17 @@ struct JoinPanel
     std::vector<std::string> details;
     std::vector<JoinRow> choices;
     JoinAction back{};
+    bool readingItems{}, stalled{};
+};
+
+struct JoinControls
+{
+    bool guardGuest{}; // Apply only while the live save gate is in guest mode.
+    bool cancelWait{};
 };
 
 [[nodiscard]] JoinPanel DescribeJoin(const JoinFacts& aFacts);
+[[nodiscard]] JoinControls DecideJoinControls(const JoinPanel& aPanel, bool aBlockingMenu) noexcept;
 // Pass the current panel and the input's revision. A missing row means Back or Escape.
 [[nodiscard]] JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std::optional<size_t> aRow);
 

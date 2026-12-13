@@ -256,7 +256,11 @@ JoinPanel DescribeJoin(const JoinFacts& aFacts)
     // A local refusal can cover a live picker. Commands still belong to the underlying room.
     if (aFacts.reason != JoinReason::None && stage.state != Hosting && stage.state != Leaving)
         stage = Notice(aFacts.reason);
-    JoinPanel panel{.revision = aFacts.revision, .state = stage.state, .reason = stage.reason};
+    JoinPanel panel{.revision = aFacts.revision,
+                    .state = stage.state,
+                    .reason = stage.reason,
+                    .readingItems = aFacts.readingItems,
+                    .stalled = aFacts.stalled};
     switch (stage.state)
     {
     case Idle:
@@ -277,6 +281,8 @@ JoinPanel DescribeJoin(const JoinFacts& aFacts)
         panel.choices.push_back({"New character", "Make one in the character creator", std::nullopt});
         break;
     case ReceivingWorld:
+        if (aFacts.inGame)
+            panel.back = JoinAction::Cancel;
         if (aFacts.hasGame && aFacts.entry == EntryPhase::Transfer && aFacts.progress >= 0.f && aFacts.progress <= 1.f)
             panel.progress = aFacts.progress;
         break;
@@ -297,9 +303,29 @@ JoinPanel DescribeJoin(const JoinFacts& aFacts)
     return panel;
 }
 
+JoinControls DecideJoinControls(const JoinPanel& aPanel, bool aBlockingMenu) noexcept
+{
+    // Skyrim owns modal input. A stalled departure still needs its quit menu.
+    if (aBlockingMenu || aPanel.readingItems || aPanel.stalled)
+        return {};
+    using enum JoinState;
+    switch (aPanel.state)
+    {
+    case ReceivingWorld:
+        return {.guardGuest = true, .cancelWait = aPanel.back == JoinAction::Cancel};
+    case ChoosingCharacter: // A pick can commit after the panel was published.
+    case CreatingCharacter:
+    case Loading:
+    case Leaving:
+        return {.guardGuest = true};
+    default:
+        return {};
+    }
+}
+
 JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std::optional<size_t> aRow)
 {
-    if (!aCurrent.visible || aCurrent.revision != aRevision)
+    if (!aCurrent.visible || aCurrent.readingItems || aCurrent.revision != aRevision)
         return {};
     if (!aRow)
         return {aCurrent.back, {}, {}, aRevision};

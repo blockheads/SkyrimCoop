@@ -49,6 +49,18 @@ TEST_CASE("A choice protects only the solo world still being played", "[join][pi
     CHECK(DecideBackup({.inGame = true}, true) == BackupStep::Keep);
 }
 
+TEST_CASE("Only a missing preview waiting on an inventory reader retries after the menu closes",
+          "[join][picker-input][req:features/session:R2][req:features/session:R6]")
+{
+    MenuStatus status{.inGame = true, .readingItems = true};
+    CHECK_FALSE(RetryCurrent(status, true, JoinReason::None));
+    status.readingItems = false;
+    CHECK_FALSE(RetryCurrent(status, false, JoinReason::None));
+    CHECK_FALSE(RetryCurrent(status, true, JoinReason::Refused));
+    CHECK(RetryCurrent(status, true, JoinReason::None));
+    CHECK_FALSE(RetryCurrent({.mainMenu = true}, true, JoinReason::None));
+}
+
 TEST_CASE("The picker times out only while waiting for a game or menu outside a load",
           "[join][pick][req:features/session:R6]")
 {

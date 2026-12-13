@@ -24,8 +24,12 @@ struct UiService
     void Publish(Ui::Snapshot aView);
     [[nodiscard]] std::vector<Ui::Intent> Drain();
 
-    // One input chain, including empty spans. True consumes the whole chain.
-    [[nodiscard]] bool TakeInput(std::span<const Ui::Button> aButtons) noexcept;
+    struct Input
+    {
+        bool taken{}, guardGuest{};
+    };
+    // One input chain, including empty spans. Both decisions use the same published view.
+    [[nodiscard]] Input TakeInput(std::span<const Ui::Button> aButtons) noexcept;
 
     // Pin a borrowed swap chain. Only the serialized draws initialize and use RmlUi.
     void Attach(IDXGISwapChain* apSwapChain) noexcept;

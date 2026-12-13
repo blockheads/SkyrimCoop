@@ -334,6 +334,7 @@ TEST_CASE_METHOD(MenuFlow, "A guest can cancel while the host is still preparing
         Frame();
     }
     REQUIRE(Panel().state == JoinState::ReceivingWorld);
+    CHECK(DecideJoinControls(Panel(), false).guardGuest);
     Press({});
     CHECK(port.departures == std::vector{GuestDeparture::Quit});
     CHECK(port.backups == 1);
@@ -436,7 +437,7 @@ TEST_CASE_METHOD(MenuFlow,
 TEST_CASE_METHOD(MenuFlow, "Closing inventory restores the missing current character on the same Steam offer",
                  "[join][picker-input][req:features/session:R2][req:features/session:R6]")
 {
-    port.readingItems = true;
+    port.status.readingItems = true;
     Open();
     const auto blocked = Panel();
     REQUIRE(blocked.message.contains("inventory"));
@@ -446,7 +447,7 @@ TEST_CASE_METHOD(MenuFlow, "Closing inventory restores the missing current chara
     CHECK(port.reads == reads);
     CHECK(Panel().revision == blocked.revision);
 
-    port.readingItems = false;
+    port.status.readingItems = false;
     Frame();
     const auto reopened = Panel();
     REQUIRE(reopened.choices.size() == 4);
@@ -458,18 +459,39 @@ TEST_CASE_METHOD(MenuFlow, "Closing inventory restores the missing current chara
     CHECK(port.loads == 1);
 
     // The new character button used to occupy the current character's row.
-    menu.Respond(DecideJoinAction(blocked, blocked.revision, 2));
+    menu.Respond({.action = JoinAction::Create, .revision = blocked.revision});
     CHECK(port.starts == 0);
     CHECK(port.backups == 0);
-    port.readingItems = true;
+    port.status.readingItems = true;
     Frame();
-    port.readingItems = false;
+    port.status.readingItems = false;
     Frame();
     CHECK(Panel().revision == reopened.revision);
     CHECK(port.reads == reads + 1);
     Press(2);
     REQUIRE(port.sent.size() == 1);
     CHECK(port.sent.front().shown.id == CharacterId{3});
+}
+
+TEST_CASE_METHOD(MenuFlow, "An unreadable player after inventory closes does not cause repeated captures",
+                 "[join][picker-input][req:features/session:R2][req:features/session:R6]")
+{
+    port.status.readingItems = true;
+    Open();
+    port.status.readingItems = false;
+    port.current = {{}, "The saved player could not be verified."};
+    Frame();
+    REQUIRE(Panel().message == port.current.problem);
+    const auto revision = Panel().revision;
+    const auto reads = port.reads;
+    Frame();
+    Frame(10000);
+    CHECK(Panel().revision == revision);
+    CHECK(port.reads == reads);
+    CHECK(port.loads == 1);
+    Press(1);
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown.id == CharacterId{2});
 }
 
 TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and waits for Skyrim before a fresh capture",

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <windows.h>
 
 namespace BSGraphics
@@ -11,6 +12,13 @@ struct InputEvent;
 
 namespace Hooks
 {
+enum class InputRoute : uint8_t
+{
+    Forward,
+    Overlay,
+    Releases
+};
+
 // Install once before the hooks run. Skyrim can also draw and poll on its loading thread.
 struct UiCallbacks
 {
@@ -20,7 +28,7 @@ struct UiCallbacks
     void (*cursorDisplay)(){};
     void (*render)(){};
     bool (*pollDevices)(){};
-    bool (*takeInput)(const InputEvent*){};
+    InputRoute (*takeInput)(const InputEvent*){};
 };
 UiCallbacks SetUiCallbacks(UiCallbacks aCallbacks) noexcept;
 } // namespace Hooks
