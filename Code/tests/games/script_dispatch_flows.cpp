@@ -347,8 +347,23 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
         Frames();
         CHECK(home.numberReturns.empty());
         CHECK(awayBag.bag[goldStack] == 5);
+        CHECK(holders.objects.at(innkeeper).items[goldStack] == 0);
         replicas.gift = false;
         expected = 3;
+    }
+    SECTION("A private world request interrupts an idle gift but a routine save publication leaves it alone")
+    {
+        CHECK_FALSE(host.SavingRecords());
+        Frames();
+        REQUIRE(replicas.gift);
+        guest.Holders().Use({menu, HolderMove{HolderActions::Give, {potion, 1}}});
+        Frames();
+        REQUIRE(host.HostItems()->CountStack(ben, potion) == 2);
+        CHECK_FALSE(host.SavePoint());
+        Frames();
+        CHECK_FALSE(replicas.gift);
+        CHECK(host.SavePoint());
+        expected = 1;
     }
     SECTION("Back cancels without advancing the quest")
     {
@@ -374,6 +389,7 @@ TEST_CASE_METHOD(ScriptGames, "The guest who offers a healing potion decides the
     CHECK_FALSE(vm->PaymentPending());
     CHECK(holders.objects.at(innkeeper).items[potion] == expected);
     CHECK(homeBag.bag[potion] == 0);
+    CHECK(awayBag.bag[potion] == 3 - expected);
 }
 
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
