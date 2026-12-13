@@ -21,8 +21,28 @@ def strict(files, *options):
             (code / name).parent.mkdir(parents=True, exist_ok=True)
             (code / name).write_text(text)
         output = io.StringIO()
-        with mock.patch.object(check_layout, "CODE", code), contextlib.redirect_stdout(output):
+        with (mock.patch.object(check_layout, "CODE", code),
+              mock.patch.object(check_layout, "guide_issues", return_value=[]),
+              contextlib.redirect_stdout(output)):
             return check_layout.main(["--strict", *options]), output.getvalue()
+
+
+class ArchitectureGuide(unittest.TestCase):
+    def test_local_paths_must_resolve_and_each_port_needs_a_link(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            guide = root / "docs/architecture.md"
+            guide.parent.mkdir()
+            port = root / "Code/sync/items/ItemPort.h"
+            port.parent.mkdir(parents=True)
+            port.touch()
+            guide.write_text("[old](../Code/Old.cpp) [site](https://example.org) [intro](#intro)")
+            self.assertEqual(check_layout.guide_issues(root), [
+                "missing target ../Code/Old.cpp",
+                "unlinked port Code/sync/items/ItemPort.h",
+            ])
+            guide.write_text("[port](../Code/sync/items/ItemPort.h#L1) [dir](../Code/)")
+            self.assertEqual(check_layout.guide_issues(root), [])
 
 
 class HookSites(unittest.TestCase):

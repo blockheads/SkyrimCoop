@@ -77,7 +77,7 @@ idle saves, successful departure and finished native jobs before removing hooks.
 The resident loader checks one candidate DLL before starting departure. Keep the current
 game loop and control socket running until `SkyrimCoop_PrepareUnload` returns no reason.
 The loader then calls `SkyrimCoop_TryUnload` on that frame. If either set of hooks fails to
-disable, the old client keeps its state, attempts to restore the hooks and refuses the swap.
+disable, the old client keeps running outside the visit, tries to restore the hooks and refuses the swap.
 Restart after this error. If preparation stays blocked for 20 seconds,
 it discards the unstarted candidate, reports what it was waiting for and preserves the
 running client's generation. A visit that already ended stays closed. Use matching loader
@@ -86,6 +86,12 @@ The loader and client link MinHook separately. Each retired client keeps its dis
 trampolines, probe slots and observer stubs alive with its mapped image. A worker that
 entered before the swap can still need them to call the original engine function.
 This costs memory on every harness swap. The player build has no hot reload path.
+
+For lock diagnostics, sample `lock_order.tracked_depth` over several idle frames on each
+side of the swap. This sums the observed thread depths, including pending acquisitions.
+A zero sample rules out a persistent entry throughout the interval. A positive minimum
+warrants checking the held locks by thread. One reading cannot distinguish a stale
+observation from a lock in use.
 
 Observation order matters on Steam 1.7.104.
 

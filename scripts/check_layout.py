@@ -82,6 +82,20 @@ def resolve(include, source, files):
     return None
 
 
+def guide_issues(root):
+    """Check the local inline links used by the architecture guide, including every feature port."""
+    guide = root / "docs/architecture.md"
+    if not guide.is_file():
+        return ["missing docs/architecture.md"]
+    links = set(re.findall(r"\]\(([^):#\s]+)(?:#[^)]+)?\)", guide.read_text(encoding="utf-8")))
+    targets = {link: (guide.parent / link).resolve() for link in links}
+    problems = sorted(f"missing target {link}" for link, path in targets.items() if not path.exists())
+    ports = set((root / "Code/sync").glob("*/*Port.h"))
+    for port in sorted(ports.difference(targets.values())):
+        problems.append(f"unlinked port {port.relative_to(root).as_posix()}")
+    return problems
+
+
 def ports_without_fakes(files):
     """A feature can own any number of intercepts, including none. Its ports need a fake consumer."""
     ports = {path for path in files if re.fullmatch(r"sync/[^/]+/[^/]+Port\.h", path)}
@@ -384,6 +398,10 @@ def main(argv):
     print(f"{len(ambiguous):5}  include strings two layers answer (must be 0)")
     for name, layers in ambiguous:
         print(f"         {name}: {', '.join(layers)}")
+    issues = guide_issues(ROOT)
+    print(f"{len(issues):5}  docs/architecture.md missing links or targets (must be 0)")
+    for issue in issues:
+        print(f"         {issue}")
     missing_fakes = ports_without_fakes(files)
     print(f"{len(missing_fakes):5}  sync ports with no include in Code/tests/fake (must be 0)")
     for name in missing_fakes:
@@ -398,7 +416,7 @@ def main(argv):
         print(f"         {name}:{line}")
     sizes = collections.Counter(target for target in files.values() if target)
     print("\nfiles per place: " + ", ".join(f"{target} {n}" for target, n in sorted(sizes.items())))
-    return 1 if "--strict" in argv and (failed or misplaced or unplaced or missing_fakes or words or ambiguous
+    return 1 if "--strict" in argv and (failed or misplaced or unplaced or issues or missing_fakes or words or ambiguous
                                        or unreached or misshapen) else 0
 
 

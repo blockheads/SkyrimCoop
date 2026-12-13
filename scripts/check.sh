@@ -45,7 +45,8 @@ docs_only() {
 }
 if [[ "${CHECK_FORCE:-}" != 1 ]] && docs_only; then
     echo "check: only docs (.md, RE journals) changed since origin/dev; skipped (CHECK_FORCE=1 runs it all)"
-    "$PY" scripts/check_re.py  # the RE notes' check is quick and docs are what it checks
+    "$PY" scripts/check_layout.py --strict || exit $?
+    "$PY" scripts/check_re.py
     exit $?
 fi
 
