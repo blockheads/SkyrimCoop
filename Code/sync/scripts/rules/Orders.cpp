@@ -67,6 +67,13 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
     if (aRequest.operation == ScriptOp::Price && aRequest.count && aRequest.item != ItemId{} &&
         aRequest.item < ItemId{0xff000000} && PartyCost(aRequest.item, aRequest.watch))
         return {Operation::WorldScript};
+    // These are authenticated host fragments. Only the original queue operation addresses a copy.
+    if (aRequest.operation == ScriptOp::Gift || aRequest.operation == ScriptOp::Dress)
+        return {.items = aRequest.player != PlayerId{} && aRequest.character != ActorLife{} &&
+                         aRequest.target == ActorLife{} && aRequest.watch == WatchedItem{} &&
+                         aRequest.item != ItemId{} && aRequest.item < ItemId{0xff000000} && aRequest.count &&
+                         aRequest.count <= INT32_MAX &&
+                         (aRequest.operation != ScriptOp::Dress || (aRequest.item != kGold && aRequest.count == 1))};
     if (!aPlayer.player || aPlayer.owner != aRequest.player)
         return {};
     if (IsScriptMenu(aRequest.operation))
@@ -81,11 +88,6 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
         return {};
     switch (aRequest.operation)
     {
-    case ScriptOp::Dress:
-    case ScriptOp::Gift:
-        return {.items = aRequest.target == ActorLife{} && aRequest.watch == WatchedItem{} &&
-                         aRequest.count <= INT32_MAX &&
-                         (aRequest.operation != ScriptOp::Dress || (aRequest.item != kGold && aRequest.count == 1))};
     case ScriptOp::Price: // An unwatched item belongs to this player alone.
     case ScriptOp::Personal:
         return {Operation::Personal};

@@ -82,7 +82,9 @@ struct ScriptCause
     WorldId world{};
     LineCause line;
     int32_t stage{-1};
-    bool personal{}, timer{}, departed{}, quiet{};
+    bool personal{}, timer{};
+    std::optional<PlayerId> departed; // Retain the seller's identity without addressing a replacement body.
+    bool quiet{};
     bool story{}, setup{};
     bool untracked{}; // No query observed for this stack, e.g. it was restored from the host's save.
     StatKind guestStat{}; // Only the guest's own queued static call.

@@ -145,9 +145,9 @@ ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
             aCause.line.character = member.body;
             return aCause;
         }
+    aCause.departed = aCause.line.player;
     aCause.line.player = {};
     aCause.line.character = {};
-    aCause.departed = true;
     return aCause;
 }
 
@@ -267,7 +267,8 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
 ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent, uint64_t aSelf, uint32_t aArgument,
                        std::string_view aName)
 {
-    if (aParent && aParent->line.player != PlayerId{})
+    // A nested PlayerRef argument must not assign the departed parent's deed to the host.
+    if (aParent && (aParent->line.player != PlayerId{} || aParent->departed))
         return *aParent;
     if (const auto* owner = Owner(aView, aSelf))
         return For(aView, owner, true);
@@ -443,16 +444,10 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
         (party.local != party.host && !plan.cause.personal && !aCall.kind.utility) || (cause.personal && !actor);
     const bool menu =
         plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training;
-    const bool transfer = plan.task == NativeTask::Add || plan.task == NativeTask::Dress ||
-                          (plan.task == NativeTask::Remove && aCall.destination);
-    const bool quantity = (plan.task == NativeTask::Count || plan.task == NativeTask::Remove) && actor &&
-                          (aCall.self == kLocalPlayer || ScriptPlayer(party, aCall.self) == actor);
-    const ItemId item = aCall.kind.gold ? kGold : ItemId{aCall.form};
-    const bool price = quantity && !cause.personal && PartyCost(item, aCall.watch);
-    // A departed picker can still have incurred a party cost.
-    const bool needsPicker = menu || plan.task == NativeTask::Gift || transfer || aCall.kind.stat != StatKind::None ||
-                             (quantity && plan.task == NativeTask::Remove && !price);
-    if (cause.departed && needsPicker)
+    if (plan.task == NativeTask::Add || plan.task == NativeTask::Dress || plan.task == NativeTask::Count ||
+        plan.task == NativeTask::Remove)
+        return PlanScriptItems(party, aCall, actor, plan, seller);
+    if (cause.departed && (menu || plan.task == NativeTask::Gift || aCall.kind.stat != StatKind::None))
     {
         plan.suppress = true;
         return plan;
@@ -468,21 +463,6 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall) const
     if (plan.remote && plan.task == NativeTask::Inventory && !aCall.teammate && !aCall.forceInventory)
         plan.suppress = true;
     plan.open = menu && plan.remote && !plan.suppress;
-    if (plan.task == NativeTask::Remove && party.local == party.host && !plan.suppress && !cause.personal &&
-        !cause.departed && aCall.form && ItemId{aCall.form} != kGold)
-    {
-        const auto* owner = aCall.self == kLocalPlayer ? actor : ScriptPlayer(party, aCall.self);
-        if (owner)
-            plan.nextSeller = PartyCost(ItemId{aCall.form}, aCall.watch) ? PlayerId{} : owner->player;
-    }
-    if (transfer && !plan.suppress)
-        return PlanScriptItems(party, aCall, actor, plan, seller);
-    if (transfer || !quantity || (!price && actor->player == party.local))
-        return plan;
-    if (plan.task == NativeTask::Count)
-        plan.answer = ScriptQuantity(party, cause, item, aCall.watch);
-    else if (aCall.form)
-        plan.debit = true;
     return plan;
 }
 } // namespace Coop

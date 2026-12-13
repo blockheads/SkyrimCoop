@@ -800,7 +800,7 @@ TEST_CASE("Only a live deed may send a feeding to another player's body",
     auto gone = picked;
     gone.line.character = npc;
     CHECK_FALSE(vm.InvokeBody(gone, feed));
-    gone.departed = true;
+    gone.departed = guest;
     gone.line.player = {};
     CHECK_FALSE(vm.InvokeBody(gone, feed));
     CHECK(vm.DrainBodies().empty());

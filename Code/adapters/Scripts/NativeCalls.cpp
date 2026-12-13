@@ -255,7 +255,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         return original();
     const auto& [kind, callback] = *nativeKind;
     PapyrusCall native{*this, input, calls, original, *stack, kind, callback};
-    return native.Run();
+    const auto result = native.Run();
+    if (native.plan.nextSeller && (result == Result::kCompleted || result == Result::kInProgress))
+        calls->RememberSeller(Key(stack), *native.plan.nextSeller);
+    return result;
 }
 
 Result Dispatch::PapyrusCall::Run()
@@ -737,8 +740,6 @@ Result Dispatch::PapyrusCall::CallOriginal(Actor* apActor, std::optional<ScriptG
     const auto result = original();
     if (result == Result::kCompleted || result == Result::kInProgress)
     {
-        if (plan.nextSeller)
-            calls->RememberSeller(Key(&stack), *plan.nextSeller);
         if (aGrant)
             calls->Granted(std::move(*aGrant));
         if (plan.task == NativeTask::Story)
