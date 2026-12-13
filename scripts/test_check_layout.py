@@ -204,6 +204,13 @@ class HandlerLayout(unittest.TestCase):
                 self.assertIn("sync/inventory/Inventory.h", text)
                 self.assertIn("Orders", text)
 
+    def test_friend_member_respects_the_same_feature_boundary(self):
+        for owner, expected in (("HostInventory", 0), ("Game", 1), ("Tests", 1), ("test::Probe", 1)):
+            with self.subTest(owner=owner):
+                code = f"class HostInventory {{}}; class Inventory {{ friend void {owner}::Poke(Inventory&); }};"
+                result, text = strict({"sync/inventory/Inventory.h": code})
+                self.assertEqual(result, expected, text)
+
     def assert_forbidden(self, source, header, include=None):
         code, printed = strict({source: f'#include "{include or header}"\n', header: ""}, "--list")
         self.assertEqual(code, 1, printed)

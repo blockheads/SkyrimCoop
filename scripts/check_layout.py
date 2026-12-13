@@ -175,6 +175,7 @@ def is_feature(place):
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
 DEFINED_TYPE = re.compile(r"\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?(?:\{|:(?!:))")
 FRIEND_TYPE = re.compile(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:::)?(?:Coop::)?(\w+(?:::\w+)*)\s*;")
+FRIEND_MEMBER = re.compile(r"\bfriend\s+[^;{}()]*?\s+(?:::)?(?:Coop::)?(\w+(?:::\w+)*)::\w+\s*\(")
 
 
 # Only top-level feature headers advertise values or native interfaces.
@@ -355,7 +356,8 @@ def main(argv):
         if is_feature(origin):
             declarations = COMMENTS.sub("", STRING.sub("", text))
             definitions_by_feature[origin].update(DEFINED_TYPE.findall(declarations))
-            friends.extend((source, origin, name) for name in FRIEND_TYPE.findall(declarations))
+            for pattern in (FRIEND_TYPE, FRIEND_MEMBER):
+                friends.extend((source, origin, name) for name in pattern.findall(declarations))
         for include in INCLUDE.findall(text):
             if origin.startswith("sync/") and include in FILE_HEADERS:
                 findings["sync opens files (must be 0)"][origin, "file I/O"].append((source, include))

@@ -314,10 +314,10 @@ Adapters can use engine types, other adapters, the narrow interfaces, values and
 Features expose inputs and read-only observations. Reserve delivery, publication, presentation and
 teardown for the game loop. Only `Game` can create a [GameLoop key](../Code/sync/core/GameLoop.h).
 Pass it first, as in `void OnNotice(GameLoop, const NotifyMessage&)`. The layout check accepts a feature's
-named friend classes only when the same feature defines them. It rejects friendship with
-`Game` and with test helpers. Forward declarations alone grant no exception. The check
-recognizes ordinary C++ class and struct declarations. It cannot see through a macro or
-resolve type aliases.
+named friend classes and their member functions only when the same feature defines the
+class. It rejects friendship with `Game` and with test helpers. Forward declarations alone
+grant no exception. The check recognizes ordinary declarations. It cannot see through a
+macro or resolve type aliases.
 
 Construct host-only writers on the host. A guest cannot ask a port for a shared edit. Deliver accepted results to
 local presentation on the host as well. Only one serial update per game writes gameplay state. A synchronous
