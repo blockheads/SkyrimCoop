@@ -192,19 +192,42 @@ class NativeSeats(unittest.TestCase):
     def test_guest_looks_back_at_the_landed_host_without_repositioning_either_player(self):
         ctx = Mock(failure=Failure)
         ride = Mock(ctx=ctx)
+        riding = views("2", True)
         free = views()
+        for rows in (riding, free):
+            rows["guest"]["horse"].update(graph=10, played=100)
         guest = free["guest"]
         guest["eye"] = [-125, 20, 205]
         guest["riders"]["1"]["position"] = [10, 20, 0]
-        ride.landed.return_value = free
+        guest["riders"]["2"]["position"] = [10, 132, 0]
+
+        def landing(label, departing, check):
+            self.assertTrue(check(riding))
+            driver = guest["riders"]["2"]
+            for field, value in (("paired", True), ("grounded", False), ("changing", True), ("sit", 4),
+                                 ("interaction", True)):
+                with patch.dict(driver, {field: value}):
+                    self.assertTrue(check(free))
+            with patch.dict(guest, mount_camera=True):
+                self.assertTrue(check(free))
+            ctx.console_on.assert_not_called()
+            # M7 in 055344. The returning camera is still behind the horse. Turn from the driver's feet.
+            with patch.dict(guest["riders"]["1"], sit=3):
+                self.assertTrue(check(free))
+                self.assertTrue(check(free))
+            ctx.console_on.assert_called_once_with("guest", "player.setangle z 180.000")
+            return free
+
+        ride.landed.side_effect = landing
         with (patch.object(mounts, "watch_ride"), patch.object(mounts, "ready_to_exit"),
               patch.object(mounts, "key", return_value=1000) as press,
               patch.object(mounts, "contact_problems", return_value=[])):
-            mounts.driver_gets_off(ride, "guest", views("2", True))
+            mounts.driver_gets_off(ride, "guest", riding)
         press.assert_called_once_with(ctx, "guest", "e", 0.12)
         ctx.place_before.assert_not_called()
         self.assertEqual(ctx.console_on.call_args_list,
-                         [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x 45.000")])
+                         [call("guest", "player.setangle z 180.000"), call("guest", "player.setangle z 90.000"),
+                          call("guest", "player.setangle x 45.000")])
 
     def test_driver_swap_keeps_the_same_climbing_side_in_view(self):
         ctx = Mock(failure=Failure)
@@ -412,7 +435,7 @@ class NativeSeats(unittest.TestCase):
               patch.object(mounts, "monotonic", side_effect=[0, 0.4]), patch.object(mounts, "log") as log,
               patch.object(mounts, "key") as press):
             mounts.run(ctx)
-        press.assert_called_once_with(ctx, "host", "s", 0.75)
+        press.assert_called_once_with(ctx, "host", "s", 1.5)
         for who in mounts.PLAYERS:
             log.assert_any_call(f"[{who}] horse moved 10.0 units in 3D as the host walked clear")
         ctx.place_before.assert_not_called()

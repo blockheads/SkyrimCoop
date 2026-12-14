@@ -9,8 +9,8 @@ from . import pickup, population
 from .mount_trace import watch_drive, watch_ride
 from ..actions.input import aim_angles, key
 from ..checks.mounts import (
-    PLAYERS, approach_problems, contact_problems, identities, release_problems, replacements, screen_problems, seat_problems,
-    stop_problems, strides, walk_clear_problems,
+    PLAYERS, approach_problems, contact_problems, guest_can_turn, identities, release_problems, replacements,
+    screen_problems, seat_problems, stop_problems, strides, walk_clear_problems,
 )
 from ..checks.terrain import STOP_DISTANCE, STOP_SECONDS
 from ..common import CREATED_ID
@@ -28,8 +28,7 @@ def run(ctx):
     with checked_ride(ctx, spawn(ctx, ROAD_HEADING)) as ride:
         stopped = both_drives(ride)
         driver_gets_off(ride, "guest", stopped)
-        log("M7  Host steps back along the road.")
-        clear = walk_clear(ride, "host", "s", "walk-clear-both.json")
+        clear = walk_clear(ride, "host")
         look_at_host(ctx, clear["guest"])
         ride.landed("both players standing clear with normal collision", ("host", "guest"),
                     lambda rows: release_problems(rows, clear) + contact_problems(rows, "host", clear=True))
@@ -46,9 +45,8 @@ def both_drives(ride):
     host = board_driver(ride, "host")
     stopped = ride_together(ride, "host", "guest", host)
     passenger_gets_off(ride, stopped)
-    log("M3  Guest steps right while the host keeps the saddle.")
     alone = ride.last
-    clear = walk_clear(ride, "guest", "d", "walk-clear.json")
+    clear = walk_clear(ride, "guest")
     ride.check_link(alone, clear, "1")
     driver_gets_off(ride, "host", stopped)
 
@@ -95,10 +93,17 @@ def passenger_gets_off(ride, stopped, *, adopted=False):
         ride.failures.extend(f"M3 {issue}" for issue in contact_problems(alone, "guest"))
 
 
-def walk_clear(ride, passenger, direction, filename):
+def walk_clear(ride, passenger):
     """Check both capsules after a real step away from the horse."""
     before = ride.last
-    key(ride.ctx, passenger, direction, 0.75)
+    if passenger == "guest":
+        log("M3  Guest steps right while the host keeps the saddle.")
+        key(ride.ctx, "guest", "d", 0.75)
+        filename = "walk-clear.json"
+    else:
+        log("M7  Host steps back along the road, past the horse's tail.")
+        key(ride.ctx, "host", "s", 1.5)
+        filename = "walk-clear-both.json"
     clear = ride.until(f"{passenger} clear of the horse, both capsules solid again",
                        lambda rows: walk_clear_problems(before, rows, passenger))
     for who, row in clear.items():
@@ -123,20 +128,29 @@ def driver_gets_off(ride, driver, stopped):
         section, departing = "M7-both", ("guest", "host")
         log("M7  Watch both screens. Guest gets off with the host still aboard.")
 
-    def dismounted(rows):
+    turn = driver == "guest"
+
+    def watch_exit(rows):
+        nonlocal turn
         if problems := stop_problems(stopped, rows):
             raise ride.ctx.failure(" | ".join(problems))
+        guest = rows["guest"]
+        if turn and guest_can_turn(guest):
+            # The camera is still travelling from behind the horse. Face it from the driver's feet.
+            yaw, _ = aim_angles(guest["riders"][PLAYERS["guest"]]["position"], guest["horse"]["position"], 0)
+            log("M7  Guest turns toward the saddle after stepping down.")
+            ride.ctx.console_on("guest", f"player.setangle z {yaw:.3f}")
+            turn = False
         return release_problems(rows)
 
     ready_to_exit(ride, driver)
     with watch_ride(ride, section, *departing) as capture:
         capture.pressed = key(ride.ctx, driver, "e", 0.12)
         free = ride.landed(f"{driver} exits, both games show two standing players and a free horse", departing,
-                           dismounted)
+                           watch_exit)
         if driver == "guest":
             ride.failures.extend(f"M7 {issue}" for issue in contact_problems(free, "host"))
-            # First person faces away from the passenger. Turn only after both have landed.
-            log("M7  Guest looks back at the host after landing.")
+            log("M7  Guest looks at the host after landing.")
             look_at_host(ride.ctx, free["guest"])
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
 

@@ -139,6 +139,13 @@ def seat_problems(rows, driver=None, passenger=False, *, adopted=False, horizont
     return problems + position_problems("Horse", host["horse"], guest["horse"], horizontal=horizontal)
 
 
+def guest_can_turn(row):
+    """The former driver can watch the passenger before the camera returns to first person."""
+    driver = row["riders"].get(PLAYERS["guest"])
+    return bool(driver and driver["grounded"] and driver["sit"] == 0 and row.get("mount_camera") is False and
+                not driver["paired"] and not driver["interaction"] and not driver["changing"])
+
+
 def release_problems(rows, previous=None):
     """Check every available fact, including playback when a seat has yet to clear."""
     problems = seat_problems(rows)
