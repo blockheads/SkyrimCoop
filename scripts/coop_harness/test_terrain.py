@@ -29,16 +29,26 @@ class BankMotion(unittest.TestCase):
             row["position_3d"][2] = 0
         self.assertFalse(bank(host, guest).failures)
 
-    def test_an_unsteady_driver_leaves_the_stop_open_but_cannot_excuse_drift(self):
+    def test_a_single_climb_can_span_two_frames_without_a_reversal(self):
+        host = track(101, [0, 0, 135] + [135] * 20)
+        guest = track(202, [0, 70, 135] + [135] * 20)
+        self.assertFalse(bank(host, guest).failures)
+
+    def test_a_slow_float_after_the_rock_cannot_hide_behind_a_perfect_stop(self):
+        host = track(101, [0] * 70)
+        guest = track(202, list(range(0, 57, 3)) + list(range(57, 0, -3)) + [0] * 32)
+        self.assertIn("57.0 outside", " ".join(bank(host, guest).failures))
+
+    def test_a_bobbing_driver_can_match_the_copy_but_cannot_excuse_drift(self):
         guest = track(202, [-256, -235] * 14)
         host = track(101, [-236, -255] * 14)
         report = bank(host, guest, "guest")
         self.assertFalse(report.failures)
-        self.assertIn("did not come to rest", " ".join(report.missing))
+        self.assertFalse(report.missing)
         host[-1]["position_3d"][2] = -220
         report = bank(host, guest, "guest")
         self.assertIn("15.0 outside", " ".join(report.failures))
-        self.assertTrue(report.missing)
+        self.assertFalse(report.missing)
 
     def test_unseen_or_replaced_horse_cannot_pass(self):
         for field, value in (("registration", 19), ("id", 101), ("subject", 1), ("world", 2),
@@ -53,5 +63,6 @@ class BankMotion(unittest.TestCase):
         host = track(101, [0] * 25)
         self.assertFalse(bank(host, guest).missing)
         self.assertTrue(bank(host, guest[-10:]).missing)
-        guest[-1]["position"][0] = 3
-        self.assertIn("moving horizontally", " ".join(bank(host, guest).missing))
+        for row in guest:
+            row["t"] += 320_000
+        self.assertTrue(bank(host, guest).missing)

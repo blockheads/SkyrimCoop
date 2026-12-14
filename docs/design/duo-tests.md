@@ -90,18 +90,21 @@ the second stop. Use the road case for the paired exit. Both drives keep
 `drive.json` and `findings.json` even without video.
 
 - A horse can climb a rock in one frame. A large height step on the other
-  screen needs a corresponding step on the driver within 0.3 seconds. Use
-  the same 40-unit tolerance as the rider check. Match each step once in order.
-- Wait for the normal horizontal distances and 0.3 seconds at rest in X and Y.
-  Compare height over that same window in the two tracks. Allow the driver's
-  full range plus the usual 10 units for the reference and 12 for the drawn
-  root. If the driver keeps bobbing, the stop is inconclusive. Retain any
-  measured failure, including a jump during the drive.
+  screen needs a corresponding step on the driver within 0.15 seconds. Use
+  the same 40-unit tolerance as the rider check. Count consecutive large steps
+  in the same direction as one climb. Match each climb once in order.
+- Compare the entire drive. At each frame, take the driver's height range
+  from 0.15 seconds before to 0.15 seconds after. Allow the usual 10 units
+  outside it for the reference and 12 for the drawn root. Wait for the normal
+  horizontal distances and 0.3 seconds at rest in X and Y. The two games can
+  bob out of phase on the slope.
 
 On replay of `20261214-015843-review`, W1 caught an extra 106.0-unit drop and
-111.5-unit climb on the guest while the host climbed once. In W2 the guest
-driver varied by 21.9 units vertically at fixed X and Y. Neither drive in the
-road recording `20261214-022211-review` showed these problems.
+111.5-unit climb on the guest while the host climbed once. The copy then
+floated 44.2 units above the driver's range. In W2 the guest driver varied
+by 21.9 units vertically at fixed X and Y. The copy stayed within 7.3 units
+of the range over the drive. Both drives in the road recordings
+`20261214-022211-review` and `20261214-030655-review` stayed within one unit.
 
 ## Fresh-world results
 

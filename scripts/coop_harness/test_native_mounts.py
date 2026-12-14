@@ -72,7 +72,7 @@ class NativeSeats(unittest.TestCase):
                 else:
                     continue
                 for module in modules:
-                    self.assertIn(module, {"math", "statistics", "itertools", "dataclasses", "collections"}, path)
+                    self.assertIn(module, {"math", "statistics", "itertools", "dataclasses", "collections", "bisect"}, path)
 
     def test_mounted_join_requires_explicit_selection(self):
         runner = Runner()
@@ -718,6 +718,7 @@ class ExitCapture(unittest.TestCase):
 
     def test_bank_requires_the_drawn_horse_in_both_modes(self):
         self.ride.bank = True
+        self.bodies, self.events = exit_samples(self.ride.last, dict.fromkeys(checks.PLAYERS, [110] * 25))
         self.ctx.terrain_scan = Mock(return_value={"ok": True})
         with mounts.watch_drive(self.ride, "host"):
             pass  # The stub supplies rider frames instead of the requested horse.
