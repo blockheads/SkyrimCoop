@@ -8,6 +8,7 @@ from .. import probes
 from ..checks import Missing, combat, death, magic
 from ..evidence import check, sample, until
 from ..game import player_loaded
+from .actors import copy_reading, wait_copy
 from .magic import counters, frame, reading, selected, status, three_words
 from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
@@ -554,8 +555,7 @@ class CombatActions:
 
     def copy_health_matches(ctx, npc, copy):
         def pair():
-            guest = ctx.actors_on("client").get(str(copy)) or {}
-            return dict(copy=guest.get("health"), owner=ctx.host_npc_health(npc))
+            return copy_reading(ctx, "client", copy, "health", owner=ctx.host_npc_health(npc))
 
         until(ctx, f"[guest] {copy:X} shows {npc:X}'s health", pair, combat.health_matches, 5)
 
@@ -1061,9 +1061,8 @@ class CombatActions:
         before = npc_health(ctx, npc)
 
         def read():
-            row = dict(before=before, owner=ctx.host_npc_health(npc),
-                       copy=ctx.actors_on("client").get(str(copy), {}).get("health"))
-            if differences := combat.spell_damage(row):
+            row = copy_reading(ctx, "client", copy, "health", before=before, owner=ctx.host_npc_health(npc))
+            if row["present"] and (differences := combat.spell_damage(row)):
                 check(ctx, "the copy applied the spell itself", row, lambda _: differences)
             return row
 
@@ -1099,7 +1098,7 @@ class CombatActions:
                        lambda value: [] if combat.require(value, "killer", int) else ["no killer yet"], 5)
         check(ctx, f"[host] guest credited after {hit} hits", killer,
               lambda value: combat.expected(value, guest, "killer"))
-        until(ctx, "[guest] the wolf's copy dies too", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+        wait_copy(ctx, "[guest] the wolf's copy dies too", copy, "dead",
               lambda dead: combat.expected(dead, True, "copy dead"), 5)
         body_at_rest(ctx, npc, copy)
         ctx.hold()
@@ -1306,7 +1305,7 @@ def body_at_rest(ctx, npc, copy):
     rest = comes_to_rest(ctx, "[host] the wolf's body comes to rest",
                          lambda: (ctx.host_world(npc).get("placement") or {}).get("position"), 0.5)
     until(ctx, "[guest] the copy's body lies with it",
-          lambda: dict(owner=rest, copy=ctx.actors_on("client").get(str(copy), {}).get("actual")),
+          lambda: copy_reading(ctx, "client", copy, "actual", owner=rest),
           lambda row: combat.together(row, POSITION_TOLERANCE), 3)
 
 
@@ -1323,7 +1322,7 @@ def asked_damage(ctx, game):
 
 
 def victim_health(ctx, attacker, victim, copy):
-    return dict(owner=ctx.player_health(victim), copy=ctx.actors_on(attacker).get(str(copy), {}).get("health"))
+    return copy_reading(ctx, attacker, copy, "health", owner=ctx.player_health(victim))
 
 
 def observe_hit(ctx, attacker, victim, copy, weapon, before, initial):
@@ -1610,7 +1609,7 @@ def end_fight(ctx, survivor, npc, copy):
     ctx.attack(survivor)
     until(ctx, "the standing player's blow kills the enemy", lambda: ctx.host_npc_state(npc).get("dead"),
           lambda dead: combat.expected(dead, True, "wolf dead"), 8)
-    until(ctx, "the enemy's copy dies too", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+    wait_copy(ctx, "the enemy's copy dies too", copy, "dead",
           lambda dead: combat.expected(dead, True, "copy dead"), 5)
 
 

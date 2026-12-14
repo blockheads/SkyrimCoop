@@ -6,6 +6,7 @@ from ..actions.inventory import chest_list
 from ..actions.physics import GAMES, compare_worlds, describe_fields, place_before, player_position, record_bodies, ref_row
 from ..checks import Missing, bodies, chest
 from ..checks.inventory import equals, integer, point, ready
+from ..actions.actors import wait_copy
 from ..common import (
     BASE_PICKED,
     CREATED_ID,
@@ -487,7 +488,7 @@ def scenario_ragdoll_lies_as_host(ctx):
         with record_bodies(ctx, trace.name, refs, trace.samples, filename="ragdoll.json") as (trace.folder, _):
             ctx.draw("")
             kill_wolf(ctx, npc)
-            until(ctx, f"[guest] copy {copy:08X} dies", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+            wait_copy(ctx, f"[guest] copy {copy:08X} dies", copy, "dead",
                   lambda dead: equals(dead, True, "copy dead"), 15)
             ctx.ragdoll_lies_as_owner("", npc, "client", copy)
     finally:

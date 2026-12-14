@@ -3,6 +3,7 @@ import math
 import os
 import subprocess
 import time
+from ..errors import Inconclusive
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -45,9 +46,17 @@ def key(ctx, who, button, seconds):
 
 
 class InputActions:
-    def actors_on(ctx, instance):
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("actors", {})
+    def actors_on(ctx, instance, *, live=False):
+        game = ctx.game(instance)
+        if not live:
+            return (game.read_status() or {}).get("actors", {})
+        status = game.read_status(live=True) or {}
+        copies, world = status.get("actors"), status.get("world")
+        # ActorObservations fills the list only when the local player has loaded 3D.
+        if not (isinstance(copies, dict) and isinstance(status.get("player"), dict)
+                and isinstance(world, dict) and isinstance(world.get("20"), dict)):
+            raise Inconclusive(f"[{instance or 'host'}] no live player and copy list")
+        return copies
 
 
     def wait_on(ctx, instance, description, predicate, timeout=15):

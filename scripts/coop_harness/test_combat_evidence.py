@@ -506,7 +506,7 @@ class CombatPolls(unittest.TestCase):
         self.assertEqual(recover.call_args.args[4], 0xFF201)
         self.assertEqual(ctx.wait_for.call_args.args[0], "the enemy's copy dies too")
         self.assertEqual(ctx.wait_for.call_args.args[2], 5)
-        ctx.actors_on.assert_called_once_with("client")
+        ctx.actors_on.assert_called_once_with("client", live=True)
 
     def test_approach_fails_with_the_last_real_target_and_no_diagnostic_reread(self):
         ctx = context()

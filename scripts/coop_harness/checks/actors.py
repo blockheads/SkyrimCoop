@@ -6,6 +6,10 @@ from .inventory import integer, point
 from .session import differences, field
 
 
+def absent(row):
+    return [f"copy {row['form']:08X} is absent"] if row.get("present") is False else []
+
+
 def guest_copy(world):
     """The copy and its fields have to come from the same host snapshot."""
     field(world, "20", dict)

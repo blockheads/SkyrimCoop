@@ -1,5 +1,6 @@
 """Player actions, quest fragments and story events on the two games."""
 import time
+from ..actions.actors import wait_copy
 from ..common import (
     AB_VAMPIRE_01,
     ACTIVATE_KEY,
@@ -270,7 +271,7 @@ def scenario_death_stage_runs_once(ctx):
               dict(host=ctx.stage_script_state("", npc), guest=ctx.stage_script_state("client", copy)),
               story.death_scripts, setup=True)
         ctx.console_on("", f"{npc:08X}.kill")
-        until(ctx, f"guest copy {copy:08X} dies", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+        wait_copy(ctx, f"guest copy {copy:08X} dies", copy, "dead",
               lambda dead: expected(dead, True, "dead"), 15)
         until(ctx, "host death script ran", lambda: ctx.stage_script_state("", npc),
               lambda state: expected(state, "inactive", "host script"), 10)

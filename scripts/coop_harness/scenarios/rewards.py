@@ -4,6 +4,7 @@ import re
 from ..actions import dialogue, inventory
 from ..checks import quests, rewards
 from ..checks.story import expected, integer, present
+from ..actions.actors import wait_copy
 from ..common import GOLD
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -88,8 +89,7 @@ def position_giver(ctx, npc, goal):
     if type(giver.get("session_id")) is not int or giver["session_id"] < 0:
         raise Inconclusive("lost the staged quest giver's session id")
     copy = ctx.copy_of("client", giver["session_id"])
-    until(ctx, "quest giver's copy stands on the stage",
-          lambda: ctx.actors_on("client").get(str(copy), {}).get("actual"),
+    wait_copy(ctx, "quest giver's copy stands on the stage", copy, "actual",
           lambda position: rewards.on_stage(position, goal, 60), 10, setup=True)
     return copy
 

@@ -2,7 +2,8 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from .actions.actors import ActorsActions
+from .actions.actors import ActorsActions, wait_copy
+from .actions.input import InputActions
 from .checks import Missing, actors, followers, population
 from .common import POTENTIAL_MARRIAGE, SANDBOX_256, SANDBOX_1024, VILKAS
 from .errors import GameCrash, Inconclusive, TestFailure
@@ -17,6 +18,27 @@ def offline():
 
 
 class ActorEvidence(unittest.TestCase):
+    def test_absent_copy_fails_but_unloaded_player_or_lost_field_is_inconclusive(self):
+        ctx = offline()
+        ctx.actors_on = InputActions.actors_on.__get__(ctx)
+        read = ctx.game.return_value.read_status
+        loaded = dict(world={"20": {}}, player={}, actors={})
+
+        def alive():
+            return wait_copy(ctx, "copy alive", 87, "dead", lambda dead: [] if dead is False else ["dead"], 3)
+
+        for gap in (None, dict(loaded, player=None), dict(loaded, world={}), dict(loaded, actors={"87": {}})):
+            read.return_value = gap
+            with self.subTest(gap=gap), self.assertRaises(Inconclusive):
+                alive()
+        read.return_value = loaded
+        with self.assertRaisesRegex(TestFailure, "00000057 is absent") as failure:
+            alive()
+        self.assertEqual(failure.exception.verdict, "FAIL")
+        read.side_effect = [loaded, dict(loaded, actors={"87": dict(dead=False)})]
+        self.assertIs(alive(), False)
+        read.assert_called_with(live=True)
+
     def test_stack_extras_need_a_separate_exact_twin_and_an_answer(self):
         ctx = offline()
         rpc = ctx.game.return_value.rpc

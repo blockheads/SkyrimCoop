@@ -5,6 +5,7 @@ import time
 from ..actions import combat as play
 from ..actions.magic import frame, reading, status
 from ..checks import combat, death
+from ..actions.actors import wait_copy
 from ..common import FLAMES, INN, IRON_SWORD, LYDIA, MELEE_GAP, PAIR_TOLERANCE, WEAPON_DRAWN, WOLF
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
@@ -160,12 +161,12 @@ def scenario_death_host_npc(ctx):
             ctx.console_on("", f"{npc:X}.{command}")
             until(ctx, f"[host] NPC {command}", lambda: ctx.host_npc_state(npc).get("dead"),
                   lambda actual: combat.expected(actual, dead, "dead"), 10)
-            until(ctx, f"[guest] NPC copy {copy:X} {command}", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+            wait_copy(ctx, f"[guest] NPC copy {copy:X} {command}", copy, "dead",
                   lambda actual: combat.expected(actual, dead, "copy dead"), 15)
         ctx.console_on("", f"{npc:X}.setrestrained 1")
         ctx.console_on("", f"{npc:X}.removeallitems")
         sword(ctx, npc)
-        until(ctx, "the revived copy holds the sword", lambda: ctx.actors_on("client").get(str(copy), {}).get("equipped"),
+        wait_copy(ctx, "the revived copy holds the sword", copy, "equipped",
               lambda worn: [] if IRON_SWORD in combat.ids(worn, "equipment") else [f"sword missing from {worn}"], 15)
         ctx.place_before("", npc, MELEE_GAP)
         with AnimTrace(ctx, "resurrect-npc", {"": {npc: "npc"}, "client": {copy: "npc"}}, video=False) as trace:

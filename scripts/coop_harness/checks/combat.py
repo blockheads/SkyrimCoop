@@ -1,7 +1,7 @@
 """Combat observations, including zero health, detached targets and interrupted pairs."""
 import math
 
-from . import Missing
+from . import Missing, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
 from .pairs import BLOW_TOLERANCE, KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG
@@ -42,6 +42,8 @@ def moved(position, start, minimum, *, horizontal=False):
 
 
 def together(row, limit, *, strict=False):
+    if absent := actors.absent(row):
+        return absent
     gap = math.dist(point(row.get("owner"), "owner"), point(row.get("copy"), "copy"))
     if gap > limit or strict and gap == limit:
         return [f"copy {gap:.2f} units from owner, expected {'under' if strict else 'at most'} {limit:g}"]
@@ -61,11 +63,15 @@ def nearly_dead(health, limit, *, strict=False):
 
 
 def health_matches(row):
+    if absent := actors.absent(row):
+        return absent
     owner, copy = number(row.get("owner"), "owner health"), number(row.get("copy"), "copy health")
     return [] if abs(owner - copy) <= 1 else [f"health on owner {owner:g}, copy {copy:g}, tolerance 1"]
 
 
 def spell_landed(row):
+    if absent := actors.absent(row):
+        return absent
     return hit(row.get("owner"), row.get("before"), 1)
 
 

@@ -14,6 +14,28 @@ from ..game import between_visits
 from .magic import reading
 
 
+def copy_reading(ctx, game, form, key, **details):
+    """A loaded game can answer that a copy is absent. A lost status cannot."""
+    copies = ctx.actors_on(game, live=True)
+    name = str(form)
+    if name not in copies:
+        return dict(form=form, present=False, **details)
+    actor = copies[name]
+    if not isinstance(actor, dict):
+        raise Inconclusive(f"[{game or 'host'}] unreadable copy {form:X}")
+    if key not in actor or actor[key] is None:
+        raise Inconclusive(f"[{game or 'host'}] copy {form:X} has no {key} reading")
+    return dict(form=form, present=True, copy=actor[key], **details)
+
+
+def wait_copy(ctx, description, form, key, problems, seconds, *, setup=False):
+    def judge(row):
+        return actors.absent(row) or problems(row["copy"])
+
+    row = until(ctx, description, lambda: copy_reading(ctx, "client", form, key), judge, seconds, setup=setup)
+    return row["copy"]
+
+
 def bodies_loaded(ctx, npc, copy, description):
     def fades():
         return {"guest" if game else "host": (ctx.actor_state(game, form).get("mod") or {}).get("fade_state")
