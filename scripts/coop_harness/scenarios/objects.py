@@ -1,170 +1,215 @@
-"""Scenarios objects for the co-op harness."""
+"""The guest operates scripted objects in the host's world."""
+from ..actions.physics import place_before
+from ..actions.inventory import count_now, wait_count
+from ..checks import ownership as objects
+from ..checks.inventory import counts, equals
 from ..common import (
-    CLAW_RINGS,
-    DOOR_CLOSED,
-    DOOR_OPEN,
-    HALLDIR_STAFF,
-    HOME_CELL,
-    KOLBJORN_CELL,
-    KOLBJORN_PLATE,
-    REBELS_CAIRN_CELL,
-    RED_EAGLE_SWORD,
-    SECRET_DOOR,
-    SOLJUND_CELL,
-    SOLJUND_FIRE_DAMAGE,
-    SOLJUND_TRIGGER,
-    SWORD_BOX,
-    SWORD_IN_STONE,
+    CLAW_RINGS, DOOR_CLOSED, DOOR_OPEN, HALLDIR_STAFF, HOME_CELL, KOLBJORN_CELL, KOLBJORN_PLATE,
+    PLATE_SCRIPT, REBELS_CAIRN_CELL, RED_EAGLE_SWORD, SECRET_DOOR, SOLJUND_CELL, SOLJUND_FIRE_DAMAGE,
+    SOLJUND_SCRIPT, SOLJUND_TRIGGER, SWORD_BOX, SWORD_IN_STONE,
 )
+from ..comparisons import pose_difference, reference_differences
+from ..errors import cleanup
+from ..evidence import check, sample, until
+
+GAMES = ("", "client")
+RING_SCRIPT = "HallofStoriesDiskScript"
+
+
+def script_state(ctx, game, ref, script):
+    # An empty state on a bound script is meaningful. An unanswered command is not a state.
+    reply = ctx.game(game).rpc({"cmd": "script_state", "object": ref, "script": script}) or {}
+    state = reply.get("state")
+    return state.lower() if reply.get("ok") and isinstance(state, str) else None
 
 
 def scenario_plate_counts_client(ctx):
-    """The client walks across a pressure plate whose unpatched vanilla script only reacts to the player:
-    on the host its character counts as the player (docs/design/party-model.md, "A client's actions on
-    the host", rule 1), so the host's plate goes down under it and comes up again behind it."""
+    """Walking over the pressure plate depresses it and releases it again on the host."""
+    def plate(game):
+        return script_state(ctx, game, KOLBJORN_PLATE, PLATE_SCRIPT)
+
     try:
         ctx.both_go(KOLBJORN_CELL)
-        for name in ("", "client"):
-            if ctx.plate_state(name) != "waiting":
-                raise ctx.failure(f"[{name or 'host'}] plate {KOLBJORN_PLATE:X} is '{ctx.plate_state(name)}', not Waiting, to begin with")
-        ctx.place_before("client", KOLBJORN_PLATE, 150)
+        check(ctx, f"plate {KOLBJORN_PLATE:X} starts up", dict(host=plate(""), guest=plate("client")),
+              lambda row: counts(row, dict(host="waiting", guest="waiting")), setup=True)
+        place_before(ctx, "client", KOLBJORN_PLATE, 150)
         ctx.press("client", "forward")
         try:
-            ctx.wait_for("[host] the plate is down under the client's character", lambda: ctx.plate_state("") == "intrigger", 10)
-            ctx.wait_for("[host] the plate is up again behind it", lambda: ctx.plate_state("") == "waiting", 10)
+            until(ctx, "[host] plate down under the guest", lambda: plate(""),
+                  lambda state: equals(state, "intrigger", "plate"), 10)
+            until(ctx, "[host] plate up behind the guest", lambda: plate(""),
+                  lambda state: equals(state, "waiting", "plate"), 10)
         finally:
-            ctx.release("client", "forward")
+            with cleanup(ctx):
+                ctx.release("client", "forward")
     finally:
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
 
 def scenario_sword_box_asks_client(ctx):
-    """The client puts Red Eagle's sword in the stone and takes it back. On the host the box's check
-    counts its character as the player (rule 1), and the script the box starts asks that character for
-    the sword and hands it back to it (rule 2, docs/design/party-model.md): the host's player, who has
-    none, opens the door all the same and never gets the sword. The client's own box runs nothing
-    (world-state sync step 5): its sword goes once and comes back once, its door opens from the host's, and
-    it sees the host's script swap the box and the sword in the stone (step 6, enabled state). The client carries
-    a staff worth more than its axe: when the script takes the sword from the host's copy, the engine picks a
-    weapon for the copy (an NPC losing an item), which a copy refuses: it keeps its owner's hands."""
+    """The host's script takes and returns the guest's sword once and swaps the visible references."""
     ctx.console_on("client", f"player.additem {HALLDIR_STAFF:X} 1")
     try:
         ctx.both_go(REBELS_CAIRN_CELL)
         copy = ctx.client_on_host()
         _, since = ctx.log_trail("")
-        for name in ("", "client"):
-            if ctx.door_state(name, SECRET_DOOR) != DOOR_CLOSED:
-                raise ctx.failure(f"[{name or 'host'}] secret door {SECRET_DOOR:X} is not closed to begin with")
-        if ctx.item_count("", 0x14, RED_EAGLE_SWORD):
-            raise ctx.failure("[host] the host's player holds Red Eagle's sword to begin with")
-        for name in ("", "client"):
-            ctx.place_before(name, SECRET_DOOR, 400)
+        check(ctx, "both secret doors start closed and the host has no sword",
+              dict(host=ctx.door_state("", SECRET_DOOR), guest=ctx.door_state("client", SECRET_DOOR),
+                   swords=ctx.item_count("", 0x14, RED_EAGLE_SWORD)),
+              lambda row: objects.starting_door(row, DOOR_CLOSED), setup=True)
+        for game in GAMES:
+            place_before(ctx, game, SECRET_DOOR, 400)
         ctx.console_on("client", f"player.additem {RED_EAGLE_SWORD:08X} 1")
-        ctx.wait_for("[host] the client's character holds the sword", lambda: ctx.item_count("", copy, RED_EAGLE_SWORD) == 1, 5)
-        ctx.activate_on("client", SWORD_BOX)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] secret door {SECRET_DOOR:X} opens", lambda name=name: ctx.door_state(name, SECRET_DOOR) == DOOR_OPEN, 15)
-        ctx.wait_for("[client] the player gave up the sword", lambda: ctx.item_count("client", 0x14, RED_EAGLE_SWORD) == 0, 5)
-        if ctx.item_count("", 0x14, RED_EAGLE_SWORD):
-            raise ctx.failure("[host] the host's player holds a sword it never had")
-        ctx.wait_for("[host] the copy gave up the sword", lambda: ctx.item_count("", copy, RED_EAGLE_SWORD) == 0, 5)
-        if HALLDIR_STAFF in ctx.copy_equips("", copy, since):
-            raise ctx.failure("[host] the copy equipped the staff its owner never held when the sword was taken from it")
-        # The host's script swaps the box for the sword in the stone; the client sees it from the host (step 6).
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the sword stands in the stone, the box is gone",
-                     lambda name=name: ctx.ref_enabled(name, SWORD_IN_STONE) and ctx.ref_enabled(name, SWORD_BOX) is False, 5)
-        ctx.activate_on("client", SWORD_IN_STONE)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] secret door {SECRET_DOOR:X} closes", lambda name=name: ctx.door_state(name, SECRET_DOOR) == DOOR_CLOSED, 15)
-        ctx.wait_for("[client] the player has the sword back", lambda: ctx.item_count("client", 0x14, RED_EAGLE_SWORD) == 1, 5)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the box is back, the stone empty",
-                     lambda name=name: ctx.ref_enabled(name, SWORD_BOX) and ctx.ref_enabled(name, SWORD_IN_STONE) is False, 5)
-        if ctx.item_count("", 0x14, RED_EAGLE_SWORD):
-            raise ctx.failure("[host] the sword went to the host's player, not the client's character")
-        if (swords := ctx.item_count("client", 0x14, RED_EAGLE_SWORD)) != 1:
-            raise ctx.failure(f"[client] the player holds {swords} swords: the box's script ran more than once")
+        wait_count(ctx, "[host] the guest copy holds the sword", "", copy, RED_EAGLE_SWORD, 1, 5)
+        insert_sword(ctx, copy, since)
+        recover_sword(ctx)
     finally:
-        if swords := ctx.item_count("client", 0x14, RED_EAGLE_SWORD):
-            ctx.console_on("client", f"player.removeitem {RED_EAGLE_SWORD:08X} {swords}")
-        ctx.console_on("client", f"player.removeitem {HALLDIR_STAFF:X} 1")
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            if swords := count_now(ctx, "client", 0x14, RED_EAGLE_SWORD):
+                ctx.console_on("client", f"player.removeitem {RED_EAGLE_SWORD:08X} {swords}")
+        with cleanup(ctx):
+            ctx.console_on("client", f"player.removeitem {HALLDIR_STAFF:X} 1")
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+def secret_door(ctx, state):
+    for game in GAMES:
+        until(ctx, f"[{game or 'host'}] secret door {SECRET_DOOR:X} reaches state {state}",
+              lambda: ctx.door_state(game, SECRET_DOOR), lambda value: equals(value, state, "door state"), 15)
+
+
+def stone(ctx, inserted):
+    for game in GAMES:
+        until(ctx, f"[{game or 'host'}] {'sword in stone' if inserted else 'box restored'}",
+              lambda: dict(sword=ctx.ref_enabled(game, SWORD_IN_STONE), box=ctx.ref_enabled(game, SWORD_BOX)),
+              lambda row: objects.stone(row, inserted), 5)
+
+
+def insert_sword(ctx, copy, since):
+    ctx.activate_on("client", SWORD_BOX)
+    secret_door(ctx, DOOR_OPEN)
+    wait_count(ctx, "[guest] gave up the sword", "client", 0x14, RED_EAGLE_SWORD, 0, 5)
+    check(ctx, "[host] no sword appeared", ctx.item_count("", 0x14, RED_EAGLE_SWORD), lambda n: equals(n, 0, "swords"))
+    wait_count(ctx, "[host] copy gave up the sword", "", copy, RED_EAGLE_SWORD, 0, 5)
+    check(ctx, "[host] copy kept the owner's hands", sorted(ctx.copy_equips("", copy, since)),
+          lambda forms: objects.stayed_unequipped(forms, HALLDIR_STAFF))
+    stone(ctx, True)
+
+
+def recover_sword(ctx):
+    ctx.activate_on("client", SWORD_IN_STONE)
+    secret_door(ctx, DOOR_CLOSED)
+    wait_count(ctx, "[guest] got the sword back", "client", 0x14, RED_EAGLE_SWORD, 1, 5)
+    stone(ctx, False)
+    check(ctx, "only the guest got one sword back",
+          dict(host=ctx.item_count("", 0x14, RED_EAGLE_SWORD), guest=ctx.item_count("client", 0x14, RED_EAGLE_SWORD)),
+          lambda row: counts(row, dict(host=0, guest=1)))
+
 
 def scenario_statue_fires_at_client(ctx):
-    """The client walks into Soljund's boss trigger: on the host its character counts as the player
-    (rule 1), and the updates the trigger registers for run for it (rule 2), so the host's fire statue
-    shoots at the client's character, not at the host's player, who stands out of the way. Checked by the
-    host's own hits; the client's own trigger runs nothing (world-state sync step 5), and the host's hit
-    burns the client's player through its game. No god mode: it keeps the hit from landing at all."""
+    """Only the host's trigger runs. Its statue hits the guest copy and burns the guest player."""
     try:
         ctx.both_go(SOLJUND_CELL)
         copy = ctx.client_on_host()
         _, since = ctx.engine_events("")
-        _, client_since = ctx.engine_events("client")
-        ctx.place_before("client", SOLJUND_TRIGGER, 200)
+        _, guest_since = ctx.engine_events("client")
+        place_before(ctx, "client", SOLJUND_TRIGGER, 200)
         ctx.press("client", "forward")
         try:
-            ctx.wait_for("[host] the trigger is polling", lambda: ctx.boss_trigger_state("") == "polling", 10)
+            until(ctx, "[host] the trigger is polling", lambda: script_state(ctx, "", SOLJUND_TRIGGER, SOLJUND_SCRIPT),
+                  lambda state: equals(state, "polling", "trigger"), 10)
         finally:
-            ctx.release("client", "forward")
-        ctx.wait_for("[host] the statue's fire hits the client's character", lambda: copy in ctx.fire_hits(since), 15)
-        if 0x14 in ctx.fire_hits(since):
-            raise ctx.failure("[host] the statue's fire hit the host's player too")
-        if ctx.boss_trigger_state("client") == "polling":
-            raise ctx.failure("[client] its own trigger ran (world-state sync step 5): its statue would fire too")
-        # Its owner's game applies the host's hit (MagicTarget: the host's world on a guest's character).
-        ctx.wait_for("[client] the host's fire burns the player", lambda: any(
-            e.get("kind") == "magic_effect_apply" and e.get("target") == 0x14 and e.get("effect") == SOLJUND_FIRE_DAMAGE
-            for e in ctx.engine_events("client", client_since)[0]), 5)
+            with cleanup(ctx):
+                ctx.release("client", "forward")
+        watch_statue(ctx, since, copy)
+        check(ctx, "[guest] its own trigger stayed idle", script_state(ctx, "client", SOLJUND_TRIGGER, SOLJUND_SCRIPT),
+              objects.guest_trigger)
+        until(ctx, "[guest] the host's fire burns the player",
+              lambda: [dict(target=e.get("target"), effect=e.get("effect"))
+                       for e in ctx.engine_events("client", guest_since)[0] if e.get("kind") == "magic_effect_apply"],
+              lambda row: objects.burns(row, SOLJUND_FIRE_DAMAGE), 5)
     finally:
-        for name in ("", "client"):
-            ctx.console_on(name, "player.restoreav health 1000")
-        ctx.both_go(HOME_CELL)
+        for game in GAMES:
+            with cleanup(ctx):
+                ctx.console_on(game, "player.restoreav health 1000")
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+def watch_statue(ctx, since, copy):
+    def hits():
+        targets = sorted(ctx.fire_hits(since))
+        if 0x14 in targets:
+            problems = objects.statue_hits(targets, copy)
+            sample(ctx, "statue hit the host", targets, problems)
+            raise ctx.failure(" | ".join(problems))
+        return targets
+
+    until(ctx, "[host] the statue hits only the guest character", hits, lambda row: objects.statue_hits(row, copy), 15)
+
 
 def scenario_ring_turns_for_client(ctx):
-    """The client turns a ring of a claw door three times round. On the host the ring's check counts
-    its character as the player (rule 1, docs/design/party-model.md), so the host's ring turns with it.
-    The client runs no world script (it never ran the ring's: its script has no state); its ring turns as
-    the host's does, from the host's animations."""
+    """Three guest activations turn the host's script and both visible rings."""
     ring = next(iter(CLAW_RINGS))
     try:
         ctx.before_claw_door()
-        start = ctx.claw_door_state("", ring)
-        if not start.startswith("position"):
-            raise ctx.failure(f"[host] ring {ring:X} is '{start}' to begin with")
-        ctx.wait_for(f"[client] ring {ring:X} looks as the host's to begin with", lambda: ctx.ring_looks_alike(ring), 5)
-        position = int(start[-1])
+        state = starting_ring(ctx, ring)
+        same_pose(ctx, ring, 5, setup=True)
         for _ in range(3):
-            position = position % 3 + 1
+            state = objects.turned(state)
             ctx.activate_on("client", ring)
-            ctx.wait_for(f"[host] ring {ring:X} turns to position {position}",
-                     lambda: ctx.claw_door_state("", ring) == f"position0{position}", 10)
-            ctx.wait_for(f"[client] ring {ring:X} turned as the host's", lambda: ctx.ring_looks_alike(ring), 10)
-            if state := ctx.claw_door_state("client", ring):
-                raise ctx.failure(f"[client] ring {ring:X}'s own script ran: it is '{state}'")
+            ring_turn(ctx, ring, state)
+            same_pose(ctx, ring, 10)
+            check(ctx, f"[guest] ring {ring:X} script stayed idle", script_state(ctx, "client", ring, RING_SCRIPT),
+                  lambda state: equals(state, "", "guest ring state"))
     finally:
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
 
 def scenario_late_join_gets_ring_pose(ctx):
-    """The host turns a claw door's ring while the client is away; the client rejoins at the door. Its ring was
-    never animated there, so only the cell's state (the ring's graph, kGraph) can show the host's turn."""
+    """A rejoining guest sees a ring turned while away, without having seen the animation."""
     ring = next(iter(CLAW_RINGS))
+    start = None
     try:
         ctx.before_claw_door()
-        ctx.wait_for(f"[client] ring {ring:X} looks as the host's to begin with", lambda: ctx.ring_looks_alike(ring), 5)
-        start = ctx.claw_door_state("", ring)
+        same_pose(ctx, ring, 5, setup=True)
+        start = starting_ring(ctx, ring)
         ctx.disconnect_client()
         ctx.console_on("", f"{ring:X}.activate player")
-        turned = f"position0{int(start[-1]) % 3 + 1}"
-        ctx.wait_for(f"[host] ring {ring:X} turns to {turned}", lambda: ctx.claw_door_state("", ring) == turned, 10)
+        ring_turn(ctx, ring, objects.turned(start))
         ctx.rejoin_client()
-        ctx.wait_for(f"[client] ring {ring:X} looks as the host's turned one", lambda: ctx.ring_looks_alike(ring), 15)
+        same_pose(ctx, ring, 15)
     finally:
-        # Back to where it was: two more turns.
-        for _ in range(2):
-            if ctx.claw_door_state("", ring) != start:
-                before = ctx.claw_door_state("", ring)
-                ctx.console_on("", f"{ring:X}.activate player")
-                ctx.wait_for(f"[host] ring {ring:X} turns on", lambda: ctx.claw_door_state("", ring) != before, 10)
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            if start is not None:
+                restore_ring(ctx, ring, start)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
 
+
+def starting_ring(ctx, ring):
+    return check(ctx, f"[host] starting position of ring {ring:X}", script_state(ctx, "", ring, RING_SCRIPT),
+                 objects.ring_start, setup=True)
+
+
+def ring_turn(ctx, ring, state):
+    until(ctx, f"[host] ring {ring:X} turns to {state}", lambda: script_state(ctx, "", ring, RING_SCRIPT),
+          lambda value: equals(value, state, "ring state"), 10)
+
+
+def same_pose(ctx, ring, seconds, *, setup=False):
+    until(ctx, f"ring {ring:X} has the same pose and record in both games",
+          lambda: dict(host=ctx.world_state("", [ring]).get(ring), guest=ctx.world_state("client", [ring]).get(ring)),
+          lambda row: objects.ring_pose(row, reference_differences, pose_difference), seconds, setup=setup)
+
+
+def restore_ring(ctx, ring, start):
+    for _ in range(2):
+        before = starting_ring(ctx, ring)
+        if before != start:
+            ctx.console_on("", f"{ring:X}.activate player")
+            until(ctx, f"[host] ring {ring:X} turns on", lambda: script_state(ctx, "", ring, RING_SCRIPT),
+                  lambda state: objects.changed(state, before), 10)

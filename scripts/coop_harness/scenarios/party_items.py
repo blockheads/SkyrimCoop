@@ -2,10 +2,16 @@
 player carrying a mirror named "[Q] <name>"; a drop or a store takes it from everyone, a pickup or a take gives it back
 to everyone. A key or the story's gift is copied: every player gets its own, plain. Each step is checked on every
 player: each game's own player and its copy of the other."""
-from ..common import ACTIVATE_KEY, BASELINE_SAVE, DOWN_KEY, FORM_DELETED, FORM_DISABLED, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
-from ..errors import TestFailure
+from ..actions.physics import place_before
+from ..actions.inventory import bind_alias, count_now, open_menus, placed_refs, purses, wait_count
+from ..checks import Missing, chest as container, inventory, items, menus
+from ..checks.inventory import counts, equals, menu_state, message
+from ..common import ACTIVATE_KEY, BASELINE_SAVE, DOWN_KEY, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
+from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..evidence import check, sample, until
 from ..utilities import log
 
+GAMES = ("", "client")
 KEY = 0x93B08  # Key to Breezehome: a key (KEYM) is copied to every player; one an alias holds is the party's
 TAGGED = "[Q] Key to Breezehome"
 
@@ -18,49 +24,83 @@ def other(game):
     return "" if game == "client" else "client"
 
 
+def holders(ctx):
+    return [(f"{name(game)} {who}", game, holder) for game in GAMES
+            for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))) if holder is not None]
+
+
+def item_stacks(ctx, game, holder, item):
+    return [st for st in ctx.item_stacks(game, holder) if st["item"] == item]
+
+
+def party_stacks(ctx, item):
+    return {who: item_stacks(ctx, game, holder, item) for who, game, holder in holders(ctx)}
+
+
+def carry_count(ctx, item):
+    return {who: ctx.item_count(game, holder, item) for who, game, holder in holders(ctx)}
+
+
+def stacks_of(ctx, item, match):
+    """A None match includes plain stacks too. Keep unread counts distinct from zero."""
+    if match is None:
+        return carry_count(ctx, item)
+    return items.named_stacks(party_stacks(ctx, item), match)
+
+
+def everyone_has(ctx, item, match, count, what):
+    expected = items.everyone(count)
+    label = f"every player carries {count} of {what}"
+    if match is None:
+        until(ctx, label, lambda: carry_count(ctx, item), lambda row: counts(row, expected), 15)
+    else:
+        until(ctx, label, lambda: party_stacks(ctx, item),
+              lambda row: counts(items.named_stacks(row, match), expected), 15)
+
+
+def tagged_key(stack):
+    return stack["name"] == TAGGED
+
+
 def tagged_keys(ctx, game, holder):
-    return sum(st["count"] for st in ctx.item_stacks(game, holder) if st["item"] == KEY and st["name"] == TAGGED)
+    return items.stack_count(item_stacks(ctx, game, holder, KEY), tagged_key)
 
 
 def carried(ctx):
-    """The tagged keys each player carries on each game: {"host player": 1, "host copy": 1, ...}."""
-    counts = {}
-    for game in ("", "client"):
-        for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))):
-            if holder is not None:
-                counts[f"{name(game)} {who}"] = tagged_keys(ctx, game, holder)
-    return counts
+    return stacks_of(ctx, KEY, tagged_key)
 
 
 def all_carry(ctx, count, step):
-    try:
-        ctx.wait_for(f"every player carries {count} of {TAGGED} ({step})",
-                     lambda: len(now := carried(ctx)) == 4 and set(now.values()) == {count}, 10)
-    except TestFailure as error:
-        stacks = {f"{name(g)} {who}": [(f"{st['item']:X}", st["name"], st["count"]) for st in ctx.item_stacks(g, holder) if st["item"] == KEY]
-                  for g in ("", "client") for who, holder in (("player", 0x14), ("copy", ctx.player_copy(g))) if holder is not None}
-        raise ctx.failure(f"{error}: carried {carried(ctx)}; the key's stacks {stacks}") from None
+    until(ctx, f"every player carries {count} of {TAGGED} ({step})", lambda: party_stacks(ctx, KEY),
+          lambda row: counts(items.named_stacks(row, tagged_key), items.everyone(count)), 10)
 
 
 def loose_keys(ctx, game):
-    return [ref for ref, fields in ctx.world_state(game).items()
-            if fields["base"] == KEY and not fields["flags"] & (FORM_DELETED | FORM_DISABLED)]
+    return loose_of(ctx, game, KEY)
+
+
+def key_state(ctx, *, setup=False):
+    """A tagged copy is a violation even if the next poll finds the right count."""
+    bags = holders(ctx)
+    tagged = {who: tagged_keys(ctx, game, holder) for who, game, holder in bags}
+    if problems := items.no_tags(tagged):
+        sample(ctx, "copied key is plain", tagged, problems)
+        message = f"{TAGGED}: " + " | ".join(problems)
+        raise Inconclusive(message) if setup else ctx.failure(message)
+    return dict(tagged=tagged, counts={who: ctx.item_count(game, holder, KEY) for who, game, holder in bags})
 
 
 def plain_keys(ctx):
-    """Each player's keys, none tagged allowed: {"host player": 1, ...}; a tagged one fails at once."""
-    if (tagged := {who: n for who, n in carried(ctx).items() if n}):
-        raise ctx.failure(f"a player carries {TAGGED}, a copied key is plain: {tagged}")
-    return stacks_of(ctx, KEY, None)
+    return key_state(ctx)["counts"]
 
 
 def keys_are(ctx, wanted, step):
-    """Each player's keys reach `wanted` ({"host player": 1, ...}; who it leaves out: any)."""
-    try:
-        ctx.wait_for(f"the players' keys are {wanted} ({step})",
-                     lambda: all(plain_keys(ctx).get(who) == n for who, n in wanted.items()), 10)
-    except TestFailure as error:
-        raise ctx.failure(f"{error}: carried {plain_keys(ctx)}") from None
+    until(ctx, f"plain keys after {step}", lambda: key_state(ctx), lambda row: counts(row["counts"], wanted), 10)
+
+
+def key_in_chest(ctx, chest):
+    for game in GAMES:
+        wait_count(ctx, f"[{name(game)}] the chest holds the key", game, chest, KEY, 1, 10)
 
 
 def scenario_party_item_moves(ctx, finder):
@@ -70,50 +110,47 @@ def scenario_party_item_moves(ctx, finder):
     keeper = other(finder)
     chest = SMALL_CHEST
     before = ctx.container_items("", chest)
-    held = {item: ctx.item_count(keeper, 0x14, item) or 0 for item in before}
-    lying = {game: set(loose_keys(ctx, game)) for game in ("", "client")}
-    everyone = lambda n: {f"{name(g)} {who}": n for g in ("", "client") for who in ("player", "copy")}
-    keeper_has = lambda n: {**everyone(1), f"{name(keeper)} player": n, f"{name(finder)} copy": n}
+    held = {item: count_now(ctx, keeper, 0x14, item) for item in before}
+    lying = {game: set(loose_keys(ctx, game)) for game in GAMES}
+    check(ctx, "no player starts with a key", key_state(ctx, setup=True),
+          lambda row: counts(row["counts"], items.everyone(0)), setup=True)
     try:
-        if any(plain_keys(ctx).values()):
-            raise ctx.failure(f"a player carries the key to begin with: {plain_keys(ctx)}")
         ctx.player_command(finder, {"cmd": "give_item", "item": KEY})
-        keys_are(ctx, everyone(1), f"the {name(finder)}'s player found it")
-        for game in ("", "client"):
-            ctx.wait_for(f"[{name(game)}] its chat tells the party got the key",
-                         lambda game=game: any("Key to Breezehome for the party" in line for line in ctx.system_chat(game)), 10)
+        keys_are(ctx, items.everyone(1), f"the {name(finder)} found it")
+        for game in GAMES:
+            until(ctx, f"[{name(game)}] chat announces the party key", lambda: ctx.system_chat(game),
+                  lambda lines: message(lines, "Key to Breezehome for the party"), 10)
 
         ctx.player_command(keeper, {"cmd": "drop", "item": KEY, "plain": True})
-        keys_are(ctx, keeper_has(0), f"the {name(keeper)}'s player dropped its own")
-        dropped = ctx.wait_for(f"[{name(keeper)}] the dropped key lies in its world",
-                               lambda: next(iter(set(loose_keys(ctx, keeper)) - lying[keeper]), None), 10)
+        keys_are(ctx, items.keepers(finder, 0), f"the {name(keeper)} dropped its own")
+        dropped = until(ctx, f"[{name(keeper)}] the dropped key lies in its world",
+                        lambda: sorted(set(loose_keys(ctx, keeper)) - lying[keeper]), inventory.has_ref, 10)[0]
         ctx.player_command(keeper, {"cmd": "activate", "object": dropped})
-        keys_are(ctx, everyone(1), f"the {name(keeper)}'s player picked it up again")
+        keys_are(ctx, items.everyone(1), f"the {name(keeper)} picked it up again")
         ctx.hold()
-        keys_are(ctx, everyone(1), "nobody got a second")
+        keys_are(ctx, items.everyone(1), "waiting for a second copy")
 
         ctx.player_command(keeper, {"cmd": "store", "item": KEY, "plain": True, "container": chest})
-        keys_are(ctx, keeper_has(0), f"the {name(keeper)}'s player stored its own in the chest")
-        for game in ("", "client"):
-            ctx.wait_for(f"[{name(game)}] the chest holds the key",
-                         lambda game=game: (ctx.item_count(game, chest, KEY) or 0) == 1, 10)
+        keys_are(ctx, items.keepers(finder, 0), f"the {name(keeper)} stored its own in the chest")
+        key_in_chest(ctx, chest)
         ctx.take_all(keeper, chest)
-        keys_are(ctx, everyone(1), f"the {name(keeper)}'s player took it out")
-        log(f"carried: {plain_keys(ctx)}")
+        keys_are(ctx, items.everyone(1), f"the {name(keeper)} took it out")
     finally:
-        for game in ("", "client"):
-            if (keys := ctx.item_count(game, 0x14, KEY) or 0) > 0:
-                ctx.console_on(game, f"player.removeitem {KEY:X} {keys}")
-            for ref in set(loose_keys(ctx, game)) - lying[game]:
-                ctx.console_on(game, f"{ref:X}.disable")
-                ctx.console_on(game, f"{ref:X}.markfordelete")
-        if (stored := ctx.item_count("", chest, KEY) or 0) > 0:
-            ctx.console_on("", f"{chest:X}.removeitem {KEY:X} {stored}")
-        for item, count in before.items():  # what Take All took, back in the chest
-            if (taken := (ctx.item_count(keeper, 0x14, item) or 0) - held[item]) > 0:
-                ctx.console_on(keeper, f"player.removeitem {item:X} {taken}")
-            if (missing := count - (ctx.item_count("", chest, item) or 0)) > 0:
-                ctx.console_on("", f"{chest:X}.additem {item:X} {missing}")
+        with cleanup(ctx):
+            items_cleanup(ctx, KEY, lying)
+        with cleanup(ctx):
+            remove_stored_key(ctx, chest)
+        for item, count in before.items():
+            with cleanup(ctx):
+                if (taken := count_now(ctx, keeper, 0x14, item) - held[item]) > 0:
+                    ctx.console_on(keeper, f"player.removeitem {item:X} {taken}")
+                if (missing := count - count_now(ctx, "", chest, item)) > 0:
+                    ctx.console_on("", f"{chest:X}.additem {item:X} {missing}")
+
+
+def remove_stored_key(ctx, chest):
+    if (stored := count_now(ctx, "", chest, KEY)) > 0:
+        ctx.console_on("", f"{chest:X}.removeitem {KEY:X} {stored}")
 
 
 def scenario_party_item_moves_host(ctx):
@@ -131,94 +168,64 @@ REWARD_QUEST, REWARD_STAGE = 0xDB851, 35
 CLAW_QUEST, CLAW_ALIAS, CLAW = 0x39645, 11, 0x39647  # MS13 and its GoldenClaw alias (a quest object)
 
 
-def holders(ctx):
-    return [(f"{name(game)} {who}", game, holder) for game in ("", "client")
-            for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))) if holder is not None]
-
-
-def stacks_of(ctx, item, match):
-    """{"host player": n, ...}: each player's count of the item's stacks with extra data that match (a match of None:
-    every stack, plain ones too)."""
-    if match is None:
-        return {who: ctx.item_count(game, holder, item) or 0 for who, game, holder in holders(ctx)}
-    return {who: sum(st["count"] for st in ctx.item_stacks(game, holder) if st["item"] == item and match(st))
-            for who, game, holder in holders(ctx)}
-
-
-def everyone_has(ctx, item, match, count, what):
-    try:
-        ctx.wait_for(f"every player carries {count} of {what}",
-                     lambda: len(now := stacks_of(ctx, item, match)) == 4 and set(now.values()) == {count}, 15)
-    except TestFailure as error:
-        everything = stacks_of(ctx, item, None)
-        raise ctx.failure(f"{error}: matching {stacks_of(ctx, item, match)}, of any kind {everything}") from None
-
-
 def scenario_party_reward_reaches_everyone(ctx):
     """A quest's own stage fragment gives the player an item (Cidhna Mine's skooma): every player gets its own copy,
     plain, and every game's chat says the party received it."""
-    before = stacks_of(ctx, REWARD, None)
+    before = check(ctx, "starting skooma counts", carry_count(ctx, REWARD), items.starting_counts, setup=True)
     try:
         ctx.console_on("", f"resetquest {REWARD_QUEST:X}")
         ctx.console_on("", f"startquest {REWARD_QUEST:X}")
-        ctx.wait_for("[host] the favour's quest runs", lambda: ctx.quest_snapshot("", REWARD_QUEST)["flags"] & 1, 10)
+        until(ctx, "[host] the favour's quest runs", lambda: ctx.quest_snapshot("", REWARD_QUEST).get("flags"),
+              items.running, 10, setup=True)
         ctx.reset_quest_fragments()
         ctx.console_on("", f"setstage {REWARD_QUEST:X} {REWARD_STAGE}")
-        try:
-            ctx.wait_for("every player and copy carries one more skooma",
-                         lambda: all(n == before.get(who, 0) + 1 for who, n in stacks_of(ctx, REWARD, None).items()), 15)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: skooma {stacks_of(ctx, REWARD, None)} (was {before}); the quest "
-                              f"{ctx.quest_snapshot('', REWARD_QUEST)}; its fragments run "
-                              f"{ctx.player_command('', {'cmd': 'quest_fragments', 'quest': REWARD_QUEST})}") from None
-        tagged = {who: n for who, n in stacks_of(ctx, REWARD, lambda st: st["name"].startswith("[Q] ")).items() if n}
-        if tagged:
-            raise ctx.failure(f"a copied reward is tagged: {tagged}")
-        for game in ("", "client"):
-            ctx.wait_for(f"[{name(game)}] its chat says the party received it",
-                         lambda game=game: any(line.endswith("The party received Skooma") for line in ctx.system_chat(game)), 10)
+        until(ctx, "every player and copy carries one more skooma", lambda: reward_state(ctx),
+              lambda row: items.reward(row["counts"], before), 15)
+        check(ctx, "the copied reward is plain", party_stacks(ctx, REWARD), items.plain_reward)
+        for game in GAMES:
+            until(ctx, f"[{name(game)}] chat says the party received it", lambda: ctx.system_chat(game),
+                  lambda lines: message(lines, "The party received Skooma", suffix=True), 10)
     finally:
-        for game in ("", "client"):
-            if (extra := (ctx.item_count(game, 0x14, REWARD) or 0) - before.get(f"{name(game)} player", 0)) > 0:
-                ctx.console_on(game, f"player.removeitem {REWARD:X} {extra}")
-        ctx.console_on("", f"resetquest {REWARD_QUEST:X}")
-        ctx.console_on("", f"stopquest {REWARD_QUEST:X}")
+        for game in GAMES:
+            with cleanup(ctx):
+                if (extra := count_now(ctx, game, 0x14, REWARD) - before[f"{name(game)} player"]) > 0:
+                    ctx.console_on(game, f"player.removeitem {REWARD:X} {extra}")
+        with cleanup(ctx):
+            ctx.console_on("", f"resetquest {REWARD_QUEST:X}")
+            ctx.console_on("", f"stopquest {REWARD_QUEST:X}")
+
+
+def reward_state(ctx):
+    counts = carry_count(ctx, REWARD)
+    quest = ctx.quest_snapshot("", REWARD_QUEST)
+    fragments = ctx.player_command("", {"cmd": "quest_fragments", "quest": REWARD_QUEST})
+    return dict(counts=counts, stage=quest.get("stage"), flags=quest.get("flags"), fragments=fragments)
 
 
 def scenario_party_quest_item(ctx, finder):
-    """The finder picks up the Golden Claw while MS13's GoldenClaw alias holds it (a quest object, so a quest item):
-    every player carries one claw, as the engine's quest item on the finder's game, and never more."""
+    """A Golden Claw bound to MS13 gives each player exactly one quest item."""
+    check(ctx, "no player starts with the Golden Claw", carry_count(ctx, CLAW),
+          lambda row: counts(row, items.everyone(0)), setup=True)
     try:
-        if any(stacks_of(ctx, CLAW, None).values()):
-            raise ctx.failure("a player carries the Golden Claw to begin with")
-        ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
-        ctx.console_on("", f"setstage {CLAW_QUEST:X} 10")
-        ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_stage("", CLAW_QUEST) == 10, 10)
-        # A claw lying before the host's player, held by the quest's alias as the barrow's is.
-        before = set(ctx.world_state(""))
-        ctx.console_on("", f"player.placeatme {CLAW:X} 1")
-        claw = ctx.wait_for("[host] the claw lies in its world", lambda: next(
-            (r for r, f in ctx.world_state("").items() if r not in before and f["base"] == CLAW), None), 10)
-        ctx.player_command("", {"cmd": "quest_force_alias", "quest": CLAW_QUEST, "alias": CLAW_ALIAS, "ref": claw})
-        ctx.wait_for(f"[host] MS13's GoldenClaw alias holds {claw:X}",
-                     lambda: ctx.quest_snapshot("", CLAW_QUEST)["aliases"].get(CLAW_ALIAS, (0,))[0] == claw, 5)
-        target = claw if finder == "" else ctx.wait_for("[client] the claw lies in its world",
-                                                        lambda: next((r for r, f in ctx.world_state("client").items()
-                                                                      if f["base"] == CLAW and not f["flags"] & (FORM_DELETED | FORM_DISABLED)), None), 10)
-        ctx.player_command(finder, {"cmd": "activate", "object": target})
+        claw = place_for_ms13(ctx, CLAW, CLAW_ALIAS)
+        if finder:
+            claw = until(ctx, "[guest] the claw lies in its world", lambda: loose_of(ctx, "client", CLAW),
+                         inventory.has_ref, 10, setup=True)[0]
+        ctx.player_command(finder, {"cmd": "activate", "object": claw})
         everyone_has(ctx, CLAW, None, 1, "the Golden Claw")
         ctx.hold()
         everyone_has(ctx, CLAW, None, 1, "the Golden Claw, still one a moment later")
-        log(f"claws: {stacks_of(ctx, CLAW, None)}")
     finally:
-        ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
-        for game in ("", "client"):
-            if (claws := ctx.item_count(game, 0x14, CLAW) or 0) > 0:
-                ctx.console_on(game, f"player.removeitem {CLAW:X} {claws}")
-            for ref, fields in ctx.world_state(game).items():
-                if fields["base"] == CLAW and ref >> 24 == 0xFF and not fields["flags"] & (FORM_DELETED | FORM_DISABLED):
-                    ctx.console_on(game, f"{ref:X}.disable")
-                    ctx.console_on(game, f"{ref:X}.markfordelete")
+        with cleanup(ctx):
+            ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
+        for game in GAMES:
+            with cleanup(ctx):
+                if (claws := count_now(ctx, game, 0x14, CLAW)) > 0:
+                    ctx.console_on(game, f"player.removeitem {CLAW:X} {claws}")
+                for ref in loose_of(ctx, game, CLAW):
+                    if ref >> 24 == 0xFF:
+                        ctx.console_on(game, f"{ref:X}.disable")
+                        ctx.console_on(game, f"{ref:X}.markfordelete")
 
 
 def scenario_party_quest_item_host(ctx):
@@ -233,61 +240,74 @@ BUCKET = 0x747FB  # Bucket02a: a plain misc item
 JOURNAL_ALIAS, ALIAS_EXTRA = 16, 136  # MS13's ArvelsJournal alias (not a quest object); ExtraAliasInstanceArray
 
 
-def alias_places(ctx, item):
-    """MS13 runs, its journal alias holding an `item` placed before the host's player: the reference."""
+def place_for_ms13(ctx, item, alias):
     ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
     ctx.console_on("", f"setstage {CLAW_QUEST:X} 10")
-    ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_stage("", CLAW_QUEST) == 10, 10)
+    until(ctx, "[host] MS13 runs", lambda: ctx.quest_stage("", CLAW_QUEST),
+          lambda stage: equals(stage, 10, "MS13 stage"), 10, setup=True)
     before = set(ctx.world_state(""))
     ctx.console_on("", f"player.placeatme {item:X} 1")
-    ref = ctx.wait_for("[host] the item lies in its world", lambda: next(
-        (r for r, f in ctx.world_state("").items() if r not in before and f["base"] == item), None), 10)
-    ctx.player_command("", {"cmd": "quest_force_alias", "quest": CLAW_QUEST, "alias": JOURNAL_ALIAS, "ref": ref})
-    ctx.wait_for(f"[host] MS13's alias holds {ref:X}",
-                 lambda: ctx.quest_snapshot("", CLAW_QUEST)["aliases"].get(JOURNAL_ALIAS, (0,))[0] == ref, 5)
+    ref = until(ctx, f"[host] {item:X} lies in its world",
+                lambda: placed_refs(ctx, "", item, before, enabled=False), inventory.has_ref, 10, setup=True)[0]
+    bind_alias(ctx, CLAW_QUEST, alias, ref)
     return ref
 
 
+def alias_places(ctx, item):
+    return place_for_ms13(ctx, item, JOURNAL_ALIAS)
+
+
 def alias_cleanup(ctx, item, lying):
-    ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
+    with cleanup(ctx):
+        ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
     items_cleanup(ctx, item, lying)
 
 
 def loose_of(ctx, game, item):
-    return [ref for ref, fields in ctx.world_state(game).items()
-            if fields["base"] == item and not fields["flags"] & (FORM_DELETED | FORM_DISABLED)]
+    return placed_refs(ctx, game, item)
 
 
-def carry_count(ctx, item):
-    """Each player and copy's count of the item: {"host player": n, "host copy": n, ...}."""
-    return {f"{name(game)} {who}": ctx.item_count(game, holder, item) or 0
-            for game in ("", "client") for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))) if holder is not None}
+def local_counts(ctx, item):
+    return dict(host=ctx.item_count("", 0x14, item), guest=ctx.item_count("client", 0x14, item))
+
+
+def start_empty(ctx, item, what):
+    check(ctx, f"neither player starts with {what}", local_counts(ctx, item),
+          lambda row: counts(row, dict(host=0, guest=0)), setup=True)
+
+
+def host_alias(ctx, holder, item):
+    stacks = ctx.expect_stack_extra("", holder, item, ALIAS_EXTRA)
+    sample(ctx, f"[host] {holder:X} holds {item:X} with its alias", stacks)
 
 
 def scenario_alias_item_guest_drops(ctx):
-    """The guest picks up, drops and picks up again an item a quest alias holds: the party's each time, the host's
-    player holding the real one, alias and all, and the alias's own reference lying in the world between."""
-    item = BUCKET
-    for game in ("", "client"):
-        if ctx.item_count(game, 0x14, item):
-            raise ctx.failure(f"[{name(game)}] its player carries the bucket to begin with")
-    lying = {game: set(loose_of(ctx, game, item)) for game in ("", "client")}
+    """The guest picks up, drops and picks up the alias's own bucket again."""
+    start_empty(ctx, BUCKET, "a bucket")
+    lying = {game: set(loose_of(ctx, game, BUCKET)) for game in GAMES}
+
+    def loose(game):
+        return sorted(set(loose_of(ctx, game, BUCKET)) - lying[game])
+
+    def pickup(lap):
+        twin = until(ctx, "[guest] the bucket lies in its world", lambda: loose("client"), inventory.has_ref, 10)[0]
+        ctx.player_command("client", {"cmd": "activate", "object": twin})
+        until(ctx, f"every player carries one after the guest {lap}", lambda: carry_count(ctx, BUCKET),
+              lambda row: counts(row, items.everyone(1)), 10)
+        host_alias(ctx, 0x14, BUCKET)
+        until(ctx, "[guest] the bucket is gone", lambda: loose("client"), lambda row: equals(row, [], "loose"), 10)
+
     try:
-        ref = alias_places(ctx, item)
-        for lap in ("picks it up", "picks it up again"):
-            twin = ctx.wait_for("[client] the item lies in its world",
-                                lambda: next(iter(set(loose_of(ctx, "client", item)) - lying["client"]), None), 10)
-            ctx.player_command("client", {"cmd": "activate", "object": twin})
-            ctx.wait_for(f"every player carries one after the guest {lap}", lambda: set(carry_count(ctx, item).values()) == {1}, 10)
-            ctx.expect_stack_extra("", 0x14, item, ALIAS_EXTRA)
-            ctx.wait_for("[client] it lies there no more", lambda: not set(loose_of(ctx, "client", item)) - lying["client"], 10)
-            if lap == "picks it up":
-                ctx.player_command("client", {"cmd": "drop", "item": item})  # its "[Q]" stack, as the inventory's Drop
-                ctx.wait_for("nobody carries it", lambda: set(carry_count(ctx, item).values()) == {0}, 10)
-                ctx.wait_for(f"[host] the alias's own reference {ref:X} lies in its world",
-                             lambda: set(loose_of(ctx, "", item)) - lying[""] == {ref}, 10)
+        ref = alias_places(ctx, BUCKET)
+        pickup("picks it up")
+        ctx.player_command("client", {"cmd": "drop", "item": BUCKET})
+        until(ctx, "nobody carries the bucket", lambda: carry_count(ctx, BUCKET),
+              lambda row: counts(row, items.everyone(0)), 10)
+        until(ctx, f"[host] the alias's own reference {ref:X} lies in its world", lambda: loose(""),
+              lambda row: equals(row, [ref], "loose buckets"), 10)
+        pickup("picks it up again")
     finally:
-        alias_cleanup(ctx, item, lying)
+        alias_cleanup(ctx, BUCKET, lying)
 
 
 def scenario_arvels_journal_guest_loots(ctx):
@@ -295,17 +315,11 @@ def scenario_arvels_journal_guest_loots(ctx):
     player carrying "[Q] Arvel's Journal" and the host's player the real one, alias and all (review of PR #118)."""
     ctx.needs_save("LateOutsideHelgen")
     journal = 0x39654
-    games = ("", "client")
-    for game in games:
-        held = ctx.item_count(game, 0x14, journal)
-        if held != 0:
-            raise ctx.failure(f"[{name(game)}] expected no Arvel's Journal before looting, observed {held!r}")
+    start_empty(ctx, journal, "Arvel's Journal")
 
-    def carries_journal(game):
-        if ctx.item_count(game, 0x14, journal) != 1:
-            return False
-        stacks = [(st["count"], st["name"]) for st in ctx.item_stacks(game, 0x14) if st["item"] == journal]
-        return stacks == [(1, "[Q] Arvel's Journal")]
+    def journals():
+        return {label: dict(count=ctx.item_count(game, 0x14, journal), stacks=item_stacks(ctx, game, 0x14, journal))
+                for label, game in (("host", ""), ("guest", "client"))}
 
     try:
         ctx.console_on("", f"setstage {CLAW_QUEST:X} 30")
@@ -314,40 +328,41 @@ def scenario_arvels_journal_guest_loots(ctx):
         ctx.console_on("", "39655.setghost 0")  # MS13's web package ghosts him (PF_MS13ArvelWebForcegreetPack)
         ctx.kill("arvel")
         ctx.take("client", "arvel")
-        ctx.wait_for("both local players carry one [Q] Arvel's Journal",
-                     lambda: all(carries_journal(game) for game in games), 10)
-        ctx.expect_stack_extra("", 0x14, journal, ALIAS_EXTRA)
+        until(ctx, "both local players carry one [Q] Arvel's Journal", journals, items.journal, 10)
+        host_alias(ctx, 0x14, journal)
     finally:
-        ctx.unstage()
-        for game in games:
-            if (held := ctx.item_count(game, 0x14, journal) or 0) > 0:
-                ctx.console_on(game, f"player.removeitem {journal:X} {held}")
+        with cleanup(ctx):
+            ctx.unstage()
+        for game in GAMES:
+            with cleanup(ctx):
+                if (held := count_now(ctx, game, 0x14, journal)) > 0:
+                    ctx.console_on(game, f"player.removeitem {journal:X} {held}")
 
 
 def scenario_alias_key_taken(ctx, taker):
     """A key a quest alias holds, taken from a chest: every player carries [Q], the host's player's with the alias."""
     chest, lying = SMALL_CHEST, {game: set(loose_keys(ctx, game)) for game in ("", "client")}
-    before, held = ctx.container_items("", chest), {}
-    held = {item: ctx.item_count(taker, 0x14, item) or 0 for item in before}
+    before = ctx.container_items("", chest)
+    held = {item: count_now(ctx, taker, 0x14, item) for item in before}
     try:
         ref = alias_places(ctx, KEY)
         ctx.script_call("", "ObjectReference", "AddItem", [{"form": ref}, 1, True], on=chest)
-        for game in ("", "client"):
-            ctx.wait_for(f"[{name(game)}] the chest holds the key", lambda game=game: (ctx.item_count(game, chest, KEY) or 0) == 1, 10)
-        ctx.expect_stack_extra("", chest, KEY, ALIAS_EXTRA)
+        key_in_chest(ctx, chest)
+        host_alias(ctx, chest, KEY)
         ctx.take_all(taker, chest)
         all_carry(ctx, 1, f"the {name(taker)}'s player took it out")
         ctx.hold()
         all_carry(ctx, 1, "still one a moment later")
-        ctx.expect_stack_extra("", 0x14, KEY, ALIAS_EXTRA)
+        host_alias(ctx, 0x14, KEY)
     finally:
         alias_cleanup(ctx, KEY, lying)
-        if (stored := ctx.item_count("", chest, KEY) or 0) > 0:
-            ctx.console_on("", f"{chest:X}.removeitem {KEY:X} {stored}")
+        with cleanup(ctx):
+            remove_stored_key(ctx, chest)
         for item, count in before.items():
-            if (taken := (ctx.item_count(taker, 0x14, item) or 0) - held[item]) > 0:
-                ctx.console_on(taker, f"player.removeitem {item:X} {taken}")
-                ctx.console_on("", f"{chest:X}.additem {item:X} {min(taken, count)}")
+            with cleanup(ctx):
+                if (taken := count_now(ctx, taker, 0x14, item) - held[item]) > 0:
+                    ctx.console_on(taker, f"player.removeitem {item:X} {taken}")
+                    ctx.console_on("", f"{chest:X}.additem {item:X} {min(taken, count)}")
 
 
 SWORD = 0x12EB7  # Iron Sword
@@ -361,48 +376,78 @@ def barter_trade(ctx, game, merchant, category, wanted):
     """That game's player opens barter with the merchant, picks the category ((whose, name): the list names the merchant
     and then the player above each one's categories), then the entry named `wanted`, and trades one (E; the quantity
     slider, if shown, accepted)."""
-    ctx.place_before(game, merchant, 110)
+    place_before(ctx, game, merchant, 110)
     ctx.player_script_call(game, "Actor", "ShowBarterMenu", on=merchant)
-    ctx.wait_for(f"[{name(game)}] barter's categories take input",
-                 lambda: ctx.menu_var(game, BARTER, BARTER_LISTS + ".currentState") == 1, 10)
-    categories = BARTER_LISTS + ".CategoriesList"
-    count = int(ctx.menu_var(game, BARTER, categories + ".entryList.length") or 0)
-    names = [ctx.menu_var(game, BARTER, f"{categories}.entryList.{i}.text") for i in range(count)]
-    log(f"[{name(game)}] barter's categories: {names}")
-    index = names.index(category[0]) + names[names.index(category[0]):].index(category[1])
-    for _ in range(count + 1):
-        if (selected := ctx.menu_var(game, BARTER, categories + ".selectedIndex")) == index:
-            break
-        ctx.tap_key(game, DOWN_KEY if selected < index else UP_KEY)
-        ctx.wait_for(f"[{name(game)}] the category highlight moves", lambda: ctx.menu_var(game, BARTER, categories + ".selectedIndex") != selected, 5)
-    ctx.tap_key(game, MENU_RIGHT_KEY)  # D: categories -> items
-    ctx.wait_for(f"[{name(game)}] barter's items take input", lambda: ctx.menu_var(game, BARTER, BARTER_LISTS + ".currentState") == 2, 10)
+    lists = BARTER_LISTS + ".currentState"
+    until(ctx, f"[{name(game)}] barter's categories take input", lambda: ctx.menu_var(game, BARTER, lists),
+          lambda state: container.lists(state, (1,)), 10)
+    select_category(ctx, game, category)
+    ctx.tap_key(game, MENU_RIGHT_KEY)
+    until(ctx, f"[{name(game)}] barter's items take input", lambda: ctx.menu_var(game, BARTER, lists),
+          lambda state: container.lists(state, (2,)), 10)
     ctx.select_entry(game, BARTER, BARTER_LISTS + ".ItemsList", wanted)
-    card = "_root.Menu_mc.ItemCard_mc.itemInfo"
-    ctx.wait_for(f"[{name(game)}] the item card shows {wanted} with its price",
-                 lambda: wanted in str(ctx.menu_var(game, BARTER, card + ".name") or "") and (ctx.menu_var(game, BARTER, card + ".value") or 0) > 0, 10)
-    log(f"[{name(game)}] before the trade key: {barter_gates(ctx, game)}")
+    offer = until(ctx, f"[{name(game)}] the item card shows {wanted} with its price",
+                  lambda: trade_card(ctx, game), lambda row: items.card(row, wanted), 10)
+    sample(ctx, f"[{name(game)}] before the trade key", trade_fields(ctx, game) | offer)
     ctx.tap_key(game, ACTIVATE_KEY)
-    if ctx.menu_var(game, BARTER, "_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible"):
+    prompt = check(ctx, f"[{name(game)}] quantity prompt",
+                   ctx.menu_var(game, BARTER, "_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible"), menus.quantity)
+    if prompt:
         ctx.tap_key(game, 0x1C)
-    log(f"[{name(game)}] after the trade key: menus {ctx.menus(game)}, lists state "
-        f"{ctx.menu_var(game, BARTER, BARTER_LISTS + '.currentState')}, selected "
-        f"{ctx.menu_var(game, BARTER, BARTER_LISTS + '.ItemsList.selectedEntry.text')}, quantity menu "
-        f"{ctx.menu_var(game, BARTER, '_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible')}, HUD {ctx.hud_messages(game)[-3:]}")
+    after = barter_gates(ctx, game) if prompt else trade_fields(ctx, game, quantity=prompt) | trade_card(ctx, game)
+    sample(ctx, f"[{name(game)}] after the trade key",
+           dict(menus=open_menus(ctx, game), gates=after, hud=ctx.hud_messages(game)[-6:], gold=ctx.carried_gold()))
+
+
+def select_category(ctx, game, category):
+    categories = BARTER_LISTS + ".CategoriesList"
+    try:
+        count = menus.list_length(ctx.menu_var(game, BARTER, categories + ".entryList.length"))
+    except Missing as error:
+        raise Inconclusive(f"[{name(game)}] barter categories: {error}") from error
+    names = [ctx.menu_var(game, BARTER, f"{categories}.entryList.{i}.text") for i in range(count)]
+    check(ctx, f"[{name(game)}] barter offers {category}", names, lambda row: items.category_shown(row, category))
+    index = items.category_index(names, category)
+
+    def cursor():
+        return ctx.menu_var(game, BARTER, categories + ".selectedIndex")
+
+    try:
+        selected = inventory.number(cursor(), "category highlight")
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+    for _ in range(len(names) + 1):
+        if selected == index:
+            return
+        ctx.tap_key(game, DOWN_KEY if selected < index else UP_KEY)
+        selected = until(ctx, f"[{name(game)}] the category highlight moves", cursor,
+                         lambda row: menus.highlight_moved(row, selected), 5)
+    if selected != index:
+        raise ctx.failure(f"barter category {index} never selected, last highlight {selected}")
+
+
+def trade_card(ctx, game):
+    card = "_root.Menu_mc.ItemCard_mc.itemInfo"
+    return dict(card=ctx.menu_var(game, BARTER, card + ".name"), price=ctx.menu_var(game, BARTER, card + ".value"))
+
+
+def trade_fields(ctx, game, *, quantity=None):
+    items_path = BARTER_LISTS + ".ItemsList"
+    card = "_root.Menu_mc.ItemCard_mc"
+    paths = dict(faded_in="_root.Menu_mc.bFadedIn", lists_state=BARTER_LISTS + ".currentState",
+                 disable_input=items_path + ".disableInput", disable_selection=items_path + ".disableSelection",
+                 selected=items_path + ".selectedIndex", entry=items_path + ".selectedEntry.text",
+                 entry_enabled=items_path + ".selectedEntry.enabled", card_shown=card + "._visible",
+                 vendor_gold="_root.Menu_mc.iVendorGold")
+    if quantity is None:
+        quantity = ctx.menu_var(game, BARTER, card + ".QuantityMenu_mc._visible")
+    return dict({key: ctx.menu_var(game, BARTER, path) for key, path in paths.items()}, quantity=quantity)
 
 
 def barter_gates(ctx, game):
     """What BarterMenu's item press depends on (ItemMenu's handleInput / onItemSelect): faded in, the list taking input
     and selection, the highlighted entry enabled and the item card showing it."""
-    value = lambda path: ctx.menu_var(game, BARTER, path)
-    items = BARTER_LISTS + ".ItemsList"
-    return {"faded_in": value("_root.Menu_mc.bFadedIn"), "lists_state": value(BARTER_LISTS + ".currentState"),
-            "disable_input": value(items + ".disableInput"), "disable_selection": value(items + ".disableSelection"),
-            "selected": value(items + ".selectedIndex"), "entry": value(items + ".selectedEntry.text"),
-            "entry_enabled": value(items + ".selectedEntry.enabled"), "card": value("_root.Menu_mc.ItemCard_mc.itemInfo.name"),
-            "card_shown": value("_root.Menu_mc.ItemCard_mc._visible"), "quantity": value("_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible"),
-            # BarterMenu.onQuantityMenuSelect: a sale above the merchant's gold asks to confirm a raw deal first.
-            "vendor_gold": value("_root.Menu_mc.iVendorGold"), "price": value("_root.Menu_mc.ItemCard_mc.itemInfo.value")}
+    return trade_fields(ctx, game) | trade_card(ctx, game)
 
 
 def player_name(ctx, game):
@@ -412,53 +457,69 @@ def player_name(ctx, game):
 def close_barter(ctx, game):
     if BARTER in ctx.menus(game):
         ctx.tap_key(game, TAB_KEY)
-        ctx.wait_for(f"[{name(game)}] barter closes", lambda: BARTER not in ctx.menus(game), 5)
+        until(ctx, f"[{name(game)}] barter closes", lambda: open_menus(ctx, game),
+              lambda row: menu_state(row, BARTER, False), 5)
+
+
+def tagged_sword(stack):
+    return stack["name"] == SWORD_TAGGED
 
 
 def scenario_party_item_sold(ctx, seller, buyer=None):
-    """The seller sells the party's sword to a merchant: no player carries it, and the party's purse holds the price.
-    The buyer (the other player by default) buys it back from the same merchant: every player carries it again, and the
-    host's merchant holds none."""
+    """Sell the party sword, then buy it back from the same merchant."""
     buyer = other(seller) if buyer is None else buyer
-    tagged = lambda st: st["name"] == SWORD_TAGGED
     npc, _, copy = ctx.spawn_host_npc(BELETHOR, restrained=True)
-    gold = ctx.party_gold()
-    start_golds = ctx.player_golds()
+    start_golds = None
     try:
-        if any(stacks_of(ctx, SWORD, tagged).values()):
-            raise ctx.failure(f"a player carries {SWORD_TAGGED} to begin with: {stacks_of(ctx, SWORD, tagged)}")
-        ctx.set_party_gold(max(gold, 5000))
-        # A merchant spawned here carries a few gold: a sale above it asks for a raw deal first (BarterMenu.as).
+        before = purses(ctx, setup=True)
+        check(ctx, f"nobody starts with {SWORD_TAGGED}", party_stacks(ctx, SWORD),
+              lambda row: counts(items.named_stacks(row, tagged_sword), items.everyone(0)), setup=True)
+        start_golds = before
+        ctx.set_party_gold(max(start_golds[""], 5000))
+        # Avoid a raw deal prompt on a sale above the merchant's starting gold.
         ctx.console_on("", f"{npc:X}.additem f 1000")
         ctx.player_command(seller, {"cmd": "give_item", "item": SWORD, "name": SWORD_TAGGED})
-        everyone_has(ctx, SWORD, tagged, 1, SWORD_TAGGED)
-        purse = ctx.party_gold()
+        everyone_has(ctx, SWORD, tagged_sword, 1, SWORD_TAGGED)
+        purse = purses(ctx)[""]
         barter_trade(ctx, seller, copy if seller else npc, (player_name(ctx, seller), "WEAPONS"), SWORD_TAGGED)
-        try:
-            everyone_has(ctx, SWORD, tagged, 0, f"{SWORD_TAGGED} (the {name(seller)}'s player sold it)")
-        except TestFailure as error:
-            raise ctx.failure(f"{error}; the seller's HUD since {ctx.hud_messages(seller)[-6:]}, menus {ctx.menus(seller)}, "
-                              f"after the press {barter_gates(ctx, seller)}, the purse {ctx.party_gold()} (was {purse})") from None
-        ctx.wait_for("the purse holds the sale's price", lambda: ctx.party_gold() > purse, 10)
+        everyone_has(ctx, SWORD, tagged_sword, 0, f"{SWORD_TAGGED} after the {name(seller)} sold it")
+        until(ctx, "the purse holds the sale's price", ctx.carried_gold, lambda row: items.sale(row, purse), 10)
         close_barter(ctx, seller)
         barter_trade(ctx, buyer, copy if buyer else npc, ("Belethor", "WEAPONS"), SWORD_TAGGED)
-        everyone_has(ctx, SWORD, tagged, 1, f"{SWORD_TAGGED} (the {name(buyer)}'s player bought it back)")
-        merchant_has = lambda: sum(st["count"] for st in ctx.item_stacks("", npc) if st["item"] == SWORD)
-        ctx.wait_for("[host] the merchant holds no sword after the buy-back", lambda: merchant_has() == 0, 5)
+        everyone_has(ctx, SWORD, tagged_sword, 1, f"{SWORD_TAGGED} after the {name(buyer)} bought it back")
+        until(ctx, "[host] the merchant holds no sword after the buy-back",
+              lambda: item_stacks(ctx, "", npc, SWORD), items.merchant_empty, 5)
     finally:
-        for game in ("", "client"):
+        restore_shop(ctx, npc, start_golds)
+
+
+def restore_shop(ctx, npc, start_golds):
+    if start_golds is None:  # Blocked before changing the purses or giving a sword.
+        with cleanup(ctx):
+            ctx.remove_host_npc(npc)
+        return
+    for game in GAMES:
+        with cleanup(ctx):
             try:
                 close_barter(ctx, game)
+            except GameCrash:
+                raise
             except TestFailure as error:
-                log(f"cleanup: {error}; menus {ctx.menus(game)}")
+                log(f"cleanup: {error}")
                 ctx.menu(game, BARTER, show=False)
-        for game in ("", "client"):
-            if (swords := sum(st["count"] for st in ctx.item_stacks(game, 0x14) if st["item"] == SWORD and tagged(st))) > 0:
+    for game in GAMES:
+        with cleanup(ctx):
+            swords = items.stack_count(item_stacks(ctx, game, 0x14, SWORD), tagged_sword)
+            if swords > 0:
                 try:
                     ctx.player_command(game, {"cmd": "store", "item": SWORD, "count": swords, "container": 0})
+                except GameCrash:
+                    raise
                 except TestFailure:
                     ctx.console_on(game, f"player.removeitem {SWORD:X} {swords}")
+    with cleanup(ctx):
         ctx.remove_host_npc(npc)
+    with cleanup(ctx):
         ctx.set_golds(start_golds)
 
 
@@ -483,28 +544,30 @@ def scenario_guest_items_reach_quest_count(ctx):
     """The guest picks up Nightshade lying before it while Ingun's quest gathers it: the host's player alias hears it,
     run for the guest, and the quest's count reads the guest's (the host's player carrying none). Its drop counts down."""
     # hand-written: driven through the MCP first (inventory-changes.md, "A guest's items heard by the player's aliases")
-    count = lambda: ctx.global_value("", NIGHTSHADE_COUNT)
-    lying = {game: set(loose_of(ctx, game, NIGHTSHADE)) for game in ("", "client")}
+    lying = {game: set(loose_of(ctx, game, NIGHTSHADE)) for game in GAMES}
+
+    def count():
+        value = ctx.global_value("", NIGHTSHADE_COUNT)
+        copy = ctx.player_copy("")
+        return {"global": value, "copy": ctx.item_count("", copy, NIGHTSHADE) if copy else None}
+
+    start_empty(ctx, NIGHTSHADE, "Nightshade")
     try:
-        for game in ("", "client"):
-            if ctx.item_count(game, 0x14, NIGHTSHADE):
-                raise ctx.failure(f"[{name(game)}] its player carries Nightshade to begin with")
         ctx.console_on("", f"setstage {INGUN_QUEST:X} 20")
-        ctx.wait_for("[host] Ingun's quest gathers", lambda: ctx.quest_stage("", INGUN_QUEST) == 20, 10)
+        until(ctx, "[host] Ingun's quest gathers", lambda: ctx.quest_stage("", INGUN_QUEST),
+              lambda stage: equals(stage, 20, "stage"), 10, setup=True)
         ctx.console_on("", f"player.placeatme {NIGHTSHADE:X} 1")
-        root = ctx.wait_for("[client] the Nightshade lies in its world",
-                            lambda: next(iter(set(loose_of(ctx, "client", NIGHTSHADE)) - lying["client"]), None), 10)
+        root = until(ctx, "[guest] the Nightshade lies in its world",
+                     lambda: sorted(set(loose_of(ctx, "client", NIGHTSHADE)) - lying["client"]),
+                     inventory.has_ref, 10, setup=True)[0]
         ctx.player_command("client", {"cmd": "activate", "object": root})
-        try:
-            ctx.wait_for("[host] the quest counts the guest's Nightshade", lambda: count() == 1, 10)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: it reads {count()}; the guest's copy carries "
-                              f"{ctx.item_count('', ctx.player_copy(''), NIGHTSHADE)}") from None
+        until(ctx, "[host] the quest counts the guest's Nightshade", count, lambda r: items.quest_count(r, 1), 10)
         ctx.player_command("client", {"cmd": "drop", "item": NIGHTSHADE, "plain": True})
-        ctx.wait_for("[host] the quest counts the guest's drop", lambda: count() == 0, 10)
+        until(ctx, "[host] the quest counts the guest's drop", count, lambda r: items.quest_count(r, 0), 10)
     finally:
         items_cleanup(ctx, NIGHTSHADE, lying)
-        ctx.console_on("", "set FFR04NightshadeCount to 0")
+        with cleanup(ctx):
+            ctx.console_on("", "set FFR04NightshadeCount to 0")
 
 
 # WIRemoveItem02 and 05 (story manager node 18967, on the player's drop): their Item alias is filled from the event
@@ -518,29 +581,45 @@ def quest_takes_drop(ctx, freeze):
     ctx.retry(BASELINE_SAVE)
     ctx.name_players()
     for game in ("", "client"):
-        if held := ctx.item_count(game, 0x14, IRON_DAGGER) or 0:
+        if held := count_now(ctx, game, 0x14, IRON_DAGGER):
             ctx.console_on(game, f"player.removeitem {IRON_DAGGER:X} {held}")
     ctx.console_on("", "set WIEventChance to 100")
     ctx.console_on("", "set WINextRemoveItem to 0")
     ctx.stage({"npcs": [{"name": "bystander", "base": ORGNAR, "frozen": False}]})
     ctx.stage({"players": {"host": {"near": "bystander", "gap": 150}}})
     dagger = ctx.drop_item("host", f"{IRON_DAGGER:X}", "dagger")["host"]
-    holds = lambda quest: (dagger, "Item") in ctx.quest_snapshot("", quest)["aliases"].values()
-    quest = ctx.wait_for(f"a drop quest's Item alias holds the dagger {dagger:X}",
-                         lambda: next((quest for quest in DROP_QUESTS if holds(quest)), None), 10)
+
+    def aliases():
+        return {str(quest): [list(binding) for binding in ctx.quest_snapshot("", quest)["aliases"].values()]
+                for quest in DROP_QUESTS}
+
+    row = until(ctx, f"a drop quest's Item alias holds the dagger {dagger:X}",
+                aliases, lambda row: items.holds_drop(row, dagger), 10, setup=True)
+    quest = items.drop_quest(row, dagger)
     if freeze:
         ctx.freeze("", "bystander")
     return quest
 
 
 def drop_quest_cleanup(ctx):
-    ctx.unstage()
+    with cleanup(ctx):
+        ctx.unstage()
     for quest in DROP_QUESTS:
-        ctx.console_on("", f"stopquest {quest:X}")
-    ctx.console_on("", "set WIEventChance to 30")
-    for game in ("", "client"):
-        if held := ctx.item_count(game, 0x14, IRON_DAGGER) or 0:
-            ctx.console_on(game, f"player.removeitem {IRON_DAGGER:X} {held}")
+        with cleanup(ctx):
+            ctx.console_on("", f"stopquest {quest:X}")
+    with cleanup(ctx):
+        ctx.console_on("", "set WIEventChance to 30")
+    for game in GAMES:
+        with cleanup(ctx):
+            if held := count_now(ctx, game, 0x14, IRON_DAGGER):
+                ctx.console_on(game, f"player.removeitem {IRON_DAGGER:X} {held}")
+
+
+def owner_and_copy(ctx, game):
+    viewer = other(game)
+    form = ctx.player_copy(viewer)
+    return dict(owner=ctx.item_count(game, 0x14, IRON_DAGGER),
+                copy=ctx.item_count(viewer, form, IRON_DAGGER) if form is not None else None)
 
 
 def daggers(ctx):
@@ -556,12 +635,11 @@ def scenario_dropped_item_guest_takes(ctx):
         quest_takes_drop(ctx, freeze=True)
         ctx.stage({"players": {"guest": {"near": "dagger", "gap": 100}}})
         ctx.use("client", "dagger")
-        ctx.wait_for("the guest and its copy on the host carry the dagger",
-                     lambda: ctx.item_count("client", 0x14, IRON_DAGGER) == 1 and ctx.item_count("", ctx.player_copy(""), IRON_DAGGER) == 1,
-                     10, explain=lambda: daggers(ctx))
-        # A party item's real stack lands on the host's player in the frame its copy's count changes.
-        if ctx.item_count("", 0x14, IRON_DAGGER) or ctx.item_count("client", 0x14, IRON_DAGGER) != 1:
-            raise ctx.failure(f"the dagger became the party's, not the guest's own: {daggers(ctx)}")
+        until(ctx, "the guest and its copy on the host carry the dagger", lambda: owner_and_copy(ctx, "client"),
+              lambda row: counts(row, dict(owner=1, copy=1)), 10)
+        # A party item would land on the host in the frame the guest copy's count changes.
+        check(ctx, "the dagger belongs to the guest alone", local_counts(ctx, IRON_DAGGER),
+              lambda row: counts(row, dict(host=0, guest=1)))
     finally:
         drop_quest_cleanup(ctx)
 
@@ -571,23 +649,24 @@ def scenario_dropped_item_handed_back(ctx):
     host's own again, the guest gets no copy as a story gift."""
     # hand-written: played through the MCP first (2026-12-06)
     try:
-        if quest_takes_drop(ctx, freeze=False) != DROP_QUESTS[0]:
-            raise ctx.failure("WIRemoveItem05 took the drop, not 02: its bystander keeps the item")
-        # The host's change and a gift leave in order: the guest's copy of the host shows the one, the gift came or never will.
-        ctx.wait_for("the host's player and the guest's copy of it carry the dagger again",
-                     lambda: ctx.item_count("", 0x14, IRON_DAGGER) == 1 and ctx.item_count("client", ctx.player_copy("client"), IRON_DAGGER) == 1,
-                     30, explain=lambda: daggers(ctx))
-        if ctx.item_count("client", 0x14, IRON_DAGGER):
-            raise ctx.failure(f"the guest got a copy of the host's own dagger as a story gift: {daggers(ctx)}")
+        check(ctx, "WIRemoveItem02 must take the drop for a hand-back", quest_takes_drop(ctx, freeze=False),
+              lambda quest: equals(quest, DROP_QUESTS[0], "drop quest"), setup=True)
+        # The host's change and the gift leave in order. Wait for the copy before ruling out a gift.
+        until(ctx, "the host and the guest's copy carry the dagger again", lambda: owner_and_copy(ctx, ""),
+              lambda row: counts(row, dict(owner=1, copy=1)), 30)
+        check(ctx, "the guest received no story gift", ctx.item_count("client", 0x14, IRON_DAGGER),
+              lambda n: equals(n, 0, "guest daggers"))
     finally:
         drop_quest_cleanup(ctx)
 
 
 def items_cleanup(ctx, item, lying):
     """Each player's carried `item` removed, and the loose ones not `lying` before gone."""
-    for game in ("", "client"):
-        if (held := ctx.item_count(game, 0x14, item) or 0) > 0:
-            ctx.console_on(game, f"player.removeitem {item:X} {held}")
-        for ref in set(loose_of(ctx, game, item)) - lying[game]:
-            ctx.console_on(game, f"{ref:X}.disable")
-            ctx.console_on(game, f"{ref:X}.markfordelete")
+    for game in GAMES:
+        with cleanup(ctx):
+            if (held := count_now(ctx, game, 0x14, item)) > 0:
+                ctx.console_on(game, f"player.removeitem {item:X} {held}")
+        with cleanup(ctx):
+            for ref in set(loose_of(ctx, game, item)) - lying[game]:
+                ctx.console_on(game, f"{ref:X}.disable")
+                ctx.console_on(game, f"{ref:X}.markfordelete")
