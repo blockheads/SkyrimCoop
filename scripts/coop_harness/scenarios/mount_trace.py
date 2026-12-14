@@ -3,7 +3,8 @@ import json
 import time
 from contextlib import ExitStack, contextmanager, nullcontext
 
-from ..checks.riders import rider_motion
+from ..checks.riders import RideReport, rider_motion
+from ..checks.terrain import bank_motion
 from ..checks.mounts import PLAYERS
 from ..objects import AnimTrace
 from ..utilities import log
@@ -63,6 +64,10 @@ def save_transition(ride, section, before, players, boarding, capture, animation
             report.missing.append(f"[{who or 'host'}] video unavailable")
         else:
             report.notes.append(f"[{who or 'host'}] E requested at {pressed / 1e6 - start:.3f}s in {path.name}")
+    write_report(ride, section, folder, report)
+
+
+def write_report(ride, section, folder, report):
     (folder / "findings.json").write_text(json.dumps(vars(report), indent=2) + "\n")
     for line in report.notes:
         log(f"{section} {line}")
@@ -74,17 +79,19 @@ def save_transition(ride, section, before, players, boarding, capture, animation
 
 
 def watch_drive(ride, driver):
-    if not vars(ride.ctx).get("review_dir"):
+    if not ride.bank and not vars(ride.ctx).get("review_dir"):
         return nullcontext()
-    return watch_ride(ride, "W1-host" if driver == "host" else "W2-guest")
+    return watch_ride(ride, "W1-host" if driver == "host" else "W2-guest", driver=driver)
 
 
-def save_drive(ride, section, before, capture, folder):
+def save_drive(ride, section, driver, before, capture, folder):
     """Keep the controller and the drawn horse through the stop, even if they never agree."""
     path = folder / "drive.json"
-    path.write_text(json.dumps(dict(before=before, last=ride.last, frames=capture.rows, gaps=capture.gaps)) + "\n")
-    for gap in capture.gaps:
-        ride.missing.append(f"{section} INCONCLUSIVE {gap}")
+    path.write_text(json.dumps(dict(driver=driver, subject=ride.subject, before=before, last=ride.last,
+                                   frames=capture.rows, gaps=capture.gaps)) + "\n")
+    report = bank_motion(driver, ride.subject, before, capture.rows) if ride.bank else RideReport()
+    report.missing.extend(capture.gaps)
+    write_report(ride, section, folder, report)
     for who, row in ride.last.items():
         # Terrain rays skip actors. The central column is the ground under the horse's root.
         game = ride.ctx.game(who)
@@ -94,7 +101,7 @@ def save_drive(ride, section, before, capture, folder):
 
 
 @contextmanager
-def watch_ride(ride, section, *players, boarding=None):
+def watch_ride(ride, section, *players, boarding=None, driver=None):
     if ride.recording:
         raise ride.ctx.failure("Cannot share a live rider body trace")
     ctx, before = ride.ctx, ride.last
@@ -122,7 +129,7 @@ def watch_ride(ride, section, *players, boarding=None):
                 if players:
                     save_transition(ride, section, before, players, boarding, capture, animation)
                 else:
-                    save_drive(ride, section, before, capture, animation.dir)
+                    save_drive(ride, section, driver, before, capture, animation.dir)
             except Exception as error:
                 # Keep the live failure (or interruption) and surface a second failure to collect evidence.
                 message = f"{section} INCONCLUSIVE ride evidence: {error}"

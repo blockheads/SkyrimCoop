@@ -27,7 +27,7 @@ class ScenarioSelection(unittest.TestCase):
             self.scenario(tag="mounts")
         output = self.output.getvalue()
         self.assertIn("duo --load-only --keep-running --cell Riverwood", output)
-        for name in ("native-mounts", "native-mounted-join", "guest-horse-in-trap",
+        for name in ("native-mounts", "native-mounts-bank", "native-mounted-join", "guest-horse-in-trap",
                      "party-shares-a-horse", "riders-hit-through-each-other"):
             self.assertIn("scenario " + name, output)
         self.assertNotIn("Would run scenario", output)

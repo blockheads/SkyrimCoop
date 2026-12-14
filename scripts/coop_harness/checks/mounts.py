@@ -98,13 +98,13 @@ def screen_problems(who, row, driver, passenger, *, adopted=False):
     return problems
 
 
-def position_problems(label, first, second, *, owner_position=False):
+def position_problems(label, first, second, *, owner_position=False, horizontal=False):
     problems = []
     for key, limit in (("position", 10), ("root", 12)):
         origin = first["position"] if owner_position else first[key]
         if origin is None or second[key] is None:
             continue  # body_problems names the missing root.
-        gap = math.dist(origin, second[key])
+        gap = math.dist(origin[:2], second[key][:2]) if horizontal else math.dist(origin, second[key])
         if not gap < limit:
             problems.append(f"{label} {key} differs by {gap:.1f} units, expected <{limit}")
     return problems
@@ -123,7 +123,7 @@ def approach_problems(rows, player):
     return problems
 
 
-def seat_problems(rows, driver=None, passenger=False, *, adopted=False):
+def seat_problems(rows, driver=None, passenger=False, *, adopted=False, horizontal=False):
     host, guest = rows["host"], rows["guest"]
     problems = []
     for who in PLAYERS:
@@ -136,7 +136,7 @@ def seat_problems(rows, driver=None, passenger=False, *, adopted=False):
         if number in host["riders"] and number in guest["riders"]:
             if host["riders"][number]["life"] != guest["riders"][number]["life"]:
                 problems.append(f"Different lives for {player} rider")
-    return problems + position_problems("Horse", host["horse"], guest["horse"])
+    return problems + position_problems("Horse", host["horse"], guest["horse"], horizontal=horizontal)
 
 
 def release_problems(rows, previous=None):

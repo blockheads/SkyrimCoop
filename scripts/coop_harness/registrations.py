@@ -133,6 +133,7 @@ def register_flows(registry):
     registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded", cell=HOME_CELL)  # hand-written: track recruitment, leadership and item transfers in both games
     registry.add("native-follower-idle", ["followers", "dialogue"], native_followers.idle, fixture="loaded", cell=HOME_CELL)  # hand-written: count native package resets during a timed idle
     registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: E, steering, passenger and native bindings
+    registry.add("native-mounts-bank", ["mounts", "movement"], native_mounts.bank, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: follow both horse roots over a rock and down the riverbank
     registry.add("native-mounted-join", ["mounts", "join"], native_mounts.mounted_join, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: follow a solo seat through the guest's transfer
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded", cell=INN)  # hand-written: native models before and after local admission
     registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded", cell=INN)  # hand-written: leave at first registration

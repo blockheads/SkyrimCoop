@@ -207,6 +207,23 @@ class NativeSeats(unittest.TestCase):
                          [call("host", "player.setangle z 80"), call("host", "player.placeatme 109E3D 1")])
         ctx.hold_key.assert_not_called()
 
+    def test_bank_runs_both_drives_without_asking_for_an_exit_from_a_bobbing_stop(self):
+        ctx = Mock(failure=Failure)
+        with (patch.object(mounts, "spawn", return_value=7) as spawn,
+              patch.object(mounts, "both_drives") as drives, patch.object(mounts, "driver_gets_off") as exit):
+            mounts.bank(ctx)
+        spawn.assert_called_once_with(ctx, 58.73)
+        self.assertTrue(drives.call_args.args[0].bank)
+        exit.assert_not_called()
+
+    def test_horizontal_stop_keeps_the_distance_limits_on_the_bank(self):
+        rows = views("1", True)
+        rows["guest"]["horse"]["position"] = [10, 20, 18]
+        self.assertTrue(checks.seat_problems(rows, "1", True))
+        self.assertFalse(checks.seat_problems(rows, "1", True, horizontal=True))
+        rows["guest"]["horse"]["position"][0] += 12
+        self.assertTrue(checks.seat_problems(rows, "1", True, horizontal=True))
+
     def test_measured_jump_survives_a_later_harness_error(self):
         ctx = Mock(failure=Failure)
         def interrupted(ride, who):
@@ -698,6 +715,16 @@ class ExitCapture(unittest.TestCase):
             self.assertTrue((path.parent / f"{who}-terrain.json").exists())
             self.assertIn((who, "body_trace"), self.stops)
         self.assertFalse(self.ctx.OPEN_TRACES)
+
+    def test_bank_requires_the_drawn_horse_in_both_modes(self):
+        self.ride.bank = True
+        self.ctx.terrain_scan = Mock(return_value={"ok": True})
+        with mounts.watch_drive(self.ride, "host"):
+            pass  # The stub supplies rider frames instead of the requested horse.
+        with self.assertRaisesRegex(Inconclusive, "horse identity"):
+            self.ride.check_transitions()
+        path = next(self.folder.rglob("findings.json"))
+        self.assertTrue(json.loads(path.read_text())["missing"])
 
     def test_timeout_saves_both_games_even_when_cleanup_fails_on_one(self):
         def broken(request, timeout=3):

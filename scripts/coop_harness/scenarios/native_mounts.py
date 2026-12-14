@@ -12,28 +12,40 @@ from ..checks.mounts import (
     PLAYERS, approach_problems, contact_problems, identities, release_problems, replacements, screen_problems, seat_problems,
     stop_problems, strides, walk_clear_problems,
 )
+from ..checks.terrain import STOP_DISTANCE, STOP_SECONDS
 from ..common import CREATED_ID
 from ..errors import Inconclusive
 from ..utilities import log
 
 HORSE = 0x109E3D
 FLANK_GAP = 130
+ROAD_HEADING = 80
+BANK_HEADING = 58.73
 
 
 def run(ctx):
     """Ride together, restore the driver's slot on passenger exit, then swap drivers and leave as a pair."""
-    with checked_ride(ctx, spawn(ctx)) as ride:
-        ride.until("both games see a free horse", seat_problems)
-
-        host = board_driver(ride, "host")
-        stopped = ride_together(ride, "host", "guest", host)
-        passenger_gets_off(ride, stopped)
-        walk_clear(ride)
-        driver_gets_off(ride, "host", stopped)
-
-        guest = board_driver(ride, "guest")
-        stopped = ride_together(ride, "guest", "host", guest)
+    with checked_ride(ctx, spawn(ctx, ROAD_HEADING)) as ride:
+        stopped = both_drives(ride)
         driver_gets_off(ride, "guest", stopped)
+
+
+def bank(ctx):
+    """Follow the original heading over the rock. End at the second stop, which can keep bobbing."""
+    with checked_ride(ctx, spawn(ctx, BANK_HEADING), bank=True) as ride:
+        both_drives(ride)
+
+
+def both_drives(ride):
+    ride.until("both games see a free horse", seat_problems)
+    host = board_driver(ride, "host")
+    stopped = ride_together(ride, "host", "guest", host)
+    passenger_gets_off(ride, stopped)
+    walk_clear(ride)
+    driver_gets_off(ride, "host", stopped)
+
+    guest = board_driver(ride, "guest")
+    return ride_together(ride, "guest", "host", guest)
 
 
 def board_driver(ride, driver):
@@ -113,9 +125,9 @@ def driver_gets_off(ride, driver, stopped):
 
 
 @contextmanager
-def checked_ride(ctx, subject):
+def checked_ride(ctx, subject, *, bank=False):
     """Keep an earlier measured failure if the next section cannot finish."""
-    ride = Ride(ctx, subject)
+    ride = Ride(ctx, subject, bank=bank)
     try:
         yield ride
     except Exception as error:
@@ -128,9 +140,10 @@ def checked_ride(ctx, subject):
 class Ride:
     """Hold the subject through both drives. Every wait reads each game once per poll."""
 
-    def __init__(self, ctx, subject):
+    def __init__(self, ctx, subject, *, bank=False):
         self.ctx = ctx
         self.subject = subject
+        self.bank = bank
         self.initial = None
         self.last = None
         self.recording = None
@@ -253,12 +266,12 @@ def connect(ctx):
                        lambda h, g: population.player_ready(h, 2) and population.player_ready(g, 1), timeout=20)
 
 
-def place_horse(ctx):
+def place_horse(ctx, heading=ROAD_HEADING):
     before = ctx.player_command("host", {"cmd": "population"})["actors"]
     existing = {row["form"] for row in before if row["base"] == HORSE}
     # The default Riverwood heading runs into trees, then a bank where even a solo horse bobs.
     # Set the heading before spawning. Both rides use the same unassisted W press.
-    ctx.console_on("host", "player.setangle z 80")
+    ctx.console_on("host", f"player.setangle z {heading}")
     ctx.held_a_frame("host")
     ctx.console_on("host", f"player.placeatme {HORSE:X} 1")
 
@@ -279,10 +292,10 @@ def shared_horse(ctx, created):
     return created(rows["host"]["actors"])["subject"]
 
 
-def spawn(ctx):
+def spawn(ctx, heading):
     population.fresh(ctx, "Riverwood")
     connect(ctx)
-    return shared_horse(ctx, place_horse(ctx))
+    return shared_horse(ctx, place_horse(ctx, heading))
 
 
 def read(ctx, who, subject):
@@ -371,7 +384,8 @@ def drive(ride, driver, start, *, adopted=False):
 
     def stopped(rows):
         nonlocal resting
-        problems = seat_problems(rows, number, True, adopted=adopted)
+        # On the bank we compare height over the full window in bank_motion.
+        problems = seat_problems(rows, number, True, adopted=adopted, horizontal=ride.bank)
         positions = {who: row["horse"]["position"] for who, row in rows.items()}
         for who, point in positions.items():
             moved = math.dist(start[who]["horse"]["position"][:2], point[:2])
@@ -380,9 +394,11 @@ def drive(ride, driver, start, *, adopted=False):
         if problems:
             resting = None
             return problems
-        if not resting or any(math.dist(point, resting[1][who]) >= 2 for who, point in positions.items()):
+        if ride.bank:
+            positions = {who: point[:2] for who, point in positions.items()}
+        if not resting or any(math.dist(point, resting[1][who]) >= STOP_DISTANCE for who, point in positions.items()):
             resting = monotonic(), positions
-        return [] if monotonic() - resting[0] >= 0.3 else ["horse has not stopped for 0.3s"]
+        return [] if monotonic() - resting[0] >= STOP_SECONDS else [f"horse has not stopped for {STOP_SECONDS}s"]
 
     with watch_drive(ride, driver):
         ctx.together([lambda: key(ctx, driver, "w", 2.5), watch], sync="start")

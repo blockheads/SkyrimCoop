@@ -82,6 +82,27 @@ files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fa
   M3, M4 and M7 exercise the three exits above. The last observations on a wait failure
   go to `last.json`. A timeout can occur after an earlier motion failure.
 
+## The riverbank
+
+Run `native-mounts-bank` by name on a fresh Riverwood pair. Face 58.73° and
+keep the same two W holds, passenger exit, sidestep and driver swap. End at
+the second stop. Use the road case for the paired exit. Both drives keep
+`drive.json` and `findings.json` even without video.
+
+- A horse can climb a rock in one frame. A large height step on the other
+  screen needs a corresponding step on the driver within 0.3 seconds. Use
+  the same 40-unit tolerance as the rider check. Match each step once in order.
+- Wait for the normal horizontal distances and 0.3 seconds at rest in X and Y.
+  Compare height over that same window in the two tracks. Allow the driver's
+  full range plus the usual 10 units for the reference and 12 for the drawn
+  root. If the driver keeps bobbing, the stop is inconclusive. Retain any
+  measured failure, including a jump during the drive.
+
+On replay of `20261214-015843-review`, W1 caught an extra 106.0-unit drop and
+111.5-unit climb on the guest while the host climbed once. In W2 the guest
+driver varied by 21.9 units vertically at fixed X and Y. Neither drive in the
+road recording `20261214-022211-review` showed these problems.
+
 ## Fresh-world results
 
 `duo --load-only --keep-running` records the launch options, both processes, revision,
@@ -341,11 +362,12 @@ clip or deciding what to run next. For a closer look, replay the saved section f
 
 ## Which tests actually run?
 
-At the audited revision the live Python registry lists 364 scenarios after expanding the
-host and guest cases. All 42 gate entries require the baseline.
-The selector omits 34 `loaded` scenarios unless named. `scenario --dry-run --tag mounts` selects
-zero of five matching scenarios. Two need fresh games and three need a scene.
-`affected --files Code/sync/mounts/Seating.cpp` lists 17 through the movement tag and misses all five.
+With the riverbank case the registry lists 365 scenarios after expanding host
+and guest cases. Of those, 298 require the baseline, 35 freshly loaded games,
+27 a scene and five a saved story. All 42 gate entries require the baseline.
+`scenario --dry-run --tag mounts` lists six separate launches, three fresh
+worlds and three scenes. It reports an empty batch. Name each case explicitly.
+`affected --files Code/sync/mounts/Seating.cpp` also shows the separate launches.
 
 - Keep one [registry](../../scripts/coop_harness/registrations.py). Add the starting cell or save
   and any required arguments to the entry as each test migrates. Show **selected**, **requires
