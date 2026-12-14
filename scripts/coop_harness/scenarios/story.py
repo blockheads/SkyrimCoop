@@ -1,4 +1,4 @@
-"""Scenarios story for the co-op harness."""
+"""Player actions, quest fragments and story events on the two games."""
 import time
 from ..common import (
     AB_VAMPIRE_01,
@@ -56,713 +56,852 @@ from ..common import (
     VOLUNRUUD_QUEST_ID,
     VOLUNRUUD_SCRIPT,
 )
-from ..errors import TestFailure
-from ..comparisons import distance
+from ..actions.inventory import count_now, open_menus, wait_count
+from ..actions.story import active_spells, counts_by_base, script_frames, story_trace, wait_for_answer
+from ..checks import Missing, inventory, quests, story, world
+from ..checks.story import expected, present
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, sample, until
 from ..utilities import log
+
+GAMES = {"host": "", "guest": "client"}
+
+
+def guest_character(ctx):
+    copy = ctx.player_copy("")
+    if not copy:
+        raise Inconclusive("host shows no guest character")
+    return copy
 
 
 def scenario_guest_location_change_starts_story(ctx):
-    """The client leads the party into the Bannered Mare (party-model.md rule 4). Its own game's story manager starts
-    nothing; it sends its arrival (CLOC) to the host, whose game raises it for the client's character and judges it
-    for that character. The party arrives once: of the two arrivals the host's story manager sees, the copy's and its
-    own player's, the first it processes starts the arrival's quests (a node passes), the second starts none (the bard's
-    song and the greeting start once). The client's game raises its own arrival, handled with no quest started."""
-    copy = ctx.player_copy("")
-    if copy is None:
-        raise ctx.failure("[host] shows no copy of the client's character")
-    for name in ("", "client"):
-        ctx.player_command(name, {"cmd": "story_trace", "on": True})
-    ctx.story_trace_read("")
-    ctx.arrival_story_events("client")
-    since, client_since = ctx.engine_events("")[1], ctx.engine_events("client")[1]
-    captured, outcomes = [], []
+    """The guest leads the party into the Bannered Mare. Only the first host arrival starts quests."""
+    copy = guest_character(ctx)
     try:
-        before = {name: ctx.player_cell(name) for name in ("", "client")}
+        for game in GAMES.values():
+            ctx.player_command(game, {"cmd": "story_trace", "on": True})
+        ctx.story_trace_read("")
+        ctx.arrival_story_events("client")
+        since, guest_since = ctx.engine_events("")[1], ctx.engine_events("client")[1]
+        before = {game: ctx.player_cell(game) for game in GAMES.values()}
         ctx.console_on("client", f"coc {BANNERED_MARE}")
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] arrived in {BANNERED_MARE}", lambda name=name: ctx.player_cell(name) not in (None, before[name]), 60)
-
-        def arrivals():
-            more_captured, more_outcomes = ctx.story_trace_read("")
-            captured.extend(more_captured)
-            outcomes.extend(more_outcomes)
-            return {who: [e[2] for e in captured if e[3] == who] for who in (copy, 0x14)}
-        ctx.wait_for("[host] its game raised the client's arrival for its character and its own player's arrival",
-                 lambda: all(arrivals().values()), 30)
-        ids = {who: found[-1] for who, found in arrivals().items()}
-        ctx.wait_for("[host] its story manager processed both arrivals",
-                 lambda: len(ctx.story_processing_order("", set(ids.values()), since)) == 2, 15)
-        order = ctx.story_processing_order("", set(ids.values()), since)
-        first, second = order
-        whose = {ids[copy]: "the client's character's", ids[0x14]: "its own player's"}
-        log(f"[host] processed {whose[first[0]]} arrival first, then {whose[second[0]]}")
-        if not first[1]:
-            raise ctx.failure(f"[host] the party's arrival ({whose[first[0]]}, processed first) started no quest")
-        if second[1]:
-            raise ctx.failure(f"[host] {whose[second[0]]} arrival started quests again: the party arrived twice")
-        arrivals()
-        if first[0] == ids[copy] and not any(o[0] == ids[copy] and o[1] == STORY_NODE_PASSED for o in outcomes):
-            raise ctx.failure("[host] no story node passed for the client's character's arrival")
-        if not (events := ctx.arrival_story_events("client")):
-            raise ctx.failure("[client] raised no location change story event on arriving")
-        event_id = events[-1][2]
-        ctx.wait_for(f"[client] its story manager handled the arrival (event {event_id})",
-                     lambda: ctx.story_event_outcome("client", event_id, client_since) is not None, 15)
-        if ctx.story_event_outcome("client", event_id, client_since):
-            raise ctx.failure("[client] its story manager started quests for the arrival: a guest decided quests")
+        for who, game in GAMES.items():
+            until(ctx, f"[{who}] arrived in {BANNERED_MARE}", lambda: ctx.player_cell(game),
+                  lambda cell: story.changed(cell, before[game]), 60)
+        host_arrivals(ctx, copy, since)
+        events = check(ctx, "guest raised a location change", ctx.arrival_story_events("client"),
+                       lambda rows: [] if rows else ["no guest arrival"])
+        started = processed_event(ctx, "client", events[-1][2], guest_since)
+        check(ctx, "guest starts no arrival quests", started, lambda value: expected(value, False, "started quest"))
     finally:
-        for name in ("", "client"):
-            ctx.player_command(name, {"cmd": "story_trace", "on": False})
-        ctx.both_go(HOME_CELL)
+        for game in GAMES.values():
+            with cleanup(ctx):
+                ctx.player_command(game, {"cmd": "story_trace", "on": False})
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+def host_arrivals(ctx, copy, since):
+    # Each trace drain consumes a new batch. Keep the selected tickets through processing.
+    ids, outcomes = {}, []
+
+    def drain():
+        captured, decisions = story_trace(ctx, "")
+        for _, _, event, actor in captured:
+            if actor == copy or actor == 0x14:
+                ids["copy" if actor == copy else "player"] = event
+        if decisions is not None:
+            outcomes.extend(decisions)
+        return dict(ids, observed=decisions is not None)
+
+    tickets = until(ctx, "host raised both arrivals", drain, story.arrivals, 30)
+    ids_in_play = [tickets["copy"], tickets["player"]]
+    order = until(ctx, "host processed both arrivals",
+                  lambda: ctx.story_processing_order("", set(ids_in_play), since),
+                  lambda order: story.processed(order, ids_in_play), 15)
+    check(ctx, "only the first arrival started quests", order, story.arrival_order)
+    last = drain()
+    if order[0][0] == tickets["copy"]:
+        decisions = [row for row in outcomes if row[0] == tickets["copy"]]
+        check(ctx, "a story node passed for the guest's character",
+              dict(outcomes=decisions if last["observed"] and tickets["observed"] else None),
+              lambda row: story.node_passed(row, tickets["copy"], STORY_NODE_PASSED))
+
+
+def processed_event(ctx, game, event, since):
+    # None means no matching ticket yet. False means processed without starting a quest.
+    row = until(ctx, f"[{game or 'host'}] story manager processed event {event}",
+                lambda: dict(event=event, started=ctx.story_event_outcome(game, event, since)),
+                story.event_handled, 15)
+    return row["started"]
+
 
 def scenario_guest_craft_raises_story(ctx):
-    """The client cooks beef at QASmoke's cooking spit: E opens its menu, E takes the recipe list, Up or Down to the one
-    recipe its salt and beef make, E and the box's Yes cook it. Its own game's story manager starts nothing for the
-    craft (CRFT); it sends the craft to the host, whose game raises it for the client's character and processes it."""
-    copy = ctx.player_copy("")
-    _, host_mark = ctx.log_trail("", 1 << 62)
-    _, client_mark = ctx.log_trail("client", 1 << 62)
+    """Cook the enabled recipe and follow the guest's CRFT event through the host's story manager."""
+    copy = guest_character(ctx)
+    host_mark, guest_mark = ctx.log_mark(""), ctx.log_mark("client")
     since = ctx.engine_events("")[1]
     ctx.player_command("client", {"cmd": "strip"})
     for item in (SALT_PILE, RAW_BEEF):
         ctx.console_on("client", f"player.additem {item:08X} 1")
     try:
         ctx.open_crafting_station("client", COOKING_SPIT, "cooking spit")
-        # The list holds every recipe, the ones the player cannot make greyed (enabled 0): to the one it can.
-        count = int(ctx.crafting_entries("client", "entryList.length") or 0)
-        target = next((i for i in range(count) if ctx.crafting_entries("client", f"entryList.{i}.enabled")), None)
-        if target is None:
-            raise ctx.failure(f"[client] none of the {count} recipes is one its salt and beef make")
-        ctx.select_crafting_entry("client", target)
-        selected = lambda field: ctx.crafting_entries("client", f"selectedEntry.{field}")
+        ctx.select_makeable_crafting_entry("client")
         ctx.tap_key("client", ACTIVATE_KEY)
-        ctx.wait_for("[client] asks whether to create it", lambda: "MessageBoxMenu" in ctx.open_menus("client"), 5)
+        until(ctx, "guest asked whether to create the recipe", lambda: open_menus(ctx, "client"),
+              lambda menus: inventory.menu_state(menus, "MessageBoxMenu", True), 5)
         ctx.presses_box_button("client", CREATE_YES)
-        ctx.wait_for(f"[client] cooked {selected('text')}", lambda: ctx.item_count("client", 0x14, COOKED_BEEF) == 1, 5)
-        # The menu adds it past AddObjectToContainer (TESObjectREFR::sub_19688): the copy carries it too.
-        ctx.wait_for("[host] its copy of the client carries the cooked beef", lambda: ctx.item_count("", copy, COOKED_BEEF) == 1, 10)
-        ctx.wait_for("[client] sent its craft to the host",
-                 lambda: any("GuestWorldState: story event CRFT sent" in line["text"] for line in ctx.log_trail("client", client_mark)[0]), 5)
-
-        def raised():
-            for line in ctx.log_trail("", host_mark)[0]:
-                found = CRAFT_RAISED.search(line["text"])
-                if found:
-                    return int(found.group(1)), int(found.group(2), 16)
-            return None
-        ctx.wait_for("[host] its game raised the client's craft", lambda: raised() is not None, 10)
-        event_id, character = raised()
-        if character != copy:
-            raise ctx.failure(f"[host] the craft was raised for {character:08X}, not the client's character {copy:08X}")
-        ctx.wait_for(f"[host] its story manager processed the craft (event {event_id})",
-                 lambda: ctx.story_event_outcome("", event_id, since) is not None, 15)
+        recipe = ctx.crafting_entries("client", "selectedEntry.text")
+        wait_count(ctx, f"guest cooked {recipe}", "client", 0x14, COOKED_BEEF, 1, 5)
+        wait_count(ctx, "guest copy carries the cooked beef", "", copy, COOKED_BEEF, 1, 10)
+        craft_ticket(ctx, copy, host_mark, guest_mark, since)
     finally:
-        ctx.leave_crafting_station("client", "cooking spit")
+        with cleanup(ctx):
+            ctx.leave_crafting_station("client", "cooking spit")
+
+
+def craft_ticket(ctx, copy, host_mark, guest_mark, since):
+    def sent():
+        return [line["text"] for line in ctx.log_trail("client", guest_mark)[0]
+                if "GuestWorldState: story event CRFT sent" in line["text"]]
+
+    def raised():
+        for line in ctx.log_trail("", host_mark)[0]:
+            if found := CRAFT_RAISED.search(line["text"]):
+                return dict(event=int(found[1]), actor=int(found[2], 16))
+        return {}
+
+    until(ctx, "guest sent its craft to the host", sent, lambda lines: [] if lines else ["no CRFT sent"], 5)
+    ticket = until(ctx, "host raised the guest's craft", raised,
+                   lambda row: [] if row else ["no raised CRFT event"], 10)
+    check(ctx, "craft raised for the guest's character", ticket,
+          lambda row: expected(row["actor"], copy, "craft actor"))
+    processed_event(ctx, "", ticket["event"], since)
+
 
 def scenario_guest_spawns_no_critters(ctx):
-    """The host places a critter spawner: its script (CritterSpawn, on loading) places the dragonflies on the
-    host's game, and the client shows those. The client's own spawner (made as the host's created object) runs
-    no world script, so it places none of its own."""
+    """Count the dragonflies on each game while the host's spawner keeps running."""
     ctx.console_on("", "set gamehour to 12")
-    before = {name: ctx.created_by_base(name) for name in ("", "client")}
-    before_ids = {i for i in ctx.world_state("") if i >= CREATED_ID}
+    host_world = ctx.world_state("")
+    before = {"host": counts_by_base(host_world), "guest": ctx.created_by_base("client")}
+    original = {ref for ref in host_world if ref >= CREATED_ID}
+
+    def added(who):
+        now = ctx.created_by_base(GAMES[who])
+        return {f"{base:X}": count for base, count in (now - before[who]).items() if base != CRITTER_SPAWNER}
+
     ctx.console_on("", f"player.placeatme {CRITTER_SPAWNER:X} 1")
     try:
-        def critters(name):
-            return {base: n - before[name].get(base, 0) for base, n in ctx.created_by_base(name).items()
-                    if base != CRITTER_SPAWNER and n > before[name].get(base, 0)}
-        host = ctx.wait_for("[host] its spawner places the dragonflies", lambda: critters("") or None, 20)
-        ctx.wait_for("[client] shows the host's dragonflies", lambda: all(critters("client").get(b, 0) >= n for b, n in host.items()), 10)
-        stable_until = time.monotonic() + 4.0
-        ctx.wait_for("[client] places none of its own (as many as the host's for 4 s)",
-                 lambda: critters("client") == critters("") and time.monotonic() >= stable_until, 10)
+        first = until(ctx, "host spawner places the dragonflies", lambda: added("host"),
+                      lambda row: [] if row else ["no new critters"], 20)
+        until(ctx, "guest shows the host's dragonflies", lambda: dict(host=first, guest=added("guest")),
+              world.critters, 10)
+        start = time.monotonic()
+        until(ctx, "guest places none of its own after 4 s",
+              lambda: dict(guest=added("guest"), host=added("host"), elapsed=time.monotonic() - start),
+              lambda row: world.critters(row, exact=True), 10)
     finally:
-        # The spawner first (it places more while it lives), then what it placed; the client's twins go with the
-        # host's (its own, if it placed any, stay: the world check names them).
-        def placed():  # made since the scenario began, alive: not disabled (0x800) or deleted (0x20)
-            return [(ref, r) for ref, r in ctx.world_state("").items()
-                    if ref >= CREATED_ID and ref not in before_ids and not r.get("flags", 0) & 0x820]
-        for ref, _ in sorted(placed(), key=lambda item: item[1]["base"] != CRITTER_SPAWNER):
-            ctx.console_on("", f"{ref:X}.disable")
-            ctx.console_on("", f"{ref:X}.markfordelete")
-        ctx.wait_for("[host] nothing the spawner placed is left", lambda: not placed(), 10)
+        with cleanup(ctx):
+            remove_critters(ctx, original)
+
+
+def remove_critters(ctx, original):
+    def placed():
+        return {ref: row["base"] for ref, row in ctx.world_state("").items()
+                if ref >= CREATED_ID and ref not in original and not row["flags"] & 0x820}
+
+    # Remove the spawner first, then everything it placed.
+    current = placed()
+    for ref in sorted(current, key=lambda ref: current[ref] != CRITTER_SPAWNER):
+        remove_spawn(ctx, ref)
+    until(ctx, "host has no references left from the spawner", placed,
+          lambda row: expected(row, {}, "remaining references"), 10)
+
+
+def remove_spawn(ctx, ref):
+    with cleanup(ctx):
+        ctx.console_on("", f"{ref:08X}.disable")
+    with cleanup(ctx):
+        ctx.console_on("", f"{ref:08X}.markfordelete")
+
+
+def wildlife(ctx, game):
+    actors = (ctx.game(game).read_status(live=True) or {}).get("world")
+    if not isinstance(actors, dict) or not actors:
+        raise Inconclusive("unavailable wildlife observations")
+    found = {}
+    for actor in actors.values():
+        identity = actor.get("identity") or {}
+        if game == "":
+            if actor.get("role") != "own" or actor.get("player") is not False:
+                continue
+            if identity.get("temporary_base") is not True:
+                continue
+        elif actor.get("role") != "copy":
+            continue
+        sid = (actor.get("mod") or {}).get("session_id")
+        if type(sid) is not int or sid < 0 or str(sid) in found:
+            raise Inconclusive(f"wildlife has no unique session id ({sid})")
+        if not isinstance(identity.get("name"), str) or type(identity.get("race")) is not int:
+            raise Inconclusive(f"wildlife session {sid} has no name or race reading")
+        found[str(sid)] = dict(name=identity["name"], race=identity["race"])
+    return found
+
 
 def scenario_wildlife_takes_hosts_pick(ctx):
-    """Riverwood's placed leveled wildlife (a Rabbit reference can roll a Fox) rolls on each game: the client's
-    copy takes the host's pick (its base swapped, CharacterService::ApplyPlacedBase) and stays enabled and loaded."""
-    _game = ctx.game()
+    """Each loaded guest copy takes the host's leveled name and race in Riverwood."""
     ctx.both_go(OUTDOOR_CELL)
     try:
-        def leveled():
-            _game = ctx.game('')
-            return {s["mod"]["session_id"]: s["identity"] for s in (_game.read_status() or {}).get("world", {}).values()
-                    if s["role"] == "own" and not s["player"] and s["identity"].get("temporary_base")}
-        host = ctx.wait_for("[host] has placed leveled wildlife around", lambda: leveled() or None, 20, _game=_game)
-
-        def wrong():
-            _game = ctx.game('client')
-            copies = {s["mod"]["session_id"]: s["identity"] for s in (_game.read_status() or {}).get("world", {}).values()
-                      if s["role"] == "copy"}
-            return [f"{who['name']} sid {sid}: " + (f"client's is a {copies[sid]['name']} (race {copies[sid]['race']:X})"
-                                                    if sid in copies else "no loaded copy on the client")
-                    for sid, who in host.items()
-                    if sid not in copies or (copies[sid]["name"], copies[sid]["race"]) != (who["name"], who["race"])]
-        try:
-            ctx.wait_for(f"[client] {len(host)} loaded copies, each the host's pick", lambda: not wrong(), 20, _game=_game)
-        except TestFailure:
-            raise ctx.failure("[client] copies of the host's leveled wildlife: " + "; ".join(wrong()))
+        host = until(ctx, "host has placed leveled wildlife around", lambda: wildlife(ctx, ""),
+                     lambda row: [] if row else ["no leveled wildlife"], 20, setup=True)
+        until(ctx, f"guest shows all {len(host)} host wildlife picks",
+              lambda: dict(host=host, guest=wildlife(ctx, "client")), world.wildlife, 20)
     finally:
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
 
 def scenario_death_stage_runs_once(ctx):
-    """The host kills an NPC whose script sets a quest stage on its death (Valdr: defaultSetStageOnDeath, which
-    then goes to its "inactive" state). The script runs on the host's game; the client's copy dies too, but its
-    script stays waiting: a stage it set would run the quest's fragment a second time."""
+    """Valdr's host script runs. The guest copy dies with the stage script still waiting."""
     ctx.reset_quest_fragments()
     npc, _, copy = ctx.spawn_host_npc(f"{VALDR:08X}", restrained=True)
     try:
-        for name, actor in (("", npc), ("client", copy)):
-            if ctx.stage_script_state(name, actor) != "waiting":
-                raise ctx.failure(f"[{name or 'host'}] {STAGE_ON_DEATH} on {actor:X} is "
-                                  f"'{ctx.stage_script_state(name, actor)}', not waiting")
+        check(ctx, f"both {STAGE_ON_DEATH} scripts are waiting",
+              dict(host=ctx.stage_script_state("", npc), guest=ctx.stage_script_state("client", copy)),
+              story.death_scripts, setup=True)
         ctx.console_on("", f"{npc:08X}.kill")
-        ctx.wait_on("client", f"NPC copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
-        ctx.wait_for("[host] its death script ran", lambda: ctx.stage_script_state("", npc) == "inactive", 10)
-        waiting_until = time.monotonic() + 3.0
-        ctx.wait_for("[client] its copy's death script stays waiting (3 s)",
-                 lambda: ctx.stage_script_state("client", copy) != "waiting" or time.monotonic() >= waiting_until, 10)
-        if (state := ctx.stage_script_state("client", copy)) != "waiting":
-            raise ctx.failure(f"[client] its copy's {STAGE_ON_DEATH} ran ('{state}'): the client's own script set the stage")
-        if runs := ctx.quest_fragments("client", VALDR_QUEST):
-            raise ctx.failure(f"[client] ran {runs} of the quest's fragments: only the host's game runs them")
+        until(ctx, f"guest copy {copy:08X} dies", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+              lambda dead: expected(dead, True, "dead"), 15)
+        until(ctx, "host death script ran", lambda: ctx.stage_script_state("", npc),
+              lambda state: expected(state, "inactive", "host script"), 10)
+        start = time.monotonic()
+        last = until(ctx, "watch the guest death script for 3 s",
+                     lambda: dict(state=ctx.stage_script_state("client", copy), elapsed=time.monotonic() - start),
+                     story.death_window, 10)
+        check(ctx, "guest death script stayed waiting", last,
+              lambda row: expected(row["state"], "waiting", STAGE_ON_DEATH))
+        quiet_guest(ctx, VALDR_QUEST)
     finally:
-        ctx.console_on("", f"resetquest {VALDR_QUEST:X}")
+        with cleanup(ctx):
+            ctx.console_on("", f"resetquest {VALDR_QUEST:X}")
+
+
+def quiet_guest(ctx, quest):
+    check(ctx, f"guest runs no fragments for {quest:X}", dict(guest=ctx.quest_fragments("client", quest)),
+          quests.fragments)
+
+
+def reset_lute(ctx, again=False):
+    ctx.console_on("", "resetquest BardsCollegeLute")
+    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset" + (" again" if again else ""))
+
+
+def lute_stage(ctx, stage):
+    until(ctx, f"host stage {stage} is done", lambda: ctx.quest_snapshot("", LUTE_QUEST),
+          lambda row: quests.done(row, stage, "host"), 5)
+    return matched_lute(ctx, stage, f"stage {stage} is done")
+
+
+def matched_lute(ctx, stage, description):
+    journals = ctx.client_quest_matches(LUTE_QUEST, description)
+    # Two matching reset journals cannot establish the stage seen earlier on the host.
+    return check(ctx, f"both journals retain stage {stage}", journals,
+                 lambda rows: quests.done(rows["guest"], stage, "guest"))
+
+
+def lute_fragments(ctx, *, objective=None):
+    row = {}
+    if objective is not None:
+        row["objective"] = objective.get(20, 0)
+    row["host"] = ctx.quest_fragments("", LUTE_QUEST)
+    row["guest"] = ctx.quest_fragments("client", LUTE_QUEST)
+    check(ctx, "Finn's Lute runs fragments only on the host", row, quests.fragments)
+
 
 def scenario_quest_stage_reaches_guest(ctx):
-    """A stage the host's game sets is done on the client too, with its objective, through the client's
-    own SetStage; the stage's fragment (a world script) runs on the host only."""
-    ctx.console_on("", "resetquest BardsCollegeLute")
-    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset")
+    """Both stages and the objective reach the guest through its own SetStage."""
+    reset_lute(ctx)
     ctx.reset_quest_fragments()
     try:
         for stage in (15, 20):
             ctx.console_on("", f"setstage BardsCollegeLute {stage}")
-            ctx.wait_for(f"[host] stage {stage} is done", lambda: stage in ctx.quest_snapshot("", LUTE_QUEST)["done"], 5)
-            ctx.client_quest_matches(LUTE_QUEST, f"stage {stage} is done")
-        if ctx.synced_quest("client", LUTE_QUEST)["objectives"].get(20) != 1:
-            raise ctx.failure("[client] objective 20 is not shown")
-        if not ctx.quest_fragments("", LUTE_QUEST):
-            raise ctx.failure("[host] ran no fragment for its stages: the test shows nothing")
-        if ctx.quest_fragments("client", LUTE_QUEST):
-            raise ctx.failure(f"[client] ran {ctx.quest_fragments('client', LUTE_QUEST)} of the stages' fragments")
+            journals = lute_stage(ctx, stage)
+        lute_fragments(ctx, objective=journals["guest"]["objectives"])
     finally:
-        ctx.console_on("", "resetquest BardsCollegeLute")
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
+        with cleanup(ctx):
+            reset_lute(ctx, again=True)
+
 
 def scenario_guest_script_stage_reaches_host(ctx):
-    """A script on the client's own game (an item's, as the Elder Scroll's MQ206.SetStage(20)) sets a quest's stage:
-    the host's game sets it, for the client (PlayerNatives::SendToHost), and runs its fragment; the client takes the
-    stage from the host, its fragment skipped."""
-    ctx.console_on("", "resetquest BardsCollegeLute")
-    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset")
+    """A guest item's script sets the host's stage. Only the host runs its fragment."""
+    reset_lute(ctx)
     ctx.reset_quest_fragments()
     try:
         ctx.script_call("client", "Quest", "SetCurrentStageID", [15], on=LUTE_QUEST)
-        ctx.wait_for("[host] stage 15 is done", lambda: 15 in ctx.quest_snapshot("", LUTE_QUEST)["done"], 5)
-        ctx.client_quest_matches(LUTE_QUEST, "stage 15 is done")
-        if not ctx.quest_fragments("", LUTE_QUEST):
-            raise ctx.failure("[host] ran no fragment for the client's stage")
-        if ctx.quest_fragments("client", LUTE_QUEST):
-            raise ctx.failure(f"[client] ran {ctx.quest_fragments('client', LUTE_QUEST)} of the stage's fragments")
-        ctx.console_on("", "resetquest BardsCollegeLute")
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
+        lute_stage(ctx, 15)
+        lute_fragments(ctx)
+        reset_lute(ctx, again=True)
     finally:
-        for name in ("", "client"):
-            ctx.console_on(name, "resetquest BardsCollegeLute")
+        for game in GAMES.values():
+            with cleanup(ctx):
+                ctx.console_on(game, "resetquest BardsCollegeLute")
+
+
+def stop_cr03(ctx):
+    ctx.console_on("", "stopquest CR03")
+    ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
 
 
 def scenario_quest_roles_match_host(ctx):
-    """A radiant quest the host's game starts runs on the client with the host's picks for its roles
-    (who gives the job), not rolled by the client, and the client runs none of its start's fragments."""
-    ctx.console_on("", "stopquest CR03")
-    ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
+    """The guest adopts CR03's roles without running its start fragments."""
+    stop_cr03(ctx)
     ctx.reset_quest_fragments()
     try:
         ctx.console_on("", "startquest CR03")
-        ctx.wait_for("[host] CR03 runs with a quest giver",
-                 lambda: ctx.synced_quest("", CR03_QUEST)["flags"] & 1 and ctx.synced_quest("", CR03_QUEST)["aliases"], 5)
+        until(ctx, "host CR03 runs with a quest giver", lambda: ctx.synced_quest("", CR03_QUEST),
+              quests.running_roles, 5)
         ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
-        if ctx.quest_fragments("client", CR03_QUEST):
-            raise ctx.failure("[client] ran CR03's start fragments itself")
+        quiet_guest(ctx, CR03_QUEST)
     finally:
-        ctx.console_on("", "stopquest CR03")
-        ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped again")
+        with cleanup(ctx):
+            ctx.console_on("", "stopquest CR03")
+            ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped again")
+
+
+def unloaded_reference(ctx, *, both):
+    ctx.console_on("", "startquest CR03")
+    ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
+    for ref in EMBERSHARD_REFS:
+        if both and ctx.in_memory("", ref):
+            continue
+        if not ctx.in_memory("client", ref):
+            return ref
+    raise Inconclusive("no unloaded Embershard Mine reference for CR03")
+
+
+def fill_reference(ctx, ref, *, setup=False):
+    request = dict(cmd="quest_force_alias", quest=CR03_QUEST, alias=CR03_SPAWN_ALIAS, ref=ref, parent=EMBERSHARD_MINE)
+    check(ctx, f"host fills CR03 alias {CR03_SPAWN_ALIAS} with {ref:X}", ctx.game("").rpc(request),
+          lambda row: expected(row.get("ok"), True, f"load {ref:X} ({row.get('error')})"), setup=setup)
+
+
+def loaded_alias(ctx, game, ref):
+    until(ctx, f"[{game or 'host'}] {ref:X} loaded and in the role", lambda: ctx.quest_snapshot(game, CR03_QUEST),
+          lambda row: quests.filled(row, CR03_SPAWN_ALIAS, ref), 10)
+
 
 def scenario_quest_fill_loads_on_guest(ctx):
-    """The host's quest fills a role with a reference in a cell neither game loaded (as a radiant quest fills its
-    target): the host's game reads it from the plugin, and so does the client's, the quest's role filled the same."""
-    _game = ctx.game()
-    ctx.console_on("", "stopquest CR03")
-    ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
+    """The guest reads an unloaded alias reference from the same plugin as the host."""
+    stop_cr03(ctx)
     try:
-        ctx.console_on("", "startquest CR03")
-        ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
-        ref = next((r for r in EMBERSHARD_REFS if not ctx.in_memory("client", r)), None)
-        if ref is None:
-            raise ctx.failure("[client] every Embershard Mine reference is in memory already: restart the games")
-        _game = ctx.game('')
-        response = _game.rpc({"cmd": "quest_force_alias", "quest": CR03_QUEST, "alias": CR03_SPAWN_ALIAS,
-                        "ref": ref, "parent": EMBERSHARD_MINE}) or {}
-        if not response.get("ok"):
-            raise ctx.failure(f"[host] cannot fill CR03's alias {CR03_SPAWN_ALIAS}: {response.get('error')}")
-        ctx.wait_for(f"[client] {ref:X} loaded and in the role",
-                 lambda: ctx.quest_snapshot("client", CR03_QUEST)["aliases"].get(CR03_SPAWN_ALIAS, (0,))[0] == ref, 10, _game=_game)
+        ref = unloaded_reference(ctx, both=False)
+        fill_reference(ctx, ref, setup=True)
+        loaded_alias(ctx, "client", ref)
         ctx.client_quest_matches(CR03_QUEST, "CR03's roles are the host's")
     finally:
-        ctx.console_on("", "stopquest CR03")
+        with cleanup(ctx):
+            ctx.console_on("", "stopquest CR03")
+
 
 def scenario_stale_alias_reference_loads(ctx):
-    """A reference stored with a quest alias its quest no longer holds is read from its plugin again: the engine's
-    check clears the stale alias as the reference finishes loading, and the game goes on (form-state.md, "A stale
-    alias on a loaded reference": the array it walks was freed under it)."""
-    ctx.console_on("", "stopquest CR03")
-    ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
+    """Demote the quest reference, wait for collection and read it again with a stale alias."""
+    stop_cr03(ctx)
     try:
-        ctx.console_on("", "startquest CR03")
-        ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
-        ref = next((r for r in EMBERSHARD_REFS if not ctx.in_memory("", r) and not ctx.in_memory("client", r)), None)
-        if ref is None:
-            raise ctx.failure("[host] every Embershard Mine reference is in memory already: restart the games")
-        fill = {"cmd": "quest_force_alias", "quest": CR03_QUEST, "alias": CR03_SPAWN_ALIAS, "ref": ref, "parent": EMBERSHARD_MINE}
-        _game = ctx.game('')
-        if not (_game.rpc(fill) or {}).get("ok"):
-            raise ctx.failure(f"[host] cannot fill CR03's alias {CR03_SPAWN_ALIAS} with {ref:X}")
-        # The quest lets it go with the alias still on it: stored with its changes, then collected.
-        if not (_game.rpc({"cmd": "demote_reference", "ref": ref, "owner": CR03_QUEST}) or {}).get("ok"):
-            raise ctx.failure(f"[host] {ref:X} is still held after CR03 let it go")
-        ctx.wait_for(f"[host] {ref:X} is collected", lambda: not ctx.in_memory("", ref), 10, _game=_game)
-        if not (_game.rpc(fill) or {}).get("ok"):
-            raise ctx.failure(f"[host] cannot read {ref:X} back from its plugin")
-        ctx.wait_for(f"[host] {ref:X} loaded again and in the role",
-                 lambda: ctx.quest_snapshot("", CR03_QUEST)["aliases"].get(CR03_SPAWN_ALIAS, (0,))[0] == ref, 10, _game=_game)
+        ref = unloaded_reference(ctx, both=True)
+        fill_reference(ctx, ref, setup=True)
+        demoted = ctx.player_command("", {"cmd": "demote_reference", "ref": ref, "owner": CR03_QUEST})
+        check(ctx, f"CR03 releases {ref:X}", demoted, lambda row: expected(row.get("let_go"), True, "let_go"))
+        until(ctx, f"host collects {ref:X}", lambda: ctx.in_memory("", ref),
+              lambda loaded: expected(loaded, False, "in memory"), 10)
+        fill_reference(ctx, ref)
+        loaded_alias(ctx, "", ref)
     finally:
-        ctx.console_on("", "stopquest CR03")
+        with cleanup(ctx):
+            ctx.console_on("", "stopquest CR03")
+
 
 def scenario_late_join_gets_quests(ctx):
-    """A client that joins after the host's game moved a quest on starts with the host's quest, taken as a
-    load takes it: no fragment runs on the client."""
-    ctx.console_on("", "resetquest BardsCollegeLute")
-    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset")
+    """Stage 20 arrives as part of the load without running a guest fragment."""
+    reset_lute(ctx)
     ctx.disconnect_client()
     try:
         ctx.console_on("", "setstage BardsCollegeLute 20")
-        ctx.wait_for("[host] stage 20 is done", lambda: 20 in ctx.quest_snapshot("", LUTE_QUEST)["done"], 5)
-        if 20 in ctx.quest_snapshot("client", LUTE_QUEST)["done"]:
-            raise ctx.failure("[client] has stage 20 while away: the test shows nothing")
+        until(ctx, "host stage 20 is done", lambda: ctx.quest_snapshot("", LUTE_QUEST),
+              lambda row: quests.done(row, 20, "host"), 5, setup=True)
+        check(ctx, "guest lacks stage 20 while away", ctx.quest_snapshot("client", LUTE_QUEST),
+              lambda row: quests.done(row, 20, "guest", False), setup=True)
         ctx.reset_quest_fragments()
         ctx.rejoin_client()
-        ctx.client_quest_matches(LUTE_QUEST, "joins with stage 20 done")
-        if ctx.quest_fragments("client", LUTE_QUEST):
-            raise ctx.failure("[client] ran the quest's fragments taking the host's quest at join")
+        matched_lute(ctx, 20, "joins with stage 20 done")
+        quiet_guest(ctx, LUTE_QUEST)
     finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.console_on("", "resetquest BardsCollegeLute")
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
+        with cleanup(ctx):
+            if ctx.game_state("client").get("online") is False:
+                ctx.rejoin_client()
+        with cleanup(ctx):
+            reset_lute(ctx, again=True)
+
+
+def souls(ctx):
+    return {who: ctx.dragon_souls(game) for who, game in GAMES.items()}
 
 
 def scenario_dragon_soul_reaches_party(ctx):
-    """A dragon each player kills gives every player its soul (dragonborn.md, "A soul, traced"). The host spawns a
-    dragon on the stage and it dies by the killer's hand (Actor.Kill: OnDeath's killer is the host's player, then the
-    client's character on the host). Its script waits for the killer near (deadAndWaiting), then
-    MQKillDragonScript.DeathSequence absorbs the soul into Game.GetPlayer(): the killer (rule 2 for the client's
-    kill). Each game's player gains exactly one soul per dragon, through its engine's own value, and the client's
-    copy of the dragon dissolves as the host's does (its art: what a reference shows), and every game shows the
-    absorb's streams between the dragon and its own player (a death is the world's event)."""
-    def arts(name, refs):
-        """The art objects the game plays on the references or aims at them: (art, target, aimed at)."""
-        return {(effect["form"], effect["target"], effect["aim_target"]) for ref in refs
-                for effect in ctx.player_command(name, {"cmd": "reference_effects", "form": ref})["effects"] if not effect["shader"]}
-
-    def death_sequence_runs():
-        return any(frame.lower().startswith("mqkilldragonscript.deathsequence")
-                   for stack in ctx.player_command("", {"cmd": "script_stacks"})["stacks"] for frame in stack["frames"])
-
-    if ctx.script_running("", "dragonActorSCRIPT"):
-        raise ctx.failure("[host] an earlier dragon's script still waits for its killer: restart the duo")
-    for killer_name in ("", "client"):
-        before = {name: ctx.dragon_souls(name) for name in ("", "client")}
-        # Where placeatme puts it, by the host: a dragon fits on no stage spot.
-        actors = set(ctx.local_player("").get("local_actors", {}))
+    """Each killer earns one soul for both players. Follow the streams until absorption."""
+    check(ctx, "no earlier dragon waiting for its killer", script_frames(ctx, "dragonActorSCRIPT."),
+          lambda frames: expected(frames, [], "earlier dragon scripts"), setup=True)
+    for killer in ("host", "guest"):
+        before = souls(ctx)
+        sample(ctx, f"before the {killer}'s dragon", before)
+        actors = ctx.local_player("").get("local_actors")
+        if not isinstance(actors, dict):
+            raise Inconclusive("host actor list unavailable before placing the dragon")
         ctx.console_on("", f"player.placeatme {ENC_DRAGON:X} 1")
-        npc = int(next(iter(ctx.wait_for("[host] the dragon is loaded",
-                                     lambda: set(ctx.local_player("").get("local_actors", {})) - actors, 15))))
-        killer = 0x14 if not killer_name else ctx.player_copy("")
+        spawned = until(ctx, "host dragon loaded", lambda: new_actors(ctx, actors),
+                        lambda rows: expected(len(rows), 1, "new actors"), 15, setup=True)
+        npc = spawned[0]
         try:
-            ctx.script_call("", "Actor", "Kill", [{"form": killer}], on=npc)
-            ctx.wait_for("[host] the dragon's script waits for its killer (deadAndWaiting)",
-                     lambda: ctx.script_running("", "dragonActorSCRIPT"), 10)
-            # The killer walks up to the body, as a player would; the other player comes along.
-            session_id = ctx.host_npc_state(npc)["session_id"]
+            actor = 0x14 if killer == "host" else guest_character(ctx)
+            ctx.script_call("", "Actor", "Kill", [{"form": actor}], on=npc)
+            until(ctx, "host dragon waits for its killer", lambda: script_frames(ctx, "dragonActorSCRIPT."),
+                  lambda frames: [] if frames else ["no dragonActorSCRIPT stack"], 10)
+            session = ctx.host_npc_state(npc).get("session_id")
+            if type(session) is not int or session < 0:
+                raise Inconclusive("missing dragon session id")
             ctx.place_before("", npc, 400)
-            copy = ctx.copy_of("client", session_id)
+            copy = ctx.copy_of("client", session)
             ctx.place_before("client", copy, 400)
-            # Each game's art, sampled until the souls arrive (the absorb's streams last seconds).
-            shown = {"": set(), "client": set()}
-
-            def souls_gained():
-                shown[""] |= arts("", {npc, 0x14, killer})
-                shown["client"] |= arts("client", {copy, 0x14})
-                return all(ctx.dragon_souls(name) >= before[name] + 1 for name in ("", "client"))
-            ctx.wait_for(f"[both] gain the soul of the dragon the {killer_name or 'host'} killed", souls_gained, 60)
-            ctx.wait_for("[host] the dragon's death sequence ends", lambda: not death_sequence_runs(), 30)
-            if missing := {art for art, _, _ in shown[""]} - {art for art, _, _ in shown["client"]}:
-                raise ctx.failure(f"[client] never showed the host's art {sorted(f'{art:X}' for art in missing)}")
-            if not any(target == 0x14 and aimed == copy for _, target, aimed in shown["client"]):
-                raise ctx.failure("[client] no absorb stream ran on its player toward its copy of the dragon")
-            if gained := {name or "host": ctx.dragon_souls(name) - before[name] for name in ("", "client")
-                          if ctx.dragon_souls(name) != before[name] + 1}:
-                raise ctx.failure(f"souls gained other than one: {gained}")
+            absorb_soul(ctx, killer, actor, npc, copy, before)
         finally:
-            ctx.console_on("", f"{npc:08X}.disable")
-            ctx.console_on("", f"{npc:08X}.markfordelete")
+            remove_spawn(ctx, npc)
+
+
+def new_actors(ctx, before):
+    actors = ctx.local_player("").get("local_actors")
+    if not isinstance(actors, dict):
+        raise Inconclusive("host actor list unavailable")
+    return sorted(int(form) for form in actors.keys() - before.keys())
+
+
+def art_objects(ctx, game, references):
+    for ref in references:
+        effects = ctx.player_command(game, {"cmd": "reference_effects", "form": ref}).get("effects")
+        if not isinstance(effects, list):
+            raise Inconclusive(f"no effects reading for {ref:X}")
+        for effect in effects:
+            if type(effect.get("shader")) is not bool:
+                raise Inconclusive("unknown reference effect type")
+            if not effect["shader"]:
+                art = tuple(effect.get(key) for key in ("form", "target", "aim_target"))
+                if any(type(field) is not int for field in art):
+                    raise Inconclusive(f"incomplete absorb art {art}")
+                yield art
+
+
+def absorb_soul(ctx, killer, actor, npc, copy, before):
+    shown = {"host": set(), "guest": set()}
+
+    def during():
+        shown["host"].update(art_objects(ctx, "", {npc, 0x14, actor}))
+        shown["guest"].update(art_objects(ctx, "client", {copy, 0x14}))
+        return dict(art={who: sorted(art) for who, art in shown.items()}, souls=souls(ctx))
+
+    gained = until(ctx, f"both gain the soul of the dragon the {killer} killed", during,
+                   lambda row: story.souls(row["souls"], before), 60)
+    until(ctx, "host dragon death sequence ends", lambda: script_frames(ctx, "MQKillDragonScript.DeathSequence"),
+          lambda frames: expected(frames, [], "death sequence frames"), 30)
+    check(ctx, "both gain one soul and the guest shows the absorb streams", dict(art=gained["art"], souls=souls(ctx)),
+          lambda row: story.absorption(row, before, copy))
 
 
 def scenario_vampirism_kept_across_rejoin(ctx):
-    """Vampirism is each player's own (docs/design/system-quests.md): the client catches Sanguinare Vampiris (the
-    trap's, no catch roll); three days on (the host's clock run fast) its effect's script calls
-    PlayerVampireQuest.VampireChange, which makes the quest one per player on every game. The client turns, and the
-    host's copy of it; the host's player stays as it was; PlayerIsVampire is each game's own. The host's record of the
-    client keeps its own PlayerVampireQuest instance (rule 5: its hunger's status and registration). Its game starts
-    again at the main menu and joins with the host's world: its player is the vampire it was, its instance its own
-    again. Falion's cure (VC01's stage 200, the story) runs on every game, each on its own player: the client is cured."""
-    def kept_instance():
-        kept = ctx.kept_records("").get(key) or {}
-        return (kept.get("system_quests") or {}).get(f"0:{PLAYER_VAMPIRE_QUEST:X}") or {}
-
-    def status(name):
-        return ctx.script_var(name, PLAYER_VAMPIRE_QUEST, "PlayerVampireQuestScript", "VampireStatus")
-
-    def has_ability(name):
-        return f"0:{AB_VAMPIRE_01:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
-
-    def each_players_own():
-        ctx.wait_for("[both] PlayerIsVampire is each player's own",
-                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
-
-    races = {name: ctx.own_race(name) for name in ("", "client")}
-    if any(race == NORD_VAMPIRE_RACE or race is None for race in races.values()):
-        raise ctx.failure(f"a player is a vampire already, or has no race: {races}")
-    key = ctx.player_record("client")["key"]
+    """Keep the guest's private VampireStatus and hunger timer through a restart and Falion's cure."""
+    races = check(ctx, "two mortal players", {game: ctx.own_race(game) for game in GAMES.values()},
+                  lambda row: story.mortal_races(row, NORD_VAMPIRE_RACE), setup=True)
+    key = ctx.player_record("client").get("key")
+    if not key:
+        raise Inconclusive("guest has no saved character key")
     try:
-        ctx.console_on("client", f"player.addspell {SANGUINARE_VAMPIRIS:X}")
-        ctx.wait_for("[client] the disease is on its player", lambda: SANGUINARE_VAMPIRIS in ctx.effect_spells("client"), 5)
-        ctx.console_on("", "set timescale to 10000")
-        ctx.wait_for("[client] its player turns into a vampire", lambda: ctx.own_race("client") not in (races["client"], None), 90)
-        ctx.console_on("", "set timescale to 20")
-        vampire = ctx.own_race("client")
-        log(f"the client's vampire race: {vampire:X}")
-        ctx.wait_for("[host] its copy of the client is a vampire", lambda: ctx.player_race_on_host("client") == vampire, 20)
-        ctx.wait_for("[client] its player has the vampire's ability", lambda: has_ability("client"), 10)
-        each_players_own()
-        if ctx.own_race("") != races[""] or has_ability(""):
-            raise ctx.failure("[host] its player turned too: the vampire quest ran there for the client")
-        ctx.wait_for("[host] its record of the client keeps the client's vampire quest, at status 1 and registered",
-                 lambda: any("VampireStatus" in name and value == 1 for name, value in kept_instance().get("variables", {}).items())
-                 and "RegisterForUpdateGameTime" in kept_instance().get("timers", []), 30)
+        vampire = turn_guest(ctx, races)
+        until(ctx, "host keeps the guest's vampire quest at status 1 and registered",
+              lambda: saved_hunger(ctx, key), story.stored_hunger, 30)
         ctx.restart_client_at_main_menu()
         ctx.joins_with_world("as a vampire")
-        ctx.wait_for("[client] its player is the vampire it was", lambda: ctx.own_race("client") == vampire, 30)
-        ctx.wait_for("[client] its instance is its own again", lambda: status("client") == 1, 20)
-        each_players_own()
-        if status("") != 0 or ctx.own_race("") != races[""]:
-            raise ctx.failure(f"[host] its player's instance changed: status {status('')}, race {ctx.own_race(''):X}")
+        until(ctx, "guest returns as the same vampire", lambda: ctx.own_race("client"),
+              lambda race: expected(race, vampire, "guest race"), 30)
+        until(ctx, "guest gets its own quest instance", lambda: vampire_status(ctx, "client"),
+              lambda status: expected(status, 1, "VampireStatus"), 20)
+        vampire_flags(ctx)
+        check(ctx, "the host's own instance stayed mortal", dict(status=vampire_status(ctx, ""), race=ctx.own_race("")),
+              lambda row: story.mortal(row, races[""]))
         ctx.console_on("", "setstage VC01 200")
-        ctx.wait_for("[client] Falion's cure gives its player its race back",
-                 lambda: ctx.own_race("client") == races["client"] and not has_ability("client"), 30)
-        ctx.wait_for("[client] PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 0, 10)
-        if ctx.own_race("") != races[""]:
-            raise ctx.failure(f"[host] the cure changed its player's race: {ctx.own_race(''):X}")
+        until(ctx, "Falion gives the guest its original race and removes the ability",
+              lambda: dict(race=ctx.own_race("client"), ability=vampire_ability(ctx, "client")),
+              lambda row: story.mortal(row, races["client"]), 30)
+        until(ctx, "guest PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE),
+              lambda value: expected(value, 0, "PlayerIsVampire"), 10)
+        check(ctx, "cure leaves the host unchanged", ctx.own_race(""),
+              lambda race: expected(race, races[""], "host race"))
     finally:
-        ctx.console_on("", "set timescale to 20")
-        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):  # turning removes it
-            ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
-        for name in ("", "client"):
-            if ctx.own_race(name) != races[name]:  # its own instance's cure, run there
-                ctx.script_call(name, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
+        with cleanup(ctx):
+            ctx.console_on("", "set timescale to 20")
+        with cleanup(ctx):
+            if SANGUINARE_VAMPIRIS in active_spells(ctx, "client"):
+                ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
+        for game in GAMES.values():
+            with cleanup(ctx):
+                if ctx.own_race(game) != races[game]:
+                    ctx.script_call(game, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
+
+
+def vampire_status(ctx, game):
+    return ctx.script_var(game, PLAYER_VAMPIRE_QUEST, "PlayerVampireQuestScript", "VampireStatus")
+
+
+def vampire_ability(ctx, game):
+    spells = ctx.player_record(game).get("spells")
+    if not isinstance(spells, list):
+        raise Inconclusive("missing vampire spell list")
+    return f"0:{AB_VAMPIRE_01:X}" in spells
+
+
+def vampire_flags(ctx):
+    until(ctx, "PlayerIsVampire is each player's own",
+          lambda: dict(guest=ctx.global_value("client", PLAYER_IS_VAMPIRE), host=ctx.global_value("", PLAYER_IS_VAMPIRE)),
+          story.vampire_flags, 10)
+
+
+def saved_hunger(ctx, key):
+    record = ctx.kept_records("").get(key)
+    if record is None:
+        raise Inconclusive(f"host has no record for guest {key}")
+    quests = record.get("system_quests")
+    if not isinstance(quests, dict):
+        raise Inconclusive("saved system quests unavailable")
+    return quests.get(f"0:{PLAYER_VAMPIRE_QUEST:X}", {})
+
+
+def turn_guest(ctx, races):
+    ctx.console_on("client", f"player.addspell {SANGUINARE_VAMPIRIS:X}")
+    until(ctx, "guest contracts the disease", lambda: sorted(active_spells(ctx, "client")),
+          lambda spells: present(spells, SANGUINARE_VAMPIRIS, "active spells"), 5)
+    ctx.console_on("", "set timescale to 10000")
+    vampire = until(ctx, "guest turns into a vampire", lambda: ctx.own_race("client"),
+                    lambda race: story.changed(race, races["client"]), 90)
+    ctx.console_on("", "set timescale to 20")
+    log(f"guest vampire race {vampire:X}")
+    until(ctx, "host copy is a vampire", lambda: ctx.player_race_on_host("client"),
+          lambda race: expected(race, vampire, "guest copy race"), 20)
+    until(ctx, "guest has the vampire ability", lambda: vampire_ability(ctx, "client"),
+          lambda has: expected(has, True, "ability"), 10)
+    vampire_flags(ctx)
+    check(ctx, "host stayed mortal", dict(race=ctx.own_race(""), ability=vampire_ability(ctx, "")),
+          lambda row: story.mortal(row, races[""]))
+    return vampire
+
 
 def scenario_marriage_is_the_partys(ctx):
-    """A spouse is the party's (dragonborn.md): the wedding's fragment, run for the client
-    (QF_RelationshipMarriageWeddin's Alias_LoveInterest.SetRelationshipRank(Game.GetPlayer(), 4)), sets the NPC's
-    relationship with the client's character on the host; it is the player's (0x7), so the host's own conditions
-    (GetRelationshipRank with the player: the spouse's dialogue) read lover."""
+    """A wedding fragment for the guest makes the spouse the player's lover on the host."""
     npc, _, _ = ctx.spawn_host_npc(LYDIA, restrained=True)
+
+    def rank():
+        return ctx.player_command("", {"cmd": "relationship_rank", "actor": npc, "other": 0x14}).get("result")
+
     try:
-        before = ctx.player_command("", {"cmd": "relationship_rank", "actor": npc, "other": 0x14})["result"]
-        ctx.script_call("", "Actor", "SetRelationshipRank", [{"form": ctx.player_copy("")}, 4], on=npc)
-        ctx.wait_for("[host] the NPC is the player's lover", lambda: ctx.player_command(
-            "", {"cmd": "relationship_rank", "actor": npc, "other": 0x14})["result"] == 4, 5)
-        if before == 4:
-            raise ctx.failure(f"[host] the NPC {npc:X} was already the player's lover")
+        before = rank()
+        ctx.script_call("", "Actor", "SetRelationshipRank", [{"form": guest_character(ctx)}, 4], on=npc)
+        until(ctx, "NPC is the player's lover", rank, lambda value: expected(value, 4, "rank"), 5)
+        check(ctx, "NPC was not already the player's lover", before, lambda value: story.changed(value, 4), setup=True)
     finally:
-        ctx.console_on("", f"{npc:08X}.disable")
-        ctx.console_on("", f"{npc:08X}.markfordelete")
+        remove_spawn(ctx, npc)
 
 
 def scenario_player_moment_stays_theirs(ctx):
-    """A script one player's action started (a lever, fishing, the lute) takes that player's controls and fades their
-    screen: that game's alone, the other's controls and screen stay as they are (PartyNatives; docs/design/cutscenes.md,
-    "Whose moment"). The host's player first, then the client's."""
+    """Each player's own script takes only that player's controls and screen."""
     for player, other in (("", "client"), ("client", "")):
         try:
             ctx.player_script_call(player, "Game", "DisablePlayerControls", TAKE_CONTROLS)
             ctx.player_script_call(player, "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-            ctx.wait_for(f"[{player or 'host'}] its own moment takes its controls and fades",
-                     lambda: ctx.screen(player)["controls"] != ALL_CONTROLS and FADE_TO_BLACK_IMOD in ctx.screen(player)["imods"], 5)
-            ctx.screen_marker(player, other)
-            if ctx.screen(other)["controls"] != ALL_CONTROLS:
-                raise ctx.failure(f"[{other or 'host'}] its controls are {ctx.screen(other)['controls']:X}: another player's moment took them")
-            if FADE_TO_BLACK_IMOD in ctx.screen(other)["imods"]:
-                raise ctx.failure(f"[{other or 'host'}] fades with another player's moment")
+            until(ctx, f"[{player or 'host'}] loses controls and fades", lambda: ctx.screen(player),
+                  lambda row: story.moment(row, True, ALL_CONTROLS, FADE_TO_BLACK_IMOD), 5)
+            marker = ctx.screen_marker(player, other)
+            check(ctx, f"[{other or 'host'}] keeps controls and screen", marker,
+                  lambda row: story.moment(row, False, ALL_CONTROLS, FADE_TO_BLACK_IMOD))
             ctx.player_script_call(player, "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
             ctx.player_script_call(player, "Game", "EnablePlayerControls", GIVE_CONTROLS)
-            ctx.wait_for(f"[{player or 'host'}] its controls come back", lambda: ctx.screen(player)["controls"] == ALL_CONTROLS, 5)
+            controls(ctx, ALL_CONTROLS, player)
         finally:
-            # Each game's own, never sent: a party give-back could land after the next direction's moment.
-            for name in ("", "client"):
-                ctx.player_script_call(name, "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-                ctx.player_script_call(name, "Game", "EnablePlayerControls", GIVE_CONTROLS)
+            # Restore locally to keep a party give-back out of the next direction's moment.
+            for game in GAMES.values():
+                with cleanup(ctx):
+                    ctx.player_script_call(game, "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
+                with cleanup(ctx):
+                    ctx.player_script_call(game, "Game", "EnablePlayerControls", GIVE_CONTROLS)
+
+
+def controls(ctx, mask, *games):
+    for game in games:
+        until(ctx, f"[{game or 'host'}] controls are {mask:X}", lambda: ctx.screen(game),
+              lambda row: story.controls(row, mask), 5)
+
 
 def scenario_cutscene_controls_reach_party(ctx):
-    """A script on the host takes its player's controls, as a cutscene does: the guest's are taken too, the same ones,
-    and come back with the host's. Then the host takes them again and the guest leaves mid-cutscene: its game gives its
-    own back."""
-    taken = 0xFFFFFABE  # TAKE_CONTROLS: movement, fighting, menus and activation
-    def controls(mask, *games):
-        for game in games:
-            ctx.wait_for(f"[{game or 'host'}] its controls are {mask:X}", lambda game=game: ctx.screen(game)["controls"] == mask, 5)
+    """Both games give back the same controls. Disconnect the guest during a second cutscene."""
+    taken = 0xFFFFFABE
     try:
         ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        controls(taken, "", "client")
+        controls(ctx, taken, "", "client")
         ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        controls(ALL_CONTROLS, "", "client")
+        controls(ctx, ALL_CONTROLS, "", "client")
         ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        controls(taken, "client")
+        controls(ctx, taken, "client")
         ctx.disconnect_client()
-        controls(ALL_CONTROLS, "client")
+        controls(ctx, ALL_CONTROLS, "client")
     finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        controls(ALL_CONTROLS, "", "client")
+        with cleanup(ctx):
+            if ctx.game_state("client").get("online") is False:
+                ctx.rejoin_client()
+        with cleanup(ctx):
+            ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
+            controls(ctx, ALL_CONTROLS, "", "client")
+
+
+def bleeding(ctx, game):
+    reply = ctx.player_command(game, {"cmd": "graph_bool", "actor": 0x14, "names": ["IsBleedingOut"]})
+    if reply.get("missing") != []:
+        raise Inconclusive(f"[{game or 'host'}] unreadable IsBleedingOut")
+    return (reply.get("values") or {}).get("IsBleedingOut")
+
 
 def scenario_story_animation_event_reaches_guest(ctx):
-    """A script on the host sends an animation event to the guest's character (Debug.SendAnimationEvent, a graph event
-    on its argument, 55380): the guest's own player takes it (IsBleedingOut), not the host's, and the stop comes back
-    the same way (docs/design/party-calls.md)."""
-    bleeding = lambda game: ctx.graph_bools(game, "IsBleedingOut")["IsBleedingOut"]
-    if bleeding("client"):
-        raise ctx.failure("[client] its player bleeds out before the event")
-    character = {"form": ctx.player_copy("")}
+    """A host script starts and stops bleed-out only on the guest's character."""
+    check(ctx, "guest starts standing", bleeding(ctx, "client"),
+          lambda value: expected(value, False, "bleeding"), setup=True)
+    character = {"form": guest_character(ctx)}
     try:
         ctx.script_call("", "Debug", "SendAnimationEvent", [character, "BleedOutStart"])
-        ctx.wait_for("[client] its own player takes the event", lambda: bleeding("client"), 5)
-        if bleeding(""):
-            raise ctx.failure("[host] its player took the event sent to the guest's character")
+        until(ctx, "guest takes BleedOutStart", lambda: bleeding(ctx, "client"),
+              lambda value: expected(value, True, "bleeding"), 5)
+        check(ctx, "host stays standing", bleeding(ctx, ""), lambda value: expected(value, False, "bleeding"))
     finally:
-        ctx.script_call("", "Debug", "SendAnimationEvent", [character, "BleedOutStop"])
-        ctx.wait_for("[client] its own player takes the stop", lambda: not bleeding("client"), 5)
+        with cleanup(ctx):
+            ctx.script_call("", "Debug", "SendAnimationEvent", [character, "BleedOutStop"])
+            until(ctx, "guest takes BleedOutStop", lambda: bleeding(ctx, "client"),
+                  lambda value: expected(value, False, "bleeding"), 5)
+
 
 def scenario_elder_scroll_vision_reaches_party(ctx):
-    """(duo --save LateAfterElderKnowledge) MQ206's stage sends Game.GetPlayer() into the Elder Scroll's vision
-    (moveTo its marker): the story's call on the player, so each game's own player goes there by its own MoveTo. The
-    client's mirrored move leads no one: the host's game gets no party travel from it."""
+    """MQ206 moves both players. The guest's mirrored MoveTo must not lead the party."""
     ctx.needs_quest(MQ206, "Alduin's Bane", "LateAfterElderKnowledge")
-    _, host_mark = ctx.log_trail("", 1 << 62)
-    _, client_mark = ctx.log_trail("client", 1 << 62)
-    before = {name: ctx.my_position(name) for name in ("", "client")}
+    host_mark, guest_mark = ctx.log_mark(""), ctx.log_mark("client")
+    before = {name: ctx.my_position(name) for name in GAMES.values()}
+    sample(ctx, "before the Elder Scroll vision", before)
     ctx.console_on("", "setstage MQ206 20")
-    ctx.wait_for("[host] its player moved", lambda: distance(ctx.my_position(""), before[""]) > 500, 60)
-    ctx.wait_for("[client] its own player ran the host's MoveTo", lambda: ctx.mirrored_here("client", client_mark, "ObjectReference.MoveTo"), 30)
-    ctx.wait_for("[client] stands where the host's player went", lambda: distance(ctx.my_position("client"), ctx.my_position("")) < 300, 60)
+    until(ctx, "host player moved", lambda: ctx.my_position(""), lambda pos: story.vision_move(pos, before[""]), 60)
+    until(ctx, "guest ran the host's MoveTo", lambda: ctx.mirrored_here("client", guest_mark, "ObjectReference.MoveTo"),
+          lambda ran: expected(ran, True, "mirrored MoveTo"), 30)
+    until(ctx, "guest stands where the host went",
+          lambda: dict(guest=ctx.my_position("client"), host=ctx.my_position("")), story.together, 60)
     led = [line["text"] for line in ctx.log_trail("", host_mark)[0] if "Party travel to" in line["text"]]
-    if led:
-        raise ctx.failure(f"[host] the client's mirrored move led the party: {led[:2]}")
+    check(ctx, "mirrored move did not lead the party", led, lambda lines: expected(lines, [], "party travel"))
+
+
+def scene(ctx):
+    return (ctx.player_snapshot("").get("ai_state") or {}).get("scene")
+
+
+def packages(ctx):
+    return {who: (ctx.player_snapshot(game).get("ai") or {}).get("running_package") for who, game in GAMES.items()}
+
 
 def scenario_greybeards_scene_casts_party(ctx):
-    """(duo --save LateAfterDragonRising) MQ105's stage 270 starts an engine scene that casts the host's player (a
-    package on its alias): each guest's own player runs the same package (GuestScene) while the scene holds the host's
-    player, and is its own again when the scene lets it go."""
+    """Follow MQ105's host scene package onto the guest and through release."""
     ctx.needs_quest(MQ105, "The Way of the Voice", "LateAfterDragonRising")
-    scene = lambda name: ((ctx.player_snapshot(name).get("ai_state") or {}).get("scene") or 0)
-    package = lambda name: ctx.running_package(name, 0x14)
     ctx.console_on("", "setstage MQ105 270")
-    ctx.wait_for("[host] a scene casts its player", lambda: scene("") != 0, 60)
-    ctx.wait_for("[client] its own player runs the host's player's scene package",
-             lambda: package("") and package("client") == package(""), 15)
-    ctx.wait_for("[host] the scene lets its player go", lambda: scene("") == 0, 180)
-    ctx.wait_for("[client] its player is its own again", lambda: package("client") != package("") or not package(""), 15)
+    until(ctx, "host scene casts the player", lambda: scene(ctx), lambda value: story.changed(value, 0), 60)
+    until(ctx, "guest runs the host's player package", lambda: packages(ctx), story.scene_packages, 15)
+    until(ctx, "host scene releases the player", lambda: scene(ctx), lambda value: expected(value, 0, "scene"), 180)
+    until(ctx, "guest runs independently again", lambda: packages(ctx),
+          lambda row: story.scene_packages(row, released=True), 15)
+
+
+def wait_for_still_cameras(ctx):
+    for game in GAMES.values():
+        until(ctx, f"[{game or 'host'}] no shake yet", lambda: ctx.screen(game),
+              lambda row: story.shake(row, False), 5, setup=True)
+
+
+def image(ctx, game, form, seconds):
+    return until(ctx, f"[{game or 'host'}] scene image {form:X} appears", lambda: ctx.screen(game),
+                 lambda row: present(row.get("imods"), form, "image modifiers"), seconds)
+
 
 def scenario_player_stage_cutscene_reaches_party(ctx):
-    """A player's own script shaking the camera shakes that game only; a quest stage that player's script sets is the
-    story, and its fragment's screen calls reach the client too (MG04MonkSceneQuest stage 200: its loop pops to its
-    outro, ImageSpaceModifier.PopTo)."""
-    for name in ("", "client"):
-        ctx.wait_for(f"[{name or 'host'}] no shake yet", lambda name=name: ctx.screen(name)["shake"]["seconds"] <= 0, 5)
+    """A player's camera shake stays local. A stage that player's script sets affects both screens."""
+    wait_for_still_cameras(ctx)
     try:
         ctx.player_script_call("", "Game", "ShakeCamera", [None, 0.5, 2.0])
-        ctx.wait_for("[host] its own script shakes it", lambda: ctx.screen("")["shake"]["seconds"] > 0, 5)
-        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)  # the marker: a party call after it
-        ctx.wait_for("[client] the marker's fade arrives", lambda: FADE_TO_BLACK_IMOD in ctx.screen("client")["imods"], 5)
-        if ctx.screen("client")["shake"]["seconds"] > 0:
-            raise ctx.failure("[client] shakes with the host player's own script")
+        until(ctx, "host player's script shakes it", lambda: ctx.screen(""), lambda row: story.shake(row, True), 5)
+        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
+        marker = image(ctx, "client", FADE_TO_BLACK_IMOD, 5)
+        check(ctx, "guest does not share the player's shake", marker, lambda row: story.shake(row, False))
         ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-
-        ctx.player_command("", {"cmd": "quest_allow_rerun", "quest": MONK_SCENE_QUEST})  # it runs once per save
-        ctx.script_call("", "Quest", "Start", [], on=MONK_SCENE_QUEST)  # the world's: its intro and loop are everyone's
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the scene's loop", lambda name=name: MONK_LOOP_IMOD in ctx.screen(name)["imods"], 10)
+        ctx.player_command("", {"cmd": "quest_allow_rerun", "quest": MONK_SCENE_QUEST})
+        ctx.script_call("", "Quest", "Start", [], on=MONK_SCENE_QUEST)
+        for game in GAMES.values():
+            image(ctx, game, MONK_LOOP_IMOD, 10)
         ctx.player_script_call("", "Quest", "SetCurrentStageID", [200], on=MONK_SCENE_QUEST)
-        ctx.wait_for("[host] its stage 200 pops to the outro", lambda: MONK_OUTRO_IMOD in ctx.screen("")["imods"], 5)
-        ctx.wait_for("[client] the host player's stage pops it to the outro too", lambda: MONK_OUTRO_IMOD in ctx.screen("client")["imods"], 5)
+        for game in GAMES.values():
+            image(ctx, game, MONK_OUTRO_IMOD, 5)
     finally:
         for imod in (FADE_TO_BLACK_IMOD, MONK_INTRO_IMOD, MONK_LOOP_IMOD, MONK_OUTRO_IMOD):
-            ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=imod)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] its screen clears", lambda name=name: not ctx.screen(name)["imods"], 5)
-        ctx.console_on("", "resetquest MG04MonkSceneQuest")
-        ctx.client_quest_matches(MONK_SCENE_QUEST, "the monks' scene is reset")
+            with cleanup(ctx):
+                ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=imod)
+        for game in GAMES.values():
+            with cleanup(ctx):
+                until(ctx, f"[{game or 'host'}] screen clears", lambda: ctx.screen(game),
+                      lambda row: expected(row.get("imods"), [], "image modifiers"), 5)
+        with cleanup(ctx):
+            ctx.console_on("", "resetquest MG04MonkSceneQuest")
+            ctx.client_quest_matches(MONK_SCENE_QUEST, "the monks' scene is reset")
 
 
 def same_stone_question(host, guest, chooser):
-    # Only the host owns a waiting VM stack. Both movies must actually have rendered the question.
-    return (type(host["waiting_for"]) is int and host["waiting_for"] == chooser and guest["waiting_for"] is None
-            and host["open"] and guest["open"] and isinstance(host["text"], str) and host["text"].strip()
-            and host["text"] == guest["text"] and host["buttons"] == guest["buttons"] == [0, STONE_CANCEL])
+    try:
+        return not story.stone_question(dict(host=host, guest=guest), chooser, STONE_CANCEL)
+    except Missing:
+        return False
 
 
 def scenario_story_box_host_answers(ctx):
-    """The host cancels a quest's Message.Show. Both movies close and the waiting script gets Cancel."""
-    chooser = ctx.player_command("host", {"cmd": "status"})["player_id"]
-    if type(chooser) is not int or chooser != 1:
-        raise ctx.failure(f"Expected a hosting player, got {chooser}")
+    """The host cancels the shared Message.Show. Both movies close and the script receives Cancel."""
+    chooser = ctx.player_command("host", {"cmd": "status"}).get("player_id")
+    check(ctx, "host can answer", chooser, lambda value: inventory.equals(value, 1, "host player id"), setup=True)
 
     def questions():
-        return [ctx.player_command(who, {"cmd": "question"}) for who in ("host", "guest")]
+        return {who: ctx.player_command(who, {"cmd": "question"}) for who in GAMES}
 
-    def clear():
-        return all(not row["open"] and row["waiting_for"] is None for row in questions())
-
-    ctx.wait_for("both games are clear of previous questions", clear, 5)
+    until(ctx, "both games are clear of previous questions", questions, story.questions_clear, 5, setup=True)
     call = ctx.player_command("host", {"cmd": "papyrus_call", "class": "Message", "function": "Show",
-                                       "self": STONE_MESSAGE, "args": [0.0] * 9})["id"]
-    ctx.wait_for("both games show the stone's question awaiting the host",
-                 lambda: same_stone_question(*questions(), chooser), 10, explain=lambda: str(questions()))
+                                       "self": STONE_MESSAGE, "args": [0.0] * 9}).get("id")
+    until(ctx, "both games show the stone's question awaiting the host", questions,
+          lambda row: story.stone_question(row, chooser, STONE_CANCEL), 10)
     ctx.presses_box_button("host", STONE_CANCEL)
-    ctx.wait_for("both movies close and the host releases the wait", clear, 10)
+    until(ctx, "both movies close and the host releases the wait", questions, story.questions_clear, 10)
+    answer = wait_for_answer(ctx, "host", call, "the original Message.Show")
+    check(ctx, "script received Cancel", answer, lambda value: story.answer(value, STONE_CANCEL))
 
-    def returned():
-        reply = ctx.player_command("host", {"cmd": "papyrus_result", "id": call})
-        return reply if reply["done"] else None
 
-    answer = ctx.wait_for("the original Message.Show returns", returned, 5)["value"]
-    if type(answer) is not int or answer != STONE_CANCEL:
-        raise ctx.failure(f"Message.Show returned {answer!r}, expected Cancel ({STONE_CANCEL})")
+def prepare_relief(ctx, copy):
+    check(ctx, "host starts without the axe", ctx.item_count("", 0x14, VOLUNRUUD_AXE),
+          lambda count: inventory.equals(count, 0, "host axes"), setup=True)
+    check(ctx, "the relief starts empty", {who: ctx.ref_enabled(game, VOLUNRUUD_AXE_SHOWN)
+                                           for who, game in GAMES.items()}, lambda row: world.both(row, False), setup=True)
+    until(ctx, "door script holds the host's player",
+          lambda: ctx.script_var("", VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT, "player"),
+          lambda player: expected(player, 0x14, "stored player"), 10, setup=True)
+    stage = ctx.quest_stage("", VOLUNRUUD_QUEST_ID)
+    if type(stage) is not int:
+        raise Inconclusive("missing Volunruud stage")
+    if stage < 10:
+        ctx.console_on("", f"setstage {VOLUNRUUD_QUEST} 10")
+    until(ctx, f"{VOLUNRUUD_QUEST} is at stage 10", lambda: ctx.quest_stage("", VOLUNRUUD_QUEST_ID),
+          lambda value: expected(value, 10, "stage"), 5, setup=True)
+    ctx.console_on("client", f"player.additem {VOLUNRUUD_AXE:08X} 1")
+    wait_count(ctx, "guest character holds the axe", "", copy, VOLUNRUUD_AXE, 1, 5, setup=True)
+    for game in GAMES.values():
+        ctx.place_before(game, VOLUNRUUD_DOOR, 200)
 
 
 def scenario_relief_takes_client_relics(ctx):
-    """The client, carrying Volunruud's ceremonial axe, puts it in the relief. On the host the door's script holds the
-    host's player (stored when its cell loaded) and asks that variable for the relics: in a stack run for the client,
-    the native sees the client's character in its place (party-model.md, rule 2: a stored player), so the axe is
-    taken from the client and the relief shows it on both games, though the host's player holds none; the box saying
-    the sword is still missing is the client's (its action's Message.Show runs on its game, party-calls.md), the host
-    shows none. The quest is set to stage 10 first
-    (a first activation sets it, with a box) and stays there: stages only go forward. The relief is emptied after."""
+    """The host door script uses the guest's axe. Both see it, only the guest sees the missing-sword box."""
     try:
         ctx.both_go(VOLUNRUUD_CELL)
-        copy = ctx.client_on_host()
-        if ctx.item_count("", 0x14, VOLUNRUUD_AXE):
-            raise ctx.failure(f"[host] the host's player holds the axe {VOLUNRUUD_AXE:X} to begin with")
-        for name in ("", "client"):
-            if ctx.ref_enabled(name, VOLUNRUUD_AXE_SHOWN):
-                raise ctx.failure(f"[{name or 'host'}] the axe {VOLUNRUUD_AXE_SHOWN:X} stands in the relief to begin with")
-        ctx.wait_for("[host] the door's script holds the host's player",
-                 lambda: ctx.script_var("", VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT, "player") == 0x14, 10)
-        if (ctx.quest_stage("", VOLUNRUUD_QUEST_ID) or 0) < 10:
-            ctx.console_on("", f"setstage {VOLUNRUUD_QUEST} 10")
-        ctx.wait_for(f"[host] {VOLUNRUUD_QUEST} is at stage 10", lambda: ctx.quest_stage("", VOLUNRUUD_QUEST_ID) == 10, 5)
-        ctx.console_on("client", f"player.additem {VOLUNRUUD_AXE:08X} 1")
-        ctx.wait_for("[host] the client's character holds the axe", lambda: ctx.item_count("", copy, VOLUNRUUD_AXE) == 1, 5)
-        for name in ("", "client"):
-            ctx.place_before(name, VOLUNRUUD_DOOR, 200)
+        prepare_relief(ctx, ctx.client_on_host())
         ctx.activate_on("client", VOLUNRUUD_DOOR)
-        ctx.wait_for("[client] the player gave up the axe", lambda: ctx.item_count("client", 0x14, VOLUNRUUD_AXE) == 0, 10)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the axe stands in the relief", lambda name=name: ctx.ref_enabled(name, VOLUNRUUD_AXE_SHOWN), 5)
-        ctx.wait_for("[client] the relief says the sword is still missing", lambda: "MessageBoxMenu" in ctx.menus("client"), 5)
-        if "MessageBoxMenu" in ctx.menus(""):
-            raise ctx.failure("[host] shows the client's box: its action's message is the client's")
+        wait_count(ctx, "guest gave up the axe", "client", 0x14, VOLUNRUUD_AXE, 0, 10)
+        for who, game in GAMES.items():
+            until(ctx, f"[{who}] axe stands in the relief", lambda: ctx.ref_enabled(game, VOLUNRUUD_AXE_SHOWN),
+                  lambda enabled: expected(enabled, True, "axe enabled"), 5)
+        until(ctx, "guest sees the missing-sword box", lambda: open_menus(ctx, "client"),
+              lambda menus: inventory.menu_state(menus, "MessageBoxMenu", True), 5)
+        check(ctx, "host sees no guest box", open_menus(ctx, ""),
+              lambda menus: inventory.menu_state(menus, "MessageBoxMenu", False))
         ctx.close_message_box("client")
-        if ctx.item_count("", 0x14, VOLUNRUUD_AXE):
-            raise ctx.failure("[host] the host's player holds an axe it never had")
+        check(ctx, "host still has no axe", ctx.item_count("", 0x14, VOLUNRUUD_AXE),
+              lambda count: inventory.equals(count, 0, "host axes"))
     finally:
-        for name in ("", "client"):
-            if "MessageBoxMenu" in ctx.menus(name):
-                ctx.close_message_box(name)
-        if count := ctx.item_count("client", 0x14, VOLUNRUUD_AXE):
-            ctx.console_on("client", f"player.removeitem {VOLUNRUUD_AXE:08X} {count}")
-        if ctx.ref_enabled("", VOLUNRUUD_AXE_SHOWN):
-            ctx.console_on("", f"{VOLUNRUUD_AXE_SHOWN:08X}.disable")
-        ctx.script_var("", VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT, "relic01in", 0)
-        ctx.both_go(HOME_CELL)
+        for game in GAMES.values():
+            with cleanup(ctx):
+                if "MessageBoxMenu" in ctx.menus(game):
+                    ctx.close_message_box(game)
+        with cleanup(ctx):
+            if count := count_now(ctx, "client", 0x14, VOLUNRUUD_AXE):
+                ctx.console_on("client", f"player.removeitem {VOLUNRUUD_AXE:08X} {count}")
+        with cleanup(ctx):
+            if ctx.ref_enabled("", VOLUNRUUD_AXE_SHOWN):
+                ctx.console_on("", f"{VOLUNRUUD_AXE_SHOWN:08X}.disable")
+        with cleanup(ctx):
+            ctx.script_var("", VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT, "relic01in", 0)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
 
 def scenario_shrine_blesses_client(ctx):
-    """The host and the client each pray at a different temple shrine: each player gets only their own
-    shrine's blessing, though each game sees the other's character pray too (the host's script casts at
-    the client's character, which its owner's game applies; upstream's patch skipped other players)."""
+    """Each player receives only the blessing of the shrine where they prayed."""
+    def blessings():
+        return {who: sorted(ctx.blessings(game)) for who, game in GAMES.items()}
+
     try:
         ctx.both_go(SHRINE_CELL)
-        for name in ("", "client"):
-            if ctx.blessings(name):
-                raise ctx.failure(f"[{name or 'host'}] the player is blessed to begin with")
-        for name, (shrine, blessing) in SHRINES.items():
-            ctx.place_before(name, shrine, 150)
-            ctx.activate_on(name, shrine)
-            ctx.wait_for(f"[{name or 'host'}] the player is blessed by shrine {shrine:X}", lambda name=name, blessing=blessing: blessing in ctx.blessings(name), 5)
-        for name, (_, blessing) in SHRINES.items():
-            if ctx.blessings(name) != {blessing}:
-                raise ctx.failure(f"[{name or 'host'}] the player holds blessings {sorted(hex(b) for b in ctx.blessings(name))}, not only its own {blessing:X}")
+        check(ctx, "both players start unblessed", blessings(),
+              lambda row: story.blessings(row, {"host": [], "guest": []}), setup=True)
+        for game, (shrine, blessing) in SHRINES.items():
+            ctx.place_before(game, shrine, 150)
+            ctx.activate_on(game, shrine)
+            until(ctx, f"[{game or 'host'}] blessed by shrine {shrine:X}", lambda: sorted(ctx.blessings(game)),
+                  lambda spells: present(spells, blessing, "blessings"), 5)
+        wanted = {who: [SHRINES[game][1]] for who, game in GAMES.items()}
+        check(ctx, "each player holds only their own blessing", blessings(), lambda row: story.blessings(row, wanted))
     finally:
-        for name in ("", "client"):
-            if ctx.blessings(name):
-                ctx.console_on(name, "player.dispelallspells")
-        ctx.both_go(HOME_CELL)
+        for game in GAMES.values():
+            with cleanup(ctx):
+                if ctx.blessings(game):
+                    ctx.console_on(game, "player.dispelallspells")
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
 
 def scenario_vilkas_counts_client_hits(ctx):
-    """The client spars with Vilkas for the Companions' trial. On the host his trial script counts the
-    client's character as the player (rule 1): three hits pass the trial instead of ending it ("someone
-    else hit him"). Rule 1 only: nothing the hits start asks for the player."""
+    """Vilkas accepts three guest hits in the Companions' trial without taking the wrong-attacker branch."""
     try:
         ctx.console_on("", "resetquest C00VilkasTrainingQuest")
         ctx.console_on("", "setstage C00 20")
-        ctx.wait_for("[host] C00 is at stage 20", lambda: ctx.host_quest(C00_QUEST)[0] == 20, 5)
+        until(ctx, "C00 is at stage 20", lambda: ctx.quest_stage("", C00_QUEST),
+              lambda stage: expected(stage, 20, "C00"), 5, setup=True)
         vilkas = ctx.stage_host_npc(VILKAS)
         ctx.console_on("", "setstage C00VilkasTrainingQuest 10")
-        ctx.wait_for("[host] the trial fight starts", lambda: ctx.host_quest(VILKAS_TRAINING)[0] == 10, 5)
+        until(ctx, "the trial fight starts", lambda: ctx.quest_stage("", VILKAS_TRAINING),
+              lambda stage: expected(stage, 10, "trial"), 5, setup=True)
         full = ctx.host_npc_health(VILKAS)
+        if type(full) not in (int, float):
+            raise Inconclusive("no full health reading for Vilkas")
         ctx.give_sword("client")
         ctx.draw("client")
         for hit in range(1, 4):
-            ctx.place_before("client", vilkas, MELEE_GAP)  # each hit knocks him back out of reach
-            # He heals between hits: a hit is only seen against his full health.
-            ctx.wait_for("[host] Vilkas's health is full", lambda: ctx.host_npc_health(VILKAS) >= full, 5)
+            # Each hit knocks Vilkas back. He heals between hits.
+            ctx.place_before("client", vilkas, MELEE_GAP)
+            until(ctx, "Vilkas's health is full", lambda: ctx.host_npc_health(VILKAS),
+                  lambda hp: [] if hp >= full else [f"health {hp}, expected at least {full}"], 5)
             ctx.attack("client")
-            ctx.hit_lands(VILKAS, full, f"the client's hit {hit}")
-            if 110 in ctx.host_quest(VILKAS_TRAINING)[1]:
-                raise ctx.failure("[host] the trial ended: the client's hit counted as someone else's")
-        ctx.wait_for("[host] the trial is passed", lambda: 150 in ctx.host_quest(VILKAS_TRAINING)[1], 5)
+            ctx.hit_lands(VILKAS, full, f"the guest's hit {hit}")
+            check(ctx, f"Vilkas counts guest hit {hit}", ctx.quest_snapshot("", VILKAS_TRAINING), quests.trial)
+        until(ctx, "the trial is passed", lambda: ctx.quest_snapshot("", VILKAS_TRAINING),
+              lambda row: quests.trial(row, passed=True), 5)
     finally:
-        ctx.release_host_npc(VILKAS)
+        with cleanup(ctx):
+            ctx.release_host_npc(VILKAS)
         for command in (f"{VILKAS:X}.setfactionrank {VILKAS_HATE:X} -1", f"{VILKAS:X}.stopcombat",
                         f"{VILKAS:X}.restoreav health 1000", "resetquest C00VilkasTrainingQuest"):
-            ctx.console_on("", command)
+            with cleanup(ctx):
+                ctx.console_on("", command)

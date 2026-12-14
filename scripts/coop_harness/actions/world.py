@@ -1,140 +1,181 @@
-"""Actions for the co-op harness."""
-from ..comparisons import is_close
+"""Use Skyrim's rest menu and read the shared world."""
+from ..checks import Missing, dialogue, world
+from ..checks.story import expected
+from .dialogue import input_state
 from ..common import (
-    ESCAPE_KEY,
-    HOME_CELL,
-    INN,
-    MENU_ACCEPT_KEY,
-    MENU_RIGHT_KEY,
-    STAGE_ON_DEATH,
-    WAIT_KEY,
+    ESCAPE_KEY, HOME_CELL, INN, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, STAGE_ON_DEATH, WAIT_KEY,
 )
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, sample, until
+
+BED = 0x5EDA7
+GAMES = {"host": "", "guest": "client"}
+
+
+def script_state(ctx, instance, ref, script):
+    reply = ctx.game(instance).rpc({"cmd": "script_state", "object": ref, "script": script}) or {}
+    if reply.get("ok") is not True or not isinstance(reply.get("state"), str):
+        raise Inconclusive(f"[{instance or 'host'}] {script} on {ref:X}: {reply.get('error', 'no state')}")
+    return reply["state"].lower()
+
+
+def menu_hours(ctx, instance):
+    game = ctx.game_state(instance)
+    if not game:
+        raise Inconclusive(f"[{instance or 'host'}] unavailable game status")
+    # Time.cpp emits sleeping even when Scaleform cannot read the open menu's slider.
+    hours = game.get("wait_hours")
+    if ("sleeping" in game or "wait_hours" in game) and type(hours) not in (int, float):
+        raise Inconclusive(f"[{instance or 'host'}] unreadable rest slider")
+    return hours
+
+
+def choose_hours(ctx, instance, hours, sleeping):
+    who = instance or "host"
+    until(ctx, f"[{who}] takes input", lambda: input_state(ctx, instance), dialogue.input_problems, 10, setup=True)
+    if sleeping:
+        ctx.place_before(instance, BED, 100)
+        ctx.activate_on(instance, BED)
+    else:
+        ctx.tap_key(instance, WAIT_KEY)
+
+    def slider():
+        return {"hours": menu_hours(ctx, instance)}
+
+    row = until(ctx, f"[{who}] chooses hours", slider, lambda r: world.slider(r["hours"]), 5)
+    while (shown := row["hours"]) < hours:
+        ctx.tap_key(instance, MENU_RIGHT_KEY)
+        row = until(ctx, f"[{who}] the slider moves past {shown:g}", slider,
+                    lambda r: world.slider(r["hours"], shown), 3)
+    check(ctx, f"[{who}] confirm the duration", shown, lambda value: expected(value, hours, "hours"))
+    ctx.tap_key(instance, MENU_ACCEPT_KEY)
+
+
+def finish_rest(ctx, description, seconds):
+    until(ctx, description, lambda: {who: input_state(ctx, game) for who, game in GAMES.items()},
+          dialogue.input_both, seconds)
+
+
+def dismiss_rest(ctx):
+    for game in GAMES.values():
+        with cleanup(ctx):
+            if ctx.shared_wait_menu(game):
+                ctx.tap_key(game, ESCAPE_KEY)
+
+
+def bed_owner(ctx, game):
+    return ctx.player_command(game, {"cmd": "form", "form": BED}).get("owner")
+
+
+def original_owner(ctx):
+    owner = bed_owner(ctx, "")
+    if type(owner) is not int or owner < 0:
+        raise Inconclusive(f"cannot restore unreadable bed owner {owner!r}")
+    return owner
+
+
+def set_owner(ctx, owner, *, setup=False):
+    ctx.console_on("", f"{BED:08X}.setownership {owner:08X}")
+    until(ctx, f"both games show bed owner {owner:X}",
+          lambda: {who: bed_owner(ctx, game) for who, game in GAMES.items()},
+          lambda row: world.both(row, owner), 5, setup=setup)
+
+
+def calendars(ctx):
+    return {who: ctx.calendar(game) for who, game in GAMES.items()}
+
+
+def across_midnight(ctx, instance, sleeping):
+    ctx.console_on("", "set gamehour to 22.5")
+    until(ctx, "the guest is at the host's 22:30", lambda: ctx.calendar("client"), world.evening, 10)
+    day = ctx.calendar("").get("raw_days")
+    if type(day) not in (int, float):
+        raise Inconclusive("host calendar has no starting raw_days")
+    sample(ctx, "host day before the shared rest", dict(raw_days=day))
+    ctx.begin_shared_wait(instance, 4, sleeping)
+    finish_rest(ctx, "both games finish their shared countdown", 20)
+    check(ctx, "the shared 4-hour countdown reaches 02:30 the next day",
+          ctx.calendar(""), lambda clock: world.next_morning(clock, day))
+    until(ctx, "both calendars agree after the shared rest", lambda: calendars(ctx), world.calendar_problems, 5)
 
 
 class WorldActions:
     def stage_script_state(ctx, instance, actor):
-        _game = ctx.game(instance)
-        return ((_game.rpc({"cmd": "script_state", "object": actor, "script": STAGE_ON_DEATH}) or {}).get("state") or "").lower()
-
+        return script_state(ctx, instance, actor, STAGE_ON_DEATH)
 
     def in_memory(ctx, instance, form_id):
-        _game = ctx.game(instance)
-        return bool((_game.rpc({"cmd": "form", "form": form_id}) or {}).get("ok"))
-
+        response = ctx.game(instance).rpc({"cmd": "form", "form": form_id}) or {}
+        if response.get("ok") is True:
+            return True
+        if response.get("ok") is False and response.get("error") == "no such form":
+            return False
+        raise Inconclusive(f"[{instance or 'host'}] unreadable form {form_id:X}: {response.get('error')}")
 
     def calendar(ctx, instance):
-        return ctx.game_state(instance).get("time", {})
-
+        return ctx.game_state(instance).get("time") or {}
 
     def wait_hours(ctx, instance, hours):
-        """The player opens the Wait menu (T), moves its slider to `hours` (D) and waits (E); returns once
-        the wait is over and the menu closed."""
-        who = f"[{instance or 'host'}]"
-        ctx.wait_for(f"{who} the game takes input", lambda: ctx.takes_input(instance), 10)
-        ctx.tap_key(instance, WAIT_KEY)
-        ctx.wait_for(f"{who} the Wait menu shows its hours", lambda: ctx.game_state(instance).get("wait_hours") is not None, 5)
-        while (shown := ctx.game_state(instance).get("wait_hours")) < hours:
-            ctx.tap_key(instance, MENU_RIGHT_KEY)
-            ctx.wait_for(f"{who} the slider moves past {shown:g} h",
-                     lambda: (ctx.game_state(instance).get("wait_hours") or 0) > shown, 3)
-        if shown != hours:
-            raise ctx.failure(f"{who} the slider shows {shown:g} h, not {hours}")
-        ctx.tap_key(instance, MENU_ACCEPT_KEY)
-        ctx.wait_for(f"{who} has waited and the menu closed", lambda: ctx.takes_input(instance), 10 + 2 * hours)
-
+        """Open Wait with T, choose hours with D and confirm with E."""
+        choose_hours(ctx, instance, hours, False)
+        until(ctx, f"[{instance or 'host'}] has waited and the menu closed", lambda: input_state(ctx, instance),
+              dialogue.input_problems, 10 + 2 * hours)
 
     def same_calendar(ctx, tolerance=1 / 1440):
-        """Both games show the same date, whole days passed and GameDaysPassed (within a game minute)."""
-        host, guest = ctx.calendar(""), ctx.calendar("client")
-        return all(host.get(k) == guest.get(k) for k in ("day", "month", "year", "raw_days")) \
-            and abs(host.get("days_passed", 0) - guest.get("days_passed", -1)) < tolerance
-
+        """Compare the date, whole days passed and GameDaysPassed (within a game minute)."""
+        try:
+            return not world.calendar_problems(calendars(ctx), tolerance)
+        except Missing:
+            return False
 
     def calendars(ctx, why):
-        host, guest = ctx.calendar(""), ctx.calendar("client")
         fields = ("days_passed", "raw_days", "day", "month", "year", "hour")
-        return f"{why}: host " + ", ".join(f"{k} {host.get(k)}" for k in fields) + \
-            "; client " + ", ".join(f"{k} {guest.get(k)}" for k in fields)
-
+        return f"{why}: " + "; ".join(who + " " + ", ".join(f"{k} {row.get(k)}" for k in fields)
+                                      for who, row in calendars(ctx).items())
 
     def shared_wait_menu(ctx, instance):
-        return ctx.game_state(instance).get("wait_hours") is not None
-
+        return menu_hours(ctx, instance) is not None
 
     def begin_shared_wait(ctx, instance, hours, sleeping=False):
-        """Confirm a native wait, then observe both games' menus before the first hour passes."""
-        who = instance or "host"
-        ctx.wait_for(f"[{who}] takes input", lambda: ctx.takes_input(instance), 10)
-        if sleeping:
-            # Skyrim.esm: the inn's CommonBed01L. The fixture gives the party access to this bed.
-            ctx.place_before(instance, 0x5EDA7, 100)
-            ctx.activate_on(instance, 0x5EDA7)
-        else:
-            ctx.tap_key(instance, WAIT_KEY)
-        ctx.wait_for(f"[{who}] chooses hours", lambda: ctx.shared_wait_menu(instance), 5)
-        while (shown := ctx.game_state(instance).get("wait_hours")) < hours:
-            ctx.tap_key(instance, MENU_RIGHT_KEY)
-            ctx.wait_for(f"[{who}] the slider moves past {shown:g}",
-                     lambda: (ctx.game_state(instance).get("wait_hours") or 0) > shown, 3)
-        if shown != hours:
-            raise ctx.failure(f"[{who}] expected {hours} hours, got {shown}")
-        ctx.tap_key(instance, MENU_ACCEPT_KEY)
-        ctx.wait_for("both games show the shared Wait menu",
-                 lambda: all(ctx.shared_wait_menu(name) for name in ("", "client")), 5)
-        for name in ("", "client"):
-            question = ctx.menu_var(name, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc.QuestionInstance.text")
-            expected = "rest" if sleeping else "wait"
-            if not isinstance(question, str) or expected not in question.lower():
-                raise ctx.failure(f"[{name or 'host'}] expected {expected}, got {question!r}")
-            if ctx.menu_var(name, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc.disableControls") != 1:
-                ctx.wait_for(f"[{name or 'host'}] its shared countdown starts",
-                         lambda name=name: ctx.menu_var(name, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc.disableControls") == 1, 5)
-
+        """Confirm one native wait, then observe both menus before the first hour passes."""
+        choose_hours(ctx, instance, hours, sleeping)
+        until(ctx, "both games show the shared Wait menu",
+              lambda: {who: ctx.shared_wait_menu(game) for who, game in GAMES.items()},
+              lambda row: world.both(row, True), 5)
+        for who, game in GAMES.items():
+            def field(path, game=game):
+                return ctx.menu_var(game, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc." + path)
+            check(ctx, f"[{who}] rest prompt", field("QuestionInstance.text"),
+                  lambda text: world.question(text, sleeping))
+            until(ctx, f"[{who}] its shared countdown starts", lambda: field("disableControls"),
+                  world.countdown, 5)
 
     def shared_wait_roundtrip(ctx, instance, sleeping=False):
-        """The starter sleeps or waits; both native menus count down across midnight on the host's calendar."""
-        bed_owner = None
-        if sleeping:
-            ctx.both_go(INN)
-            bed_owner = ctx.player_command("", {"cmd": "form", "form": 0x5EDA7}).get("owner")
+        """The starter recovers health while both calendars count across midnight."""
+        def health():
+            return (ctx.player_snapshot(instance).get("values") or {}).get("health")
+
+        owner = None
         try:
             if sleeping:
-                ctx.console_on("", "0005EDA7.setownership 00000007")
-                ctx.wait_for("the shared bed belongs to the player on both games",
-                         lambda: all(ctx.player_command(name, {"cmd": "form", "form": 0x5EDA7}).get("owner") == 7
-                                     for name in ("", "client")), 5)
-            health_before = ctx.player_snapshot(instance).get("values", {}).get("health", 0)
-            if health_before <= 30:
-                raise ctx.failure(f"[{instance or 'host'}] not healthy enough for the rest fixture: {health_before}")
+                ctx.both_go(INN)
+                owner = original_owner(ctx)
+                set_owner(ctx, 7, setup=True)
+            before = check(ctx, "starter can take damage", health(), world.rest_health, setup=True)
             ctx.console_on(instance, "player.damageav health 25")
-            ctx.wait_for("the starter has lost health before resting",
-                     lambda: ctx.player_snapshot(instance).get("values", {}).get("health", 0) < health_before - 20, 5)
-            ctx.console_on("", "set gamehour to 22.5")
-            ctx.wait_for("the guest is at the host's 22:30", lambda: is_close(ctx.calendar("client").get("hour"), 22.5, 0.1), 10)
-            before = ctx.calendar("")
-            ctx.begin_shared_wait(instance, 4, sleeping)
-            ctx.wait_for("both games finish their shared countdown", lambda: all(ctx.takes_input(name) for name in ("", "client")), 20)
-            after = ctx.calendar("")
-            if after.get("raw_days") != before.get("raw_days") + 1 or not is_close(after.get("hour"), 2.5, 0.15):
-                raise ctx.failure(ctx.calendars("the shared 4-hour countdown did not reach 02:30 the next day"))
-            ctx.wait_for("both calendars agree after the shared wait", ctx.same_calendar, 5)
-            ctx.wait_for("the starter's native rest restores its health",
-                     lambda: ctx.player_snapshot(instance).get("values", {}).get("health", 0) >= health_before - 0.5, 5)
+            until(ctx, "the starter has lost health before resting", health,
+                  lambda value: world.rest_health(value, before), 5, setup=True)
+            across_midnight(ctx, instance, sleeping)
+            until(ctx, "the starter's native rest restores its health", health,
+                  lambda value: world.rest_health(value, before, restored=True), 5)
         finally:
-            for name in ("", "client"):
-                if ctx.shared_wait_menu(name):
-                    ctx.tap_key(name, ESCAPE_KEY)
+            dismiss_rest(ctx)
             if sleeping:
-                # Restore the original bed owner, including no owner, before leaving the fixture.
-                if bed_owner is not None:
-                    ctx.console_on("", f"0005EDA7.setownership {bed_owner:08X}")
-                    ctx.wait_for("the bed's original owner is restored on both games",
-                             lambda: all(ctx.player_command(name, {"cmd": "form", "form": 0x5EDA7}).get("owner") == bed_owner
-                                         for name in ("", "client")), 5)
-                ctx.both_go(HOME_CELL)
-
+                with cleanup(ctx):
+                    if owner is not None:
+                        set_owner(ctx, owner)
+                with cleanup(ctx):
+                    ctx.both_go(HOME_CELL)
 
     def clock_speed(ctx, instance):
-        """How fast the game's clock runs (1 normal; a kill cam or Slow Time slows it)."""
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("clock_speed")
+        """How fast the game's clock runs (1 normal, a kill cam or Slow Time slows it)."""
+        return (ctx.game(instance).read_status() or {}).get("clock_speed")

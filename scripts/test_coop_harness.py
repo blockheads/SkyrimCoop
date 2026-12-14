@@ -689,7 +689,7 @@ class Harness(unittest.TestCase):
             ctx.crafting_entries.side_effect = lambda instance, path, e=enabled: (
                 len(e) if path == "entryList.length" else e[int(path.split(".")[1])])
             self.assertEqual(StoryActions.select_makeable_crafting_entry(ctx, "client"), expected)
-            ctx.select_crafting_entry.assert_called_once_with("client", expected)
+            ctx.select_crafting_entry.assert_called_once_with("client", expected, count=len(enabled))
 
     def test_makeable_crafting_entry_fails_when_none_can_be_made(self):
         from coop_harness.actions.story import StoryActions
