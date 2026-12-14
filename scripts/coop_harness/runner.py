@@ -102,7 +102,7 @@ class FlowResult:
     def verdict(self):
         if not self.failures:
             return "PASS"
-        if any(isinstance(error, TestFailure) and not isinstance(error, Inconclusive) for _, error in self.failures):
+        if any(isinstance(error, TestFailure) and error.verdict == "FAIL" for _, error in self.failures):
             return "FAIL"
         return "INCONCLUSIVE"
 
@@ -421,11 +421,8 @@ class Runner:
         return FlowResult(name, time.monotonic() - started, failures, restored, original_step or dict(ctx.CURRENT_STEP), used)
 
     def booted_from_save(ctx):
-        """The duo was booted from a save (boot.json), not the blank cell."""
-        try:
-            return bool(json.loads((ctx.game("").control / BOOT_FILE).read_text()).get("save"))
-        except (OSError, ValueError):
-            return False
+        """The connected pair has a saved story as its baseline."""
+        return bool(ctx.booted_save())
 
     def restart_duo(ctx, plugins=None):
         """Boots the duo again as it was booted (boot.json) and returns its baseline world. `plugins`: the bundled mods

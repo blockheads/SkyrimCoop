@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from .common import (
+    BOOT_FILE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     CLI_HELP,
@@ -34,9 +35,10 @@ from .common import (
 )
 from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
-from .errors import Inconclusive, TestFailure
+from .errors import TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
+from .reporting import deployed_hashes
 from .comparisons import (
     active_states,
     describe_world_differences,
@@ -173,7 +175,8 @@ class Commands:
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
         if args.keep_running:
-            prior_crashes = {game.name: [path.name for path in ctx.crash_logs(game.name)] for game in ctx.games}
+            launch = dict(started=time.time(), prior_crashes={
+                game.name: [path.name for path in ctx.crash_logs(game.name)] for game in ctx.games})
         passed = False
         try:
             # Both games boot at once, then each is waited for.
@@ -186,13 +189,17 @@ class Commands:
                 join_at_menu = args.save and name and not load_only
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
                 started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+                if args.keep_running and not name:
+                    # Only a replacement duo invalidates restart options. Some flows restart just the host.
+                    (ctx.host.control / BOOT_FILE).unlink(missing_ok=True)
+                    launch["dll_sha256"] = deployed_hashes(ctx.host.install)
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
             if load_only:
                 if args.keep_running:
-                    ctx.record_boot(args, run_dir, prior_crashes)
+                    ctx.record_boot(args, run_dir, launch)
                 passed = True
                 log("Both games are in the world. The scenario will start the session.")
                 return run_dir
@@ -251,9 +258,9 @@ class Commands:
                     ctx.face_actor(next(iter(seen[name or "host"])), _game=_game)
                 ctx.save_home(cell_name=args.cell if not args.save else None)
                 ctx.save_baseline()
-                ctx.record_boot(args, run_dir, prior_crashes)
+                ctx.record_boot(args, run_dir, launch)
         except TestFailure as error:
-            print(f"\nFAIL: {error}\nLogs: {run_dir}", file=sys.stderr)
+            print(f"\n{error.verdict}: {error}\nLogs: {run_dir}", file=sys.stderr)
             raise SystemExit(1)
         finally:
             for name in ("", "client"):
@@ -1152,8 +1159,7 @@ class Commands:
             ctx.hold_duo_for(args)
             ctx.run_command(args, _game)
         except TestFailure as error:
-            verdict = "INCONCLUSIVE" if isinstance(error, Inconclusive) else "FAIL"
-            print(f"{verdict}: {error}", file=sys.stderr)
+            print(f"{error.verdict}: {error}", file=sys.stderr)
             sys.exit(1)
         except KeyboardInterrupt:
             sys.exit(130)

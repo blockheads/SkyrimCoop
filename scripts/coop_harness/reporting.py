@@ -12,7 +12,7 @@ from .common import (
     VANILLA_HARNESS,
     duo_plugins,
 )
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .utilities import atomic_write
 
 
@@ -27,11 +27,13 @@ def deployed_hashes(install):
 
 
 class Reporting:
-    def record_boot(ctx, args, folder, prior_crashes):
+    def record_boot(ctx, args, folder, launch):
+        if launch["dll_sha256"] != deployed_hashes(ctx.host.install):
+            raise Inconclusive("the deployed DLLs changed while the duo was starting")
         boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
-        boot.update(plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
+        boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
                     folder=str(folder), revision=ctx.git_head(ref="--verify"), runtime=str(SKYRIM_VERSION),
-                    dll_sha256=deployed_hashes(ctx.host.install), prior_crashes=prior_crashes)
+                    processes={game.name: ctx.game_process(game.name) for game in ctx.games})
         text = json.dumps(boot, indent=2) + "\n"
         atomic_write(folder / BOOT_FILE, text)
         atomic_write(ctx.host.control / BOOT_FILE, text)

@@ -17,7 +17,7 @@ from .. import controls
 from ..common import BOOT_FILE, GAME, PACK, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import body_problems, describe_world_differences, flatten
 from ..duo_lock import IDLE_MINUTES
-from ..errors import TestFailure
+from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
 RECORDINGS = TEST_HOME / "mcp"
@@ -441,13 +441,14 @@ class ReproActions:
     def booted_save(ctx):
         """The save the running duo was booted from (its boot file), or None."""
         with contextlib.suppress(OSError, ValueError):
-            return json.loads((ctx.game("").control / BOOT_FILE).read_text()).get("save")
+            boot = json.loads((ctx.game("").control / BOOT_FILE).read_text())
+            return None if boot.get("load_only") else boot.get("save")
         return None
 
     def needs_save(ctx, save):
         """The duo was booted from `save`: a recorded late-save flow starts where it was recorded."""
         if ctx.booted_save() != save:
-            raise ctx.failure(f"this flow needs the duo booted from {save}: `coop_test.py duo --save {save} --keep-running`")
+            raise Inconclusive(f"this flow needs the duo booted from {save}: `coop_test.py duo --save {save} --keep-running`")
 
     def record_call(ctx, tool, arguments, ok, result=None, *, setup=False):
         """One tool call, as the recorder keeps it (the JSON lines a scenario is exported from)."""

@@ -1398,6 +1398,7 @@ class PlacedPickup(unittest.TestCase):
         (plugins / "SkyrimCoopLoader.dll").write_bytes(b"loader")
         (plugins / "SkyrimCoop/SkyrimCoop.dll").write_bytes(b"deployed")
         ctx.crash_logs = Mock(side_effect=lambda name: [Path("crash-old.log")] if name else [])
+        ctx.game_process = Mock(side_effect=lambda name: 52 if name else 39)
         ctx.git_head = Mock(return_value="abcd")
         args.run_dir = ctx.host.control / "run"
         args.run_dir.mkdir()
@@ -1412,6 +1413,7 @@ class PlacedPickup(unittest.TestCase):
         self.assertEqual(boot["save"], "Inn")
         self.assertTrue(boot["load_only"])
         self.assertEqual(boot["prior_crashes"]["client"], ["crash-old.log"])
+        self.assertEqual(boot["processes"], {"": 39, "client": 52})
         self.assertEqual(boot["dll_sha256"]["SkyrimCoop/SkyrimCoop.dll"], hashlib.sha256(b"deployed").hexdigest())
         self.assertEqual(boot["dll_sha256"]["SkyrimCoopLoader.dll"], hashlib.sha256(b"loader").hexdigest())
         table = ctx.status_table()
@@ -5417,7 +5419,8 @@ class PackDuoTests(unittest.TestCase):
             session.start_session = Mock(side_effect=StopBeforeSession())
             session.collect_logs = Mock()
             args = argparse.Namespace(save=None, cell="QASmoke", keep_running=True, run_dir=Path("/tmp"))
-            with patch("coop_harness.commands.PACK", pack):
+            with patch("coop_harness.commands.PACK", pack), tempfile.TemporaryDirectory() as folder:
+                session.host.control = session.host.install = Path(folder)
                 with self.assertRaises(StopBeforeSession):
                     session.command_duo(args)
             return session.wait_cell_startup_animations.call_count

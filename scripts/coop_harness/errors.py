@@ -2,6 +2,8 @@
 import time
 
 class TestFailure(RuntimeError):
+    verdict = "FAIL"
+
     def __init__(self, *args):
         super().__init__(*args)
         self.time = time.time()
@@ -12,3 +14,4 @@ class TestFailure(RuntimeError):
 
 class Inconclusive(TestFailure):
     """The scenario could not reach its action or measure a required outcome."""
+    verdict = "INCONCLUSIVE"
