@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from .errors import TestFailure as Failure
+from .errors import Inconclusive, TestFailure as Failure
 from .session import Session
 from .video import review
 
@@ -88,9 +88,9 @@ class Review(unittest.TestCase):
         self.assertIn("guest video", self.report()["gaps"][0])
 
     def test_requested_recording_needs_both_movies(self):
-        with self.assertRaisesRegex(Failure, "INCONCLUSIVE recording"), review(self.ctx, ["ride"]):
+        with self.assertRaisesRegex(Inconclusive, "recording: host video"), review(self.ctx, ["ride"]):
             (self.folder / "host.mp4").unlink()
-        with self.assertRaisesRegex(Failure, "guest video"), review(self.ctx, ["ride"]):
+        with self.assertRaisesRegex(Inconclusive, "guest video"), review(self.ctx, ["ride"]):
             self.captures[-1].poll.return_value = 0
 
     def test_empty_selection_and_dry_run_never_start_capture(self):

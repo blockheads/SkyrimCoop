@@ -36,7 +36,7 @@ from .common import (
 )
 from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
 from .comparisons import (
@@ -1152,7 +1152,8 @@ class Commands:
             ctx.hold_duo_for(args)
             ctx.run_command(args, _game)
         except TestFailure as error:
-            print(f"FAIL: {error}", file=sys.stderr)
+            verdict = "INCONCLUSIVE" if isinstance(error, Inconclusive) else "FAIL"
+            print(f"{verdict}: {error}", file=sys.stderr)
             sys.exit(1)
         except KeyboardInterrupt:
             sys.exit(130)

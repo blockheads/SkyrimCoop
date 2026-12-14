@@ -6,6 +6,7 @@ from pathlib import Path, PureWindowsPath
 from unittest.mock import Mock, call, patch
 
 from .common import ENTER_KEY, INN, PREFIX_STEM
+from .errors import Inconclusive
 from .scenarios import visit_exit
 
 
@@ -23,7 +24,7 @@ class VisitExit(unittest.TestCase):
     def test_reject_a_loaded_save_an_existing_session_or_the_wrong_cell_before_setup(self):
         for bad in (dict(boot=dict(command="load Save1")), dict(boot=dict(command="coc Riverwood")),
                     dict(session=dict(state="ready", world_ready=True)), dict(session=dict(state="idle", world_ready=False))):
-            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+            with self.subTest(bad=bad), self.assertRaisesRegex(Inconclusive, "guest.*start fresh games"):
                 self.ctx.player_command.side_effect = [self.fresh, self.fresh | bad]
                 visit_exit.run(self.ctx)
         self.ctx.start_session.assert_not_called()

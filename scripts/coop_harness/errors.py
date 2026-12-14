@@ -8,3 +8,7 @@ class TestFailure(RuntimeError):
         self.status = {}
         self.phase = None
         self.checkpoint = None
+
+
+class Inconclusive(TestFailure):
+    """The scenario could not reach its action or measure a required outcome."""

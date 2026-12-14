@@ -12,6 +12,7 @@ from ..checks.mounts import (
     stop_problems, strides,
 )
 from ..common import CREATED_ID
+from ..errors import Inconclusive
 from ..utilities import log
 
 HORSE = 0x109E3D
@@ -102,12 +103,15 @@ class Ride:
         self.initial = None
         self.last = None
         self.recording = None
-        self.findings = []
+        self.failures = []
+        self.missing = []
 
     def check_transitions(self):
         # A measured jump must fail the run, even if it was safe to keep riding.
-        if self.findings:
-            raise self.ctx.failure(" | ".join(self.findings))
+        if self.failures:
+            raise self.ctx.failure(" | ".join(self.failures + self.missing))
+        if self.missing:
+            raise Inconclusive(" | ".join(self.missing))
 
     def until(self, label, check, timeout=15):
         problems = []

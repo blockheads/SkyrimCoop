@@ -12,7 +12,7 @@ from .checks import mounts as checks
 from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
-from .errors import TestFailure as Failure
+from .errors import Inconclusive, TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
 from .runner import Runner
@@ -600,7 +600,7 @@ class ExitCapture(unittest.TestCase):
         self.assertIn(("guest", "body_trace"), self.stops)
         self.assertIn(("host", "anim_trace"), self.stops)
         self.assertIn(("guest", "anim_trace"), self.stops)
-        self.assertIn("lost host", " ".join(self.ride.findings))
+        self.assertIn("lost host", " ".join(self.ride.missing))
         self.assertTrue(next(self.folder.rglob("exit.json")).exists())
         self.assertFalse(self.ctx.OPEN_TRACES)
 
@@ -622,7 +622,7 @@ class ExitCapture(unittest.TestCase):
     def test_success_records_both_games_and_an_interruption_releases_them(self):
         with mounts.watch_ride(self.ride, "M3", "guest") as capture:
             capture.pressed = 20000
-        self.assertFalse(self.ride.findings)
+        self.assertFalse(self.ride.failures or self.ride.missing)
         self.assertEqual(len(self.stops), 4)
         saved = json.loads(next(self.folder.rglob("exit.json")).read_text())
         self.assertEqual(saved["frames"], self.bodies)
@@ -631,3 +631,12 @@ class ExitCapture(unittest.TestCase):
                 raise KeyboardInterrupt
         self.assertEqual(len(self.stops), 8)
         self.assertIsNone(self.ride.recording)
+
+    def test_a_known_jump_wins_over_missing_video(self):
+        self.ride.missing.append("lost video")
+        with self.assertRaisesRegex(Inconclusive, "lost video"):
+            self.ride.check_transitions()
+        self.ride.failures.append("jump")
+        with self.assertRaisesRegex(Failure, "jump.*lost video") as caught:
+            self.ride.check_transitions()
+        self.assertNotIsInstance(caught.exception, Inconclusive)

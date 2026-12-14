@@ -6,6 +6,7 @@ from time import monotonic
 from . import pickup
 from .. import probes
 from ..common import BANNERED_MARE, CREATED_ID, INN
+from ..errors import Inconclusive
 from ..game import player_loaded, playing_as
 from ..utilities import log
 
@@ -144,7 +145,7 @@ def fresh(ctx, cell):
         status = ctx.player_command(who, {"cmd": "status"})
         if (not player_loaded(status) or status["player_id"] != 0 or status["session"]["state"] != "idle"
                 or status["boot"]["command"].lower() != f"coc {cell}".lower()):
-            raise ctx.failure(f"[{who}] start fresh games with duo --load-only --keep-running --cell {cell}")
+            raise Inconclusive(f"[{who}] start fresh games with duo --load-only --keep-running --cell {cell}")
 
 
 def report(rows, originals):

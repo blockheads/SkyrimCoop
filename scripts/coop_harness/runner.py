@@ -21,7 +21,7 @@ from .common import (
     TEST_HOME,
     TEST_ITEMS,
 )
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .registry import ScenarioPlan
 from .video import review
 from .comparisons import (
@@ -98,8 +98,17 @@ class FlowResult:
     controls: dict = field(default_factory=dict)
 
     @property
+    def verdict(self):
+        if not self.failures:
+            return "PASS"
+        if any(isinstance(error, TestFailure) and not isinstance(error, Inconclusive) for _, error in self.failures):
+            return "FAIL"
+        return "INCONCLUSIVE"
+
+    @property
     def text(self):
-        return "PASS" if not self.failures else "FAIL (" + " | ".join(f"{phase}: {error}" for phase, error in self.failures) + ")"
+        details = " | ".join(f"{phase}: {error}" for phase, error in self.failures)
+        return f"{self.verdict} ({details})" if details else self.verdict
 
 
 class Runner:
@@ -187,6 +196,8 @@ class Runner:
             "name": result.name,
             "seconds": round(result.seconds, 2),
             "passed": not result.failures,
+            "verdict": result.verdict,
+            "fixture": getattr(ctx.registry.get(result.name), "fixture", None),
             "result": result.text,
             "restored": result.restored,
             "controls": result.controls,
@@ -320,7 +331,7 @@ class Runner:
             if flow.fixture == "saved-story":
                 homes = [ctx.load_home(game.name) for game in ctx.games]
                 if not all(home and home.get("cell_name") is None and home.get("world", {}).get("live") for home in homes):
-                    raise ctx.failure("this flow requires duo --save with its documented story save")
+                    raise Inconclusive("this flow requires duo --save with its documented story save")
             known_locks = ctx.lock_order_reports()
             ctx.check_dialogue_trace()  # from here on: this flow's conversations
             replay_marks = ctx.replay_refusals_mark()

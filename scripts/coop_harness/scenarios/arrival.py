@@ -1,5 +1,6 @@
 """Carry the guest's active character through an actual host save and Skyrim load."""
 from . import population
+from ..errors import Inconclusive
 from ..game import player_loaded
 from ..utilities import log
 
@@ -23,7 +24,7 @@ def run(ctx):
     for who in ("host", "guest"):
         status = ctx.player_command(who, {"cmd": "status"})
         if not player_loaded(status) or status["player_id"] != 0 or status["session"]["state"] != "idle":
-            raise ctx.failure(f"[{who}] start two fresh games with duo --load-only --keep-running")
+            raise Inconclusive(f"[{who}] start two fresh games with duo --load-only --keep-running")
 
     def started():
         records = read("host"), read("guest")

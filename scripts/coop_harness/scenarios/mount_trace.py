@@ -66,10 +66,11 @@ def save_transition(ride, section, before, players, boarding, capture, animation
     (folder / "findings.json").write_text(json.dumps(vars(report), indent=2) + "\n")
     for line in report.notes:
         log(f"{section} {line}")
-    for group, findings in (("FAIL", report.failures), ("INCONCLUSIVE", report.missing)):
+    for group, findings, target in (("FAIL", report.failures, ride.failures),
+                                    ("INCONCLUSIVE", report.missing, ride.missing)):
         for line in findings:
             log(f"{section} {group} {line}")
-            ride.findings.append(f"{section} {group} {line}")
+            target.append(f"{section} {group} {line}")
 
 
 def watch_drive(ride, driver):
@@ -83,7 +84,7 @@ def save_drive(ride, section, before, capture, folder):
     path = folder / "drive.json"
     path.write_text(json.dumps(dict(before=before, last=ride.last, frames=capture.rows, gaps=capture.gaps)) + "\n")
     for gap in capture.gaps:
-        ride.findings.append(f"{section} INCONCLUSIVE {gap}")
+        ride.missing.append(f"{section} INCONCLUSIVE {gap}")
     for who, row in ride.last.items():
         # Terrain rays skip actors. The central column is the ground under the horse's root.
         game = ride.ctx.game(who)
@@ -125,5 +126,5 @@ def watch_ride(ride, section, *players, boarding=None):
             except Exception as error:
                 # Keep the live failure (or interruption) and surface a second failure to collect evidence.
                 message = f"{section} INCONCLUSIVE ride evidence: {error}"
-                ride.findings.append(message)
+                ride.missing.append(message)
                 log(message)

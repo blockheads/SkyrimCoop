@@ -6,6 +6,7 @@ import time
 from contextlib import contextmanager, ExitStack
 
 from . import controls
+from .errors import Inconclusive
 from .utilities import log
 
 
@@ -76,7 +77,7 @@ def review(ctx, names):
         except OSError as error:
             gaps.append(f"review.json: {error}")
         if gaps:
-            message = "INCONCLUSIVE recording: " + " | ".join(gaps)
+            message = "recording: " + " | ".join(gaps)
             if failure is None:
-                raise ctx.failure(message)
-            log(message)
+                raise Inconclusive(message)
+            log(f"INCONCLUSIVE {message}")

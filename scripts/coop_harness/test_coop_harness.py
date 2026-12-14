@@ -13,6 +13,7 @@ from . import controls, runner, runtime
 from .actions import Actions, repro
 from .actions.join import JoinActions
 from .common import ENTER_KEY, SAVE_REFUSAL
+from .errors import Inconclusive, TestFailure
 from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
 from .scenarios import interface, menus, native_save, session, solo_save, v1
@@ -26,6 +27,37 @@ def observe(label, predicate, timeout, **kwargs):
     if not result:
         raise AssertionError(label)
     return result
+
+
+class FlowVerdicts(unittest.TestCase):
+    def test_known_violation_takes_priority_over_missing_evidence_in_any_order(self):
+        absent = ("setup", Inconclusive("wrong cell"))
+        bug = ("postcheck", TestFailure("copy drifted"))
+        error = ("trace", ValueError("bad sample"))
+        result = runner.FlowResult("ride", 0, [], False, {})
+        self.assertEqual(result.text, "PASS")
+        result.failures = [absent, error]
+        self.assertEqual(result.text, "INCONCLUSIVE (setup: wrong cell | trace: bad sample)")
+        for entries in ([absent, error, bug], [bug, error, absent]):
+            result.failures = entries
+            self.assertEqual(result.verdict, "FAIL")
+            self.assertIn("copy drifted", result.text)
+            self.assertIn("bad sample", result.text)
+
+    def test_missing_evidence_is_not_a_pass_in_history(self):
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        ctx.fold_local_history = Mock()
+        ctx.git_head = Mock(return_value="topic")
+        ctx.registry = {"ride": Mock(fixture="loaded")}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            ctx.history_path = Mock(return_value=path)
+            ctx.record_flow_history(runner.FlowResult("ride", 1, [("setup", Inconclusive("wrong cell"))], False, {}))
+            entry = json.loads(path.read_text())
+        self.assertFalse(entry["passed"])
+        self.assertEqual(entry["verdict"], "INCONCLUSIVE")
+        self.assertEqual(entry["fixture"], "loaded")
 
 
 class RenderedSession(unittest.TestCase):
@@ -605,6 +637,7 @@ class HarnessControls(unittest.TestCase):
             failure = json.loads(next(Path(temp).rglob("at-failure.json")).read_text())
             history = json.loads(ctx.history_path().read_text())
         self.assertFalse(history["passed"])
+        self.assertEqual(history["verdict"], "FAIL")
         self.assertEqual([row["cmd"] for row in failure["controls"]["staging"]], ["place"])
         self.assertCountEqual([row["cmd"] for row in history["controls"]["staging"]], ["place", "console"])
 
