@@ -2,7 +2,7 @@
 import bisect
 import math
 
-from . import Missing
+from . import Missing, findings
 from .carry import carrying_problems
 from .chest import item_differences
 from .inventory import equals, integer, number, point
@@ -123,9 +123,7 @@ def exclusive(row):
             problems += [f"{who} {p}" for p in action_done(row.get(who))]
         except Missing as error:
             gaps.append(f"{who} {error}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def track_of(rows, who):
@@ -435,9 +433,7 @@ def trace_problems(row, *, getup=None, stray=None):
             problems.append(f"copy skeleton {row['worst']:.1f} units off its owner, expected at most {stray}")
         if row["snaps"]:
             problems.append(f"{len(row['snaps'])} copy-only snaps: {row['snaps'][:3]}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def stood(at, spot, within):
@@ -483,9 +479,7 @@ def head_clearance(row, head, upside_down, stays):
             problems.append(fell)
     if not row["frames"] or (stays and not any(f["phase"] == "rest" for f in row["frames"])):
         gaps.append("missing bucket observation at rest")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def swing_measurements(swing, pressed, shown, top):

@@ -165,6 +165,8 @@ class KillMoves(unittest.TestCase):
                    host=dict(start=1.25, blow=3.25, layout=[50, -179, 1]),
                    guest=dict(start=1, blow=3, died=3.8, layout=[50, 179, 1]))
         self.assertFalse(combat.wolf_pair(row, 15))
+        with self.assertRaisesRegex(Missing, "start"):
+            combat.wolf_pair(dict(row, host=dict(row["host"], start=None)), 15)
         with self.assertRaises(Missing):
             combat.wolf_pair(dict(row, watcher_samples=0), 15)
         row["attacker"] = "host"

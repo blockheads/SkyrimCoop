@@ -1,7 +1,7 @@
 """Combat observations, including zero health, detached targets and interrupted pairs."""
 import math
 
-from . import Missing, actors
+from . import Missing, findings, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
 from .pairs import BLOW_TOLERANCE, KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG
@@ -198,9 +198,7 @@ def wolf_pair(row, tolerance):
         problems.append(f"watcher pulled into the pair at {row['pulled']}")
     elif not row.get("watcher_samples"):
         gaps.append("no state recorded for the watching player")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def wolf_hit(row, before, *, spell=False):

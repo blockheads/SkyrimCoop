@@ -1,7 +1,7 @@
 """Physical grip, copy identity and motion during a keyboard carry."""
 import math
 
-from . import Missing
+from . import Missing, findings
 from .gait import walks
 from .inventory import counts, equals, integer, number, point
 from .pickup import PLAYERS, available_problems, matches, taken_problems, view
@@ -74,9 +74,7 @@ def uninterrupted(rows, before, guest, start):
         problems += continuity(start["host"], view(rows, "host"))
     except Missing as error:
         gaps.append(str(error))
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def carrying_problems(rows, before, guest):

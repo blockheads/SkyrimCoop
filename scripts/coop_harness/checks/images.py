@@ -1,7 +1,7 @@
 """The saved modifiers, the transfer window and the clocks seen after entry."""
 import math
 
-from . import Missing
+from . import Missing, findings
 from .session import field
 
 SEQUENCE = 0x613A4  # TG05SequenceImod, animated for 165 seconds.
@@ -25,9 +25,7 @@ def cleared(pair):
             problems += [f"[{who}] image {form:X} still active" for form in forms(pair.get(who))]
         except Missing as error:
             gaps.append(f"[{who}] {error}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def replay(rows, expired):
@@ -89,13 +87,11 @@ def alignment(pair):
             problems += [f"[{who}] {p}" for p in playback(pair.get(who), 0.25, initial)]
         except Missing as error:
             gaps.append(f"[{who}] {error}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
     if not gaps and all(forms(pair[who]).count(SEQUENCE) == 1 for who in ("host", "guest")):
         host, guest = elapsed(pair["host"]), elapsed(pair["guest"])
         if abs(host - guest) >= 1:
             problems.append(f"sequence clocks {host} and {guest}, expected less than one second apart")
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def progress(pair):

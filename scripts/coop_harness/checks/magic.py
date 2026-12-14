@@ -1,7 +1,7 @@
 """Evidence from the effect list, spell events, transformation scripts and the drawn model."""
 import math
 
-from . import Missing
+from . import Missing, findings
 from .combat import expected, frames, ids, number, point, require
 
 
@@ -155,9 +155,7 @@ def vampire(rows, original, hall, state=None, ground=None):
                 problems.append(f"{who} foot rose {lift:.2f} relative to actor, expected over 1")
         else:
             number(actor["foot"], f"{who} foot")
-    if gaps and not problems:
-        raise Missing(", ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def fresh(row, powers):

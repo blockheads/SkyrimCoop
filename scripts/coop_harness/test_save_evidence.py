@@ -146,8 +146,13 @@ class SaveEvidence(unittest.TestCase):
 
     def test_party_reports_both_unexpected_refusals_and_an_unreadable_count(self):
         counts = {who: {k: dict(total=0, autosaves=0) for k in saves.REASONS} for who in saves.PLAYERS}
-        counts["guest"]["guest_save"]["total"] = 2
+        counts["guest"]["guest_save"].update(total=2, quick=0)
+        counts["guest"]["other"] = dict(total=0, autosaves=0)
         self.assertEqual(saves.party_refusals(counts, 2), [])
+        for reason, key in (("other", "total"), ("guest_save", "quick")):
+            counts["guest"][reason][key] = 1
+            self.assertIn(key, saves.party_refusals(counts, 2)[0])
+            counts["guest"][reason][key] = 0
         counts["guest"]["guest_save"]["autosaves"] = 1
         counts["host"]["busy"]["total"] = 1
         problems = saves.party_refusals(counts, 2)

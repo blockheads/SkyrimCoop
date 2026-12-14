@@ -1,7 +1,7 @@
 """Roster, rendered party rows, chat and join notices."""
 import math
 
-from . import Missing
+from . import Missing, findings
 
 
 def field(row, key, *types):
@@ -22,9 +22,7 @@ def differences(row, expected, label=""):
             continue
         if value != want:
             problems.append(f"{label}{key} was {value!r}, expected {want!r}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def health_face(health):

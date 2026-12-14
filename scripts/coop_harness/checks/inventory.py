@@ -1,7 +1,7 @@
 """Inventory, equipment and loose object observations."""
 import math
 
-from . import Missing
+from . import Missing, compare_each
 from .barter import difference
 
 
@@ -35,16 +35,7 @@ def ready(value):
 
 def counts(row, expected):
     """One entry per required holder. A missing copy is different from an empty bag."""
-    problems = []
-    gaps = []
-    for who, count in expected.items():
-        try:
-            problems += equals(row.get(who), count, who)
-        except Missing as error:
-            gaps.append(str(error))
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return compare_each(expected, lambda who: equals(row.get(who), expected[who], who))
 
 
 def menu_state(menus, menu, opened):

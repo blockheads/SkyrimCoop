@@ -1,5 +1,5 @@
 """Replay journal dispatch, story-manager tickets and the two directions of GiftMenu."""
-from . import Missing
+from . import Missing, compare_each
 from .inventory import menu_state
 from .story import expected, integer, present, values
 
@@ -31,35 +31,38 @@ def role_list(quest, field):
     return roles
 
 
+def journal_value(row, who, key, synced):
+    if key in ("flags", "stage"):
+        return integer(row.get(key), f"{who} {key}")
+    if key == "done":
+        for stage in values(row, key):
+            integer(stage, f"{who} done stage")
+    elif synced:
+        if not isinstance(row.get(key), dict) or None in row[key].values():
+            raise Missing(f"unreadable {who} {key}")
+        if key != "aliases":
+            for value in row[key].values():
+                integer(value, f"{who} {key}")
+    elif key == "roles":
+        role_list(row, key)
+    else:
+        for entry in values(row, key):
+            if not isinstance(entry, (list, tuple)) or len(entry) != 2 or None in entry:
+                raise Missing(f"invalid {who} {key} entry {entry}")
+            for item in entry:
+                integer(item, f"{who} {key}")
+    return row[key]
+
+
 def journal_problems(rows, *, synced=False):
     """quest_status exposes displayed roles and history. The quest probe includes all alias fills."""
-    host, guest = rows["host"], rows["guest"]
-    fields = ("flags", "stage", "done", "objectives") + (("locations", "aliases") if synced else ("roles", "history"))
-    problems = []
-    for key in fields:
-        for who, row in (("host", host), ("guest", guest)):
-            if key in ("flags", "stage"):
-                integer(row.get(key), f"{who} {key}")
-            elif key == "done":
-                for stage in values(row, key):
-                    integer(stage, f"{who} done stage")
-            elif synced:
-                if not isinstance(row.get(key), dict) or None in row[key].values():
-                    raise Missing(f"unreadable {who} {key}")
-                if key != "aliases":
-                    for value in row[key].values():
-                        integer(value, f"{who} {key}")
-            elif key == "roles":
-                role_list(row, key)
-            else:
-                for entry in values(row, key):
-                    if not isinstance(entry, (list, tuple)) or len(entry) != 2 or None in entry:
-                        raise Missing(f"invalid {who} {key} entry {entry}")
-                    for item in entry:
-                        integer(item, f"{who} {key}")
-        if host[key] != guest[key]:
-            problems.append(f"{key} host {host[key]}, guest {guest[key]}")
-    return problems
+    def compare(key):
+        host = journal_value(rows["host"], "host", key, synced)
+        guest = journal_value(rows["guest"], "guest", key, synced)
+        return [] if host == guest else [f"{key} host {host}, guest {guest}"]
+
+    extra = ("locations", "aliases") if synced else ("roles", "history")
+    return compare_each(("flags", "stage", "done", "objectives", *extra), compare)
 
 
 def quiet(guest, *, no_stages=False):

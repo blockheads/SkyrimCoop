@@ -1,7 +1,7 @@
 """Native saves, party archives and the two games after loading."""
 import math
 
-from . import Missing, dialogue, join, population
+from . import Missing, findings, dialogue, join, population
 from .session import differences, field
 from .visits import grants
 
@@ -53,9 +53,7 @@ def count_problems(row):
                 gaps.append(f"[{who}] unreadable {key} ({observed!r})")
             elif observed != value:
                 problems.append(f"[{who}] {key} was {observed!r}, expected {value!r}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def confirmed(row):
@@ -65,9 +63,7 @@ def confirmed(row):
             problems += [f"{source} {p}" for p in count_problems(row[source])]
         except Missing as error:
             gaps.append(f"{source} {error}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def difficulty_problems(pair, expected):
@@ -176,21 +172,18 @@ def party_refusals(pair, guest_saves):
     problems, gaps = [], []
     for who in PLAYERS:
         seen = field(pair, who, dict)
-        for reason in REASONS:
+        for reason in sorted(seen.keys() | set(REASONS)):
             label = f"[{who}] {reason} "
-            total = guest_saves if (who, reason) == ("guest", "guest_save") else 0
             try:
                 counts = field(seen, reason, dict)
-                for key in counts.keys() - {"total", "autosaves"}:
-                    problems.append(f"{label}unexpected {key} {counts[key]}")
-                problems += differences(counts, dict(total=total, autosaves=0), label)
+                expected = dict.fromkeys(counts, 0)
+                if reason in REASONS:
+                    total = guest_saves if (who, reason) == ("guest", "guest_save") else 0
+                    expected.update(total=total, autosaves=0)
+                problems += differences(counts, expected, label)
             except Missing as error:
                 gaps.append(f"[{who}] {error}")
-        for reason in seen.keys() - set(REASONS):
-            problems.append(f"[{who}] unexpected refusal {reason}: {seen[reason]}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def solo_refusals(row):

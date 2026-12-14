@@ -124,6 +124,16 @@ class Journals(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             StoryActions.synced_quest(ctx, "", 42)
 
+    def test_unreadable_objectives_cannot_hide_a_wrong_stage_or_role(self):
+        host = dict(stage=20, done=[15], flags=1, objectives=[], roles=[], history=[])
+        guest = dict(host, objectives=None)
+        with self.assertRaises(Missing):
+            quests.journal_problems(dict(host=host, guest=guest))
+        guest.update(stage=15, roles=[[1, False, 34]])
+        issues = quests.journal_problems(dict(host=host, guest=guest))
+        self.assertEqual([issue.split()[0] for issue in issues[:2]], ["stage", "roles"])
+        self.assertIn("objectives", issues[-1])
+
     def test_quest_timeout_uses_exactly_one_pair_per_poll(self):
         ctx = Mock(wait_for=wait, failure=Failure)
         row = dict(stage=15, done=[15], flags=1, objectives={}, aliases={}, locations={})

@@ -1,7 +1,7 @@
 """Native death, wipe and recovery evidence from one polling round."""
 import math
 
-from . import Missing
+from . import Missing, findings
 from .combat import expected, ids, number, point, require
 
 
@@ -38,9 +38,7 @@ def wiped(rows):
                 problems += expected(row.get(key), wanted, f"{who} {key}")
             except Missing as error:
                 gaps.append(str(error))
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def standing(rows):

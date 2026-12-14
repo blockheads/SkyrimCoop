@@ -1,7 +1,7 @@
 """Movement traces and stealth observations from both games."""
 import math
 
-from . import Missing
+from . import Missing, findings
 from .inventory import number, point
 from .session import differences, field
 
@@ -182,9 +182,7 @@ def strafe(row):
         gaps.append(f"only {row['judged']} steady frames, need 30")
     if field(row, "stutters", int):
         problems.append(f"{row['stutters']} stutters over 35%: (time, owner, copy) {row['examples']}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 COURSE = ("walk", "run", "strafe", "curve")
@@ -200,9 +198,7 @@ def poses(row):
     problems = []
     if held > 0.015:
         problems.append(f"copy's feet held for {held:.1%} of moving frames, limit 1.5%")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
 
 
 def jump_progress(path, rest, after):
@@ -252,6 +248,4 @@ def jumps(row):
         problems.append(f"copy peak {copy['peak']:.1f}, owner {owner['peak']:.1f}")
     if result and result["worst"] > 35:
         problems.append(f"worst tracking error {result['worst']} exceeds 35")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+    return findings(problems, gaps)
