@@ -354,7 +354,7 @@ class HostMotion(unittest.TestCase):
         self.assertEqual(ctx.host.rpc.call_args.args[0], {"cmd": "body_trace", "stop": True})
         self.assertFalse(ctx.cleanup_errors)
 
-    def run_trace(self, end, dropped=0):
+    def run_trace(self, end, dropped=0, during=None):
         ctx = offline()
         ctx.player_snapshot.side_effect = [dict(placement=dict(position=p)) for p in ([0, 0, 0], end)]
         ctx.log_trail.side_effect = [([], 7), ([dict(time_ms=102100, text="copy appeared")], 8)]
@@ -365,7 +365,7 @@ class HostMotion(unittest.TestCase):
 
         ctx.host.rpc.side_effect = [dict(ok=True, entries=[]),
             dict(ok=not dropped, dropped=dropped, entries=[frame(99, [0, 0, 0])]),
-            dict(ok=True, dropped=0, entries=[frame(102.1, end), frame(102.2, end, 22)]),
+            dict(ok=True, dropped=0, entries=[frame(102.1, during or end), frame(102.2, end, 22)]),
             dict(ok=True, dropped=0, entries=[frame(102.3, end)])]
         with tempfile.TemporaryDirectory() as folder, patch.object(join, "TRACES", Path(folder)), \
                 patch.object(join.time, "time", return_value=100):
@@ -380,6 +380,9 @@ class HostMotion(unittest.TestCase):
 
     def test_trace_includes_the_batch_drained_when_the_copy_is_added(self):
         self.run_trace([10, 0, 20])
+        # A push followed by a snap back is invisible in an endpoint comparison.
+        with self.assertRaisesRegex(TestFailure, "moved 25.*102.1"):
+            self.run_trace([0, 0, 0], during=[0, 25, 0])
         with self.assertRaisesRegex(Inconclusive, "body trace lost"):
             self.run_trace([0, 0, 0], dropped=1)
         with self.assertRaisesRegex(TestFailure, "moved.*copy appeared"):

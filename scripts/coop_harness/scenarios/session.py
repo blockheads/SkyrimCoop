@@ -136,13 +136,18 @@ def scenario_join_refused_plugins_differ(ctx):
     """Join with one extra plugin, verify both accounts of the refusal, then restore and rejoin."""
     original = ctx.load_order_file(_game=ctx.game("client")).read_bytes()
     plugin = GAME / "Data" / TEST_PLUGIN
+    fixture = ctx.empty_plugin()
     try:
         stream = plugin.open("xb")
     except FileExistsError as error:
-        raise Inconclusive(f"Already present before the plugin mismatch test: {plugin}") from error
+        # A killed run can leave our generated empty plugin behind. Never overwrite a user's mod.
+        if plugin.is_symlink() or not plugin.is_file() or plugin.read_bytes() != fixture:
+            raise Inconclusive(f"Already present before the plugin mismatch test: {plugin}") from error
+        stream = None
     try:
-        with stream:
-            stream.write(ctx.empty_plugin())
+        if stream is not None:
+            with stream:
+                stream.write(fixture)
         ctx.restart_client(original.rstrip(b"\n") + f"\n*{TEST_PLUGIN}\n".encode())
         port = ctx.session_port()
         before = ctx.system_chat("")
@@ -153,8 +158,9 @@ def scenario_join_refused_plugins_differ(ctx):
         check(ctx, "[host] no guests after refusal", {"players": ctx.game_state("").get("players")},
               lambda row: differences(row, {"players": []}))
     finally:
-        with cleanup(ctx):
-            plugin.unlink(missing_ok=True)
+        if stream is not None:
+            with cleanup(ctx):
+                plugin.unlink(missing_ok=True)
         with cleanup(ctx):
             ctx.restart_client(original, dropped=False)
     ctx.rejoin_client()

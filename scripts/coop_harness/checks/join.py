@@ -405,6 +405,8 @@ def arrival_gap(row):
 def host_movement(row):
     start, end = point(row.get("start")), point(row.get("end"))
     gap = math.dist(start[:2], end[:2])
+    if row.get("furthest", 0) > max(gap, 10):
+        return [f"host player moved {row['furthest']:.1f} units to {row['position']} at {row['at']}, limit 10"]
     if gap > 10:
         return [f"host player moved {gap:.1f} units from {start} to {end}, limit 10"]
     return []

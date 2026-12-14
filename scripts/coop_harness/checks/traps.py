@@ -57,7 +57,7 @@ def hurt(row):
             gaps.append(f"round {n}: {error}")
     if rounds - len(misses) < least:
         return [f"trap missed rounds {misses}, needed damage in {least} of {rounds}"] + gaps
-    if gaps:
+    if rounds - len(misses) - len(gaps) < least:
         raise Missing(" | ".join(gaps))
     return []
 
@@ -130,6 +130,9 @@ def as_host(row, within, like=None):
             if other is None and label == "before":
                 continue
             view = other.get(ref)
+            if view is None and label == "guest":
+                problems.append(f"{ref} has no body in the guest's game")
+                continue
             gap = math.dist(position(body), position(view, f"{label} {ref}"))
             problems += equals(view.get("motion"), body["motion"], f"{ref} {label} motion")
             if gap > within:

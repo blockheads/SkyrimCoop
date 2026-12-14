@@ -306,8 +306,9 @@ def scenario_host_quickloads_party(ctx):
 
 def scenario_guest_arrival_leaves_host_in_place(ctx):
     """Trace the host through a guest restart, its arrival and two more seconds."""
-    start = (ctx.player_snapshot("").get("placement") or {}).get("position")
-    with _host_trace(ctx) as (trace, frames, drain):
+    start = check(ctx, "host position before arrival", (ctx.player_snapshot("").get("placement") or {}).get("position"),
+                  lambda pos: [] if join.point(pos) else ["no position"], setup=True)
+    with _host_trace(ctx, start) as (trace, frames, drain):
         _, mark = ctx.log_trail("", 1 << 62)
         ctx.restart_client_at_main_menu()
         ctx.joins_with_world("arrives")
@@ -339,7 +340,7 @@ def scenario_guest_arrival_leaves_host_in_place(ctx):
 
 
 @contextmanager
-def _host_trace(ctx):
+def _host_trace(ctx, start):
     """Keep the full capture on disk, including on an interrupted join. Poll with just its coverage."""
     path = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-guest-arrival" / "bodies.json"
     frames = []
@@ -365,11 +366,14 @@ def _host_trace(ctx):
             elif frame["id"] == 0x14:
                 try:
                     stamp = field(frame, "t", int) / 1e6
-                    join.point(frame.get("position"))
+                    place = join.point(frame.get("position"))
                 except Missing:
                     trace["unreadable"] += 1
                     continue
                 trace["count"] += 1
+                gap = math.dist(start[:2], place[:2])
+                if gap > trace.get("furthest", 0):
+                    trace.update(furthest=gap, at=stamp, position=place)
                 trace["first"] = trace["first"] or stamp
                 trace["last"] = stamp
         return dict(trace)
@@ -856,7 +860,7 @@ def scenario_guest_joins_elsewhere(ctx):
     try:
         ctx.console_on("", f"{chicken:X}.kill")
         until(ctx, "[guest] the chicken's copy is dead", lambda: _chicken(ctx, subject),
-              join.dead_copy_problems, 5, setup=True)
+              join.dead_copy_problems, 5)
         ctx.disconnect_client()
         before = ctx.player_cell("client")
         if before is None:

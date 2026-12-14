@@ -121,13 +121,16 @@ class Refusals(unittest.TestCase):
 
     def test_plugin_refusal_needs_a_new_host_line_and_a_real_empty_roster(self):
         msg = "Ana couldn't join: their plugins differ from yours (1 difference)."
-        for roster, old, error in (([], False, None), (None, False, Inconclusive), ([], True, TestFailure)):
-            with self.subTest(roster=roster, old=old), tempfile.TemporaryDirectory() as temp:
+        for roster, old, leftover, error in (([], False, False, None), ([], False, True, None),
+                                             (None, False, False, Inconclusive), ([], True, False, TestFailure)):
+            with self.subTest(roster=roster, old=old, leftover=leftover), tempfile.TemporaryDirectory() as temp:
                 ctx = offline()
                 data = Path(temp, "Data")
                 data.mkdir()
                 ctx.load_order_file.return_value.read_bytes.return_value = b"own"
                 ctx.empty_plugin.return_value = b"empty"
+                if leftover:
+                    (data / TEST_PLUGIN).write_bytes(b"empty")
                 ctx.session_port.return_value = 19
                 ctx.client_joins.return_value = "a join 19"
                 ctx.game_state.return_value = dict(players=roster)
@@ -137,7 +140,7 @@ class Refusals(unittest.TestCase):
                 ctx.join_status.return_value = dict(state="joined")
                 with patch.object(session, "GAME", Path(temp)), self.assertRaises(error) if error else nullcontext():
                     session.scenario_join_refused_plugins_differ(ctx)
-                self.assertEqual(list(data.iterdir()), [])
+                self.assertEqual(list(data.iterdir()), [data / TEST_PLUGIN] if leftover else [])
                 self.assertEqual(ctx.restart_client.call_args, call(b"own", dropped=False))
                 ctx.client_joins.assert_called_once_with(19)
 

@@ -232,6 +232,10 @@ class TrapEvidence(unittest.TestCase):
         hit = dict(miss, watch=[99.2])
         row = dict(results=[miss, hit, miss], rounds=3, least=1)
         self.assertFalse(traps.hurt(row))
+        self.assertFalse(traps.hurt(dict(row, results=[hit, miss, {}])))
+        with self.assertRaises(Missing):
+            traps.hurt(dict(row, results=[miss, miss, {}]))
+        self.assertTrue(traps.hurt(dict(row, results=[miss, miss, {}], least=2)))
         self.assertIn("1, 3", traps.hurt(dict(row, least=3))[0])
         self.assertTrue(traps.hurt(dict(row, results=[miss] * 3)))
         with self.assertRaises(Missing):
@@ -291,6 +295,9 @@ class TrapEvidence(unittest.TestCase):
         host = {"1A": dict(motion=4, position=[0, 0, 0])}
         pair = dict(host=host, guest={"1A": dict(motion=4, position=[0, 0, 20])})
         self.assertFalse(traps.as_host(pair, 20, host))
+        self.assertIn("no body in the guest", traps.as_host(dict(pair, guest={"1A": None}), 20)[0])
+        with self.assertRaises(Missing):
+            traps.as_host(dict(pair, host={"1A": None}), 20)
         pair["guest"]["1A"].update(motion=2, position=[0, 0, 21])
         self.assertEqual(len(traps.as_host(pair, 20, pair["guest"])), 4)
         with self.assertRaises(Missing):

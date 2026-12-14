@@ -64,8 +64,8 @@ def body_views(ctx, game, ids):
     refs = ctx.world_state(game, [int(i, 16) for i in ids])
     result = {}
     for ref in ids:
-        body = first_body(refs.get(int(ref, 16))) or {}
-        result[ref] = dict(motion=body.get("motion"), position=body.get("position"))
+        body = first_body(refs.get(int(ref, 16)))
+        result[ref] = None if body is None else dict(motion=body.get("motion"), position=body.get("position"))
     return result
 
 
