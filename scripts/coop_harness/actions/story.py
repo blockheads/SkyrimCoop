@@ -486,11 +486,6 @@ class StoryActions:
         check(ctx, f"{label} in {save}", ctx.quest_snapshot("", quest),
               lambda row: quests.underway(row, save), setup=True)
 
-    def mirrored_here(ctx, instance, mark, call):
-        """That game ran another game's party call `call` (Class.Function) on its own player since `mark`."""
-        return any(f"another game's script runs {call} here" in line["text"] for line in ctx.log_trail(instance, mark)[0])
-
-
     def hud_messages(ctx, instance):
         """The HUD's latest notifications on that game, the newest last (the harness's hud_messages)."""
         messages = ctx.player_command(instance, {"cmd": "hud_messages"}).get("messages")

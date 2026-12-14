@@ -35,11 +35,6 @@ def event_problems(row, kind, fields):
     return [f"no {kind} with {fields}"]
 
 
-def door_log(row, text):
-    line = require(row.get("line"), "log line", str)
-    return [] if text in line else [f"missing {text!r} after offset {row['offset']}, last line {line!r}"]
-
-
 def script_finished(row, prefix):
     if require(row.get("truncated"), "stack completeness", bool):
         raise Missing("truncated script stacks")

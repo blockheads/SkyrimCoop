@@ -7,6 +7,7 @@
 #include <RTTI.h>
 #include <SaveLoad.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
+#include <TestHarness/Play/Exchanges.h>
 #include <adapters/Diagnostics/Outcomes.h>
 #include <algorithm>
 #include <array>
@@ -323,6 +324,7 @@ Json Report(const Json& aRequest)
 
 void ObserveSession(SessionLookup aLookup)
 {
+    StopExchanges();
     s_lookup = aLookup;
     Coop::Native::g_outcomeObserver.store(aLookup ? &kObserver : nullptr);
 }
@@ -432,6 +434,8 @@ std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequ
         return Flush(aRequest);
     if ((aCommand == "counters" || aCommand == "memory_sites") && !s_updates.total.load())
         return Failure("between-frame session probe is not installed");
+    if (aCommand == "exchanges")
+        return Exchanges(s_lookup ? s_lookup() : nullptr, aRequest.value("op", ""));
     if (aCommand == "counters")
         return Counters(aRequest.value("reset", false));
     if (aCommand == "memory_sites")

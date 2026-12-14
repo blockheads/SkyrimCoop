@@ -1,10 +1,10 @@
 """Spell visuals, owner-only transformations and a single load-door activation."""
 from ..actions.magic import event, event_mark, frame, reading, script_frames, selected, status
 from ..checks import magic as spells
-from ..checks.combat import expected, frames, ids, require
+from ..checks.combat import expected, frames, require
 from ..common import (
     BEAST_FORM, CHARITY_SHADER, COMPANIONS_HOUSEKEEPING, FLAMES, GIFT_OF_CHARITY,
-    HOME_CELL, INN, LYDIA, PLAYER_WEREWOLF_FACTION, PLAYER_WEREWOLF_QUEST, SPELL_GAP,
+    LYDIA, PLAYER_WEREWOLF_FACTION, PLAYER_WEREWOLF_QUEST, SPELL_GAP,
     VILKAS, WEREWOLF_BEAST_RACE, WEREWOLF_CHANGE_EFFECT, WEREWOLF_TRANSFORM_VISUAL,
 )
 from ..errors import Inconclusive, cleanup
@@ -166,45 +166,3 @@ def change_back(ctx, game, original=None):
     else:
         wait_for_race(ctx, "client", original, 30, copy=True)
         advance(ctx, ("", "client"), "both games keep updating after the race/graph transition")
-
-
-def scenario_load_door_not_replayed(ctx):
-    """The guest leaves the inn. The host suppresses replay and follows via the tether."""
-    try:
-        ctx.both_go(INN)
-        doors = [o["id"] for o in ctx.cell_objects("").values() if o["load_door"]]
-        if not doors:
-            raise Inconclusive(f"no load door in {INN}")
-        door = doors[0]
-        log_file = ctx.plugin_log("")
-        try:
-            start = log_file.stat().st_size
-        except OSError as error:
-            raise Inconclusive(f"host log unavailable before activation: {error}") from error
-
-        ctx.activate_on("client", door)
-        log_shows(ctx, log_file, start, f"Load door {door:X} not replayed", 10)
-        until(ctx, "[guest] the guest went out through the door", lambda: list(ctx.cell_objects("client")),
-              lambda objects: [] if door not in ids(objects, "cell references") else [f"inn door {door:X} still present"], 30)
-        log_shows(ctx, log_file, start, "Party travel: following", 30)
-        ctx.players_together("outside the inn")
-    finally:
-        with cleanup(ctx):
-            ctx.both_go(HOME_CELL)
-
-
-def log_shows(ctx, log_file, start, text, seconds):
-    def read():
-        try:
-            data = log_file.read_bytes()
-        except OSError as error:
-            raise Inconclusive(f"host log unavailable: {error}") from error
-        if len(data) < start:
-            raise Inconclusive("host log rotated during activation")
-        lines = data[start:].decode(errors="replace").splitlines()
-        if not lines:
-            raise Inconclusive("no host log observations since activation")
-        line = next((line for line in lines if text in line), lines[-1][-240:])
-        return dict(offset=start, end=len(data), line=line)
-
-    until(ctx, f"[host] {text}", read, lambda row: spells.door_log(row, text), seconds)

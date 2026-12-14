@@ -1246,4 +1246,3 @@ def train_once(ctx, before, party):
     until(ctx, "both games agree on the guest's payment", ctx.carried_gold,
           lambda r: inventory.balances(r, paid), 5)
     return paid
-

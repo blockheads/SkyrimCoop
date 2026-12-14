@@ -362,9 +362,14 @@ def mortal(row, race):
     return problems
 
 
-def vision_move(position, before):
+def vision_move(position, before, who="host"):
     gap = math.dist(point(position), point(before))
-    return [] if gap > 500 else [f"host moved {gap:g}, expected over 500"]
+    return [] if gap > 500 else [f"{who} moved {gap:g}, expected over 500"]
+
+
+def vision_arrival(rows, before):
+    return (vision_move(rows["host"], before["host"]) + vision_move(rows["guest"], before["guest"], "guest")
+            + together(rows))
 
 
 def together(rows):

@@ -57,32 +57,6 @@ class Visuals(unittest.TestCase):
             CombatActions.cell_objects(ctx, "client")
         self.assertEqual(CombatActions.cell_objects(ctx, "client"), {})
 
-    def test_door_logs_are_scoped_to_the_one_press(self):
-        ctx = context()
-        log = ctx.plugin_log.return_value
-        log.stat.return_value.st_size = 4
-        log.read_bytes.side_effect = [b"old Load door 23 not replayed", b"old Party travel: following"]
-        ctx.cell_objects.side_effect = [{35: dict(id=35, load_door=True)}, {}]
-        story.scenario_load_door_not_replayed(ctx)
-        ctx.activate_on.assert_called_once_with("client", 35)
-        ctx.players_together.assert_called_once()
-        self.assertEqual(log.read_bytes.call_count, 2)
-
-
-    def test_old_suppression_line_is_not_evidence_for_this_door_press(self):
-        ctx = context(2)
-        log = ctx.plugin_log.return_value
-        old = b"Load door 23 not replayed\n"
-        log.stat.return_value.st_size = len(old)
-        log.read_bytes.side_effect = [old, old + b"another activation"]
-        ctx.cell_objects.return_value = {35: dict(id=35, load_door=True)}
-        with self.assertRaisesRegex(Failure, "another activation") as outcome:
-            story.scenario_load_door_not_replayed(ctx)
-        self.assertIs(type(outcome.exception), Failure)
-        ctx.activate_on.assert_called_once_with("client", 35)
-        self.assertEqual(log.read_bytes.call_count, 2)
-        self.assertEqual(ctx.both_go.call_args_list, [call(story.INN), call(story.HOME_CELL)])
-
 
 class BeastForm(unittest.TestCase):
     def test_host_identity_and_quest_are_independent_findings(self):

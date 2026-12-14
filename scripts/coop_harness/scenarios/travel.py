@@ -1,6 +1,7 @@
 """Cell arrivals, party travel and the clocks that advance during it."""
 import time
 
+from ..actions.exchanges import exchanges
 from ..actions.interface import wait_menu
 from ..actions.magic import status
 from ..actions.travel import (
@@ -8,6 +9,7 @@ from ..actions.travel import (
 )
 from ..actions.world import calendars, dismiss_rest, finish_rest
 from ..checks import Missing, actors, travel, world
+from ..checks.exchanges import door_events, guest_door
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..checks.travel import BLESSING, PLAYERS
@@ -92,6 +94,20 @@ def scenario_party_stacks_on_arrival(ctx, *, _game=None):
                 ctx.both_go(HOME_CELL)
 
 
+def guest_leaves_inn(ctx):
+    games = {"host": "", "guest": "client"}
+    start = {who: ctx.engine_events(game)[1] for who, game in games.items()}
+    with exchanges(ctx) as read:
+        through_door(ctx, "client", "", INN_DOOR_INSIDE, "outside again with the guest leading")
+        until(ctx, "guest led the door trip and arrived", read, guest_door, 10)
+        events = {}
+        for who, game in games.items():
+            window, _ = ctx.engine_events(game, start[who], strict=True)
+            events[who] = [e for e in window if e["kind"] == "activate"]
+        check(ctx, "the host followed without replaying the door activation", events,
+              lambda row: door_events(row, INN_DOOR_INSIDE))
+
+
 def scenario_party_uses_door(ctx):
     """The host leads out and the guest leads back. Both arrivals restore the same view."""
     try:
@@ -100,6 +116,7 @@ def scenario_party_uses_door(ctx):
         until(ctx, "[guest] shows the host's NPCs outside", lambda: sorted(ctx.remote_npcs(_actors(ctx, "client"))),
               lambda npcs: [] if npcs else ["no visible NPC copies"], 30)
         through_door(ctx, "client", "", INN_DOOR_OUTSIDE, "back in the inn")
+        guest_leaves_inn(ctx)
         ctx.hold()
     finally:
         with cleanup(ctx):

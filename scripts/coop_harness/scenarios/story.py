@@ -1,6 +1,8 @@
 """Player actions, quest fragments and story events on the two games."""
 import time
 from ..actions.actors import wait_copy
+from ..actions.exchanges import exchanges
+from ..checks.exchanges import host_vision
 from ..common import (
     AB_VAMPIRE_01,
     ACTIVATE_KEY,
@@ -716,17 +718,16 @@ def scenario_story_animation_event_reaches_guest(ctx):
 def scenario_elder_scroll_vision_reaches_party(ctx):
     """MQ206 moves both players. The guest's mirrored MoveTo must not lead the party."""
     ctx.needs_quest(MQ206, "Alduin's Bane", "LateAfterElderKnowledge")
-    host_mark, guest_mark = ctx.log_mark(""), ctx.log_mark("client")
-    before = {name: ctx.my_position(name) for name in GAMES.values()}
+    def positions():
+        return {who: ctx.my_position(game) for who, game in GAMES.items()}
+
+    before = positions()
     sample(ctx, "before the Elder Scroll vision", before)
-    ctx.console_on("", "setstage MQ206 20")
-    until(ctx, "host player moved", lambda: ctx.my_position(""), lambda pos: story.vision_move(pos, before[""]), 60)
-    until(ctx, "guest ran the host's MoveTo", lambda: ctx.mirrored_here("client", guest_mark, "ObjectReference.MoveTo"),
-          lambda ran: expected(ran, True, "mirrored MoveTo"), 30)
-    until(ctx, "guest stands where the host went",
-          lambda: dict(guest=ctx.my_position("client"), host=ctx.my_position("")), story.together, 60)
-    led = [line["text"] for line in ctx.log_trail("", host_mark)[0] if "Party travel to" in line["text"]]
-    check(ctx, "mirrored move did not lead the party", led, lambda lines: expected(lines, [], "party travel"))
+    with exchanges(ctx) as read:
+        ctx.console_on("", "setstage MQ206 20")
+        until(ctx, "both players moved into the vision", positions,
+              lambda row: story.vision_arrival(row, before), 60)
+        until(ctx, "the guest followed the host's scripted trip", read, host_vision, 30)
 
 
 def scene(ctx):

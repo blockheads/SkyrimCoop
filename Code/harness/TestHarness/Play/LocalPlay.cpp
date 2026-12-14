@@ -10,6 +10,7 @@
 #include <Play/Storage.h>
 #include <PluginOwner.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
+#include <TestHarness/Play/Exchanges.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Session.h>
@@ -54,6 +55,7 @@ struct LocalSession
     void Retire()
     {
         // The menu borrows play and both borrow the network. Reports can outlive the visit.
+        TestHarness::StopExchanges();
         menu.reset();
         play.reset();
         session.reset();
@@ -151,6 +153,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
         std::make_unique<NetworkGame>(ports, Native::ReadInstall(), account, [other](uint16_t) { return other; });
     session->ObservePackets([](const PacketView& aPacket) {
         Runtime::ObserveTraffic(aPacket);
+        TestHarness::ObserveExchange(aPacket);
         if (!aPacket.incoming)
             CountPacket(aPacket.request, aPacket.bytes);
     });
@@ -382,6 +385,7 @@ bool Connect(const TestHarness::SessionRequest& aRequest, PickMode aMode)
 void Disconnect()
 {
     auto& local = *s_local;
+    TestHarness::StopExchanges();
     TestHarness::StopPairStatus();
     if (!InSession())
     {
