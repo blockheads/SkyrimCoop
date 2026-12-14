@@ -319,3 +319,24 @@ drives. Built: `HookGetActivateText` offers Ride for a horse whose slot's rider 
 
 IDA: recorded in the shared database (2026-11-17), with this branch's earlier names and comments, which an unsaved
 close had lost (replayed from the journal).
+
+## The local player's camera during a ride (1.7.104, 2026-12-14)
+
+Measured in Riverwood, `20261214-003743-review` on `9416626e2`. In M1 the owner sent
+`HorseEnter` at +0.209 s. The visible root's flags changed at +0.219 s. The next graph point
+came at +1.758 s, just after the pair ended. On the guest the rider stood through the climb,
+then took the new point at +2.137 s. M5 showed the same sequence with the roles reversed.
+Passenger boarding and the return to first person each coincided with a new graph point too.
+
+The recorder used the visible root to identify graph zero. Replacing that root discarded the
+queue before the next drain. [GraphModel](../../../Code/engine/Animation/GraphModel.h) now
+uses the player's third-person root from `Get3D1(false)` for recording, matching registrations
+and checking pairs. NPCs and copies still use `GetNiNode()`. The camera explanation is inferred
+from the two recordings and the registration code. No new virtual function was read in IDA.
+
+M7 contained two distinct height errors. At +0.170 s the guest's horse rose 71 units
+for one frame when `pa_HorseExit` began. The still seated passenger rose too. The host
+received the rise at +0.246 s and showed it under both riders. Separately the driver's
+copy stayed above its owner's highest pose for 2.27 s, then its rendered root and actor
+were 1,007 units apart for one frame. Compare the horse's own position in `trace.json`
+with each rider's `position`, `position_3d` and `pelvis` in `exit.json`.

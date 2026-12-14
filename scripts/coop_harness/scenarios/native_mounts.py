@@ -243,12 +243,21 @@ def flank(ctx, who, horse, other=None):
 
 
 def watch_from_flank(ride, who):
-    # The previous rider's first-person camera can end up inside the horse or a tree.
+    # Skyrim starts the climb on the left. The other side faces a sign at the end of the first ride.
     row = ride.last[who]
     if row["riders"][PLAYERS[who]]["interaction"]:
         raise ride.ctx.failure(f"[{who}] still mounted before observation")
     horse = row["horse"]
-    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) + 90) % 360)
+    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) - 90) % 360)
+    aim_at_horse(ride.ctx, ride.subject, who, 130)
+
+
+def aim_at_horse(ctx, subject, who, height):
+    ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
+    row = read(ctx, who, subject)
+    yaw, pitch = aim_angles(row["eye"], row["horse"]["position"], height)
+    ctx.console_on(who, f"player.setangle z {yaw:.3f}")
+    ctx.console_on(who, f"player.setangle x {pitch:.3f}")
 
 
 def approach(ctx, subject, who):
@@ -269,11 +278,7 @@ def approach(ctx, subject, who):
         return row.get("first_person") and abs(gap - FLANK_GAP) < 10
 
     ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
-    ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
-    row = here()
-    yaw, pitch = aim_angles(row["eye"], row["horse"]["position"], 75)
-    ctx.console_on(who, f"player.setangle z {yaw:.3f}")
-    ctx.console_on(who, f"player.setangle x {pitch:.3f}")
+    aim_at_horse(ctx, subject, who, 75)
 
     def offered():
         row = here()

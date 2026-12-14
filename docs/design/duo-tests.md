@@ -36,6 +36,13 @@ The subsequent visibility check uses the same frame's `flags_3d` and reports hid
 separately. In M7 the copy was above the owner's peak for 2.266 seconds, with a median
 excess of 61 units. On one frame its 3D was 1,003 units from its reference.
 
+The full recording `20261214-003743-review` on `9416626e2` also **failed**. The driver's
+game showed `HorseEnter` in M1 and M5. Both watching games missed the clip and their
+drivers dropped 71 units into the saddle. M4 and M7 showed the driver above the owner
+for 2.21 and 2.27 seconds. See the [frame measurements](../re/systems/player-mount.md#the-local-players-camera-during-a-ride-17104-2026-12-14)
+for the camera change and the horse's separate lift. The sign in M5 obscured the rider
+in the movie. The observer now faces the saddle from the side where the climb starts.
+
 ## Record a whole ride
 
 Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that
@@ -204,38 +211,35 @@ measurements into pure functions. Route animation reads through the shared
 owner per game. For a short exit collect once at the end. Check overflow and dropped samples.
 Longer captures may need to drain during the wait because tracked bodies share a 32,768-part limit.
 
-### What `exit_motion` measures
+### What the ride checks measure
 
 **Jump.** Follow the rider's pelvis. The root can snap while the visible pose stays smooth.
 Keep the existing dismount check for a 3D step above `max(40, 1500 × seconds)` game units on
 either game. Report rider, screen, elapsed time, distance, vertical change and limit. Never
 apply the instant passenger boarding exception to an exit.
 
+**Boarding.** In M1 and M5 Skyrim moved the driver to the climbing mark by 193.5 and
+74.8 units. Only recognize a horizontal move on the owner's game through the first
+50 ms of sit state 2, using the existing 220-unit boarding bound. Each game may make
+that move once. Both roots must match the owner's start and end within the 12-unit
+approach tolerance. Check the pelvis for any extra vertical jump above the terrain
+change. The 71-unit drop at the end still fails. A driver needs a climb on each game.
+
 **Wrong height or distance.** Several small steps can carry the copy above the saddle. For this
 stationary horse, use its position at the start of the exit on each game as the origin. Measure
 pelvis height and horizontal distance from that origin separately. Compare the copy with the
 range the owner actually covered, allowing each game to play the exit at its own time.
 
-```python
-class MissingEvidence(Exception):
-    pass
+Validate continuity and rider identity before comparing. A hidden copy during the action
+or the recorded half second after standing leaves visibility inconclusive. A hidden frame
+also breaks a continuous rise. Exclude impossible upward steps from the owner's reference
+until the rider returns to a plausible height. In M7 the owner's spike lasted two frames.
 
-
-def range_problems(label, owner, copy, slack):
-    if not owner or not copy:
-        raise MissingEvidence(f"{label} needs both tracks")
-    low, high = min(owner) - slack, max(owner) + slack
-    for index, value in enumerate(copy):
-        if not low <= value <= high:
-            return [f"{label} sample {index} was {value:.1f}, expected {low:.1f} to {high:.1f}"]
-    return []
-```
-
-Validate continuity and rider identity before comparing. Treat `MissingEvidence` as inconclusive
-for this measurement. Include screen, rider and axis in `label`. Link each sample to its local
-time. Measure slack on clean rides, check it against a filmed pop and keep this new comparison
-diagnostic until then. A shared defect can fool the
-owner comparison, so keep the independent jump check.
+Fail an exit if the copy stays above that peak for at least 0.2 seconds and the median
+excess exceeds the 40-unit step floor. The two driver floats exceeded 61 units. The M3
+passenger briefly rose 20 units above the owner, with a separate 41.5-unit downward step
+that still fails. Keep boarding range and horizontal drift diagnostic. A shared defect can
+fool the owner comparison, so keep the independent jump check.
 
 **Playback.** For a normal exit look for seated → exit clip → standing on owner and copy.
 [Graph trace](../../Code/harness/TestHarness/Play/GraphTrace.cpp) records clip changes.

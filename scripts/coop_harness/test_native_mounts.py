@@ -125,12 +125,13 @@ class NativeSeats(unittest.TestCase):
         both["guest"]["horse"]["form"] = 42
         both["guest"]["target"] = solo["host"]["target"] = 0
         solo["guest"].update(target=solo["guest"]["horse"]["form"], ride_prompt=True)
+        solo["guest"]["eye"] = [-340, 20, 115]
         free, later = views(), views()
         free["guest"]["horse"].update(graph=8, played=120)
         later["guest"]["horse"].update(graph=8, played=150)
         # Each E press needs a clear local crosshair, followed by observations from both games.
         reads = [*solo.values(), *solo.values(), *both.values(), both["guest"], *solo.values(),
-                 solo["host"], *free.values(), *later.values()]
+                 solo["guest"], solo["host"], *free.values(), *later.values()]
         with (patch.object(mounts.population, "fresh"), patch.object(mounts, "connect"),
               patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "approach"),
               patch.object(mounts, "drive", return_value=both), patch.object(mounts, "read", side_effect=reads) as read,
@@ -142,6 +143,20 @@ class NativeSeats(unittest.TestCase):
         self.assertEqual(read.call_count, len(reads))
         self.assertEqual([entry.args[1:] for entry in record.call_args_list],
                          [("M2-passenger", "guest"), ("M3-passenger", "guest"), ("M4-driver", "host")])
+
+    def test_watcher_looks_at_saddle_height_from_the_climbing_side(self):
+        ctx = Mock(failure=Failure)
+        ride = mounts.Ride(ctx, 7)
+        ride.last = views("1")
+        guest = ride.last["guest"]
+        guest["eye"] = [-340, 20, 115]
+        with patch.object(mounts, "read", return_value=guest):
+            mounts.watch_from_flank(ride, "guest")
+        ctx.place_before.assert_called_once_with("guest", guest["horse"]["form"], 350, bearing=270)
+        ctx.held_a_frame.assert_called_once_with("guest")
+        self.assertEqual(ctx.console_on.call_args_list,
+                         [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x -2.454")])
+        ctx.hold_key.assert_not_called()
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
@@ -401,6 +416,48 @@ class DismountChecks(unittest.TestCase):
         visible = [(0, 10), (1, 20), (4, 40), (5, 60), (6, 70)]
         self.assertEqual(above_saddle(visible, [100, 200, 165, 170, 1000], 100, 15), (40, 70, 70))
         self.assertIsNone(above_saddle(visible, [100, 200, 165, 100, 80], 100, 15))
+
+    def test_a_sustained_float_fails_even_without_a_release_jump(self):
+        # M7. Two bad owner frames must not raise the reference through the whole exit.
+        owner = [110, 186, 186, 110] + [90] * 23
+        copy = [110, 138, 172] + [172] * 21 + [146, 117, 90]
+        self.bodies, self.events = exit_samples(self.before, {"host": copy, "guest": owner})
+        result = self.review()
+        self.assertIn("[host] guest above owner peak", " ".join(result.failures))
+        self.assertNotIn("[host] guest pelvis step", " ".join(result.failures))
+        self.bodies["host"][12]["flags_3d"] = 1 << 20
+        self.assertNotIn("[host] guest above owner peak", " ".join(self.review().failures))
+
+    def test_hidden_frame_after_standing_leaves_the_release_unverified(self):
+        self.bodies["host"][2]["flags_3d"] = 1 << 20
+        self.assertIn("off screen", " ".join(self.review().missing))
+
+    def test_a_driver_needs_an_exit_clip_on_the_copy_too(self):
+        self.before = views("2", True)
+        self.events["host"][-1]["clips"] = ["Idle"]
+        self.assertIn("[host] guest driver exit", " ".join(self.review().missing))
+        self.before = views("1", True)
+        self.assertFalse(self.review().missing)
+
+    def test_only_the_first_move_to_the_owners_climb_mark_is_native(self):
+        for screen in checks.PLAYERS:
+            for i, frame in enumerate(self.bodies[screen]):
+                x = 193 if i == 0 else 0
+                frame.update(pelvis=[x, 0, 72], position_3d=[x, 0, 0])
+            for entry in self.events[screen][:-1]:
+                entry["sit"] = 0 if entry["f"] == 0 else 2 if entry["f"] < 5 else 3
+            self.events[screen][-1]["clips"] = ["HorseEnter"]
+
+        def board():
+            return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver")
+
+        self.assertFalse(board().failures or board().missing)
+        with patch.dict(self.bodies["host"][1], position_3d=[50, 0, 0]):
+            self.assertIn("[host] guest pelvis step", " ".join(board().failures))
+        with patch.dict(self.bodies["host"][1], pelvis=[0, 0, 143]):
+            self.assertIn("height +71", " ".join(board().failures))
+        self.bodies["host"][4].update(pelvis=[193, 0, 72], position_3d=[193, 0, 0])
+        self.assertEqual(len(board().failures), 2)
 
     def test_instant_seat_allowance_is_only_for_a_passenger_getting_on(self):
         for screen in checks.PLAYERS:

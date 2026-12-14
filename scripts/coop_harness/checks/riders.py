@@ -6,6 +6,8 @@ from statistics import median
 
 from .mounts import PLAYERS
 
+STEP_FLOOR = 40.0
+
 
 @dataclass
 class RideReport:
@@ -14,8 +16,8 @@ class RideReport:
     notes: list[str] = field(default_factory=list)
 
 
-def step_limit(seconds, most=40.0):
-    """The existing riders_smooth limit. The instant boarding exception never applies on exit."""
+def step_limit(seconds, most=STEP_FLOOR):
+    """The existing riders_smooth limit. Neither boarding exception applies on exit."""
     return max(most, 1500.0 * seconds)
 
 
@@ -40,7 +42,29 @@ def drawn(row):
     return not row["flags_3d"] & (1 << 20)  # NiAVObject::kNotVisible
 
 
-def check_steps(report, label, frames, pressed, *, passenger_boarding=False):
+def climb_mark(frames, events, form, pressed):
+    """Skyrim places the driver beside the horse just as HorseEnter starts on the owner's game."""
+    start = next((e["t"] for e in events if e.get("actor") == form and e["kind"] == "pos"
+                  and e["t"] >= pressed and e["sit"] == 2), None)
+    if start is None:
+        return None
+    for a, b in pairwise(row for row in frames if row["id"] == form):
+        if not pressed <= b["t"] <= start + 50_000 or not all("position_3d" in row and "flags_3d" in row
+                                                             and drawn(row) for row in (a, b)):
+            continue
+        before, after = a["position_3d"], b["position_3d"]
+        if step_limit((b["t"] - a["t"]) / 1e6) < math.dist(before[:2], after[:2]) <= 220:
+            return before, after
+    return None
+
+
+def matches_mark(mark, previous, current):
+    # Use the same 12-unit root agreement as the approach. A vertical jump is a separate fault.
+    return all("position_3d" in row and math.dist(point, row["position_3d"]) < 12
+               for point, row in zip(mark, (previous, current)))
+
+
+def check_steps(report, label, frames, pressed, *, passenger_boarding=False, mark=None):
     """Keep each jump in order. On a clean track show the step closest to its limit."""
     worst, snaps = None, []
     for previous, current in pairwise(frames):
@@ -57,7 +81,11 @@ def check_steps(report, label, frames, pressed, *, passenger_boarding=False):
             continue
         if moved > limit:
             # Same instant-seat allowance as party-shares-a-horse. No climbing clip is expected.
-            if (passenger_boarding and moved <= 220 and current["t"] >= pressed
+            if (mark and not snaps and current["t"] >= pressed and abs(dz - (mark[1][2] - mark[0][2])) <= limit
+                    and matches_mark(mark, previous, current)):
+                snaps.append(current["t"])
+                report.notes.append(f"driver moved to owner's climb mark: {detail}")
+            elif (passenger_boarding and moved <= 220 and current["t"] >= pressed
                     and (not snaps or (len(snaps) == 1 and current["t"] - snaps[0] <= 50_000))):
                 snaps.append(current["t"])
                 report.notes.append(f"passenger seated instantly: {detail}")
@@ -77,7 +105,7 @@ def range_excess(owner, copy):
     return [value - min(high, max(low, value)) for value in copy]
 
 
-def compare_paths(report, player, tracks, pressed):
+def compare_paths(report, player, tracks, pressed, *, boarding):
     other = "guest" if player == "host" else "host"
     owner, copy = tracks[player], tracks[other]
     for axis in ("height", "distance"):
@@ -87,12 +115,13 @@ def compare_paths(report, player, tracks, pressed):
         # The owner's bounds are a reference, not a measured tolerance.
         report.notes.append(f"[{other}] {player} {axis} outside owner range {offsets[index]:+.1f} at {at:+.3f}s")
     # A single bad frame can dwarf two seconds of standing on the saddle.
-    high = max(owner["height"])
+    high = owner["peak"]
     span = above_saddle(copy["frames"], copy["height"], high, pressed)
     if span:
         start, end, typical = span
-        report.notes.append(f"[{other}] {player} above owner peak for {(end-start)/1e6:.3f}s "
-                            f"from {(start-pressed)/1e6:+.3f}s, median excess {typical:.1f}")
+        target = report.failures if not boarding and end - start >= 200_000 and typical > STEP_FLOOR else report.notes
+        target.append(f"[{other}] {player} above owner peak for {(end-start)/1e6:.3f}s "
+                      f"from {(start-pressed)/1e6:+.3f}s, median excess {typical:.1f}")
 
 
 def above_saddle(frames, heights, high, pressed):
@@ -112,7 +141,18 @@ def above_saddle(frames, heights, high, pressed):
         return frames[first][1], frames[last][1], median(heights[first:last + 1]) - high
 
 
-def rider_track(report, screen, player, before, frames, pressed, *, end=None, passenger_boarding=False):
+def stable_peak(track):
+    """After a jump, compare against the last plausible height until the rider comes back down."""
+    last = peak = track[0]["pelvis"][2]
+    for a, b in pairwise(track):
+        height = b["pelvis"][2]
+        if height - last <= step_limit((b["t"] - a["t"]) / 1e6):
+            last = height
+            peak = max(peak, height)
+    return peak
+
+
+def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None):
     label = f"[{screen}] {player}"
     rider = before["riders"][PLAYERS[player]]
     track = [row for row in frames if row["id"] == rider["form"]]
@@ -124,18 +164,22 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, pa
         report.missing.append(f"{label} body identity does not match the seat")
         return None
     if len({(row["subject"], row.get("registration")) for row in track}) != 1:
-        report.failures.append(f"{label} body replaced during exit")
+        report.failures.append(f"{label} body replaced during {'boarding' if boarding else 'exit'}")
         return None
     if (any(not row.get("pelvis") or "flags_3d" not in row for row in track)
             or any(a["t"] >= b["t"] for a, b in pairwise(track))
             or {row["t"] for row in track} != {row["t"] for row in frames}):
         report.missing.append(f"{label} incomplete pelvis track")
         return None
-    hidden = [row["t"] for row in track if not drawn(row) and pressed <= row["t"] <= (end or track[-1]["t"])]
+    # The first unseated update can move the model a frame after the graph shows standing.
+    until = end or track[-1]["t"]
+    if not boarding:
+        until += 500_000
+    hidden = [row["t"] for row in track if not drawn(row) and pressed <= row["t"] <= until]
     if hidden:
         target = report.notes if screen == player else report.missing
         target.append(f"{label} off screen for {len(hidden)} samples, first at {(hidden[0]-pressed)/1e6:+.3f}s")
-    check_steps(report, label, track, pressed, passenger_boarding=passenger_boarding)
+    check_steps(report, label, track, pressed, passenger_boarding=boarding == "passenger", mark=mark)
     visible = [(i, row["t"]) for i, row in enumerate(track) if drawn(row)]
     track = [row for row in track if drawn(row)]
     if not track:
@@ -147,11 +191,12 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, pa
         report.notes.append(f"{label} largest root to actor gap {distance:.1f} at {(at-pressed)/1e6:+.3f}s")
     x, y, z = before["horse"]["position"]
     return {"frames": visible,
+            "peak": stable_peak(track) - z,
             "height": [row["pelvis"][2] - z for row in track],
             "distance": [math.dist(row["pelvis"][:2], (x, y)) for row in track]}
 
 
-def check_clips(report, label, entries, pressed, *, boarding=None):
+def check_clips(report, label, entries, pressed, *, boarding=None, driver=False):
     poses = [row for row in entries if row["kind"] == "pos"]
     start, finish = ((0, "standing"), (3, "seated")) if boarding else ((3, "seated"), (0, "standing"))
     if not any(row["sit"] == start[0] and row["t"] < pressed for row in poses):
@@ -180,6 +225,8 @@ def check_clips(report, label, entries, pressed, *, boarding=None):
         report.notes.append(f"{label} entry clips: {', '.join(sorted(played)) or 'none observed'}")
     else:
         exits = sorted(name for name in played if "exit" in name.lower() or "dismount" in name.lower())
+        if driver and not exits:
+            report.missing.append(f"{label} driver exit clip not observed")
         report.notes.append(f"{label} exit clip names: {', '.join(exits) or 'none observed'}")
     return end
 
@@ -188,12 +235,17 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
     report = RideReport()
     for player in riders:
         tracks = {}
+        mark = None
+        if boarding == "driver":
+            form = before[player]["riders"][PLAYERS[player]]["form"]
+            mark = climb_mark(bodies[player], events[player], form, pressed)
         for screen in PLAYERS:
-            form = before[screen]["riders"][PLAYERS[player]]["form"]
-            entries = [e for e in events[screen] if e.get("actor") == form]
-            end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding)
+            rider = before[screen]["riders"][PLAYERS[player]]
+            driver = rider["handle"] == before[screen]["horse"]["driver"]
+            entries = [e for e in events[screen] if e.get("actor") == rider["form"]]
+            end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding, driver=driver)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
-                                         passenger_boarding=boarding == "passenger")
-        if not boarding and all(tracks.values()):
-            compare_paths(report, player, tracks, pressed)
+                                         boarding=boarding, mark=mark)
+        if boarding != "passenger" and all(tracks.values()):
+            compare_paths(report, player, tracks, pressed, boarding=boarding)
     return report
