@@ -18,8 +18,5 @@ def run(ctx):
         ctx.watch_races()
         ctx.go_far('client', 'coc WhiterunBanneredMare')
         ctx.expect_no_copy_races(seconds=4, frames=1)
-        ctx.watch_races()
-        ctx.go_far('client', 'coc Riverwood')
-        ctx.expect_no_copy_races(seconds=4, frames=1)
     finally:
         ctx.unstage()

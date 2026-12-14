@@ -81,10 +81,14 @@ class Arrivals(unittest.TestCase):
         slip = dict(walker, feet=34)
         replies = [dict(ok=True, actors={"10": steps}) for steps in (slip, walker, walker, walker)]
         ctx.game.return_value.rpc.side_effect = replies
+        ctx.player_copy.side_effect = [30, 40]
         with patch.object(actions, "time") as clock:
             clock.monotonic.side_effect = [0, 2, 12]
             with self.assertRaisesRegex(TestFailure, "feet 34"):
                 actions.watch_walks(ctx, "Riverwood", {})
+        self.assertEqual(ctx.face.call_args_list, [call("", 30), call("client", 40)])
+        self.assertEqual([key.args[:2] for key in ctx.hold_key.call_args_list],
+                         [("client", "w"), ("client", "s"), ("", "w")])
         self.assertEqual(travel.gait(ctx.samples[1]["row"], 100, .35), (100, {}))
         with patch.object(trips, "watch_walks"):
             ctx.unwatched.return_value = ["guest saw no drawn walk"]

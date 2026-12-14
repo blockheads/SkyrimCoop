@@ -60,6 +60,21 @@ class RecordedChecks(unittest.TestCase):
         self.here["40"] = self.there["41"] = {"placement": {"position": [1, 2, 3]}}
         self.assertEqual(self.ctx.expect("cup", "same_place"), {"apart": 0.0})
 
+    def test_mill_is_a_reference_and_its_change_survives_the_host_moving_on(self):
+        self.ctx.handles.return_value = {"mill": {"host": 72, "guest": 72}}
+        self.ctx.resolve.side_effect = lambda name, game: {"hod": 42, "mill": 72}[name]
+        self.here["42"] = {"ai": {"furniture": 72}}
+        self.ctx.expect("hod", "actor", game="host", field="ai.furniture", value="mill")
+        self.ctx.world_state = Mock(side_effect=[
+            {72: {"graph": {"loaded": False}}}, {72: {"graph": {"loaded": True}}},
+            {}, {72: {"graph": {"loaded": True}}},
+        ])
+        self.ctx.reference_follows("mill", "graph.loaded")
+        self.assertEqual([c.args[0] for c in self.ctx.world_state.call_args_list], ["", "", "client", "client"])
+        self.ctx.world_state = Mock(return_value={})
+        with self.assertRaisesRegex(Inconclusive, "mill has no"):
+            self.ctx.reference_follows("mill", "graph.loaded")
+
     def test_newly_loaded_target_and_actor_come_from_the_same_snapshot(self):
         self.ctx.resolve.side_effect = lambda name, game: {"wolf": 42, "deer": 43}[name]
         self.ctx.refresh_handles.side_effect = lambda pair: self.ctx.handles().update(deer={"host": 43})

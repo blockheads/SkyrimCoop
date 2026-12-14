@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
-from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, HOME_CELL, ON_GROUND, RIVER_BANK, RIVER_CELL, RIVER_SPOT, SURFACE_PACKAGE
+from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, HOME_CELL, ON_GROUND, OUTDOOR_CELL, RIVER_BANK, RIVER_CELL, RIVER_SPOT, SURFACE_PACKAGE
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -373,6 +373,17 @@ def watch_walks(ctx, cell, walked):
             last = now
         return now - started >= 12
 
+    # GaitWatch follows rendered copies. Host-owned NPCs cannot exercise the host's reader.
+    if cell == OUTDOOR_CELL:
+        ctx.hold_key("client", "w", 0.8)  # separate the two players after the coc
+        for observer in ("", "client"):
+            other = ctx.player_copy(observer)
+            if not other:
+                raise Inconclusive(f"[{observer or 'host'}] no other player to watch in {cell}")
+            ctx.face(observer, other)
+        ctx.hold_key("client", "s", 1.3)
+        observed()
+        ctx.hold_key("", "w", 1.1)
     ctx.wait_for(f"walking observations complete in {cell}", observed, 15)
     if issues:
         raise ctx.failure(f"in {cell}, {len(issues)} actors moved without walking: " + " | ".join(issues.values()))

@@ -1010,18 +1010,21 @@ class ReproActions:
     # --- observe and expect ---
 
     def reference_follows(ctx, name, field, seconds=300.0, within=5.0):
-        """Handle `name`'s reference field (dotted: graph.IsLoaded) changes on the host within `seconds`, then the
-        guest's takes the host's value within `within` seconds: a world object's state following what drives it."""
+        """Observe a real change, then require the guest to show that exact value."""
         def read(instance, game):
-            ref = ctx.handles().get(name, {}).get(game)
-            value = ctx.world_state(instance, [ref]).get(ref) or {}
+            ref = ctx.resolve(name, game)
+            value = ctx.world_state(instance, [ref]).get(ref)
             for key in field.split("."):
                 value = value.get(key) if isinstance(value, dict) else None
+            if value is None:
+                raise Missing(f"[{game}] {name} has no {field}")
             return value
-        start = read("", "host")
-        ctx.wait_for(f"[host] {name}'s {field} changes from {start}", lambda: read("", "host") != start, seconds)
-        ctx.wait_for(f"[client] {name}'s {field} follows the host's ({read('', 'host')})",
-                     lambda: read("client", "guest") == read("", "host"), within)
+
+        start = settled(ctx, f"[host] initial {name} {field}", lambda: read("", "host"), lambda _: [], 0)
+        change = until(ctx, f"[host] {name} {field} changes from {start}", lambda: read("", "host"),
+                       lambda current: [f"still {start!r}"] if recorded.equal(current, start) else [], seconds)
+        until(ctx, f"[guest] {name} {field} follows the change to {change!r}", lambda: read("client", "guest"),
+              lambda current: recorded.values({"guest": current}, change, field), within)
 
     def sky(ctx, instance, region=0):
         """That game's sky (the harness's sky command): weather, last (fading out), pct, override, default, region,
@@ -1244,6 +1247,10 @@ class ReproActions:
                     continue
                 got[label] = flatten(actor).get(field)
                 if target:
+                    # Furniture is an object reference. Only actors have a session id.
+                    if field == "ai.furniture":
+                        targets[label] = [ctx.resolve(value, label)]
+                        continue
                     other = expectations.actor(ctx, world, value, label)
                     if other is None:
                         absent.append(f"[{label}] {value} absent")
