@@ -485,6 +485,9 @@ class InputActions:
         subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
         try:
             subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
+            game = ctx.game(instance)
+            game.controls.external("keyboard")
+            ctx.observe("key", screen="guest" if game.name else "host", button=key, seconds=seconds)
             time.sleep(seconds)
         finally:
             subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
@@ -500,4 +503,7 @@ class InputActions:
         env, window = ctx.game_window(instance)
         for command in (["windowfocus", window], ["mousemove", "--window", window, "640", "360"], [action, str(button)]):
             subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
+        game = ctx.game(instance)
+        game.controls.external("mouse")
+        ctx.observe("mouse", screen="guest" if game.name else "host", action=action, button=button)
 

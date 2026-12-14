@@ -15,6 +15,7 @@ from .common import (
 )
 from .errors import TestFailure
 from .utilities import log
+from .video import start_video, stop_video
 
 class GodMode:
     """Both players invulnerable for the scenario (toggled back afterwards)."""
@@ -57,16 +58,14 @@ class AnimTrace:
     def __enter__(self):
         ctx = self.session
         _game = ctx.host
-        self.dir = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
+        folder = getattr(ctx, "review_dir", TRACES)
+        self.dir = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
         self.dir.mkdir(parents=True, exist_ok=True)
         if self.video:
             for game in self.actors:
                 _game = ctx.game(game)
                 path = self.dir / f"{game or 'host'}.mp4"
-                capture = subprocess.Popen(
-                    ["ffmpeg", "-y", "-hide_banner", "-nostats", "-f", "x11grab", "-framerate", "30", "-video_size", "1280x720",
-                     "-i", f"{_game.display}+4,30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(path)],
-                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                capture = start_video(_game.display, path)
                 self.captures[game] = [capture, path, None]
         self.start = time.time()
         opened = ctx.__dict__.setdefault("OPEN_TRACES", [])
@@ -182,16 +181,8 @@ class AnimTrace:
         if self in ctx.__dict__.get("OPEN_TRACES", []):
             ctx.OPEN_TRACES.remove(self)
         self.end = time.time()
-        for game, capture in self.captures.items():
-            process = capture[0]
-            try:
-                _, errors = process.communicate("q", timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                _, errors = process.communicate()
-            # x11grab stamps frames with the wall clock: the first frame's time lines the video up.
-            started = re.search(r"start: (\d+\.\d+)", errors or "")
-            capture[2] = float(started.group(1)) if started else None
+        for capture in self.captures.values():
+            capture[2] = stop_video(capture[0])
         self._logs()
         (self.dir / "trace.json").write_text(json.dumps({"start": self.start, "actors": {g or "host": {f"{i:X}": n for i, n in a.items()}
                                                                                           for g, a in self.actors.items()},

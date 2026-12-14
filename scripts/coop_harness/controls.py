@@ -33,6 +33,11 @@ class Controls:
         """A control file was written. The game can still fail to consume it."""
         self._note(name, "file", "written")
 
+    def external(self, device):
+        """A display input was sent. Only a later observation can establish its effect."""
+        with self._lock:
+            self._counts[device] += 1
+
     def _note(self, command, route, result):
         with self._lock:
             self._counts[self.game, command, route, result] += 1
@@ -55,6 +60,9 @@ def evidence(ctx, start):
     counts = mark(ctx) - start
     result = {"input": counts.pop("input", 0), "observation": counts.pop("observation", 0),
               "staging": [], "unclassified": []}
+    for device in ("keyboard", "mouse"):
+        if amount := counts.pop(device, 0):
+            result[device] = amount
     for (game, command, route, outcome), count in sorted(counts.items()):
         group = "unclassified" if route == "unclassified" else "staging"
         result[group].append(dict(game=game, cmd=command, route=route, result=outcome, count=count))
@@ -64,6 +72,7 @@ def evidence(ctx, start):
 def describe(controls):
     """A short transcript line, also safe to place beside an exported call."""
     parts = [f"input={controls['input']}", f"observations={controls['observation']}"]
+    parts += [f"{device}={controls[device]}" for device in ("keyboard", "mouse") if controls.get(device)]
     for group in ("staging", "unclassified"):
         if rows := controls[group]:
             names = ", ".join(sorted({row["cmd"] for row in rows}))

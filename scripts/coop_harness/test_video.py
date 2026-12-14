@@ -1,0 +1,99 @@
+"""Exercise the review path without starting a display or opening a game."""
+import argparse
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from .errors import TestFailure as Failure
+from .session import Session
+from .video import review
+
+
+class Review(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.ctx.new_run_dir = Mock(return_value=self.folder)
+        self.ctx.observe = self.observer = Mock()
+        self.captures = []
+        recording = patch("coop_harness.video.start_video", side_effect=self.start)
+        self.start_video = recording.start()
+        self.addCleanup(recording.stop)
+
+    def start(self, display, path):
+        path.write_bytes(b"movie")
+        process = Mock(returncode=0)
+        process.poll.return_value = None
+        process.communicate.return_value = (None, "start: 1777000000.25,")
+        self.captures.append(process)
+        return process
+
+    def report(self):
+        return json.loads((self.folder / "review.json").read_text())
+
+    def test_loaded_run_records_both_displays_and_external_controls(self):
+        def press(ctx):
+            self.assertEqual(ctx.review_dir, self.folder)
+            ctx.observe("checkpoint", description="boarding")
+            ctx.hold_key("guest", "e", 0)
+            ctx.mouse_on("host", "mousedown")
+            ctx.mouse_on("host", "mouseup")
+
+        self.ctx.registry.add("check-video", {"test"}, press, fixture="loaded")
+        args = argparse.Namespace(hold=0, names=["check-video"], tag=None, review=True, repeat=1)
+        with (patch.object(self.ctx, "check_copy_waits"), patch.object(self.ctx, "game_window", return_value=({}, "9")),
+              patch("coop_harness.actions.input.subprocess.run")):
+            self.ctx.command_scenario(args)
+        report = self.report()
+        self.assertEqual(report["videos"], {"host": 1777000000.25, "guest": 1777000000.25})
+        self.assertEqual([e["event"] for e in report["events"]], ["checkpoint", "key", "mouse", "mouse"])
+        self.assertEqual(report["events"][1]["screen"], "guest")
+        self.assertEqual(report["controls"]["keyboard"], 1)
+        self.assertEqual(report["controls"]["mouse"], 2)
+        self.assertEqual(report["controls"]["input"], 0)
+        self.assertEqual(self.observer.call_count, 4)
+        self.assertIs(self.ctx.observe, self.observer)
+        self.assertFalse(hasattr(self.ctx, "review_dir"))
+        for process in self.captures:
+            process.communicate.assert_called_once_with("q", timeout=15)
+
+    def test_second_display_launch_failure_stops_first(self):
+        def fail(display, path):
+            if self.captures:
+                raise OSError("second capture failed")
+            return self.start(display, path)
+
+        self.start_video.side_effect = fail
+        with self.assertRaisesRegex(OSError, "second capture failed"), review(self.ctx, ["ride"]):
+            self.fail("setup failed")
+        self.captures[0].communicate.assert_called_once()
+        self.assertIn("second capture failed", self.report()["failure"])
+
+    def test_preserve_game_failure_and_release_both_captures_on_timeout(self):
+        with self.assertRaisesRegex(Failure, "lost seat"), review(self.ctx, ["ride"]):
+            stuck = self.captures[1]
+            stuck.communicate.side_effect = [subprocess.TimeoutExpired("ffmpeg", 15), (None, "")]
+            raise Failure("lost seat")
+        self.captures[0].communicate.assert_called_once()
+        stuck.kill.assert_called_once()
+        self.assertIn("guest video", self.report()["gaps"][0])
+
+    def test_requested_recording_needs_both_movies(self):
+        with self.assertRaisesRegex(Failure, "INCONCLUSIVE recording"), review(self.ctx, ["ride"]):
+            (self.folder / "host.mp4").unlink()
+        with self.assertRaisesRegex(Failure, "guest video"), review(self.ctx, ["ride"]):
+            self.captures[-1].poll.return_value = 0
+
+    def test_empty_selection_and_dry_run_never_start_capture(self):
+        args = argparse.Namespace(hold=0, names=["native-mounts"], tag=None, dry_run=True, review=True, repeat=1)
+        self.ctx.command_scenario(args)
+        args.tag = "inventory"
+        with self.assertRaisesRegex(Failure, "No scenarios selected"):
+            self.ctx.command_scenario(args)
+        self.start_video.assert_not_called()

@@ -22,6 +22,7 @@ from .common import (
     TEST_ITEMS,
 )
 from .errors import TestFailure
+from .video import review
 from .comparisons import (
     describe_world_differences,
     world_pairs,
@@ -445,6 +446,10 @@ class Runner:
     def command_scenario(ctx, args):
         ctx.HOLD = args.hold
         names = ctx.scenario_names(args.names, args.tag)
+        if not names:
+            raise ctx.failure("No scenarios selected. Give loaded or scene scenarios by name.")
+        if args.repeat < 1 or getattr(args, "until_fail", 0) < 0:
+            raise ctx.failure("Expected a positive repeat count and a nonnegative --until-fail.")
         loaded = any(ctx.registry[name].fixture == "loaded" for name in names)
         if loaded and (len(names) != 1 or args.repeat != 1 or getattr(args, "until_fail", 0)):
             raise ctx.failure("Run one loaded-world scenario on a fresh reference.")
@@ -462,6 +467,15 @@ class Runner:
                 print(f"  then {quitter} quits to desktop")
             return
         ctx.control_start = controls.mark(ctx)
+        previous = ctx.observe
+        ctx.observe = getattr(args, "observe", previous)
+        try:
+            with review(ctx, names) if getattr(args, "review", False) else contextlib.nullcontext():
+                ctx.run_selected(args, names, loaded, pickup, quitter)
+        finally:
+            ctx.observe = previous
+
+    def run_selected(ctx, args, names, loaded, pickup, quitter):
         if loaded:
             # These games have no actor fixture, graph monitor or restorable save.
             try:
@@ -493,7 +507,6 @@ class Runner:
             seed = args.seed if args.seed is not None else random.randrange(1 << 30)
             random.Random(seed).shuffle(order)
             log(f"Shuffled order (--seed {seed} repeats it): {' '.join(order)}")
-        ctx.observe = getattr(args, "observe", lambda event, **data: None)
         ctx.observe("order", order=order, seed=seed)
         suite_start = time.monotonic()
         ctx.phase = "setup"
