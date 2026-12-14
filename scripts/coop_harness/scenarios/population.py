@@ -10,6 +10,7 @@ from ..checks.population import (
     interval, moved as moved, one, player_ready as player_ready, playing as playing, released as released,
     rendered as rendered, representative as representative, residents, restored as restored,
 )
+from ..checks.session import field
 from ..common import BANNERED_MARE, INN
 from ..errors import Inconclusive, cleanup
 from ..evidence import check as judge, observing, until
@@ -60,7 +61,7 @@ def solo_status(ctx, who):
         status = ctx.player_command(who, {"cmd": "status"})
     return dict(loaded=player_loaded(status), player_id=status.get("player_id"),
                 state=(status.get("session") or {}).get("state"), command=(status.get("boot") or {}).get("command"),
-                online=(status.get("line") or {}).get("online"))
+                online=(status.get("line") or {}).get("online"), active=(status.get("session") or {}).get("active"))
 
 
 def fresh(ctx, cell):
@@ -193,7 +194,17 @@ def costs(ctx, label, start, end, *, standing=True):
                 market_cost(ctx, who, first, last, standing)
 
 
-def intervals(ctx, originals, start, check, *, market=False):
+def inn_model(ctx, rows, first=None):
+    # Population's model_changed compares with the solo world. GaitWatch identifies the current model.
+    with observing("[guest] Orgnar's model"):
+        registration = field(one(rows["guest"]["actors"], "form", ORGNAR), "registration", int)
+        gait = ctx.player_command("guest", {"cmd": "gait"})
+        row = field(gait, "actors", dict).get(str(ORGNAR))
+    return judge(ctx, "[guest] Orgnar's model in the joined inn", row,
+                 lambda r: rules.inn_model(r, registration, first))["model"]
+
+
+def intervals(ctx, originals, start, check, *, market=False, model=None):
     changes = [f"{a['form']:08X}({a['before_base']:08X}->{a['base']:08X})"
                for a in start["guest"]["actors"] if a.get("model_changed")]
     if changes:
@@ -206,7 +217,8 @@ def intervals(ctx, originals, start, check, *, market=False):
         first = None if market else one(start["guest"]["actors"], "form", ORGNAR)
         end = census(ctx, f"{seconds}s with both player copies and the NPCs ready", ready,
                      after=monotonic() + 5, first=first)
-
+        if model is not None:
+            inn_model(ctx, end, model)
         report(end, originals)
         sample(ctx, end, market=market)
         costs(ctx, f"Joined sample ending at {seconds}s", start, end)
@@ -250,40 +262,42 @@ def quick_leave(ctx):
 
 
 def run(ctx):
-    """Orgnar follows the host. Leaving restores the guest's own innkeeper and hidden chicken."""
+    """Follow Orgnar in the host's inn, then recover the guest's own innkeeper and chicken."""
     fresh(ctx, INN)
 
     ctx.console_on("guest", f"player.placeatme {CHICKEN:08X} 1")
     before = census(ctx, "both games have Orgnar and only the guest has a chicken", rules.before_join, setup=True)
 
-    originals = residents(before["guest"]["actors"])
     original = one(before["guest"]["actors"], "form", ORGNAR)
     guest_only = one(before["guest"]["actors"], "base", CHICKEN)["form"]
     log(f"[guest] local Orgnar {ORGNAR:08X} and chicken {guest_only:08X}")
     pickup.connect(ctx)
     ctx.console_on("host", f"player.placeatme {CHICKEN:08X} 1")
-    joined = census(ctx, "one placed innkeeper, one hidden chicken and one created copy",
-                    lambda h, g: rules.inn_problems(h, g, guest_only))
+    joined = census(ctx, "the installed inn shows Orgnar and only the host's chicken", rules.inn_problems)
+    originals = residents(joined["host"]["actors"])
     report(joined, originals)
     first = one(joined["guest"]["actors"], "form", ORGNAR)
+    model = inn_model(ctx, joined)
     target = round(one(joined["host"]["actors"], "form", ORGNAR)["position"][0]) + 96
     ctx.console_on("host", f"{ORGNAR:X}.setpos x {target}")
     moved_rows = census(ctx, f"the same guest model follows Orgnar to x={target} and plays his graph",
-                         lambda h, g: rules.inn_problems(h, g, guest_only, first=first, target=target), first=first)
+                         lambda h, g: rules.inn_problems(h, g, first=first, target=target), first=first)
+    inn_model(ctx, moved_rows, model)
     actor = one(moved_rows["guest"]["actors"], "form", ORGNAR)
     log(f"[guest] Orgnar reg={actor['registration']} root x={first['root'][0]:.1f} to {actor['root'][0]:.1f} "
         f"sit={actor['sit']} tick={first['graph_tick']} to {actor['graph_tick']}")
     with timings(ctx):
         last = intervals(ctx, originals, sample(ctx, moved_rows),
-                         lambda h, g, seconds: rules.inn_problems(h, g, guest_only, first=first, seconds=seconds))
+                         lambda h, g, seconds: rules.inn_problems(h, g, first=first, seconds=seconds), model=model)
 
-    copies = {who: {a["form"] for a in row["actors"] if a["mode"] == "copy" and a["form"] >= CREATED_ID}
-              for who, row in last.items()}
+    with observing("temporary copy handles before leaving"):
+        copies = {who: {a["form"]: field(a, "handle", int) for a in row["actors"]
+                        if a["mode"] == "copy" and a["form"] >= CREATED_ID} for who, row in last.items()}
     ctx.player_command("guest", {"cmd": "disconnect"})
+    until(ctx, "[guest] back in solo play", lambda: solo_status(ctx, "guest"), rules.solo_state, 195)
     census(ctx, "the guest's original Orgnar and chicken are local and rendered again",
            lambda h, g: rules.restoration(g, original, guest_only, copies["guest"]))
     verify_retirement(ctx, copies)
-    judge(ctx, "[guest] disconnected game still loaded", solo_status(ctx, "guest"), rules.solo_state)
 
 
 def exterior(ctx):

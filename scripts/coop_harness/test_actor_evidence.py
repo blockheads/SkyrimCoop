@@ -10,6 +10,7 @@ from .errors import GameCrash, Inconclusive, TestFailure
 from .scenarios import ai, native_followers, npc_choices
 from .scenarios import followers as story
 from .scenarios import population as town
+from .scenarios.recorded import held_copy_goes_with_owner as olava
 from .test_live_oracles import wait
 
 
@@ -54,21 +55,45 @@ class ActorEvidence(unittest.TestCase):
             with self.assertRaises(Missing):
                 actors.stack_extra(malformed, 61)
 
-    def test_no_answer_is_not_a_collected_copy_and_wrong_role_cannot_follow(self):
+    def test_placed_actor_must_follow_visibly_or_retire_without_a_model(self):
         ctx = offline()
         ctx.actor_place.side_effect = lambda game, form: ActorsActions.actor_place(ctx, game, form)
-        home = dict(ok=True, disabled=False, position=[1, 2, 3], cell=42)
+        home = dict(ok=True, disabled=False, has_3d=True, position=[1, 2, 3], cell=42)
+        retired = dict(home, copy=False, has_3d=False, cell=0)
         rpc = ctx.game.return_value.rpc
-        rpc.side_effect = [home, None] * 3
+        for gap in (None, dict(retired, copy=None), dict(retired, has_3d=None)):
+            rpc.side_effect = [home, gap] * 3
+            with self.subTest(gap=gap), self.assertRaises(Inconclusive):
+                ActorsActions.copy_follows_host(ctx, 21, "goes home")
+        for guest in (dict(ok=False, error="no such actor"), dict(ok=True, deleted=True, has_3d=False),
+                      retired, dict(retired, disabled=True), dict(home, copy=True)):
+            rpc.side_effect = [home, guest] * 3
+            with self.subTest(guest=guest):
+                self.assertTrue(ActorsActions.copy_follows_host(ctx, 21, "goes home"))
+        for stray in (dict(home, copy=False), dict(retired, copy=True), dict(deleted=True, has_3d=True),
+                      dict(home, copy=True, cell=17), dict(home, copy=True, position=[1, 2, 67])):
+            with self.subTest(stray=stray):
+                self.assertTrue(actors.follows_home(dict(host=home, guest=stray)))
+
+    def test_olava_stays_unbound_and_hidden_through_guest_enable(self):
+        ctx = offline()
+        ctx.local_player.return_value = dict(local_actors={})
+        staged = dict(copy=True, has_3d=True, disabled=False)
+        hidden = dict(copy=False, has_3d=False, disabled=False)
+        ctx.actor_place.side_effect = [staged, staged, hidden, hidden]
+        olava.run(ctx)
+        self.assertEqual(ctx.console_on.call_args_list, [call("", "1A699.moveto 1A69C"), call("client", "1A699.enable")])
+        for field in ("copy", "has_3d"):
+            ctx.actor_place.side_effect = [staged, hidden, dict(hidden, disabled=True, **{field: True})]
+            with self.subTest(field=field), self.assertRaisesRegex(TestFailure, f"enable.*{field}") as failure:
+                olava.run(ctx)
+            self.assertEqual(failure.exception.verdict, "FAIL")
+        ctx.local_player.return_value = {}
+        ctx.actor_place.side_effect = [staged]
+        ctx.console_on.reset_mock()
         with self.assertRaises(Inconclusive):
-            ActorsActions.copy_follows_host(ctx, 21, "goes home")
-        rpc.side_effect = [home, dict(ok=False, error="no such actor")]
-        self.assertTrue(ActorsActions.copy_follows_host(ctx, 21, "goes home"))
-        guest = dict(home, copy=True, has_3d=True)
-        self.assertFalse(actors.follows_home(dict(host=home, guest=guest)))
-        self.assertFalse(actors.follows_home(dict(host=home, guest=dict(guest, disabled=True, has_3d=False, cell=0))))
-        wrong = dict(guest, copy=False, disabled=True, cell=17, position=[1, 2, 67])
-        self.assertEqual(len(actors.follows_home(dict(host=home, guest=wrong))), 4)
+            olava.run(ctx)
+        ctx.console_on.assert_called_once_with("", "1A699.moveto 1A69C")
 
     def test_absent_copy_is_a_difference_and_unreadable_status_is_a_gap(self):
         ctx = offline()
@@ -265,20 +290,49 @@ class PopulationEvidence(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             town.verify_retirement(ctx, {"guest": [88]})
 
-    def test_inn_comparison_keeps_independent_model_motion_and_chicken_findings(self):
+    def test_installed_inn_can_replace_both_solo_models_and_reuse_the_chicken_form(self):
         keeper = dict(form=population.ORGNAR, base=15, mode="local", subject=18, model=True, root=[0, 0, 0],
-                      dead=False, position=[0, 0, 0], sit=0, yaw=0, graph_tick=0, registration=0)
+                      dead=False, position=[0, 0, 0], sit=0, yaw=0, graph_tick=0, registration=0, ready=False)
         bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=19)
-        copy = dict(keeper, mode="copy", ready=True, registration=51, graph_tick=200)
-        hidden = dict(bird, mode="hidden", subject=0, model=False, root=None)
-        new = dict(bird, mode="copy", ready=True, registration=2, form=0xFF000002)
-        host, guest = [keeper, bird], [copy, hidden, new]
-        self.assertFalse(population.inn_problems(host, guest, bird["form"]))
-        hidden["model"] = True
-        copy.update(model_changed=True, yaw=1, position=[8, 0, 0], root=[12, 0, 0], sit=1)
-        problems = " ".join(population.inn_problems(host, guest, bird["form"]))
-        for key in ("original chicken", "model changed", "position gap", "root gap", "yaw", "sit"):
+        original = dict(keeper, subject=0)
+        solo = dict(bird, subject=0, handle=30)
+        copy = dict(keeper, mode="copy", ready=True, registration=51, graph_tick=200, model_changed=True)
+        new = dict(bird, mode="copy", ready=True, registration=2, handle=21)
+        host, guest = [keeper, bird], [copy, new]
+        with self.assertRaisesRegex(Missing, "host.*chicken"):
+            population.inn_problems([keeper], guest)
+        self.assertFalse(population.inn_problems(host, guest))
+        self.assertTrue(population.inn_problems(host, [copy]))
+        self.assertTrue(population.inn_problems(host, guest, solo["form"]))
+        copies = {new["form"]: new["handle"]}
+        self.assertFalse(population.restoration([original, solo], original, solo["form"], copies))
+        for wrong in ([], [dict(solo, handle=21)], [dict(solo, form=0xFF000002)], [dict(solo, model=False)]):
+            self.assertTrue(population.restoration([original, *wrong], original, solo["form"], copies))
+        copy.update(yaw=1, position=[8, 0, 0], root=[12, 0, 0], sit=1)
+        problems = " ".join(population.inn_problems(host, [*guest, dict(solo, form=0xFF000002)]))
+        for key in ("chicken", "position gap", "root gap", "yaw", "sit"):
             self.assertIn(key, problems)
+
+    def test_joined_model_generation_must_match_even_if_the_registration_does_not_change(self):
+        ctx = offline()
+        copy = dict(form=population.ORGNAR, registration=51, model_changed=True)
+        rows = dict(guest=dict(actors=[copy]))
+
+        def gait(**changes):
+            return dict(actors={str(population.ORGNAR): dict(registration=51, model=42) | changes})
+
+        ctx.player_command.return_value = gait()
+        first = town.inn_model(ctx, rows)
+        self.assertEqual(first, 42)
+        town.inn_model(ctx, rows, first)
+        for key in ("model", "registration"):
+            ctx.player_command.return_value = gait(**{key: None})
+            with self.assertRaises(Inconclusive):
+                town.inn_model(ctx, rows, first)
+            ctx.player_command.return_value = gait(**{key: 60})
+            with self.assertRaisesRegex(TestFailure, key) as failure:
+                town.inn_model(ctx, rows, first)
+            self.assertEqual(failure.exception.verdict, "FAIL")
 
     def test_actor_replacement_and_crash_are_not_retried_as_a_slow_model(self):
         ctx = offline()

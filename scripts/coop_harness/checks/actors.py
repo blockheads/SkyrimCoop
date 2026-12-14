@@ -56,19 +56,22 @@ def staged_copy(row, session_id, goal):
     return differences(row, dict(session_id=session_id)) + staged(row.get("position"), goal, copy=True)
 
 
+def retired(guest):
+    # Retire drops the binding. A hidden placed reference can stay enabled.
+    return differences(guest, dict(copy=False, has_3d=False), "guest ")
+
+
 def follows_home(row):
     host, guest = field(row, "host", dict), field(row, "guest", dict)
     if not host:
         return ["host reference absent"]
-    # Only an explicit 'no such actor' or a collected, model-less reference is gone.
-    if not guest or (guest.get("deleted") is True and field(guest, "has_3d", bool) is False):
+    if not guest:  # actor_place confirmed "no such actor"
         return []
     if guest.get("deleted") is True:
-        return ["deleted guest reference still has a model"]
-    problems = differences(guest, {"copy": True}, "guest ")
-    if field(guest, "disabled", bool) and not field(guest, "has_3d", bool):
-        return problems
-    problems += differences(guest, dict(cell=field(host, "cell", int), disabled=field(host, "disabled", bool)), "guest ")
+        return differences(guest, dict(has_3d=False), "deleted guest reference ")
+    if not field(guest, "copy", bool) or not field(guest, "has_3d", bool) or not field(host, "has_3d", bool):
+        return retired(guest)
+    problems = differences(guest, dict(cell=field(host, "cell", int), disabled=field(host, "disabled", bool)), "guest ")
     gap = math.dist(point(host.get("position"), "host"), point(guest.get("position"), "guest"))
     if gap >= 64:
         problems.append(f"guest {gap:.1f} from host, expected under 64")

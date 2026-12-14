@@ -969,12 +969,12 @@ class NpcCopies(unittest.TestCase):
 
     @staticmethod
     def player(number):
-        return dict(subject=(1 << 32) | number, form=0xFF000812, base=0, mode="copy", registration=7, ready=True,
+        return dict(subject=(1 << 32) | number, form=0xFF000812, handle=72, base=0, mode="copy", registration=7, ready=True,
                     dead=False, model=True, root=[0, 0, 0], position=[0, 0, 0], graph_tick=400, sit=0,
                     state=True, looks=True, outfit=True, hands=True, process=True)
 
     def rows(self, x=0, tick=100):
-        owner = dict(form=population.ORGNAR, base=0x13479, subject=population.ORGNAR, mode="local", model=True,
+        owner = dict(form=population.ORGNAR, handle=11, base=0x13479, subject=population.ORGNAR, mode="local", model=True,
                      ready=False, dead=False, position=[x, 0, 0], root=[x, 0, 0], yaw=0, graph_tick=0,
                      registration=0, sit=3)
         # The two games independently chose the same temporary form.
@@ -982,7 +982,7 @@ class NpcCopies(unittest.TestCase):
         hidden = dict(bird, subject=0, mode="hidden", model=False, root=None)
         return [owner, bird, self.player(2)], [
             dict(owner, mode="copy", registration=1, graph_tick=tick, ready=True), hidden,
-            dict(bird, form=self.guest_only + 1, mode="copy", registration=2, ready=True), self.player(1)]
+            dict(bird, form=self.guest_only + 1, handle=42, mode="copy", registration=2, ready=True), self.player(1)]
 
     def test_guest_native_model_is_gone_and_each_host_actor_has_one_representative(self):
         host, guest = self.rows()
@@ -1104,6 +1104,9 @@ class NpcCopies(unittest.TestCase):
                 self.assertNotIn(self.guest_only, request["forms"])
                 return dict(remaining=[], frames=400 + now // 20, left_frame=0)
             periods = (now // 5000 - 2) if ("join",) in calls else 0
+            if request == {"cmd": "gait"}:
+                self.assertEqual(who, "guest")
+                return dict(actors={str(population.ORGNAR): dict(registration=1, model=87)})
             if request == {"cmd": "population"}:
                 entered = ("travel", population.BANNERED_MARE) in calls and who == "host"
                 return dict(actors=actors[who], frames=400 + now // 20, frame_ms=3000 + now,
@@ -1117,7 +1120,7 @@ class NpcCopies(unittest.TestCase):
             self.assertEqual(request, {"cmd": "status"})
             state = "disconnected" if (who, "disconnect") in calls else "ready" if ("join",) in calls else "idle"
             number = 1 if who == "host" else 2
-            return dict(session=dict(state=state, world_ready=True, world=int(state == "ready")),
+            return dict(session=dict(state=state, active=state == "ready", world_ready=True, world=int(state == "ready")),
                         boot=dict(command=f"coc {cell}"),
                         player_id=number if state == "ready" else 0, player=dict(has_3d=True), heartbeat_ms=now,
                         game=dict(body_traffic=[dict(viewer=2, budgeted=dict(bytes=periods * 80),
@@ -1128,7 +1131,7 @@ class NpcCopies(unittest.TestCase):
         def wait_for(label, check, timeout, **kw):
             nonlocal now
             now += 5000
-            if label != "spawned actors leave the form table":
+            if label not in ("spawned actors leave the form table", "[guest] back in solo play"):
                 actors["host"], actors["guest"] = next(samples)
             result = check()
             self.assertTrue(result, label)

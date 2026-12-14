@@ -167,24 +167,23 @@ def tracking(owner, copy, label):
     return problems
 
 
-def inn_problems(host, guest, guest_only, *, first=None, target=None, seconds=0):
-    """Judge the two same-base birds and the placed actor independently."""
-    hidden = one(guest, "form", guest_only)
-    problems = []
-    if not hidden:
-        problems.append(f"no unique original chicken {guest_only:X}")
-    else:
-        problems += differences(hidden, dict(base=CHICKEN, mode="hidden", subject=0, model=False), "original chicken ")
-        if "root" not in hidden:
-            raise Missing("missing original chicken root")
-        if hidden["root"] is not None:
-            problems.append("original chicken still has a root")
+def inn_problems(host, guest, guest_only=None, *, first=None, target=None, seconds=0):
+    """Only an in-place admission retains a known guest chicken and the solo model."""
     chicken = one(host, "base", CHICKEN)
+    if first is None and not any(a["base"] == CHICKEN for a in host):
+        raise Missing("[host] no spawned chicken to compare")
     bird = representative(host, guest, chicken)
-    problems += tracking(chicken, bird, "chicken")
-    visible = [a["form"] for a in guest if a["base"] == CHICKEN and (a["model"] or a["mode"] == "copy")]
-    if not bird or visible != [bird["form"]]:
-        problems.append(f"visible chicken forms {visible}, expected just the host's copy")
+    problems = tracking(chicken, bird, "chicken")
+    others = [a for a in guest if a["base"] == CHICKEN and a is not bird]
+    if guest_only is not None and one(guest, "form", guest_only) not in others:
+        problems.append(f"no unique original chicken {guest_only:X}")
+    for other in others:
+        label = f"extra chicken {other['form']:08X} "
+        problems += differences(other, dict(mode="hidden", subject=0, registration=0, model=False), label)
+        if "root" not in other:
+            raise Missing(label + "missing root")
+        if other["root"] is not None:
+            problems.append(label + "still has a root")
     if bird and min(chicken["form"], bird["form"]) < CREATED_ID:
         problems.append("chicken forms must both be temporary")
 
@@ -194,7 +193,7 @@ def inn_problems(host, guest, guest_only, *, first=None, target=None, seconds=0)
     if not copy:
         return problems
     problems += differences(copy, dict(form=ORGNAR, sit=field(owner, "sit", int)), "Orgnar ")
-    if copy.get("model_changed"):
+    if guest_only is not None and copy.get("model_changed"):
         problems.append("Orgnar's model changed")
     if field(copy, "graph_tick", int) <= 0:
         problems.append("Orgnar has no playback")
@@ -205,7 +204,7 @@ def inn_problems(host, guest, guest_only, *, first=None, target=None, seconds=0)
         if not one(rows, "base", owner["base"]):
             problems.append(f"[{who}] expected one actor with Orgnar's base")
     if first:
-        problems += differences(copy, {key: first[key] for key in ("subject", "registration")}, "Orgnar ")
+        problems += differences(copy, {key: first[key] for key in ("base", "subject", "registration")}, "Orgnar ")
         if copy["graph_tick"] <= first["graph_tick"] + seconds * 1000:
             problems.append(f"Orgnar graph {first['graph_tick']} -> {copy['graph_tick']}, expected over {seconds}s")
         if target is not None:
@@ -222,9 +221,24 @@ def inn(host, guest, guest_only):
         return one(guest, "form", ORGNAR)
 
 
+def inn_model(row, registration, first):
+    expected = dict(registration=registration)
+    if first is not None:
+        expected["model"] = first
+    problems = differences(row, expected, "Orgnar ")
+    if not problems and field(row, "model", int) <= 0:
+        raise Missing("Orgnar has no model generation")
+    return problems
+
+
 def restoration(guest, original, guest_only, temporary):
-    problems = [f"{a['form']:08X} was not restored to a local actor" for a in guest
-                if a["mode"] != "local" or a["subject"] or a["registration"] or a["form"] in temporary]
+    problems = []
+    for actor in guest:
+        form = actor["form"]
+        if actor["mode"] != "local" or actor["subject"] or actor["registration"]:
+            problems.append(f"{form:08X} was not restored to a local actor")
+        elif form in temporary and (not isinstance(temporary, dict) or field(actor, "handle", int) == temporary[form]):
+            problems.append(f"temporary copy {form:08X} survived as a local actor")
     for base, form in ((original["base"], ORGNAR), (CHICKEN, guest_only)):
         actor = one(guest, "base", base)
         if not rendered(actor, "local") or actor["form"] != form:
@@ -291,7 +305,7 @@ def solo_state(row, *, cell=None):
         if field(row, "command", str).lower() != f"coc {cell}".lower():
             problems.append(f"started with {row['command']!r}, expected coc {cell}")
     else:
-        problems += differences(row, dict(online=False))
+        problems += differences(row, dict(online=False, active=False))
     return problems
 
 
@@ -319,7 +333,7 @@ def census(row):
         if "root" not in actor:
             raise Missing(f"missing root for {actor['form']:X}")
         point(actor.get("position"), "actor position")
-        keys = ("form", "base", "subject", "registration", "graph_tick", "sit", "mode", "model", "root", "position",
+        keys = ("form", "handle", "base", "subject", "registration", "graph_tick", "sit", "mode", "model", "root", "position",
                 "dead", "ready", "yaw", "model_changed", "looks", "outfit", "hands", "state", "process", "observed", "expected")
         actors.append({key: actor[key] for key in keys if key in actor})
     return dict(actors=actors, changed_models=row.get("changed_models"), pending_clips=row.get("pending_clips"))

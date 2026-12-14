@@ -51,6 +51,11 @@ def host_actors(ctx):
     return rows
 
 
+def left_stage(ctx, npc, description, *, setup=False):
+    until(ctx, description, lambda: str(npc) in host_actors(ctx),
+          lambda present: equals(present, False, f"{npc:X} still in local actors"), 10, setup=setup)
+
+
 def spawn_actor(ctx, base):
     """Identify the result of one placeatme, including a temporary leveled base."""
     before = set(host_actors(ctx))
@@ -222,8 +227,7 @@ class ActorsActions:
         copy) follows the host's there. Thawed once there: an unloaded actor's AI walks it on in jumps."""
         ctx.player_command("", {"cmd": "move_actor", "actor": npc, "home": True})
         try:
-            until(ctx, f"[host] {npc:X} has gone home", lambda: str(npc) in host_actors(ctx),
-                  lambda present: equals(present, False, "still in local actors"), 10)
+            left_stage(ctx, npc, f"[host] {npc:X} has gone home")
             ctx.copy_follows_host(npc, "goes home with the host's")
         finally:
             with cleanup(ctx):
@@ -239,7 +243,7 @@ class ActorsActions:
         raise Inconclusive(f"[{instance or 'host'}] actor_place {actor:X}: {response.get('error', 'no answer')}")
 
     def copy_follows_host(ctx, npc, what, timeout=10):
-        """The guest's reference follows its owner, is hidden as a copy or was collected."""
+        """The guest's reference follows its owner, retires without a model or was collected."""
         row = until(ctx, f"[guest] its {npc:X} {what}",
                     lambda: dict(host=ctx.actor_place("", npc), guest=ctx.actor_place("client", npc)),
                     actors.follows_home, timeout)
