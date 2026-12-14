@@ -397,6 +397,10 @@ TEST_CASE("A seated passenger loses the driver without starting another action o
         // A missing collision update alone cannot strand the passenger or start a new horse action.
         seen.horseCollides = false;
         seen.tick = 4200;
+        const auto leave = DecideCleanup(waiting, seen, &free, {}, {});
+        CHECK(leave.step == LinkStep::LeaveSaddle);
+        waiting.exit = leave.exit; // A reader can delay the call until the next frame.
+        ++seen.tick;
         CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::LeaveSaddle);
     }
     SECTION("The horse is still finishing the driver's exit")

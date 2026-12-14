@@ -526,8 +526,20 @@ TEST_CASE_METHOD(RideGames, "The horse finishes the driver's exit before releasi
     REQUIRE(home.native.links.contains(first.actor));
     CHECK(home.native.controllers.contains(first.actor));
     CHECK(home.native.exits.empty());
-    home.native.tick += 77;
-    home.native.horseCollides = true;
+    SECTION("The driver finishes normally")
+    {
+        home.native.tick += 77;
+        home.native.horseCollides = true;
+    }
+    SECTION("A reader holds the saddle past the deadline")
+    {
+        home.native.reading = home.native.controllers.at(first.actor);
+        home.native.tick += 3100;
+        Frame(2);
+        REQUIRE(home.native.exits.empty());
+        REQUIRE(home.native.links.contains(first.actor));
+        home.native.reading.reset();
+    }
     Frame(3);
     CHECK(home.native.exits == std::vector{passenger});
     CHECK_FALSE(home.native.controllers.contains(first.actor));

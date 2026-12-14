@@ -162,8 +162,9 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
         // Let that exit restore it before finishing the passenger on top of the horse.
         const auto wait = aRecord.exit.value_or(ExitProgress{aSeen.tick});
         const bool stalled = aSeen.tick < wait.since || aSeen.tick - wait.since >= kStalledExitMs;
+        // A reader can still delay the finish. Keep the original deadline through retries.
         if (!aSeen.gettingOnOff && !aSeen.horseChanging && (aSeen.horseCollides || stalled))
-            return {LinkStep::LeaveSaddle, true};
+            return {LinkStep::LeaveSaddle, true, false, wait};
         if (!stalled)
             return {LinkStep::WaitForExit, rebuilt, false, wait};
     }
