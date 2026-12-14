@@ -296,6 +296,14 @@ quantity prompt and gold paid. Keep partial receipts on failure. An unexpectedly
 closed menu fails. A deadline with no complete reading is inconclusive. Report
 cleanup errors separately even when the purchase already failed.
 
+On `3e9f98203` the fresh run `20261214-033326-review` **passed**. The guest paid
+6 twice, the host paid 4, then the guest paid 6. Both recordings show Belethor's
+till advancing from 762 to 768, 774, 778 and 784. The last roll disappears and
+both cards switch to tomatoes before the menus close. The two players finish
+with 636 and 622 gold respectively (host, guest). The receipts show all 22 gold
+in the vendor chest, with the original 12 still on Belethor. No quantity prompt
+appeared. The scripted opening leaves the route through dialogue untested.
+
 ## Transition checks
 
 A wait bounds a recording. It cannot reconstruct a missed frame. For a dismount, `watch_exit`
