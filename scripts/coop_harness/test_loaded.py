@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from .errors import Inconclusive, TestFailure
+from .errors import Inconclusive, TestFailure, cleanup
 from .registry import Registry
 from .reporting import deployed_hashes
 from .scenarios import carry
@@ -112,6 +112,22 @@ class LoadedRun(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "client.*lock tracker unavailable"):
             self.ctx.command_scenario(self.args)
         self.assertEqual(self.read()["verdict"], "FAIL")
+
+    def test_both_cleanup_failures_keep_their_own_phase_and_override_incomplete_evidence(self):
+        def interrupted(ctx):
+            try:
+                raise Inconclusive("no reading")
+            finally:
+                with cleanup(ctx):
+                    raise OSError("drive full")
+                with cleanup(ctx):
+                    raise TestFailure("barter still open")
+
+        self.action.side_effect = interrupted
+        with self.assertRaisesRegex(TestFailure, "no reading.*drive full.*barter still open"):
+            self.ctx.command_scenario(self.args)
+        self.assertEqual(self.read()["verdict"], "FAIL")
+        self.assertIn("cleanup: barter still open", self.read()["result"])
 
     def test_missing_copy_counters_cannot_pass(self):
         self.ctx.guest.rpc.return_value = self.sample(copy_waits={})

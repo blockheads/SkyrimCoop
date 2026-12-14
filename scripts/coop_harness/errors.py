@@ -1,5 +1,6 @@
 """Failures retain the original checkpoint and evidence before fixture restoration."""
 import time
+from contextlib import contextmanager
 
 class TestFailure(RuntimeError):
     verdict = "FAIL"
@@ -15,3 +16,12 @@ class TestFailure(RuntimeError):
 class Inconclusive(TestFailure):
     """The scenario could not reach its action or measure a required outcome."""
     verdict = "INCONCLUSIVE"
+
+
+@contextmanager
+def cleanup(ctx):
+    """Report every cleanup error alongside the original action, even if another cleanup fails."""
+    try:
+        yield
+    except Exception as error:
+        ctx.cleanup_errors.append(error)
