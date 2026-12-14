@@ -359,14 +359,6 @@ class StoryActions:
             ctx.wait_golds("every player carries its own gold again", golds)
 
 
-    def copy_equips(ctx, instance, copy, since):
-        """The items that game equipped on the copy itself since that trail number (EquipManager's "Copy X equip Y: ours")."""
-        lines, _ = ctx.log_trail(instance, since)
-        prefix = f"Copy {copy:X} equip "
-        return {int(line["text"][len(prefix):].split(":")[0], 16) for line in lines
-                if line["text"].startswith(prefix) and line["text"].endswith(": ours")}
-
-
     def boss_trigger_state(ctx, instance):
         return script_state(ctx, instance, SOLJUND_TRIGGER, SOLJUND_SCRIPT)
 

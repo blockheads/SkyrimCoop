@@ -16,6 +16,7 @@ from .common import (
     duo_plugins,
 )
 from .errors import GameCrash, Inconclusive, TestFailure
+from .evidence import observing
 from .utilities import atomic_write
 
 
@@ -202,10 +203,29 @@ class Reporting:
                 out.append(f"  {mark} {at - started:6.2f}s {level}{ctx.symbolized(line['text'])}")
         return "\n".join(out)
 
-    def engine_events(ctx, instance, since=0):
-        """That game's engine script events from number `since` on (harness EngineEvents), and the next number."""
-        response = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
-        return response["events"], response["next"]
+    def engine_events(ctx, instance, since=0, *, strict=False):
+        """Read events and the next cursor. Use strict=True from a saved cursor to prove absence."""
+        label = f"[{instance or 'host'}] engine events"
+        if type(since) is not int or since < 0:
+            raise Inconclusive(f"{label}: invalid starting cursor {since!r}")
+        with observing(label):
+            response = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
+        if not isinstance(response, dict):
+            raise Inconclusive(f"{label}: no reply since {since}")
+        events, end = response.get("events"), response.get("next")
+        if not isinstance(events, list) or type(end) is not int or end < 0:
+            raise Inconclusive(f"{label}: unreadable history since {since}, next {end!r}")
+        if strict:
+            window = f"{label} [{since}, {end})"
+            if end < since:
+                raise Inconclusive(f"{label}: cursor reset from {since} to {end}")
+            if response.get("truncated") is not False or len(events) != end - since:
+                raise Inconclusive(f"{window}: got {len(events)} events, truncated={response.get('truncated')!r}")
+            for seq, event in enumerate(events, since):
+                if (not isinstance(event, dict) or type(event.get("seq")) is not int or event["seq"] != seq
+                        or not isinstance(event.get("kind"), str) or not event["kind"]):
+                    raise Inconclusive(f"{window}: expected event {seq}, got {event!r}")
+        return events, end
 
     def race_of(ctx, instance, actor):
         status = ctx.game(instance).read_status() or {}

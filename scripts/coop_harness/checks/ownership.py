@@ -1,5 +1,6 @@
 """Scripted objects and party property, checked on their observed references."""
 from . import Missing
+from .combat import ids
 from .inventory import counts, equals, integer, number, point
 
 
@@ -8,8 +9,30 @@ def stone(row, inserted):
             + equals(row.get("box"), not inserted, "box enabled"))
 
 
-def stayed_unequipped(forms, item):
-    return [f"copy equipped {item:X} while giving up the sword"] if item in forms else []
+def sword_hands(row, copy, staff, before=None):
+    form = integer(row.get("form"), "guest copy")
+    if form != copy:
+        return [f"host shows guest copy {form:X}, expected {copy:X}"]
+    owner = ids(row.get("owner"), "guest hands", 2)
+    shown = ids(row.get("copy"), "copy hands", 2)
+    if staff in owner or staff in shown:
+        return [f"staff {staff:X} in hand: guest {owner}, copy {copy:X} {shown}"]
+    expected = owner if before is None else before
+    return equals(owner, expected, "guest hands") + equals(shown, expected, f"copy {copy:X} hands")
+
+
+def stayed_unequipped(events, copy, staff):
+    gap = None
+    for event in events:
+        if event["kind"] != "equip":
+            continue
+        if type(event.get("actor")) is not int or type(event.get("item")) is not int:
+            gap = f"unreadable host equip event {event}"
+        elif event["actor"] == copy and event["item"] == staff:
+            return [f"host event {event['seq']}: guest copy {copy:X} equipped staff {staff:X}"]
+    if gap:
+        raise Missing(gap)
+    return []
 
 
 def statue_hits(targets, copy):

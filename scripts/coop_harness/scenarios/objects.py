@@ -1,8 +1,11 @@
 """The guest operates scripted objects in the host's world."""
 from ..actions.physics import place_before
 from ..actions.inventory import count_now, wait_count
+from ..actions.magic import reading
 from ..checks import ownership as objects
+from ..checks.actors import guest_copy
 from ..checks.inventory import counts, equals
+from ..checks.session import field
 from ..common import (
     CLAW_RINGS, DOOR_CLOSED, DOOR_OPEN, HALLDIR_STAFF, HOME_CELL, KOLBJORN_CELL, KOLBJORN_PLATE,
     PLATE_SCRIPT, REBELS_CAIRN_CELL, RED_EAGLE_SWORD, SECRET_DOOR, SOLJUND_CELL, SOLJUND_FIRE_DAMAGE,
@@ -10,7 +13,7 @@ from ..common import (
 )
 from ..comparisons import pose_difference, reference_differences
 from ..errors import cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 
 GAMES = ("", "client")
 RING_SCRIPT = "HallofStoriesDiskScript"
@@ -49,27 +52,54 @@ def scenario_plate_counts_client(ctx):
 
 def scenario_sword_box_asks_client(ctx):
     """The host's script takes and returns the guest's sword once and swaps the visible references."""
-    ctx.console_on("client", f"player.additem {HALLDIR_STAFF:X} 1")
+    check(ctx, "[guest] starts without Red Eagle's sword", ctx.item_count("client", 0x14, RED_EAGLE_SWORD),
+          lambda n: equals(n, 0, "swords"), setup=True)
+    added = []
     try:
         ctx.both_go(REBELS_CAIRN_CELL)
         copy = ctx.client_on_host()
-        _, since = ctx.log_trail("")
         check(ctx, "both secret doors start closed and the host has no sword",
               dict(host=ctx.door_state("", SECRET_DOOR), guest=ctx.door_state("client", SECRET_DOOR),
                    swords=ctx.item_count("", 0x14, RED_EAGLE_SWORD)),
               lambda row: objects.starting_door(row, DOOR_CLOSED), setup=True)
         for game in GAMES:
             place_before(ctx, game, SECRET_DOOR, 400)
-        ctx.console_on("client", f"player.additem {RED_EAGLE_SWORD:08X} 1")
-        wait_count(ctx, "[host] the guest copy holds the sword", "", copy, RED_EAGLE_SWORD, 1, 5)
-        insert_sword(ctx, copy, since)
-        recover_sword(ctx)
+        with observing("sword box setup"):
+            ctx.console_on("client", f"player.additem {RED_EAGLE_SWORD:08X} 1")
+            sword_count(ctx, 1, setup=True)
+            # Only the outfit is copied. Give each actor the spare staff without equipping it.
+            for game, actor, ref in (("client", 0x14, "player"), ("", copy, f"{copy:X}")):
+                held = count_now(ctx, game, actor, HALLDIR_STAFF)
+                if held == 0:
+                    ctx.console_on(game, f"{ref}.additem {HALLDIR_STAFF:X} 1")
+                    added.append((game, ref))
+                wait_count(ctx, f"[{game or 'host'}] {ref} carries the staff", game, actor, HALLDIR_STAFF,
+                           max(1, held), 5, setup=True)
+        _, since = ctx.engine_events("")
+        before = until(ctx, "guest and copy have matching hands without the staff",
+                       lambda: sword_hands(ctx.worlds(live=True)),
+                       lambda row: objects.sword_hands(row, copy, HALLDIR_STAFF), 5, setup=True)
+        for ref, inserted in ((SWORD_BOX, True), (SWORD_IN_STONE, False)):
+            ctx.activate_on("client", ref)
+            secret_door(ctx, DOOR_OPEN if inserted else DOOR_CLOSED)
+            stone(ctx, inserted)
+            sword_count(ctx, 0 if inserted else 1)
+            phase = "insertion" if inserted else "return"
+            worlds = ctx.worlds(live=True)
+            events, end = ctx.engine_events("", since, strict=True)
+            check(ctx, f"[host] no staff equip through sword {phase}",
+                  dict(since=since, next=end, events=[e for e in events if e["kind"] in ("equip", "unequip")]),
+                  lambda row: objects.stayed_unequipped(row["events"], copy, HALLDIR_STAFF))
+            check(ctx, f"guest and copy keep their hands after sword {phase}", sword_hands(worlds),
+                  lambda row: objects.sword_hands(row, copy, HALLDIR_STAFF, before["owner"]))
+            since = end
     finally:
         with cleanup(ctx):
             if swords := count_now(ctx, "client", 0x14, RED_EAGLE_SWORD):
                 ctx.console_on("client", f"player.removeitem {RED_EAGLE_SWORD:08X} {swords}")
-        with cleanup(ctx):
-            ctx.console_on("client", f"player.removeitem {HALLDIR_STAFF:X} 1")
+        for game, ref in added:
+            with cleanup(ctx):
+                ctx.console_on(game, f"{ref}.removeitem {HALLDIR_STAFF:X} 1")
         with cleanup(ctx):
             ctx.both_go(HOME_CELL)
 
@@ -87,25 +117,21 @@ def stone(ctx, inserted):
               lambda row: objects.stone(row, inserted), 5)
 
 
-def insert_sword(ctx, copy, since):
-    ctx.activate_on("client", SWORD_BOX)
-    secret_door(ctx, DOOR_OPEN)
-    wait_count(ctx, "[guest] gave up the sword", "client", 0x14, RED_EAGLE_SWORD, 0, 5)
-    check(ctx, "[host] no sword appeared", ctx.item_count("", 0x14, RED_EAGLE_SWORD), lambda n: equals(n, 0, "swords"))
-    wait_count(ctx, "[host] copy gave up the sword", "", copy, RED_EAGLE_SWORD, 0, 5)
-    check(ctx, "[host] copy kept the owner's hands", sorted(ctx.copy_equips("", copy, since)),
-          lambda forms: objects.stayed_unequipped(forms, HALLDIR_STAFF))
-    stone(ctx, True)
+def sword_count(ctx, expected, *, setup=False):
+    until(ctx, f"guest and host record agree on {expected} Red Eagle swords",
+          lambda: dict(guest=ctx.item_count("client", 0x14, RED_EAGLE_SWORD),
+                       recorded=reading(ctx, "", "guest_item_count", item=RED_EAGLE_SWORD).get("count")),
+          lambda row: counts(row, dict(guest=expected, recorded=expected)), 5, setup=setup)
+    check(ctx, "[host] no sword appeared", ctx.item_count("", 0x14, RED_EAGLE_SWORD),
+          lambda n: equals(n, 0, "swords"), setup=setup)
 
 
-def recover_sword(ctx):
-    ctx.activate_on("client", SWORD_IN_STONE)
-    secret_door(ctx, DOOR_CLOSED)
-    wait_count(ctx, "[guest] got the sword back", "client", 0x14, RED_EAGLE_SWORD, 1, 5)
-    stone(ctx, False)
-    check(ctx, "only the guest got one sword back",
-          dict(host=ctx.item_count("", 0x14, RED_EAGLE_SWORD), guest=ctx.item_count("client", 0x14, RED_EAGLE_SWORD)),
-          lambda row: counts(row, dict(host=0, guest=1)))
+def sword_hands(worlds):
+    with observing("guest and copy hands"):
+        host, guest = worlds
+        form, actor = guest_copy(host)
+        return dict(form=form, owner=field(guest["20"], "state", dict).get("hands"),
+                    copy=field(actor, "state", dict).get("hands") if form else None)
 
 
 def scenario_statue_fires_at_client(ctx):

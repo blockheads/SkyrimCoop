@@ -7,6 +7,7 @@ from .actions.inventory import InventoryActions
 from .checks import Missing, chest, inventory, items, ownership
 from .common import ACTIVATE_KEY, DOWN_KEY, HEIRLOOM, HOME_CELL, ITEM_LISTS, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, TAKE_ALL_KEY
 from .errors import Inconclusive, TestFailure as Failure
+from .reporting import Reporting
 from .scenarios import chest as native, inventory as bags, objects, ownership as property_use, party_items as party
 from .test_live_oracles import wait
 
@@ -413,14 +414,97 @@ class PartyEvidence(unittest.TestCase):
 
 
 class OwnershipEvidence(unittest.TestCase):
-    def test_sword_and_box_must_swap_both_ways_and_the_copy_cannot_equip_the_staff(self):
+    def test_sword_and_box_must_swap_both_ways(self):
         row = dict(sword=True, box=False)
         self.assertFalse(ownership.stone(row, True))
         self.assertEqual(len(ownership.stone(row, False)), 2)
-        self.assertTrue(ownership.stayed_unequipped([7, 8], 7))
-        self.assertFalse(ownership.stayed_unequipped([8], 7))
         with self.assertRaises(Missing):
             ownership.stone(dict(sword=True), True)
+
+    def test_sword_hands_must_match_the_original_slots_even_if_both_changed(self):
+        row = dict(form=42, owner=[0, 7], copy=[0, 7])
+        self.assertFalse(ownership.sword_hands(row, 42, 8))
+        self.assertTrue(ownership.sword_hands(row, 42, 7))
+        self.assertTrue(ownership.sword_hands(row, 42, 8, [7, 0]))
+        self.assertTrue(ownership.sword_hands(dict(row, copy=[7, 0]), 42, 8))
+        self.assertTrue(ownership.sword_hands(row, 43, 8))
+        for hands in (None, [0], [False, 7]):
+            with self.assertRaises(Missing):
+                ownership.sword_hands(dict(row, copy=hands), 42, 8)
+        with self.assertRaisesRegex(Missing, "equip"):
+            ownership.stayed_unequipped([dict(kind="equip", actor=42)], 42, 8)
+
+    def test_sword_box_uses_the_host_record_and_catches_a_transient_equip_on_either_activation(self):
+        copy, staff = 0xFF000042, objects.HALLDIR_STAFF
+        actor = dict(player=True, state=dict(hands=[0, 7]))
+        for case in ("clean", "no staff", "truncated", "insertion", "return"):
+            ctx = scenario()
+            ctx.client_on_host.return_value = copy
+            ctx.worlds.return_value = ({"20": {}, str(copy): actor}, {"20": actor})
+            inserted = lambda: ctx.activate_on.call_count == 1
+            ctx.door_state.side_effect = lambda game, ref: objects.DOOR_OPEN if inserted() else objects.DOOR_CLOSED
+            ctx.ref_enabled.side_effect = lambda game, ref: (ref == objects.SWORD_IN_STONE) == inserted()
+            ctx.game.return_value.rpc.side_effect = lambda request: dict(ok=True, count=int(not inserted()))
+
+            def held(game, holder, item):
+                if item == objects.RED_EAGLE_SWORD:
+                    self.assertEqual(holder, 0x14)
+                    return int(game == "client" and ctx.console_on.called and not inserted())
+                ref = "player" if game else f"{holder:X}"
+                added = call(game, f"{ref}.additem {staff:X} 1") in ctx.console_on.call_args_list
+                return int(added and (game == "client" or case != "no staff"))
+
+            def events(game, request):
+                self.assertEqual(game, "")
+                if not ctx.activate_on.called:
+                    return dict(events=[], next=10, truncated=True)
+                seq = 10 if inserted() else 13
+                self.assertEqual(request, dict(cmd="engine_events", since=seq))
+                equip = copy if case == ("insertion" if inserted() else "return") else 0x14
+                return dict(next=seq + 3, truncated=case == "truncated", events=[
+                    dict(seq=seq, kind="equip", actor=copy, item=7),
+                    dict(seq=seq + 1, kind="equip", actor=equip, item=staff),
+                    dict(seq=seq + 2, kind="unequip", actor=copy, item=staff)])
+
+            ctx.item_count.side_effect = held
+            ctx.player_command.side_effect = events
+            ctx.engine_events = Reporting.engine_events.__get__(ctx)
+            with self.subTest(case=case):
+                if case == "no staff":
+                    with self.assertRaisesRegex(Inconclusive, "carries the staff"):
+                        objects.scenario_sword_box_asks_client(ctx)
+                    ctx.activate_on.assert_not_called()
+                elif case == "truncated":
+                    with self.assertRaisesRegex(Inconclusive, "truncated=True"):
+                        objects.scenario_sword_box_asks_client(ctx)
+                elif case == "clean":
+                    objects.scenario_sword_box_asks_client(ctx)
+                    self.assertEqual(ctx.activate_on.call_args_list, [call("client", objects.SWORD_BOX),
+                                                                     call("client", objects.SWORD_IN_STONE)])
+                    record = dict(cmd="guest_item_count", item=objects.RED_EAGLE_SWORD)
+                    self.assertEqual(ctx.game.return_value.rpc.call_args_list, [call(record)] * 3)
+                    self.assertEqual(ctx.worlds.call_args_list, [call(live=True)] * 3)
+                else:
+                    with self.assertRaisesRegex(Failure, f"{case}.*{copy:X} equipped staff {staff:X}") as caught:
+                        objects.scenario_sword_box_asks_client(ctx)
+                    self.assertNotIsInstance(caught.exception, Inconclusive)
+                self.assertFalse(ctx.cleanup_errors)
+                ctx.console_on.assert_any_call("", f"{copy:X}.removeitem {staff:X} 1")
+
+    def test_negative_event_checks_require_the_whole_window_even_from_cursor_zero(self):
+        ctx = scenario()
+        event = dict(seq=0, kind="activate")
+        good = dict(next=1, truncated=False, events=[event])
+        ctx.player_command.return_value = good
+        self.assertEqual(Reporting.engine_events(ctx, "", 0, strict=True), ([event], 1))
+        with self.assertRaisesRegex(Inconclusive, "cursor reset"):
+            Reporting.engine_events(ctx, "", 2, strict=True)
+        for reply in (None, dict(good, events=[]), dict(good, next=True),
+                      dict(good, next=2, events=[event, event]), dict(good, events=[dict(seq=0)]),
+                      dict(good, events=[dict(event, seq=False)]), dict(next=0, events=[])):
+            ctx.player_command.return_value = reply
+            with self.subTest(reply=reply), self.assertRaises(Inconclusive):
+                Reporting.engine_events(ctx, "", 0, strict=True)
 
     def test_a_host_hit_is_fatal_even_if_the_guest_is_also_hit(self):
         ctx = scenario()
