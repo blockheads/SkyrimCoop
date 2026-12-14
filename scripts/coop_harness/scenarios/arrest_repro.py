@@ -5,7 +5,17 @@ import subprocess
 import time
 import uuid
 
+from ..actions import dialogue
+from ..actions.crime import setup
+from ..actions.expectations import GAMES
+from ..actions.inventory import count_now
+from ..actions.magic import status
+from ..actions.physics import place_before
+from ..checks import actors, arrest, crime as rules, dialogue as talk
+from ..checks.inventory import equals, ready
 from ..common import TEST_HOME, WINDOWS
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
 from ..utilities import log
 from . import crime, dialogue_mouse as mouse
 
@@ -19,124 +29,149 @@ JAIL = 0x267DD
 LIST = '_root.DialogueMenu_mc.TopicList.'
 
 
-def capture(ctx, folder, label, **values):
-    data = {'time': time.time(), **values, 'games': {}}
-    for game in ctx.games:
-        status = game.read_status() or {}
-        data['games'][game.name or 'host'] = {
-            'frames': status.get('frames'), 'player': status.get('player'), 'game': status.get('game')}
-        with contextlib.suppress(Exception):
-            data['games'][game.name or 'host']['dialogue'] = ctx.dialogue(game.name)
-        with contextlib.suppress(Exception):
-            data['games'][game.name or 'host']['bounty'] = crime.bounty(ctx, game.name)
-    (folder / f'{label}.json').write_text(json.dumps(data, indent=2) + '\n')
-    if not WINDOWS:
-        subprocess.run(['import', '-display', ctx.guest.display, '-window', 'root',
-                        str(folder / f'{label}.png')], capture_output=True)
-    log(f'S3 evidence: {folder / label}')
+def ivarstead(ctx, outcome="fine", rapid=False):
+    """Take the reported objects until arrested, then click fine or jail and follow the host."""
+    with checkpoint(ctx, outcome, rapid) as folder:
+        guest, copy = stage_guard(ctx)
+        steal_until_arrest(ctx, folder, guest)
+        amount = crime.wait_charge(ctx, "the theft adds a Rift bounty", RIFT)
+        crime.guard_dialogue(ctx, GUARD, copy, "for the Ivarstead arrest")
+        purse = ctx.player_golds()
+        pick_mouse(ctx, FINE if outcome == "fine" else JAIL, folder, rapid)
+        destination = crime.follow_host(ctx, INN, combined=True)
+        state = ctx.crime_command("", "jail_state")
+        capture(ctx, folder, "arrived", destination=destination, sentence=state,
+                bounty_before=amount, gold_before=purse, gold_after=ctx.player_golds())
+        check(ctx, f"the {outcome} route out of Ivarstead", dict(destination=destination, state=state),
+              lambda row: arrest.route(row, outcome, RIFT, cell=0x42245 if outcome == "fine" else None))
+        if outcome == "fine":
+            crime.shared(ctx, RIFT, (0, 0))
+        frames = frame_counts(ctx)
+        until(ctx, "both games keep drawing frames after arrest travel", lambda: frame_counts(ctx),
+              lambda row: arrest.drawing(row, frames), 10)
+
+
+def stage_guard(ctx):
+    with setup("entering the reported inn"):
+        ctx.both_go("IvarsteadVilemyrInn")
+        check(ctx, "the party entered the reported inn", ctx.player_cell(""),
+              lambda cell: equals(cell, INN, "inn cell"), setup=True)
+    crime.restore(ctx, {})
+    ctx.set_party_gold(max(ctx.party_gold(), 100))
+    ctx.console_on("", "player.setav invisibility 1")
+    place_before(ctx, "client", GOLD, 90)
+    guest = crime.guest_body(ctx)
+    ctx.console_on("", f"{GUARD:X}.enable")
+    ctx.console_on("", f"{GUARD:X}.moveto {guest:X}")
+    sid = until(ctx, "the Ivarstead guard is synchronized", lambda: ctx.host_npc_state(GUARD).get("session_id"),
+                actors.assigned, 10, setup=True)
+    with setup("the guest's copy of the Ivarstead guard"):
+        copy = ctx.copy_of("client", sid)
+    watch_guest(ctx, guest, GOLD, "the Rift guard sees the guest stealing")
+    return guest, copy
+
+
+def watch_guest(ctx, guest, ref, description):
+    ctx.stand_by(GUARD, guest, "client", 100, aside_of=ref)
+    crime.face_guest(ctx, GUARD)
+    crime.detection(ctx, description, GUARD, guest)
+
+
+def steal_until_arrest(ctx, folder, guest):
+    for ref, item in THEFTS:
+        with setup("checking for an arrest before the next theft"):
+            if not talk.talking(ctx.dialogue(""), GUARD):
+                break
+        place_before(ctx, "client", ref, 90)
+        watch_guest(ctx, guest, ref, f"the guard sees the guest at {ref:X}")
+        count = count_now(ctx, "client", 0x14, item)
+        ctx.activate_on("client", ref)
+        until(ctx, f"the guest picks up {ref:X}", lambda: ctx.item_count("client", 0x14, item),
+              lambda n: rules.at_least(n, count + 1, f"guest item {item:X}"), 10)
+        capture(ctx, folder, f"after-theft-{ref:X}",
+                guard=ctx.crime_command("", "reaction", actor=GUARD, target=guest))
 
 
 def pick_mouse(ctx, topic, folder, rapid=False):
-    instance = 'client'
-    ctx.wait_for('the guard menu accepts mouse input', lambda: ctx.menu_takes_pick(instance), 10)
-    options = ctx.dialogue(instance)['options']
-    target = next((i for i, option in enumerate(options) if option['topic'] == topic), None)
-    if target is None:
-        raise ctx.failure(f'the guard menu does not list {topic:X}: {options}')
-    value = lambda suffix: ctx.menu_var(instance, 'Dialogue Menu', LIST + suffix)
-    scale = mouse.calibrate(ctx, instance)
+    state = dialogue.ready(ctx, "client", description="the guard menu accepts mouse input")
+    check(ctx, f"the guard lists {topic:X}", state, lambda row: talk.offered(row, topic))
+    options = state["options"]
+    target = next(i for i, option in enumerate(options) if option["topic"] == topic)
+    with setup("calibrating the guard's dialogue list"):
+        scale = mouse.calibrate(ctx, "client")
     sequence = [2, 0, 1, target] if rapid else [target]
-    hovered = [mouse.hover(ctx, instance, index, scale, settle=not rapid) for index in sequence]
-    ctx.wait_for('the final hovered guard choice is selected', lambda: ctx.cursor_index(instance) == target, 5)
-    selected = ctx.dialogue(instance)
-    text = value('selectedEntry.text')
-    capture(ctx, folder, 'before-click', requested=options[target], selected=selected,
-            rendered_text=text, mouse_scale=scale, hovers=hovered)
-    if selected['swf']['cursor'] != topic or text != options[target]['text']:
-        raise ctx.failure(f'guard highlight/text mismatch before click: wanted {options[target]}, visible {text}, state {selected}')
-    log(f'Guest mouse selects {topic:X}: {text}')
-    ctx.click(instance)
+    hovered = [mouse.hover(ctx, "client", index, scale, settle=not rapid) for index in sequence]
+    selected = until(ctx, "the final hovered guard choice is selected", lambda: ctx.dialogue("client"),
+                     lambda row: equals(talk.cursor(row), target, "highlighted index"), 5)
+    text = ctx.menu_var("client", "Dialogue Menu", LIST + "selectedEntry.text")
+    choice = dict(requested=options[target], selected=selected, rendered_text=text)
+    capture(ctx, folder, "before-click", **choice, mouse_scale=scale, hovers=hovered)
+    check(ctx, "highlight and rendered text before the click", choice, arrest.highlight)
+    log(f"Guest mouse selects {topic:X}: {text}")
+    ctx.click("client")
 
 
-def ivarstead(ctx, outcome='fine', rapid=False):
-    """A guest takes the reported Ivarstead objects, then uses the guard's mouse fine/jail choice."""
-    folder = TEST_HOME / 's3-repro' / (time.strftime('%Y%m%d-%H%M%S') + '-' + outcome + ('-sweep' if rapid else '-mouse'))
+def frame_counts(ctx):
+    return {who: dialogue.frame(ctx, game) for who, game in GAMES}
+
+
+@contextlib.contextmanager
+def checkpoint(ctx, outcome, rapid):
+    folder = TEST_HOME / "s3-repro" / (time.strftime("%Y%m%d-%H%M%S") + "-" + outcome + ("-sweep" if rapid else "-mouse"))
     folder.mkdir(parents=True)
-    name = 'S3Arrest' + uuid.uuid4().hex[:10]
-    home = ctx.player_cell('')
-    checkpoint = ctx.save_game('', name)
-    ctx.wait_for('the reproduction checkpoint is written', ctx.saves_written(checkpoint), 15)
-    completed = False
+    name = "S3Arrest" + uuid.uuid4().hex[:10]
+    before = status(ctx, "")
+    home = (before.get("player") or {}).get("cell")
+    world = (before.get("session") or {}).get("world")
+    if type(home) is not int or not home or type(world) is not int or not world:
+        raise Inconclusive("missing pre-theft cell or world")
+    save = ctx.save_game("", name)
     try:
-        ctx.both_go('IvarsteadVilemyrInn')
-        if ctx.player_cell('') != INN:
-            raise ctx.failure('the party did not enter the reported inn')
-        crime.restore(ctx, {})
-        ctx.set_party_gold(max(ctx.party_gold(), 100))
-        ctx.console_on('', 'player.setav invisibility 1')
-        ctx.place_before('client', GOLD, 90)
-        guest_copy = ctx.player_copy('')
-        guard = GUARD
-        ctx.console_on('', f'{guard:X}.enable')
-        ctx.console_on('', f'{guard:X}.moveto {guest_copy:X}')
-        guard_sid = ctx.wait_for('the Ivarstead guard is synchronized',
-                                lambda: (sid := ctx.host_npc_state(guard).get('session_id')) is not None and sid >= 0 and (sid,), 10)[0]
-        copy = ctx.copy_of('client', guard_sid)
-        ctx.stand_by(guard, guest_copy, 'client', 100, aside_of=GOLD)
-        crime.face_guest(ctx, guard)
-        ctx.wait_for('the Rift guard sees the guest stealing',
-                     lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)
-        for ref, item in THEFTS:
-            if ctx.talking_to('', guard):
-                break
-            ctx.place_before('client', ref, 90)
-            ctx.stand_by(guard, guest_copy, 'client', 100, aside_of=ref)
-            crime.face_guest(ctx, guard)
-            ctx.wait_for(f'the guard sees the guest at {ref:X}',
-                         lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)
-            count = ctx.item_count('client', 0x14, item)
-            ctx.activate_on('client', ref)
-            ctx.wait_for(f'the guest picks up {ref:X}',
-                         lambda: ctx.item_count('client', 0x14, item) > count, 10)
-            capture(ctx, folder, f'after-theft-{ref:X}',
-                    guard=crime.crime(ctx, action='reaction', actor=guard, target=guest_copy))
-        ctx.wait_for('the theft adds a Rift bounty', lambda: sum(crime.bounty(ctx).get(RIFT, (0, 0))) > 0, 10)
-        amount = sum(crime.bounty(ctx)[RIFT])
-        ctx.wait_for('the guard naturally arrests the party', lambda: ctx.talking_to('', guard), 20)
-        ctx.wait_for('the guest receives that arrest dialogue', lambda: ctx.talking_to('client', copy), 10)
-        ctx.client_shows_hosts_list('for the Ivarstead arrest')
-        ctx.wait_for('the guard finishes the arrest greeting', lambda: ctx.line_over('', guard), 30)
-        purse = ctx.player_golds()
-        pick_mouse(ctx, FINE if outcome == 'fine' else JAIL, folder, rapid)
-        ctx.wait_for('the native fine or sentence moves the host out of the inn',
-                     lambda: ctx.player_cell('') not in (None, INN), 30)
-        destination = ctx.player_cell('')
-        ctx.wait_for('the guest finishes following the host',
-                     lambda: ctx.player_cell('client') == destination and ctx.both_see_each_other()
-                     and all(ctx.takes_input(g.name) for g in ctx.games), 30)
-        sentence = crime.crime(ctx, action='jail_state')
-        capture(ctx, folder, 'arrived', destination=destination, sentence=sentence,
-                bounty_before=amount, gold_before=purse, gold_after=ctx.player_golds())
-        if outcome == 'fine':
-            if destination != 0x42245 or sentence['sentence']:
-                raise ctx.failure(f'the fine took the wrong route: cell {destination:X}, {sentence}')
-            crime.shared(ctx, RIFT, (0, 0))
-        elif sentence['faction'] != RIFT or sentence['sentence'] <= 0:
-            raise ctx.failure(f'the jail choice did not impose a Rift sentence: {sentence}')
-        frames = {g.name: ctx.game_frame(g.name) for g in ctx.games}
-        ctx.wait_for('both games keep drawing frames after arrest travel',
-                     lambda: all(ctx.game_frame(g.name) > frames[g.name] + 3 for g in ctx.games), 10)
-        completed = True
+        until(ctx, "the reproduction checkpoint is written", ctx.saves_written(save), ready, 15, setup=True)
+        yield folder
     except BaseException:
-        with contextlib.suppress(Exception):
-            capture(ctx, folder, 'failure')
+        # Keep the failed world available to the runner.
+        with cleanup(ctx):
+            capture(ctx, folder, "failure")
         raise
+    else:
+        with cleanup(ctx):
+            ctx.console_on("", f"load {name}")
+            until(ctx, "the party reloads its pre-theft checkpoint", lambda: reloaded(ctx),
+                  lambda row: arrest.restored(row, home, world), 90)
     finally:
-        # Keep the failed state available to the runner's report; successful runs restore the whole world.
-        if completed:
-            ctx.console_on('', f'load {name}')
-            ctx.wait_for('the party reloads its pre-theft checkpoint',
-                         lambda: all(ctx.player_cell(g.name) == home and ctx.takes_input(g.name) for g in ctx.games)
-                         and ctx.both_see_each_other(), 90)
-        for file in [checkpoint, checkpoint.with_suffix('.skse')]:
-            file.unlink(missing_ok=True)
+        for file in (save, save.with_suffix(".skse")):
+            with cleanup(ctx):
+                file.unlink(missing_ok=True)
+
+
+def reloaded(ctx):
+    # Keep the world number, cell, controls and visible copies from one heartbeat per game.
+    views, worlds = {}, {}
+    for who, game in GAMES:
+        row = status(ctx, game)
+        session, player, actors = row.get("session") or {}, row.get("player") or {}, row.get("actors")
+        worlds[who] = session.get("world")
+        views[who] = dict(cell=player.get("cell"), world_ready=session.get("world_ready"), player_id=row.get("player_id"),
+                          has_3d=player.get("has_3d"), menus=row.get("menus"), kill_camera=row.get("kill_camera"),
+                          others=None if not isinstance(actors, dict) else [
+                              ref for ref, a in actors.items() if a.get("other_player") is True and a.get("has_3d") is True
+                              and isinstance(a.get("actual"), list) and len(a["actual"]) == 3])
+    return dict(views=views, worlds=worlds)
+
+
+def capture(ctx, folder, label, **values):
+    data = {"time": time.time(), **values, "games": {}}
+    for game in ctx.games:
+        snapshot = game.read_status() or {}
+        view = {key: snapshot.get(key) for key in ("frames", "player", "game")}
+        data["games"][game.name or "host"] = view
+        with contextlib.suppress(Inconclusive):
+            view["dialogue"] = values["selected"] if game.name and "selected" in values else ctx.dialogue(game.name)
+        with contextlib.suppress(Inconclusive):
+            view["bounty"] = crime.bounty(ctx, game.name)
+    (folder / f"{label}.json").write_text(json.dumps(data, indent=2) + "\n")
+    if not WINDOWS:
+        subprocess.run(["import", "-display", ctx.guest.display, "-window", "root",
+                        str(folder / f"{label}.png")], capture_output=True)
+    log(f"S3 evidence: {folder / label}")
