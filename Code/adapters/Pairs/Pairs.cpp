@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <AI/Movement/PlayerControls.h>
+#include <Animation/GraphModel.h>
 #include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <Camera/PlayerCamera.h>
@@ -45,7 +46,7 @@ void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::
         auto* actor = ref.Get();
         if (!actor || actor->formID != key.form || actor->IsDeleted())
             return;
-        Entry row{binding, aInput, actor, actor->GetNiNode()};
+        Entry row{binding, aInput, actor, Engine::GraphModel(*actor)};
         row.binding.handle = actor->GetHandle().handle.iBits;
         row.graph = actor->GraphKey(0, &row.manager);
         if (row.model && row.graph && row.binding.handle != *TESObjectREFR::GetNullHandle())
@@ -178,7 +179,7 @@ std::optional<Pairs::Entry> Pairs::Identify(const Actor* apActor) const
 bool Pairs::Current(const Entry& aEntry, Actor* apActor) const
 {
     if (!apActor || apActor != aEntry.identity || !apActor->parentCell || apActor->IsDeleted() ||
-        apActor->GetNiNode() != aEntry.model || apActor->GetHandle().handle.iBits != aEntry.binding.handle)
+        Engine::GraphModel(*apActor) != aEntry.model || apActor->GetHandle().handle.iBits != aEntry.binding.handle)
         return false;
     const void* manager{};
     if (apActor->GraphKey(0, &manager) != aEntry.graph || manager != aEntry.manager)

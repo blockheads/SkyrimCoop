@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Animation/GraphModel.h>
 #include <Functions/Actor.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Misc/BSFixedString.h>
@@ -77,9 +78,8 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
     auto* actor = ref.Get();
     if (!actor || (aSource.handle && (!actor->currentProcess || actor->currentProcess->processLevel != 0)))
         return {};
-    const auto* model = actor->GetNiNode();
+    const auto* model = Engine::GraphModel(*actor);
     const void* manager{};
-    // Graph zero is third person even when the owner's camera is in first person.
     const auto* graph = model ? actor->GraphKey(0, &manager) : nullptr;
     if (!graph)
         return {};

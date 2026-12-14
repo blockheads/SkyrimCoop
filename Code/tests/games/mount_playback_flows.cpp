@@ -1,11 +1,40 @@
 #include <algorithm>
 #include <copy/rules/Population.h>
+#include <fake/ActorModels.h>
 #include <fake/RideGames.h>
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
+
+TEST_CASE_METHOD(RideGames, "A driver's first-person camera switch preserves the climb on both copies",
+                 "[mounts][animation][camera][req:features/animation:R2][req:features/mounts:R1]")
+{
+    ActorModels player;
+    auto& source = benGame.playback.local.at(second.actor);
+    const auto* model = Engine::GraphModel(player);
+    auto idle = Loop();
+    idle.state = "Idle";
+    idle.next.stream.body = second;
+    benGame.playback.Emit(source, idle);
+    Frame(4);
+    REQUIRE(benGame.Press(bay));
+    // M5. HorseEnter is already queued when the camera pulls back, before the next drain.
+    const auto enter = Event(19);
+    benGame.playback.Emit(source, {idle.next, {enter, StepAt(940)}});
+    player.firstPerson = false;
+    if (Engine::GraphModel(player) != model)
+        ++source.model;
+    Frame(6);
+    for (auto* viewer : {&home, &cyGame})
+    {
+        CHECK(std::ranges::find(viewer->playback.resumed, second) == viewer->playback.resumed.end());
+        REQUIRE(viewer->playback.events.size() == 1);
+        CHECK(viewer->playback.events.front().first == 19);
+        CHECK(viewer->playback.graphs.at(second.actor).tick == 940);
+    }
+}
 
 TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest can start it from the published input",
                  "[mounts][one-rider][copies][guest-own-npc][req:features/mounts:R1][req:features/mounts:E8]")

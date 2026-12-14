@@ -31,6 +31,7 @@ FILE_HEADERS = {"fstream", "cstdio", "stdio.h", "filesystem", "experimental/file
 TEST_HELPERS = {
     "adapters/Saves/PrivateFiles.h",
     "engine/AddressLibrary.h",
+    "engine/Animation/GraphModel.h",
     "engine/BSCore/LockOrderHistory.h",
     "harness/TestHarness/GaitMeasure.h",
     "harness/TestHarness/JsonReply.h",

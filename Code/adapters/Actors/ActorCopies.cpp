@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Animation/GraphModel.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
@@ -267,7 +268,8 @@ std::optional<ActorReport> ActorCopies::ReadPlayer() const
 
 bool RegisteredActor::Matches(Actor* apActor) const
 {
-    if (!apActor || apActor != identity || !model || !graph || graph->retired.load() || apActor->GetNiNode() != model)
+    if (!apActor || apActor != identity || !model || !graph || graph->retired.load() ||
+        Engine::GraphModel(*apActor) != model)
         return false;
     const void* current{};
     return apActor->GraphKey(0, &current) == graph->address && current == graph->manager;

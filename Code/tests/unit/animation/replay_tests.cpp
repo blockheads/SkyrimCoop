@@ -1,8 +1,23 @@
 #include <animation/rules/Replay.h>
 #include <animation/rules/Variables.h>
 #include <catch2/catch.hpp>
+#include <fake/ActorModels.h>
 
 using namespace Coop;
+
+TEST_CASE("Graph zero follows the player's body through a camera switch and detects a real replacement",
+          "[animation][camera]")
+{
+    Tests::ActorModels player;
+    const auto* model = Engine::GraphModel(player);
+    CHECK(model == &player.body);
+    player.firstPerson = false;
+    CHECK(Engine::GraphModel(player) == model);
+    Tests::ActorModels replacement;
+    CHECK(Engine::GraphModel(replacement) != model);
+    Tests::ActorModels npc{99};
+    CHECK(Engine::GraphModel(npc) == npc.GetNiNode());
+}
 
 TEST_CASE("An idle drops obsolete props and replaces a shown prop that should be hidden", "[animation][props]")
 {
