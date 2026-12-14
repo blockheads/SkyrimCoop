@@ -308,20 +308,47 @@ class WatchedPair(unittest.TestCase):
         self.after["guest"]["watch"]["dying"] = 2
         with self.assertRaisesRegex(Failure, "guest.*dying 2"):
             self.play()
-        self.assertEqual(self.read()["steps"]["start"]["host"], {})
+        self.assertEqual(self.read()["gaps"]["start"]["host"], {})
 
-    def test_missing_listener_data_is_inconclusive(self):
-        del self.after["guest"]["watch"]
-        with self.assertRaisesRegex(Inconclusive, "guest"):
-            self.play()
-        self.assertIn("guest", str(self.read()["differences"]["start"]))
+    def test_empty_reply_retries_the_read_only(self):
+        answers = iter([{}])
+
+        def dropped(ctx, who, op, **subjects):
+            if op == "read" and who == "guest":
+                return next(answers, self.status(ctx, who, op))
+            return self.status(ctx, who, op, **subjects)
+
+        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        self.play(dropped)
+        self.swing.assert_called_once_with(self.ctx)
+        record = self.read()
+        self.assertEqual(record["gaps"]["start"]["guest"], {})
+        self.assertEqual(record["steps"]["start"]["guest"]["watch"]["instance"], 2)
+        self.assertIn("end", record["steps"])
 
     def test_native_observer_lost_a_participant_during_play(self):
         self.after["host"] = dict(ok=False, error="pair victim graph changed")
         with self.assertRaisesRegex(Failure, "host.*victim graph changed") as raised:
             self.play()
         self.assertEqual(raised.exception.verdict, "FAIL")
-        self.assertEqual(self.read()["steps"]["start"]["host"], self.after["host"])
+        self.assertEqual(self.read()["gaps"]["start"]["host"], self.after["host"])
+
+    def test_explicit_listener_error_keeps_the_last_complete_poll(self):
+        self.no_pair("host")
+        first = self.after["host"]
+        answers = iter([first, dict(ok=False, error="pair attacker unavailable")])
+
+        def lost(ctx, who, op, **subjects):
+            if op == "read" and who == "host":
+                return next(answers)
+            return self.status(ctx, who, op, **subjects)
+
+        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        with self.assertRaisesRegex(Failure, "pair attacker unavailable"):
+            self.play(lost)
+        record = self.read()
+        self.assertEqual(record["steps"]["start"]["host"]["watch"], first["watch"])
+        self.assertEqual(record["gaps"]["start"]["host"]["error"], "pair attacker unavailable")
 
     def test_refused_arm_explains_why_the_input_was_never_sent(self):
         def refused(ctx, who, op, **subjects):
@@ -347,7 +374,7 @@ class WatchedPair(unittest.TestCase):
             self.assertEqual(raised.exception.verdict, verdict)
             self.swing.assert_not_called()
 
-    def test_a_dip_in_control_during_the_walk_fails_even_if_the_end_is_clean(self):
+    def test_a_dip_in_control_after_the_walk_fails_even_if_the_end_is_clean(self):
         def blocked(ctx, who, op, **subjects):
             row = self.status(ctx, who, op, **subjects)
             if op == "read" and who == "guest" and ctx.hold_key.called and not ctx.key_on.called:

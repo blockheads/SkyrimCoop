@@ -54,41 +54,47 @@ class PairWatch:
         self.ctx = ctx
         self.before = {}
         self.steps = {"armed": self.before}
+        self.gaps = {}
         self.differences = {}
         self.response = None
         self.settled = False
         self.gait = None
 
-    def require(self, step, issues, missing=()):
-        self.differences[step] = [*issues, *missing]
+    def require(self, step, issues):
         if issues:
-            raise self.ctx.failure(f"{step}: " + " | ".join(self.differences[step]))
-        if missing:
-            raise Inconclusive(f"{step}: " + " | ".join(missing))
+            self.differences[step] = issues
+            raise self.ctx.failure(f"{step}: " + " | ".join(issues))
 
     def read(self, step):
         rows = {who: status(self.ctx, who, "read") for who in PLAYERS}
-        self.steps[step] = rows
         seen = {who: row for who, row in rows.items() if row.get("ok") and row.get("watch")}
-        if self.settled and len(seen) == len(rows):
-            self.require(step, pairs.problems(self.before, rows))
-            return rows
-
+        complete = len(seen) == len(rows)
+        if complete:
+            self.steps[step] = rows
+        else:
+            self.gaps[step] = rows
         # A duplicate or an explicit loss of identity outranks a missing reply.
-        issues = pairs.participants(self.before, seen) + pairs.counts(self.before, seen, complete=False)
-        issues.extend(f"[{who}] {row['error']}" for who, row in rows.items() if row.get("error"))
-        missing = [f"[{who}] no pair reading" for who in rows if who not in seen and not rows[who].get("error")]
-        self.require(step, issues, missing)
-        self.response = self.response or pairs.response(self.before, rows)
-        return rows
+        issues = [f"[{who}] {row['error']}" for who, row in rows.items() if row.get("error")]
+        if self.settled and complete:
+            issues += pairs.problems(self.before, rows)
+        else:
+            issues += pairs.participants(self.before, seen) + pairs.counts(self.before, seen, complete=False)
+        self.require(step, issues)
+        self.response = self.response or pairs.response(self.before, seen)
+        return rows if complete else None
 
     def until(self, step, label, check, timeout):
         def observed():
             rows = self.read(step)
+            if not rows:
+                return None
             self.differences[step] = check(rows)
             return rows if not self.differences[step] else None
 
         def explain():
+            if step not in self.steps:
+                missing = [who for who, row in self.gaps[step].items() if not row.get("watch")]
+                raise Inconclusive(f"{step}: no complete reading, missing {', '.join(missing)}")
             if not self.response:
                 raise Inconclusive("no observed response to the guest's input")
             return " | ".join(self.differences[step])
@@ -121,7 +127,7 @@ def watched_pair(ctx, subjects, ready):
             with cleanup(ctx):
                 status(ctx, who, "stop")
         with cleanup(ctx):
-            evidence = dict(subjects=subjects, response=watch.response, steps=watch.steps,
+            evidence = dict(subjects=subjects, response=watch.response, steps=watch.steps, gaps=watch.gaps,
                             differences=watch.differences, gait=watch.gait)
             atomic_write(ctx.run_dir / "pair.json", json.dumps(evidence, indent=2) + "\n")
 

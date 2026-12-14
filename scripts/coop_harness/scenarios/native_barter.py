@@ -28,8 +28,9 @@ def run(ctx):
             receipt = dict(number=index + 1, buyer=who)
             receipts.append(receipt)
             before = wait_for_counter(ctx, copy, receipt, "before", lambda row: ready(row, stock, previous))
-            price = buy_one(ctx, who, name, receipt)
+            price, pressed = buy_one(ctx, who, name, receipt)
             after = wait_for_counter(ctx, copy, receipt, "after", lambda row: purchase(who, before, row, price))
+            receipt["press_to_agreement_s"] = monotonic() - pressed
             receipt["paid"] = before.customer(who).gold - after.customer(who).gold
             log(f"[{who}] paid {receipt['paid']} gold, till {before.stock.gold} -> {after.stock.gold}, "
                 f"stock {before.stock.rolls} -> {after.stock.rolls}")
@@ -86,13 +87,14 @@ def buy_one(ctx, who, name, receipt):
 
     price = ctx.wait_for(f"[{who}] Skyrim shows the price of {name}", offer, 8)
     receipt["price"] = price
+    pressed = monotonic()
     ctx.tap_key(who, ACTIVATE_KEY)
     receipt["pressed"] = True
     ctx.held_a_frame(who)
     receipt["quantity_prompt"] = bool(ctx.menu_var(who, MENU, card + "QuantityMenu_mc._visible"))
     if receipt["quantity_prompt"]:
         ctx.tap_key(who, 0x1C)
-    return price
+    return price, pressed
 
 
 def counts(*values):

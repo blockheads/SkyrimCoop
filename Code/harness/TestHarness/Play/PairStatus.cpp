@@ -175,7 +175,7 @@ const char* Change(const Coop::ActorKey& aExpected, const std::optional<Coop::Pa
 }
 
 // The frame poll can lose an actor between two RPCs. Keep the first reason after detaching.
-bool CheckActors(const Coop::PairActors& aExpected, const Coop::PairObservation& aSeen)
+bool CheckActors(Coop::PairActors aExpected, const Coop::PairObservation& aSeen)
 {
     if (const auto* cause = Change(aExpected.attacker, aSeen.attacker))
     {

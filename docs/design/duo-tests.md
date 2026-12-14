@@ -307,7 +307,8 @@ appeared. The scripted opening leaves the route through dialogue untested.
 The four checks spanned 0.11 to 0.20 seconds each from the start of
 post-confirmation observation to the next checkpoint. Allow two seconds
 for that refresh. Setup keeps its separate deadline. Each reading now records
-elapsed `seconds`. A late answer cannot overwrite a stale till seen inside the
+elapsed `seconds`. The receipt also records `press_to_agreement_s` starting at
+the Buy tap, including the frame and any prompt. A late answer cannot overwrite a stale till seen inside the
 window. If no complete reading arrived in time, keep the gap and report the
 check as inconclusive.
 
@@ -317,6 +318,8 @@ On a fresh `QASmoke` pair, [native-pairs](../../scripts/coop_harness/scenarios/n
 checks the actors are eligible, arms both listeners and makes one mouse press.
 Look at `pair.json`. The `steps` are the last readings at arming, entry, contact,
 death, recovery, walking and the final action. Use `differences` for the same step.
+An unanswered read leaves the last complete pair intact. Check `gaps` for the
+last incomplete round. Only reads repeat. An explicit actor change fails at once.
 The gait reading belongs to the copy on the host. The walk needs both local
 displacement and new playback on the same model and graph.
 
@@ -325,7 +328,9 @@ A refused arm or a press with no observable response is inconclusive. Check
 paired animation or a start seen by just one game fails. If a listener loses
 an actor, preserve the native reason. Once both games have recovered, require
 the controls, camera, body and pair state to stay recovered on every subsequent
-reading, even while waiting for the next action to finish.
+reading, even while waiting for the next action to finish. The native listeners
+and gait counters keep running through the 0.6-second walk. Python reads controls
+again after key-up. A brief control change inside the hold could go unseen.
 
 The [native listeners](../../Code/harness/TestHarness/Play/PairStatus.cpp) save
 the first event times and cumulative counts on the two games' common clock.

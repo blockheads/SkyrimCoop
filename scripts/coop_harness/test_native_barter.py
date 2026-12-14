@@ -150,6 +150,7 @@ class BarterChecks(unittest.TestCase):
         self.assertEqual(self.ctx.tap_key.call_args_list, [call(buyer, barter.ACTIVATE_KEY) for buyer in buyers])
         receipts = json.loads(self.evidence.read_text())
         self.assertEqual([r["paid"] for r in receipts], [13, 13, 11, 13])
+        self.assertTrue(all(r["press_to_agreement_s"] >= r["after"]["seconds"] for r in receipts))
         self.assertEqual(receipts[-1]["after"]["reading"], asdict(four))
 
     def test_waits_for_the_correct_card_and_acknowledges_one_quantity_prompt(self):
@@ -157,7 +158,8 @@ class BarterChecks(unittest.TestCase):
         ctx.menu_var.side_effect = ["Old card", "Sweet Roll", 13, True]
         ctx.wait_for.side_effect = lambda label, observe, timeout: observe() or observe()
         receipt = {}
-        self.assertEqual(barter.buy_one(ctx, "guest", "Sweet Roll", receipt), 13)
+        with patch.object(barter, "monotonic", return_value=14):
+            self.assertEqual(barter.buy_one(ctx, "guest", "Sweet Roll", receipt), (13, 14))
         self.assertTrue(receipt["quantity_prompt"])
         self.assertEqual(ctx.tap_key.call_args_list, [call("guest", barter.ACTIVATE_KEY), call("guest", 0x1C)])
 
