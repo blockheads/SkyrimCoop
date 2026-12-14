@@ -1,97 +1,123 @@
-"""Players find each other in the native compass and map."""
-from ..common import OUTDOOR_CELL, HOME_CELL, TAB_KEY, ROOT, WINDOWS
+"""Players find each other on the native compass and maps."""
 import json
 import subprocess
 
+from ..actions.interface import wait_menu
+from ..checks import markers
+from ..common import HOME_CELL, INN, OUTDOOR_CELL, ROOT, TAB_KEY, WINDOWS
+from ..errors import cleanup
+from ..evidence import check, until
 
-def value(ctx, game, menu, path):
-    response = (ctx.game(game).rpc({"cmd": "menu_var", "menu": menu, "path": path}) or {})
-    return response.get("value")
-
-
-def evidence(ctx, game, label, menu, paths):
-    folder = ROOT / "build/marker-evidence/native"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{label}-{game or 'host'}.json").write_text(json.dumps(
-        {path: value(ctx, game, menu, path) for path in paths}, indent=2))
-    if not WINDOWS:
-        subprocess.run(["import", "-display", ctx.game(game).display, "-window", "root",
-                        "-crop", "1280x720+4+30", "+repage", str(folder / f"{label}-{game or 'host'}.png")], check=True, timeout=10)
+WORLD = "_root.WorldMap."
+LOCAL = WORLD + "LocalMapMenu."
+PIN = "MarkerContainer.SkyrimCoopPartyMarkers.Player"
+COORDINATES = {"x": "._x", "y": "._y"}
+LABEL = dict(COORDINATES, name=".textField.text", visible="._visible", text_visible=".TextClip._visible",
+             text_alpha=".TextClip._alpha", field_alpha=".textField._alpha")
 
 
 def compass(ctx):
     for game in ("", "client"):
-        def drawn():
-            status = ctx.map_status(game)
-            if status["compass_count"] != 1 or len(status["players"]) != 1:
-                return False
-            path = f"_root.HUDMovieBaseInstance.CompassMarkerList.{status['compass_start']}.movie"
-            return (value(ctx, game, "HUD Menu", path + "._currentframe") == status["compass_frame"] and
-                    (value(ctx, game, "HUD Menu", path + "._alpha") or 0) > 0 and
-                    (value(ctx, game, "HUD Menu", path + "._xscale") or 0) > 0)
+        icon = {}
 
-        ctx.wait_for(f"[{game or 'host'}] the other player's compass icon is drawn", drawn, 5)
-        index = ctx.map_status(game)["compass_start"]
-        marker = f"_root.HUDMovieBaseInstance.CompassMarkerList.{index}.movie"
-        evidence(ctx, game, "compass", "HUD Menu",
-                 [marker + suffix for suffix in ("._currentframe", "._x", "._alpha", "._xscale")])
+        def read():
+            state = ctx.map_status(game)
+            if type(state.get("compass_start")) is not int or state.get("compass_count") != 1:
+                return state
+            marker = f"_root.HUDMovieBaseInstance.CompassMarkerList.{state['compass_start']}.movie"
+            paths = dict(frame="._currentframe", x="._x", alpha="._alpha", scale="._xscale")
+            row = {key: value(ctx, game, "HUD Menu", marker + suffix) for key, suffix in paths.items()}
+            icon.clear()
+            icon.update({marker + path: row[key] for key, path in paths.items()})
+            return dict(state, **row)
+
+        until(ctx, f"[{game or 'host'}] the other player's compass icon is drawn", read, markers.compass, 5)
+        evidence(ctx, game, "compass", "HUD Menu", icon)
 
 
 def world_map(ctx):
-    """Every other player is named on the world and local maps, outdoors (its pin following it) and in an interior."""
+    """Follow the other player's name on both maps outside and in the inn."""
     try:
-        for cell, movement in ((OUTDOOR_CELL, True), ("RiverwoodSleepingGiantInn", False)):
-            suffix = "" if movement else "-interior"
-            ctx.map_trip(cell)
-            if movement:
-                ctx.hold_key("client", "d", 0.8)
-            for game in ("", "client"):
-                player = ctx.map_status(game)["players"][0]
-                marker = f"_root.WorldMap.MarkerContainer.SkyrimCoopPartyMarkers.Player{player['id']}"
-                ctx.open_world_map(game)
-                ctx.move_cursor(game, (1050, 100))
-                try:
-                    ctx.wait_for(f"[{game or 'host'}] map shows {player['name']}",
-                                 lambda: value(ctx, game, "MapMenu", marker + ".textField.text") == player["name"] and
-                                 value(ctx, game, "MapMenu", marker + "._visible") == 1 and
-                                 value(ctx, game, "MapMenu", marker + ".TextClip._visible") == 1 and
-                                 value(ctx, game, "MapMenu", marker + ".TextClip._alpha") == 100, 5)
-                finally:
-                    evidence(ctx, game, "world-map" + suffix, "MapMenu", [marker + path for path in
-                             (".textField.text", "._visible", "._x", "._y", ".TextClip._visible", ".TextClip._alpha", ".textField._alpha")] +
-                             ["_root.WorldMap.MapWidth", "_root.WorldMap.MapHeight", "_root.WorldMap.MarkerContainer._visible"])
-                if movement:
-                    before = [value(ctx, game, "MapMenu", marker + axis) for axis in ("._x", "._y")]
-                    other = "" if game else "client"
-                    ctx.hold_key(other, "d", 0.6)
-                    ctx.wait_for("the party pin follows its moving player while the map stays open",
-                                 lambda: any(abs((value(ctx, game, "MapMenu", marker + axis) or 0) - at) > 0.01
-                                             for axis, at in zip(("._x", "._y"), before)), 5)
-                ctx.tap_key(game, 0x26)
-                ctx.wait_for("the local map finishes fading in",
-                             lambda: ctx.map_status(game)["local_map_ready"] and
-                             all(value(ctx, game, "MapMenu", "_root.WorldMap.LocalMapMenu" + path) == 100
-                                 for path in ("._alpha", "._parent._alpha")), 5)
-                local = f"_root.WorldMap.LocalMapMenu.IconDisplay.MarkerContainer.SkyrimCoopPartyMarkers.Player{player['id']}"
-                try:
-                    ctx.wait_for(f"[{game or 'host'}] local map shows {player['name']}",
-                                 lambda: value(ctx, game, "MapMenu", local + ".textField.text") == player["name"] and
-                                 value(ctx, game, "MapMenu", local + "._visible") == 1 and
-                                 value(ctx, game, "MapMenu", local + ".TextClip._visible") == 1 and
-                                 value(ctx, game, "MapMenu", local + ".TextClip._alpha") == 100, 5)
-                finally:
-                    evidence(ctx, game, "local-map" + suffix, "MapMenu", [local + path for path in
-                             (".textField.text", "._visible", "._x", "._y", ".TextClip._visible", ".TextClip._alpha", ".textField._alpha")] +
-                             ["_root.WorldMap.LocalMapMenu.IconDisplay.MapWidth", "_root.WorldMap.LocalMapMenu.IconDisplay.MapHeight",
-                              "_root.WorldMap.LocalMapMenu._alpha", "_root.WorldMap.LocalMapMenu._parent._alpha"])
-                ctx.tap_key(game, 0x26)
-                ctx.tap_key(game, TAB_KEY)
-                ctx.wait_for("the map closes", lambda: "MapMenu" not in ctx.menus(game), 5)
+        ctx.map_trip(OUTDOOR_CELL)
+        ctx.hold_key("client", "d", 0.8)
+        for game in ("", "client"):
+            _find_player(ctx, game, moving=True)
+        ctx.map_trip(INN)
+        for game in ("", "client"):
+            _find_player(ctx, game, moving=False)
     finally:
         for game in ("", "client"):
-            if "MapMenu" in ctx.menus(game):
-                ctx.tap_key(game, TAB_KEY)
-                ctx.wait_for("the map closes", lambda: "MapMenu" not in ctx.menus(game), 5)
-        ctx.map_trip(HOME_CELL)
+            with cleanup(ctx):
+                if "MapMenu" in ctx.menus(game):
+                    _close(ctx, game)
+        with cleanup(ctx):
+            ctx.map_trip(HOME_CELL)
 
 
+def _find_player(ctx, game, *, moving):
+    state = check(ctx, f"[{game or 'host'}] installed party member", ctx.map_status(game), markers.party_player)
+    player = state["players"][0]
+    suffix = "" if moving else "-interior"
+    ctx.open_world_map(game)
+    ctx.move_cursor(game, (1050, 100))
+    marker = WORLD + PIN + str(player["id"])
+    before = _label(ctx, game, player["name"], marker, "world-map" + suffix, local=False)
+    if moving:
+        ctx.hold_key("" if game else "client", "d", 0.6)
+        until(ctx, "the party pin follows its moving player while the map stays open",
+              lambda: dict(before=before, after=_coordinates(ctx, game, marker)), markers.followed, 5)
+
+    ctx.tap_key(game, 0x26)
+    until(ctx, "the local map finishes fading in", lambda: _fade(ctx, game), markers.local_ready, 5)
+    local = LOCAL + "IconDisplay." + PIN + str(player["id"])
+    _label(ctx, game, player["name"], local, "local-map" + suffix, local=True)
+    ctx.tap_key(game, 0x26)
+    _close(ctx, game)
+
+
+def _coordinates(ctx, game, marker):
+    return {key: value(ctx, game, "MapMenu", marker + path) for key, path in COORDINATES.items()}
+
+
+def _fade(ctx, game):
+    return dict(ready=ctx.map_status(game).get("local_map_ready"), alpha=value(ctx, game, "MapMenu", LOCAL + "_alpha"),
+                parent_alpha=value(ctx, game, "MapMenu", LOCAL + "_parent._alpha"))
+
+
+def _label(ctx, game, name, marker, label, *, local):
+    root = LOCAL + "IconDisplay." if local else WORLD
+    paths = {key: marker + path for key, path in LABEL.items()}
+    extra = [LOCAL + "_alpha", LOCAL + "_parent._alpha"] if local else [WORLD + "MarkerContainer._visible"]
+    paths.update({path: path for path in [root + "MapWidth", root + "MapHeight", *extra]})
+    captured = {}
+
+    def read():
+        captured.clear()
+        captured.update({path: value(ctx, game, "MapMenu", path) for path in paths.values()})
+        return {key: captured[path] for key, path in paths.items()}
+
+    try:
+        return until(ctx, f"[{game or 'host'}] {label} shows {name}", read, lambda row: markers.named(row, name), 5)
+    finally:
+        with cleanup(ctx):
+            evidence(ctx, game, label, "MapMenu", captured)
+
+
+def _close(ctx, game):
+    ctx.tap_key(game, TAB_KEY)
+    wait_menu(ctx, game, "MapMenu", False, 5)
+
+
+def value(ctx, game, menu, path):
+    return ctx.menu_var(game, menu, path)
+
+
+def evidence(ctx, game, label, menu, paths):
+    """Keep the sampled Scaleform values with the existing screenshot."""
+    folder = ROOT / "build/marker-evidence/native"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = folder / f"{label}-{game or 'host'}"
+    stem.with_suffix(".json").write_text(json.dumps(paths, indent=2))
+    if not WINDOWS:
+        subprocess.run(["import", "-display", ctx.game(game).display, "-window", "root",
+                        "-crop", "1280x720+4+30", "+repage", str(stem.with_suffix(".png"))], check=True, timeout=10)
