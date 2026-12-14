@@ -101,6 +101,9 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
 {
     if ((m_start && m_start->press.horse == aSeat.horse) || Blocked(aSeat.rider) || Blocked(aSeat.horse))
         return;
+    const auto* record = Find(m_links, aSeat.rider.actor);
+    if (record && record->phase == LinkPhase::OnFoot && record->action == aSeat.action)
+        return;
     const auto world = m_session.World();
     const auto seen = m_pPort->Observe(world, aSeat.rider, aSeat.horse);
     const auto reins = DecideReins(aSeat, m_local, seen);
@@ -118,7 +121,6 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
         tick = seen.tick;
     else if (const auto it = std::ranges::find(aPlayed, seen.nodes->rider, &GraphTime::actor); it != aPlayed.end())
         tick = it->tick;
-    const auto* record = Find(m_links, aSeat.rider.actor);
     const auto* previous = record && record->lastAttempt ? &*record->lastAttempt : nullptr;
     std::optional<Saddle> attempt;
     switch (DecidePassengerSeat(aSeat, seen, tick, previous))
@@ -164,7 +166,8 @@ void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)
     }
     m_attached.clear();
     for (const auto& [id, record] : m_links)
-        m_attached.push_back(record.link.rider);
+        if (record.phase != LinkPhase::OnFoot)
+            m_attached.push_back(record.link.rider);
     PublishInputs();
 }
 } // namespace Coop

@@ -68,7 +68,7 @@ bool HoldsSlot(const Seat& aSeat, const Interaction& aLink)
 
 Reins DecideReins(const Seat& aSeat, ActorLife aLocal, const SeatView& aSeen)
 {
-    if (!aSeen.link || aSeen.exitPlaying || aSeen.link->rider != aSeat.rider || aSeen.link->horse != aSeat.horse)
+    if (!aSeen.link || aSeen.Exiting() || aSeen.link->rider != aSeat.rider || aSeen.link->horse != aSeat.horse)
         return {};
     const bool local = aSeat.rider == aLocal;
     if (aSeat.driver != aSeat.rider)
@@ -97,7 +97,7 @@ std::optional<MountNodes> BoardingNodes(WorldId aWorld, ActorLife aRider, const 
 SeatStep DecidePassengerSeat(const Seat& aSeat, const SeatView& aView, std::optional<uint64_t> aPlayback,
                              const Saddle* apLastAttempt)
 {
-    if (!aView.nodes || aView.exitPlaying || aView.pending)
+    if (!aView.nodes || aView.Exiting() || aView.pending)
         return SeatStep::Wait;
     if (aSeat.rider != aSeat.driver && (!aView.slot || !HoldsSlot(aSeat, *aView.slot)))
         return SeatStep::Wait;

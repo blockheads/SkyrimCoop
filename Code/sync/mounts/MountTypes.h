@@ -95,13 +95,19 @@ struct ExitProgress
     uint64_t since{};
     uint64_t tick{};
 };
+enum class LinkPhase : uint8_t
+{
+    Linked,
+    OnFoot, // A copy plays the rest of its exit independently of the saddle.
+    Ending
+};
 struct RideLink
 {
     Interaction link;
     ActionId action{};
     std::optional<Saddle> installed;
     std::optional<Saddle> lastAttempt;
-    bool ending{};
+    LinkPhase phase{LinkPhase::Linked};
     bool driverCopy{};
     std::optional<ExitProgress> exit;
 };
@@ -125,9 +131,9 @@ struct SeatView
     bool mounted{};
     int sitState{};
     bool seatedPose{};
-    bool exitPlaying{};
     bool steering{};
     uint64_t tick{};
+    [[nodiscard]] bool Exiting() const { return sitState == 4; }
 };
 struct Seat
 {

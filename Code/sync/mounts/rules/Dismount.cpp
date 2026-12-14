@@ -102,7 +102,7 @@ bool CanEndHorsePair(const RideLink& aRecord, const SeatView& aSeen, const Horse
                      const std::optional<RideStart>& aStart, bool aClosing)
 {
     const auto& link = aRecord.link;
-    if (!aRecord.driverCopy || aRecord.ending || !apHorse || apHorse->body != link.horse ||
+    if (!aRecord.driverCopy || aRecord.phase == LinkPhase::Ending || !apHorse || apHorse->body != link.horse ||
         (aSeen.slot && aSeen.slot != link) || (aStart && aStart->press.horse == link.horse))
         return false;
     // The rider's own exit can clear both handles before the horse gets PairEnd.
@@ -119,14 +119,22 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
                           const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt,
                           std::optional<ExitProgress> aReplay)
 {
-    if (aSeen.link != aRecord.link)
+    const bool linked = aSeen.link == aRecord.link;
+    const bool detached = !aSeen.link && !aSeen.mounted;
+    // Skyrim can detach the copy before this observation. Remember that exit until
+    // the seat is revoked, otherwise the last standing pose would make us reattach it.
+    if (aRecord.phase == LinkPhase::Linked && (linked || detached) && aReplay && aSeen.Exiting() && !aSeen.pending)
+        return {LinkStep::LeaveSaddle, true};
+
+    const bool onFoot = aRecord.phase == LinkPhase::OnFoot;
+    if (!linked && !(onFoot && detached))
         return {LinkStep::Forget, true, CanEndHorsePair(aRecord, aSeen, apHorse, aStart, false)};
 
     // The interaction survives new 3D, its controller and graph do not.
     const bool rebuilt = aRecord.installed && aSeen.nodes != aRecord.installed->nodes;
-    if (!aRecord.ending && StillRiding(aRecord, apHorse, aStart, aAttempt))
+    if (aRecord.phase != LinkPhase::Ending && StillRiding(aRecord, apHorse, aStart, aAttempt))
         return {LinkStep::Keep, rebuilt};
-    if (aSeen.exitPlaying)
+    if (aSeen.Exiting() && aSeen.riderPairClip)
     {
         // Only a revoked copy can lose the stream that would end its exit. Never time out
         // a local transition, a moving replay or a reader of the old installation.
@@ -139,6 +147,7 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
             return {LinkStep::WaitForExit, rebuilt, false, aRecord.exit};
     }
     // A pending reader can delay StopRiding. Preserve the stall interval until the reader releases.
-    return {LinkStep::Stop, true, CanEndHorsePair(aRecord, aSeen, apHorse, aStart, false), aRecord.exit};
+    return {onFoot ? LinkStep::Forget : LinkStep::Stop, true,
+            CanEndHorsePair(aRecord, aSeen, apHorse, aStart, false), aRecord.exit};
 }
 } // namespace Coop

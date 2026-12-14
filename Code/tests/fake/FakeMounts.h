@@ -15,7 +15,8 @@ struct FakeMounts final : MountPort
     std::map<SubjectId, Interaction> links, slots;
     std::map<SubjectId, Saddle> controllers, graphs;
     std::set<SubjectId> hidden, steering, standing, exiting, suppressed;
-    std::vector<Interaction> pairs, horsePairs, stops, repairs;
+    std::set<SubjectId> pairedHorses;
+    std::vector<Interaction> pairs, horsePairs, exits, stops, repairs;
     std::vector<HorseReport> horses;
     std::vector<ActorSource> population;
     std::vector<Saddle> unbound, released, seated;
@@ -45,6 +46,7 @@ struct FakeMounts final : MountPort
     void FinishApproach(const RidePress& aPress);
     void EndPair(const Interaction& aLink) override;
     void EndHorsePair(const Interaction& aDriver) override;
+    void LeaveSaddle(const Interaction& aLink) override;
     void StopRiding(const Interaction& aLink) override;
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
     void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) override;

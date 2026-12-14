@@ -241,6 +241,7 @@ struct Actor : TESObjectREFR
     bool PutOnMount(Actor* apMount) noexcept;
     // Off its mount with no Dismount, as jail and PayFine do (StopRidingQuick 38705, mode 2): the exit clip, else at once.
     bool StopRidingQuick() noexcept;
+    void FinishDismount() noexcept;
     // Off its mount at once, no exit clip, as MountInteraction 40352 does when the exit pair is refused: sit state 0
     // (AIProcess::SetSitSleepState 39912), then FinishDismount (38696: beside the mount, flags cleared, Detach).
     void EndRideNow() noexcept;

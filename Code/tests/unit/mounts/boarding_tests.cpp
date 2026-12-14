@@ -281,12 +281,38 @@ TEST_CASE("A rebuild drops old bindings, an exit keeps the link, and another lin
     const auto changed = DecideCleanup(record, seen, nullptr, {}, boarding);
     CHECK(changed.step == LinkStep::Keep);
     CHECK(changed.releaseBindings);
-    seen.exitPlaying = true;
+    seen.sitState = 4;
+    seen.riderPairClip = true;
     CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::WaitForExit);
-    seen.exitPlaying = false;
+    seen.sitState = 0;
     CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::Stop);
     ++seen.link->serial;
     CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::Forget);
+}
+
+TEST_CASE("A copy leaves the saddle during its exit but a local rider keeps the native transition",
+          "[mounts][leave-saddle]")
+{
+    const Horse driven{horse, ride, Driven{{ana, driver, 1}, 20}};
+    const Interaction link{WorldId{1}, driver, horse, 99, 0, ride};
+    const RideLink record{link, ride};
+    SeatView seen;
+    seen.link = link;
+    seen.slot = link;
+    seen.sitState = 4;
+    seen.riderPairClip = true;
+    const auto local = DecideCleanup(record, seen, &driven, {}, {});
+    CHECK(local.step == LinkStep::Keep);
+    CHECK_FALSE(local.releaseBindings);
+    const auto copy = DecideCleanup(record, seen, &driven, {}, {}, ExitProgress{100, 7});
+    CHECK(copy.step == LinkStep::LeaveSaddle);
+    CHECK(copy.releaseBindings);
+    CHECK_FALSE(copy.endHorsePair);
+    seen.link.reset();
+    seen.slot.reset();
+    CHECK(DecideCleanup(record, seen, &driven, {}, {}, ExitProgress{100, 7}).step == LinkStep::LeaveSaddle);
+    seen.mounted = true; // A different native interaction is never our exit.
+    CHECK(DecideCleanup(record, seen, &driven, {}, {}, ExitProgress{100, 7}).step == LinkStep::Forget);
 }
 
 TEST_CASE("A driver reports once and gives back a grant received after detach", "[mounts][req:features/mounts:R1]")
@@ -358,7 +384,11 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     const Horse replacement{horse, ActionId{32}, Driven{{ana, driver, 5}}};
     CHECK_FALSE(CanEndHorsePair(copy, seen, &replacement, {}, true));
     CHECK_FALSE(CanEndHorsePair(RideLink{link, ride}, seen, &driven, {}, true));
-    seen.exitPlaying = true;
+    seen.sitState = 4;
+    seen.riderPairClip = true;
+    copy.phase = LinkPhase::OnFoot;
+    seen.link.reset();
+    seen.slot.reset();
     auto plan = DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{100, 7});
     REQUIRE(plan.step == LinkStep::WaitForExit);
     copy.exit = plan.exit;
@@ -366,9 +396,14 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     REQUIRE(plan.step == LinkStep::WaitForExit);
     copy.exit = plan.exit;
     CHECK(DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{4000, 8}).step == LinkStep::WaitForExit);
-    CHECK(DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{6300, 8}).step == LinkStep::Stop);
+    const auto stalled = DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{6300, 8});
+    CHECK(stalled.step == LinkStep::Forget);
+    CHECK(stalled.endHorsePair);
     CHECK(DecideCleanup(copy, seen, &free, {}, {}).step == LinkStep::WaitForExit);
-    seen.exitPlaying = false;
+    seen.sitState = 0;
+    copy.phase = LinkPhase::Linked;
+    seen.link = link;
+    seen.slot = link;
     seen.slot->serial++;
     CHECK_FALSE(CanEndHorsePair(copy, seen, &driven, {}, true));
     CHECK_FALSE(DecideReins(seat, rider, seen).steering.has_value());
@@ -376,6 +411,9 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     seen.link.reset();
     CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
     seen.slot.reset();
+    seen.pending = true;
+    CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.pending = false;
     seen.mounted = true;
     CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
     seen.mounted = false;

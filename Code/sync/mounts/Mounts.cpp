@@ -130,7 +130,8 @@ std::optional<ActorLife> Mounts::Driving() const
     if (m_start && m_start->phase != DriverPhase::Detached)
         return m_start->press.horse;
     const auto* row = Find(m_links, m_local.actor);
-    if (!row || row->ending || row->link.rider != m_local || !row->link.press || row->link.action != ActionId{})
+    if (!row || row->phase != LinkPhase::Linked || row->link.rider != m_local || !row->link.press ||
+        row->link.action != ActionId{})
         return {};
     if (DetachedRide(Current(row->link.horse.actor), row->link))
         return row->link.horse;
@@ -161,7 +162,7 @@ void Mounts::PublishInputs()
     {
         const auto* record = Find(m_links, m_local.actor);
         inputs.m_occupied.reset();
-        if (record && !record->ending && record->link.rider == m_local)
+        if (record && record->phase == LinkPhase::Linked && record->link.rider == m_local)
             inputs.m_occupied = record->link;
         inputs.m_blocked = !m_session.AcceptingInput() || m_start ||
                            (m_attempt && m_attempt->phase != OfferPhase::Waiting);
@@ -177,7 +178,7 @@ void Mounts::OnDetach(const Detach& aEnd)
         return;
     const auto& last = aEnd.last ? aEnd.last : m_last;
     auto* row = Find(m_links, link.rider.actor);
-    if (row && (row->link != link || row->ending))
+    if (row && (row->link != link || row->phase != LinkPhase::Linked))
         return;
     if (m_start && MatchesStart(m_start->press, link) && (!m_start->link || m_start->link == link))
     {
@@ -194,7 +195,7 @@ void Mounts::OnDetach(const Detach& aEnd)
             m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *action, last}));
         return;
     }
-    row->ending = true;
+    row->phase = LinkPhase::Ending;
     if (m_result && m_result->id == row->action)
         m_result->outcome = SeatOutcome::Refused;
     else if (row->action != ActionId{})

@@ -134,6 +134,11 @@ TEST_CASE_METHOD(RideGames, "Closing the session during a guest's exit ends the 
     const auto link = native.links.at(second.actor);
     native.exiting.insert(second.actor);
     const bool replaced = GENERATE(false, true);
+    const bool unseated = GENERATE(false, true);
+    if (unseated)
+        Frame();
+    else
+        native.reading = native.controllers.at(second.actor);
     SECTION("The driver has already handed the horse back")
     {
         benGame.Dismount();
@@ -144,7 +149,10 @@ TEST_CASE_METHOD(RideGames, "Closing the session during a guest's exit ends the 
     {
         REQUIRE(home.Ride().driver.player == ben);
     }
-    REQUIRE(native.links.at(second.actor) == link);
+    if (unseated)
+        REQUIRE(native.exits == std::vector{link});
+    else
+        REQUIRE(native.links.at(second.actor) == link);
     REQUIRE(native.horsePairs.empty());
     if (replaced)
         host.AbandonWorld();
@@ -157,7 +165,10 @@ TEST_CASE_METHOD(RideGames, "Closing the session during a guest's exit ends the 
     else
     {
         CHECK(native.horsePairs == std::vector{link});
-        CHECK(native.stops == std::vector{link});
+        if (unseated)
+            CHECK(native.stops.empty());
+        else
+            CHECK(native.stops == std::vector{link});
     }
     CHECK(native.links.empty());
     CHECK(native.slots.empty());

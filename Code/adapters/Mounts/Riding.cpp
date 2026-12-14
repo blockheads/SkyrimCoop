@@ -284,7 +284,6 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
     view.riderPairClip = actor->InPairClip();
     BSFixedString riding("bIsRiding");
     EngineVirtual(actor->animationGraphHolder).GetVariableBool(&riding, &view.seatedPose);
-    view.exitPlaying = view.sitState == 4 && view.riderPairClip;
     return finish();
 }
 } // namespace Coop::Native

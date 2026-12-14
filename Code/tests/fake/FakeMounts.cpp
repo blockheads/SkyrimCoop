@@ -90,7 +90,12 @@ SeatView FakeMounts::Observe(WorldId, ActorLife aRider, ActorLife aHorse) const
     view.mounted = links.contains(id);
     view.sitState = view.mounted && !standing.contains(id) ? 3 : 0;
     view.seatedPose = !standing.contains(id);
-    view.exitPlaying = exiting.contains(id);
+    if (exiting.contains(id))
+    {
+        view.sitState = 4;
+        view.riderPairClip = true;
+        view.seatedPose = false;
+    }
     view.steering = steering.contains(id);
     view.tick = tick;
     return view;
@@ -130,7 +135,7 @@ bool FakeMounts::Activate(Game& aGame, ActorLife aRider, ActorLife aHorse)
 bool FakeMounts::Start(const RidePress& aPress)
 {
     ++starts;
-    if (!Key(aPress.rider) || !Key(aPress.horse))
+    if (!Key(aPress.rider) || !Key(aPress.horse) || pairedHorses.contains(aPress.horse.actor))
         return false;
     if (attachStart)
         FinishApproach(aPress);
@@ -201,7 +206,17 @@ void FakeMounts::EndHorsePair(const Interaction& aDriver)
 {
     if (Key(aDriver.horse) && (!links.contains(aDriver.rider.actor) || links.at(aDriver.rider.actor) == aDriver) &&
         (!slots.contains(aDriver.horse.actor) || slots.at(aDriver.horse.actor) == aDriver))
+    {
+        pairedHorses.erase(aDriver.horse.actor);
         horsePairs.push_back(aDriver);
+    }
+}
+
+void FakeMounts::LeaveSaddle(const Interaction& aLink)
+{
+    const auto id = aLink.rider.actor;
+    if (!pending && exiting.contains(id) && links.contains(id) && links.at(id) == aLink)
+        exits.push_back(Remove(id));
 }
 
 void FakeMounts::StopRiding(const Interaction& aLink)

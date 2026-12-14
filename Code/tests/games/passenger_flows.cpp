@@ -69,11 +69,14 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
             CHECK(game->native.graphs.at(rider.actor).link == link);
         }
     }
+    const auto passenger = cyGame.native.links.at(first.actor);
     cyGame.native.exiting.insert(first.actor);
     const auto old = home.Dismount();
     CHECK_FALSE(home.native.slots.contains(bay.actor));
     Frame(5);
-    CHECK(cyGame.native.links.contains(first.actor));
+    CHECK(cyGame.native.exits == std::vector{passenger});
+    CHECK_FALSE(cyGame.native.links.contains(first.actor));
+    CHECK(cyGame.native.stops.empty());
     cyGame.native.exiting.clear();
     Frame(3);
     for (auto* game : {&home, &benGame, &cyGame})

@@ -385,16 +385,21 @@ bool Actor::StopRidingQuick() noexcept
     return s_stopRidingQuick(this, 2);
 }
 
+void Actor::FinishDismount() noexcept
+{
+    ENGINE_FUNCTION(s_finishDismount, 38696);
+    s_finishDismount(this);
+}
+
 void Actor::EndRideNow() noexcept
 {
     ENGINE_FUNCTION(s_setSitSleepState, 39912);
-    ENGINE_FUNCTION(s_finishDismount, 38696);
     if (currentProcess)
     {
         uint32_t noFurniture = 0; // g_invalidRefHandle
         s_setSitSleepState(currentProcess, this, 0, &noFurniture, -1);
     }
-    s_finishDismount(this);
+    FinishDismount();
 }
 
 void Actor::GenerateMagicCasters() noexcept

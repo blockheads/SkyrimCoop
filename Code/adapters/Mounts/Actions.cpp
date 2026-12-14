@@ -198,6 +198,19 @@ void Riding::DismountSummon(uint32_t aHorseHandle)
         }
 }
 
+void Riding::LeaveSaddle(const Interaction& aLink)
+{
+    const auto link = m_state->Find(aLink);
+    if (!link || link->pending)
+        return;
+    const RidePair pair(link->rider, link->horse);
+    if (!pair.Matches(*link))
+        return;
+    auto* rider = pair.rider.Get();
+    if (rider != PlayerCharacter::Get() && rider->actorState.GetSitSleepState() == 4)
+        rider->FinishDismount();
+}
+
 void Riding::StopRiding(const Interaction& aLink)
 {
     const auto link = m_state->Find(aLink);

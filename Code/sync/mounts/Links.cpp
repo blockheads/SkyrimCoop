@@ -76,7 +76,7 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
         if (!record.installed && seen.graph && seen.graph->link == link)
             record.installed = seen.graph;
         std::optional<ExitProgress> replay;
-        if (seen.exitPlaying && link.rider != m_local)
+        if (seen.Exiting() && link.rider != m_local)
         {
             replay = ExitProgress{m_now};
             if (seen.nodes)
@@ -91,16 +91,23 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
         if (plan.releaseBindings)
             Release(record);
         const bool endPair = m_hosting && plan.endHorsePair;
-        const bool ready = !Blocked(link.rider) && (!endPair || !Blocked(link.horse));
+        const bool ready = !Blocked(link.rider) && !Blocked(link.horse);
         if (endPair && ready)
             m_pPort->EndHorsePair(link);
-        if (plan.step == LinkStep::Stop && !record.ending && ready)
+        if (plan.step == LinkStep::LeaveSaddle && ready)
         {
-            record.ending = true;
+            if (seen.link)
+                m_pPort->LeaveSaddle(link);
+            if (!seen.link || m_pPort->Observe(link.world, link.rider, link.horse).link != link)
+                record.phase = LinkPhase::OnFoot;
+        }
+        if (plan.step == LinkStep::Stop && record.phase != LinkPhase::Ending && ready)
+        {
+            record.phase = LinkPhase::Ending;
             m_pPort->StopRiding(link);
         }
         if ((plan.step == LinkStep::Forget && (!endPair || ready)) ||
-            (record.ending && m_pPort->Observe(link.world, link.rider, link.horse).link != link))
+            (record.phase == LinkPhase::Ending && m_pPort->Observe(link.world, link.rider, link.horse).link != link))
         {
             it = m_links.erase(it);
             continue;

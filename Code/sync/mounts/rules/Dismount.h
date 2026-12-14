@@ -12,6 +12,7 @@ enum class RideExit : uint8_t
 enum class LinkStep : uint8_t
 {
     Keep,
+    LeaveSaddle,
     WaitForExit,
     Stop,
     Forget

@@ -249,11 +249,74 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
     }
 }
 
+TEST_CASE_METHOD(RideGames, "A driver's copy climbs down on its own body before the ride ends",
+                 "[mounts][riders][ride-end][leave-saddle][req:features/mounts:R1]")
+{
+    benGame.playback.player = Location{hall, 12};
+    Drive(benGame);
+    const auto link = home.native.links.at(second.actor);
+    const auto attaches = home.native.attaches;
+    home.native.reading = home.native.controllers.at(second.actor);
+    home.native.exiting.insert(second.actor);
+    benGame.native.exiting.insert(second.actor);
+    Frame(3);
+    REQUIRE(home.native.links.at(second.actor) == link);
+    CHECK_FALSE(home.playback.targets.contains(second.actor));
+    home.native.reading.reset();
+    Frame(4);
+    CHECK(home.native.exits == std::vector{link});
+    CHECK_FALSE(home.native.links.contains(second.actor));
+    CHECK_FALSE(home.native.controllers.contains(second.actor));
+    CHECK_FALSE(home.native.graphs.contains(second.actor));
+    CHECK(home.playback.targets.contains(second.actor));
+    CHECK(home.native.horsePairs.empty());
+    CHECK(home.native.stops.empty());
+    CHECK(benGame.native.links.contains(second.actor));
+    CHECK(home.Ride().driver.player == ben);
+    REQUIRE(host.Movement().Current(bay.actor));
+    CHECK(host.Movement().Current(bay.actor)->writer == ben);
+
+    // The last replay point can precede the reliable ride end. Do not put the copy back on.
+    home.native.exiting.clear();
+    Frame(4);
+    CHECK(home.native.attaches == attaches);
+    CHECK(home.native.horsePairs.empty());
+    benGame.native.exiting.clear();
+    benGame.Dismount();
+    Frame(7);
+    CHECK(home.native.horsePairs == std::vector{link});
+    CHECK(home.native.stops.empty());
+    CHECK(home.native.attaches == attaches);
+}
+
+TEST_CASE_METHOD(RideGames, "A native detach during exit does not reseat the copy while the guest still drives",
+                 "[mounts][leave-saddle][hand-back][req:features/mounts:R1]")
+{
+    Drive(benGame);
+    const auto link = home.native.Remove(second.actor);
+    home.native.exiting.insert(second.actor);
+    home.native.pairedHorses.insert(bay.actor);
+    Frame(5);
+    CHECK(home.Ride().driver.player == ben);
+    CHECK(home.native.pairedHorses.contains(bay.actor));
+    home.native.exiting.clear();
+    Frame(4);
+    CHECK_FALSE(home.native.links.contains(second.actor));
+    CHECK(home.native.exits.empty());
+    benGame.Dismount();
+    Frame(7);
+    CHECK(home.native.horsePairs == std::vector{link});
+    CHECK(home.native.pairedHorses.empty());
+    Drive(home);
+    CHECK(home.native.steering.contains(first.actor));
+}
+
 TEST_CASE_METHOD(RideGames, "The host ends the horse's pair even when the driver's native link ended first",
                  "[mounts][riders][ride-end][hand-back][req:features/mounts:R1]")
 {
     Drive(benGame);
     const auto driver = home.native.links.at(second.actor);
+    home.native.reading = home.native.controllers.at(second.actor);
     home.native.exiting.insert(second.actor);
     benGame.Dismount();
     Frame(8);
@@ -261,7 +324,6 @@ TEST_CASE_METHOD(RideGames, "The host ends the horse's pair even when the driver
     REQUIRE(home.native.horsePairs.empty());
     // M7 in Riverwood. The horse lost its old writer's PairEnd and the rider's clip detached itself.
     home.native.exiting.clear();
-    home.native.reading = home.native.controllers.at(second.actor);
     REQUIRE(home.native.Remove(second.actor) == driver);
     Frame(2);
     CHECK(home.native.horsePairs.empty());
@@ -309,9 +371,9 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
     benGame.Dismount();
     Frame(8);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
-    REQUIRE(home.native.links.at(second.actor) == link);
+    REQUIRE(home.native.exits == std::vector{link});
     CHECK(home.native.horsePairs.empty());
-    CHECK(home.native.controllers.contains(second.actor));
+    CHECK_FALSE(home.native.controllers.contains(second.actor));
     REQUIRE(cyGame.playback.events.size() == 2);
     CHECK(cyGame.playback.events.back().first == 22);
     CHECK(cyGame.playback.graphs.at(second.actor).tick == 1040);
@@ -332,13 +394,12 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
     }
     SECTION("The last graph point never arrives")
     {
-        home.native.reading = home.native.controllers.at(second.actor);
-        now += 4000;
+        now += 2500;
         Frame(3);
         CHECK(home.native.stops.empty());
-        CHECK(home.native.links.at(second.actor) == link);
+        CHECK(home.native.horsePairs.empty());
         CHECK(home.native.controllers.empty());
-        home.native.reading.reset();
+        now += 1500;
     }
     const auto played = home.playback.events.size();
     home.playback.deferGraph = false;
@@ -346,7 +407,8 @@ TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled 
     CHECK(home.playback.events.size() == played);
     CHECK(cyGame.playback.events.size() == 2);
     CHECK(home.native.horsePairs == std::vector{link});
-    CHECK(home.native.stops == std::vector{link});
+    CHECK(home.native.exits == std::vector{link});
+    CHECK(home.native.stops.empty());
     CHECK(home.native.controllers.empty());
     CHECK(home.native.graphs.empty());
     CHECK(home.native.slots.empty());
