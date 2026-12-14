@@ -199,7 +199,7 @@ void FakeMounts::EndPair(const Interaction& aLink)
 
 void FakeMounts::EndHorsePair(const Interaction& aDriver)
 {
-    if (links.contains(aDriver.rider.actor) && links.at(aDriver.rider.actor) == aDriver &&
+    if (Key(aDriver.horse) && (!links.contains(aDriver.rider.actor) || links.at(aDriver.rider.actor) == aDriver) &&
         (!slots.contains(aDriver.horse.actor) || slots.at(aDriver.horse.actor) == aDriver))
         horsePairs.push_back(aDriver);
 }

@@ -152,15 +152,21 @@ void Riding::SetSteering(const Interaction& aLink, bool aEnabled)
 
 void Riding::EndHorsePair(const Interaction& aDriver)
 {
-    const auto link = m_state->Find(aDriver);
-    if (!link)
+    const auto frame = m_state->frame.Read();
+    const auto* horse = frame && frame->world == aDriver.world ? frame->Find(aDriver.horse) : nullptr;
+    if (!horse)
         return;
-    const RidePair pair(link->rider, link->horse);
-    if (!pair.Matches(*link))
+    const Reference ref(horse->handle, horse->identity, horse->key.form);
+    auto* actor = ref.Get();
+    if (!actor || !actor->IsMount() || !actor->InPairClip())
         return;
-    const auto slot = HeldBy(pair.horse.Get());
-    if (!slot || slot == link->native)
-        pair.horse.Get()->EndMountPair();
+    if (const auto slot = HeldBy(actor))
+    {
+        const auto link = m_state->Find(slot.get());
+        if (!link || link->id != aDriver || !RidePair(link->rider, *horse).Matches(*link))
+            return;
+    }
+    actor->EndMountPair();
 }
 
 void Riding::EndPair(const Interaction& aLink)

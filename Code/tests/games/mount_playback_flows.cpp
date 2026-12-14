@@ -249,6 +249,31 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
     }
 }
 
+TEST_CASE_METHOD(RideGames, "The host ends the horse's pair even when the driver's native link ended first",
+                 "[mounts][riders][ride-end][hand-back][req:features/mounts:R1]")
+{
+    Drive(benGame);
+    const auto driver = home.native.links.at(second.actor);
+    home.native.exiting.insert(second.actor);
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    REQUIRE(home.native.horsePairs.empty());
+    // M7 in Riverwood. The horse lost its old writer's PairEnd and the rider's clip detached itself.
+    home.native.exiting.clear();
+    home.native.reading = home.native.controllers.at(second.actor);
+    REQUIRE(home.native.Remove(second.actor) == driver);
+    Frame(2);
+    CHECK(home.native.horsePairs.empty());
+    home.native.reading.reset();
+    Frame(4);
+    CHECK(home.native.horsePairs == std::vector{driver});
+    CHECK(home.native.stops.empty());
+    CHECK(home.native.graphs.empty());
+    CHECK(home.native.controllers.empty());
+    CHECK(cyGame.native.horsePairs.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled copy cannot keep the horse",
                  "[mounts][riders][ride-end][hand-back][req:features/mounts:R1]"
                  "[req:general/once:R2][req:general/once:R1]")

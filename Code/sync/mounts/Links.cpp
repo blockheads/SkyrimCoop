@@ -90,14 +90,16 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
         record.exit = plan.exit;
         if (plan.releaseBindings)
             Release(record);
-        if (plan.step == LinkStep::Stop && !record.ending && !Blocked(link.rider))
+        const bool endPair = m_hosting && plan.endHorsePair;
+        const bool ready = !Blocked(link.rider) && (!endPair || !Blocked(link.horse));
+        if (endPair && ready)
+            m_pPort->EndHorsePair(link);
+        if (plan.step == LinkStep::Stop && !record.ending && ready)
         {
             record.ending = true;
-            if (m_hosting && plan.endHorsePair)
-                m_pPort->EndHorsePair(link);
             m_pPort->StopRiding(link);
         }
-        if (plan.step == LinkStep::Forget ||
+        if ((plan.step == LinkStep::Forget && (!endPair || ready)) ||
             (record.ending && m_pPort->Observe(link.world, link.rider, link.horse).link != link))
         {
             it = m_links.erase(it);

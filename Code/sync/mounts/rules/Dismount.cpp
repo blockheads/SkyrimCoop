@@ -102,8 +102,11 @@ bool CanEndHorsePair(const RideLink& aRecord, const SeatView& aSeen, const Horse
                      const std::optional<RideStart>& aStart, bool aClosing)
 {
     const auto& link = aRecord.link;
-    if (!aRecord.driverCopy || aRecord.ending || !apHorse || apHorse->body != link.horse || aSeen.link != link ||
+    if (!aRecord.driverCopy || aRecord.ending || !apHorse || apHorse->body != link.horse ||
         (aSeen.slot && aSeen.slot != link) || (aStart && aStart->press.horse == link.horse))
+        return false;
+    // The rider's own exit can clear both handles before the horse gets PairEnd.
+    if (aSeen.link != link && (aSeen.link || aSeen.mounted || aSeen.slot || aSeen.pending))
         return false;
     // The former driver's stream may still own PairEnd. Closing can also precede the handback.
     if (std::holds_alternative<Free>(apHorse->state))
@@ -117,7 +120,7 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
                           std::optional<ExitProgress> aReplay)
 {
     if (aSeen.link != aRecord.link)
-        return {LinkStep::Forget, true};
+        return {LinkStep::Forget, true, CanEndHorsePair(aRecord, aSeen, apHorse, aStart, false)};
 
     // The interaction survives new 3D, its controller and graph do not.
     const bool rebuilt = aRecord.installed && aSeen.nodes != aRecord.installed->nodes;

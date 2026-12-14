@@ -373,4 +373,13 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     CHECK_FALSE(CanEndHorsePair(copy, seen, &driven, {}, true));
     CHECK_FALSE(DecideReins(seat, rider, seen).steering.has_value());
     CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.link.reset();
+    CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.slot.reset();
+    seen.mounted = true;
+    CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.mounted = false;
+    CHECK(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    CHECK_FALSE(DecideCleanup(copy, seen, &replacement, {}, {}).endHorsePair);
+    CHECK_FALSE(DecideCleanup(copy, seen, &free, RideStart{press}, {}).endHorsePair);
 }
