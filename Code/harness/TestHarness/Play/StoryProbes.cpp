@@ -6,6 +6,7 @@
 #include <TestHarness/Play/QuestStatus.h>
 #include <TestHarness/Play/StoryProbes.h>
 #include <adapters/Quests/Story.h>
+#include <algorithm>
 #include <array>
 #include <map>
 #include <mutex>
@@ -42,9 +43,11 @@ struct Trace
 {
     std::vector<std::array<uint32_t, 4>> captured;
     std::vector<uint32_t> visited;
+    std::vector<std::array<uint32_t, 4>> crafts;
+    std::vector<std::tuple<uint32_t, uint32_t, uint64_t, uint32_t>> craftVisits;
     std::vector<std::pair<uint32_t, bool>> processed;
     std::vector<std::tuple<uint32_t, int32_t, uint32_t>> outcomes;
-    bool overflow{}, unknownLocation{};
+    bool overflow{}, unknownLocation{}, unknownCraft{};
 };
 
 // Native callbacks can run on workers. No engine calls, sink changes or JSON under this lock.
@@ -109,9 +112,38 @@ void Stage(uint32_t aQuest, bool aSkipped)
         ++s_counts[aQuest].skipped;
 }
 
+void VisitCraft(const BGSStoryEvent& aEvent, uint32_t aId, bool aProcessing)
+{
+    using Coop::StoryField;
+    constexpr std::array kFields{StoryField::Handle, StoryField::Location, StoryField::Form};
+    const auto event = Coop::Native::ObserveStory(aEvent);
+    if (event && event->schema.type != 0x54465243) // CRFT
+        return;
+    const auto* cause = Coop::Native::ActiveStory();
+    const std::lock_guard lock(s_lock);
+    if (!s_tracing)
+        return;
+    if (!event || !std::ranges::equal(event->schema.fields, kFields))
+        s_trace.unknownCraft = true;
+    else if (s_trace.crafts.size() + s_trace.craftVisits.size() >= kLimit)
+        s_trace.overflow = true;
+    else if (aProcessing)
+    {
+        // Only the real visit runs inside StoryScope. The event's handle is the workbench.
+        const auto line = cause ? cause->line : Coop::LineCause{};
+        s_trace.craftVisits.emplace_back(aId, static_cast<uint32_t>(line.player),
+                                         static_cast<uint64_t>(line.character.actor),
+                                         static_cast<uint32_t>(line.character.life));
+    }
+    else
+        s_trace.crafts.push_back({aId, event->values[0], event->values[1], event->values[2]});
+}
+
 void Visit(const BGSStoryEvent& aEvent, bool aProcessing)
 {
     const auto visit = Coop::Native::VisitStory(aEvent);
+    if (visit.source == Coop::StorySource::Ordinary && s_tracing)
+        return VisitCraft(aEvent, visit.id, aProcessing);
     if (visit.source != Coop::StorySource::Arrival)
         return;
     const auto* cause = Coop::Native::ActiveStory();
@@ -292,8 +324,16 @@ Json StoryTrace(const Json& aRequest)
         return {{"ok", false}, {"error", "incomplete story trace, reset and drain more often"}};
     for (auto& row : trace.captured)
         row[3] = TESObjectREFR::FormIdByHandle(row[3]);
+    for (auto& row : trace.crafts)
+    {
+        const auto handle = row[1];
+        row[1] = TESObjectREFR::FormIdByHandle(handle);
+        if (handle && !row[1])
+            trace.unknownCraft = true;
+    }
     // BGSEventProcessedEvent gives the final result, never the individual node decisions from 32374.
     return {{"ok", true}, {"on", enabled}, {"captured", trace.captured}, {"visited", trace.visited},
+            {"crafts", trace.unknownCraft ? Json(nullptr) : Json(trace.crafts)}, {"craft_visits", trace.craftVisits},
             {"processed", trace.processed}, {"outcomes", Hooks::Trace::StoryLog::Installed() ? Json(trace.outcomes) : Json(nullptr)}};
 }
 } // namespace

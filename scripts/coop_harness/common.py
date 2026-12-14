@@ -359,7 +359,6 @@ SALT_PILE, RAW_BEEF, COOKED_BEEF = 0x34CDF, 0x65C99, 0x721E8
 CRAFTING_LISTS = "_root.Menu.InventoryLists"
 CRAFTING_LIST = "_root.Menu.ItemList"
 CREATE_YES = 0
-CRAFT_RAISED = re.compile(r"HostEngine: story event (\d+) \(CRFT\) raised for ([0-9A-F]+)")
 CRITTER_SPAWNER = 0x6B45C
 VALDR, VALDR_QUEST = 0x411BA, 0x376EE
 STAGE_ON_DEATH = "defaultSetStageOnDeath"

@@ -15,6 +15,11 @@ from ..common import (
 )
 
 
+def guest_record(ctx, item):
+    """The host keeps the guest bag in its party record. The copy wears only the outfit."""
+    return ctx.player_command("host", {"cmd": "guest_item_count", "item": item}).get("count")
+
+
 def open_menus(ctx, game):
     # An unreadable status must not look like a closed menu.
     return (ctx.game(game).read_status(live=True) or {}).get("menus")

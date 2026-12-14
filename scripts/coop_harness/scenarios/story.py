@@ -11,7 +11,6 @@ from ..common import (
     COOKING_SPIT,
     CR03_QUEST,
     CR03_SPAWN_ALIAS,
-    CRAFT_RAISED,
     CREATED_ID,
     CREATE_YES,
     CRITTER_SPAWNER,
@@ -57,12 +56,13 @@ from ..common import (
     VOLUNRUUD_QUEST_ID,
     VOLUNRUUD_SCRIPT,
 )
-from ..actions.inventory import count_now, open_menus, wait_count
+from ..actions.inventory import count_now, guest_record, open_menus, wait_count
+from ..actions.magic import reading, status
 from ..actions.story import active_spells, counts_by_base, script_frames, story_trace, wait_for_answer
-from ..checks import Missing, inventory, quests, story, world
+from ..checks import Missing, findings, inventory, quests, story, world
 from ..checks.story import expected, present
 from ..errors import Inconclusive, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 from ..utilities import log
 
 GAMES = {"host": "", "guest": "client"}
@@ -139,45 +139,67 @@ def processed_event(ctx, game, event, since):
 
 def scenario_guest_craft_raises_story(ctx):
     """Cook the enabled recipe and follow the guest's CRFT event through the host's story manager."""
-    copy = guest_character(ctx)
-    host_mark, guest_mark = ctx.log_mark(""), ctx.log_mark("client")
-    since = ctx.engine_events("")[1]
-    ctx.player_command("client", {"cmd": "strip"})
-    for item in (SALT_PILE, RAW_BEEF):
-        ctx.console_on("client", f"player.additem {item:08X} 1")
+    with observing("preparing the guest's ingredients"):
+        ctx.player_command("client", {"cmd": "strip"})
+        for item in (SALT_PILE, RAW_BEEF):
+            ctx.console_on("client", f"player.additem {item:08X} 1")
+    armed = []
+    confirming = False
     try:
         ctx.open_crafting_station("client", COOKING_SPIT, "cooking spit")
         ctx.select_makeable_crafting_entry("client")
+        with observing("identifying the guest cook"):
+            cook = story.cook_identity(status(ctx, "client"), status(ctx, ""))
+
+        def portions():
+            return dict(guest=ctx.item_count("client", 0x14, COOKED_BEEF), recorded=guest_record(ctx, COOKED_BEEF))
+
+        until(ctx, "no cooked beef before creation", portions,
+              lambda row: inventory.counts(row, dict(guest=0, recorded=0)), 5, setup=True)
         ctx.tap_key("client", ACTIVATE_KEY)
         until(ctx, "guest asked whether to create the recipe", lambda: open_menus(ctx, "client"),
               lambda menus: inventory.menu_state(menus, "MessageBoxMenu", True), 5)
+        confirming = True
+        for who, game in GAMES.items():
+            armed.append(game)
+            with observing(f"[{who}] arming CRFT trace"):
+                story.craft_batch(reading(ctx, game, "story_trace", on=True))
         ctx.presses_box_button("client", CREATE_YES)
-        recipe = ctx.crafting_entries("client", "selectedEntry.text")
-        wait_count(ctx, f"guest cooked {recipe}", "client", 0x14, COOKED_BEEF, 1, 5)
-        wait_count(ctx, "guest copy carries the cooked beef", "", copy, COOKED_BEEF, 1, 10)
-        craft_ticket(ctx, copy, host_mark, guest_mark, since)
+        confirming = False
+        until(ctx, "one cooked beef in the guest bag and the host record", portions,
+              lambda row: inventory.counts(row, dict(guest=1, recorded=1)), 10)
+        craft_ticket(ctx, cook)
     finally:
+        for game in armed:
+            with cleanup(ctx):
+                reading(ctx, game, "story_trace", on=False)
+        if confirming:
+            # The normal exit accepts the first button, which would cook without a trace.
+            with cleanup(ctx):
+                ctx.presses_box_button("client", 1)
+                until(ctx, "guest cancelled creation", lambda: open_menus(ctx, "client"),
+                      lambda menus: inventory.menu_state(menus, "MessageBoxMenu", False), 3)
         with cleanup(ctx):
             ctx.leave_crafting_station("client", "cooking spit")
 
 
-def craft_ticket(ctx, copy, host_mark, guest_mark, since):
-    def sent():
-        return [line["text"] for line in ctx.log_trail("client", guest_mark)[0]
-                if "GuestWorldState: story event CRFT sent" in line["text"]]
+def craft_ticket(ctx, cook):
+    # A drain consumes the batch. Retries of one ticket can span several frames.
+    history = {}
 
-    def raised():
-        for line in ctx.log_trail("", host_mark)[0]:
-            if found := CRAFT_RAISED.search(line["text"]):
-                return dict(event=int(found[1]), actor=int(found[2], 16))
-        return {}
+    def drain():
+        gaps = []
+        for who, game in GAMES.items():
+            try:
+                history[who] = story.craft_batch(reading(ctx, game, "story_trace"), history.get(who))
+            except (Missing, Inconclusive) as error:
+                gaps.append(f"[{who}] {error}")
+        problems, pending = story.craft_result(history, cook, COOKING_SPIT, COOKED_BEEF)
+        return dict(history, cook=cook, problems=problems, pending=pending, gaps=gaps)
 
-    until(ctx, "guest sent its craft to the host", sent, lambda lines: [] if lines else ["no CRFT sent"], 5)
-    ticket = until(ctx, "host raised the guest's craft", raised,
-                   lambda row: [] if row else ["no raised CRFT event"], 10)
-    check(ctx, "craft raised for the guest's character", ticket,
-          lambda row: expected(row["actor"], copy, "craft actor"))
-    processed_event(ctx, "", ticket["event"], since)
+    row = until(ctx, "waiting for both CRFT outcomes", drain,
+                lambda r: [] if r["problems"] or r["gaps"] else r["pending"], 15)
+    check(ctx, "only the host judges the guest's craft", row, lambda r: findings(r["problems"], r["gaps"]))
 
 
 def scenario_guest_spawns_no_critters(ctx):

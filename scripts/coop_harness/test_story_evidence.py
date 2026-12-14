@@ -280,21 +280,89 @@ class StoryManager(unittest.TestCase):
             StoryActions.select_makeable_crafting_entry(ctx, "client")
         self.assertEqual(ctx.tap_key.call_count, 2)
 
-    def test_craft_uses_first_raised_ticket_and_rejects_the_wrong_actor_immediately(self):
-        for actor in (0x88, 0x99):
+    def cooking(self):
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        body = dict(session_id=2**40, life=3)
+        host, guest = Mock(), Mock()
+        ctx.game.side_effect = {"": host, "client": guest}.__getitem__
+        guest.read_status.return_value = dict(player_id=7, world={"20": dict(mod=body)}, menus=["MessageBoxMenu"])
+        host.read_status.return_value = dict(world={"20": {}, "88": dict(player=True, mod=body)})
+        ctx.item_count.side_effect = [0, 1, 1]
+        ctx.player_command.side_effect = [dict(ok=True), dict(count=0), dict(count=0), dict(count=1)]
+        empty = dict(ok=True, on=True, crafts=[], craft_visits=[], processed=[])
+        return ctx, host, guest, empty
+
+    def test_cooking_follows_both_tickets_across_drains_and_checks_both_bags(self):
+        ctx, host, guest, empty = self.cooking()
+        craft = [scenes.COOKING_SPIT, 0, scenes.COOKED_BEEF]
+        visit = [19, 7, 2**40, 3]
+        host.rpc.side_effect = [empty, dict(empty, crafts=[[19, *craft]], craft_visits=[visit]),
+                                dict(empty, crafts=[[19, *craft]], craft_visits=[visit], processed=[[8, True]]),
+                                dict(empty, processed=[[19, False]]), dict(empty, on=False)]
+        guest.rpc.side_effect = [empty, dict(empty, crafts=[[8, *craft]], processed=[[19, True]]),
+                                 dict(empty, processed=[[8, False]]), empty, dict(empty, on=False)]
+        scenes.scenario_guest_craft_raises_story(ctx)
+        ctx.open_crafting_station.assert_called_once_with("client", scenes.COOKING_SPIT, "cooking spit")
+        ctx.select_makeable_crafting_entry.assert_called_once_with("client")
+        ctx.presses_box_button.assert_called_once_with("client", scenes.CREATE_YES)
+        self.assertEqual(ctx.item_count.call_args_list, [call("client", 20, scenes.COOKED_BEEF)] * 3)
+        record = call("host", dict(cmd="guest_item_count", item=scenes.COOKED_BEEF))
+        self.assertEqual(ctx.player_command.call_args_list[1:], [record] * 3)
+        for game in (host, guest):
+            self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="story_trace", on=True)),
+                                                       *[call(dict(cmd="story_trace"))] * 3,
+                                                       call(dict(cmd="story_trace", on=False))])
+        ctx.leave_crafting_station.assert_called_once()
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_cook_setup_needs_the_current_copy_and_cancels_on_a_failed_arm(self):
+        ctx, host, guest, empty = self.cooking()
+        host.read_status.return_value["world"]["88"]["mod"] = dict(session_id=2**40, life=2)
+        with self.assertRaisesRegex(Inconclusive, "life"):
+            scenes.scenario_guest_craft_raises_story(ctx)
+        ctx.tap_key.assert_not_called()
+
+        ctx, host, guest, empty = self.cooking()
+        host.rpc.side_effect = [empty, dict(ok=False, error="host stop")]
+        guest.rpc.side_effect = [dict(ok=False, error="guest arm"), dict(empty, on=False)]
+        ctx.presses_box_button.side_effect = lambda *_: guest.read_status.return_value.update(menus=["Crafting Menu"])
+        with self.assertRaisesRegex(Inconclusive, "guest arm"):
+            scenes.scenario_guest_craft_raises_story(ctx)
+        ctx.presses_box_button.assert_called_once_with("client", 1)
+        for game in (host, guest):
+            game.rpc.assert_called_with(dict(cmd="story_trace", on=False))
+        ctx.leave_crafting_station.assert_called_once()
+        self.assertIn("host stop", str(ctx.cleanup_errors[0]))
+
+    def test_craft_requires_guest_suppression_and_attributed_host_processing(self):
+        craft = [scenes.COOKING_SPIT, 10, scenes.COOKED_BEEF]
+        host = dict(ok=True, on=True, crafts=[[19, *craft]], craft_visits=[[19, 7, 81, 3]], processed=[[19, True]])
+        guest = dict(ok=True, on=True, crafts=[[8, *craft]], craft_visits=[], processed=[[8, False]])
+        cook = dict(player=7, actor=81, life=3)
+        self.assertEqual(story.craft_result(dict(guest=guest, host=host), cook, craft[0], craft[2]), ([], []))
+        for h, g, verdict, detail in (
+                (host, dict(guest, processed=[[8, True]]), Failure, "guest.*started"),
+                (host, dict(guest, craft_visits=[[8, 0, 0, 0]]), Failure, "guest.*visited"),
+                (dict(host, craft_visits=[]), guest, Failure, "host.*visit"),
+                (dict(host, craft_visits=[[19, 1, 81, 3]]), guest, Failure, "player"),
+                (dict(host, craft_visits=[[19, 7, 82, 3], [19, 7, 81, 3]]), guest, Failure, "actor"),
+                (dict(host, craft_visits=[[19, 7, 81, 2]]), guest, Failure, "life"),
+                (dict(host, crafts=[[19, 42, 10, 99]]), guest, Failure, "workbench.*item"),
+                (dict(host, crafts=[[19, *craft], [20, *craft]]), guest, Failure, "tickets"),
+                (dict(host, crafts=[]), guest, Failure, "host.*no CRFT"),
+                (dict(host, processed=[[8, False]]), guest, Failure, "19.*pending"),
+                (host, dict(guest, processed=[]), Failure, "8.*pending"),
+                (host, dict(guest, processed=[[8, 0]]), Inconclusive, "processed"),
+                (dict(host, crafts=None), guest, Inconclusive, "workbench"),
+                (dict(host, craft_visits=None), guest, Inconclusive, "craft_visits"),
+                (dict(host, on=False), dict(guest, processed=[[8, True]]), Failure, "guest.*started"),
+                (dict(ok=False, error="overflow"), guest, Inconclusive, "overflow")):
             ctx = Mock(wait_for=wait, failure=Failure)
-            ctx.log_trail.side_effect = [
-                ([{"text": "GuestWorldState: story event CRFT sent"}], 3),
-                ([{"text": f"HostEngine: story event 19 (CRFT) raised for {actor:X}"}], 7)]
-            ctx.story_event_outcome.return_value = False
-            if actor == 0x88:
-                scenes.craft_ticket(ctx, 0x88, 2, 4, 6)
-                ctx.story_event_outcome.assert_called_once_with("", 19, 6)
-            else:
-                with self.assertRaisesRegex(Failure, "craft actor"):
-                    scenes.craft_ticket(ctx, 0x88, 2, 4, 6)
-                ctx.story_event_outcome.assert_not_called()
-            self.assertEqual(ctx.log_trail.call_count, 2)
+            ctx.game.side_effect = {key: Mock(rpc=Mock(return_value=reply))
+                                    for key, reply in (("", h), ("client", g))}.__getitem__
+            with self.subTest(detail=detail), self.assertRaisesRegex(verdict, detail) as error:
+                scenes.craft_ticket(ctx, cook)
+            self.assertIs(type(error.exception), verdict)
 
     def test_souls_require_all_art_a_directed_guest_stream_and_exact_final_gains(self):
         before = dict(host=2, guest=0)

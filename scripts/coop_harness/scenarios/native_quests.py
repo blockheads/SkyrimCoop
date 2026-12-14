@@ -1,6 +1,6 @@
 """Read Skyrim's journals, roles, stage dispatch and story-manager outcomes."""
 from . import native_followers, pickup, population
-from ..actions.inventory import open_menus
+from ..actions.inventory import guest_record, open_menus
 from ..checks import Missing, inventory, quests
 from ..checks.story import expected
 from ..common import ACTIVATE_KEY, BANNERED_MARE, CR03_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, LYDIA, SWEETROLL, TAB_KEY
@@ -196,10 +196,6 @@ def wait_for_fragment(ctx, stack_id):
     until(ctx, f"host gift stack {stack_id} finishes",
           lambda: [s for s in host_stacks(ctx) if s["id"] == stack_id],
           lambda rows: expected(rows, [], "stranded host frames"), 10)
-
-
-def guest_record(ctx, item):
-    return ctx.player_command("host", {"cmd": "guest_item_count", "item": item}).get("count")
 
 
 def gift_finished(host, guest, before, after, recorded):
