@@ -553,12 +553,28 @@ class DismountChecks(unittest.TestCase):
         copy = [110, 186, 110, 98, 82, 65, 48, 43]
         self.bodies, self.events = exit_samples(self.before, {"host": copy, "guest": self.path})
         self.bodies["host"][-2]["pelvis"][0] += 990
-        jumps = self.review().failures
+        jumps = [issue for issue in self.review().failures if "pelvis step" in issue]
         self.assertEqual(len(jumps), 4)
         self.assertIn("height +76.0", jumps[0])
         self.assertIn("height -76.0", jumps[1])
         self.assertIn("pelvis step 990", jumps[2])
         self.assertIn("pelvis step 990", jumps[3])
+
+    def test_shared_rise_above_the_seat_fails_even_when_both_paths_agree(self):
+        # M7 at 03:06 with the roles reversed. Sample both rises, then give them the same landing.
+        paths = {"guest": [0, 4.9, 14.9, 28.5, 43.6, 56, 60.1, 49.9, 36, 19.2, -0.3, -21.8, -44.3, -64.6],
+                 "host": [0, 4.9, 14.3, 29, 43.2, 55, 58.4, 50.5, 38.6, 19, 0, -22, -44, -64.6]}
+        self.bodies, self.events = exit_samples(self.before, paths)
+        self.both_get_off()
+        report = rider_motion(self.before, ["host", "guest"], self.bodies, self.events, 20000)
+        self.assertFalse(report.missing)
+        self.assertEqual(len(report.failures), 2)
+        self.assertIn("[host] guest passenger rose 58.4", report.failures[0])
+        self.assertIn("[guest] guest passenger rose 60.1", report.failures[1])
+
+    def test_a_hidden_seat_cannot_establish_the_passengers_starting_height(self):
+        self.bodies["guest"][0]["flags_3d"] = 1 << 20
+        self.assertIn("no visible passenger seat", " ".join(self.review().missing))
 
     def test_missing_subject_leaves_the_other_screen_measurable(self):
         del self.bodies["host"][2]["subject"]

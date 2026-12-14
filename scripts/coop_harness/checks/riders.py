@@ -186,6 +186,24 @@ def check_visibility(report, label, track, pressed, end, *, boarding, owner, bot
             report.failures.append(f"{label} actor step {step:.1f} at {(b['t']-pressed)/1e6:+.3f}s, limit {limit:.1f}")
 
 
+def check_passenger_rise(report, label, visible, pressed):
+    """A passenger standing up on a stopped horse can look identical on both screens."""
+    seat = next((row for row in reversed(visible) if row["t"] < pressed), None)
+    if not seat:
+        report.missing.append(f"{label} no visible passenger seat before E")
+        return
+    peak = max((row for row in visible if row["t"] >= pressed), key=lambda row: row["pelvis"][2], default=None)
+    if not peak:
+        report.missing.append(f"{label} no visible passenger after E")
+        return
+    rise = max(0.0, peak["pelvis"][2] - seat["pelvis"][2])
+    detail = f"{label} passenger rose {rise:.1f} above seat at {(peak['t']-pressed)/1e6:+.3f}s"
+    if rise > STEP_FLOOR:
+        report.failures.append(f"{detail}, limit {STEP_FLOOR:.1f}")
+    else:
+        report.notes.append(detail)
+
+
 def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None, both_exit=False):
     label = f"[{screen}] {player}"
     rider = before["riders"][PLAYERS[player]]
@@ -210,6 +228,8 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, bo
     last = track[-1]
     visible = [(i, row["t"]) for i, row in enumerate(track) if drawn(row)]
     track = [row for row in track if drawn(row)]
+    if not boarding and rider["handle"] != before["horse"]["driver"]:
+        check_passenger_rise(report, label, track, pressed)
     if not track:
         return None
     roots = [(math.dist(row["position"], row["position_3d"]), row["t"]) for row in track

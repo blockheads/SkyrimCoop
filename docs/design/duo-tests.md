@@ -61,7 +61,7 @@ M7 also found a smaller shove. On the guest's game the horse moved 7.8 units sid
 one frame after the host copy resumed collision. That fails the sideways check below.
 
 The next road ride, `20261214-030655-review` on `b38096d0c`, recorded a **live
-failure**. All seven transitions passed when replayed with both capsule filters
+failure**. The collision check passed when replayed with both capsule filters
 from the same frame. At +2.657 s in M7 the guest saw the host copy's collision
 come on while the horse's was off. At +2.673 s the copy's went off again, before
 the horse's returned at +2.711 s. The earlier check read the copy alone. The
@@ -75,6 +75,13 @@ sideways. The guest copy's gap from the horse went from 24.3 to 239.5 with D,
 crossing the combined 49.8-unit radius. The pass-through flag changed from true
 to false. In M7 the horse moved about 0.1 units on each game. The rear view lost
 the other rider as each camera returned to first person after standing.
+
+Watching the half-speed recording at 63.3 s exposed a separate M7 **failure**.
+The passenger stood up on the saddle before dropping. The pelvis rose 60.1 units
+on the host at +2.846 s and 58.4 on the guest at +3.019 s. Both rose gradually
+along the same path, so the step and owner comparisons passed. The seat check
+below catches both, and the same rise in `20261214-022211-review`. Neither M3
+shows a rise above 0.2 units. The cameras hid part of the landing.
 
 ## Record a whole ride
 
@@ -388,6 +395,12 @@ Longer captures may need to drain during the wait because tracked bodies share a
 Keep the existing dismount check for a 3D step above `max(40, 1500 × seconds)` game units on
 either game. Report rider, screen, elapsed time, distance, vertical change and limit. Never
 apply the instant passenger boarding exception to an exit.
+
+**Passenger height.** On each screen separately, compare the highest visible
+pelvis after E with the last visible seat before E. On a stopped horse a passenger
+must not rise by more than the 40-unit step allowance over the whole exit.
+Missing either observation leaves the check inconclusive. The driver swings a leg
+over the saddle and has a different path.
 
 **Landing.** A passenger can fall for half a second after the graph shows standing.
 Keep the exit open until each departing owner is on the ground and the seat, collision
