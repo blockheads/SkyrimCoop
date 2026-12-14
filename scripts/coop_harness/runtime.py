@@ -661,6 +661,8 @@ class Runtime:
         renders (Vulkan presents to it); only the window is invisible. Prefers Xorg's dummy driver,
         which reports a real 60 Hz mode: on Xvfb (0 Hz) DXVK divides by zero in Skyrim's renderer init."""
         _game = ctx.game(_game)
+        if not shutil.which("xdpyinfo"):
+            raise ctx.failure("Off-screen displays require xdpyinfo (x11-utils on Debian and Ubuntu)")
         socket = Path("/tmp/.X11-unix") / f"X{_game.display.lstrip(':')}"
 
         def ready():

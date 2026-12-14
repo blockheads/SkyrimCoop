@@ -1,5 +1,6 @@
 """Exercise the review path without starting a display or opening a game."""
 import argparse
+from contextlib import ExitStack
 import json
 import subprocess
 import tempfile
@@ -102,27 +103,52 @@ class Review(unittest.TestCase):
 
 
 class GameDisplay(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        self.ctx.allow_instance_user = Mock()
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch("coop_harness.runtime.Path.exists", return_value=True))
+        stack.enter_context(patch("coop_harness.runtime.Path.mkdir"))
+        self.which = stack.enter_context(patch("coop_harness.runtime.shutil.which", return_value="/usr/bin/xdpyinfo"))
+        self.probe = stack.enter_context(patch("coop_harness.runtime.subprocess.run"))
+        self.launch = stack.enter_context(patch("coop_harness.runtime.subprocess.Popen"))
+
     def test_stale_socket_does_not_count_as_a_running_display(self):
         # The X99 socket survived a stopped dummy server. Steam never got a working display.
-        ctx = Session()
-        self.addCleanup(ctx.close)
-        ctx.allow_instance_user = Mock()
-        with (patch("coop_harness.runtime.Path.exists", return_value=True),
-              patch("coop_harness.runtime.Path.mkdir"),
-              patch("coop_harness.runtime.subprocess.run", side_effect=[Mock(returncode=1), Mock(returncode=0)]),
-              patch("coop_harness.runtime.subprocess.Popen") as launch):
-            ctx.ensure_virtual_display(_game=ctx.host)
-        launch.assert_called_once()
-        self.assertIn(ctx.host.display, launch.call_args.args[0])
-        ctx.allow_instance_user.assert_called_once_with(_game=ctx.host)
+        self.probe.side_effect = [Mock(returncode=1), Mock(returncode=0)]
+        self.ctx.ensure_virtual_display(_game=self.ctx.host)
+        self.launch.assert_called_once()
+        self.assertIn(self.ctx.host.display, self.launch.call_args.args[0])
+        self.ctx.allow_instance_user.assert_called_once_with(_game=self.ctx.host)
 
     def test_a_live_display_is_reused(self):
-        ctx = Session()
-        self.addCleanup(ctx.close)
-        ctx.allow_instance_user = Mock()
-        with (patch("coop_harness.runtime.Path.exists", return_value=True),
-              patch("coop_harness.runtime.subprocess.run", return_value=Mock(returncode=0)),
-              patch("coop_harness.runtime.subprocess.Popen") as launch):
-            ctx.ensure_virtual_display(_game=ctx.guest)
-        launch.assert_not_called()
-        ctx.allow_instance_user.assert_called_once_with(_game=ctx.guest)
+        self.probe.return_value.returncode = 0
+        self.ctx.ensure_virtual_display(_game=self.ctx.guest)
+        self.launch.assert_not_called()
+        self.ctx.allow_instance_user.assert_called_once_with(_game=self.ctx.guest)
+
+    def test_missing_probe_is_reported_before_launch(self):
+        self.which.return_value = None
+        with self.assertRaisesRegex(Failure, "xdpyinfo"):
+            self.ctx.ensure_virtual_display(_game=self.ctx.host)
+        self.launch.assert_not_called()
+        self.ctx.allow_instance_user.assert_not_called()
+
+    def test_a_server_that_exits_fails_immediately(self):
+        self.probe.return_value.returncode = 1
+        self.launch.return_value.poll.return_value = 1
+        with (patch("coop_harness.runtime.time.sleep") as wait,
+              self.assertRaisesRegex(Failure, "Off-screen X server")):
+            self.ctx.ensure_virtual_display(_game=self.ctx.host)
+        wait.assert_not_called()
+        self.ctx.allow_instance_user.assert_not_called()
+
+    def test_a_hung_display_cannot_delay_startup_indefinitely(self):
+        self.probe.side_effect = subprocess.TimeoutExpired("xdpyinfo", 2)
+        self.launch.return_value.poll.return_value = None
+        with (patch("coop_harness.runtime.time.monotonic", side_effect=[10, 21]),
+              self.assertRaisesRegex(Failure, "Off-screen X server")):
+            self.ctx.ensure_virtual_display(_game=self.ctx.guest)
+        self.ctx.allow_instance_user.assert_not_called()

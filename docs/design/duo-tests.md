@@ -38,6 +38,8 @@ excess of 61 units. On one frame its 3D was 1,003 units from its reference.
 
 ## Record a whole ride
 
+Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that
+the X server responds before starting Steam. Recording also needs FFmpeg with X11 capture.
 On a freshly loaded Riverwood duo, run `scripts/coop_test.py scenario native-mounts --review`.
 The runner prints the review directory. Keep the duo only for the live test. Inspect the
 files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fails review.
