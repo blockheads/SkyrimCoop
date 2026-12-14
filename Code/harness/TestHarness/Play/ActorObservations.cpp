@@ -1,10 +1,10 @@
 #include <AI/Movement/PlayerControls.h>
 #include <Diagnostics/Snapshot.h>
+#include <Interface/Menus/HUDMenu.h>
 #include <Interface/UI.h>
 #include <Magic/ActorMagicCaster.h>
 #include <Misc/SubtitleManager.h>
 #include <PlayerCharacter.h>
-#include <Primitives.h>
 #include <TestHarness/Play/ActorFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -12,7 +12,6 @@
 #include <VersionDb.h>
 #include <array>
 #include <chrono>
-#include <cstddef>
 #include <string>
 
 namespace TestHarness
@@ -21,32 +20,23 @@ namespace
 {
 using Json = nlohmann::json;
 
-// HUDMenu builds this list in 51610. A queued show message (52844) can be refused by
-// EnemyHealth (51672), so read the accepted target, not the last request.
+// EnemyHealth can refuse a queued show message (52844). Read the accepted target.
 Json HealthBarTarget()
 {
-    struct Meter
-    {
-        const void* vtable;
-        std::byte pad08[0x20];
-        uint32_t handle;
-        std::byte pad2C[8];
-        uint32_t mode;
-    };
-    static_assert(offsetof(Meter, handle) == 0x28 && offsetof(Meter, mode) == 0x34);
-
     auto* ui = UI::Get();
-    const auto* hud = ui ? ui->FindMenuByName("HUD Menu") : nullptr;
-    if (!hud)
+    const auto* hud = ui ? static_cast<HUDMenu*>(ui->FindMenuByName("HUD Menu")) : nullptr;
+    if (!hud || !hud->objects.data)
         return nullptr;
 
     POINTER_SKYRIMSE(void, enemyHealthVtable, 215382);
-    const auto* objects = reinterpret_cast<const GameArray<const Meter*>*>(reinterpret_cast<const std::byte*>(hud) + 0x40);
-    if (!objects->data || !enemyHealthVtable.Get())
-        return nullptr;
-    for (const auto* object : *objects)
-        if (object && object->vtable == enemyHealthVtable.Get())
-            return object->mode ? TESObjectREFR::FormIdByHandle(object->handle) : 0;
+    const auto* vtable = enemyHealthVtable.Get();
+    for (const auto* object : hud->objects)
+    {
+        if (!object || !vtable || object->vtable != vtable)
+            continue;
+        const auto* meter = static_cast<const EnemyHealth*>(object);
+        return meter->mode ? TESObjectREFR::FormIdByHandle(meter->handle) : 0;
+    }
     return nullptr;
 }
 
