@@ -200,7 +200,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         const Actor* identity{};
         uint32_t form{};
         ActorKey key;
-        std::optional<Location> goal;
+        std::optional<DriveGoal> goal;
         uint16_t level{};
         bool player{}, reportedScene{};
         BGSScene* scene{};
@@ -291,6 +291,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::vector<Body> driven;
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
         [[nodiscard]] const Body* Driven(const Actor* apActor) const;
+        [[nodiscard]] const Body* MovementBody(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
     ChooseOverlaps m_chooseOverlaps;

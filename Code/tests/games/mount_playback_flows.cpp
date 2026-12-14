@@ -70,6 +70,30 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
     CHECK(benGame.native.starts == 1);
 }
 
+TEST_CASE_METHOD(RideGames, "A guest stops on a slope with the saddle at the same height on every game",
+                 "[mounts][bank][req:general/close-enough:R1][req:features/mounts:R2]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    // Riverwood W2. The two games agree horizontally. The host's controller rests 14.65 units higher.
+    const Location bank{hall, 12, 0, -256.17f};
+    home.playback.floor[bay.actor] = -241.52f;
+    cyGame.playback.floor[bay.actor] = -269.f;
+    benGame.playback.locations[benGame.playback.sources.back().handle] = bank;
+    Frame(6);
+    now += 200;
+    Frame(8);
+    const auto* track = host.Movement().Current(bay.actor);
+    REQUIRE(track);
+    REQUIRE(track->driver == second);
+    REQUIRE(track->resting);
+    for (const auto* view : {&home, &cyGame})
+    {
+        REQUIRE(view->playback.targets.at(bay.actor).place == bank);
+        CHECK(view->playback.positions.at(bay.actor).z == bank.z);
+    }
+}
+
 TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back the pose between movement samples",
                  "[mounts][hand-back][copies][guest-own-npc][req:features/mounts:R1][req:features/mounts:R3]"
                  "[req:general/same-on-every-game:R4]")

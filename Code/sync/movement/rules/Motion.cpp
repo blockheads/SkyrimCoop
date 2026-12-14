@@ -6,6 +6,11 @@
 
 namespace Coop
 {
+namespace
+{
+constexpr float kPlaceDistance = 64.f;
+}
+
 LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
 {
     if (aX * aX + aY * aY + aZ * aZ < 0.25f)
@@ -15,13 +20,15 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
     return {aX * c - aY * s, aX * s + aY * c, aZ};
 }
 
-float CopyHeight(float aX, float aY, float aZ, const Location& aGoal)
+float CopyHeight(float aX, float aY, float aZ, const DriveGoal& aGoal)
 {
-    // 19790 writes the controller's result. Within half a unit horizontally
-    // the two controller types may still disagree about the floor.
-    const auto dx = aGoal.x - aX;
-    const auto dy = aGoal.y - aY;
-    return dx * dx + dy * dy < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ;
+    // A driven horse on a slope can rest well above the driver's saddle path.
+    // Follow that path only over the same spot. Walkers keep their own floor at a ledge.
+    const auto& at = aGoal.place;
+    const float band = aGoal.ridden ? kPlaceDistance : 4.f;
+    const auto dx = at.x - aX;
+    const auto dy = at.y - aY;
+    return dx * dx + dy * dy < 0.25f && std::abs(at.z - aZ) < band ? at.z : aZ;
 }
 
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
@@ -223,7 +230,7 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
 
 bool ArrivesAt(const Location& aFrom, const Location& aTo)
 {
-    return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > 64.f;
+    return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > kPlaceDistance;
 }
 
 bool Reached(const Location& aSeen, const Location& aGoal)
@@ -278,8 +285,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    if (aJump || at.collides != aTarget.collides ||
-        std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) > 64.f)
+    if (aJump || at.collides != aTarget.collides || ArrivesAt(at, aTarget))
         return TravelStep::Place;
     if (!aTarget.collides || !aTarget.grounded)
         return at == aTarget ? TravelStep::Hold : TravelStep::Place;

@@ -58,16 +58,20 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
     }
 }
 
-void FakePlayback::SetDriveTargets(std::span<const Controller> aTargets)
+void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
 {
     targets.clear();
-    for (const auto& [key, place] : aTargets)
+    for (const auto& [key, goal] : aTargets)
     {
         if (!Live(key))
             continue;
-        targets[key.body.actor] = place;
+        const auto& place = goal.place;
+        targets[key.body.actor] = goal;
         moves.push_back(TravelStep::Drive);
         positions[key.body.actor] = place;
+        // The controller writes back its own floor after a grounded step.
+        if (const auto it = floor.find(key.body.actor); it != floor.end())
+            positions[key.body.actor].z = CopyHeight(place.x, place.y, it->second, goal);
     }
 }
 
