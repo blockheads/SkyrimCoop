@@ -21,6 +21,7 @@ class Mounts
         return m_inputs;
     }
     [[nodiscard]] std::optional<ActorLife> Driving() const;
+    [[nodiscard]] bool RidingAlong() const;
     void FinalSample(GameLoop, const ActorSample& aSample);
 
     void Update(GameLoop);

@@ -314,6 +314,77 @@ TEST_CASE_METHOD(RideGames, "A stale passenger press after driver detach leaves 
     Drive(benGame);
 }
 
+TEST_CASE_METHOD(RideGames, "A passenger standing on the saddle slides off without pushing the driver's horse",
+                 "[mounts][passengers][slide][req:features/mounts:R3][req:general/close-enough:R2]")
+{
+    Drive(home);
+    JoinSeat(benGame);
+    auto& rider = benGame.playback.player.emplace(Location{hall, 10, 0, -18});
+    Frame(200);
+    // M3 in Riverwood. The passenger's controller still reports ground while sliding down
+    // the horse's flank. A colliding copy climbs up the other game's horse instead.
+    home.playback.floor[second.actor] = 9;
+    benGame.Dismount();
+    for (int i = 0; i < 8; ++i)
+    {
+        Frame();
+        if (!home.native.links.contains(second.actor))
+            REQUIRE_FALSE(home.playback.positions.at(second.actor).collides);
+    }
+    for (int step = 0; step < 20; ++step)
+    {
+        rider.x += 0.8f;
+        rider.z -= 1;
+        Frame(20);
+    }
+    REQUIRE(home.Ride().passengers.empty());
+    REQUIRE(home.native.steering.contains(first.actor));
+    REQUIRE(rider.collides);
+    for (const auto* viewer : {&home, &cyGame})
+    {
+        const auto& copy = viewer->playback.positions.at(second.actor);
+        CHECK_FALSE(viewer->playback.targets.contains(second.actor));
+        CHECK_FALSE(copy.collides);
+        CHECK(copy.z < -18);
+        CHECK(copy.z >= rider.z);
+    }
+    rider.grounded = false;
+    rider.z -= 46;
+    Frame(125);
+    CHECK_FALSE(home.playback.positions.at(second.actor).collides);
+    home.playback.floor.erase(second.actor);
+    rider.grounded = true;
+    rider.z = -135;
+    Frame(250);
+    for (const auto* viewer : {&home, &cyGame})
+    {
+        CHECK(viewer->playback.targets.contains(second.actor));
+        CHECK(viewer->playback.positions.at(second.actor) == rider);
+    }
+}
+
+TEST_CASE_METHOD(RideGames, "A passenger put off onto high ground regains collision even without a fall",
+                 "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    auto& rider = home.playback.player.emplace(Location{hall, 10, 0, 120});
+    Frame(200);
+    benGame.Dismount();
+    Frame(10);
+    REQUIRE_FALSE(home.native.links.contains(first.actor));
+    rider.x += 22;
+    Frame(200);
+    CHECK_FALSE(cyGame.playback.positions.at(first.actor).collides);
+    now += 2500;
+    Frame(250);
+    for (const auto* viewer : {&benGame, &cyGame})
+    {
+        CHECK(viewer->playback.targets.contains(first.actor));
+        CHECK(viewer->playback.positions.at(first.actor) == rider);
+    }
+}
+
 TEST_CASE_METHOD(RideGames, "A seat overrides passenger movement only until detach, even without an exit clip",
                  "[mounts][passengers][ride-end][req:features/mounts:R2][req:features/mounts:R3]")
 {

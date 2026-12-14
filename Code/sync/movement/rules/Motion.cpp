@@ -233,6 +233,16 @@ bool ArrivesAt(const Location& aFrom, const Location& aTo)
     return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > kPlaceDistance;
 }
 
+bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow)
+{
+    // A passenger can stand on the horse for half a second before falling. The copy
+    // follows that path until the landing. A blocked exit on a ledge must also expire.
+    if (aSeat.rider != aRider || aSeat.place.cell != aPlace.cell || aPlace.lying || aNow < aSeat.tick ||
+        aNow - aSeat.tick >= 2000)
+        return false;
+    return !aPlace.grounded || !ArrivesAt(aSeat.place, aPlace);
+}
+
 bool Reached(const Location& aSeen, const Location& aGoal)
 {
     // A warp cannot set the controller's ground contact. Havok also rounds its final position.

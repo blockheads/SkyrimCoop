@@ -20,6 +20,13 @@ struct MovementHistory
     bool jumped{};
 };
 
+struct PassengerSeat
+{
+    ActorLife rider;
+    Location place;
+    uint64_t tick{};
+};
+
 using FallenActor = std::variant<ActorSource, ActorKey>;
 
 struct LocalStep

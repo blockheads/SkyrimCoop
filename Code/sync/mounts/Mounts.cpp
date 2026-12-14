@@ -138,6 +138,14 @@ std::optional<ActorLife> Mounts::Driving() const
     return {};
 }
 
+bool Mounts::RidingAlong() const
+{
+    const auto* row = Find(m_links, m_local.actor);
+    // A local passenger's link carries the accepted boarding action. A driver has only a press.
+    return row && row->phase == LinkPhase::Linked && row->link.rider == m_local && row->installed &&
+           row->link.action != ActionId{};
+}
+
 void Mounts::FinalSample(GameLoop, const ActorSample& aSample)
 {
     if (Driving() == aSample.body)

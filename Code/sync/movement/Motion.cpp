@@ -77,7 +77,7 @@ void Motion::Report(const MovementReport& aReport, std::optional<int32_t> aLight
 }
 
 std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, const CopyView& aActors,
-                                           uint64_t aNow, std::optional<ActorLife> aDriving,
+                                           uint64_t aNow, std::optional<ActorLife> aDriving, bool aPassenger,
                                            std::optional<int32_t> aLight)
 {
     if (!m_pPort || !m_session.AcceptingInput())
@@ -105,7 +105,7 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         const auto* track = Find(m_tracks, id);
         if (track && track->jump && track->state.resting && track->state.writer == m_session.Local())
             continue;
-        const auto place = m_pPort->ReadLocation(source);
+        auto place = m_pPort->ReadLocation(source);
         if (!place || !ValidLocation(*place) || m_ragdolls.contains(id))
             continue;
         if (source.body == aDriving && track && track->state.writer == aActors.here)
@@ -113,12 +113,24 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         const auto* row = Find(aActors.actors, id);
         if (row && row->record.actor.state.dead)
         {
+            if (source.body == aActors.local)
+                m_seat.reset();
             if (track && track->state.latest.body == source.body)
                 if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow))
                     Report(*report);
         }
         else
         {
+            if (source.body == aActors.local)
+            {
+                if (aPassenger)
+                    m_seat = PassengerSeat{source.body, *place, aNow};
+                else if (m_seat && (aDriving || !LeavingSeat(*m_seat, source.body, *place, aNow)))
+                    m_seat.reset();
+                // This is a playback instruction. The local controller keeps its real collisions.
+                if (m_seat)
+                    place->collides = false;
+            }
             // Compare consecutive native observations, even while awaiting a reliable start's action ID.
             auto& history = m_history[id];
             if (history.previous)

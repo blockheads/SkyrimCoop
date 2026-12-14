@@ -33,7 +33,8 @@ class Motion
 
     [[nodiscard]] std::optional<ActorSample> Capture(GameLoop, std::span<const ActorSource> aSources,
                                                      const CopyView& aActors, uint64_t aNow,
-                                                     std::optional<ActorLife> aDriving, std::optional<int32_t> aLight);
+                                                     std::optional<ActorLife> aDriving, bool aPassenger,
+                                                     std::optional<int32_t> aLight);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
     void Present(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
@@ -57,6 +58,7 @@ class Motion
     Session& m_session;
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
+    std::optional<PassengerSeat> m_seat;
     std::map<SubjectId, Track> m_tracks;
     std::set<SubjectId> m_ragdolls;
     std::map<SubjectId, MovementHistory> m_history;

@@ -6,6 +6,7 @@
 
 namespace Coop
 {
+[[nodiscard]] bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow);
 [[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
                                       std::span<const Location> aPlayers, bool aActive);
 [[nodiscard]] std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,

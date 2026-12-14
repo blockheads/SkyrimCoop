@@ -88,6 +88,29 @@ TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]"
     CHECK(ClockOrigin{{202000}, {2000}}.Local({UINT64_MAX}).value == UINT64_MAX);
 }
 
+TEST_CASE("The ground at the saddle is not the passenger's landing", "[mounts][slide][copy-step]")
+{
+    const ActorLife body{SubjectId{14}, LifeId{1}};
+    const Location seat{SubjectId{1}, 10, 0, -18};
+    const PassengerSeat last{body, seat, 1000};
+    auto at = seat;
+    at.z = -38;
+    CHECK(LeavingSeat(last, body, at, 1400));
+    CHECK_FALSE(LeavingSeat(last, {body.actor, LifeId{2}}, at, 1400));
+    CHECK_FALSE(LeavingSeat(last, body, at, 4000));
+    at.z = -120;
+    at.grounded = false;
+    CHECK(LeavingSeat(last, body, at, 1600));
+    at.grounded = true;
+    CHECK_FALSE(LeavingSeat(last, body, at, 1700));
+    at = seat;
+    at.lying = true;
+    CHECK_FALSE(LeavingSeat(last, body, at, 1400));
+    at = seat;
+    at.cell = SubjectId{2};
+    CHECK_FALSE(LeavingSeat(last, body, at, 1400));
+}
+
 TEST_CASE("Landing tolerates controller rounding and rest still steps the capsule", "[copy-step]")
 {
     const ActorLife body{SubjectId{1}, LifeId{1}};
