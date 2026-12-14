@@ -1,7 +1,7 @@
 """Record both games around one press. The live waits and the evidence have different lifetimes."""
 import json
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 
 from ..checks.riders import rider_motion
 from ..checks.mounts import PLAYERS
@@ -72,6 +72,26 @@ def save_transition(ride, section, before, players, boarding, capture, animation
             ride.findings.append(f"{section} {group} {line}")
 
 
+def watch_drive(ride, driver):
+    if not vars(ride.ctx).get("review_dir"):
+        return nullcontext()
+    return watch_ride(ride, "W1-host" if driver == "host" else "W2-guest")
+
+
+def save_drive(ride, section, before, capture, folder):
+    """Keep the controller and the drawn horse through the stop, even if they never agree."""
+    path = folder / "drive.json"
+    path.write_text(json.dumps(dict(before=before, last=ride.last, frames=capture.rows, gaps=capture.gaps)) + "\n")
+    for gap in capture.gaps:
+        ride.findings.append(f"{section} INCONCLUSIVE {gap}")
+    for who, row in ride.last.items():
+        # Terrain rays skip actors. The central column is the ground under the horse's root.
+        game = ride.ctx.game(who)
+        floor = ride.ctx.terrain_scan(game.name, at=row["horse"]["position"], radius=100, cell=25,
+                                      up=200, down=300, seconds=3)
+        (folder / f"{who}-terrain.json").write_text(json.dumps(floor) + "\n")
+
+
 @contextmanager
 def watch_ride(ride, section, *players, boarding=None):
     if ride.recording:
@@ -88,7 +108,7 @@ def watch_ride(ride, section, *players, boarding=None):
         with animation, ExitStack() as cleanup:
             for who, row in before.items():
                 forms = [row["riders"][PLAYERS[player]]["form"] for player in players]
-                capture.start(cleanup, who, forms)
+                capture.start(cleanup, who, forms or [row["horse"]["form"]])
             for who in PLAYERS:
                 ctx.held_a_frame(who)
             ride.recording = capture
@@ -98,7 +118,10 @@ def watch_ride(ride, section, *players, boarding=None):
         ride.recording = None
         if active:
             try:
-                save_transition(ride, section, before, players, boarding, capture, animation)
+                if players:
+                    save_transition(ride, section, before, players, boarding, capture, animation)
+                else:
+                    save_drive(ride, section, before, capture, animation.dir)
             except Exception as error:
                 # Keep the live failure (or interruption) and surface a second failure to collect evidence.
                 message = f"{section} INCONCLUSIVE ride evidence: {error}"

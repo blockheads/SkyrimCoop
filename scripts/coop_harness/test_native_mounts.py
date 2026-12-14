@@ -34,7 +34,7 @@ def views(driver=None, passenger=False):
                                    target=base if seated else 0, pending=False, sit=3 if seated else 0, pose=seated,
                                    serial=handle + 10 if seated else 0, slot=horse["driver"] + 10 if driver else 0,
                                    adopted=False, graph=seated, controller=seated, installed=seated, readers=0,
-                                   third_controllers=int(seated), first_controllers=0)
+                                   third_controllers=int(seated), first_controllers=0, collides=not seated)
         result[who] = dict(world=11, player=int(number), horse=horse, riders=riders,
                            mount_camera=passenger or number == driver)
     return result
@@ -147,7 +147,7 @@ class NativeSeats(unittest.TestCase):
     def test_watcher_looks_at_saddle_height_from_the_climbing_side(self):
         ctx = Mock(failure=Failure)
         ride = mounts.Ride(ctx, 7)
-        ride.last = views("1")
+        ride.last = views()
         guest = ride.last["guest"]
         guest["eye"] = [-340, 20, 115]
         with patch.object(mounts, "read", return_value=guest):
@@ -157,6 +157,17 @@ class NativeSeats(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_args_list,
                          [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x -2.454")])
         ctx.hold_key.assert_not_called()
+
+    def test_forest_shot_looks_from_behind_the_flank_on_both_games(self):
+        ctx = Mock(failure=Failure)
+        ride = mounts.Ride(ctx, 7)
+        ride.last = views("1")
+        with patch.object(mounts, "aim_at_horse"):
+            mounts.watch_from_flank(ride, "guest")
+            ride.last = views()
+            mounts.watch_from_flank(ride, "host")
+        for name in checks.PLAYERS:
+            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 300, bearing=230)
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
@@ -229,6 +240,11 @@ class NativeSeats(unittest.TestCase):
             row["horse"]["position"] = row["horse"]["root"] = [410, 20, 0]
         self.assertFalse(checks.release_problems(free))
         self.assertEqual(len(checks.stop_problems(stopped, free)), 2)
+
+    def test_a_former_passenger_has_to_collide_again_before_the_next_ride(self):
+        rows = views("1")
+        rows["host"]["riders"]["2"]["collides"] = False
+        self.assertIn("[host] guest rider collides=False", " ".join(checks.seat_problems(rows, "1")))
 
     def test_free_horse_needs_both_standing_copies_and_continued_guest_playback(self):
         free, later = views(), views()
@@ -349,8 +365,12 @@ def exit_samples(before, paths):
         form = rider["form"]
         bodies[who] = [dict(t=10000 + 16000 * i, id=form, owner=2, subject=42, actor_life=rider["life"],
                             world=row["world"], flags_3d=0, pelvis=[10, 20, z]) for i, z in enumerate(paths[who])]
-        events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0)
+        events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0,
+                            pos=[10, 20, 0 if i < 3 else -72], controller={"filter": 30 | (1 << 15) if i < 3 else 30})
                        for i, b in enumerate(bodies[who])]
+        horse = row["horse"]
+        events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"])
+                           for i, b in enumerate(bodies[who]))
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
     return bodies, events
 
@@ -363,6 +383,26 @@ class DismountChecks(unittest.TestCase):
 
     def review(self):
         return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000)
+
+    def test_passenger_shoving_a_stopped_horse_fails_even_if_it_moves_back(self):
+        horse = self.before["host"]["horse"]
+        samples = [e for e in self.events["host"] if e["actor"] == horse["form"]]
+        samples[2]["pos"] = [10, 47, 0]
+        self.assertIn("[host] horse moved 27.0", " ".join(self.review().failures))
+        self.before = views("2", True)
+        self.assertFalse(self.review().failures)  # This exit also releases the driver.
+        self.before = views("1", True)
+        self.events["host"].remove(samples[2])
+        self.assertIn("[host] horse", " ".join(self.review().missing))
+
+    def test_passenger_cannot_walk_on_the_horse_on_the_other_game(self):
+        first_free = self.events["host"][1]
+        first_free["controller"] = {"filter": 30}
+        self.assertIn("[host] guest copy collides over the saddle", " ".join(self.review().failures))
+        first_free["controller"] = {"filter": 33}
+        self.assertIn("capsule", " ".join(self.review().missing))
+        first_free.pop("controller")
+        self.assertIn("capsule", " ".join(self.review().missing))
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         for copy, jump, extra in (([110, 110] + self.path, False, 0),
@@ -529,6 +569,22 @@ class ExitCapture(unittest.TestCase):
             entries = (self.bodies if cmd == "body_trace" else self.events)[who]
             return dict(ok=True, entries=entries, dropped=0)
         return dict(ok=True, entries=[], dropped=0)
+
+    def test_drive_records_controller_frames_and_floor_on_a_failed_stop_only_during_review(self):
+        self.ctx.terrain_scan = Mock(return_value={"ok": True, "columns": [[[-10]]]})
+        with mounts.watch_drive(self.ride, "host"):
+            pass
+        self.assertFalse(self.stops)
+        self.ctx.review_dir = self.folder
+        with self.assertRaisesRegex(Failure, "stop failed"):
+            with mounts.watch_drive(self.ride, "guest"):
+                raise Failure("stop failed")
+        path = next(self.folder.rglob("drive.json"))
+        self.assertEqual(json.loads(path.read_text())["frames"], self.bodies)
+        for who in checks.PLAYERS:
+            self.assertTrue((path.parent / f"{who}-terrain.json").exists())
+            self.assertIn((who, "body_trace"), self.stops)
+        self.assertFalse(self.ctx.OPEN_TRACES)
 
     def test_timeout_saves_both_games_even_when_cleanup_fails_on_one(self):
         def broken(request, timeout=3):

@@ -54,6 +54,7 @@ def rider_problems(label, rider, horse, slot, seated, original):
     if controllers != int(seated):
         problems.append(f"{label} has {controllers} controllers on one root, expected {int(seated)}")
     if not seated:
+        problems += differences(label, rider, collides=True)
         for key in ("interaction", "rider", "target", "sit", "pose", "serial",
                     "installed", "graph", "controller", "readers"):
             if rider[key]:

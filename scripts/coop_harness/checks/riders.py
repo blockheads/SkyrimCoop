@@ -231,6 +231,46 @@ def check_clips(report, label, entries, pressed, *, boarding=None, driver=False)
     return end
 
 
+def check_passenger_capsule(report, label, entries, pressed):
+    """A free copy still on the horse must not press against it while the owner slides off."""
+    seat = None
+    for row in entries:
+        if row["kind"] != "pos":
+            continue
+        if row["sit"] == 3:
+            seat = row.get("pos")
+        elif row["sit"] == 0 and row["t"] >= pressed:
+            if not seat or not row.get("pos"):
+                report.missing.append(f"{label} no seat position for the capsule check")
+                return
+            if math.dist(row["pos"], seat) >= STEP_FLOOR:
+                return
+            # bhkCharacterController's layer and no-collision bit. A missing capsule proves neither.
+            value = row.get("controller", {}).get("filter")
+            if not isinstance(value, int) or value & 0x7F != 30:
+                report.missing.append(f"{label} capsule filter unavailable over the saddle")
+                return
+            if not value & (1 << 15):
+                report.failures.append(f"{label} copy collides over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
+                return
+
+
+def check_stopped_horse(report, screen, horse, events, rider, pressed):
+    """The passenger leaves alone. The driver stays seated with no movement input."""
+    frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= pressed}
+    poses = [row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"
+             and row["t"] >= pressed and row.get("pos")]
+    if not poses or not frames.issubset(row["f"] for row in poses):
+        report.missing.append(f"[{screen}] horse position missing during passenger exit")
+    if poses:
+        distance, at = max((math.dist(row["pos"], horse["position"]), row["t"]) for row in poses)
+        message = f"[{screen}] horse moved {distance:.1f} units during passenger exit at {(at-pressed)/1e6:+.3f}s"
+        if distance >= 10:
+            report.failures.append(f"{message}, expected <10")
+        else:
+            report.notes.append(message)
+
+
 def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
     report = RideReport()
     for player in riders:
@@ -244,6 +284,10 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
             driver = rider["handle"] == before[screen]["horse"]["driver"]
             entries = [e for e in events[screen] if e.get("actor") == rider["form"]]
             end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding, driver=driver)
+            if not boarding and not driver and screen != player:
+                check_passenger_capsule(report, f"[{screen}] {player}", entries, pressed)
+            if not boarding and not driver and len(riders) == 1:
+                check_stopped_horse(report, screen, before[screen]["horse"], events[screen], entries, pressed)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
                                          boarding=boarding, mark=mark)
         if boarding != "passenger" and all(tracks.values()):

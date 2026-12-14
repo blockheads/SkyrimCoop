@@ -113,6 +113,7 @@ Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife a
     row["rider"] = link ? link->actorHandle : 0;
     row["target"] = link ? link->targetHandle : 0;
     row["sit"] = aActor.actorState.GetSitSleepState();
+    row["collides"] = aActor.CapsuleCollides();
     row["pose"] = seen.seatedPose;
     row["pending"] = seen.pending;
     row["nodes"] = seen.nodes.has_value();

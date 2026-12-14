@@ -5,7 +5,7 @@ import math
 from time import monotonic
 
 from . import pickup, population
-from .mount_trace import watch_ride
+from .mount_trace import watch_drive, watch_ride
 from ..actions.input import aim_angles, key
 from ..checks.mounts import (
     PLAYERS, approach_problems, identities, release_problems, replacements, screen_problems, seat_problems,
@@ -243,12 +243,14 @@ def flank(ctx, who, horse, other=None):
 
 
 def watch_from_flank(ride, who):
-    # Skyrim starts the climb on the left. The other side faces a sign at the end of the first ride.
+    # The left side shows the climb. Further downriver a tree blocks the direct side view.
     row = ride.last[who]
     if row["riders"][PLAYERS[who]]["interaction"]:
         raise ride.ctx.failure(f"[{who}] still mounted before observation")
     horse = row["horse"]
-    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) - 90) % 360)
+    downriver = who == "host" or horse["interaction"]
+    gap, offset = (300, 130) if downriver else (350, 90)
+    ride.ctx.place_before(who, horse["form"], gap, bearing=(math.degrees(horse["yaw"]) - offset) % 360)
     aim_at_horse(ride.ctx, ride.subject, who, 130)
 
 
@@ -309,8 +311,6 @@ def drive(ride, driver, start, *, adopted=False):
         ctx.wait_for(f"[{other}] the horse takes visible strides during {driver}'s ride", moving, 5,
                      explain=lambda: f"{len(samples)} drawn samples with hoof positions and playback")
 
-    ctx.together([lambda: key(ctx, driver, "w", 2.5), watch], sync="start")
-    log(f"[{other}] horse gait over {len(samples)} samples, playback {samples[0]['played']} -> {samples[-1]['played']}")
     resting = None
 
     def stopped(rows):
@@ -328,7 +328,10 @@ def drive(ride, driver, start, *, adopted=False):
             resting = monotonic(), positions
         return [] if monotonic() - resting[0] >= 0.3 else ["horse has not stopped for 0.3s"]
 
-    end = ride.until(f"{driver} drives both riders 300 units and stops on both games", stopped)
+    with watch_drive(ride, driver):
+        ctx.together([lambda: key(ctx, driver, "w", 2.5), watch], sync="start")
+        log(f"[{other}] horse gait over {len(samples)} samples, playback {samples[0]['played']} -> {samples[-1]['played']}")
+        end = ride.until(f"{driver} drives both riders 300 units and stops on both games", stopped)
     for rider in PLAYERS.values():
         ride.check_link(start, end, rider)
     return end
