@@ -158,6 +158,13 @@ verified four consecutive purchases on Steam 1.7.104. The two players paid from 
 purses. The till rose by 24 gold and the stock fell from four rolls to zero in both games.
 The separate Valdr checks stopped before the gift menu opened.
 
+On 14 December, [two open counters](../../design/duo-tests.md#a-purchase-with-both-shops-open)
+on `3e9f98203` showed the separate holders. All four rolls came from Belethor.
+His carried gold stayed at 12. The merchant chest went from 750 to 772 gold.
+The guest paid 6 for each of three rolls and the host paid 4 for one.
+[Both buyers](../../../Code/plugin/Play/ItemInput.cpp) used the co-op selection path.
+This run leaves native solo behavior and a purchase from chest stock unverified.
+
 Protocol 60 retires the old stock and trade packets. Both games use the holder menu request,
 including the unit price and visible till. A reload reads the merchant and vendor chest from
 the loaded game. The v23 party record still reads and validates its legacy stock list. New saves

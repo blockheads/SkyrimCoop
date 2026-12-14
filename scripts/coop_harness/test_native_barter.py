@@ -92,6 +92,28 @@ class BarterChecks(unittest.TestCase):
         self.assertEqual(receipt["after"]["last_gap"], "busy")
         ctx.tap_key.assert_not_called()
 
+    def test_refresh_keeps_the_last_timely_reading_if_a_late_reply_finally_agrees(self):
+        receipt = dict(number=1, buyer="guest", pressed=True)
+        ctx = Mock()
+        stale = replace(self.after, host_menu=self.before.host_menu)
+
+        def two_reads(label, observe, timeout, *, explain):
+            self.assertEqual(timeout, 2)
+            self.assertIsNone(observe())
+            self.assertIsNone(observe())
+            raise Failure(explain())
+
+        ctx.wait_for.side_effect = two_reads
+        with (patch.object(barter, "read", side_effect=[stale, self.after]),
+              patch.object(barter, "monotonic", side_effect=[10, 10.25, 13]),
+              self.assertRaisesRegex(Failure, "host till 500, expected 513")):
+            barter.wait_for_counter(ctx, 73, receipt, "after", lambda row: purchase("guest", self.before, row, 13))
+        after = receipt["after"]
+        self.assertEqual(after["reading"], asdict(stale))
+        self.assertEqual(after["seconds"], 0.25)
+        self.assertIn("3.00", after["last_gap"])
+        ctx.tap_key.assert_not_called()
+
     def run_sales(self, rows, *, stuck=False):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

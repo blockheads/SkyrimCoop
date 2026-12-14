@@ -304,6 +304,13 @@ with 636 and 622 gold respectively (host, guest). The receipts show all 22 gold
 in the vendor chest, with the original 12 still on Belethor. No quantity prompt
 appeared. The scripted opening leaves the route through dialogue untested.
 
+The four checks spanned 0.11 to 0.20 seconds each from the start of
+post-confirmation observation to the next checkpoint. Allow two seconds
+for that refresh. Setup keeps its separate deadline. Each reading now records
+elapsed `seconds`. A late answer cannot overwrite a stale till seen inside the
+window. If no complete reading arrived in time, keep the gap and report the
+check as inconclusive.
+
 ### One paired animation through the next inputs
 
 On a fresh `QASmoke` pair, [native-pairs](../../scripts/coop_harness/scenarios/native_pairs.py)

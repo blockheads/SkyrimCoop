@@ -1,6 +1,7 @@
 """Keep both menus open as the two customers take turns at Belethor's counter."""
 import json
 from dataclasses import asdict
+from time import monotonic
 
 from . import native_quests, pickup, population
 from ..checks.barter import Counter, Menu, Purse, Stock, price_problems, purchase, ready
@@ -12,6 +13,7 @@ STORE = "WhiterunBelethorsGeneralGoods"
 VENDOR = 0x1A672  # Belethor
 MENU = "BarterMenu"
 BUYERS = ("guest", "guest", "host", "guest")
+REFRESH_SECONDS = 2  # Measured 0.11 to 0.20 seconds for the four post-confirmation checks.
 
 
 def run(ctx):
@@ -137,6 +139,8 @@ def wait_for_counter(ctx, copy, receipt, phase, check):
     """Keep the reading that produced the differences. Never buy again while waiting."""
     label = f"Purchase {receipt['number']} [{receipt['buyer']}] {phase} pressing Buy"
     sample = receipt[phase] = {}
+    timeout = REFRESH_SECONDS if phase == "after" else 15
+    start = monotonic()
 
     def observed():
         try:
@@ -144,6 +148,11 @@ def wait_for_counter(ctx, copy, receipt, phase, check):
         except Inconclusive as missing:
             sample["last_gap"] = str(missing)
             return None
+        seconds = monotonic() - start
+        if seconds > timeout:
+            sample["last_gap"] = f"counter reply at {seconds:.2f}s exceeded {timeout}s"
+            return None
+        sample["seconds"] = seconds
         sample["reading"] = asdict(row)
         sample["differences"] = check(row)
         return None if sample["differences"] else row
@@ -153,7 +162,7 @@ def wait_for_counter(ctx, copy, receipt, phase, check):
             raise Inconclusive(f"{label}, {sample['last_gap']}")
         return " | ".join(sample["differences"])
 
-    return ctx.wait_for(label, observed, 15, explain=explain)
+    return ctx.wait_for(label, observed, timeout, explain=explain)
 
 
 def close_menu(ctx, who):
