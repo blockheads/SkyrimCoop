@@ -260,7 +260,15 @@ def check_clips(report, label, entries, pressed, *, boarding=None, driver=False)
     return end
 
 
-def check_passenger_capsule(report, label, entries, pressed):
+def capsule_solid(row):
+    # bhkCharacterController's capsule layer and no-collision bit. A missing filter proves neither.
+    value = (row.get("controller") or {}).get("filter")
+    if isinstance(value, int) and value & 0x7F == 30:
+        return not value & 0x8000
+    return None
+
+
+def check_passenger_capsule(report, label, entries, horse_frames, pressed):
     """A free copy still on the horse must not press against it while the owner slides off."""
     seat = None
     for row in entries:
@@ -274,23 +282,32 @@ def check_passenger_capsule(report, label, entries, pressed):
                 return
             if math.dist(row["pos"], seat) >= STEP_FLOOR:
                 return
-            # bhkCharacterController's layer and no-collision bit. A missing capsule proves neither.
-            value = row.get("controller", {}).get("filter")
-            if not isinstance(value, int) or value & 0x7F != 30:
+            solid = capsule_solid(row)
+            if solid is None:
                 report.missing.append(f"{label} capsule filter unavailable over the saddle")
-                return
-            if not value & (1 << 15):
+                continue
+            if not solid:
+                continue
+            # During the driver's exit the horse itself can have collision off for a frame.
+            mount = capsule_solid(horse_frames.get(row["f"], {}))
+            if mount is None:
+                report.missing.append(f"{label} horse capsule filter unavailable over the saddle")
+            elif mount:
                 report.failures.append(f"{label} copy collides over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
                 return
+            else:
+                report.notes.append(f"{label} horse collision off at {(row['t']-pressed)/1e6:+.3f}s")
 
 
-def check_stopped_horse(report, screen, horse, events, rider, pressed, *, standing=None):
+def check_passenger_exit(report, screen, player, horse, events, rider, pressed, *, standing=None):
     """Neither player steers while the passenger drops beside the horse, even when both get off."""
     # With two departures the horse plays the driver's exit before the passenger falls.
     start = standing or pressed
+    horse_frames = {row["f"]: row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"}
+    if screen != player:
+        check_passenger_capsule(report, f"[{screen}] {player}", rider, horse_frames, pressed)
     frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= start}
-    poses = [row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"
-             and row["t"] >= start and row.get("pos")]
+    poses = [row for row in horse_frames.values() if row["t"] >= start and row.get("pos")]
     if not poses or not frames.issubset(row["f"] for row in poses):
         report.missing.append(f"[{screen}] horse position missing during passenger exit")
     if poses:
@@ -318,11 +335,9 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
             driver = rider["handle"] == before[screen]["horse"]["driver"]
             entries = [e for e in events[screen] if e.get("actor") == rider["form"]]
             end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding, driver=driver)
-            if not boarding and not driver and screen != player:
-                check_passenger_capsule(report, f"[{screen}] {player}", entries, pressed)
             if not boarding and not driver:
-                check_stopped_horse(report, screen, before[screen]["horse"], events[screen], entries, pressed,
-                                    standing=end if both_exit else None)
+                check_passenger_exit(report, screen, player, before[screen]["horse"], events[screen], entries,
+                                     pressed, standing=end if both_exit else None)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
                                          boarding=boarding, mark=mark, both_exit=both_exit)
         if boarding != "passenger" and all(tracks.values()):

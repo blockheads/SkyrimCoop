@@ -59,6 +59,22 @@ after the last capsule recovered. It predates the per-frame camera record. Repla
 M7 also found a smaller shove. On the guest's game the horse moved 7.8 units sideways
 one frame after the host copy resumed collision. That fails the sideways check below.
 
+The next road ride, `20261214-030655-review` on `b38096d0c`, recorded a **live
+failure**. All seven transitions passed when replayed with both capsule filters
+from the same frame. At +2.657 s in M7 the guest saw the host copy's collision
+come on while the horse's was off. At +2.673 s the copy's went off again, before
+the horse's returned at +2.711 s. The earlier check read the copy alone. The
+original result and history stay as recorded. Replay of `20261214-011322-review`
+still catches two solid capsules over the saddle and the 44.4-unit drop.
+
+Both driver climbs and exits played in the road recording. The guest's copy slid
+down beside the horse in M3. From behind, the two characters overlap and the
+horse obscures part of the slide. The host's horse moved less than 0.1 units
+sideways. The guest copy's gap from the horse went from 24.3 to 239.5 with D,
+crossing the combined 49.8-unit radius. The pass-through flag changed from true
+to false. In M7 the horse moved about 0.1 units on each game. The rear view lost
+the other rider as each camera returned to first person after standing.
+
 ## Record a whole ride
 
 Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that

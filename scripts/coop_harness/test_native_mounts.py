@@ -462,7 +462,8 @@ def exit_samples(before, paths):
                             pos=[10, 20, 0 if i < 3 else -72], controller={"filter": 30 | (1 << 15) if i < 3 else 30})
                        for i, b in enumerate(bodies[who])]
         horse = row["horse"]
-        events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"])
+        events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"],
+                                controller={"filter": 30})
                            for i, b in enumerate(bodies[who]))
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
     return bodies, events
@@ -500,6 +501,21 @@ class DismountChecks(unittest.TestCase):
         self.assertIn("capsule", " ".join(self.review().missing))
         first_free.pop("controller")
         self.assertIn("capsule", " ".join(self.review().missing))
+
+    def test_two_capsules_must_be_solid_on_the_same_frame_to_push_each_other(self):
+        # M7, 20261214-030655. For one frame the horse, instead of the copy, had collision off.
+        events = self.events["host"]
+        events[1]["controller"]["filter"] = 30
+        horse = self.before["host"]["horse"]["form"]
+        frame = next(row for row in events if row["actor"] == horse and row["f"] == events[1]["f"])
+        frame["controller"]["filter"] |= 0x8000
+        self.assertFalse(self.review().failures)
+        self.assertFalse(self.review().missing)
+        events[2]["controller"]["filter"] = 30
+        self.assertIn("collides over the saddle", " ".join(self.review().failures))
+        events[2]["controller"]["filter"] |= 0x8000
+        frame.pop("controller")
+        self.assertIn("horse capsule", " ".join(self.review().missing))
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         for copy, jump, extra in (([110, 110] + self.path, False, 0),
