@@ -2,7 +2,7 @@
 """Every scenario added since origin/dev says where it came from (docs/design/repro-mcp.md, Robustness): a recorded one
 carries record_export's `# recorded:` stamp, a hand-written registration a `# hand-written: <why>` comment on its line.
 New flows are the registry's names on this branch that the base lacks, so a loop's new input counts and a move into a
-loop does not. Run by scripts/check.sh."""
+loop does not. Also report any loss from the default gate by name. Run by scripts/check.sh."""
 import io
 import json
 import re
@@ -18,7 +18,8 @@ RECORDED = "scripts/coop_harness/scenarios/recorded/"
 # A registration's name in either quote, plain or an f-string.
 ADD = re.compile(r"""^\s*registry\.add\(f?(['"])(?P<name>.+?)\1""")
 NAMES = ("import json, sys; sys.path.insert(0, 'scripts'); from coop_harness.registry import Registry; "
-         "from coop_harness.registrations import register_flows; r = Registry(); register_flows(r); print(json.dumps(sorted(r)))")
+         "from coop_harness.registrations import register_flows; r = Registry(); register_flows(r); "
+         "print(json.dumps([sorted(r), sorted(f.name for f in r.values() if 'gate' in f.tags)]))")
 
 
 def spells(template, name):
@@ -44,11 +45,11 @@ def git(*arguments, text=True):
 
 
 def flow_names(tree):
-    """The registry's names in a checkout of the scripts at `tree`."""
+    """All names and the gate subset in a checkout of the scripts at `tree`."""
     done = subprocess.run([sys.executable, "-c", NAMES], cwd=tree, capture_output=True, text=True)
     if done.returncode:
         raise SystemExit(f"check_scenarios: could not list the flows in {tree}:\n{done.stderr[-2000:]}")
-    return set(json.loads(done.stdout))
+    return tuple(map(set, json.loads(done.stdout)))
 
 
 def main():
@@ -60,7 +61,12 @@ def main():
         # A base from before the shared specs went registers them from their folder.
         paths = ["scripts", *git("ls-tree", "--name-only", base, "Code/tests/specs").split()]
         tarfile.open(fileobj=io.BytesIO(git("archive", base, *paths, text=False))).extractall(tree, filter="data")
-        new_names = flow_names(ROOT) - flow_names(tree)
+        names, gate = flow_names(ROOT)
+        previous, previous_gate = flow_names(tree)
+    if dropped := previous_gate - gate:
+        print("check_scenarios: dropped from the gate since origin/dev:", ", ".join(sorted(dropped)))
+        return 1
+    new_names = names - previous
     added = set(git("diff", "--name-only", "--diff-filter=A", base, "--", RECORDED).split())
     added |= set(git("ls-files", "--others", "--exclude-standard", "--", RECORDED).split())
     files = {path: (ROOT / path).read_text() for path in sorted(added) if path.endswith(".py") and (ROOT / path).exists()}
