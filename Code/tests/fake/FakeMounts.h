@@ -18,13 +18,14 @@ struct FakeMounts final : MountPort
     std::set<SubjectId> hidden, steering, standing, exiting, suppressed;
     std::set<SubjectId> pairedHorses;
     std::vector<Interaction> pairs, horsePairs, exits, stops, repairs;
+    std::vector<ActorLife> defaultPoses;
     std::vector<HorseReport> horses;
     std::vector<ActorSource> population;
     std::vector<Saddle> unbound, released, seated;
     uint64_t serial{}, tick{900};
     int starts{}, quick{}, attaches{}, drains{};
     bool startReturn{true}, attachStart{true}, gettingOnOff{}, riderPairClip{}, pending{}, quickReturn{true};
-    bool controller{true}, graph{true};
+    bool controller{true}, graph{true}, horseChanging{}, swimming{};
     std::optional<Saddle> reading;
     std::function<void()> nested;
     std::function<void()> onSeat;
@@ -48,6 +49,8 @@ struct FakeMounts final : MountPort
     void EndPair(const Interaction& aLink) override;
     void EndHorsePair(const Interaction& aDriver) override;
     void LeaveSaddle(const Interaction& aLink) override;
+    [[nodiscard]] SeatView ObserveLanding(const ActorKey& aRider) const override;
+    void ResetPassengerPose(const ActorKey& aRider) override;
     void StopRiding(const Interaction& aLink) override;
     void LandCopy(const Interaction& aLink) override;
     [[nodiscard]] bool PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace);

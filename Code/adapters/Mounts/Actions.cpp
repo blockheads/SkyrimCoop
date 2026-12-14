@@ -1,12 +1,14 @@
 #include <AI/AIProcess.h>
 #include <Functions/Misc.h>
 #include <Havok/bhkCharacterController.h>
+#include <Misc/BSFixedString.h>
 #include <Misc/MiddleProcess.h>
 #include <Misc/TaskQueueInterface.h>
 #include <MovementControl.h>
 #include <NetImmerse/NiNode.h>
 #include <ScopedSet.h>
 #include <adapters/Mounts/NativeRide.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -207,8 +209,25 @@ void Riding::LeaveSaddle(const Interaction& aLink)
     if (!pair.Matches(*link))
         return;
     auto* rider = pair.rider.Get();
-    if (rider != PlayerCharacter::Get() && rider->actorState.GetSitSleepState() == 4)
+    // 40352's immediate finish without its ActionActivate. Mode 2 stands the player on the saddle.
+    if (rider == PlayerCharacter::Get())
+    {
+        if (link->started && rider->actorState.GetSitSleepState() == 3 &&
+            !((rider->flags2 | pair.horse.Get()->flags2) & Actor::GETTING_ON_OFF_MOUNT))
+            rider->EndRideNow();
+    }
+    else if (rider->actorState.GetSitSleepState() == 4)
         rider->FinishDismount();
+}
+
+void Riding::ResetPassengerPose(const ActorKey& aRider)
+{
+    auto* actor = LocalRider(aRider);
+    if (!actor || HeldBy(actor) || actor->actorState.GetSitSleepState() != 0 || actor->InPairClip())
+        return;
+    BSFixedString stand("IdleForceDefaultState");
+    const bool played = actor->SendAnimationEvent(&stand);
+    spdlog::info("Passenger still in riding pose after landing. IdleForceDefaultState accepted={}", played);
 }
 
 void Riding::LandCopy(const Interaction& aLink)

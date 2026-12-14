@@ -86,8 +86,9 @@ SeatView FakeMounts::Observe(WorldId, ActorLife aRider, ActorLife aHorse) const
     if (graphs.contains(id))
         view.graph = graphs.at(id);
     view.pending = pending;
-    view.nativeStarted = quickReturn;
+    view.quickStarted = quickReturn && view.link && view.link->press && view.link->action != ActionId{};
     view.gettingOnOff = gettingOnOff;
+    view.horseChanging = horseChanging;
     view.riderPairClip = riderPairClip;
     view.mounted = links.contains(id);
     view.sitState = view.mounted && !standing.contains(id) ? 3 : 0;
@@ -217,14 +218,42 @@ void FakeMounts::EndHorsePair(const Interaction& aDriver)
 void FakeMounts::LeaveSaddle(const Interaction& aLink)
 {
     const auto id = aLink.rider.actor;
-    if (!pending && exiting.contains(id) && links.contains(id) && links.at(id) == aLink)
+    const auto seen = Observe(aLink.world, aLink.rider, aLink.horse);
+    if (seen.link != aLink || seen.pending)
+        return;
+    const bool ready = playback.local.contains(id)
+                           ? seen.quickStarted && seen.sitState == 3 && !seen.gettingOnOff && !seen.horseChanging
+                           : seen.sitState == 4;
+    if (ready)
         exits.push_back(Remove(id));
+}
+
+SeatView FakeMounts::ObserveLanding(const ActorKey& aRider) const
+{
+    if (!playback.local.contains(aRider.body.actor) || Key(aRider.body) != aRider)
+        return {};
+    auto view = Observe(aRider.world, aRider.body, {});
+    view.grounded = playback.player && playback.player->grounded;
+    view.lying = playback.player && playback.player->lying;
+    view.swimming = swimming;
+    return view;
+}
+
+void FakeMounts::ResetPassengerPose(const ActorKey& aRider)
+{
+    if (Key(aRider.body) == aRider && !links.contains(aRider.body.actor))
+        defaultPoses.push_back(aRider.body);
 }
 
 void FakeMounts::StopRiding(const Interaction& aLink)
 {
     if (links.contains(aLink.rider.actor) && links.at(aLink.rider.actor) == aLink)
+    {
+        // Riverwood M7. Mode 2 sends IdleForceDefaultState while the player is still at saddle height.
+        if (playback.local.contains(aLink.rider.actor) && !riderPairClip && !pending)
+            defaultPoses.push_back(aLink.rider);
         stops.push_back(Remove(aLink.rider.actor));
+    }
 }
 
 void FakeMounts::LandCopy(const Interaction& aLink)

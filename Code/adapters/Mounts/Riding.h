@@ -42,6 +42,8 @@ class Riding final : public MountPort
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     void EndHorsePair(const Interaction& aDriver) override;
     void LeaveSaddle(const Interaction& aLink) override;
+    [[nodiscard]] SeatView ObserveLanding(const ActorKey& aRider) const override;
+    void ResetPassengerPose(const ActorKey& aRider) override;
     void EndPair(const Interaction& aLink) override;
     void DismountSummon(uint32_t aHorseHandle);
     void StopRiding(const Interaction& aLink) override;
@@ -77,6 +79,7 @@ class Riding final : public MountPort
     static void Done();
 
   private:
+    [[nodiscard]] Actor* LocalRider(const ActorKey& aRider) const;
     ActorCopies& m_copies;
     ActorAnimation& m_animation;
     std::shared_ptr<RideState> m_state;

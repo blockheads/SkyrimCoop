@@ -16,8 +16,10 @@ struct MountPort
     [[nodiscard]] virtual SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const = 0;
     virtual void EndPair(const Interaction& aLink) = 0;
     virtual void EndHorsePair(const Interaction& aDriver) = 0;
-    // Release a copy's native attachment while preserving the exit pose.
+    // Release a copy in its exit clip or a seated passenger without forcing a standing pose.
     virtual void LeaveSaddle(const Interaction& aLink) = 0;
+    [[nodiscard]] virtual SeatView ObserveLanding(const ActorKey& aRider) const = 0;
+    virtual void ResetPassengerPose(const ActorKey& aRider) = 0;
     virtual void StopRiding(const Interaction& aLink) = 0;
     // A copy can already be detached. Its old interaction identifies the two lives.
     virtual void LandCopy(const Interaction& aLink) = 0;

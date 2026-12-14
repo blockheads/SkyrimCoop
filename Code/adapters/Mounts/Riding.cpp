@@ -224,6 +224,47 @@ HorseSurvey Riding::Horses() const
     return reports;
 }
 
+namespace
+{
+void ReadRider(SeatView& aView, Actor& aRider)
+{
+    aView.sitState = aRider.actorState.GetSitSleepState();
+    aView.gettingOnOff = (aRider.flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0;
+    aView.riderPairClip = aRider.InPairClip();
+    BSFixedString riding("bIsRiding");
+    EngineVirtual(aRider.animationGraphHolder).GetVariableBool(&riding, &aView.seatedPose);
+}
+} // namespace
+
+Actor* Riding::LocalRider(const ActorKey& aRider) const
+{
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
+    const auto* rider = frame && frame->player == aRider.body ? frame->Find(aRider.body) : nullptr;
+    auto* actor = PlayerCharacter::Get();
+    return rider && rider->key == aRider && actor && rider->Matches(actor) && !actor->IsDead() ? actor : nullptr;
+}
+
+SeatView Riding::ObserveLanding(const ActorKey& aRider) const
+{
+    SeatView view;
+    auto* actor = LocalRider(aRider);
+    if (!actor)
+        return view;
+    {
+        const std::lock_guard guard(m_state->lock);
+        view.pending = m_state->approach.has_value();
+    }
+    view.mounted = HeldBy(actor) != nullptr;
+    ReadRider(view, *actor);
+    if (const auto place = m_copies.ReadLocation({aRider.body, aRider.form}))
+    {
+        view.grounded = place->grounded;
+        view.lying = place->lying;
+    }
+    view.swimming = actor->actorState.IsSwimming();
+    return view;
+}
+
 SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const
 {
     SeatView view;
@@ -259,7 +300,7 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
     {
         view.link = link->id;
         view.pending = link->pending;
-        view.nativeStarted = link->started;
+        view.quickStarted = link->started;
         // The original bindings predate our callbacks. A new model needs its own installation.
         view.soloSeat = link->soloSeat && view.nodes == MountNodes{link->rider.key, link->horse.key};
     }
@@ -279,11 +320,8 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
         }
     }
     view.steering = mount->movementDrivenControl && mount->movementDrivenControl->playerControl;
-    view.sitState = actor->actorState.GetSitSleepState();
-    view.gettingOnOff = (actor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0;
-    view.riderPairClip = actor->InPairClip();
-    BSFixedString riding("bIsRiding");
-    EngineVirtual(actor->animationGraphHolder).GetVariableBool(&riding, &view.seatedPose);
+    ReadRider(view, *actor);
+    view.horseChanging = (mount->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0;
     return finish();
 }
 } // namespace Coop::Native

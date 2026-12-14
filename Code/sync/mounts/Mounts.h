@@ -53,6 +53,7 @@ class Mounts
     void Present(const Seat& aSeat, std::span<const GraphTime> aPlayed);
     void Track(const SeatView& aView, ActionId aAction, const std::optional<Saddle>& aAttempt = {});
     void Release(RideLink& aRecord);
+    void CheckLanding();
     void Clean(std::span<const GraphTime> aPlayed);
     [[nodiscard]] bool Blocked(ActorLife aBody) const;
     Session& m_session;
@@ -71,6 +72,7 @@ class Mounts
     std::optional<BoardingResult> m_result;
     std::map<SubjectId, Horse> m_horses;
     std::map<SubjectId, RideLink> m_links;
+    std::optional<PassengerLanding> m_landing;
     std::vector<Saddle> m_readers;
     std::vector<ActorLife> m_retained;
     std::vector<ActorLife> m_attached;

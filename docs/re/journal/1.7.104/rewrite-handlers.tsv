@@ -217,3 +217,17 @@ time	op	id	rva	item
 2026-12-13T11:52:04Z	read	36546	0x652600	{"name":"sub_140652600"}
 2026-12-13T11:52:04Z	read	36708	0x6609b0	{"name":"sub_1406609B0"}
 2026-12-13T11:52:04Z	read	36730	0x661ad0	{"name":"BSTCommonScrapHeapMessageQueue_gs_T1_ge_::dtor"}
+2026-12-14T10:16:45Z	read	37906	0x6ac260	{"name": "Actor::Dismount"}
+2026-12-14T10:16:45Z	read	38705	0x6d3660	{"name": "Actor::StopRidingQuick"}
+2026-12-14T10:16:45Z	read	40352	0x73cd00	{"name": "MountInteraction::Func15_40352"}
+2026-12-14T10:16:45Z	read	39670	0x7170b0	{"name": "sub_1407170B0"}
+2026-12-14T10:16:46Z	read	38696	0x6d25c0	{"name": "Actor::FinishDismount"}
+2026-12-14T10:17:11Z	read	41531	0x78cce0	{"name": "MountInteraction::StopRiding"}
+2026-12-14T10:22:33Z	comment		0x6ac5a3	{"addr": "0x1406ac5a3", "comment": "Dismount (37906) changes the horse too. Ends its interrupt package, starts ClearMountPosition, then installs package 42 on the rider and sets getting-on/off plus deferred kill on both. The horse may already be free when a second rider leaves."}
+2026-12-14T10:22:33Z	comment		0x6d2683	{"addr": "0x1406d2683", "comment": "FinishDismount (38696) takes X and Y from the rider bone but retains the actor's current Z for a horse. A release still at saddle height leaves the rider up there until physics lowers it."}
+2026-12-14T10:22:33Z	comment		0x73ce2f	{"addr": "0x14073ce2f", "comment": "40352 finishes on a forced stop even if the action above succeeded. Passenger in Riverwood M7 (2026-12-14): 38705 mode 2 sent IdleForceDefaultState before falling. Both pelvis tracks rose ~60 while their references descended."}
+2026-12-14T10:23:01Z	read	40726	0x75e030	{"name": "sub_14075E030"}
+2026-12-14T10:23:01Z	read	39579	0x701cf0	{"name": "sub_140701CF0"}
+2026-12-14T10:23:01Z	read	41539	0x78d610	{"name": "RefrInteraction_Detach"}
+2026-12-14T10:23:07Z	read	50822	0x8f9bb0	{"name": "TESCamera::sub_50822"}
+2026-12-14T10:23:23Z	comment		0x75e040	{"addr": "0x14075e040", "comment": "Player tail of Actor::FinishDismount (38696). Updates the camera (50822 can pop the parent state), reloads stored controls and leaves WarHorseMode. Also runs on a direct finish with no exit clip."}

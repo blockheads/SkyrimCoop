@@ -53,7 +53,7 @@ SeatResolution ResolveSeat(const SeatAttempt& aAttempt, const SeatView& aSeen)
 
     const auto& offer = aAttempt.offer;
     const bool seated = !aAttempt.cancelled && aSeen.link && aSeen.link->action == offer.id &&
-                        aSeen.link->rider == offer.rider && aSeen.link->horse == offer.horse && aSeen.nativeStarted &&
+                        aSeen.link->rider == offer.rider && aSeen.link->horse == offer.horse && aSeen.quickStarted &&
                         Installed(aSeen) && aSeen.sitState == 3;
     const auto outcome = seated ? SeatOutcome::Seated : SeatOutcome::Refused;
     return {BoardingResult{offer.horse, offer.rider, offer.id, outcome, aSeen.tick}, !seated};

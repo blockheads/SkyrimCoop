@@ -38,6 +38,20 @@ std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aL
     return {};
 }
 
+LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow)
+{
+    if (aNow < aLanding.detachedAt || !aSeen.seatedPose || aSeen.mounted || aSeen.sitState != 0 ||
+        aSeen.pending || aSeen.gettingOnOff || aSeen.riderPairClip || aSeen.lying)
+        return LandingStep::Done;
+    // The controller can report ground at saddle height. Give JumpFall time to replace the riding pose.
+    const auto elapsed = aNow - aLanding.detachedAt;
+    if (elapsed >= 3000)
+        return LandingStep::Done;
+    if (elapsed >= 1000 && (aSeen.grounded || aSeen.swimming))
+        return LandingStep::Stand;
+    return LandingStep::Wait;
+}
+
 DriverPhase RefuseDriver(DriverPhase aPhase)
 {
     // A second refusal cannot restart the end of an already interrupted pair.
@@ -81,6 +95,14 @@ RefusedStep DecideRefusedRide(const RidePress& aPress, const std::optional<Inter
 
 namespace
 {
+constexpr uint64_t kStalledExitMs = 3000;
+
+bool SeatedPassenger(const SeatView& aSeen, const Horse* apHorse)
+{
+    return aSeen.quickStarted && aSeen.link && aSeen.nodes && aSeen.sitState == 3 && aSeen.seatedPose &&
+           !aSeen.pending && !aSeen.riderPairClip && apHorse && apHorse->body == aSeen.link->horse;
+}
+
 bool StillRiding(const RideLink& aRecord, const Horse* apHorse, const std::optional<RideStart>& aStart,
                  const std::optional<SeatAttempt>& aAttempt)
 {
@@ -134,11 +156,19 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
     const bool rebuilt = aRecord.installed && aSeen.nodes != aRecord.installed->nodes;
     if (aRecord.phase != LinkPhase::Ending && StillRiding(aRecord, apHorse, aStart, aAttempt))
         return {LinkStep::Keep, rebuilt};
+    if (aRecord.phase == LinkPhase::Linked && SeatedPassenger(aSeen, apHorse))
+    {
+        // Finishing the passenger clears the horse's flag too. Give the driver's exit time to clear it.
+        if (!aSeen.gettingOnOff && !aSeen.horseChanging)
+            return {LinkStep::LeaveSaddle, true};
+        const auto wait = aRecord.exit.value_or(ExitProgress{aSeen.tick});
+        if (aSeen.tick >= wait.since && aSeen.tick - wait.since < kStalledExitMs)
+            return {LinkStep::WaitForExit, rebuilt, false, wait};
+    }
     if (aSeen.Exiting() && aSeen.riderPairClip)
     {
         // Only a revoked copy can lose the stream that would end its exit. Never time out
         // a local transition, a moving replay or a reader of the old installation.
-        constexpr uint64_t kStalledExitMs = 3000;
         if (!aReplay)
             return {LinkStep::WaitForExit, rebuilt};
         if (!aRecord.exit || aRecord.exit->tick != aReplay->tick || aReplay->since < aRecord.exit->since)

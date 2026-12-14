@@ -401,3 +401,55 @@ copy can stand and collide normally. If the footprints still overlap, exclude on
 this copy's capsule and this horse's capsule at 78553 until either moves clear.
 Identify the rider by registration and the horse by life. Read their current groups
 each frame. This leaves the passenger's own controller under Skyrim's control.
+
+## Standing up on the saddle (1.7.104, 2026-12-14)
+
+In Riverwood `20261214-030655-review`, the host rode as passenger in M7. The
+guest got off. At +2.647 s the host's player took `IdleForceDefaultState`.
+At +2.661 s it showed sit state 0. By +2.846 s the pelvis was **60.1 units
+above its seat** while the reference was down 10.3 units. On the guest the
+copy took the same input at +2.789 s and rose 58.4 units. Both had the same
+fault. The horse moved less than one unit after the passenger stood.
+
+On a passenger's own Activate in M3 neither game recorded a `HorseExit`
+clip for the passenger. The guest recorded refused `PairEnd` and `pairedStop`
+at +0.180 s, sit state 0 at +0.186 s, then `JumpFall` at +0.555 s. The
+pelvis did not rise. The camera left horse mode at +0.189 s, before falling.
+In the character's `0_master` graph, `HorseEnterInstant` leads to
+`HorseRider_State`. The normal `HorseExit` leads from there to a pair.
+`JumpFall` can switch to the falling state from any state.
+
+Read in IDA on 1.7.104.
+
+- `Actor::Dismount` (37906) checks the rider and sweeps the player's destination.
+  On success it interrupts the horse's package, starts ClearMountPosition on
+  the horse, puts package 42 on the rider and sets the transition flag and
+  deferred kill on both. The package step (39670) calls 38705 with mode 0.
+  Asking a passenger to start this package after handback would also change
+  the newly free horse.
+- `Actor::StopRidingQuick` (38705) reaches `MountInteraction::StopRiding`
+  (41531). Mode 2 requests a forced finish. In 40352 the action runs first.
+  A force or refusal then sets sit state 0 and calls `Actor::FinishDismount`
+  (38696). A force can therefore reset the pose while still at saddle height.
+- On a horse, 38696 takes X and Y from a bone but keeps the current reference
+  Z. It clears the transition flag on both actors and ends the rider's
+  interaction. Detach (41539) can clear the horse's slot. For the local
+  player 38696 also calls 40726, which updates the camera (50822 can pop
+  the parent state), reloads the saved controls and leaves WarHorseMode.
+  A separate exit action is unnecessary for those calls.
+
+[The exit rule](../../../Code/sync/mounts/rules/Dismount.cpp) recognises a local
+passenger by a successful quick seat. When the passenger loses that seat, wait
+for any dismount flags on rider and horse to clear. The existing three-second
+bound on a stalled exit also bounds this wait. Then release the graph and
+controller, let readers finish and use the immediate finish from 40352
+without its action. A copy already uses this finish on a forced release.
+Shutdown, a lost horse and failed boarding retain their original cleanup.
+
+Watch only the released player's registration and graph for a lingering
+riding pose. The controller can report ground even at saddle height. Give
+Skyrim a second to start the fall (M3 took about 0.37 s from standing). If the
+pose persists on the ground or in water, ask once for `IdleForceDefaultState`
+and log the result. Another interaction, a new graph or three seconds since
+release ends the watch. The ledge, swimming and late landing cases are
+[offline tests](../../../Code/tests/games/passenger_flows.cpp).

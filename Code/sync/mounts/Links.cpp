@@ -61,8 +61,21 @@ bool Mounts::Blocked(ActorLife aBody) const
         m_readers, [aBody](const Saddle& aSeat) { return aSeat.link.rider == aBody || aSeat.link.horse == aBody; });
 }
 
+void Mounts::CheckLanding()
+{
+    if (!m_landing)
+        return;
+    const auto& rider = m_landing->rider;
+    const auto step = DecideLanding(*m_landing, m_pPort->ObserveLanding(rider), m_now);
+    if (step == LandingStep::Stand)
+        m_pPort->ResetPassengerPose(rider);
+    if (step != LandingStep::Wait)
+        m_landing.reset();
+}
+
 void Mounts::Clean(std::span<const GraphTime> aPlayed)
 {
+    CheckLanding();
     std::erase_if(m_readers, [this](const Saddle& aSeat) { return !m_pPort->Readers(aSeat); });
     m_retained.clear();
     for (auto it = m_links.begin(); it != m_links.end();)
@@ -100,7 +113,11 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             if (seen.link)
                 m_pPort->LeaveSaddle(link);
             if (!seen.link || m_pPort->Observe(link.world, link.rider, link.horse).link != link)
+            {
                 record.phase = LinkPhase::OnFoot;
+                if (link.rider == m_local && seen.nodes)
+                    m_landing = PassengerLanding{seen.nodes->rider, m_now};
+            }
         }
         if (plan.step == LinkStep::Stop && record.phase != LinkPhase::Ending && ready)
         {
@@ -154,6 +171,7 @@ void Mounts::Shutdown(GameLoop, bool aReplaced)
     m_pPort->Retire(m_session.World());
     m_pPort = nullptr;
     m_links.clear();
+    m_landing.reset();
     m_readers.clear();
 }
 } // namespace Coop

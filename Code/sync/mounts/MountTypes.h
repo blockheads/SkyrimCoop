@@ -62,6 +62,11 @@ struct Saddle
     MountNodes nodes;
     bool operator==(const Saddle&) const = default;
 };
+struct PassengerLanding
+{
+    ActorKey rider;
+    uint64_t detachedAt{};
+};
 enum class DriverPhase : uint8_t
 {
     Starting,
@@ -98,7 +103,7 @@ struct ExitProgress
 enum class LinkPhase : uint8_t
 {
     Linked,
-    OnFoot, // A copy plays the rest of its exit independently of the saddle.
+    OnFoot, // The rider finishes the exit independently of the saddle.
     Ending
 };
 struct RideLink
@@ -124,13 +129,17 @@ struct SeatView
     std::optional<Saddle> controller;
     std::optional<Saddle> graph;
     bool pending{};
-    bool nativeStarted{};
+    bool quickStarted{}; // Only the local passenger uses the instant mount action.
     bool soloSeat{};
     bool gettingOnOff{};
+    bool horseChanging{};
     bool riderPairClip{};
     bool mounted{};
     int sitState{};
     bool seatedPose{};
+    bool grounded{};
+    bool swimming{};
+    bool lying{};
     bool steering{};
     uint64_t tick{};
     [[nodiscard]] bool Exiting() const { return sitState == 4; }

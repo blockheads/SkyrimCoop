@@ -17,6 +17,12 @@ enum class LinkStep : uint8_t
     Stop,
     Forget
 };
+enum class LandingStep : uint8_t
+{
+    Wait,
+    Done,
+    Stand
+};
 struct LinkCleanup
 {
     LinkStep step{LinkStep::Keep};
@@ -26,6 +32,7 @@ struct LinkCleanup
 };
 
 [[nodiscard]] RideExit DecideRideEnd(PlayerId aSender, const Horse& aHorse, const RideEnd& aEnd);
+[[nodiscard]] LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow);
 [[nodiscard]] std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aLink);
 [[nodiscard]] DriverPhase RefuseDriver(DriverPhase aPhase);
 [[nodiscard]] DriverPhase DetachDriver(DriverPhase aPhase);

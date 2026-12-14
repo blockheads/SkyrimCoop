@@ -66,7 +66,7 @@ TEST_CASE("Seat permission and its result belong to one driver, rider and press"
     CHECK_FALSE(ResolveSeat(attempt, seen).report);
     seen.pending = false;
     seen.nodes = MountNodes{{WorldId{5}, rider, 1, 2, 3, 4}, {WorldId{5}, horse, 4, 5, 6, 7}};
-    seen.nativeStarted = true;
+    seen.quickStarted = true;
     seen.sitState = 3;
     seen.controller = Saddle{*seen.link, *seen.nodes};
     const BoardingResult refused{horse, rider, permission, SeatOutcome::Refused, 25};
@@ -357,6 +357,103 @@ TEST_CASE("Only a changed native rider is a new horse report", "[mounts][req:fea
     CHECK(HorseChanged(&current, seen));
     current.state = Driven{{ana, driver, 1}};
     CHECK_FALSE(HorseChanged(&current, seen));
+}
+
+TEST_CASE("A seated passenger loses the driver without starting another action on the horse",
+          "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    const WorldId world{1};
+    const Interaction link{world, rider, horse, 13, 8, permission};
+    const RideLink passenger{link, permission};
+    Horse free{horse, ActionId{12}};
+    SeatView seen;
+    seen.nodes = MountNodes{{world, rider, 20, 2, 3, 4}, {world, horse, 5, 6, 7, 8}};
+    seen.link = link;
+    seen.quickStarted = true;
+    seen.sitState = 3;
+    seen.seatedPose = true;
+    const auto plan = [&] { return DecideCleanup(passenger, seen, &free, {}, {}); };
+    SECTION("The passenger is ready")
+    {
+        const auto ready = plan();
+        CHECK(ready.step == LinkStep::LeaveSaddle);
+        CHECK(ready.releaseBindings);
+        CHECK_FALSE(ready.endHorsePair);
+    }
+    SECTION("The horse has gone") { CHECK(DecideCleanup(passenger, seen, nullptr, {}, {}).step == LinkStep::Stop); }
+    SECTION("The horse is still finishing the driver's exit")
+    {
+        seen.horseChanging = true;
+        seen.tick = 1200;
+        auto waiting = passenger;
+        REQUIRE(plan().step == LinkStep::WaitForExit);
+        waiting.exit = plan().exit;
+        seen.tick += 200;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::WaitForExit);
+        seen.horseChanging = false;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::LeaveSaddle);
+        seen.horseChanging = true;
+        seen.tick += 3000;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::Stop);
+    }
+    SECTION("The driver is still riding")
+    {
+        free.state = Driven{{ana, driver, 4}, 5, {{ben, {rider, permission, 10}}}};
+        CHECK(plan().step == LinkStep::Keep);
+    }
+    SECTION("The passenger's own dismount has begun")
+    {
+        seen.gettingOnOff = true;
+        CHECK(plan().step == LinkStep::WaitForExit);
+    }
+    SECTION("A new driver does not turn the old passenger's release into a forced stop")
+    {
+        free.state = Starting{{ana, driver, 9}};
+        CHECK(plan().step == LinkStep::LeaveSaddle);
+    }
+    SECTION("An interrupted seat still needs a forced stop")
+    {
+        SECTION("Boarding is incomplete") { seen.pending = true; }
+        SECTION("No successful passenger activation") { seen.quickStarted = false; }
+        SECTION("Pose is gone") { seen.seatedPose = false; }
+        SECTION("No rider model") { seen.nodes.reset(); }
+        SECTION("Rider already in a pair") { seen.riderPairClip = true; }
+        SECTION("Horse has a new life") { free.body.life = LifeId{27}; }
+        CHECK(plan().step == LinkStep::Stop);
+    }
+}
+
+TEST_CASE("Only a supported passenger still in the old riding pose needs a reset",
+          "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    const WorldId world{1};
+    const PassengerLanding landing{{world, rider, 20, 2, 3, 4}, 500};
+    SeatView seen;
+    seen.grounded = true;
+    seen.seatedPose = true;
+    SECTION("Supported without a fall")
+    {
+        CHECK(DecideLanding(landing, seen, 499) == LandingStep::Done);
+        CHECK(DecideLanding(landing, seen, 700) == LandingStep::Wait);
+        CHECK(DecideLanding(landing, seen, 1500) == LandingStep::Stand);
+        CHECK(DecideLanding(landing, seen, 3500) == LandingStep::Done);
+    }
+    SECTION("Still falling")
+    {
+        seen.grounded = false;
+        CHECK(DecideLanding(landing, seen, 1500) == LandingStep::Wait);
+        CHECK(DecideLanding(landing, seen, 3500) == LandingStep::Done);
+    }
+    SECTION("The old pose no longer needs a reset")
+    {
+        SECTION("The graph recovered") { seen.seatedPose = false; }
+        SECTION("Ragdoll") { seen.lying = true; }
+        SECTION("Another mount") { seen.mounted = true; }
+        SECTION("Another pair") { seen.riderPairClip = true; }
+        SECTION("New activation") { seen.pending = true; }
+        SECTION("Furniture") { seen.sitState = 3; }
+        CHECK(DecideLanding(landing, seen, 1500) == LandingStep::Done);
+    }
 }
 
 TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand-back][req:features/mounts:E3]")

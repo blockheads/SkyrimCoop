@@ -408,6 +408,42 @@ TEST_CASE_METHOD(RideGames, "A passenger lands inside the horse without shoving 
     }
 }
 
+TEST_CASE_METHOD(RideGames, "The driver gets off without standing the passengers up on the saddle",
+                 "[mounts][passengers][slide][req:features/mounts:R3][req:general/close-enough:R2]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    JoinSeat(cyGame);
+    for (auto* game : {&home, &cyGame})
+        game->playback.player.emplace(Location{hall, 5, 0, 130});
+    benGame.Dismount();
+    Frame(8);
+    for (auto* game : {&home, &cyGame})
+    {
+        CHECK(std::holds_alternative<Free>(game->HorseAt().state));
+        CHECK(game->native.links.empty());
+        CHECK(game->native.graphs.empty());
+        CHECK(game->native.controllers.empty());
+        CHECK(game->native.defaultPoses.empty());
+        // The controller still reports support at the start of the slide.
+        game->playback.player->z -= 10;
+    }
+    now += 200;
+    Frame();
+    for (auto* game : {&home, &cyGame})
+    {
+        CHECK(game->native.defaultPoses.empty());
+        game->playback.player->grounded = false;
+        game->playback.player->z -= 64;
+        game->native.standing.insert(game->body.actor); // JumpFall leaves the riding pose.
+    }
+    Frame();
+    now += 1200;
+    Frame();
+    CHECK(home.native.defaultPoses.empty());
+    CHECK(cyGame.native.defaultPoses.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "A passenger put off onto high ground regains collision even without a fall",
                  "[mounts][passengers][slide][req:features/mounts:R3]")
 {
@@ -418,16 +454,92 @@ TEST_CASE_METHOD(RideGames, "A passenger put off onto high ground regains collis
     benGame.Dismount();
     Frame(10);
     REQUIRE_FALSE(home.native.links.contains(first.actor));
+    CHECK(home.native.defaultPoses.empty());
     rider.x += 22;
     Frame(200);
     CHECK_FALSE(cyGame.playback.positions.at(first.actor).collides);
     now += 2500;
     Frame(250);
+    CHECK(home.native.defaultPoses == std::vector{first});
     for (const auto* viewer : {&benGame, &cyGame})
     {
         CHECK(viewer->playback.targets.contains(first.actor));
         CHECK(viewer->playback.positions.at(first.actor) == rider);
     }
+}
+
+TEST_CASE_METHOD(RideGames, "The unseated player can land late, lose the horse or start a new ride",
+                 "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    auto& rider = home.playback.player.emplace(Location{hall, 5, 0, 130});
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE_FALSE(home.native.links.contains(first.actor));
+    REQUIRE(home.native.defaultPoses.empty());
+    std::vector expected{first};
+    SECTION("Still in the air after a second")
+    {
+        rider.grounded = false;
+        now += 1200;
+        Frame();
+        CHECK(home.native.defaultPoses.empty());
+        rider.grounded = true;
+    }
+    SECTION("The horse leaves the player's game")
+    {
+        home.native.hidden.insert(bay.actor);
+    }
+    SECTION("The player lands in water")
+    {
+        rider.grounded = false;
+        home.native.swimming = true;
+    }
+    SECTION("Another graph has replaced the original")
+    {
+        ++home.playback.local.at(first.actor).graph;
+        expected.clear();
+    }
+    SECTION("The passenger is already driving the next ride")
+    {
+        Drive(home);
+        expected.clear();
+    }
+    now += 1250;
+    Frame(3);
+    CHECK(home.native.defaultPoses == expected);
+}
+
+TEST_CASE_METHOD(RideGames, "A passenger waits for the driver's dismount flag and can outlast a stuck flag",
+                 "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    const auto passenger = home.native.links.at(first.actor);
+    home.native.horseChanging = true;
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    REQUIRE(home.native.links.at(first.actor) == passenger);
+    REQUIRE(home.native.controllers.contains(first.actor));
+    CHECK(home.native.defaultPoses.empty());
+    SECTION("The driver finishes")
+    {
+        home.native.horseChanging = false;
+        Frame(3);
+        CHECK(home.native.exits == std::vector{passenger});
+        CHECK(home.native.defaultPoses.empty());
+    }
+    SECTION("The flag never clears")
+    {
+        home.native.tick += 3100;
+        Frame(3);
+        CHECK(home.native.defaultPoses == std::vector{first});
+    }
+    CHECK(home.native.links.empty());
+    CHECK(home.native.controllers.empty());
+    CHECK(home.native.graphs.empty());
 }
 
 TEST_CASE_METHOD(RideGames, "A seat overrides passenger movement only until detach, even without an exit clip",
