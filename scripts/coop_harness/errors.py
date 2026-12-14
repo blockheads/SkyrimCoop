@@ -18,6 +18,10 @@ class Inconclusive(TestFailure):
     verdict = "INCONCLUSIVE"
 
 
+class GameCrash(TestFailure):
+    """A crash is a confirmed failure even when it happens during launch."""
+
+
 @contextmanager
 def cleanup(ctx):
     """Report every cleanup error alongside the original action, even if another cleanup fails."""

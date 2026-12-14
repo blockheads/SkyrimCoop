@@ -218,3 +218,72 @@ class Batch(unittest.TestCase):
             Fixtures.settle_baseline(self.ctx, timeout=0)
         self.ctx.check_baseline.side_effect = TestFailure("crashed")
         self.assertEqual(Fixtures.settle_baseline(self.ctx), ["reset failed: crashed"])
+
+    def test_an_order_already_reported_in_this_batch_does_not_poison_its_neighbour(self):
+        self.action.side_effect = lambda ctx: self.host.update(status(LIVE))
+        with self.assertRaises(SystemExit):
+            self.run_case(repeat=2)
+        first, second = self.history()
+        self.assertIn("overlapped live", first["result"])
+        self.assertEqual(second["verdict"], "PASS")
+        self.assertEqual(self.action.call_count, 2)
+
+    def test_setup_cannot_fail_an_action_that_never_started(self):
+        self.ctx.check_dialogue_trace.side_effect = TestFailure("could not clear the dialogue trace")
+        with self.assertRaises(SystemExit):
+            self.run_case()
+        self.action.assert_not_called()
+        self.assertEqual(self.history()[0]["verdict"], "INCONCLUSIVE")
+
+    def test_mixed_save_selection_is_refused_before_making_history(self):
+        self.ctx.registry.add("scroll", {"late-save"}, self.action, save="LateScroll")
+        with self.assertRaisesRegex(Inconclusive, "different saves"):
+            self.run_case(names=["round", "scroll"])
+        self.action.assert_not_called()
+        self.ctx.settle_baseline.assert_not_called()
+        self.assertFalse(self.ctx.history_path().exists())
+
+    def test_interrupt_records_the_action_restores_once_then_propagates(self):
+        self.action.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_case(repeat=2)
+        entry, _, steps = self.files()
+        self.assertEqual(len(self.history()), 1)
+        self.assertEqual(entry["verdict"], "INCONCLUSIVE")
+        self.assertTrue(entry["restored"])
+        self.assertEqual(self.ctx.settle_baseline.call_count, 2)
+        self.assertTrue(any(row.get("error") == "interrupted" for row in steps))
+        self.assertFalse(hasattr(self.ctx, "run_dir"))
+
+    def test_commit_and_clean_checkout_must_match_for_a_shuffled_pass_to_count(self):
+        from .runner import summarize_history
+
+        self.path.write_text(json.dumps(self.boot | dict(dirty=False)))
+        self.ctx.checkout_dirty = Mock(return_value=False)
+        self.run_case(shuffle=True)
+        first, = self.history()
+        self.assertEqual(first["harness_commit"], "different-checkout")
+        self.assertFalse(first["gate_eligible"])
+        self.ctx.git_head.return_value = self.boot["revision"]
+        self.run_case(shuffle=True)
+        self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
+        self.ctx.checkout_dirty.return_value = True
+        self.run_case(shuffle=True)
+        self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 0)
+
+    def test_acknowledged_reload_changes_the_running_build_and_keeps_launch_hashes(self):
+        self.dll.write_bytes(b"new client")
+        self.ctx.record_reload(deployed_hashes(self.root), {"": 7, "client": 4})
+        self.run_case()
+        entry, folder, _ = self.files()
+        self.assertEqual(entry["commit"], "different-checkout")
+        current = json.loads((folder / "boot.json").read_text())
+        self.assertEqual(current["dll_sha256"], deployed_hashes(self.root))
+        swap, = current["reloads"]
+        self.assertEqual(swap["previous"]["dll_sha256"], self.boot["dll_sha256"])
+        self.assertEqual(swap["previous"]["revision"], "launch-commit")
+        self.assertEqual(swap["generations"]["client"], 4)
+        self.dll.write_bytes(b"changed while swapping")
+        with self.assertRaises(Inconclusive):
+            self.ctx.record_reload(current["dll_sha256"], {})
+        self.assertEqual(json.loads(self.path.read_text()), current)

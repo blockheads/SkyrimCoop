@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import hashlib
 import json
+import subprocess
 import sys
 from .common import (
     BOOT_FILE,
@@ -14,7 +15,7 @@ from .common import (
     VANILLA_HARNESS,
     duo_plugins,
 )
-from .errors import Inconclusive, TestFailure
+from .errors import GameCrash, Inconclusive, TestFailure
 from .utilities import atomic_write
 
 
@@ -29,14 +30,21 @@ class FlowResult:
     action_controls: dict = field(default_factory=dict)
     directory: Path | None = None
     commit: str = ""
+    launch_dirty: bool | None = None
+    harness_commit: str = ""
+    harness_dirty: bool | None = None
     notes: list = field(default_factory=list)
 
     @property
     def verdict(self):
         if not self.failures:
             return "PASS"
-        if any(isinstance(error, TestFailure) and error.verdict == "FAIL" for _, error in self.failures):
-            return "FAIL"
+        for phase, error in self.failures:
+            if isinstance(error, GameCrash):
+                return "FAIL"
+            if phase not in ("launch", "baseline", "setup", "log trail", "recording"):
+                if isinstance(error, TestFailure) and error.verdict == "FAIL":
+                    return "FAIL"
         return "INCONCLUSIVE"
 
     @property
@@ -56,6 +64,29 @@ def deployed_hashes(install):
 
 
 class Reporting:
+    def checkout_dirty(ctx):
+        try:
+            result = subprocess.run(["git", "--no-optional-locks", "-C", str(ROOT), "status", "--porcelain"],
+                                    capture_output=True, timeout=5)
+            return bool(result.stdout) if result.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    def record_reload(ctx, hashes, generations):
+        """Both loaders acknowledged the swap. A partial swap must never claim a new deployment."""
+        path = ctx.host.control / BOOT_FILE
+        if not path.is_file():
+            return
+        if hashes != deployed_hashes(ctx.host.install):
+            raise Inconclusive("deployed DLLs changed during reload")
+        boot = json.loads(path.read_text())
+        old = {key: boot.get(key) for key in ("revision", "dirty", "dll_sha256")}
+        boot.update(dll_sha256=hashes, revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty())
+        change = dict(previous=old, generations=generations, revision=boot["revision"], dll_sha256=hashes)
+        boot.setdefault("reloads", []).append(change)
+        atomic_write(path, json.dumps(boot, indent=2) + "\n")
+        ctx.observe("reload", **change)
+
     def record_restart(ctx, game, folder):
         """A scenario deliberately launched one game again. Only that process may change."""
         path = ctx.host.control / BOOT_FILE
@@ -75,7 +106,7 @@ class Reporting:
     def record_boot(ctx, args, folder, launch):
         boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
         boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
-                    folder=str(folder), revision=ctx.git_head(ref="--verify"), runtime=str(SKYRIM_VERSION),
+                    folder=str(folder), revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty(), runtime=str(SKYRIM_VERSION),
                     processes={game.name: ctx.game_process(game.name) for game in ctx.games})
         text = json.dumps(boot, indent=2) + "\n"
         atomic_write(folder / BOOT_FILE, text)

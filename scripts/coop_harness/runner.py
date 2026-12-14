@@ -80,7 +80,8 @@ def summarize_history(records, *, gate_streak=5):
         # The streak is one revision's (worktrees' runs interleave in one file): a failure starts it over.
         commit = entry["commit"] = record.get("commit")
         streak = entry["streaks"].get(commit, 0)
-        entry["streaks"][commit] = 0 if not ok else streak + 1 if record.get("shuffled") else streak
+        eligible = ok and record.get("gate_eligible", True)
+        entry["streaks"][commit] = 0 if not eligible else streak + 1 if record.get("shuffled") else streak
     for entry in stats.values():
         entry["shuffled_streak"] = entry["streaks"].get(entry.get("commit"), 0)
         entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
@@ -191,6 +192,11 @@ class Runner:
             entry["restored"] = result.restored
         if directory:
             entry["evidence"] = str(directory)
+            entry["harness_commit"] = result.harness_commit
+            entry["harness_dirty"] = result.harness_dirty
+            entry["launch_dirty"] = result.launch_dirty
+            entry["gate_eligible"] = bool(result.commit and result.harness_commit == result.commit
+                                           and result.launch_dirty is False and result.harness_dirty is False)
             try:
                 atomic_write(directory / "result.json", json.dumps(entry, indent=2) + "\n")
             except OSError as error:
@@ -294,7 +300,7 @@ class Runner:
         return path
 
     def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None,
-                 recording=False, index=0):
+                 recording=False, index=0, first=True):
         """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
         flow = ctx.registry[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
@@ -302,13 +308,13 @@ class Runner:
         replay_marks = None
         watch = None
 
-        def setup():
+        def setup(run):
             nonlocal replay_marks, watch
             if flow.fixture == "saved-story":
                 homes = [ctx.load_home(game.name) for game in ctx.games]
                 if not all(home and home.get("cell_name") is None and home.get("world", {}).get("live") for home in homes):
                     raise Inconclusive("this flow requires duo --save with its documented story save")
-            check_lock_orders(ctx, ctx.lock_order_reports().values())
+            run.known_locks = ctx.lock_order_reports()
             ctx.check_dialogue_trace()  # From here on, only this flow's conversations.
             replay_marks = ctx.replay_refusals_mark()
             ctx.flow_started = time.time()
@@ -353,8 +359,10 @@ class Runner:
             return False
 
         def play(run):
-            run.step("setup", setup)
+            run.step("setup", setup, run)
             try:
+                if first and not run.result.failures:
+                    run.step("locks", check_lock_orders, ctx, run.known_locks.values())
                 if not run.result.failures:
                     run.action()
             finally:
@@ -453,6 +461,9 @@ class Runner:
         if names == ["placed-pickup"]:
             from .scenarios.pickup import validate_stack
             validate_stack(ctx, pickup.get("ref"), pickup.get("quantity", 1))
+        if len({ctx.registry[name].save for name in names}) > 1:
+            ctx.describe_plan(plan)
+            raise Inconclusive("run scenarios requiring different saves in separate launches")
         ctx.control_start = controls.mark(ctx)
         previous = ctx.observe
         ctx.observe = getattr(args, "observe", previous)
@@ -518,6 +529,8 @@ class Runner:
             ctx.record_flow_history(result, seed=seed)
             ctx.observe("result", name=result.name, seconds=result.seconds, result=result.text, controls=result.controls)
             log(f"=== {result.name}: {result.text}. Remaining scenarios not run: {len(order) - 1}")
+            if result.verdict == "INCONCLUSIVE" and not isinstance(error, Inconclusive):
+                raise Inconclusive(result.text) from error
             raise
         finally:
             ctx.phase = None
@@ -525,10 +538,13 @@ class Runner:
         restarts = []
         watch_graphs = not getattr(args, "no_graph_watch", False)
         shared_watch = ctx.graph_watch_start(paused=True) if watch_graphs else None
+        first = True
         try:
             for index, name in enumerate(order):
                 result = ctx.run_flow(name, known_world, until_fail=bool(until_fail), watch_graphs=watch_graphs,
-                                      shared_graph_watch=shared_watch, index=index, recording=getattr(args, "review", False))
+                                      shared_graph_watch=shared_watch, index=index, recording=getattr(args, "review", False),
+                                      first=first)
+                first = False
                 ctx.record_flow_history(result, shuffled=bool(args.shuffle and result.commit), seed=seed)
                 runs.append((name, result.seconds, result.text))
                 if result.failures:
@@ -548,7 +564,7 @@ class Runner:
                     break
                 if result.restored is None:
                     # The recorder or launch failed before the story could start.
-                    runs.extend((skipped, 0.0, "NOT RUN (no valid launch or recording)") for skipped in order[index + 1:])
+                    runs.extend((skipped, 0.0, "NOT RUN (attempt stopped before restoration)") for skipped in order[index + 1:])
                     break
                 if not result.restored:
                     reason = f"{name} left the games off the baseline"
@@ -563,6 +579,7 @@ class Runner:
                     try:
                         world, how = ctx.restore_baseline(known_world)
                         known_world = world_pairs(world)
+                        first = True
                     except Exception as error:
                         with contextlib.suppress(Exception):
                             ctx.keep_failure("restart", error)

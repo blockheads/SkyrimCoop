@@ -51,6 +51,12 @@ def lock_audit_problem(sample):
     return None
 
 
+def fresh_orders(reports, known):
+    """A missed hook is a failure throughout. A newly attributable order is also new."""
+    return [row for key, row in reports.items()
+            if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
+
+
 def check_lock_orders(ctx, new_locks):
     """A live overlap is always fatal. An unreviewed order is fatal when our code is involved."""
     for game, report, ours in new_locks:
@@ -279,7 +285,8 @@ class Observations:
         # A settling difference is not a finding. Keep full actor rows for the ones that lasted.
         links = {game: {form: (row["role"], row["mod"]["session_id"], row["mod"]["life"])
                         for form, row in world.items()} for game, world in observed.items()}
-        sample(ctx, "owners and copies", observed if persistent else links, persistent.values(), polls=index + 1)
+        show = persistent and getattr(ctx, "phase", None) == "comparison"
+        sample(ctx, "owners and copies", observed if show else links, persistent.values(), polls=index + 1)
         return persistent
 
     def check_desync(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
@@ -384,8 +391,7 @@ class Observations:
 
     def new_lock_orders(ctx, known):
         """lock_order_reports' (game, report, ours) since a baseline of them; an unmeasured hook stays a failure throughout."""
-        return [row for key, row in ctx.lock_order_reports().items()
-                if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
+        return fresh_orders(ctx.lock_order_reports(), known)
 
     def save_file(ctx, instance, name):
         _game = ctx.game(instance)

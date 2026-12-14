@@ -7,8 +7,8 @@ import traceback
 
 from . import controls
 from .common import BOOT_FILE
-from .errors import Inconclusive, TestFailure
-from .observations import check_lock_orders
+from .errors import GameCrash, Inconclusive, TestFailure
+from .observations import check_lock_orders, fresh_orders
 from .reporting import FlowResult, deployed_hashes
 from .utilities import atomic_write, log
 from .video import review
@@ -76,11 +76,12 @@ class Attempt:
         self.name = name
         self.flow = ctx.registry[name]
         self.recording = recording
-        self.folder = ctx.new_run_dir("review" if recording else name)
+        self.folder = ctx.new_run_dir(f"{name}-review" if recording else name)
         self.result = FlowResult(name, 0, [], None, {}, directory=self.folder)
         self.boot = {}
         self.prior_crashes = {game: set(paths) for game, paths in ctx.KNOWN_CRASHES.items()}
-        self.events = []
+        self.known_locks = {}
+        self.interrupted = None
 
     def finding(self, phase, error):
         ctx = self.ctx
@@ -101,6 +102,11 @@ class Attempt:
         ctx.observe("phase", name=self.name, phase=phase)
         try:
             return action(*args, **kwargs)
+        except KeyboardInterrupt as error:
+            if self.interrupted:
+                raise
+            self.interrupted = error
+            self.finding(phase, Inconclusive("interrupted"))
         except Exception as error:
             self.finding(getattr(error, "phase", None) or phase, error)
 
@@ -121,7 +127,7 @@ class Attempt:
     def crashes(self):
         if reports := self.ctx.collect_crashes(self.prior_crashes, self.folder):
             details = " | ".join(f"{r['game']} crashed: {r['log']}" for r in reports)
-            raise self.ctx.failure(details)
+            raise GameCrash(details)
 
     def launch(self):
         ctx = self.ctx
@@ -140,6 +146,7 @@ class Attempt:
         validate_fixture(self.flow, boot)
         self.boot = boot
         self.result.commit = boot.get("revision", "")
+        self.result.launch_dirty = boot.get("dirty")
 
     def inspect(self, games):
         """One lost reply must not hide a measured problem on the other game."""
@@ -155,7 +162,7 @@ class Attempt:
 
     def locks(self, instance, row):
         reports = self.ctx.lock_order_reports({instance: row})
-        check_lock_orders(self.ctx, reports.values())
+        check_lock_orders(self.ctx, fresh_orders(reports, self.known_locks))
 
     def save(self, name, rows):
         self.step(name, lambda: atomic_write(self.folder / name, json.dumps(rows, indent=2) + "\n"))
@@ -164,6 +171,9 @@ class Attempt:
         ctx = self.ctx
         log(f"=== {self.name}: {self.flow.doc}\nEvidence: {self.folder}")
         previous, previous_capture = ctx.observe, ctx.STATUS_AT_FAILURE
+        self.result.harness_commit = ctx.git_head(ref="--verify")
+        self.result.harness_dirty = ctx.checkout_dirty()
+        timeline = (self.folder / "steps.jsonl").open("w", buffering=1, encoding="utf-8")
         ctx.run_dir = self.folder
         ctx.control_start = controls.mark(ctx)
         ctx.STATUS_AT_FAILURE = True
@@ -175,7 +185,7 @@ class Attempt:
         def observe(event, **data):
             # Freeze each sample before the next poll can change its buffers.
             row = dict(t=data.get("requested_us", time.time_ns() // 1000), event=event, **data)
-            self.events.append(json.dumps(row, default=json_value))
+            timeline.write(json.dumps(row, default=json_value) + "\n")
             if event != "sample":
                 previous(event, **data)
 
@@ -207,15 +217,18 @@ class Attempt:
                     log(summary)
                 except Exception as problem:
                     log(f"Failure digest unavailable: {problem}")
-            self.step("timeline", atomic_write, self.folder / "steps.jsonl", "\n".join(self.events) + "\n")
         finally:
             ctx.phase = None
             ctx.observe = previous
             ctx.STATUS_AT_FAILURE = previous_capture
             del ctx.run_dir
+            timeline.close()
 
         result = self.result
         result.seconds = time.monotonic() - started
         result.controls = controls.evidence(ctx, ctx.control_start)
         log(f"=== {self.name} controls — {controls.describe(result.controls)}")
+        if self.interrupted:
+            ctx.record_flow_history(result)
+            raise self.interrupted
         return result

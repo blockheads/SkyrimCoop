@@ -13,6 +13,8 @@ import sys
 import time
 import uuid
 from skyrim_runtime import game_executable
+from .errors import GameCrash
+from .reporting import deployed_hashes
 from .common import (
     PACK,
     PREFIX_STEM,
@@ -648,7 +650,7 @@ class Runtime:
             new = [path for path in ctx.crash_logs(name) if path not in ctx.KNOWN_CRASHES[name]]
             if new:
                 ctx.KNOWN_CRASHES[name].update(new)
-                raise ctx.failure(f"{name or 'host'} crashed:\n" + ctx.crash_report(name, new[-1]))
+                raise GameCrash(f"{name or 'host'} crashed:\n" + ctx.crash_report(name, new[-1]))
 
     def remove_plugin(ctx):
         (PLUGINS / OLD_DLL_NAME).unlink(missing_ok=True)
@@ -1126,13 +1128,14 @@ class Runtime:
         if not LOADER.exists():
             raise ctx.failure(f"Build the loader first: scripts/xmake-msvc.sh build SkyrimCoopLoader ({LOADER})")
         ctx.deploy_dll()
+        hashes = deployed_hashes(ctx.host.install)
         started = time.monotonic()
         names = ("", "client")
         for name in names:
             # The new client would act on the old session request (and join a stale port).
             _game = ctx.game(name)
             (_game.control / "session.txt").unlink(missing_ok=True)
-        before = {}
+        before, generations = {}, {}
         for name in names:
             _game = ctx.game(name)
             response = _game.rpc({"cmd": "reload"})
@@ -1152,7 +1155,9 @@ class Runtime:
                 if reload.get("error"):
                     raise ctx.failure(f"{name or 'host'}: reload refused: {reload['error']}")
                 return None
-            ctx.wait_for(f"{name or 'host'}: reloading", reloaded, 30, _game=_game)
+            reload = ctx.wait_for(f"{name or 'host'}: reloading", reloaded, 30, _game=_game)
+            generations[name] = reload["generation"]
+        ctx.record_reload(hashes, generations)
         log(f"Both games run the new build ({time.monotonic() - started:.1f}s)")
 
         _game = ctx.game('')
