@@ -122,6 +122,15 @@ by 21.9 units vertically at fixed X and Y. The copy stayed within 7.3 units
 of the range over the drive. Both drives in the road recordings
 `20261214-022211-review` and `20261214-030655-review` stayed within one unit.
 
+The first live run of the separate case, `20261214-031321-review` on
+`40732d315`, **failed W1**. At +3.607 s the guest's horse was 10.6 units
+outside the driver's range. That exceeds the reference limit of 10 and is
+inside the drawn limit of 12. The extra bounce from the previous recording
+did not recur. W2 stayed within 8.7 units. The M3 passenger copy landed
+17.9 units from the horse and walked clear to 160.6 units. The horse moved
+1.2 units sideways on the host and 1.9 on the guest. Branches hide part of
+the ride and the driver swap in the movies.
+
 ## Fresh-world results
 
 `duo --load-only --keep-running` records the launch options, both processes, revision,
@@ -313,6 +322,12 @@ vertically at the start of that clip. On landing, only the passenger's copy
 may pass through the horse, and only while their footprints overlap. In M3 the
 guest then walks clear with D. Check that the horse stays put and normal collision
 returns. Keep the observations on both games in `walk-clear.json`.
+
+In the two road recordings the passenger copy's collision returned for
+one update over the saddle, sometimes still marked seated and sometimes
+already standing. Compare both filters in the same frame regardless of sit
+state. Report one solid sample and fail on two consecutive solid samples.
+Check every displacement, including that first frame.
 
 M3 and M4 each have a spectator. In M7 both players get off. Each copy must be drawn
 through standing. Only after standing, if the camera is returning to the player

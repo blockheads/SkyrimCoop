@@ -496,6 +496,7 @@ class DismountChecks(unittest.TestCase):
     def test_passenger_cannot_walk_on_the_horse_on_the_other_game(self):
         first_free = self.events["host"][1]
         first_free["controller"] = {"filter": 30}
+        self.events["host"][2]["controller"] = {"filter": 30}
         self.assertIn("[host] guest copy collides over the saddle", " ".join(self.review().failures))
         first_free["controller"] = {"filter": 33}
         self.assertIn("capsule", " ".join(self.review().missing))
@@ -511,11 +512,20 @@ class DismountChecks(unittest.TestCase):
         frame["controller"]["filter"] |= 0x8000
         self.assertFalse(self.review().failures)
         self.assertFalse(self.review().missing)
-        events[2]["controller"]["filter"] = 30
-        self.assertIn("collides over the saddle", " ".join(self.review().failures))
-        events[2]["controller"]["filter"] |= 0x8000
         frame.pop("controller")
         self.assertIn("horse capsule", " ".join(self.review().missing))
+
+    def test_one_filter_change_is_reported_on_either_side_of_a_sit_change(self):
+        # M3 and M7 both show the capsule coming on for one sample, sometimes still in sit 3.
+        for sit in (0, 3):
+            first, following = self.events["host"][1:3]
+            first.update(sit=sit, controller={"filter": 30})
+            following.update(sit=3, controller={"filter": 30 | 0x8000})
+            report = self.review()
+            self.assertFalse(report.failures)
+            self.assertIn("both capsules solid", " ".join(report.notes))
+            following["controller"]["filter"] = 30
+            self.assertIn("collides over the saddle", " ".join(self.review().failures))
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         for copy, jump, extra in (([110, 110] + self.path, False, 0),

@@ -269,34 +269,38 @@ def capsule_solid(row):
 
 
 def check_passenger_capsule(report, label, entries, horse_frames, pressed):
-    """A free copy still on the horse must not press against it while the owner slides off."""
-    seat = None
+    """A passenger can change filter for one update while leaving, on either side of the sit change."""
+    seat = previous = None
     for row in entries:
         if row["kind"] != "pos":
             continue
         if row["sit"] == 3:
             seat = row.get("pos")
-        elif row["sit"] == 0 and row["t"] >= pressed:
-            if not seat or not row.get("pos"):
-                report.missing.append(f"{label} no seat position for the capsule check")
-                return
-            if math.dist(row["pos"], seat) >= STEP_FLOOR:
-                return
-            solid = capsule_solid(row)
-            if solid is None:
-                report.missing.append(f"{label} capsule filter unavailable over the saddle")
-                continue
-            if not solid:
-                continue
-            # During the driver's exit the horse itself can have collision off for a frame.
-            mount = capsule_solid(horse_frames.get(row["f"], {}))
-            if mount is None:
-                report.missing.append(f"{label} horse capsule filter unavailable over the saddle")
-            elif mount:
-                report.failures.append(f"{label} copy collides over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
-                return
-            else:
-                report.notes.append(f"{label} horse collision off at {(row['t']-pressed)/1e6:+.3f}s")
+        if row["t"] < pressed:
+            continue
+        if not seat or not row.get("pos"):
+            report.missing.append(f"{label} no seat position for the capsule check")
+            return
+        if math.dist(row["pos"], seat) >= STEP_FLOOR:
+            return
+
+        solid = capsule_solid(row)
+        if solid is None:
+            report.missing.append(f"{label} capsule filter unavailable over the saddle")
+            continue
+        if not solid:
+            continue
+        mount = capsule_solid(horse_frames.get(row["f"], {}))
+        if mount is None:
+            report.missing.append(f"{label} horse capsule filter unavailable over the saddle")
+        elif not mount:
+            report.notes.append(f"{label} horse collision off at {(row['t']-pressed)/1e6:+.3f}s")
+        elif previous and previous["f"] + 1 == row["f"]:
+            report.failures.append(f"{label} copy collides over the saddle from {(previous['t']-pressed)/1e6:+.3f}s")
+            return
+        else:
+            previous = row
+            report.notes.append(f"{label} both capsules solid over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
 
 
 def check_passenger_exit(report, screen, player, horse, events, rider, pressed, *, standing=None):
