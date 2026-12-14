@@ -28,6 +28,11 @@ def run(ctx):
     with checked_ride(ctx, spawn(ctx, ROAD_HEADING)) as ride:
         stopped = both_drives(ride)
         driver_gets_off(ride, "guest", stopped)
+        log("M7  Host steps back along the road.")
+        clear = walk_clear(ride, "host", "s", "walk-clear-both.json")
+        look_at_host(ctx, clear["guest"])
+        ride.landed("both players standing clear with normal collision", ("host", "guest"),
+                    lambda rows: release_problems(rows, clear) + contact_problems(rows, "host", clear=True))
 
 
 def bank(ctx):
@@ -41,7 +46,10 @@ def both_drives(ride):
     host = board_driver(ride, "host")
     stopped = ride_together(ride, "host", "guest", host)
     passenger_gets_off(ride, stopped)
-    walk_clear(ride)
+    log("M3  Guest steps right while the host keeps the saddle.")
+    alone = ride.last
+    clear = walk_clear(ride, "guest", "d", "walk-clear.json")
+    ride.check_link(alone, clear, "1")
     driver_gets_off(ride, "host", stopped)
 
     guest = board_driver(ride, "guest")
@@ -49,7 +57,7 @@ def both_drives(ride):
 
 
 def board_driver(ride, driver):
-    watch_from_flank(ride, "guest" if driver == "host" else "host")
+    watch_from_flank(ride, "guest" if driver == "host" else "host", swap=driver == "guest")
     return board(ride, driver, driver)
 
 
@@ -87,24 +95,27 @@ def passenger_gets_off(ride, stopped, *, adopted=False):
         ride.failures.extend(f"M3 {issue}" for issue in contact_problems(alone, "guest"))
 
 
-def walk_clear(ride):
-    """Walk away before moving the spectator into place for M4."""
+def walk_clear(ride, passenger, direction, filename):
+    """Check both capsules after a real step away from the horse."""
     before = ride.last
-    rider = before["host"]["riders"]["2"]
-    log(f"M3  Guest steps right. Passing through horse on landing: {rider.get('passes_horse')}")
-    key(ride.ctx, "guest", "d", 0.75)
-    clear = ride.until("guest clear of the horse, both capsules solid again",
-                       lambda rows: walk_clear_problems(before, rows))
-    ride.check_link(before, clear, "1")
+    key(ride.ctx, passenger, direction, 0.75)
+    clear = ride.until(f"{passenger} clear of the horse, both capsules solid again",
+                       lambda rows: walk_clear_problems(before, rows, passenger))
     if folder := vars(ride.ctx).get("run_dir"):
-        (folder / "walk-clear.json").write_text(json.dumps(dict(before=before, after=clear), indent=2) + "\n")
+        (folder / filename).write_text(json.dumps(dict(before=before, after=clear), indent=2) + "\n")
+    return clear
+
+
+def look_at_host(ctx, guest):
+    look_at(ctx, "guest", guest["eye"], guest["riders"][PLAYERS["host"]]["position"], 70)
+    ctx.held_a_frame("guest")
 
 
 def driver_gets_off(ride, driver, stopped):
     if driver == "host":
         section, departing = "M4-driver", ("host",)
         log("M4  Watch guest view. Host gets off alone.")
-        watch_from_flank(ride, "guest")
+        watch_from_flank(ride, "guest", swap=True)
     else:
         section, departing = "M7-both", ("guest", "host")
         log("M7  Watch both screens. Guest gets off with the host still aboard.")
@@ -122,10 +133,8 @@ def driver_gets_off(ride, driver, stopped):
         if driver == "guest":
             ride.failures.extend(f"M7 {issue}" for issue in contact_problems(free, "host"))
             # First person faces away from the passenger. Turn only after both have landed.
-            guest = free["guest"]
             log("M7  Guest looks back at the host after landing.")
-            look_at(ride.ctx, "guest", guest["eye"], guest["riders"][PLAYERS["host"]]["position"], 70)
-            ride.ctx.held_a_frame("guest")
+            look_at_host(ride.ctx, free["guest"])
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
 
 
@@ -318,19 +327,30 @@ def flank(ctx, who, horse, other=None):
     ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360)
 
 
-def watch_from_flank(ride, who):
+def watch_from_flank(ride, who, *, swap=False):
     # Both drivers climb on the left.
     row = ride.last[who]
     if row["riders"][PLAYERS[who]]["interaction"]:
         raise ride.ctx.failure(f"[{who}] still mounted before observation")
     horse = row["horse"]
-    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) - 90) % 360)
+    # Stand a little behind the horse at the road sign so the post stays out of the shot.
+    flank_angle = 115 if swap and not ride.bank else 90
+    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) - flank_angle) % 360)
     aim_at_horse(ride.ctx, ride.subject, who, 130)
 
 
 def aim_at_horse(ctx, subject, who, height):
-    ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
-    row = read(ctx, who, subject)
+    # The camera can keep lowering after a dismount even when the player is on the ground.
+    eye = read(ctx, who, subject)["eye"]
+
+    def settled():
+        nonlocal eye
+        ctx.held_a_frame(who)
+        row = read(ctx, who, subject)
+        previous, eye = eye, row["eye"]
+        return row if math.dist(eye, previous) < 1 else None
+
+    row = ctx.wait_for(f"[{who}] camera settles beside the horse", settled, 5)
     look_at(ctx, who, row["eye"], row["horse"]["position"], height)
 
 

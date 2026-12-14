@@ -359,12 +359,33 @@ def check_passenger_capsule(report, label, entries, horse_frames, pressed):
             report.notes.append(f"{label} both capsules solid over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
 
 
+def note_passenger_release(report, screen, rider, horse_frames, pressed):
+    """The first controller step can lift a rider before the graph starts to fall."""
+    poses = {row["f"]: row for row in rider if row["kind"] == "pos"}
+    off = next((row for row in poses.values() if row["t"] >= pressed and row["sit"] == 0), None)
+    if not off:
+        return
+    frame = off["f"]
+    first = off.get("controller") or {}
+    second = poses.get(frame + 1, {}).get("controller") or {}
+    if "flags" not in first or not first.get("step") or not second.get("step"):
+        return
+    names = {True: "on", False: "off", None: "unknown"}
+    before, after = (names[capsule_solid(horse_frames.get(i, {}))] for i in (frame - 1, frame))
+    flag = "set" if first["flags"] & 0x200 else "clear"
+    report.notes.append(f"[{screen}] passenger release at {(off['t']-pressed)/1e6:+.3f}s, "
+                        f"horse collision {before} -> {after}, flag 0x200 {flag}, "
+                        f"vertical speed {first['step'][2]:+.1f} -> {second['step'][2]:+.1f}")
+
+
 def check_passenger_exit(report, screen, player, horse, events, rider, pressed, *, standing=None):
     """Neither player steers while the passenger drops beside the horse, even when both get off."""
     # With two departures the horse plays the driver's exit before the passenger falls.
     start = standing or pressed
     horse_frames = {row["f"]: row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"}
-    if screen != player:
+    if screen == player:
+        note_passenger_release(report, screen, rider, horse_frames, pressed)
+    else:
         check_passenger_capsule(report, f"[{screen}] {player}", rider, horse_frames, pressed)
     frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= start}
     poses = [row for row in horse_frames.values() if row["t"] >= start and row.get("pos")]

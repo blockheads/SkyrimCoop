@@ -134,7 +134,7 @@ class NativeSeats(unittest.TestCase):
         later["guest"]["horse"].update(graph=8, played=150)
         # Each E press needs a clear local crosshair, followed by observations from both games.
         reads = [*solo.values(), *solo.values(), *both.values(), both["guest"], *solo.values(), *solo.values(),
-                 solo["guest"], solo["host"], *free.values(), *free.values(), *later.values()]
+                 solo["guest"], solo["guest"], solo["host"], *free.values(), *free.values(), *later.values()]
         ctx.wait_for.side_effect = lambda label, observe, *a, **kw: observe() or sample(label, observe, *a, **kw)
         with (patch.object(mounts.population, "fresh"), patch.object(mounts, "connect"),
               patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "approach"),
@@ -176,6 +176,7 @@ class NativeSeats(unittest.TestCase):
 
     def test_watcher_looks_at_saddle_height_from_the_climbing_side(self):
         ctx = Mock(failure=Failure)
+        ctx.wait_for.side_effect = sample
         ride = mounts.Ride(ctx, 7)
         ride.last = views()
         guest = ride.last["guest"]
@@ -210,11 +211,28 @@ class NativeSeats(unittest.TestCase):
         ride = mounts.Ride(ctx, 7)
         ride.last = views("1")
         with patch.object(mounts, "aim_at_horse"):
-            mounts.watch_from_flank(ride, "guest")
+            mounts.watch_from_flank(ride, "guest", swap=True)
             ride.last = views()
-            mounts.watch_from_flank(ride, "host")
+            mounts.watch_from_flank(ride, "host", swap=True)
+            ride.bank = True
+            mounts.watch_from_flank(ride, "host", swap=True)
         for name in checks.PLAYERS:
-            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 350, bearing=270)
+            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 350, bearing=245)
+        ctx.place_before.assert_called_with("host", ride.last["host"]["horse"]["form"], 350, bearing=270)
+
+    def test_wait_for_the_watchers_eye_to_settle_after_leaving_horse_camera(self):
+        ctx = Mock(failure=Failure)
+
+        def check(label, observe, timeout):
+            self.assertIsNone(observe())
+            self.assertIsNone(observe())
+            return observe()
+
+        ctx.wait_for.side_effect = check
+        row = views()["host"]
+        ctx.player_command.side_effect = [dict(row, eye=[-340, 20, z]) for z in (205, 140, 115, 115)]
+        mounts.aim_at_horse(ctx, 7, "host", 130)
+        self.assertEqual(ctx.console_on.call_args_list[-1], call("host", "player.setangle x -2.454"))
 
     def test_spawn_faces_down_the_measured_road_before_either_player_mounts(self):
         ctx = Mock()
@@ -363,13 +381,37 @@ class NativeSeats(unittest.TestCase):
         before, after = views("1"), views("1")
         for row in after.values():
             row["riders"]["2"].update(combined_radii=57, passes_horse=False, position=[10, 80, 0])
-        self.assertFalse(checks.walk_clear_problems(before, after))
+        self.assertFalse(checks.walk_clear_problems(before, after, "guest"))
         after["host"]["riders"]["2"]["passes_horse"] = True
         after["guest"]["horse"]["position"] = [10, 35, 0]
-        issues = " ".join(checks.walk_clear_problems(before, after))
+        issues = " ".join(checks.walk_clear_problems(before, after, "guest"))
         self.assertIn("passes_horse=True", issues)
         self.assertIn("horse moved 15.0", issues)
         self.assertIn("need more than 57", issues)
+
+    def test_after_both_land_the_host_steps_back_and_the_guest_can_see_the_host_clear(self):
+        ctx = Mock(failure=Failure)
+        ride = mounts.Ride(ctx, 7)
+        ride.last, clear = views(), views()
+        for rows, tick in ((ride.last, 10), (clear, 11)):
+            rows["guest"]["horse"].update(graph=1, played=tick)
+            rows["guest"]["eye"] = [100, 20, 70]
+        for row in clear.values():
+            row["riders"]["1"].update(combined_radii=50, position=[-100, 20, 0], root=[-100, 20, 0], passes_horse=False)
+        self.assertFalse(checks.walk_clear_problems(ride.last, clear, "host"))
+        clear["guest"]["riders"]["1"]["passes_horse"] = True
+        self.assertIn("passes_horse=True", " ".join(checks.walk_clear_problems(ride.last, clear, "host")))
+        clear["guest"]["riders"]["1"]["passes_horse"] = False
+        later = dict(clear, guest=dict(clear["guest"], horse=dict(clear["guest"]["horse"], played=12)))
+        ctx.wait_for.side_effect = lambda label, observe, *a, **kw: observe() or sample(label, observe, *a, **kw)
+        with (patch.object(mounts, "spawn", return_value=7), patch.object(mounts, "both_drives"),
+              patch.object(mounts, "driver_gets_off"), patch.object(mounts, "Ride", return_value=ride),
+              patch.object(mounts, "read", side_effect=[*clear.values(), *later.values(), *later.values()]),
+              patch.object(mounts, "monotonic", side_effect=[0, 0.4]), patch.object(mounts, "key") as press):
+            mounts.run(ctx)
+        press.assert_called_once_with(ctx, "host", "s", 0.75)
+        ctx.place_before.assert_not_called()
+        self.assertEqual(ctx.console_on.call_args_list[0], call("guest", "player.setangle z 270.000"))
 
     def test_guest_driver_exit_reports_both_failures_from_the_last_sample(self):
         # Riverwood 20261213-160728. Both riders on foot, no guest graph record.
@@ -495,6 +537,21 @@ class DismountChecks(unittest.TestCase):
 
     def review(self):
         return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000)
+
+    def test_release_note_keeps_the_horse_filter_and_passenger_velocity_on_the_same_frames(self):
+        rider, horse = self.before["guest"]["riders"]["2"], self.before["guest"]["horse"]
+        for row in self.events["guest"]:
+            if row["kind"] != "pos":
+                continue
+            if row["actor"] == horse["form"] and row["f"] == 0:
+                row["controller"]["filter"] |= 0x8000
+            if row["actor"] == rider["form"] and row["f"] in (1, 2):
+                row["controller"].update(flags=0x40200200, step=[0, 0, -18.54 if row["f"] == 1 else 110.6])
+        report = self.review()
+        self.assertIn("[guest] passenger release at +0.006s, horse collision off -> on, "
+                      "flag 0x200 set, vertical speed -18.5 -> +110.6", report.notes)
+        self.assertFalse(report.failures)
+        self.assertFalse(report.missing)
 
     def test_passenger_shoving_a_stopped_horse_fails_even_if_it_moves_back(self):
         horse = self.before["host"]["horse"]

@@ -191,9 +191,17 @@ def contact_problems(rows, passenger, *, clear=False):
     return problems
 
 
-def walk_clear_problems(before, rows):
-    """The guest is on foot. Even a correct final pose can leave the two capsules passing through."""
-    problems = seat_problems(rows, "1") + contact_problems(rows, "guest", clear=True)
+def walk_clear_problems(before, rows, passenger):
+    """An apparently correct landing can leave the capsules passing through each other."""
+    problems = contact_problems(rows, passenger, clear=True)
+    if passenger == "host":
+        # The horse is now free to wander. Check that the player actually moved too.
+        start = before["host"]["riders"]["1"]["position"]
+        rider = rows["host"]["riders"].get("1")
+        if rider and math.dist(start[:2], rider["position"][:2]) <= (rider.get("combined_radii") or 0):
+            problems.append("[host] still beside the landing spot")
+        return problems + release_problems(rows, before)
+    problems += seat_problems(rows, "1")
     for who, row in rows.items():
         moved = math.dist(row["horse"]["position"][:2], before[who]["horse"]["position"][:2])
         if moved >= MAX_SIDEWAYS:

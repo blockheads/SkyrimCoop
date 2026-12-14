@@ -83,6 +83,16 @@ along the same path, so the step and owner comparisons passed. The seat check
 below catches both, and the same rise in `20261214-022211-review`. Neither M3
 shows a rise above 0.2 units. The cameras hid part of the landing.
 
+In `20261214-050228-review` on `da2c5a0db` the host stayed in the riding pose
+until the fall. M7 **still failed**. The entire passenger rose 17.4 units on
+both screens, including 4.7 while seated. The guest's camera lost sight of the
+host at +3.169 s and the horse obscured the landing even after the guest
+turned. The [release frame](../re/systems/player-mount.md#the-first-step-after-the-driver-gets-off-17104-2026-12-14)
+shows a kick on the host before the driver's exit ended there. Keep the horse
+filter, controller flag and first two vertical speeds together in the notes.
+M1 through M6 passed. The sign crossed the view of M4 and M5 and the host
+camera was still descending when aimed for M5.
+
 ## Record a whole ride
 
 Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that
@@ -138,6 +148,12 @@ did not recur. W2 stayed within 8.7 units. The M3 passenger copy landed
 17.9 units from the horse and walked clear to 160.6 units. The horse moved
 1.2 units sideways on the host and 1.9 on the guest. Branches hide part of
 the ride and the driver swap in the movies.
+
+In `20261214-050732-review` on `da2c5a0db`, W1 **failed** on an extra
+97.8-unit drop and 94.3-unit climb. The two games stayed within 5.1 units
+of each other's height range in W1 and 3.0 in W2. The trace shows the
+[first climb on the guest](../re/systems/player-mount.md#climbing-the-rock-twice-17104-2026-12-14)
+63 ms before the host climbed. Branches conceal that part of the ride.
 
 ## Fresh-world results
 
@@ -419,6 +435,10 @@ vertically at the start of that clip. On landing, only the passenger's copy
 may pass through the horse, and only while their footprints overlap. In M3 the
 guest then walks clear with D. Check that the horse stays put and normal collision
 returns. Keep the observations on both games in `walk-clear.json`.
+In M7, after the landing and look back, the host steps back with S. Require
+both the host and its copy to clear the horse and regain ordinary collision.
+The free horse can wander, so check that the host also left the landing spot.
+Save `walk-clear-both.json` and turn the guest to watch the host on foot.
 
 In the two road recordings the passenger copy's collision returned for
 one update over the saddle, sometimes still marked seated and sometimes
@@ -426,7 +446,10 @@ already standing. Compare both filters in the same frame regardless of sit
 state. Report one solid sample and fail on two consecutive solid samples.
 Check every displacement, including that first frame.
 
-M3 and M4 each have a spectator. In M7 both players get off. Each copy must be drawn
+At the road sign, watch both halves of the driver swap from 25 degrees
+behind the usual left flank. Aim once the camera settles after placement.
+This changes only the observer. M3 and M4 each have a spectator. In M7 both
+players get off. Each copy must be drawn
 through standing. Only after standing, if the camera is returning to the player
 or in first person and finishes in first person, measure each hidden step by
 actor position and require the copy to end within 10 units of its owner.
