@@ -24,6 +24,12 @@ The observations below describe the executable. The rewritten hooks still need a
   SetActorValueModifiers 38468 with the real attacker, damage modifier 2 and health 24.
   38606 observes actual health loss. Stagger comes from 37710. Skill use 40488 is suppressed during a
   player-on-player hit. EnemyHealth 52844 can need the subsequent pool change.
+- On Steam 1.7.104, 52844 queues a type 8 HUD message. The receiver can decline it.
+  HUDMenu 51610 constructs the EnemyHealth object (vtable 215382) and 51612 iterates
+  the HUD object list at +0x40, with its count at +0x50. In 51672 the active meter
+  stores the actor handle at +0x28 and the display mode at +0x34. An inactive meter
+  can keep its previous handle. The harness reports zero for an inactive meter and
+  null when it cannot read the HUD. This measures the selected actor, not the pixels.
 - 37335 clears life state 7 for a permitted finisher (0x140679824). 38606 asks 38631 about bleedout
   and can queue death through 37316. 38631 calls IsEssential 37228 with false. The protected check
   lives in CanBeKilledBy 37229. KillImpl 37896 recalculates protection and calls 37229 again, potentially

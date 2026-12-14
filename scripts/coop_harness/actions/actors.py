@@ -6,6 +6,7 @@ import time
 from ..comparisons import is_close
 from ..common import CREATED_ID, STAGE_DEPTH
 from ..errors import TestFailure
+from ..evidence import until
 from ..game import between_visits
 from ..comparisons import distance
 
@@ -344,8 +345,9 @@ class ActorsActions:
     def health_bar_shows(ctx, instance, target):
         """The attacker's HUD shows its target's health bar (hit feedback is the attacker's own; the
         owner applies the hit)."""
-        ctx.wait_for(f"[{instance or 'host'}] HUD shows {target:X}'s health bar",
-                 lambda: ctx.local_player(instance).get("enemy_health_target") == target, 5)
+        until(ctx, f"[{instance or 'host'}] HUD shows {target:X}'s health bar",
+              lambda: ctx.local_player(instance).get("enemy_health_target"),
+              lambda shown: [] if shown == target else [f"HUD target {shown:X}, expected {target:X}"], 5)
 
 
     def visuals(ctx, instance, form_id):

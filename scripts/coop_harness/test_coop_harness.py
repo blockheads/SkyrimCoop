@@ -539,6 +539,20 @@ class HarnessControls(unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(redirect_stderr(self.log))
 
+    def test_health_bar_distinguishes_no_target_from_no_hud_read(self):
+        def once(label, predicate, timeout, *, explain=None):
+            if not predicate():
+                raise TestFailure(explain() if explain else label)
+
+        self.ctx.wait_for = once
+        self.ctx.local_player = Mock(side_effect=[{}, {"enemy_health_target": 0}, {"enemy_health_target": 42}])
+        with self.assertRaises(Inconclusive):
+            self.ctx.health_bar_shows("client", 42)
+        with self.assertRaisesRegex(TestFailure, "target 0"):
+            self.ctx.health_bar_shows("client", 42)
+        self.ctx.health_bar_shows("client", 42)
+        self.assertEqual(self.ctx.local_player.call_count, 3)
+
     def test_dispatch_literals_have_a_native_policy(self):
         # No second command table in Python. A new literal in a dispatch group needs a native classification.
         commands = native_commands()

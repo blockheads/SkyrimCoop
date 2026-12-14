@@ -243,3 +243,10 @@ time	op	id	rva	item
 2026-12-14T11:14:43Z	comment	37309	0x6770a0	{"addr": "0x1406770a0", "comment": "37309 always writes the reference (19790) and local node translation. If a3 is true it also sets the controller position and clears flag 0x80. The 37998 sink still reads that flag after 43691 returns, so keep controller placement out of the position callback."}
 2026-12-14T11:14:43Z	comment	37998	0x6b21b0	{"addr": "0x1406b21b0", "comment": "Move-finish sink 37998. Calls 43691 before reading the controller landing flag (0x80), handling fall damage and clearing it. See 79185 for the rigid body post-simulation source."}
 2026-12-14T11:14:43Z	comment	78553	0x107c870	{"addr": "0x14107c870", "comment": "78553. A rider and a horse can have different nonzero groups (high 16 bits) and both be layer 30. With 0x8000 clear on both, this path uses the normal layer table even on the first step after a dismount."}
+2026-12-14T15:18:32Z	read	52844	0x98db30	{"name": "coop_showEnemyHealth"}
+2026-12-14T15:18:32Z	read	51672	0x9390e0	{"name": "EnemyHealth::sub_51672"}
+2026-12-14T15:19:17Z	read	51612	0x933180	{"name": "HUDMenu__ProcessMessage"}
+2026-12-14T15:19:17Z	read	51610	0x932540	{"name": "sub_140932540"}
+2026-12-14T15:19:49Z	comment		0x93299e	{"addr": "0x14093299e", "comment": "HUDMenu builds its EnemyHealth object here (vtable 215382). The actor handle at +0x28 starts invalid and the mode at +0x34 starts at zero. HUDMenu appends it to the object array at +0x40."}
+2026-12-14T15:19:49Z	comment		0x9332c9	{"addr": "0x1409332c9", "comment": "HUDMenu dispatches to HUD objects through its pointer array (data +0x40, count +0x50, 8-byte entries). The harness looks up EnemyHealth by its vtable, not its array index."}
+2026-12-14T15:19:49Z	comment		0x9391f2	{"addr": "0x1409391f2", "comment": "The displayed actor handle is on EnemyHealth itself at +0x28. Read only when its mode at +0x34 is nonzero. A request sent by 52844 alone does not establish a target."}
