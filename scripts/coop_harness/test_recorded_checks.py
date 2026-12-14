@@ -21,7 +21,8 @@ class RecordedChecks(unittest.TestCase):
         self.ctx.wait_for = twice
         self.ctx.resolve = Mock(return_value=42)
         self.ctx.refresh_handles = Mock()
-        self.ctx.actor_row = Mock()
+        self.here, self.there = {"20": {}}, {"20": {}}
+        self.ctx.worlds = Mock(return_value=(self.here, self.there))
         self.ctx.handles = Mock(return_value={})
 
     def test_bounty_needs_a_single_matching_pair_and_returns_it(self):
@@ -33,12 +34,39 @@ class RecordedChecks(unittest.TestCase):
         self.assertEqual(len(recorded.bounty(dict(host=0, guest=20), 30)), 2)
 
     def test_comparing_two_missing_fields_does_not_pass(self):
-        self.ctx.actor_row.return_value = {"state": {}}
+        self.here["42"] = self.there["42"] = {"state": {}}
         with self.assertRaisesRegex(Inconclusive, "missing state.dead"):
             self.ctx.expect("wolf", "actor", field="state.dead")
-        self.ctx.actor_row.return_value = {"state": {"dead": False}}
+        self.here["42"] = self.there["42"] = {"state": {"dead": False}}
         self.assertEqual(self.ctx.expect("wolf", "actor", field="state.dead"),
                          {"state.dead": {"host": False, "guest": False}})
+
+    def test_absent_copy_fails_but_no_reply_is_inconclusive(self):
+        self.here["42"] = {"state": {"dead": False}}
+        self.ctx.handles.return_value = {"wolf": {"host": 42}}
+        with self.assertRaisesRegex(TestFailure, "guest.*wolf absent") as problem:
+            self.ctx.expect("wolf", "actor", field="state.dead", seconds=5)
+        self.assertEqual(problem.exception.verdict, "FAIL")
+        self.there.clear()
+        with self.assertRaisesRegex(Inconclusive, "guest.*no local player"):
+            self.ctx.expect("wolf", "actor", field="state.dead", seconds=5)
+
+    def test_places_use_the_local_position_and_distinguish_an_absent_reference(self):
+        self.ctx.handles.return_value = {"cup": {"host": 40, "guest": 41}}
+        self.ctx.world_state = Mock(side_effect=[{40: {"position": [1, 2, 3]}}, {}])
+        with self.assertRaisesRegex(TestFailure, "guest.*absent") as problem:
+            self.ctx.expect("cup", "same_place")
+        self.assertEqual(problem.exception.verdict, "FAIL")
+        self.here["40"] = self.there["41"] = {"placement": {"position": [1, 2, 3]}}
+        self.assertEqual(self.ctx.expect("cup", "same_place"), {"apart": 0.0})
+
+    def test_newly_loaded_target_and_actor_come_from_the_same_snapshot(self):
+        self.ctx.resolve.side_effect = lambda name, game: {"wolf": 42, "deer": 43}[name]
+        self.ctx.refresh_handles.side_effect = lambda pair: self.ctx.handles().update(deer={"host": 43})
+        self.here["42"] = {"ai": {"target": "session 22"}}
+        self.here["43"] = {"mod": {"session_id": 22}}
+        self.ctx.expect("wolf", "actor", game="host", field="ai.target", value="deer")
+        self.ctx.worlds.assert_called_once_with(live=True)
 
     def test_equipment_order_is_free_but_hands_and_boolean_types_matter(self):
         rows = {"host": [1, 2], "guest": [2, 1]}

@@ -110,6 +110,15 @@ def crosshair(row, ref):
     return [f"crosshair is on {row['crosshair']:X}, expected {ref:X}. The camera's ray hits {hit}"]
 
 
+def places(rows, within, target=None):
+    absent = [f"[{who}] reference absent" for who, place in rows.items() if place is None]
+    if absent:
+        return absent
+    if target is not None:
+        return position(next(iter(rows.values())), target, within)
+    return position(rows["guest"], rows["host"], within)
+
+
 def position(place, target, within):
     for point in (place, target):
         if not isinstance(point, (list, tuple)) or len(point) != 3 or not all(map(number, point)):

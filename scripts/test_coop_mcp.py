@@ -256,10 +256,14 @@ class Handles(unittest.TestCase):
         ctx.handles.side_effect = lambda: ctx.REPRO_HANDLES
         ctx.worlds.return_value = ({}, {})
         ctx.player_copy.side_effect = lambda game: 0xFF00084D if game == "client" else 0xFF000835
-        ctx.name_players.side_effect = lambda: ReproActions.name_players(ctx)
+        ctx.name_players.side_effect = lambda worlds=None: ReproActions.name_players(ctx, worlds)
         ctx.name_handle.side_effect = lambda name, ids: ctx.REPRO_HANDLES.__setitem__(name, ids)
         ReproActions.refresh_handles(ctx)
         self.assertEqual(ctx.REPRO_HANDLES["host_player"], {"host": 0x14, "guest": 0xFF00084D})
+        ReproActions.refresh_handles(ctx, ({"20": {}}, {"20": {}, "123": {"player": True}}))
+        self.assertEqual(ctx.REPRO_HANDLES["host_player"], {"host": 0x14, "guest": 123})
+        self.assertEqual(ctx.REPRO_HANDLES["guest_player"], {"guest": 0x14, "host": None})
+        self.assertEqual(ctx.player_copy.call_count, 2)
 
 
 class Stays(unittest.TestCase):
@@ -268,7 +272,8 @@ class Stays(unittest.TestCase):
         ctx = unittest.mock.MagicMock()
         ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.failure.side_effect = lambda text: TestFailure(text)
-        ctx.actor_row.side_effect = lambda instance, ref: rows.pop(0) if len(rows) > 1 else rows[0]
+        ctx.resolve.return_value = 20
+        ctx.worlds.side_effect = lambda **kw: ({"20": rows.pop(0) if len(rows) > 1 else rows[0]}, {})
         return ctx
 
     def test_stays_fails_when_the_field_changes_inside_the_window_and_actor_does_not(self):
@@ -299,7 +304,8 @@ class StaysBoundaries(unittest.TestCase):
         from coop_harness.actions.repro import ReproActions
         clock, ctx = Clock(), unittest.mock.MagicMock()
         ctx.failure.side_effect = lambda text: TestFailure(text)
-        ctx.actor_row.side_effect = lambda instance, ref: {"state": {"dead": clock.now >= dead_from}}
+        ctx.resolve.return_value = 20
+        ctx.worlds.side_effect = lambda **kw: ({"20": {"state": {"dead": clock.now >= dead_from}}}, {})
         with patch("coop_harness.actions.repro.time", clock):
             return ReproActions.expect_actor(ctx, "p", "state.dead", "host", False, seconds, stays=True)
 

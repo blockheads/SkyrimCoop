@@ -498,10 +498,15 @@ class ReproActions:
 
     # --- stage: one call sets up a scene ---
 
-    def name_players(ctx):
+    def name_players(ctx, worlds=None):
         """The players' handles: host_player and guest_player, in both games."""
-        ctx.name_handle("host_player", {"host": 0x14, "guest": ctx.player_copy("client")})
-        ctx.name_handle("guest_player", {"guest": 0x14, "host": ctx.player_copy("")})
+        def copy(index, instance):
+            if worlds is None:
+                return ctx.player_copy(instance)
+            return next((int(k) for k, v in worlds[index].items() if k != "20" and v.get("player")), None)
+
+        ctx.name_handle("host_player", {"host": 0x14, "guest": copy(1, "client")})
+        ctx.name_handle("guest_player", {"guest": 0x14, "host": copy(0, "")})
 
     def staged(ctx):
         if not hasattr(ctx, "REPRO_STAGED"):
@@ -899,8 +904,8 @@ class ReproActions:
         ctx.REPRO_PLACE, ctx.SCENE_KNOWN, ctx.REPRO_SEEN, ctx.REPRO_SCENE = None, set(), {}, []
         ctx.SCENE_KNOWN_WORLD = set()
 
-    def worlds(ctx):
-        return tuple((ctx.game(instance).read_status() or {}).get("world") or {} for instance in ("", "client"))
+    def worlds(ctx, *, live=False):
+        return tuple((ctx.game(instance).read_status(live=live) or {}).get("world") or {} for instance in ("", "client"))
 
     def nearby_shared(ctx):
         host, guest = ctx.worlds()
@@ -958,12 +963,11 @@ class ReproActions:
                 "character_state": (status.get("player") or {}).get("character_state"),
                 "nearby": sorted(around, key=lambda actor: actor["distance"])[:12]}
 
-    def refresh_handles(ctx):
+    def refresh_handles(ctx, worlds=None):
         """Follows the copies of what the handles name (`current_copies`); a repro's reads and verbs start with this."""
-        ctx.handles().update(current_copies(ctx.handles(), *ctx.worlds()))
+        ctx.handles().update(current_copies(ctx.handles(), *(worlds or ctx.worlds())))
         if "host_player" in ctx.handles():  # a player's copy is new after a death and respawn
-            with contextlib.suppress(TestFailure):
-                ctx.name_players()
+            ctx.name_players(worlds)
 
     def read_handle(ctx, name, full=False):
         """Each game's flat reading of a handle: an actor's snapshot, or a reference's row."""
@@ -1004,21 +1008,6 @@ class ReproActions:
         return {"scenario": str(path)}
 
     # --- observe and expect ---
-
-    def observe_one(ctx, name):
-        """What each game shows of a handle: an actor's status entry, or a reference's world-state row."""
-        shown = {}
-        for game, instance in (("host", ""), ("guest", "client")):
-            ref = ctx.handles().get(name, {}).get(game)
-            if not ref:
-                continue
-            actor = ctx.actors_on(instance).get(str(ref))
-            if actor is None and ref == 0x14:
-                actor = ctx.local_player(instance)
-            if actor is None:  # this game's own actors (the host's NPCs)
-                actor = (ctx.local_player(instance).get("local_actors") or {}).get(str(ref))
-            shown[game] = actor if actor is not None else ctx.world_state(instance, [ref]).get(ref)
-        return shown
 
     def reference_follows(ctx, name, field, seconds=300.0, within=5.0):
         """Handle `name`'s reference field (dotted: graph.IsLoaded) changes on the host within `seconds`, then the
@@ -1137,19 +1126,21 @@ class ReproActions:
         screen = "guest" if game in ("guest", "client") else "host"
         if check == "steady":
             snaps = getattr(ctx, "REPRO_SNAPS", {}).get((name, screen))
+            if snaps is None:
+                raise Inconclusive(f"{name}: no {screen} motion trace (moves_and_watches first)")
             verify(ctx, f"{name}: {screen} motion after release", snaps, lambda row: [f"jump {jump}" for jump in row])
             return {"snaps": 0}
         if check == "at_rest_of":
             other = "guest" if of in ("guest", "client") else "host"
             return expectations.rest(ctx, name, screen, other, within, seconds)
         if check == "same_place":
-            places = {who: where(row) for who, row in ctx.observe_one(name).items()}
-            verify(ctx, f"{name}: same place", places, lambda row: recorded.position(row.get("guest"), row.get("host"), within))
+            places = settled(ctx, f"{name}: same place", lambda: expectations.places(ctx, name, screens(None)),
+                             lambda rows: recorded.places(rows, within), 0)
             return {"apart": round(math.dist(places["host"], places["guest"]), 2)}
         if check == "at":
-            place = settled(ctx, f"{name} within {within} of {value}", lambda: where(ctx.observe_one(name).get(screen)),
-                            lambda row: recorded.position(row, value, within), seconds)
-            return {"at": place}
+            places = settled(ctx, f"{name} within {within} of {value}", lambda: expectations.places(ctx, name, screens(screen)),
+                             lambda rows: recorded.places(rows, within, value), seconds)
+            return {"at": places[screen]}
         raise ctx.failure(f"unknown check {check!r}")
 
     def expect_crosshair(ctx, name, game, seconds=2.0):
@@ -1173,35 +1164,36 @@ class ReproActions:
     def expect_faces(ctx, name, of, game, within, seconds=0.0):
         """Actor `name`'s heading points at `of` within `within` degrees in each game asked, within `seconds`."""
         games = screens(game)
+
         def off():
-            ctx.refresh_handles()
             angles = {}
-            for label, instance in games:
-                row = flatten(ctx.actor_row(instance, ctx.resolve(name, label)))
-                other = flatten(ctx.actor_row(instance, ctx.resolve(of, label)))
+            for label, world in expectations.worlds(ctx, games).items():
+                actor = expectations.actor(ctx, world, name, label)
+                target = expectations.actor(ctx, world, of, label)
+                if actor is None or target is None:
+                    angles[label] = None
+                    continue
+                row, other = flatten(actor), flatten(target)
                 here, there = row.get("placement.position"), other.get("placement.position")
                 heading = (row.get("placement.rotation") or [0, 0, None])[2]
                 if not here or not there or heading is None:
-                    angles[label] = None
-                    continue
+                    raise Missing(f"[{label}] incomplete placement of {name} or {of}")
                 angles[label] = round(facing_off(here, heading, there), 1)
             return angles
 
         def problems(angles):
-            if any(a is None for a in angles.values()):
-                raise Missing(f"invalid facing: {angles}")
-            return [f"[{label}] {a} degrees off facing {of}, expected within {within:g}"
-                    for label, a in angles.items() if a > within]
+            return [f"[{label}] {name} or {of} absent" if a is None
+                    else f"[{label}] {a} degrees off facing {of}, expected within {within:g}"
+                    for label, a in angles.items() if a is None or a > within]
 
         return {"degrees_off": settled(ctx, f"{name}: faces {of}", off, problems, seconds)}
 
     def expect_stands(ctx, name, game, seconds=0.0):
         """Check the pose and ragdoll on the same reading of each player's body."""
         games = screens(game)
-        ctx.refresh_handles()
-
         def read():
-            return {label: ctx.actor_row(instance, ctx.resolve(name, label)) for label, instance in games}
+            return {label: expectations.actor(ctx, world, name, label)
+                    for label, world in expectations.worlds(ctx, games).items()}
 
         def problems(rows):
             return [f"[{label}] {issue}" for label, row in rows.items() for issue in stand_problems(row)]
@@ -1241,23 +1233,30 @@ class ReproActions:
         """`field` of a handle's snapshot (ai.follow_target, state.dead) as expected within `seconds`, or, with `stays`,
         all through them (read every 0.2 s); see `expect`."""
         games = screens(game)
-        target = isinstance(value, str) and value != "set" and (value == "player" or value in ctx.handles())
-
         def read():
-            ctx.refresh_handles()
-            got, targets = {}, {}
-            for label, instance in games:
-                got[label] = flatten(ctx.actor_row(instance, ctx.resolve(name, label))).get(field)
+            worlds = expectations.worlds(ctx, games)
+            target = isinstance(value, str) and value != "set" and (value == "player" or value in ctx.handles())
+            got, targets, absent = {}, {}, []
+            for label, world in worlds.items():
+                actor = expectations.actor(ctx, world, name, label)
+                if actor is None:
+                    absent.append(f"[{label}] {name} absent")
+                    continue
+                got[label] = flatten(actor).get(field)
                 if target:
+                    other = expectations.actor(ctx, world, value, label)
+                    if other is None:
+                        absent.append(f"[{label}] {value} absent")
+                        continue
                     form = ctx.resolve(value, label)
-                    session = flatten(ctx.actor_row(instance, form)).get("mod.session_id")
+                    session = flatten(other).get("mod.session_id")
                     targets[label] = [form]
                     if type(session) is int and session > 0:
                         targets[label] += [f"session {session}", [f"session {session}"]]
-            return dict(values=got, targets=targets)
+            return dict(values=got, targets=targets, absent=absent)
 
         def differences(row):
-            return recorded.actor(row["values"], field, value, row["targets"])
+            return row["absent"] or recorded.actor(row["values"], field, value, row["targets"])
 
         expected = "the same in both" if value is None else repr(value)
         if not stays:
@@ -1266,10 +1265,13 @@ class ReproActions:
 
         # A stay is a continuous assertion including the sample at the deadline.
         start = time.monotonic()
+        def during(row):
+            issues = differences(row)
+            return [f"became {row['values']} {time.monotonic() - start:.1f} s in: {issue}" for issue in issues]
+
         while True:
-            row = read()
+            row = settled(ctx, f"{name}: {field} stays {expected}", read, during, 0)
             elapsed = time.monotonic() - start
-            verify(ctx, f"{name}: {field} became {row['values']} {elapsed:.1f} s in", row, differences)
             if elapsed >= seconds:
                 return {field: row["values"]}
             time.sleep(min(0.2, seconds - elapsed))
@@ -1363,13 +1365,6 @@ def facing_off(here, heading, there):
     """Degrees between a heading (radians, 0 north, clockwise: the engine's angle z) and the bearing from here to there."""
     bearing = math.atan2(there[0] - here[0], there[1] - here[1])
     return abs((math.degrees(bearing - heading) + 180) % 360 - 180)
-
-
-def where(row):
-    """A shown thing's place: an actor's actual or position, a reference's position."""
-    if not row:
-        return None
-    return row.get("actual") or row.get("position")
 
 
 # Recorded tool -> its scenario line; None: not part of the test (looking, the duo, the recorder).

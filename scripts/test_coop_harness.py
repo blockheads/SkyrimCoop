@@ -2081,6 +2081,8 @@ class Scenes(unittest.TestCase):
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
         ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.expect_actor = lambda *args: ReproActions.expect_actor(ctx, *args)  # the real check, through ctx
+        ctx.handles.return_value = {}
+        ctx.resolve.return_value = 1
         return ctx, ReproActions
 
     def test_expect_items_compares_what_both_games_hold(self):
@@ -2093,7 +2095,8 @@ class Scenes(unittest.TestCase):
 
     def test_expect_actor_reads_a_field_of_the_snapshot(self):
         ctx, actions = self.expect_ctx()
-        ctx.actor_row.side_effect = lambda instance, ref: {"ai": {"follow_target": 0 if instance else 20}}
+        ctx.worlds.return_value = ({"20": {}, "1": {"ai": {"follow_target": 20}}},
+                                   {"20": {}, "1": {"ai": {"follow_target": 0}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="host", field="ai.follow_target", value="set"),
                          {"ai.follow_target": {"host": 20}})
         with self.assertRaisesRegex(TestFailure, "follow_target"):
@@ -2114,7 +2117,7 @@ class Scenes(unittest.TestCase):
                          ({**standing, "pose": None}, "no pose reading"),
                          (lifted, "skeleton lifted"),
                          ({**standing, "ragdoll": {"bodies": 18, "in_world": 18}}, "18 bodies still in the physics world")):
-            ctx.actor_row.side_effect = lambda instance, ref, row=row: row
+            ctx.worlds.return_value = ({}, {"20": {}, "1": row})
             if why is None:
                 self.assertEqual(actions.expect(ctx, "guest_player", "stands", game="guest"), {"stands": ["guest"]})
             else:
@@ -2131,7 +2134,8 @@ class Scenes(unittest.TestCase):
         ctx.expect_faces = lambda *args: actions.expect_faces(ctx, *args)
         rows = {1: {"placement": {"position": [0, 0, 0], "rotation": [0, 0, math.pi / 2]}}, 2: {"placement": {"position": [-100, 0, 0]}}}
         ctx.resolve.side_effect = lambda value, game: 1 if value == "lydia" else 2
-        ctx.actor_row.side_effect = lambda instance, ref: rows[ref]
+        world = {"20": {}, "1": rows[1], "2": rows[2]}
+        ctx.worlds.return_value = (world, world)
         with self.assertRaisesRegex(TestFailure, "180.0 degrees|180.0}"):
             actions.expect(ctx, "lydia", "faces", within=20, of="guest_player")
 
@@ -2150,8 +2154,8 @@ class Scenes(unittest.TestCase):
         ctx, actions = self.expect_ctx()
         ctx.handles.return_value = {"guest_player": {"host": 0xFF000829, "guest": 0x14}}
         rows = {0xFF000829: {"mod": {"session_id": 2}}, 0x14: {"mod": {"session_id": 2}}, 7: {"ai_state": {"head_track": ["session 2"]}}}
-        ctx.actor_row.side_effect = lambda instance, ref: rows[7 if ref == "lydia" else ref]
-        ctx.resolve.side_effect = lambda value, game: "lydia" if value == "lydia" else ctx.handles()[value][game]
+        ctx.worlds.side_effect = lambda **kw: tuple({str(k): v for k, v in rows.items()} for _ in range(2))
+        ctx.resolve.side_effect = lambda value, game: 7 if value == "lydia" else ctx.handles()[value][game]
         self.assertEqual(actions.expect(ctx, "lydia", "actor", field="ai_state.head_track", value="guest_player"),
                          {"ai_state.head_track": {"host": ["session 2"], "guest": ["session 2"]}})
         rows[7] = {"ai_state": {"head_track": ["session 1"]}}
@@ -2188,7 +2192,7 @@ class Scenes(unittest.TestCase):
     def test_expect_actor_waits_up_to_its_seconds(self):
         ctx, actions = self.expect_ctx()
         readings = iter([0, 0, 20])
-        ctx.actor_row.side_effect = lambda instance, ref: {"ai": {"follow_target": next(readings)}}
+        ctx.worlds.side_effect = lambda **kw: ({}, {"20": {}, "1": {"ai": {"follow_target": next(readings)}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="guest", field="ai.follow_target", value="set", seconds=5),
                          {"ai.follow_target": {"guest": 20}})
 

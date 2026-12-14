@@ -17,6 +17,44 @@ def screens(game):
     return GAMES[:1] if game else GAMES
 
 
+def worlds(ctx, games):
+    """Refresh copy handles and judge both actors against the same live world per screen."""
+    pair = ctx.worlds(live=True)
+    snapshots = dict(zip(("host", "guest"), pair))
+    for label, _ in games:
+        if not isinstance(snapshots[label].get("20"), dict):
+            raise Missing(f"[{label}] no local player in the live snapshot")
+    ctx.refresh_handles(pair)
+    return {label: snapshots[label] for label, _ in games}
+
+
+def actor(ctx, world, name, label):
+    if name in ctx.handles() and label not in ctx.handles()[name]:
+        return None
+    return world.get(str(ctx.resolve(name, label)))
+
+
+def places(ctx, name, games):
+    rows = worlds(ctx, games)
+    ids = ctx.handles().get(name)
+    if not ids:
+        raise Missing(f"unknown handle {name}")
+    result = {}
+    for label, instance in games:
+        ref = ids.get(label)
+        row = rows[label].get(str(ref))
+        if ref and row is None:
+            row = ctx.world_state(instance, [ref]).get(ref)
+        if row is None:
+            result[label] = None
+            continue
+        point = row.get("placement", row).get("position")
+        if point is None:
+            raise Missing(f"[{label}] {name} has no position reading")
+        result[label] = point
+    return result
+
+
 def settled(ctx, description, read, problems, seconds):
     """Zero seconds means the recording asked for a single immediate check."""
     if seconds:
@@ -163,7 +201,7 @@ def stage(ctx, name, expected, seconds):
     label = f"{name} at stage {expected:g} in both games"
     def differences(rows):
         issues = recorded.values(rows, expected, "stage")
-        return [f"observed {rows}", *issues] if issues else []
+        return [f"{issue} (observed {rows})" for issue in issues]
 
     rows = settled(ctx, label, lambda: {who: read(game) for who, game in GAMES}, differences, seconds)
     return {"stages": rows}
