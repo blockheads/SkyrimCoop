@@ -84,7 +84,10 @@ class PairWatch:
         return rows if complete else None
 
     def until(self, step, label, check, timeout):
+        rows = None
+
         def observed():
+            nonlocal rows
             rows = self.read(step)
             if not rows:
                 return None
@@ -92,9 +95,12 @@ class PairWatch:
             return rows if not self.differences[step] else None
 
         def explain():
-            if step not in self.steps:
+            if not rows:
                 missing = [who for who, row in self.gaps[step].items() if not row.get("watch")]
-                raise Inconclusive(f"{step}: no complete reading, missing {', '.join(missing)}")
+                detail = f"{step}: last reading missing {', '.join(missing)}"
+                if prior := self.differences.get(step):
+                    detail += ", earlier reading: " + " | ".join(prior)
+                raise Inconclusive(detail)
             if not self.response:
                 raise Inconclusive("no observed response to the guest's input")
             return " | ".join(self.differences[step])
@@ -146,7 +152,9 @@ def connect(ctx):
 
 def status(ctx, who, op, **subjects):
     request = {"cmd": "pair_status", "op": op, **subjects}
-    if op in ("arm", "read"):
+    if op == "read":
+        return ctx.game(who).rpc(request, timeout=0.5) or {}
+    if op == "arm":
         return ctx.game(who).rpc(request) or {}
     return ctx.player_command(who, request)
 

@@ -106,13 +106,28 @@ class BarterChecks(unittest.TestCase):
         ctx.wait_for.side_effect = two_reads
         with (patch.object(barter, "read", side_effect=[stale, self.after]),
               patch.object(barter, "monotonic", side_effect=[10, 10.25, 13]),
-              self.assertRaisesRegex(Failure, "host till 500, expected 513")):
+              self.assertRaisesRegex(Inconclusive, "counter reply.*host till 500, expected 513")):
             barter.wait_for_counter(ctx, 73, receipt, "after", lambda row: purchase("guest", self.before, row, 13))
         after = receipt["after"]
         self.assertEqual(after["reading"], asdict(stale))
         self.assertEqual(after["seconds"], 0.25)
         self.assertIn("3.00", after["last_gap"])
         ctx.tap_key.assert_not_called()
+
+    def test_last_read_missing_leaves_the_earlier_till_unconfirmed(self):
+        ctx = Mock()
+        receipt = dict(number=2, buyer="guest")
+
+        def two_reads(label, poll, timeout, *, explain):
+            self.assertIsNone(poll())
+            self.assertIsNone(poll())
+            raise Failure(explain())
+
+        ctx.wait_for.side_effect = two_reads
+        with (patch.object(barter, "read", side_effect=[self.before, Inconclusive("no reply")]),
+              self.assertRaisesRegex(Inconclusive, "no reply.*stale")):
+            barter.wait_for_counter(ctx, 73, receipt, "after", lambda row: ["stale till"])
+        self.assertEqual(receipt["after"]["reading"], asdict(self.before))
 
     def run_sales(self, rows, *, stuck=False):
         folder = tempfile.TemporaryDirectory()

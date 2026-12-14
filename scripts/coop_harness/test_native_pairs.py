@@ -350,6 +350,32 @@ class WatchedPair(unittest.TestCase):
         self.assertEqual(record["steps"]["start"]["host"]["watch"], first["watch"])
         self.assertEqual(record["gaps"]["start"]["host"]["error"], "pair attacker unavailable")
 
+    def test_earlier_incomplete_start_cannot_prove_failure_after_a_final_gap(self):
+        self.no_pair("host")
+        answers = iter([self.after["host"], {}])
+
+        def dropped(ctx, who, op, **subjects):
+            if op == "read" and who == "host":
+                return next(answers)
+            return self.status(ctx, who, op, **subjects)
+
+        def timeout(label, poll, timeout, *, explain):
+            self.assertIsNone(poll())
+            self.assertIsNone(poll())
+            raise Failure(explain())
+
+        self.ctx.wait_for.side_effect = timeout
+        with self.assertRaisesRegex(Inconclusive, "missing host.*missing native pair start"):
+            self.play(dropped)
+        self.swing.assert_called_once_with(self.ctx)
+        self.assertEqual(self.read()["gaps"]["start"]["host"], {})
+
+    def test_read_timeout_leaves_room_for_another_observation(self):
+        reply = self.ctx.game.return_value.rpc
+        reply.return_value = None
+        self.assertEqual(pairs.status(self.ctx, "host", "read"), {})
+        self.assertLessEqual(reply.call_args.kwargs["timeout"], 0.5)
+
     def test_refused_arm_explains_why_the_input_was_never_sent(self):
         def refused(ctx, who, op, **subjects):
             if who == "guest" and op == "arm":

@@ -145,6 +145,7 @@ def wait_for_counter(ctx, copy, receipt, phase, check):
     start = monotonic()
 
     def observed():
+        sample["ended_in_gap"] = True
         try:
             row = read(ctx, copy)
         except Inconclusive as missing:
@@ -154,14 +155,18 @@ def wait_for_counter(ctx, copy, receipt, phase, check):
         if seconds > timeout:
             sample["last_gap"] = f"counter reply at {seconds:.2f}s exceeded {timeout}s"
             return None
+        sample["ended_in_gap"] = False
         sample["seconds"] = seconds
         sample["reading"] = asdict(row)
         sample["differences"] = check(row)
         return None if sample["differences"] else row
 
     def explain():
-        if "reading" not in sample:
-            raise Inconclusive(f"{label}, {sample['last_gap']}")
+        if sample["ended_in_gap"]:
+            detail = f"{label}, {sample['last_gap']}"
+            if prior := sample.get("differences"):
+                detail += ", earlier reading: " + " | ".join(prior)
+            raise Inconclusive(detail)
         return " | ".join(sample["differences"])
 
     return ctx.wait_for(label, observed, timeout, explain=explain)
