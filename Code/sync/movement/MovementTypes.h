@@ -38,7 +38,7 @@ struct LocalStep
 
 struct StepHeightResult
 {
-    float height;
+    float height{};
     bool earlyClimb{};
 };
 [[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver = false);
@@ -54,7 +54,7 @@ struct DriveTarget
 {
     ActorKey key;
     Location place;
-    bool hasDriver;
+    bool hasDriver{};
 };
 enum class TravelStep : uint8_t
 {

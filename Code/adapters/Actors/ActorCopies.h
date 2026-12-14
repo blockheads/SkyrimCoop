@@ -199,7 +199,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     struct RideStep
     {
-        std::atomic<bool> earlyClimb{};
+        std::atomic<bool> earlyClimb;
     };
     struct StepGoal
     {
