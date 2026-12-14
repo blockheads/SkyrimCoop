@@ -9,8 +9,10 @@ See [testing](testing.md) for the commands. The results below include failures a
 
 Each run folder under `build/coop-test/runs/` contains a half-speed
 `comparison.mp4` with the host on the left, an input timeline in
-`comparison.txt` and separate visual notes. These are individual checks.
-They do not qualify a scenario for the shuffled gate.
+`comparison.txt` and separate visual notes. The road, bank and shop runs
+share one DLL (SHA-256 prefix `90f04bc22442ea9`). The pair used the earlier
+`9d554ce68` build. These individual checks do not qualify a scenario for
+the shuffled gate.
 
 | Scenario | Passing recording | What to watch |
 | --- | --- | --- |
@@ -18,6 +20,10 @@ They do not qualify a scenario for the shuffled gate.
 | `native-mounts-bank` | `20261214-055606-review` | The rock and the descent. Branches hide the rock, so compare the two tracks in W1. |
 | `native-barter` | `20261214-055756-review` | Four purchases from 22.46 s. Compare the two prices and both tills. |
 | `native-pairs` | `20261214-041209-review` | The guest finishes the pair, walks away and sheathes on the host's screen. |
+
+The local road archive also contains `duo-review.mp4`. Its ten chapters
+start with four before-and-after shots, then show excerpts from both
+screens of each run. `duo-review.txt` identifies the sources and cuts.
 
 ## What a scenario should answer
 
@@ -127,7 +133,7 @@ horse grow from 26.0 to 223.8 units, with normal collision restored.
 The horse obscures part of the slide even when Skyrim draws the passenger.
 At 69.5 s in the movie the host is visible beyond the tail. Compare the
 earlier recordings with this run in `ride-before-after.mp4`. Both sides use
-the frame nearest each E press. The first three shots use different routes.
+the frame nearest each E press. The first three shots use different horse headings.
 The final shot starts at 19.27 s and compares the passenger on the same road.
 
 ## Record a whole ride
@@ -194,9 +200,11 @@ of each other's height range in W1 and 3.0 in W2. The trace shows the
 
 `20261214-055606-review` on `c634ea537` **passed**. Each horse climbed once.
 The largest differences outside the driver's range were 4.8 units in W1
-and 3.3 in W2. One guest root sample dipped 39.2 units at +3.061 s in W1
-and recovered on the next frame. Branches hide that interval. Neither log
-shows a capsule reset for an early climb, so this run leaves that path open.
+and 3.3 in W2. After the climb the guest's drawn root dipped 39.2 units
+below its reference at +3.061 s and 26.6 at +3.281 s. Both recovered on
+the next frame. Branches hide the first dip. The movie cannot resolve
+every game frame. Neither log shows a capsule reset for an early climb,
+so this run leaves that path open.
 
 ## Fresh-world results
 
@@ -498,6 +506,8 @@ In M7, after the landing and look back, the host holds S for 1.5 s. Require
 both the host and its copy to clear the horse and regain ordinary collision.
 The free horse can wander, so check that the host also left the landing spot.
 Save `walk-clear-both.json` and turn the guest to watch the host on foot.
+Both walk files keep the horse positions on both games. For the 3D distances
+see `20261214-060215-duo/native-mounts.log`. All four rounded to 0.0 units.
 
 In the two road recordings the passenger copy's collision returned for
 one update over the saddle, sometimes still marked seated and sometimes

@@ -401,8 +401,10 @@ drops, unmounted actors and steps of 4 through 64 units alone.
 In W1 of `20261214-055606-review` the host climbed once at +2.956 s
 and the guest root followed at +3.011 s. The guest root dipped from
 −34.2 to −73.4 at +3.061 s and recovered at +3.076 s. The reference
-remained at −34.2 in all three body samples. There was no logged capsule
-reset. The [four-frame rock case](../../../Code/tests/games/mount_playback_flows.cpp)
+remained at −34.2 in all three body samples. At +3.281 s the root was
+−83.3 against a reference of −56.7, another one-frame dip. Two later
+samples were about 10 units below the reference on the descent. There was
+no logged capsule reset. The [four-frame rock case](../../../Code/tests/games/mount_playback_flows.cpp)
 exercises the early climb deterministically. The live run cannot establish
 that the new branch caused the single climb.
 
@@ -497,6 +499,11 @@ lost bit 0x8000 in the same frame. The passenger's vertical speed went from
 driver finished getting off 77 ms later. By contrast in M3 the horse already
 had collision on, the passenger's speed went from −15.8 to −31.5 and the
 flag stayed clear.
+
+Flag 0x200 alone does not establish an upward push. On the bank in M3
+of `20261214-055606-review` the flag was set at release and the horse
+already had collision. Both speeds were downward (−49.0 and −16.2).
+The passenger rose only 0.3 units above the seat.
 
 In 78553 the two layer 30 capsules can take the normal layer table path
 with different nonzero groups once both clear 0x8000. The trace cannot say

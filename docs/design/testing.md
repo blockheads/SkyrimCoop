@@ -628,7 +628,7 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
 | `native-mounts` | The [watched ride](duo-tests.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
-| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-tests.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. A one-frame 39.2-unit dip was hidden by branches. |
+| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-tests.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
