@@ -447,7 +447,7 @@ class Runner:
         ctx.HOLD = args.hold
         names = ctx.scenario_names(args.names, args.tag)
         if not names:
-            raise ctx.failure("No scenarios selected. Give loaded or scene scenarios by name.")
+            raise ctx.failure("No scenarios selected. Check the requested tags and names. Loaded and scene fixtures need explicit names.")
         if args.repeat < 1 or getattr(args, "until_fail", 0) < 0:
             raise ctx.failure("Expected a positive repeat count and a nonnegative --until-fail.")
         loaded = any(ctx.registry[name].fixture == "loaded" for name in names)

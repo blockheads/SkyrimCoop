@@ -39,8 +39,7 @@ def key(ctx, who, button, seconds):
     ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
     log(f"[{who}] {button} down for {seconds:.2f}s")
     start = time.monotonic()
-    requested_us = time.time_ns() // 1000
-    ctx.hold_key(who, button, seconds)
+    requested_us = ctx.hold_key(who, button, seconds)
     log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
     return requested_us
 
@@ -483,14 +482,17 @@ class InputActions:
         key = KEYSYMS.get(key.lower(), key)  # xdotool drops a misspelt keysym ("tab") without an error
         env, window = ctx.game_window(instance)
         subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
+        requested_us = time.time_ns() // 1000
         try:
             subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
-            game = ctx.game(instance)
-            game.controls.external("keyboard")
-            ctx.observe("key", screen="guest" if game.name else "host", button=key, seconds=seconds)
+            ctx.game(instance).controls.external("keyboard")
             time.sleep(seconds)
         finally:
             subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
+                        button=key, seconds=seconds)
+        return requested_us
 
 
     def key_on(ctx, instance, key):
@@ -505,5 +507,6 @@ class InputActions:
             subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
         game = ctx.game(instance)
         game.controls.external("mouse")
-        ctx.observe("mouse", screen="guest" if game.name else "host", action=action, button=button)
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("mouse", screen="guest" if game.name else "host", action=action, button=button)
 

@@ -9,11 +9,12 @@ from . import controls
 from .utilities import log
 
 
-def start_video(display, path):
+def start_video(display, path, *, max_bytes=None):
+    limit = ["-fs", str(max_bytes)] if max_bytes else []
     return subprocess.Popen(
         ["ffmpeg", "-y", "-hide_banner", "-nostats", "-f", "x11grab", "-framerate", "30",
          "-video_size", "1280x720", "-i", f"{display}+4,30", "-c:v", "libx264",
-         "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(path)],
+         "-preset", "ultrafast", "-pix_fmt", "yuv420p", *limit, str(path)],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
 
@@ -37,8 +38,9 @@ def review(ctx, names):
     events, videos, gaps = [], {}, []
 
     def observe(event, **data):
-        events.append(dict(t=time.time_ns() // 1000, event=event, **data))
-        previous(event, **data)
+        events.append(dict(t=data.pop("requested_us", time.time_ns() // 1000), event=event, **data))
+        if event not in ("key", "mouse"):
+            previous(event, **data)
 
     def stop(screen, path, process):
         try:
@@ -58,7 +60,7 @@ def review(ctx, names):
             for game in ctx.games:
                 screen = "guest" if game.name else "host"
                 path = folder / f"{screen}.mp4"
-                cleanup.callback(stop, screen, path, start_video(game.display, path))
+                cleanup.callback(stop, screen, path, start_video(game.display, path, max_bytes=1 << 30))
             yield
     except BaseException as error:
         failure = str(error) or type(error).__name__
@@ -66,6 +68,7 @@ def review(ctx, names):
     finally:
         ctx.observe = previous
         del ctx.review_dir
+        events.sort(key=lambda event: event["t"])
         report = dict(scenarios=names, videos=videos, events=events, failure=failure, gaps=gaps,
                       controls=controls.evidence(ctx, start))
         try:
