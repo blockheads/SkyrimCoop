@@ -398,6 +398,14 @@ reports the climb on the current drive target and the main loop moves the
 capsule on its next visit. Retiring that goal retires the flag. The rule leaves
 drops, unmounted actors and steps of 4 through 64 units alone.
 
+In W1 of `20261214-055606-review` the host climbed once at +2.956 s
+and the guest root followed at +3.011 s. The guest root dipped from
+−34.2 to −73.4 at +3.061 s and recovered at +3.076 s. The reference
+remained at −34.2 in all three body samples. There was no logged capsule
+reset. The [four-frame rock case](../../../Code/tests/games/mount_playback_flows.cpp)
+exercises the early climb deterministically. The live run cannot establish
+that the new branch caused the single climb.
+
 ## A passenger landing inside the horse (1.7.104, 2026-12-14)
 
 Compare M3 of `20261214-022211-review` on `b84daa89d` with the bank above.
@@ -497,3 +505,13 @@ before releasing the local passenger, even if the transition flags cleared
 first. The same three-second deadline covers both waits. If only collision
 is still missing at that point, finish directly. A missing controller does
 not extend the wait. Leave the player's own collision under Skyrim's control.
+If a reader still holds the saddle on the release frame, keep the original
+deadline until the reader is gone.
+
+In `20261214-055344-review` and `20261214-060231-review` the horse turned
+solid one frame before the passenger on the host. In the latter it happened
+at +2.658 s. The passenger left at +2.674 s with vertical speed −18.7, then
+−36.9 on the next step. The driver copy reached sit 0 at +2.774 s. The
+passenger's highest point was 4.9 units above the seat during the driver's
+clip. In both runs flag 0x200 stayed clear on release and no forced pose
+reset was logged. The earlier upward kick did not recur.

@@ -611,6 +611,10 @@ purchase. Each player received one sweet roll for each press.
 | Host | 634 | 628 | 1 | 773 |
 | Guest | 634 | 622 | 0 | 779 |
 
+The [watched shop](duo-tests.md#a-purchase-with-both-shops-open) also checks
+the actual vendor chest and different Speech prices. In `20261214-055756-review`
+the host paid 4 instead of 6. Both tills ended at 777.
+
 This checks purchases. Sales, races for the last item and a shop interrupted by dialogue
 still need native checks. Both games logged historical lock orders during startup and play.
 No live overlap was reported.
@@ -623,8 +627,8 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | Scenario | Native evidence still needed |
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
-| `native-mounts` | The [watched ride](duo-tests.md#watched-ride) caught a floating driver on the other screen and a timeout after both players stood. Verify driver motion on both screens, passenger cleanup and horse playback after release. |
-| `native-mounts-bank` | Follow the [original Riverwood route](duo-tests.md#the-riverbank) over a rock. Compare both horse climbs and the stop on the slope. |
+| `native-mounts` | The [watched ride](duo-tests.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
+| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-tests.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. A one-frame 39.2-unit dip was hidden by branches. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |

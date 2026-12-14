@@ -5,6 +5,22 @@ checks motion, [shopping](#a-purchase-with-both-shops-open) checks two live menu
 [a paired animation](#one-paired-animation-through-the-next-inputs) checks events in order.
 See [testing](testing.md) for the commands. The results below include failures and gaps.
 
+## Latest watched runs on Steam 1.7.104
+
+Each run folder under `build/coop-test/runs/` contains a half-speed
+`comparison.mp4` with the host on the left, an input timeline in
+`comparison.txt` and separate visual notes. These are individual checks.
+They do not qualify a scenario for the shuffled gate.
+
+| Scenario | Passing recording | What to watch |
+| --- | --- | --- |
+| `native-mounts` | `20261214-060231-review` | Both driver changes. Start at 57.6 s for the guest getting off with the host aboard. |
+| `native-mounts-bank` | `20261214-055606-review` | The rock and the descent. Branches hide the rock, so compare the two tracks in W1. |
+| `native-barter` | `20261214-055756-review` | Four purchases from 22.46 s. Compare the two prices and both tills. |
+| `native-pairs` | `20261214-041209-review` | The guest finishes the pair, walks away and sheathes on the host's screen. |
+
+## What a scenario should answer
+
 Keep the existing runner, Skyrim probes and recorded scenarios. Rewrite the hand-written tests one
 feature at a time. Start with one question a player can answer by watching the other screen.
 
@@ -93,6 +109,27 @@ filter, controller flag and first two vertical speeds together in the notes.
 M1 through M6 passed. The sign crossed the view of M4 and M5 and the host
 camera was still descending when aimed for M5.
 
+After waiting for the horse's collision, `20261214-055344-review` on
+`c634ea537` was **inconclusive**. The passenger rose 5.0 units while seated,
+then fell. The guest lost sight of the passenger after a 36.9-unit drop. The
+next sample reached 42.6, already hidden. Walking clear of the horse's
+collision radius still left the host behind its tail in the movie.
+
+On the same DLL with the camera change in `ce4881bf3`, `20261214-060231-review`
+**passed M1 through M7**. Both drivers climbed and stepped down. Both
+passenger entries were instant. M3 and M7 were slides without a passenger
+exit clip. In M7 the passenger's highest point was 4.9 units above the seat
+on each game, before release. The drawn pelvis dropped at least 40 units at
++2.985 s on the host and +3.146 s on the guest. The horse moved at most 0.1
+units at the recorded precision. The guest saw the host's distance from the
+horse grow from 26.0 to 223.8 units, with normal collision restored.
+
+The horse obscures part of the slide even when Skyrim draws the passenger.
+At 69.5 s in the movie the host is visible beyond the tail. Compare the
+earlier recordings with this run in `ride-before-after.mp4`. Both sides use
+the frame nearest each E press. The first three shots use different routes.
+The final shot starts at 19.27 s and compares the passenger on the same road.
+
 ## Record a whole ride
 
 Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that
@@ -154,6 +191,12 @@ In `20261214-050732-review` on `da2c5a0db`, W1 **failed** on an extra
 of each other's height range in W1 and 3.0 in W2. The trace shows the
 [first climb on the guest](../re/systems/player-mount.md#climbing-the-rock-twice-17104-2026-12-14)
 63 ms before the host climbed. Branches conceal that part of the ride.
+
+`20261214-055606-review` on `c634ea537` **passed**. Each horse climbed once.
+The largest differences outside the driver's range were 4.8 units in W1
+and 3.3 in W2. One guest root sample dipped 39.2 units at +3.061 s in W1
+and recovered on the next frame. Branches hide that interval. Neither log
+shows a capsule reset for an early climb, so this run leaves that path open.
 
 ## Fresh-world results
 
@@ -218,6 +261,10 @@ def run(ctx):
     with checked_ride(ctx, spawn(ctx, ROAD_HEADING)) as ride:
         stopped = both_drives(ride)
         driver_gets_off(ride, "guest", stopped)
+        clear = walk_clear(ride, "host")
+        look_at_host(ctx, clear["guest"])
+        ride.landed("both players standing clear with normal collision", ("host", "guest"),
+                    lambda rows: release_problems(rows, clear) + contact_problems(rows, "host", clear=True))
 
 
 def both_drives(ride):
@@ -225,7 +272,9 @@ def both_drives(ride):
     host = board_driver(ride, "host")
     stopped = ride_together(ride, "host", "guest", host)
     passenger_gets_off(ride, stopped)
-    walk_clear(ride)
+    alone = ride.last
+    clear = walk_clear(ride, "guest")
+    ride.check_link(alone, clear, "1")
     driver_gets_off(ride, "host", stopped)
 
     guest = board_driver(ride, "guest")
@@ -330,6 +379,13 @@ the Buy tap, including the frame and any prompt. A late answer cannot overwrite
 an earlier reading. If the deadline ends in a gap, report an inconclusive result
 and keep both the gap and the earlier differences.
 
+In `20261214-055756-review` on `c634ea537` all four presses **passed**.
+Both shops and purses agreed 0.251–0.264 seconds after the presses.
+Post-confirmation reads took 0.114–0.138 seconds. Both tills went from
+755 to 761, 767, 771 and 777. On the second press the host's till updated
+slightly ahead of the guest's. The chest went from 750 to 772 while Belethor kept
+5. Both menus closed. Neither recording exercised a quantity prompt.
+
 ### One paired animation through the next inputs
 
 On a fresh `QASmoke` pair, [native-pairs](../../scripts/coop_harness/scenarios/native_pairs.py)
@@ -411,18 +467,21 @@ apply the instant passenger boarding exception to an exit.
 **Passenger height.** On each screen separately, compare the highest visible
 pelvis after E with the last visible seat before E. Require less than 10 units
 of rise, the same allowance as a stopped horse's total movement. A half rise
-of 35 would pass the step check. The voluntary exits on the road and bank
-rose at most 0.2. Missing the seat or losing sight of the passenger before
+of 35 would pass the step check. The latest voluntary exits on the road and
+bank rose at most 0.3. Missing the seat or losing sight of the passenger before
 a 40-unit drop leaves the measurement incomplete. A driver swings a leg over
 the saddle and has a different path.
 
-In M7, after both land, aim the guest's camera at the former passenger without
+In M7, turn the guest toward the horse once the driver is standing,
+grounded, out of the pair and clear of the mount camera and interaction.
+Use the driver's position for yaw. The camera is still returning from
+behind the horse. After both land, aim at the former passenger without
 moving either player. Require a drawn final pose, with the pelvis at least 40
-units above the root. The road passengers measured 0 while seated and 68–71
+units above the root. The road passengers measured 0 while seated and 68–74
 standing. A hidden final pose is inconclusive even if the actor and graph
 checks pass. The passenger approaches in first person. Require that view again
 within one second of sit state 0 and through the end. M3 and M7 took
-0.52–0.53 s on the road.
+0.52–0.55 s on the road.
 
 **Landing.** A passenger can fall for half a second after the graph shows standing.
 Keep the exit open until each departing owner is on the ground and the seat, collision
@@ -435,7 +494,7 @@ vertically at the start of that clip. On landing, only the passenger's copy
 may pass through the horse, and only while their footprints overlap. In M3 the
 guest then walks clear with D. Check that the horse stays put and normal collision
 returns. Keep the observations on both games in `walk-clear.json`.
-In M7, after the landing and look back, the host steps back with S. Require
+In M7, after the landing and look back, the host holds S for 1.5 s. Require
 both the host and its copy to clear the horse and regain ordinary collision.
 The free horse can wander, so check that the host also left the landing spot.
 Save `walk-clear-both.json` and turn the guest to watch the host on foot.
@@ -446,11 +505,12 @@ already standing. Compare both filters in the same frame regardless of sit
 state. Report one solid sample and fail on two consecutive solid samples.
 Check every displacement, including that first frame.
 
-At the road sign, watch both halves of the driver swap from 25 degrees
-behind the usual left flank. Aim once the camera settles after placement.
+At the road sign, request a view 25 degrees behind the usual left flank.
+Skyrim can choose the next clear bearing. In the last ride it chose 345°
+instead of 325° on both games. Aim once the camera settles after placement.
 This changes only the observer. M3 and M4 each have a spectator. In M7 both
-players get off. Each copy must be drawn
-through standing. Only after standing, if the camera is returning to the player
+players get off. Each copy must be drawn through standing.
+Only after standing, if the camera is returning to the player
 or in first person and finishes in first person, measure each hidden step by
 actor position and require the copy to end within 10 units of its owner.
 Flag the camera change in the notes.
@@ -479,7 +539,9 @@ passenger briefly rose 20 units above the owner, with a separate 41.5-unit downw
 that still fails. Keep boarding range and horizontal drift diagnostic. A shared defect can
 fool the owner comparison, so keep the independent jump check.
 
-**Playback.** For a normal exit look for seated → exit clip → standing on owner and copy.
+**Playback.** A driver needs a seat, a horse exit and a standing pose
+on owner and copy. Accept `HorseExit` or `pa_HorseExit`. A clip for getting
+out of furniture also contains “exit” and cannot prove a dismount.
 [Graph trace](../../Code/harness/TestHarness/Play/GraphTrace.cpp) records clip changes.
 An accepted event cannot prove that a player saw the full clip. Keep visibly truncated exits
 on the human checklist until we can measure them. Separately require the horse's slot clear
