@@ -14,6 +14,7 @@ from .common import (
     BASELINE_SAVE,
     PREFIX_STEM,
     BOOT_FILE,
+    BOOT_OPTIONS,
     CLIENT_USER,
     HISTORY_FILE,
     KEPT_APART,
@@ -433,6 +434,9 @@ class Runner:
             boot = json.loads((ctx.game("").control / BOOT_FILE).read_text())
         except (OSError, ValueError):
             raise ctx.failure(f"no {BOOT_FILE}: boot the duo with this harness to let it restart")
+        if boot.get("load_only"):
+            raise Inconclusive("a load-only launch has no baseline to restore")
+        boot = {key: boot[key] for key in BOOT_OPTIONS if key in boot}
         if plugins is not None:
             boot["plugins"] = list(plugins)
         log(f"=== booting the duo again ({boot})")

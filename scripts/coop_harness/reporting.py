@@ -1,13 +1,41 @@
 """Reporting for the co-op harness."""
+import hashlib
+import json
 import sys
 from .common import (
+    BOOT_FILE,
+    BOOT_OPTIONS,
     DLL,
+    LOADER,
     ROOT,
+    SKYRIM_VERSION,
+    VANILLA_HARNESS,
+    duo_plugins,
 )
 from .errors import TestFailure
+from .utilities import atomic_write
+
+
+def deployed_hashes(install):
+    """Hash the DLLs in the shared test install. A build may already have changed."""
+    plugins = install / "Data/SKSE/Plugins"
+    loader = plugins / LOADER.name
+    paths = [loader, plugins / "SkyrimCoop" / DLL.name] if loader.is_file() else [plugins / "SkyrimCoop.dll"]
+    paths.append(plugins / VANILLA_HARNESS.name)
+    return {path.relative_to(plugins).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in paths if path.is_file()}
 
 
 class Reporting:
+    def record_boot(ctx, args, folder, prior_crashes):
+        boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
+        boot.update(plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
+                    folder=str(folder), revision=ctx.git_head(ref="--verify"), runtime=str(SKYRIM_VERSION),
+                    dll_sha256=deployed_hashes(ctx.host.install), prior_crashes=prior_crashes)
+        text = json.dumps(boot, indent=2) + "\n"
+        atomic_write(folder / BOOT_FILE, text)
+        atomic_write(ctx.host.control / BOOT_FILE, text)
+
     def log_trail(ctx, instance, since=0):
         """That game's plugin log lines (info and up) numbered `since` and later, and the next number (harness log_trail)."""
         response = ctx.player_command(instance, {"cmd": "log_trail", "since": since})

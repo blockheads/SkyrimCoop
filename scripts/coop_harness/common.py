@@ -573,6 +573,7 @@ LEAVE_IT_BUTTON, REMOVE_IT_BUTTON = (630, 393), (746, 393)
 WAIT_KEY, MENU_RIGHT_KEY, MENU_ACCEPT_KEY = 0x14, 0x20, 0x12
 HOME_FILE = "home.json"
 BOOT_FILE = "boot.json"  # the duo's boot arguments, to boot it again when a scenario breaks the baseline
+BOOT_OPTIONS = ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout", "plugins")
 BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runner.restore_baseline)
 HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
 # Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): taken as animated on each game's

@@ -14,6 +14,7 @@ import time
 import uuid
 from skyrim_runtime import game_executable
 from .common import (
+    BOOT_FILE,
     PACK,
     PREFIX_STEM,
     parse_cgroup_size,
@@ -905,7 +906,7 @@ class Runtime:
         if args.save and not main_menu:
             ctx.bring_late_save(args.save, _game=_game)
         _game.control.mkdir(parents=True, exist_ok=True)
-        for stale in ("status.json", "session.txt", "console.txt", "rpc.json", "request.txt", "boot.txt"):
+        for stale in ("status.json", "session.txt", "console.txt", "rpc.json", "request.txt", "boot.txt", BOOT_FILE):
             (_game.control / stale).unlink(missing_ok=True)
         if command:
             atomic_write(_game.control / "boot.txt", command + "\n")  # run by the plugin at the main menu

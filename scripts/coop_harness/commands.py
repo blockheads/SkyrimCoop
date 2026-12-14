@@ -19,8 +19,6 @@ import uuid
 from .common import (
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
-    BOOT_FILE,
-    duo_plugins,
     CLI_HELP,
     GAME,
     HOME_CELL,
@@ -174,6 +172,8 @@ class Commands:
         load_only = getattr(args, "load_only", False)
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
+        if args.keep_running:
+            prior_crashes = {game.name: [path.name for path in ctx.crash_logs(game.name)] for game in ctx.games}
         passed = False
         try:
             # Both games boot at once, then each is waited for.
@@ -191,6 +191,8 @@ class Commands:
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
             if load_only:
+                if args.keep_running:
+                    ctx.record_boot(args, run_dir, prior_crashes)
                 passed = True
                 log("Both games are in the world. The scenario will start the session.")
                 return run_dir
@@ -249,9 +251,7 @@ class Commands:
                     ctx.face_actor(next(iter(seen[name or "host"])), _game=_game)
                 ctx.save_home(cell_name=args.cell if not args.save else None)
                 ctx.save_baseline()
-                boot = {key: getattr(args, key, None) for key in ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout")}
-                boot["plugins"] = duo_plugins(args) or []
-                atomic_write(ctx.game("").control / BOOT_FILE, json.dumps(boot) + "\n")
+                ctx.record_boot(args, run_dir, prior_crashes)
         except TestFailure as error:
             print(f"\nFAIL: {error}\nLogs: {run_dir}", file=sys.stderr)
             raise SystemExit(1)

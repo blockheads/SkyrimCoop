@@ -685,6 +685,10 @@ class Harness(unittest.TestCase):
             session.stop_duo.assert_called_once()
             booted = session.command_duo.call_args.args[0]
             self.assertEqual((booted.cell, booted.keep_running, booted.boot_timeout), ("QASmoke", True, 240))
+            (Path(directory) / "boot.json").write_text(json.dumps(dict(boot, load_only=True)))
+            with self.assertRaisesRegex(TestFailure, "no baseline"):
+                session.restart_duo()
+            session.stop_duo.assert_called_once()
             (Path(directory) / "boot.json").unlink()
             with self.assertRaisesRegex(TestFailure, "no boot.json"):
                 session.restart_duo()
@@ -1388,11 +1392,28 @@ class PlacedPickup(unittest.TestCase):
         for player, game in enumerate(ctx.games, 1):
             game.rpc.side_effect = None
             game.rpc.return_value = self.status(player)
+        ctx.host.install = ctx.host.control
+        plugins = ctx.host.install / "Data/SKSE/Plugins"
+        (plugins / "SkyrimCoop").mkdir(parents=True)
+        (plugins / "SkyrimCoopLoader.dll").write_bytes(b"loader")
+        (plugins / "SkyrimCoop/SkyrimCoop.dll").write_bytes(b"deployed")
+        ctx.crash_logs = Mock(side_effect=lambda name: [Path("crash-old.log")] if name else [])
+        ctx.git_head = Mock(return_value="abcd")
+        args.run_dir = ctx.host.control / "run"
+        args.run_dir.mkdir()
         with patch.multiple(ctx, check_prerequisites=Mock(), start_launch=Mock(), collect_logs=Mock(),
                             run_console=Mock(), start_session=Mock()), contextlib.redirect_stdout(io.StringIO()):
             ctx.command_duo(args)
             self.assertEqual([call.args[0] for call in ctx.start_launch.call_args_list], [args, args])
             ctx.start_session.assert_not_called()
+        boot = json.loads((ctx.host.control / "boot.json").read_text())
+        self.assertEqual(boot, json.loads((args.run_dir / "boot.json").read_text()))
+        self.assertEqual(boot["revision"], "abcd")
+        self.assertEqual(boot["save"], "Inn")
+        self.assertTrue(boot["load_only"])
+        self.assertEqual(boot["prior_crashes"]["client"], ["crash-old.log"])
+        self.assertEqual(boot["dll_sha256"]["SkyrimCoop/SkyrimCoop.dll"], hashlib.sha256(b"deployed").hexdigest())
+        self.assertEqual(boot["dll_sha256"]["SkyrimCoopLoader.dll"], hashlib.sha256(b"loader").hexdigest())
         table = ctx.status_table()
         self.assertIn("guest: ready port=4141", table)
         self.assertIn("player_id=2", table)
