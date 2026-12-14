@@ -3,24 +3,32 @@ import html
 
 from . import population, visit_exit
 from ..actions.join import _begin_join, _observe_join, _pick_visible
+from ..checks import Missing, visits
+from ..checks.session import differences, field
 from ..common import ESCAPE_KEY, INN, TAB_KEY
-from ..game import between_visits, player_loaded
+from ..evidence import check, until
 from ..utilities import log
+
+
+def _prompt(panel, prompt):
+    if isinstance(prompt, dict) and isinstance(prompt.get("text"), str):
+        prompt = dict(prompt, text=html.unescape(prompt["text"]))
+    return dict(join=panel, prompt=prompt)
 
 
 def waiting(panel, prompt):
     """The acceptance wait looks similar and can end before input reaches the game."""
-    return (panel.get("state") == "receiving_world" and panel.get("visible") is True
-            and prompt.get("shown") is True and "Waiting for the host's game to save. Press Esc to cancel."
-            in html.unescape(prompt.get("text", "")))
+    try:
+        return not visits.prompt_problems(_prompt(panel, prompt))
+    except Missing:
+        return False
 
 
 def cancelled(status, request):
-    # LocalSession records an interrupted admission as a failed request. A refusal leaves its panel open.
-    session, panel = status["session"], status.get("game", {}).get("join", {})
-    return (session["request"] == request and session["state"] == "failed"
-            and session["error"] == "join cancelled or refused" and panel.get("visible") is False
-            and not session["world"] and not session["transfer"] and player_loaded(status) and between_visits(status))
+    try:
+        return not visits.cancellation_problems(status, request)
+    except Missing:
+        return False
 
 
 def run(ctx):
@@ -29,34 +37,34 @@ def run(ctx):
     before = ctx.player_command("guest", {"cmd": "character"})
     ctx.start_session("", _game=ctx.host)
     ctx.activate_on("host", population.ORGNAR)
-    ctx.wait_for("the host is in dialogue with Orgnar", lambda: ctx.talking_to("host", population.ORGNAR), 12)
+    until(ctx, "the host is in dialogue with Orgnar", lambda: ctx.talking_to("host", population.ORGNAR),
+          lambda talking: [] if talking else ["no dialogue with Orgnar"], 12, setup=True)
     attempt = _begin_join(ctx, choose=True)
-
-    def panel():
-        return _observe_join(ctx, attempt)[1]
-
-    picked, _ = _pick_visible(ctx, "bring the solo character", panel, "bring")
-    last = {}
-
-    def shown():
-        last.update(join=panel(), prompt=ctx.ui_element("guest", "join-message"))
-        return waiting(last["join"], last["prompt"])
-
-    ctx.wait_for("waiting for a save with a visible cancel prompt", shown, 15, explain=lambda: str(last))
-    log(f"Picked {picked}, guest sees {last['prompt']['text']}")
-    ctx.tap_key("guest", TAB_KEY)
-    ctx.held_a_frame("guest")
-    menus = ctx.menus("guest")
-    if "TweenMenu" in menus or not shown() or not ctx.talking_to("host", population.ORGNAR):
-        raise ctx.failure(f"Expected the join wait to survive Tab during dialogue. Guest menus {menus}, panel {last}")
-
+    _try_tab(ctx, attempt)
     ctx.tap_key("guest", ESCAPE_KEY)
     visit_exit.wait_status(ctx, "guest", "back in solo play after Escape",
-                           lambda status: cancelled(status, attempt[0]))
-    after = ctx.player_command("guest", {"cmd": "character"})
-    for key in ("level", "gold"):
-        if after[key] != before[key]:
-            raise ctx.failure(f"Cancel changed {key} from {before[key]} to {after[key]}")
+                           lambda status: visits.cancellation_problems(status, attempt[0]))
+    after = check(ctx, "cancel preserves the guest's level and gold", ctx.player_command("guest", {"cmd": "character"}),
+                  lambda row: differences(row, {k: field(before, k, int) for k in ("level", "gold")}))
     ctx.tap_key("guest", TAB_KEY)
-    ctx.wait_for("Tab opens the solo character menu again", lambda: "TweenMenu" in ctx.menus("guest"), 5)
+    until(ctx, "Tab opens the solo character menu again", lambda: sorted(ctx.menus("guest")),
+          lambda menus: [] if "TweenMenu" in menus else [f"open menus {menus}"], 5)
     log(f"Tab worked after cancellation. Guest still has level {after['level']} and {after['gold']} gold.")
+
+
+def _try_tab(ctx, attempt):
+    def read():
+        status, panel = _observe_join(ctx, attempt)
+        if not status:
+            return None
+        return dict(_prompt(panel, ctx.ui_element("guest", "join-message")), menus=status.get("menus"))
+
+    picked, _ = _pick_visible(ctx, "bring the solo character", lambda: _observe_join(ctx, attempt)[1], "bring")
+    shown = until(ctx, "waiting for a save with a visible cancel prompt", read, visits.prompt_problems, 15)
+    log(f"Picked {picked}, guest sees {shown['prompt']['text']}")
+    ctx.tap_key("guest", TAB_KEY)
+    ctx.held_a_frame("guest")
+    row = read()
+    if row:
+        row["talking"] = ctx.talking_to("host", population.ORGNAR)
+    check(ctx, "join wait survives Tab during dialogue", row, visits.tab_problems)

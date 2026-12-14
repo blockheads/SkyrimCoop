@@ -1,70 +1,77 @@
 """Carry the guest's active character through an actual host save and Skyrim load."""
 from . import population
+from ..checks import Missing, visits
+from ..checks.session import field
 from ..errors import Inconclusive
+from ..evidence import check, until
 from ..game import player_loaded
 from ..utilities import log
 
 
 def initialized(record):
-    # DLC1Init, Dawnguard.esm in slot 02 of the fresh inn fixture. Both grants can arrive after COC.
-    return [0x0200D83A, 1] in record["perks"] and 0x02012CCC in record["spells"]
+    try:
+        return not visits.grants(record)
+    except Missing:
+        return False
 
 
 def same_player(before, after):
-    keys = ("name", "level", "gold", "worn", "favorites", "globals", "race", "base", "skills", "perks", "spells")
-    return (all(key in before and before[key] == after.get(key) for key in keys)
-            and before.get("base_bytes", 0) > 0 and after.get("base_bytes", 0) > 0
-            and before.get("globals") == 3)
+    try:
+        return not visits.character_problems(before, after)
+    except Missing:
+        return False
 
 
 def run(ctx):
-    def read(who):
-        return ctx.player_command(who, {"cmd": "character"})
-
     for who in ("host", "guest"):
         status = ctx.player_command(who, {"cmd": "status"})
-        if not player_loaded(status) or status["player_id"] != 0 or status["session"]["state"] != "idle":
+        if not player_loaded(status) or status["player_id"] != 0 or status["session"].get("state") != "idle":
             raise Inconclusive(f"[{who}] start two fresh games with duo --load-only --keep-running")
 
-    def started():
-        records = read("host"), read("guest")
-        return records if all(map(initialized, records)) else None
+    original = until(ctx, "DLC1Init grants the starting perk and ability in both games",
+                     lambda: _characters(ctx), visits.starting_grants, 20, setup=True)
+    selected = _prepare_guest(ctx, original["host"], original["guest"])
+    before = dict(host=original["host"], guest=selected)
+    log(f"Before transfer: {before}")
+    host = ctx.start_session("", _game=ctx.host)
+    joined = ctx.start_session(f"join {host['port']}", _game=ctx.guest)
+    check(ctx, "guest loaded the host's world", joined, lambda row: visits.joined_world(row, host))
 
-    host, guest = ctx.wait_for("DLC1Init grants the starting perk and ability in both games", started, 20)
-    level = 9 if host["level"] != 9 else 10
-    count = 37 if guest["gold"] + 37 != host["gold"] else 38
-    ctx.console_on("guest", "player.setrace BretonRace")
-    ctx.console_on("guest", "player.addperk BABE4")
-    ctx.console_on("guest", "player.addspell 12FD0")
-    ctx.console_on("guest", "player.advskill alchemy 10")
-    ctx.console_on("guest", f"player.setlevel {level}")
-    ctx.console_on("guest", f"player.additem f {count}")
-
-    def distinct():
-        now = read("guest")
-        changed = all(now[field] != host[field] for field in ("base", "race", "perks", "spells", "skills"))
-        return now if changed and now["level"] == level and now["gold"] == guest["gold"] + count else None
-
-    selected = ctx.wait_for("the guest changes appearance, talents, level and gold", distinct, 8)
-    log(f"Before transfer: host {host}, guest {selected}")
-    port = ctx.start_session("", _game=ctx.host)["port"]
-    joined = ctx.start_session(f"join {port}", _game=ctx.guest)
-    if joined.get("transfer") is not True:
-        raise ctx.failure(f"The guest became ready without loading a world: {joined}")
-
-    results = {who: read(who) for who in ("host", "guest")}
-    for who, after in results.items():
-        log(f"After transfer: {who} {after}")
-    for who, before in (("host", host), ("guest", selected)):
-        after = results[who]
-        if after["installed"] is not (who == "guest") or not same_player(before, after):
-            raise ctx.failure(f"[{who}] character changed on entry: {before} -> {after}")
+    results = _characters(ctx)
+    check(ctx, "both characters after transfer", dict(before=before, after=results), visits.arrival_problems)
+    log(f"After transfer: {results}")
     healthy(ctx)
     return results
 
 
-def healthy(ctx):
-    rows = population.observe(ctx, "both player models appear and start animating",
-                              lambda host, guest: population.player_ready(host, 2) and population.player_ready(guest, 1),
-                              timeout=15)
-    log(population.describe(rows))
+def _characters(ctx):
+    return {who: ctx.player_command(who, {"cmd": "character"}) for who in ("host", "guest")}
+
+
+def _prepare_guest(ctx, host, guest):
+    level = 9 if host["level"] != 9 else 10
+    count = 37 if guest["gold"] + 37 != host["gold"] else 38
+    for line in ("player.setrace BretonRace", "player.addperk BABE4", "player.addspell 12FD0",
+                 "player.advskill alchemy 10", f"player.setlevel {level}", f"player.additem f {count}"):
+        ctx.console_on("guest", line)
+    return until(ctx, "the guest changes appearance, talents, level and gold",
+                 lambda: ctx.player_command("guest", {"cmd": "character"}),
+                 lambda row: visits.changed_character(row, host, level, guest["gold"] + count), 8, setup=True)
+
+
+def healthy(ctx, seat=2, *, no_chicken=False):
+    def read():
+        pair = {}
+        for who, other in (("host", seat), ("guest", 1)):
+            actors = field(ctx.player_command(who, {"cmd": "population"}), "actors", list)
+            copies = [a for a in actors if field(a, "subject", int) == (1 << 32) | other]
+            pair[who] = dict(seat=other, copies=copies)
+            if no_chicken:
+                pair[who]["chickens"] = [field(a, "form", int) for a in actors
+                                         if field(a, "base", int) == population.CHICKEN and field(a, "model", bool)]
+        return pair
+
+    label = "both player models appear and start animating"
+    if no_chicken:
+        label += " without the guest's chicken"
+    until(ctx, label, read, visits.player_problems, 15)

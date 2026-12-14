@@ -3,45 +3,32 @@ import argparse
 import contextlib
 import os
 import uuid
-from ctypes import c_float
+from ..checks import session, visits
+from ..checks.session import differences
+from ..evidence import check, until
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready
 from ..utilities import atomic_write
 
 
-def _health_face(health):
-    """Member::Face uses single-precision cutoffs, including at exactly 90%."""
-    if health == 0:
-        return "dead"
-    for limit, face in ((.15, "very-tired"), (.30, "tired"), (.45, "sad"), (.60, "neutral"),
-                        (.75, "happy"), (.90, "really-happy")):
-        if health < c_float(limit).value:
-            return face
-    return "very-happy"
-
-
 def _party_row(ctx, instance):
-    players = ctx.game_state(instance).get("players", [])
-    if len(players) != 1:
-        return None
-    player, = players
-    host = instance in ("client", "guest")
-    if player["host"] is not host or not player["name"] or not 0 <= player["health"] <= 1:
-        return None
-    members = ctx.session_ui(instance)["members"]
-    if len(members) != 1:
-        return None
-    row, = members
-    if (row["name"] == player["name"] and row["badge"] == ("Host" if host else "")
-            and not row["away"] and row["dead"] == (player["health"] == 0)
-            and row["mood"] == f"moods/{_health_face(player['health'])}.png"):
-        return row
-    return None
+    return dict(players=ctx.game_state(instance).get("players"), members=ctx.session_ui(instance).get("members"))
 
 
-def _returned_guest(ctx):
-    status = ctx.guest.read_status() or {}
-    return status if between_visits(status) else None
+def host_alone(ctx, label, timeout, *, hosting=True):
+    def roster():
+        game = ctx.game_state("")
+        return dict(hosting=game.get("hosting"), players=game.get("players"))
+
+    expected = dict(players=[])
+    if hosting:
+        expected["hosting"] = True
+    until(ctx, label, roster, lambda row: differences(row, expected), timeout)
+
+
+def _returned_guest(ctx, label):
+    return until(ctx, label, lambda: visits.status_view(ctx.guest.read_status(live=True)),
+                 lambda row: [] if between_visits(row) else ["waiting for solo play or the main menu"], 120)
 
 
 class SessionActions:
@@ -49,7 +36,7 @@ class SessionActions:
         """The client joins the host's running session again, leaving it first if it is still in it."""
         if ctx.game_state("client").get("online"):
             ctx.disconnect_client()
-        status = ctx.wait_for("[guest] ready to rejoin", lambda: _returned_guest(ctx), 120)
+        status = _returned_guest(ctx, "[guest] ready to rejoin")
         if main_menu_ready(status):
             ctx.joins_with_world("rejoins from the main menu")
             return
@@ -60,13 +47,13 @@ class SessionActions:
     def guest_leaves_to_main_menu(ctx):
         """Leave first. A visit from a loaded game restores it, so use System > Quit from there."""
         ctx.player_command("client", {"cmd": "leave_session"})
-        status = ctx.wait_for("[guest] finishes leaving", lambda: _returned_guest(ctx), 120)
+        status = _returned_guest(ctx, "[guest] finishes leaving")
         if not main_menu_ready(status):
             ctx.wait_for("[guest] solo game takes input", lambda: ctx.takes_input("client"), 30)
             ctx.quit_to_main_menu("client")
-            ctx.wait_for("[guest] ready at the main menu", lambda: main_menu_ready(ctx.guest.read_status() or {}), 30)
-        ctx.wait_for("[host] keeps hosting without the departed guest",
-                     lambda: (host := ctx.game_state("")).get("hosting") is True and host.get("players") == [], 15)
+            until(ctx, "[guest] ready at the main menu", lambda: visits.status_view(ctx.guest.read_status(live=True)),
+                  lambda row: [] if main_menu_ready(row) else ["main menu not ready"], 30)
+        host_alone(ctx, "[host] keeps hosting without the departed guest", 15)
 
 
     def quit_to_main_menu(ctx, instance):
@@ -79,14 +66,15 @@ class SessionActions:
         """Each game's party panel shows the other player, with its character's health: the client's
         lists the host (as the host), the host's lists the client."""
         for instance, host in (("client", True), ("", False)):
-            ctx.wait_for(f"[{instance or 'host'}] the party panel lists the {'host' if host else 'client'} {when}",
-                         lambda: _party_row(ctx, instance), 10)
+            until(ctx, f"[{instance or 'host'}] the party panel lists the {'host' if host else 'guest'} {when}",
+                  lambda: _party_row(ctx, instance), lambda row: session.panel_problems(row, host), 10)
 
 
     def party_panel_shows_level(ctx, instance, level, when):
         """Read the actual level label on the other player's row."""
-        ctx.wait_for(f"[{instance or 'host'}] the party panel shows the other player at level {level} {when}",
-                     lambda: (row := _party_row(ctx, instance)) and row["level"] == f"Level {level}", 5)
+        until(ctx, f"[{instance or 'host'}] the party panel shows the other player at level {level} {when}",
+              lambda: _party_row(ctx, instance),
+              lambda row: session.panel_problems(row, instance in ("guest", "client"), level), 5)
 
 
     def join_status(ctx, instance):
@@ -118,8 +106,10 @@ class SessionActions:
     def client_joins(ctx, port):
         """The client asks the game on port to join (its answer decides what follows)."""
         _game = ctx.game('client')
-        atomic_write(_game.control / "session.txt", f"{uuid.uuid4().hex} join {port}\n")
+        request = f"{uuid.uuid4().hex} join {port}"
+        atomic_write(_game.control / "session.txt", request + "\n")
         _game.controls.file("session.txt")
+        return request
 
 
     def ui_element(ctx, instance, element_id):
@@ -130,8 +120,7 @@ class SessionActions:
     def clicks_ui(ctx, what, element_id):
         """The client's player moves the menu cursor onto our UI's element and clicks it."""
         element = ctx.ui_element("client", element_id)
-        if not element.get("shown"):
-            raise ctx.failure(f"[client] {what}: {element_id} is not shown")
+        check(ctx, f"[guest] {what} using {element_id}", element, session.button_problems)
         x, y, width, height = element["box"]
         ctx.move_cursor("client", (x + width / 2, y + height / 2))
         ctx.click("client")
@@ -181,7 +170,7 @@ class SessionActions:
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
         if dropped:
-            ctx.wait_for("[host] drops the client whose game ended", lambda: not ctx.game_state("").get("players"), 40, _game=_game)
+            host_alone(ctx, "[host] drops the guest whose game ended", 40, hosting=False)
             _game = ctx.game('client')
         ctx.load_order_file(_game=_game).write_bytes(plugins)
         ctx.launch(argparse.Namespace(cell="QASmoke", save=None, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT), ctx.new_run_dir("restart"), _game=_game)

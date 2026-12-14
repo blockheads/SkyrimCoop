@@ -4,7 +4,10 @@ from pathlib import PureWindowsPath
 
 from . import arrival, native_save, population
 from ..common import CREATED_ID, ENTER_KEY, INN, PREFIX_STEM, SKYRIM_VERSION, TEST_HOME, WINDOWS
-from ..game import main_menu_ready, player_loaded, playing_as
+from ..checks import Missing, visits
+from ..checks.session import differences, field
+from ..errors import Inconclusive
+from ..evidence import check, sample, until
 from ..utilities import log
 
 
@@ -27,61 +30,79 @@ def profiles(ctx, who):
 
 
 def playing(status, admission, *, guest):
-    session, line = status["session"], status["line"]
-    return (session["request"] == admission["request"] and session["port"] == admission["port"] > 0
-            and playing_as(status, guest=guest) and session["world"] == admission["world"] != 0
-            and session["transfer"] is guest and line["sent"] > 0 and line["received"] > 0)
+    try:
+        return not visits.playing_problems(status, admission, guest=guest)
+    except Missing:
+        return False
 
 
 def departed(status, admission, *, menu):
-    session, menus = status["session"], set(status["menus"])
-    if (session["request"] != admission["request"] or session["state"] != "disconnected"
-            or status["line"]["online"] is not False or session["world"] or session["transfer"]):
+    try:
+        return not visits.departed_problems(status, admission, menu=menu)
+    except Missing:
         return False
-    if menu:
-        return main_menu_ready(status)
-    return (player_loaded(status) and status["player_id"] == 0
-            and "HUD Menu" in menus and menus <= {"HUD Menu", "LoadWaitSpinner"})
 
 
 def wait_status(ctx, who, label, check, timeout=20, *, closed_since=None):
-    last = {}
+    """Keep the matching status and closure event together, without falling back to disk."""
+    description = f"[{who}] {label}"
+    game = ctx.game(who)
+    last, problems, gap = None, [], None
 
     def observed():
-        nonlocal last
-        # A loading game may not answer. Don't fall back to a previous heartbeat on disk.
-        last = ctx.game(who).rpc({"cmd": "status"}) or {}
-        if not last.get("ok") or not check(last):
+        nonlocal last, problems, gap
+        status = None
+        try:
+            status = game.rpc({"cmd": "status"})
+            if not isinstance(status, dict) or status.get("ok") is not True:
+                raise Missing("no live status")
+            result = check(status)
+            # Existing callers outside visits supply a predicate.
+            issues = result if isinstance(result, list) else ([] if result else [label])
+            row = dict(status=visits.status_view(status))
+            if closed_since is not None and not issues:
+                # Offline precedes the private load. LocalPlay closes only once PlaySession is idle.
+                trail = game.rpc({"cmd": "log_trail", "since": closed_since})
+                lines = field(trail, "lines", list)
+                row["closed_since"] = closed_since
+                row["closed"] = next((line for line in lines if field(line, "seq", int) >= closed_since
+                                      and field(line, "text", str).startswith("Local session closed:")), None)
+                if not row["closed"]:
+                    issues = [f"no session closure since {closed_since}"]
+            last, problems, gap = row, issues, None
+            return None if issues else status
+        except (Missing, Inconclusive) as error:
+            gap = dict(reason=str(error), row=visits.status_view(status))
             return None
-        # The view goes offline before the private load. LocalPlay closes only once PlaySession is idle.
-        if closed_since is not None:
-            trail = ctx.game(who).rpc({"cmd": "log_trail", "since": closed_since}) or {}
-            closed = next((line for line in trail.get("lines", []) if line["seq"] >= closed_since
-                           and line["text"].startswith("Local session closed:")), None)
-            if not closed:
-                return None
-            log(f"[{who}] {closed['text']}")
-        return last
 
-    result = ctx.wait_for(f"[{who}] {label}", observed, timeout, explain=lambda: f"last status {last}")
-    log(f"[{who}] {label} player_id={result['player_id']} session={result['session']} "
+    def explain():
+        if gap or last is None:
+            raise Inconclusive(f"{description}: {gap['reason'] if gap else 'no status'}")
+        return " | ".join(problems)
+
+    try:
+        result = ctx.wait_for(description, observed, timeout, explain=explain)
+    finally:
+        sample(ctx, description, last, problems, gap=gap)
+    if last.get("closed"):
+        log(f"[{who}] {last['closed']['text']}")
+    log(f"{description} player_id={result['player_id']} session={result['session']} "
         f"ENet={result['line']} menus={result['menus']}")
     return result
 
 
 def guest_id(records, guest):
     # The host may have kept the previous visit's character. Never infer identity from row order.
-    rows = records["characters"]
-    ids = {r["id"] for r in rows}
-    if len(ids) != len(rows) or not all(ids) or records["player"] not in ids:
+    try:
+        counts = {key: field(guest, key, int) for key in ("level", "gold")}
+        matches, _ = visits.guest_matches(records, counts)
+    except Missing:
         return None
-    matches = [r["id"] for r in rows if r["id"] != records["player"] and r["level"] == guest["level"]
-               and r["gold"] == guest["gold"]]
     return matches[0] if len(matches) == 1 else None
 
 
 def portable_gold(record, identity, seat):
-    """Read only the v9 Character prefix through gold. In a fresh inn only plain stacks precede it."""
+    """Read only the v12 Character prefix through gold. In a fresh inn only plain stacks precede it."""
     payload = record[:-32]
     if not payload or hashlib.sha256(payload).digest() != record[-32:]:
         raise ValueError("bad portable record digest")
@@ -122,24 +143,20 @@ def portable_gold(record, identity, seat):
 
 
 def stored(ctx, path, identity, seat, gold):
-    last = None
-
     def read():
-        nonlocal last
         if path.is_symlink():
             raise ctx.failure(f"Unexpected linked guest record {path}")
         if not path.is_file():
-            return False
+            return {"exists": False}
         if path.stat().st_size > 8 * 1024 * 1024:
             raise ctx.failure(f"Oversized guest record {path}")
         try:
-            last = portable_gold(path.read_bytes(), identity, seat)
-            return last == gold
+            return dict(exists=True, gold=portable_gold(path.read_bytes(), identity, seat))
         except ValueError as error:
             raise ctx.failure(f"{path} has {error}") from error
 
-    ctx.wait_for(f"[guest] {path.name} stores {gold} gold for player {seat}", read, 20,
-                 explain=lambda: f"last stored gold {last}")
+    until(ctx, f"[guest] {path.name} stores {gold} gold for player {seat}", read,
+          lambda row: differences(row, {"gold": gold}) if row["exists"] else ["record absent"], 20)
     log(f"[guest] verified {path.name} player={seat} gold={gold}")
 
 
@@ -157,16 +174,16 @@ def leave(ctx, *, host_menu):
 
 def same_character(ctx, who, expected, *, installed):
     actual = ctx.player_command(who, {"cmd": "character"})
-    if actual["installed"] is not installed or not arrival.same_player(expected, actual):
-        raise ctx.failure(f"[{who}] expected installed={installed} and {expected}, got {actual}")
+    check(ctx, f"[{who}] original character, installed={installed}", dict(before=expected, after=actual),
+          lambda row: visits.character_problems(row["before"], row["after"], installed))
     log(f"[{who}] installed={installed} level={actual['level']} gold={actual['gold']} "
         f"race={actual['race']} base={actual['base']} skills={actual['skills']}")
 
 
 def solo_records(ctx, who):
     records = ctx.player_command(who, {"cmd": "save_records"})
-    if records["player"] or records["characters"]:
-        raise ctx.failure(f"[{who}] expected a fresh solo game without a party, got {records}")
+    check(ctx, f"[{who}] solo game without a party", records,
+          lambda row: differences(row, dict(player=0, characters=[])))
 
 
 def selection(port, solo, returning):
@@ -187,59 +204,79 @@ def visit(ctx, host, original, directory, *, level, host_menu, returning=None):
     command, chosen = selection(host["port"], solo, returning)
     counts = {key: chosen[key] for key in ("level", "gold")}
     joined = ctx.start_session(command, _game=ctx.guest)
-    if joined["world"] != host["world"] or joined["port"] != host["port"]:
-        raise ctx.failure(f"Guest joined a different host or world {joined}, expected {host}")
-
-    wait_status(ctx, "host", "hosting", lambda s: playing(s, host, guest=False))
-    guest = wait_status(ctx, "guest", "visiting", lambda s: playing(s, joined, guest=True))
+    check(ctx, "guest entered the host's world", joined, lambda row: visits.joined_world(row, host))
+    wait_status(ctx, "host", "hosting", lambda s: visits.playing_problems(s, host, guest=False))
+    guest = wait_status(ctx, "guest", "visiting", lambda s: visits.playing_problems(s, joined, guest=True))
     seat = guest["player_id"]
     same_character(ctx, "guest", chosen, installed=True)
     same_character(ctx, "host", original, installed=False)
-
-    def record():
-        return guest_id(ctx.player_command("host", {"cmd": "save_records"}), counts)
-
-    identity = ctx.wait_for(f"the host records the guest with {counts}", record, 15)
-    # LocalPlay binds account 707 to the joining ENet peer.
+    identity = _recorded(ctx, counts)
     path = directory / f"{707:016x}-{identity:016x}.rec"
-    if returning is None:
-        if path.name in existing:
-            raise ctx.failure(f"Fresh solo import reused a guest file {path}")
-    elif identity != returning[0] or path.name not in existing:
-        raise ctx.failure(f"Expected the existing host character {returning[0]}, got {identity} at {path}")
-    ctx.console_on("guest", "player.additem f 23")
-    counts["gold"] += 23
-    after = native_save.expect_counts(ctx, {"guest": counts})["guest"]
-    ctx.wait_for(f"host sees {counts} for the same guest {identity}", lambda: record() == identity, 15)
-    stored(ctx, path, identity, seat, counts["gold"])
+    check(ctx, "guest file belongs to this character", dict(existing=path.name in existing, identity=identity),
+          lambda row: differences(row, dict(existing=True, identity=returning[0]) if returning else dict(existing=False)))
 
-    rows = population.observe(ctx, "both players animate together in the host's inn without the guest's chicken",
-                              lambda h, g: population.player_ready(h, seat) and population.player_ready(g, 1)
-                              and not any(a["base"] == population.CHICKEN and a["model"] for a in h + g), timeout=15)
-    log(population.describe(rows))
+    ctx.console_on("guest", "player.additem f 23")
+    counts = dict(counts, gold=counts["gold"] + 23)
+    after = native_save.expect_counts(ctx, {"guest": counts})["guest"]
+    _recorded(ctx, counts, identity)
+    stored(ctx, path, identity, seat, counts["gold"])
+    arrival.healthy(ctx, seat, no_chicken=True)
+    _return_to_solo(ctx, host, original, joined, seat, solo, host_menu)
+    stored(ctx, path, identity, seat, counts["gold"])
+    return identity, after
+
+
+def _recorded(ctx, counts, identity=None):
+    row = until(ctx, f"the host records the guest with {counts}",
+                lambda: dict(records=ctx.player_command("host", {"cmd": "save_records"}), counts=counts, identity=identity),
+                visits.record_problems, 15)
+    return guest_id(row["records"], counts)
+
+
+def _return_to_solo(ctx, host, original, joined, seat, solo, host_menu):
     action = "host main menu" if host_menu else "guest /leave"
-    wait_status(ctx, "guest", f"ready for {action}", lambda s: playing(s, joined, guest=True) and s["player_id"] == seat
-                and (host_menu or set(s["menus"]) == {"HUD Menu"}))
+    wait_status(ctx, "guest", f"ready for {action}",
+                lambda s: visits.playing_problems(s, joined, guest=True, seat=seat, hud=not host_menu))
     guest_mark = ctx.log_mark("guest")
     if host_menu:
         host_mark = ctx.log_mark("host")
     leave(ctx, host_menu=host_menu)
     if host_menu:
-        wait_status(ctx, "host", "ended the session at the main menu", lambda s: departed(s, host, menu=True),
+        wait_status(ctx, "host", "ended the session at the main menu", lambda s: visits.departed_problems(s, host, menu=True),
                     90, closed_since=host_mark)
     else:
         subject = (1 << 32) | seat
-        ctx.wait_for("the departing guest leaves the host's inn", lambda: not any(
-            a["subject"] == subject for a in ctx.player_command("host", {"cmd": "population"})["actors"]), 20)
-        wait_status(ctx, "host", "still hosting", lambda s: playing(s, host, guest=False))
+        until(ctx, "the departing guest leaves the host's inn",
+              lambda: [field(a, "subject", int) for a in _actors(ctx, "host")],
+              lambda ids: [f"still shows guest {subject}"] if subject in ids else [], 20)
+        wait_status(ctx, "host", "still hosting", lambda s: visits.playing_problems(s, host, guest=False))
         same_character(ctx, "host", original, installed=False)
 
-    wait_status(ctx, "guest", "back in solo play", lambda s: departed(s, joined, menu=False),
+    wait_status(ctx, "guest", "back in solo play", lambda s: visits.departed_problems(s, joined),
                 195, closed_since=guest_mark)
     same_character(ctx, "guest", solo, installed=False)
     solo_records(ctx, "guest")
-    stored(ctx, path, identity, seat, counts["gold"])
-    return identity, after
+
+
+def _actors(ctx, who):
+    return field(ctx.player_command(who, {"cmd": "population"}), "actors", list)
+
+
+def _inn(ctx, who):
+    actors = _actors(ctx, who)
+    return dict(innkeeper=[a for a in actors if field(a, "form", int) == population.ORGNAR],
+                birds=[a for a in actors if field(a, "base", int) == population.CHICKEN])
+
+
+def _local_bird(ctx, original=None):
+    def read():
+        actors = _actors(ctx, "guest")
+        return dict(birds=[a for a in actors if field(a, "base", int) == population.CHICKEN],
+                    others=[field(a, "form", int) for a in actors if field(a, "mode", str) != "local"])
+
+    label = "the guest has a local chicken" if original is None else f"chicken {original:08X} returns without copies"
+    row = until(ctx, label, read, lambda r: visits.bird_problems(r, CREATED_ID, original), 15, setup=original is None)
+    return row["birds"][0]["form"]
 
 
 def run(ctx, *, returning=False):
@@ -254,31 +291,22 @@ def run(ctx, *, returning=False):
         raise ctx.failure("visit-exit requires two separate Skyrim processes")
     for who in ("host", "guest"):
         solo_records(ctx, who)
-        ctx.wait_for(f"[{who}] the startup fade and DLC1Init finish",
-                     lambda: "HUD Menu" in ctx.menus(who) and ctx.takes_input(who)
-                     and arrival.initialized(ctx.player_command(who, {"cmd": "character"})), 30)
-
-    def fresh_inns(host, guest):
-        return all(population.rendered(population.one(rows, "form", population.ORGNAR), "local")
-                   and not any(a["base"] == population.CHICKEN for a in rows) for rows in (host, guest))
-
-    population.observe(ctx, "both inns have Orgnar and no chicken", fresh_inns, timeout=15)
-
-    def local_bird():
-        rows = ctx.player_command("guest", {"cmd": "population"})["actors"]
-        bird = population.one(rows, "base", population.CHICKEN)
-        if population.rendered(bird, "local") and bird["form"] >= CREATED_ID and all(a["mode"] == "local" for a in rows):
-            return bird["form"]
-
+        until(ctx, f"[{who}] the startup fade and DLC1Init finish",
+              lambda: dict(menus=sorted(ctx.menus(who)), input=ctx.takes_input(who),
+                           record=ctx.player_command(who, {"cmd": "character"})),
+              lambda r: differences(r, {"input": True}) + visits.grants(r["record"])
+              + ([] if "HUD Menu" in r["menus"] else ["no HUD"]), 30, setup=True)
+    until(ctx, "both inns have Orgnar and no chicken",
+          lambda: {who: _inn(ctx, who) for who in ("host", "guest")}, visits.inn_problems, 15, setup=True)
     ctx.console_on("guest", f"player.placeatme {population.CHICKEN:08X} 1")
-    bird = ctx.wait_for("the guest has a local chicken in the solo inn", local_bird, 15)
+    bird = _local_bird(ctx)
     original = ctx.player_command("host", {"cmd": "character"})
     host = ctx.start_session("", _game=ctx.host)
     previous = None
     for level, host_menu in ((9, False), (12, True)):
         previous = visit(ctx, host, original, directory, level=level, host_menu=host_menu,
                          returning=previous if returning else None)
-        ctx.wait_for(f"the guest's own chicken {bird:08X} returns without any copies", lambda: local_bird() == bird, 15)
+        _local_bird(ctx, bird)
 
 
 def return_guest(ctx):

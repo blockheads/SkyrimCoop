@@ -983,11 +983,11 @@ class NativeArrival(unittest.TestCase):
 
     def test_character_readback_needs_identity_equipment_and_statistics(self):
         record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
-                      base="a", race=54, perks="b", skills="c", spells="d")
+                      base="a", race=54, perks=[[123, 1]], skills="c", spells=[456])
         self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
         for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
                              ("favorites", 0), ("base_bytes", 0), ("globals", 0), ("base", "e"),
-                             ("perks", "f"), ("skills", "g"), ("spells", "h"), ("race", 33)):
+                             ("perks", [[123, 2]]), ("skills", "g"), ("spells", [457]), ("race", 33)):
             self.assertFalse(arrival.same_player(record, record | {field: value}))
         self.assertFalse(arrival.same_player({}, {}))
 
@@ -1490,9 +1490,9 @@ class LoadMenu(unittest.TestCase):
             if path.endswith("entryList.length"):
                 return 1
             return "$LOAD"
-        def wait_for(what, check, *_):
+        def wait_for(what, check, *_, explain=None):
             if not check():
-                raise TestFailure(what)
+                raise TestFailure(explain() if explain else what)
         ctx = MagicMock()
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
         ctx.game.return_value.my_games = saves.parent
@@ -4774,11 +4774,12 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 def refuse(*_args):
                     page["system"].append(refusal)
 
-                def wait_for(what, fn, timeout):
+                def wait_for(what, fn, timeout, *, explain=None):
                     result = fn()
                     self.assertTrue(result, what)
                     return result
 
+                ctx.guest.read_status.return_value = heartbeat()
                 ctx.session_ui.side_effect = lambda _instance: copy.deepcopy(page)
                 ctx.tap_key.side_effect = key
                 ctx.console_on.side_effect = refuse
@@ -4828,12 +4829,12 @@ class TestAuditScenarioFixes(unittest.TestCase):
         ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
         ctx.guest.read_status.side_effect = [dict(heartbeat(), menus=["HUD Menu", "Fader Menu"]), heartbeat()]
         ctx.player_record.return_value = {"key": KEPT["key"]}
-        ctx.both_see_each_other.return_value = True
+        ctx.both_see_each_other.return_value = {"host": {21: [1, 2, 3]}, "client": {22: [4, 5, 6]}}
         ctx.world_sync_problems.return_value = []
-        ctx.menus.side_effect = [{"Fader Menu"}, set()]
+        ctx.menus.side_effect = [{"HUD Menu", "Fader Menu"}, {"HUD Menu"}]
         waits = []
 
-        def fake_wait(what, fn, timeout):
+        def fake_wait(what, fn, timeout, *, explain=None):
             observations = [fn()]
             if not observations[-1]:
                 observations.append(fn())
@@ -4843,7 +4844,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
 
         ctx.wait_for.side_effect = fake_wait
         JoinActions.finishes_join(ctx, "joins", attempt=("current", 2468))
-        self.assertEqual(waits[0][1], [None, "joined"])
+        self.assertEqual(waits[0][1], [False, True])
         ctx.player_record.assert_called_once_with("client")
         self.assertIn("fade is over", waits[-1][0])
         self.assertEqual(waits[-1][1], [False, True])
@@ -5088,7 +5089,7 @@ class PackDuoTests(unittest.TestCase):
             self.assertEqual(writes[1], ("memory.high", str(2560 * (1 << 20))))
 
             # finishes_join lowers guest memory.high only after the admitted player is ready.
-            def ready(what, predicate, timeout):
+            def ready(what, predicate, timeout, *, explain=None):
                 cap.assert_not_called()
                 result = predicate()
                 self.assertTrue(result, what)
@@ -5099,7 +5100,7 @@ class PackDuoTests(unittest.TestCase):
                  patch.object(game, "read_status", return_value=dict(heartbeat("hosting", transfer=False), player_id=1)), \
                  patch.object(guest, "read_status", return_value=heartbeat()), \
                  patch.object(session, "player_record", return_value={"key": KEPT["key"]}) as record, \
-                 patch.object(session, "both_see_each_other", return_value=True), \
+                 patch.object(session, "both_see_each_other", return_value={"host": {21: [1, 2, 3]}, "client": {22: [4, 5, 6]}}), \
                  patch.object(session, "menus", return_value={"HUD Menu"}), \
                  patch.object(session, "world_sync_problems", return_value=[]):
                 session.finishes_join("saved world")

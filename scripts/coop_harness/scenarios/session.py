@@ -1,39 +1,16 @@
-"""Scenarios session for the co-op harness."""
+"""Party HUD updates, refused admissions and the native stack boundary."""
 from contextlib import ExitStack, contextmanager
 
-from ..common import (
-    GAME,
-    MAIN_LIST,
-    MAIN_MENU_STATE,
-    TEST_PLUGIN,
-)
+from ..checks import Missing, session
+from ..checks.session import differences, field
+from ..common import GAME, MAIN_LIST, MAIN_MENU_STATE, TEST_PLUGIN
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
 from ..objects import StandInHost
-
-
-@contextmanager
-def _party_activity(ctx, *players):
-    """A settled party's HUD fades after eight seconds. A level-up alone does not wake it."""
-    def roster_health(observer):
-        rows = ctx.game_state(observer).get("players", [])
-        return rows[0]["health"] if len(rows) == 1 else -1
-
-    with ExitStack() as cleanup:
-        for player in players:
-            observer = "" if player else "client"
-            before = roster_health(observer)
-            amount = int((ctx.player_health(player) or 0) / 5)
-            if amount < 1 or before <= 0:
-                raise ctx.failure(f"[{player or 'host'}] insufficient health to stage party activity")
-            ctx.console_on(player, f"player.damageav health {amount}")
-            cleanup.callback(ctx.console_on, player, f"player.restoreav health {amount}")
-            ctx.wait_for(f"[{observer or 'host'}] the other player's health drops in the roster",
-                         lambda: 0 < roster_health(observer) < before, 5)
-        yield
+from .inventory import lines_since
 
 
 def scenario_party_panel(ctx):
-    """The party panel (the in-game UI) lists the other player in each game, with its health, and
-    still does after both games hot reload."""
     with _party_activity(ctx, "", "client"):
         ctx.party_panel_lists_the_other("now")
     ctx.reload_games()
@@ -41,92 +18,151 @@ def scenario_party_panel(ctx):
 
 
 def scenario_party_shows_levels(ctx):
-    """Each party panel shows the other player's level, and a level-up in either game (the console's
-    advlevel, as a level-up raises it) reaches the other's panel. The baseline puts the levels back."""
-    levels = {instance: ctx.game_state(instance)["level"] for instance in ("", "client")}
-    for instance, other in (("client", ""), ("", "client")):
-        level = levels[instance]
-        copy = ctx.player_copy(other)
-        if copy is None:
-            raise ctx.failure(f"[{other or 'host'}] no copy to check its base level")
-        # Damage wakes the first label. Restoring health wakes the second.
-        with _party_activity(ctx, instance):
-            ctx.party_panel_shows_level(other, level, "now")
-            ctx.console_on(instance, "player.advlevel")
-            ctx.wait_for(f"[{instance or 'host'}] the player is level {level + 1}",
-                         lambda: ctx.game_state(instance)["level"] == level + 1, 5)
-        ctx.party_panel_shows_level(other, level + 1, f"after the {instance or 'host'}'s level-up")
+    levels = {who: ctx.game_state(who).get("level") for who in ("", "client")}
+    for owner, viewer in (("client", ""), ("", "client")):
+        _advance_level(ctx, owner, viewer, levels[owner])
 
-        def updated():
-            if ctx.player_copy(other) != copy:
-                raise ctx.failure("the level change replaced the player's copy")
-            return ctx.actor_state(other, copy).get("identity", {}).get("level") == level + 1
 
-        ctx.wait_for(f"[{other or 'host'}] the existing copy's base has its owner's level", updated, 5)
+def _advance_level(ctx, owner, viewer, level):
+    copy = ctx.player_copy(viewer)
+    if not copy or type(level) is not int:
+        raise Inconclusive(f"[{viewer or 'host'}] missing copy {copy} or starting level {level}")
+    # Damage wakes the first label. Restoring health wakes the second.
+    with _party_activity(ctx, owner):
+        ctx.party_panel_shows_level(viewer, level, "now")
+        ctx.console_on(owner, "player.advlevel")
+        until(ctx, f"[{owner or 'host'}] the player is level {level + 1}",
+              lambda: ctx.game_state(owner).get("level"), lambda now: differences({"level": now}, {"level": level + 1}), 5)
+    ctx.party_panel_shows_level(viewer, level + 1, f"after the {owner or 'host'}'s level-up")
+
+    def existing_copy():
+        current = ctx.player_copy(viewer)
+        if current != copy:
+            check(ctx, "the level change replaced the player's copy", {"copy": current},
+                  lambda row: differences(row, {"copy": copy}))
+        identity = ctx.actor_state(viewer, copy).get("identity") or {}
+        return dict(copy=current, level=identity.get("level"))
+
+    until(ctx, f"[{viewer or 'host'}] the existing copy's base has its owner's level",
+          existing_copy, lambda row: differences(row, {"level": level + 1}), 5)
+
+
+@contextmanager
+def _party_activity(ctx, *players):
+    """A settled party's HUD fades after eight seconds. A level-up alone does not wake it."""
+    def restore(player, amount):
+        with cleanup(ctx):
+            ctx.console_on(player, f"player.restoreav health {amount}")
+
+    with ExitStack() as repairs:
+        for player in players:
+            observer = "" if player else "client"
+            try:
+                before = session.roster_health(ctx.game_state(observer).get("players"))
+                health = field({"health": ctx.player_health(player)}, "health", int, float)
+            except Missing as error:
+                raise Inconclusive(f"[{player or 'host'}] cannot stage party activity: {error}") from error
+            amount = int(health / 5)
+            if amount < 1 or before <= 0:
+                raise Inconclusive(f"[{player or 'host'}] insufficient health to stage party activity")
+            ctx.console_on(player, f"player.damageav health {amount}")
+            repairs.callback(restore, player, amount)
+            until(ctx, f"[{observer or 'host'}] the other player's health drops in the roster",
+                  lambda: dict(before=before, players=ctx.game_state(observer).get("players")),
+                  session.damage_problems, 5, setup=True)
+        yield
+
+
+def _refused(ctx, request, port, seconds, plugin=None):
+    if not isinstance(request, str) or not request:
+        raise Inconclusive("No request id for the refused join")
+
+    def read():
+        status = ctx.guest.read_status(live=True)
+        if not status:
+            return None
+        attempt = field(status, "session", dict)
+        row = dict(request=attempt.get("request"), port=attempt.get("port"), join=field(status, "game", dict).get("join"),
+                   attempt=dict(request=request, port=port))
+        if row["request"] == request and (row["join"] or {}).get("state") == "joined":
+            check(ctx, "[guest] a refused join was admitted", row, lambda r: ["joined the party"])
+        return row
+
+    reason = f"extra {plugin}" if plugin else "a full party"
+    return until(ctx, f"[guest] refused for {reason}", read,
+                 lambda row: session.refusal_problems(row, plugin), seconds)["join"]
 
 
 def scenario_join_panel_shows_refusal(ctx):
-    """A friend's game at the main menu is refused (a full session): the join panel shows why, Copy puts the
-    reason and the sentence on the clipboard, and Back puts the panel away while the main menu takes none of the
-    clicks (UiService, UiInput). The client's game then starts again as the duo's."""
-    _game = ctx.game('client')
-    load_order = ctx.load_order_file(_game=_game).read_bytes()
+    """Copy and dismiss the full-party refusal without clicking through to the main menu."""
+    load_order = ctx.load_order_file(_game=ctx.game("client")).read_bytes()
     ctx.restart_client_at_main_menu()
     try:
-        ctx.wait_for("[client] the main menu lists its entries",
-                 lambda: ctx.menu_var("client", "Main Menu", f"{MAIN_LIST}.selectedEntry.index") is not None, 30, _game=_game)
-        menu_state = ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)
+        until(ctx, "[guest] the main menu lists its entries",
+              lambda: ctx.menu_var("client", "Main Menu", f"{MAIN_LIST}.selectedEntry.index"),
+              lambda index: [] if type(index) in (int, float) and index >= 0 else [f"selection {index}"], 30, setup=True)
+        before = ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)
+        if not isinstance(before, str) or not before:
+            raise Inconclusive("Unreadable initial main menu state")
         with StandInHost(ctx, "full") as port:
-            ctx.player_command("client", {"cmd": "join_world", "port": port})
-            ctx.wait_for("[client] host refused the join because the party is full",
-                         lambda: (status := ctx.join_status("client")).get("reason") == "refused"
-                         and "full" in status.get("message", ""), 15, _game=_game)
-        message = ctx.join_status("client")["message"]
-        ctx.wait_for(f"[client] the join panel says why: {message!r}",
-                 lambda: (shown := ctx.ui_element("client", "join-message")).get("shown") and shown.get("text") == message, 10, _game=_game)
-        ctx.clicks_ui("copies the details", "copy")
-        ctx.wait_for("[client] Copy puts the reason and the sentence on the clipboard",
-                 lambda: {"reason refused", f"message {message}"} <= set(ctx.player_command("client", {"cmd": "clipboard"})["text"].splitlines()), 5, _game=_game)
-        ctx.clicks_ui("goes back", "back")
-        ctx.wait_for("[client] Back puts the panel away", lambda: not ctx.ui_element("client", "join-panel").get("shown"), 5, _game=_game)
-        if (now := ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)) != menu_state:
-            raise ctx.failure(f"[client] the main menu took the clicks: its state is {now!r}, was {menu_state!r}")
-    finally:  # the duo's character again, in QASmoke, joined
-        ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
-        ctx.rejoin_client()
+            receipt = ctx.player_command("client", {"cmd": "join_world", "port": port})
+            refusal = _refused(ctx, receipt.get("request"), port, 15)
+        _copy_and_dismiss(ctx, refusal["message"])
+        check(ctx, "[guest] the main menu ignored the clicks",
+              {"state": ctx.menu_var("client", "Main Menu", MAIN_MENU_STATE)}, lambda row: differences(row, {"state": before}))
+    finally:
+        with cleanup(ctx):
+            ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
+            ctx.rejoin_client()
+
+
+def _copy_and_dismiss(ctx, message):
+    def clipboard():
+        reply = ctx.guest.rpc({"cmd": "clipboard"}) or {}
+        if reply.get("ok") is True and isinstance(reply.get("text"), str):
+            return reply["text"].splitlines()
+
+    until(ctx, f"[guest] join panel shows {message!r}", lambda: ctx.ui_element("client", "join-message"),
+          lambda row: session.notice_problems(row, message), 10)
+    ctx.clicks_ui("copies the details", "copy")
+    until(ctx, "[guest] Copy puts the reason and the sentence on the clipboard",
+          clipboard, lambda lines: session.clipboard_problems(lines, message), 5)
+    ctx.clicks_ui("goes back", "back")
+    until(ctx, "[guest] Back puts the panel away", lambda: ctx.ui_element("client", "join-panel"),
+          lambda row: differences(row, {"shown": False}), 5)
+
 
 def scenario_join_refused_plugins_differ(ctx):
-    """Two real games with different load orders: the client game restarts with one plugin more
-    than the host, asks the host to join and is refused with that difference listed; the host's chat
-    says why. The client then restarts with the host's load order and joins again."""
-    _game = ctx.game('client')
-    original = ctx.load_order_file(_game=_game).read_bytes()
-    (GAME / "Data" / TEST_PLUGIN).write_bytes(ctx.empty_plugin())  # inactive unless a load order lists it
+    """Join with one extra plugin, verify both accounts of the refusal, then restore and rejoin."""
+    original = ctx.load_order_file(_game=ctx.game("client")).read_bytes()
+    plugin = GAME / "Data" / TEST_PLUGIN
     try:
+        stream = plugin.open("xb")
+    except FileExistsError as error:
+        raise Inconclusive(f"Already present before the plugin mismatch test: {plugin}") from error
+    try:
+        with stream:
+            stream.write(ctx.empty_plugin())
         ctx.restart_client(original.rstrip(b"\n") + f"\n*{TEST_PLUGIN}\n".encode())
-        _game = ctx.game('')
-        port = (_game.read_status() or {}).get("session", {}).get("port")
-        ctx.client_joins(port)
-        ctx.wait_for(f"[client] refused: mods_differ, extra {TEST_PLUGIN}",
-                 lambda: (status := ctx.join_status("client"))["state"] == "refused" and status["reason"] == "mods_differ"
-                 and status["details"] == [f"extra {TEST_PLUGIN}"], 30, _game=_game)
-        ctx.wait_for("[host] the chat says the client's plugins differ",
-                 lambda: any(line.endswith("couldn't join: their plugins differ from yours (1 difference).")
-                             for line in ctx.system_chat("")), 10, _game=_game)
-        if ctx.game_state("").get("players"):
-            raise ctx.failure(f"[host] lists players after a refusal: {ctx.game_state('').get('players')}")
+        port = ctx.session_port()
+        before = ctx.system_chat("")
+        _refused(ctx, ctx.client_joins(port), port, 30, TEST_PLUGIN)
+        suffix = "couldn't join: their plugins differ from yours (1 difference)."
+        until(ctx, "[host] chat reports the plugin difference", lambda: lines_since(before, ctx.system_chat("")),
+              lambda lines: [] if any(line.endswith(suffix) for line in lines) else [f"missing new line ending {suffix!r}"], 10)
+        check(ctx, "[host] no guests after refusal", {"players": ctx.game_state("").get("players")},
+              lambda row: differences(row, {"players": []}))
     finally:
-        # Put the client back whatever failed: its own load order, the plugin gone.
-        (GAME / "Data" / TEST_PLUGIN).unlink(missing_ok=True)
-        ctx.restart_client(original, dropped=False)
+        with cleanup(ctx):
+            plugin.unlink(missing_ok=True)
+        with cleanup(ctx):
+            ctx.restart_client(original, dropped=False)
     ctx.rejoin_client()
-    ctx.wait_for("[client] joined", lambda: ctx.join_status("client")["state"] == "joined", 5, _game=_game)
+    until(ctx, "[guest] joined", lambda: ctx.join_status("client"), lambda row: differences(row, {"state": "joined"}), 5)
 
 
 def scenario_stack_walk_stops_at_stub(ctx):
-    """Our stack walk, under a stub with a frame of its own and no unwind data (the shape of SKSE's camera hook),
-    ends at the stub on both games: no frame guessed past it, no crash."""
-    for name in ("", "client"):
-        walk = ctx.player_command(name, {"cmd": "stack_walk_check"})
-        if not walk["ends_at_stub"]:
-            raise ctx.failure(f"[{name or 'host'}] the walk went past the stub (returns at {walk['stub_return']}): {walk['frames']}")
+    """The walk ends at the stub on both games, without guessing another frame."""
+    rows = {who: ctx.player_command(who, {"cmd": "stack_walk_check"}) for who in ("", "client")}
+    check(ctx, "stack walk stops at the stub in both games", rows,
+          lambda pair: [f"[{who or 'host'}] {p}" for who, row in pair.items() for p in session.stub_problems(row)])
