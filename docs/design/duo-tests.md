@@ -304,6 +304,37 @@ with 636 and 622 gold respectively (host, guest). The receipts show all 22 gold
 in the vendor chest, with the original 12 still on Belethor. No quantity prompt
 appeared. The scripted opening leaves the route through dialogue untested.
 
+### One paired animation through the next inputs
+
+On a fresh `QASmoke` pair, [native-pairs](../../scripts/coop_harness/scenarios/native_pairs.py)
+checks the actors are eligible, arms both listeners and makes one mouse press.
+Look at `pair.json`. The `steps` are the last readings at arming, entry, contact,
+death, recovery, walking and the final action. Use `differences` for the same step.
+The gait reading belongs to the copy on the host. The walk needs both local
+displacement and new playback on the same model and graph.
+
+A refused arm or a press with no observable response is inconclusive. Check
+`response` for the first independent sign of the input. A death without the
+paired animation or a start seen by just one game fails. If a listener loses
+an actor, preserve the native reason. Once both games have recovered, require
+the controls, camera, body and pair state to stay recovered on every subsequent
+reading, even while waiting for the next action to finish.
+
+The [native listeners](../../Code/harness/TestHarness/Play/PairStatus.cpp) save
+the first event times and cumulative counts on the two games' common clock.
+Compare the actors' lives, action and idle across games. Compare the local form,
+registration, model, graph and native pair instance only within their own game.
+Check job and award totals against the armed reading. The guest's `KillActor`
+must fall inside its clip and precede both dying events. The host can finish
+playback without a local `KillActor`. Each game must record one dying and one
+final death. A second event fails even during the next inputs.
+
+Allow final death after the animation exits. In `20261213-041935-duo` the host
+recorded it 2.06 seconds after exit. The older log preserves the counts and
+times but lacks the final actor readings needed to repeat all the
+[checks](../../scripts/coop_harness/checks/pairs.py). In `20261212-210141-duo`
+the guest's final count was zero. Replaying the checks still catches it.
+
 ## Transition checks
 
 A wait bounds a recording. It cannot reconstruct a missed frame. For a dismount, `watch_exit`

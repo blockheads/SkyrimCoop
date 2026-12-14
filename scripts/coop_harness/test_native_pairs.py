@@ -1,8 +1,13 @@
 """What counts as a native guest kill, without a game or a command socket."""
+import json
+import tempfile
 import unittest
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+from .checks import pairs as checks
+from .errors import Inconclusive, TestFailure as Failure
 from .scenarios import native_pairs as pairs
 
 
@@ -19,7 +24,7 @@ def observations():
     x, y, z = pairs.WOLF_SPOT
     lead = (x - pairs.MELEE_GAP, y, z)
     for n, who in enumerate(pairs.PLAYERS, 1):
-        before[who] = dict(world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
+        before[who] = dict(ok=True, ready=True, world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
                            blocked=False, camera=0, target=n,
                            watch=dict(accepted=1, delivered=1, cancelled=2, awards=1),
                            attacker=actor(0xFF000017 if who == "host" else 0x14, 1, n, lead),
@@ -59,9 +64,18 @@ class NativePairs(unittest.TestCase):
     def test_same_lives_and_action_can_have_different_local_ids(self):
         before, after = observations()
         self.assertTrue(pairs.eligible(before))
-        self.assertTrue(pairs.started(after))
-        self.assertTrue(pairs.finished(after))
-        self.assertIsNone(pairs.problem(before, after))
+        self.assertFalse(checks.entry(after))
+        self.assertFalse(checks.death(after))
+        self.assertFalse(checks.problems(before, after))
+
+    def test_host_may_play_its_own_event_and_death_can_finish_after_exit(self):
+        before, after = observations()
+        after["host"]["watch"].update(kill_actor=1, kill_actor_us=2_180_000)
+        for row in after.values():
+            row["watch"]["death_us"] = row["watch"]["exit_us"] + 150_000
+        self.assertFalse(checks.problems(before, after))
+        after["host"]["watch"]["kill_actor"] += 1
+        self.assertIn("[host] KillActor observed 2 times", checks.problems(before, after))
 
     def test_both_games_need_the_same_reachable_pair_after_the_wolf_settles(self):
         before, _ = observations()
@@ -95,7 +109,7 @@ class NativePairs(unittest.TestCase):
             with self.subTest(change=change):
                 before, after = observations()
                 after["host"]["watch"].update(change)
-                self.assertIsNotNone(pairs.problem(before, after))
+                self.assertTrue(checks.problems(before, after))
 
     def test_wolf_needs_one_guest_kill_actor_during_the_pair(self):
         for change in (dict(kill_actor=0), dict(kill_actor=2), dict(kill_actor_us=0),
@@ -104,7 +118,7 @@ class NativePairs(unittest.TestCase):
             with self.subTest(change=change):
                 before, after = observations()
                 after["guest"]["watch"].update(change)
-                self.assertIsNotNone(pairs.problem(before, after))
+                self.assertTrue(checks.problems(before, after))
 
     def test_only_one_death_per_game_with_correct_credit_and_timing(self):
         for who in pairs.PLAYERS:
@@ -114,7 +128,7 @@ class NativePairs(unittest.TestCase):
                 with self.subTest(who=who, change=change):
                     before, after = observations()
                     after[who]["watch"].update(change)
-                    self.assertIsNotNone(pairs.problem(before, after))
+                    self.assertTrue(checks.problems(before, after))
 
     def test_one_starter_task_award_and_shared_rest(self):
         for who, change in (
@@ -125,7 +139,7 @@ class NativePairs(unittest.TestCase):
             with self.subTest(who=who, change=change):
                 before, after = observations()
                 after[who]["watch"].update(change)
-                self.assertIsNotNone(pairs.problem(before, after))
+                self.assertTrue(checks.problems(before, after))
 
     def test_identity_and_recovery_are_required_after_death(self):
         for part, change in (
@@ -143,7 +157,7 @@ class NativePairs(unittest.TestCase):
                 before, after = observations()
                 row = after["guest"]
                 (row[part] if part else row).update(change)
-                self.assertIsNotNone(pairs.problem(before, after))
+                self.assertTrue(checks.problems(before, after))
 
     def test_walk_needs_local_movement_and_fresh_playback_on_the_same_host_copy(self):
         _, clean = observations()
@@ -153,13 +167,8 @@ class NativePairs(unittest.TestCase):
         for motion, change, expected in ((50, {}, True), (0, {}, False), (50, dict(graph=441), False),
                                          (50, dict(played_tick=410), False), (50, dict(feet=0), False)):
             with self.subTest(motion=motion, change=change):
-                ctx = Mock()
-                ctx.player_command.side_effect = [
-                    {}, {"actors": {str(copy["form"]): gait | change}}, {"position": [600 - motion, 2048, 6978]},
-                ]
-                ctx.wait_for.side_effect = lambda label, predicate, timeout, **kw: self.assertEqual(predicate(), expected)
-                pairs.walk_away(ctx, clean)
-                ctx.wait_for.assert_called_once()
+                rows = {"guest": {"position": [600 - motion, 2048, 6978]}}
+                self.assertEqual(not checks.walking(clean, rows, gait | change), expected)
 
     def test_failed_swing_releases_the_mouse_without_retry(self):
         ctx = Mock()
@@ -167,3 +176,224 @@ class NativePairs(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             pairs.swing(ctx)
         self.assertEqual(ctx.mouse_on.call_args_list, [call("guest", "mousedown"), call("guest", "mouseup")])
+
+    def test_a_failed_release_stops_the_action(self):
+        ctx = Mock(cleanup_errors=[])
+        ctx.mouse_on.side_effect = [None, OSError("release")]
+        with patch.object(pairs.time, "sleep"), self.assertRaisesRegex(OSError, "release"):
+            pairs.swing(ctx)
+
+    def test_a_failed_release_does_not_erase_the_failed_press(self):
+        ctx = Mock(cleanup_errors=[])
+        ctx.mouse_on.side_effect = [TimeoutError, OSError("release")]
+        with self.assertRaises(TimeoutError):
+            pairs.swing(ctx)
+        self.assertEqual([str(e) for e in ctx.cleanup_errors], ["release"])
+
+
+class WatchedPair(unittest.TestCase):
+    """Let one reading satisfy each wait, then change what happens after recovery."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.ctx = Mock(run_dir=Path(temp.name), failure=Failure, cleanup_errors=[])
+        self.ctx.wait_for.side_effect = self.once
+        self.before, self.after = observations()
+        self.after["guest"]["position"] = [600, 2048, 6978]
+        copy = self.after["host"]["attacker"]
+        self.gait = dict(copy, frames=18, travelled=50, feet=30, first_tick=410, played_tick=500)
+        self.ctx.player_command.return_value = {"actors": {str(copy["form"]): self.gait}}
+        self.end = deepcopy(self.after)
+        self.end["guest"]["attacker"]["weapon_state"] = pairs.WEAPON_SHEATHED
+        self.stopped = []
+
+    def once(self, label, poll, timeout, *, explain):
+        if rows := poll():
+            return rows
+        raise Failure(f"{label} ({explain()})")
+
+    def status(self, ctx, who, op, **subjects):
+        if op == "arm":
+            return self.before[who]
+        if op == "stop":
+            self.stopped.append(who)
+            return
+        self.assertEqual(op, "read")
+        row = (self.end if ctx.key_on.called else self.after)[who]
+        if who == "guest" and ctx.hold_key.called:
+            return row | {"position": [545, 2048, 6978]}
+        return row
+
+    def play(self, status=None):
+        with (patch.object(pairs, "connect", return_value=1),
+              patch.object(pairs, "prepare", return_value=({"attacker": 1, "victim": 3}, self.before)),
+              patch.object(pairs, "swing") as swing,
+              patch.object(pairs, "status", side_effect=status or self.status)):
+            self.swing = swing
+            pairs.run(self.ctx)
+
+    def read(self):
+        return json.loads((self.ctx.run_dir / "pair.json").read_text())
+
+    def test_end_includes_the_inputs_after_recovery(self):
+        self.play()
+        self.swing.assert_called_once_with(self.ctx)
+        self.ctx.hold_key.assert_called_once_with("guest", "s", 0.6)
+        self.ctx.key_on.assert_called_once_with("guest", "r")
+        self.assertEqual(self.stopped, ["host", "guest"])
+        record = self.read()
+        self.assertEqual(list(record["steps"]), ["armed", "start", "blow", "death", "recovered", "walked", "end"])
+        self.assertEqual(record["gait"]["frames"], 18)
+        self.assertEqual(record["steps"]["end"]["guest"]["attacker"]["weapon_state"], pairs.WEAPON_SHEATHED)
+
+    def test_guest_moved_but_host_copy_was_frozen(self):
+        self.gait["played_tick"] = self.gait["first_tick"]
+        with self.assertRaisesRegex(Failure, "host.*gait"):
+            self.play()
+        record = self.read()
+        self.assertEqual(record["gait"]["played_tick"], 410)
+        self.assertEqual(record["steps"]["walked"]["guest"]["position"][0], 545)
+        self.assertEqual(self.stopped, ["host", "guest"])
+        self.ctx.key_on.assert_not_called()
+
+    def test_duplicate_after_recovery_survives_two_cleanup_errors(self):
+        self.end["guest"]["watch"]["deaths"] = 2
+
+        def broken_stop(ctx, who, op, **subjects):
+            reply = self.status(ctx, who, op, **subjects)
+            if op == "stop":
+                raise OSError(who)
+            return reply
+
+        with self.assertRaisesRegex(Failure, "guest.*deaths 2"):
+            self.play(broken_stop)
+        self.swing.assert_called_once_with(self.ctx)
+        self.ctx.key_on.assert_called_once_with("guest", "r")
+        self.assertEqual([str(e) for e in self.ctx.cleanup_errors], ["host", "guest"])
+        record = self.read()
+        self.assertEqual(record["steps"]["recovered"]["guest"]["watch"]["deaths"], 1)
+        self.assertEqual(record["steps"]["end"]["guest"]["watch"]["deaths"], 2)
+        self.assertIn("deaths 2", str(record["differences"]["end"]))
+
+    def test_stops_both_listeners_when_the_second_arm_reply_is_lost(self):
+        def interrupted(ctx, who, op, **subjects):
+            if who == "guest" and op == "arm":
+                raise TimeoutError()
+            return self.status(ctx, who, op, **subjects)
+
+        with self.assertRaises(TimeoutError):
+            self.play(interrupted)
+        self.assertEqual(self.stopped, ["host", "guest"])
+        self.assertEqual(list(self.read()["steps"]["armed"]), ["host"])
+        self.swing.assert_not_called()
+
+    def test_missing_death_names_the_game_and_keeps_the_last_sample(self):
+        self.after["guest"]["watch"]["deaths"] = 0
+        with self.assertRaisesRegex(Failure, "guest.*death"):
+            self.play()
+        self.assertEqual(self.read()["steps"]["death"]["guest"]["watch"]["deaths"], 0)
+        self.swing.assert_called_once_with(self.ctx)
+        self.ctx.key_on.assert_not_called()
+
+    def test_losing_an_observation_is_distinct_from_a_missing_event(self):
+        self.after["host"] = {}
+        with self.assertRaisesRegex(Inconclusive, "host"):
+            self.play()
+        self.assertEqual(self.stopped, ["host", "guest"])
+        self.ctx.key_on.assert_not_called()
+
+    def test_duplicate_on_one_side_outranks_an_unavailable_observer(self):
+        self.after["host"] = {}
+        self.after["guest"]["watch"]["dying"] = 2
+        with self.assertRaisesRegex(Failure, "guest.*dying 2"):
+            self.play()
+        self.assertEqual(self.read()["steps"]["start"]["host"], {})
+
+    def test_missing_listener_data_is_inconclusive(self):
+        del self.after["guest"]["watch"]
+        with self.assertRaisesRegex(Inconclusive, "guest"):
+            self.play()
+        self.assertIn("guest", str(self.read()["differences"]["start"]))
+
+    def test_native_observer_lost_a_participant_during_play(self):
+        self.after["host"] = dict(ok=False, error="pair victim graph changed")
+        with self.assertRaisesRegex(Failure, "host.*victim graph changed") as raised:
+            self.play()
+        self.assertEqual(raised.exception.verdict, "FAIL")
+        self.assertEqual(self.read()["steps"]["start"]["host"], self.after["host"])
+
+    def test_refused_arm_explains_why_the_input_was_never_sent(self):
+        def refused(ctx, who, op, **subjects):
+            if who == "guest" and op == "arm":
+                return dict(ok=False, error="victim graph unavailable")
+            return self.status(ctx, who, op, **subjects)
+
+        with self.assertRaisesRegex(Inconclusive, "guest.*victim graph unavailable"):
+            self.play(refused)
+        self.swing.assert_not_called()
+        self.assertEqual(self.stopped, ["host", "guest"])
+
+    def test_arming_rechecks_the_pair_before_the_press(self):
+        for changed, verdict in (({"should_attack_kill": False}, "INCONCLUSIVE"),
+                                 ({"local": 77}, "FAIL")):
+            def moved(ctx, who, op, **subjects):
+                if who == "guest" and op == "arm":
+                    return self.before[who] | changed
+                return self.status(ctx, who, op, **subjects)
+
+            with self.subTest(changed=changed), self.assertRaises(Failure) as raised:
+                self.play(moved)
+            self.assertEqual(raised.exception.verdict, verdict)
+            self.swing.assert_not_called()
+
+    def test_a_dip_in_control_during_the_walk_fails_even_if_the_end_is_clean(self):
+        def blocked(ctx, who, op, **subjects):
+            row = self.status(ctx, who, op, **subjects)
+            if op == "read" and who == "guest" and ctx.hold_key.called and not ctx.key_on.called:
+                return row | {"controls": 0}
+            return row
+
+        with self.assertRaisesRegex(Failure, "walked.*guest.*controls 0"):
+            self.play(blocked)
+        self.ctx.key_on.assert_not_called()
+
+    def test_cannot_wait_out_a_body_that_stands_up_during_the_last_input(self):
+        self.end["host"]["victim"]["lying"] = False
+
+        def transient(label, poll, timeout, *, explain):
+            if not self.ctx.key_on.called:
+                return self.once(label, poll, timeout, explain=explain)
+            result = poll()
+            self.end["host"]["victim"]["lying"] = True
+            return result or poll()
+
+        self.ctx.wait_for.side_effect = transient
+        with self.assertRaisesRegex(Failure, "end.*host.*lying"):
+            self.play()
+
+    def no_pair(self, who):
+        idle = deepcopy(self.after[who])
+        idle["victim"] = self.before[who]["victim"]
+        idle["watch"].update(self.before[who]["watch"])
+        idle["watch"].update(instance=0, start_us=0, kill_actor=0, dying=0, deaths=0)
+        self.after[who] = idle
+
+    def test_no_observed_response_cannot_prove_a_missing_pair(self):
+        for who in pairs.PLAYERS:
+            self.no_pair(who)
+        with self.assertRaisesRegex(Inconclusive, "no.*response"):
+            self.play()
+
+    def test_death_without_a_pair_fails_and_says_what_happened(self):
+        for row in self.after.values():
+            row["watch"].update(instance=0, start_us=0)
+        with self.assertRaisesRegex(Failure, "death without") as raised:
+            self.play()
+        self.assertEqual(raised.exception.verdict, "FAIL")
+
+    def test_one_sided_start_fails_on_the_game_that_did_not_enter(self):
+        self.no_pair("host")
+        with self.assertRaisesRegex(Failure, "host.*missing native pair") as raised:
+            self.play()
+        self.assertEqual(raised.exception.verdict, "FAIL")

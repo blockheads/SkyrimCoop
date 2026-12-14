@@ -1,11 +1,10 @@
 """Scenarios combat for the co-op harness."""
+from ..checks.pairs import BLOW_TOLERANCE, KILL_MOVE_LAG
 from ..common import (
-    BLOW_TOLERANCE,
     CAMERA_STATES,
     FLAMES,
     INN,
     IRON_SWORD,
-    KILL_MOVE_LAG,
     LYDIA,
     MELEE_GAP,
     PAIR_TOLERANCE,

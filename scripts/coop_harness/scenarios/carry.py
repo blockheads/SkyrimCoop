@@ -4,6 +4,7 @@ import time
 
 from . import pickup
 from ..actions.input import aim_angles, key
+from ..checks.gait import walks
 from ..errors import Inconclusive
 from ..utilities import log
 
@@ -38,14 +39,6 @@ def moved(start, end):
             and math.dist(first["root"], last["root"]) > 20
             and math.dist(start["body"], end["body"]) > 20
             and abs(math.remainder(first["yaw"] - last["yaw"], math.tau)) > 0.12)
-
-
-def walks(copy, gait):
-    """Measure the same rendered skeleton, before the scripted turn can move either foot."""
-    return (all(gait.get(k) == copy[k] for k in ("registration", "model", "graph"))
-            and gait.get("frames", 0) >= 5 and gait.get("travelled", 0) >= 40
-            and gait.get("feet", 0) >= 0.35 * gait["travelled"]
-            and gait.get("played_tick", 0) > gait.get("first_tick", 0) > 0)
 
 
 def watch_walk(ctx, start):

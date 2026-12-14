@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from .. import probes
 from ..comparisons import is_close
+from ..checks.pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
 from ..common import (
     FIREBOLT,
     HOME_CELL,
@@ -14,10 +15,7 @@ from ..common import (
     INN,
     IRON_SWORD,
     KILL_MOVE_ALIGN_S,
-    KILL_MOVE_APART,
     KILL_MOVE_BLOW_WINDOW,
-    KILL_MOVE_DEATHS_APART,
-    KILL_MOVE_DROP,
     KILL_MOVE_SETTLE_S,
     TRUNK_BONES,
     LYDIA,

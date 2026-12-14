@@ -22,6 +22,7 @@
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <string>
 
 namespace TestHarness
 {
@@ -112,7 +113,7 @@ struct Watch
 };
 
 std::optional<Watch> s_watch;
-const char* s_problem{};
+std::string s_problem;
 
 Json Error(const char* apMessage)
 {
@@ -153,10 +154,42 @@ Coop::ActorLife Life(const Coop::CopyView& aView, Coop::SubjectId aId)
     return it == aView.actors.end() ? Coop::ActorLife{} : it->second.record.actor.body;
 }
 
-bool Matches(const Watch& aWatch, const Coop::PairObservation& aSeen)
+const char* Change(const Coop::ActorKey& aExpected, const std::optional<Coop::PairActor>& aSeen)
 {
-    return aSeen.attacker && aSeen.victim && aSeen.attacker->key == aWatch.keys.attacker &&
-           aSeen.victim->key == aWatch.keys.victim;
+    if (!aSeen)
+        return "unavailable";
+    const auto& key = aSeen->key;
+    if (key == aExpected)
+        return nullptr;
+    if (key.world != aExpected.world)
+        return "world changed";
+    if (key.body != aExpected.body)
+        return "life changed";
+    if (key.form != aExpected.form)
+        return "form changed";
+    if (key.registration != aExpected.registration)
+        return "registration changed";
+    if (key.model != aExpected.model)
+        return "model changed";
+    return "graph changed";
+}
+
+// The frame poll can lose an actor between two RPCs. Keep the first reason after detaching.
+bool CheckActors(const Coop::PairActors& aExpected, const Coop::PairObservation& aSeen)
+{
+    if (const auto* cause = Change(aExpected.attacker, aSeen.attacker))
+    {
+        StopPairStatus();
+        s_problem = std::string("pair attacker ") + cause;
+        return false;
+    }
+    if (const auto* cause = Change(aExpected.victim, aSeen.victim))
+    {
+        StopPairStatus();
+        s_problem = std::string("pair victim ") + cause;
+        return false;
+    }
+    return true;
 }
 
 void Record(Watch& aWatch, const Coop::PairObservation& aSeen)
@@ -267,7 +300,7 @@ void StopPairStatus()
         if (InterlockedDecrement(&graph->refCount) == 0)
             delete graph;
     }
-    s_problem = nullptr;
+    s_problem.clear();
 }
 
 void PollPairStatus()
@@ -279,14 +312,12 @@ void PollPairStatus()
     if (view && port && Coop::Runtime::Ready() && view->world == s_watch->keys.victim.world)
     {
         const auto seen = port->Observe(s_watch->attack);
-        if (Matches(*s_watch, seen))
-        {
+        if (CheckActors(s_watch->keys, seen))
             Record(*s_watch, seen);
-            return;
-        }
+        return;
     }
     StopPairStatus();
-    s_problem = "pair watch lost its world, actor life, registration, model or graph";
+    s_problem = "pair watch lost its world or session";
 }
 
 Json PairStatus(const Json& aRequest)
@@ -326,7 +357,7 @@ Json PairStatus(const Json& aRequest)
     if (op == "read")
     {
         if (!s_watch)
-            return Error(s_problem ? s_problem : "arm pair_status before reading");
+            return Error(s_problem.empty() ? "arm pair_status before reading" : s_problem.c_str());
         attack = s_watch->attack;
     }
     else if (op == "inspect" || op == "arm")
@@ -346,11 +377,8 @@ Json PairStatus(const Json& aRequest)
         return Error("unknown pair_status operation");
 
     const auto seen = port->Observe(attack);
-    if (s_watch && !Matches(*s_watch, seen))
-    {
-        StopPairStatus();
-        return Error("pair watch actor changed");
-    }
+    if (s_watch && !CheckActors(s_watch->keys, seen))
+        return Error(s_problem.c_str());
     if (!seen.attacker || !seen.victim)
     {
         if (op == "arm")
@@ -394,7 +422,7 @@ Json PairStatus(const Json& aRequest)
         }
         dispatcher->deathEvent.RegisterSink(&s_listener);
         s_watch.emplace(Watch{attack, {seen.attacker->key, seen.victim->key}, graph, dispatcher});
-        s_problem = nullptr;
+        s_problem.clear();
     }
     if (s_watch)
         result["watch"] = Evidence(*s_watch);
