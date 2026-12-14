@@ -9,7 +9,7 @@ from .commands import Commands
 from .errors import Inconclusive
 from .game import Game
 from .observations import Observations
-from .runner import Runner
+from .attempt import Attempt
 
 SITES = "SkyrimSE.exe+0x1 > SkyrimSE.exe+0x2 vs SkyrimSE.exe+0x3 > SkyrimSE.exe+0x4"
 ORDER = f"lock order inversion [{SITES}]: thread 1 holds"
@@ -85,15 +85,12 @@ class LockOrderTests(unittest.TestCase):
 
     def test_end_comparison_fails_even_an_engine_only_live_overlap_at_a_reviewed_site(self):
         self.ctx.known_lock_patterns.return_value = {SITES}
-        self.ctx.SCENE_KNOWN_WORLD = set()
-        self.ctx.check_desync.return_value = self.ctx.check_dialogue_trace.return_value = []
-        self.ctx.check_world.return_value = {}
-        self.ctx.new_lock_orders.side_effect = lambda baseline: Observations.new_lock_orders(self.ctx, baseline)
-        self.host.read_status.return_value = status(ORDER)
-        baseline = self.ctx.lock_order_reports()
-        self.host.read_status.return_value = status(ORDER, LIVE)
+        self.ctx.lock_order_reports.side_effect = lambda samples: Observations.lock_order_reports(self.ctx, samples)
+        self.ctx.registry = {"visit": Mock()}
+        self.ctx.KNOWN_CRASHES = {}
+        attempt = Attempt(self.ctx, "visit", False)
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, "overlapped live: host"):
-            Runner.comparison_checks(self.ctx, set(), baseline, own_checks=True)
+            attempt.locks("", status(ORDER, LIVE))
 
     def test_an_absent_or_partial_tracker_is_not_a_clean_sample(self):
         for broken in (None, {}, status(enabled=1), status(reports=None),

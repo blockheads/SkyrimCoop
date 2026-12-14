@@ -250,7 +250,7 @@ class Observations:
         except Exception as error:  # a log line's own failure never fails the flow
             return f"not read: {error}"
 
-    def find_desyncs(ctx, trails=None):
+    def find_desyncs(ctx, trails=None, *, observed=None):
         """Compares both games once. Returns a list of (key, message). `trails` (lasting_desyncs) gathers each owner's
         positions as it goes."""
         try:
@@ -259,23 +259,27 @@ class Observations:
         except Missing as error:
             raise Inconclusive(str(error)) from error
         recent = add_to_trails(trails, worlds, time.monotonic()) if trails is not None else None
-        problems = compare_actors(worlds, recent)
-        links = {game: {form: (row["role"], row["mod"]["session_id"], row["mod"]["life"])
-                        for form, row in world.items()} for game, world in worlds.items()}
-        sample(ctx, "owners and copies", links, [detail for _, detail in problems])
-        return problems
+        if observed is not None:
+            observed.update(worlds)
+        return compare_actors(worlds, recent)
 
     def lasting_desyncs(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
         """{key: message}: only differences seen in every sample count (copies legitimately lag for a moment), without
         the `known` keys (a scene's own start: ReproActions.scene)."""
-        persistent, trails = None, {}
+        persistent, trails, observed = None, {}, {}
         for index in range(samples):
-            current = {k: v for k, v in ctx.find_desyncs(trails) if k not in known}
+            current = {k: v for k, v in ctx.find_desyncs(trails, observed=observed) if k not in known}
             persistent = current if persistent is None else {k: v for k, v in current.items() if k in persistent}
             if not persistent:
-                return {}
+                break
             if index + 1 < samples:
                 time.sleep(interval)
+        if persistent is None:
+            raise Inconclusive("no actor comparison requested")
+        # A settling difference is not a finding. Keep full actor rows for the ones that lasted.
+        links = {game: {form: (row["role"], row["mod"]["session_id"], row["mod"]["life"])
+                        for form, row in world.items()} for game, world in observed.items()}
+        sample(ctx, "owners and copies", observed if persistent else links, persistent.values(), polls=index + 1)
         return persistent
 
     def check_desync(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):

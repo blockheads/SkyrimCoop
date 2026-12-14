@@ -40,6 +40,8 @@ def review(ctx, names, folder=None):
 
     def observe(event, **data):
         nonlocal failure
+        if event == "sample":
+            return previous(event, **data)
         if event == "finding" and failure is None:
             failure = data["error"]
         events.append(dict(t=data.pop("requested_us", time.time_ns() // 1000), event=event, **data))

@@ -226,7 +226,7 @@ class LoadedRun(unittest.TestCase):
     def test_a_silent_game_with_a_heartbeat_file_cannot_pass(self):
         self.ctx.guest.rpc.return_value = None
         (self.ctx.guest.control / "status.json").write_text(json.dumps(self.sample(heartbeat_ms=1234)))
-        with patch("coop_harness.loaded.STATUS_WAIT", 0), self.assertRaisesRegex(TestFailure, "did not answer"):
+        with patch("coop_harness.attempt.STATUS_WAIT", 0), self.assertRaisesRegex(TestFailure, "did not answer"):
             self.ctx.command_scenario(self.args)
         self.assertEqual(self.read()["verdict"], "FAIL")
 

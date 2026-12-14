@@ -125,6 +125,12 @@ class Harness(unittest.TestCase):
 
     def runner_fixture(self, action=lambda session: None):
         session = self.session
+        files = tempfile.TemporaryDirectory()
+        self.addCleanup(files.cleanup)
+        session.host.control = Path(files.name)
+        session.new_run_dir = lambda kind: Path(tempfile.mkdtemp(dir=files.name))
+        session.collect_logs = Mock()
+        session.trail_marks = Mock(return_value={})
         session.registry = Registry()
         session.registry.add("first", ["inventory"], action)
         session.registry.add("next", ["inventory"], lambda session: None)
@@ -132,7 +138,8 @@ class Harness(unittest.TestCase):
                                 comparison_checks=None, keep_failure=None, replay_refusals_line="").items():
             setattr(session, name, Mock(return_value=value))
         for game in session.games:
-            game.read_status = Mock(return_value={"game": game.name or "host"})
+            game.read_status = Mock(return_value={"game": game.name or "host", "unverified_callers": 0,
+                                                  "copy_waits": {"timeouts": 0}})
         session.observe = Mock()
         return session
 

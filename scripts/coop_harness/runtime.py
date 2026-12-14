@@ -879,7 +879,10 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
-        return ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        launched = ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        if "run_dir" in vars(ctx):
+            ctx.record_restart(ctx.game(_game), run_dir)
+        return launched
 
     def start_launch(ctx, args, run_dir, *, _game=None):
         """Prepares and starts one game without waiting for it (the duo boots both at once); await_launch waits."""
@@ -982,9 +985,17 @@ class Runtime:
                 shutil.copy(path, run_dir / (f"{_game.name}-{name}" if _game.name else name))
 
     def new_run_dir(ctx, kind):
-        run_dir = TEST_HOME / "runs" / (time.strftime("%Y%m%d-%H%M%S") + "-" + kind)
-        run_dir.mkdir(parents=True, exist_ok=True)
-        return run_dir
+        # Fast repeats and failed launch checks can finish in the same second.
+        stem = time.strftime("%Y%m%d-%H%M%S") + "-" + kind
+        run_dir = TEST_HOME / "runs" / stem
+        index = 1
+        while True:
+            try:
+                run_dir.mkdir(parents=True)
+                return run_dir
+            except FileExistsError:
+                index += 1
+                run_dir = run_dir.with_name(f"{stem}-{index}")
 
     def run_console(ctx, command, timeout=10, *, _game=None):
         """Runs a console command in the test game (after the boot command) and waits until the console ran it; returns

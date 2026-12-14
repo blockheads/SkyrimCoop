@@ -8,7 +8,6 @@ import random
 import subprocess
 import sys
 import time
-import traceback
 import uuid
 from .common import (
     BASELINE_SAVE,
@@ -25,8 +24,9 @@ from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
 from .observations import check_lock_orders
 from .registry import ScenarioPlan
-from .reporting import FlowResult
-from .video import review
+from .reporting import FlowResult as FlowResult
+from .attempt import Attempt, launch_record, validate_fixture, validate_games
+from .evidence import sample, until
 from .comparisons import (
     describe_world_differences,
     world_pairs,
@@ -168,6 +168,7 @@ class Runner:
             return ""
 
     def record_flow_history(ctx, result, *, shuffled=False, seed=None, commit="", directory=None):
+        directory = directory or result.directory
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "name": result.name,
@@ -177,14 +178,19 @@ class Runner:
             "fixture": getattr(ctx.registry.get(result.name), "fixture", None),
             "result": result.text,
             "controls": result.controls,
+            "action_controls": result.action_controls,
+            "notes": result.notes,
+            "findings": [dict(phase=phase, error=str(error), kind=type(error).__name__)
+                         for phase, error in result.failures],
             "shuffled": bool(shuffled),
             "seed": seed,
-            "commit": commit,
+            "commit": result.commit or commit,
             "branch": ctx.git_head(ref="--abbrev-ref"),
         }
         if result.restored is not None:
             entry["restored"] = result.restored
         if directory:
+            entry["evidence"] = str(directory)
             try:
                 atomic_write(directory / "result.json", json.dumps(entry, indent=2) + "\n")
             except OSError as error:
@@ -251,11 +257,10 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, known_locks, own_checks=False):
+    def comparison_checks(ctx, known_world, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
         rest of a live place (walking animals, what each game created) is logged, not failed."""
-        ctx.wait_for("the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 5,
-                     explain=ctx.world_sync_problems)
+        until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
                 raise ctx.failure("desync afterwards: " + " | ".join(problems))
@@ -267,8 +272,6 @@ class Runner:
             if not own_checks:
                 raise ctx.failure(described)
             log(described + " (outside this flow's own checks)")
-        ctx.check_copy_waits()
-        check_lock_orders(ctx, ctx.new_lock_orders(known_locks))
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
@@ -277,6 +280,7 @@ class Runner:
             for game in ctx.games:
                 with contextlib.suppress(Exception):
                     error.status[game.name] = game.read_status()
+        directory = directory or vars(ctx).get("run_dir")
         if directory is None:
             directory = TEST_HOME / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
             directory.mkdir(parents=True)
@@ -289,119 +293,88 @@ class Runner:
         log(f"Failure evidence: {path}")
         return path
 
-    def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None):
-        """Own one flow's setup, actions, postchecks and restoration; retain every failure by phase."""
+    def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None,
+                 recording=False, index=0):
+        """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
         flow = ctx.registry[name]
-        ctx.control_start = controls.mark(ctx)
-        known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()  # from the MCP: JSON lists
-        started = time.monotonic()
-        failures = []
-        restored = True
-        known_locks = {}
-        original_step = {}
-        replay_since = None
+        known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
+        ctx.SCENE_KNOWN_WORLD = set()
         replay_marks = None
-        graph_watch = None
-        shared_watch_active = False
-        ctx.CURRENT_STEP.update(description=None, time=time.time())
-        ctx.FAILING = False
-        ctx.SCENE_KNOWN_WORLD = set()  # a scene() in this flow sets its place's own
-        ctx.cleanup_errors = []
-        previous_capture = ctx.STATUS_AT_FAILURE
-        ctx.STATUS_AT_FAILURE = True
+        watch = None
 
         def setup():
-            nonlocal known_locks, replay_since, replay_marks, graph_watch, shared_watch_active
+            nonlocal replay_marks, watch
             if flow.fixture == "saved-story":
                 homes = [ctx.load_home(game.name) for game in ctx.games]
                 if not all(home and home.get("cell_name") is None and home.get("world", {}).get("live") for home in homes):
                     raise Inconclusive("this flow requires duo --save with its documented story save")
-            known_locks = ctx.lock_order_reports()
-            ctx.check_dialogue_trace()  # from here on: this flow's conversations
+            check_lock_orders(ctx, ctx.lock_order_reports().values())
+            ctx.check_dialogue_trace()  # From here on, only this flow's conversations.
             replay_marks = ctx.replay_refusals_mark()
-            ctx.flow_started = replay_since = time.time()
+            ctx.flow_started = time.time()
             if watch_graphs:
-                if shared_graph_watch is not None:
-                    ctx.graph_watch_resume(shared_graph_watch)
-                    shared_watch_active = True
+                if shared_graph_watch is None:
+                    watch = ctx.graph_watch_start()
                 else:
-                    graph_watch = ctx.graph_watch_start()
+                    ctx.graph_watch_resume(shared_graph_watch)
+                    watch = shared_graph_watch
 
-        def stop_graph_watch():
-            nonlocal graph_watch, shared_watch_active
-            if shared_watch_active:
-                shared_watch_active = False
-                if apart := ctx.graph_watch_pause(shared_graph_watch):
+        def stop_watch():
+            if watch is not None:
+                stop = ctx.graph_watch_stop if shared_graph_watch is None else ctx.graph_watch_pause
+                if apart := stop(watch):
                     log(f"copies' graphs, owner against copy: {apart}")
-            elif graph_watch is not None:
-                if apart := ctx.graph_watch_stop(graph_watch):
-                    log(f"copies' graphs, owner against copy: {apart}")
-                graph_watch = None
+                    sample(ctx, "animation graph watch", apart)
 
         def comparison():
-            stop_graph_watch()  # the watch's engine reads end before the checks that judge the flow
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
-            ctx.comparison_checks(known_world, known_locks, own_checks="own-checks" in flow.tags)
+                sample(ctx, "head targets read on one game only", one_sided)
+            ctx.comparison_checks(known_world, own_checks="own-checks" in flow.tags)
 
-        try:
-            for phase, action in (("setup", setup), ("action", lambda: flow.run(ctx)),
-                                  ("comparison", comparison)):
-                ctx.phase = phase
-                ctx.observe("phase", name=name, phase=phase)
-                try:
-                    action()
-                except BaseException as error:
-                    failures.append((getattr(error, "phase", None) or phase, error))
-                    if not isinstance(error, (TestFailure, KeyboardInterrupt)):
-                        log("harness error, not a check:\n" + "".join(traceback.format_exception(error)[-6:]).rstrip())
-                    original_step = dict(ctx.CURRENT_STEP)
-                    try:
-                        ctx.keep_failure(name, error)
-                    except Exception as capture_error:
-                        log(f"Evidence capture failed: {capture_error}")
-                    break
-            if replay_since is not None and (refused := ctx.replay_refusals_line(replay_since, marks=replay_marks)):
-                log(f"copies refused replayed animations: {refused}")
-            stop_graph_watch()
-            failures.extend(("cleanup", error) for error in ctx.cleanup_errors
-                            if not any(error is existing for _, existing in failures))
-            if flow.fixture == "scene":
-                # A place has no world baseline to compare: home again if the party gets there (the next flow goes on
-                # without a boot), else the runner boots again. Never this flow's failure.
-                if not (failures and until_fail):
-                    ctx.phase = "cleanup"
-                    try:
-                        ctx.forget_scene()
-                        if leftovers := ctx.settle_baseline(timeout=20.0):
-                            log("the scene left the games off the baseline: " + " | ".join(leftovers))
-                            restored = False
-                    except BaseException as error:
-                        log(f"the scene's return home failed: {error}")
-                        restored = False
-            elif not (failures and until_fail):
-                ctx.phase = "cleanup"
-                ctx.observe("phase", name=name, phase="cleanup")
-                try:
-                    if leftovers := ctx.settle_baseline():
-                        raise ctx.failure("left behind: " + " | ".join(leftovers))
-                    if world := ctx.check_world(known_world):
-                        raise ctx.failure("world left different: " + " | ".join(describe_world_differences(world, 20)))
-                except BaseException as error:
-                    restored = False
-                    failures.append(("cleanup", error))
-                    try:
-                        ctx.keep_failure(name, error)
-                    except Exception as capture_error:
-                        log(f"Cleanup evidence capture failed: {capture_error}")
-        finally:
-            ctx.phase = None
-            ctx.STATUS_AT_FAILURE = previous_capture
-        if failures and not isinstance(failures[0][1], Exception):
-            raise failures[0][1]
-        used = controls.evidence(ctx, ctx.control_start)
-        log(f"=== {name} controls — {controls.describe(used)}")
-        return FlowResult(name, time.monotonic() - started, failures, restored, original_step or dict(ctx.CURRENT_STEP), used)
+        def restore():
+            if leftovers := ctx.settle_baseline():
+                raise ctx.failure("left behind: " + " | ".join(leftovers))
+            if world := ctx.check_world(known_world):
+                raise ctx.failure("world left different: " + " | ".join(describe_world_differences(world, 20)))
+            return True
+
+        def leave_scene(run):
+            # Open scenes have their own baseline. The next flow may need a new launch.
+            try:
+                ctx.forget_scene()
+                if not (leftovers := ctx.settle_baseline(timeout=20.0)):
+                    return True
+                note = "the scene left the games off the baseline: " + " | ".join(leftovers)
+            except Exception as error:
+                note = f"the scene's return home failed: {error}"
+            log(note)
+            run.result.notes.append(note)
+            return False
+
+        def play(run):
+            run.step("setup", setup)
+            try:
+                if not run.result.failures:
+                    run.action()
+            finally:
+                run.step("graphs", stop_watch)
+            if replay_marks is not None:
+                refused = run.step("replays", ctx.replay_refusals_line, ctx.flow_started, marks=replay_marks)
+                if refused:
+                    log(f"copies refused replayed animations: {refused}")
+                    run.result.notes.append(str(refused))
+            if not run.result.failures:
+                run.step("comparison", comparison)
+            run.save("final.json", run.inspect(ctx.games))
+            if run.result.failures and until_fail:
+                run.result.restored = False
+                return
+            restored = run.step("cleanup", leave_scene, run) if flow.fixture == "scene" else run.step("cleanup", restore)
+            run.result.restored = bool(restored)
+            run.step("crashes", run.crashes)
+
+        return Attempt(ctx, name, recording).execute(play, index)
 
     def booted_from_save(ctx):
         """The connected pair has a saved story as its baseline."""
@@ -487,15 +460,19 @@ class Runner:
             recording = getattr(args, "review", False)
             if loaded:
                 return run_loaded(ctx, names[0], pickup, quitter, recording)
-            with review(ctx, names) if recording else contextlib.nullcontext():
-                ctx.run_selected(args, names)
+            ctx.run_selected(args, names)
         finally:
             ctx.observe = previous
 
-    def run_selected(ctx, args, names):
+    def prepare_baseline(ctx, args, names):
+        # A stale launch or wrong save must not trigger a reset, save or reboot.
+        boot = launch_record(ctx)
+        validate_games(ctx, boot)
+        for name in names:
+            validate_fixture(ctx.registry[name], boot)
         for game in ctx.games:
             if not game.read_status():
-                raise ctx.failure(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
+                raise Inconclusive(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
         if not all(ctx.load_home(game.name) for game in ctx.games):
             log("warning: no baseline recorded by duo; using the players' current placement")
             for game in ctx.games:
@@ -505,6 +482,23 @@ class Runner:
                                             "equipment": sorted(i for i in snapshot.get("equipment", []) if i not in TEST_ITEMS)})
             ctx.save_home()
         ctx.upgrade_home()
+        scene = any(ctx.registry[name].fixture == "scene" for name in names)
+        if scene and ctx.booted_from_save():
+            # A save's world is live. A scene checks the games where it starts.
+            baseline = ctx.check_world()
+        elif problems := ctx.settle_baseline(timeout=20.0 if scene else 8.0):
+            if getattr(args, "no_restart", False):
+                raise Inconclusive("cannot reach the baseline before the first scenario: " + " | ".join(problems))
+            log("the games are off the baseline before the first scenario (" + " | ".join(problems) + ")")
+            baseline = ctx.restart_duo()
+        else:
+            baseline = ctx.check_world()
+        ctx.save_baseline()
+        if baseline:
+            log("warning: the worlds differ at the baseline: " + " | ".join(describe_world_differences(baseline, 20)))
+        return world_pairs(baseline)
+
+    def run_selected(ctx, args, names):
         until_fail = getattr(args, "until_fail", 0)
         order = [name for _ in range(until_fail or args.repeat) for name in names]
         seed = args.seed
@@ -515,48 +509,31 @@ class Runner:
         ctx.observe("order", order=order, seed=seed)
         suite_start = time.monotonic()
         ctx.phase = "setup"
-        scene = any(ctx.registry[name].fixture == "scene" for name in order)
         try:
-            if scene and ctx.booted_from_save():
-                # A save's world is live, never the blank baseline: the scene checks the games where it starts.
-                baseline_world = ctx.check_world()
-            elif problems := ctx.settle_baseline(timeout=20.0 if scene else 8.0):
-                if getattr(args, "no_restart", False):
-                    raise Inconclusive("cannot reach the baseline before the first scenario: " + " | ".join(problems))
-                log("the games are off the baseline before the first scenario (" + " | ".join(problems) + ")")
-                baseline_world = ctx.restart_duo()
-            else:
-                baseline_world = ctx.check_world()
-            ctx.save_baseline()
+            known_world = ctx.prepare_baseline(args, names)
         except Exception as error:
-            ctx.keep_failure("baseline", error)
+            # A blocked batch has one attempted start. Never credit its unplayed neighbours.
+            run = Attempt(ctx, order[0], False)
+            result = run.execute(lambda attempt, blocked=error: attempt.finding("baseline", blocked))
+            ctx.record_flow_history(result, seed=seed)
+            ctx.observe("result", name=result.name, seconds=result.seconds, result=result.text, controls=result.controls)
+            log(f"=== {result.name}: {result.text}. Remaining scenarios not run: {len(order) - 1}")
             raise
         finally:
             ctx.phase = None
-        if baseline_world:
-            log("warning: the worlds differ at the baseline: " + " | ".join(describe_world_differences(baseline_world, 20)))
-        known_world = world_pairs(baseline_world)
         runs = []
         restarts = []
-        commit = ctx.git_head()
         watch_graphs = not getattr(args, "no_graph_watch", False)
         shared_watch = ctx.graph_watch_start(paused=True) if watch_graphs else None
         try:
             for index, name in enumerate(order):
-                log(f"=== {name}: {ctx.registry[name].doc}")
-                ctx.observe("start", name=name, index=index)
-                marks, wall_start = ctx.trail_marks(), time.time()
                 result = ctx.run_flow(name, known_world, until_fail=bool(until_fail), watch_graphs=watch_graphs,
-                                      shared_graph_watch=shared_watch)
-                ctx.record_flow_history(result, shuffled=bool(args.shuffle), seed=seed, commit=commit)
+                                      shared_graph_watch=shared_watch, index=index, recording=getattr(args, "review", False))
+                ctx.record_flow_history(result, shuffled=bool(args.shuffle and result.commit), seed=seed)
                 runs.append((name, result.seconds, result.text))
                 if result.failures:
                     ctx.CURRENT_STEP.update(result.checkpoint)
                     error = result.failures[0][1]
-                    try:
-                        log(f"=== {name}: what each game saw\n" + ctx.failure_digest(marks, wall_start, getattr(error, "time", time.time())))
-                    except Exception as digest_error:
-                        log(f"Failure digest unavailable: {digest_error}")
                     if until_fail:
                         try:
                             report = ctx.capture_failure(name, result.text, error)
@@ -568,6 +545,10 @@ class Runner:
                 if result.failures and (until_fail or args.fail_fast):
                     reason = "--until-fail" if until_fail else "--fail-fast"
                     runs.extend((skipped, 0.0, f"NOT RUN ({reason})") for skipped in order[index + 1:])
+                    break
+                if result.restored is None:
+                    # The recorder or launch failed before the story could start.
+                    runs.extend((skipped, 0.0, "NOT RUN (no valid launch or recording)") for skipped in order[index + 1:])
                     break
                 if not result.restored:
                     reason = f"{name} left the games off the baseline"

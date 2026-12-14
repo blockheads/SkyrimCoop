@@ -2,7 +2,7 @@
 import json
 import math
 import time
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
     CLEAR_WEATHER,
@@ -381,10 +381,16 @@ class Fixtures:
             ctx.reset_baseline()
             deadline = time.monotonic() + timeout
             while True:
-                problems = ctx.check_baseline()
-                if not problems or time.monotonic() >= deadline:
-                    return problems
+                try:
+                    problems = ctx.check_baseline()
+                    if not problems or time.monotonic() >= deadline:
+                        return problems
+                except Inconclusive:
+                    if time.monotonic() >= deadline:
+                        raise
                 ctx.check_for_crash()
                 time.sleep(0.1)
+        except Inconclusive:
+            raise
         except TestFailure as error:  # e.g. a game that crashed: the scenario before it is to blame
             return [f"reset failed: {error}"]

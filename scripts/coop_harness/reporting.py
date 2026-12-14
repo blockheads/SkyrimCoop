@@ -1,5 +1,6 @@
 """Reporting for the co-op harness."""
 from dataclasses import dataclass, field
+from pathlib import Path
 import hashlib
 import json
 import sys
@@ -13,7 +14,7 @@ from .common import (
     VANILLA_HARNESS,
     duo_plugins,
 )
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .utilities import atomic_write
 
 
@@ -25,6 +26,10 @@ class FlowResult:
     restored: bool | None
     checkpoint: dict
     controls: dict = field(default_factory=dict)
+    action_controls: dict = field(default_factory=dict)
+    directory: Path | None = None
+    commit: str = ""
+    notes: list = field(default_factory=list)
 
     @property
     def verdict(self):
@@ -51,6 +56,22 @@ def deployed_hashes(install):
 
 
 class Reporting:
+    def record_restart(ctx, game, folder):
+        """A scenario deliberately launched one game again. Only that process may change."""
+        path = ctx.host.control / BOOT_FILE
+        if not path.is_file():
+            return
+        boot = json.loads(path.read_text())
+        pid = ctx.game_process(game.name)
+        if not pid or boot.get("dll_sha256") != deployed_hashes(ctx.host.install):
+            raise Inconclusive("could not verify the restarted game against the original launch")
+        previous = boot["processes"].get(game.name)
+        boot["processes"][game.name] = pid
+        restart = dict(game=game.name or "host", previous=previous, pid=pid, folder=str(folder))
+        boot.setdefault("restarts", []).append(restart)
+        atomic_write(path, json.dumps(boot, indent=2) + "\n")
+        ctx.observe("relaunch", **restart)
+
     def record_boot(ctx, args, folder, launch):
         boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
         boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),

@@ -3,12 +3,19 @@ from time import monotonic
 
 from .checks import Missing
 from .errors import Inconclusive
+from .utilities import log
 
 
 def sample(ctx, description, row, differences=(), **details):
     """Keep one checkpoint, including a valid false, zero or empty collection."""
     if observe := getattr(ctx, "observe", None):
-        observe("sample", description=description, row=row, differences=list(differences), **details)
+        try:
+            observe("sample", description=description, row=row, differences=list(differences), **details)
+        except Exception as error:
+            # Preserve an action failure even when this runs in a finally block.
+            problem = Inconclusive(f"could not record {description}: {error}")
+            log(str(problem))
+            ctx.cleanup_errors.append(problem)
 
 
 def compare(row, problems):
@@ -45,18 +52,22 @@ def until(ctx, description, read, problems, seconds, *, setup=False):
         row = None
         try:
             row = read()
-            if monotonic() > deadline:
-                raise Missing("reading arrived after the deadline")
+            late = monotonic() > deadline
             found = compare(row, problems)
         except (Missing, Inconclusive) as error:
             gap = dict(reason=str(error), row=row)
+            return False
+        if late:
+            gap = dict(reason="reading arrived after the deadline", row=row, differences=found)
             return False
         last, differences, gap = row, found, None
         return not differences
 
     def explain():
         # wait_for calls this at the deadline only, never on a crash or another check's failure.
-        if gap or setup or not polls:
+        # A complete mismatch on both sides of the deadline is still a failure.
+        # A lost read or a late match leaves the moment of agreement unknown.
+        if setup or not polls or (gap and not (differences and gap.get("differences"))):
             detail = gap["reason"] if gap else " | ".join(differences) or "no reading"
             raise Inconclusive(f"{description} after {seconds}s: {detail}")
         return " | ".join(differences)

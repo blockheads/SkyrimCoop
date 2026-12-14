@@ -650,7 +650,7 @@ def compare_actors(worlds, trails=None):
                 problems.append((f"{who} {problem_kind(problem)}", f"{who} (owned by {game}): {problem}"))
             sid = owned["mod"]["session_id"]
             if sid <= 0:
-                problems.append((f"{who} unlinked", f"{who}: owned by {game} but missing a party subject"))
+                problems.append((f"{who} unlinked", f"{who}: present on {game} but missing a party subject"))
                 continue
             if sid not in copies[other]:
                 problems.append((f"{who} missing", f"{who}: owned by {game}, but {other} has no copy"))

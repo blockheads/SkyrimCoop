@@ -628,7 +628,11 @@ class HarnessControls(unittest.TestCase):
             session.host.rpc({"cmd": "place"})
             raise session.failure("lost copy")
 
-        ctx.registry = {"visit": Mock(fixture="actors", run=fail)}
+        ctx.registry = {"visit": Mock(fixture="baseline", run=fail, doc="visit", save="")}
+        ctx.new_run_dir = lambda kind: Path(temp)
+        ctx.collect_logs = Mock()
+        ctx.trail_marks = Mock(return_value={})
+        ctx.check_copy_waits = Mock()
         for game in ctx.games:
             game.read_status = Mock(return_value={"player_id": 1})
         for name in ("lock_order_reports", "check_dialogue_trace", "replay_refusals_mark", "replay_refusals_line",
@@ -642,6 +646,8 @@ class HarnessControls(unittest.TestCase):
         ctx.settle_baseline = cleanup
         with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)):
             ctx.history_path = Mock(return_value=Path(temp) / "history.jsonl")
+            ctx.host.control = Path(temp)
+            ctx.lock_order_reports.return_value = {}
             result = ctx.run_flow("visit", set(), watch_graphs=False)
             ctx.record_flow_history(result)
             failure = json.loads(next(Path(temp).rglob("at-failure.json")).read_text())
