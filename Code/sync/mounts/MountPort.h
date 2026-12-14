@@ -19,6 +19,8 @@ struct MountPort
     // Release a copy's native attachment while preserving the exit pose.
     virtual void LeaveSaddle(const Interaction& aLink) = 0;
     virtual void StopRiding(const Interaction& aLink) = 0;
+    // A copy can already be detached. Its old interaction identifies the two lives.
+    virtual void LandCopy(const Interaction& aLink) = 0;
     virtual void SetSteering(const Interaction& aLink, bool aEnabled) = 0;
     virtual void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) = 0;
     // Link shares the horse collision group and suppresses the rider capsule until seated.

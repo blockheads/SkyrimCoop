@@ -363,6 +363,51 @@ TEST_CASE_METHOD(RideGames, "A passenger standing on the saddle slides off witho
     }
 }
 
+TEST_CASE_METHOD(RideGames, "A passenger lands inside the horse without shoving it on the watching games",
+                 "[mounts][passengers][slide][req:features/mounts:R3][req:general/close-enough:R2]")
+{
+    Drive(home);
+    JoinSeat(benGame);
+    auto& rider = benGame.playback.player.emplace(Location{hall, 5, 0, 130});
+    Frame(200);
+    SECTION("The guest gets off alone")
+    {
+        benGame.Dismount();
+    }
+    SECTION("The driver leaves with the passenger aboard")
+    {
+        home.Dismount();
+    }
+    SECTION("Skyrim already detached the copy when the host sees the ride end")
+    {
+        benGame.Dismount();
+        Submit(benGame);
+        (void)home.native.Remove(second.actor);
+    }
+    SECTION("Skyrim enters the exit pose before the ride ends")
+    {
+        home.native.exiting.insert(second.actor);
+        Frame();
+        home.native.exiting.clear();
+        benGame.Dismount();
+    }
+    rider.grounded = false;
+    Frame(250);
+    // M3 and M7 in Riverwood. The landing is 128 units below the saddle but only 21 across.
+    rider = {hall, 5, -21, 2};
+    Frame(250);
+    for (auto* viewer : {&home, &cyGame})
+    {
+        REQUIRE_FALSE(viewer->native.links.contains(second.actor));
+        const auto& copy = viewer->playback.positions.at(second.actor);
+        REQUIRE(copy == rider);
+        REQUIRE(copy.collides);
+        CHECK_FALSE(viewer->native.PushesHorse(second, bay, {hall, 5}));
+        CHECK_FALSE(viewer->native.PushesHorse(second, bay, {hall, 85}));
+        CHECK(viewer->native.PushesHorse(second, bay, {hall, 5}));
+    }
+}
+
 TEST_CASE_METHOD(RideGames, "A passenger put off onto high ground regains collision even without a fall",
                  "[mounts][passengers][slide][req:features/mounts:R3]")
 {

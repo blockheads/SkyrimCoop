@@ -45,6 +45,7 @@ class Riding final : public MountPort
     void EndPair(const Interaction& aLink) override;
     void DismountSummon(uint32_t aHorseHandle);
     void StopRiding(const Interaction& aLink) override;
+    void LandCopy(const Interaction& aLink) override;
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
     void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) override;
     void Link(const MountNodes& aNodes, ActionId aAction) override;

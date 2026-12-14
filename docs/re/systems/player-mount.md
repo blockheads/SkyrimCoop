@@ -372,3 +372,32 @@ The disconnected bank rider also climbed a rock during the first drive and rose
 cause. It does not establish how an unmodified Skyrim executable would behave.
 Keep the small floor correction for a driven horse the same as for other actors.
 The wider correction tested on the bank required a stopped movement record.
+
+## A passenger landing inside the horse (1.7.104, 2026-12-14)
+
+Compare M3 of `20261214-022211-review` on `b84daa89d` with the bank above.
+The host drove and stayed seated. Both players left the movement keys alone.
+Times below use the guest's E press as zero. Compare the `pos` rows for the horse
+and the guest in `trace.json` with the guest's pelvis and movement goal in `exit.json`.
+
+| Time | Observed |
+| --- | --- |
+| +0.194 s | The guest stood up in the graph. The controller was in the air. |
+| +0.708 s | The guest landed 127 units lower and 21.4 units from the horse in the horizontal plane. The horse on that game stayed still. |
+| +0.900 s | On the host, the guest's copy regained capsule collision beside the horse. Both had layer 30, in groups 1416 and 1417. |
+| +0.927 s | The host horse moved 7.3 units. Both actors moved together, away from the copy's goal. |
+| +1.033 s | The copy stepped 55.7 units in one frame. The host horse ended 87.8 units from the stop. |
+| +1.070 s | The guest's horse began to follow the host's displacement. |
+
+The guest has a proxy controller. Its copy and the horse use simulated capsules.
+[Actor movement](actor-movement.md#a-copy-in-furniture-2026-11-05) covers the write back
+after the physics step (79185), and [collision groups](dialogue.md) covers the filter
+at 78553. Restoring collision inside another capsule allows the solver to move both
+actors. Once the reference is over 64 units from its goal, movement playback places
+the copy at its goal. The measured displacement is specific to this run.
+
+Treat landing and separation as two events. Ground contact ends the slide so the
+copy can stand and collide normally. If the footprints still overlap, exclude only
+this copy's capsule and this horse's capsule at 78553 until either moves clear.
+Identify the rider by registration and the horse by life. Read their current groups
+each frame. This leaves the passenger's own controller under Skyrim's control.

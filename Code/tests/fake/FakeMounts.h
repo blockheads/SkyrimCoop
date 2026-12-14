@@ -2,6 +2,7 @@
 #include <fake/FakePlayback.h>
 #include <game/Game.h>
 #include <mounts/MountPort.h>
+#include <movement/OverlapTypes.h>
 #include <set>
 
 namespace Coop::Tests
@@ -48,6 +49,8 @@ struct FakeMounts final : MountPort
     void EndHorsePair(const Interaction& aDriver) override;
     void LeaveSaddle(const Interaction& aLink) override;
     void StopRiding(const Interaction& aLink) override;
+    void LandCopy(const Interaction& aLink) override;
+    [[nodiscard]] bool PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace);
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
     void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) override;
     void Link(const MountNodes& aNodes, ActionId aAction) override;
@@ -62,6 +65,7 @@ struct FakeMounts final : MountPort
     [[nodiscard]] Interaction Remove(SubjectId aRider);
 
   private:
+    PlayerOverlaps m_overlaps;
     std::optional<Saddle> m_soloSeat;
     [[nodiscard]] std::optional<ActorKey> Key(ActorLife aBody) const;
     [[nodiscard]] bool Live(const MountNodes& aNodes) const;

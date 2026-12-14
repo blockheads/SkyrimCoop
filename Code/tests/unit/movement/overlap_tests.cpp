@@ -9,6 +9,52 @@ constexpr PlayerCapsule kLocal{kInn, 18, 11};
 constexpr PlayerCapsule kCopy{kInn, 18, 22};
 } // namespace
 
+TEST_CASE("Only the passenger copy and its horse pass through one another while landing",
+          "[mounts][passengers][arrival-overlap][req:features/mounts:R3]")
+{
+    constexpr ActorLife horse{SubjectId{4}, LifeId{2}};
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}, {2, {kInn, 18, 33}}};
+    auto& passenger = players.at(1);
+    RiderContact landing[]{{1, horse, {kInn, 39, 44}}};
+    passenger.place.z += 130;
+    auto pairs = DecideOverlaps({}, players, 0, landing);
+    REQUIRE(pairs.Contains(22, 44));
+    CHECK(pairs.groups.size() == 1);
+    CHECK(pairs.spots.empty());
+    passenger.place.z -= 128;
+    passenger.place.y -= 21;
+    passenger.group = 55;
+    pairs = DecideOverlaps(pairs, players, 0, landing);
+    CHECK(pairs.Contains(55, 44));
+    CHECK_FALSE(pairs.Contains(22, 44));
+    CHECK(pairs.landings.at(1) == horse);
+    // Riding again, disappearing, or a different cell each closes this landing.
+    CHECK(DecideOverlaps(pairs, players, 0).landings.empty());
+    CHECK(DecideOverlaps(pairs, {}, 0, landing).landings.empty());
+    passenger.place.cell = SubjectId{7};
+    CHECK(DecideOverlaps(pairs, players, 0, landing).landings.empty());
+    // Two neighbouring exterior cells still share the same physics world.
+    passenger.worldspace = 11;
+    landing[0].mount.worldspace = 11;
+    CHECK(DecideOverlaps(pairs, players, 0, landing).Contains(55, 44));
+    landing[0].mount.worldspace = 12;
+    CHECK(DecideOverlaps(pairs, players, 0, landing).landings.empty());
+    passenger.place.cell = kInn.cell;
+    passenger.worldspace = landing[0].mount.worldspace = 0;
+    landing[0].mount.radius = 0;
+    landing[0].mount.group = 0;
+    const auto rebuilding = DecideOverlaps(pairs, players, 0, landing);
+    CHECK(rebuilding.groups.empty());
+    CHECK(rebuilding.landings.contains(1));
+    landing[0].mount = {kInn, 39, 44};
+    passenger.place.y = kInn.y - 58;
+    pairs = DecideOverlaps(pairs, players, 0, landing);
+    CHECK(pairs.landings.empty());
+    CHECK(pairs.groups.empty());
+    passenger.place = kInn;
+    CHECK(DecideOverlaps(pairs, players, 0).groups.empty());
+}
+
 TEST_CASE("Players can stand on their arrival spot until either steps away",
           "[arrival-overlap][req:party/between-players:R5]")
 {

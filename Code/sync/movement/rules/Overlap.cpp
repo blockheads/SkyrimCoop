@@ -17,9 +17,17 @@ bool Touching(const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
     return std::hypot(aFirst.place.x - aSecond.place.x, aFirst.place.y - aSecond.place.y) <=
            aFirst.radius + aSecond.radius;
 }
+
+void Share(PlayerOverlaps& aResult, const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
+{
+    // A 3D rebuild can temporarily remove either controller or change its group.
+    if (aFirst.group && aSecond.group && aFirst.group != aSecond.group)
+        aResult.groups.insert(std::minmax(aFirst.group, aSecond.group));
+}
 } // namespace
 
-PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsules& aPlayers, uint64_t aArriving)
+PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsules& aPlayers, uint64_t aArriving,
+                              std::span<const RiderContact> aContacts)
 {
     PlayerOverlaps result;
     result.spots = aPrevious.spots;
@@ -49,11 +57,26 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
             return true;
         if (a.radius > 0 && b.radius > 0 && !Touching(a, b))
             return true;
-        // A 3D rebuild can temporarily remove either controller or change its group.
-        if (a.group && b.group && a.group != b.group)
-            result.groups.insert(std::minmax(a.group, b.group));
+        Share(result, a, b);
         return false;
     });
+    // A passenger can drop a full saddle height and still stand inside the horse.
+    // Compare their current footprints. The horse can move away before the rider does.
+    for (const auto& [id, horse, mount] : aContacts)
+    {
+        const auto it = aPlayers.find(id);
+        if (it == aPlayers.end())
+            continue;
+        const auto& rider = it->second;
+        const bool outdoors = rider.worldspace && rider.worldspace == mount.worldspace;
+        if ((!outdoors && rider.place.cell != mount.place.cell) || !ValidLocation(rider.place) ||
+            !ValidLocation(mount.place))
+            continue;
+        if (rider.radius > 0 && mount.radius > 0 && !Touching(rider, mount))
+            continue;
+        result.landings.emplace(id, horse);
+        Share(result, rider, mount);
+    }
     return result;
 }
 } // namespace Coop

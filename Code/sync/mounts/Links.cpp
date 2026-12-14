@@ -92,6 +92,7 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             Release(record);
         const bool endPair = m_hosting && plan.endHorsePair;
         const bool ready = !Blocked(link.rider) && !Blocked(link.horse);
+        const bool onFoot = record.phase == LinkPhase::OnFoot;
         if (endPair && ready)
             m_pPort->EndHorsePair(link);
         if (plan.step == LinkStep::LeaveSaddle && ready)
@@ -106,8 +107,13 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             record.phase = LinkPhase::Ending;
             m_pPort->StopRiding(link);
         }
-        if ((plan.step == LinkStep::Forget && (!endPair || ready)) ||
-            (record.phase == LinkPhase::Ending && m_pPort->Observe(link.world, link.rider, link.horse).link != link))
+        const bool forget = (plan.step == LinkStep::Forget && (!endPair || ready)) ||
+                            (record.phase == LinkPhase::Ending &&
+                             m_pPort->Observe(link.world, link.rider, link.horse).link != link);
+        // A copy can leave during the exit clip, on a forced stop, or in Skyrim before this frame.
+        if (!onFoot && (record.phase == LinkPhase::OnFoot || forget) && link.rider != m_local)
+            m_pPort->LandCopy(link);
+        if (forget)
         {
             it = m_links.erase(it);
             continue;

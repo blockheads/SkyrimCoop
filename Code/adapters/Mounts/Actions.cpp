@@ -211,6 +211,13 @@ void Riding::LeaveSaddle(const Interaction& aLink)
         rider->FinishDismount();
 }
 
+void Riding::LandCopy(const Interaction& aLink)
+{
+    const auto frame = m_state->frame.Read();
+    if (const auto* rider = frame && frame->world == aLink.world ? frame->Find(aLink.rider) : nullptr)
+        m_copies.RiderLanded(rider->key, aLink.horse);
+}
+
 void Riding::StopRiding(const Interaction& aLink)
 {
     const auto link = m_state->Find(aLink);

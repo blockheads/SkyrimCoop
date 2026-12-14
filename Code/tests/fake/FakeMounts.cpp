@@ -1,6 +1,8 @@
 #include <catch2/catch.hpp>
+#include <cmath>
 #include <fake/FakeMounts.h>
 #include <mounts/rules/Boarding.h>
+#include <movement/rules/Overlap.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -223,6 +225,31 @@ void FakeMounts::StopRiding(const Interaction& aLink)
 {
     if (links.contains(aLink.rider.actor) && links.at(aLink.rider.actor) == aLink)
         stops.push_back(Remove(aLink.rider.actor));
+}
+
+void FakeMounts::LandCopy(const Interaction& aLink)
+{
+    const auto rider = Key(aLink.rider);
+    if (rider && rider->world == aLink.world && !playback.local.contains(aLink.rider.actor))
+        m_overlaps.landings[rider->registration] = aLink.horse;
+}
+
+bool FakeMounts::PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace)
+{
+    // The road in Riverwood. When a solid copy lands inside a horse the solver
+    // separates their capsules unless the filter rejects that particular pair.
+    const auto rider = Key(aRider);
+    REQUIRE(rider);
+    const auto id = rider->registration;
+    const auto& point = playback.positions.at(aRider.actor);
+    const PlayerCapsule copy{point, 18, 22}, horse{aPlace, 39, 44};
+    std::vector<RiderContact> contacts;
+    if (const auto landing = m_overlaps.landings.find(id); landing != m_overlaps.landings.end() &&
+        landing->second == aHorse && !links.contains(aRider.actor))
+        contacts.push_back({id, aHorse, horse});
+    m_overlaps = DecideOverlaps(m_overlaps, {{id, copy}}, 0, contacts);
+    const bool inside = std::hypot(point.x - aPlace.x, point.y - aPlace.y) < copy.radius + horse.radius;
+    return point.collides && inside && !m_overlaps.Contains(copy.group, horse.group);
 }
 
 void FakeMounts::SetSteering(const Interaction& aLink, bool aEnabled)

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <span>
 
 namespace Coop
 {
@@ -16,12 +17,21 @@ struct PlayerCapsule
     float radius{};
     uint16_t group{};
     bool follower{};
+    uint32_t worldspace{};
 };
 using PlayerCapsules = std::map<uint64_t, PlayerCapsule>;
+
+struct RiderContact
+{
+    uint64_t registration{};
+    ActorLife horse;
+    PlayerCapsule mount;
+};
 
 struct PlayerOverlaps
 {
     std::map<std::pair<uint64_t, uint64_t>, Location> spots;
+    std::map<uint64_t, ActorLife> landings;
     std::set<std::pair<uint16_t, uint16_t>> groups;
     [[nodiscard]] bool Contains(uint16_t aFirst, uint16_t aSecond) const
     {

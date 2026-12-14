@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESWorldSpace.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
@@ -29,6 +30,8 @@ PlayerCapsule Capsule(const Actor& aActor)
 {
     const auto& at = aActor.position;
     PlayerCapsule result{{CellKey(*aActor.parentCell), at.x, at.y, at.z}};
+    if (const auto* space = aActor.parentCell->worldspace; space && !aActor.parentCell->IsInterior())
+        result.worldspace = space->formID;
     // SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
     if (aActor.GetRiddenMount())
         return result;
@@ -59,6 +62,14 @@ bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
 void ActorCopies::PlayerArrived(const Location& aPlace)
 {
     RefreshOverlaps(kLocalArrival, &aPlace);
+}
+
+void ActorCopies::RiderLanded(const ActorKey& aRider, ActorLife aHorse)
+{
+    // A new graph since mounting is fine. A new registration or life is not the same rider.
+    const auto rider = ResolvePlayer(aRider);
+    if (rider.Get())
+        RefreshOverlaps(0, nullptr, {aRider.registration, aHorse});
 }
 
 void ActorCopies::FollowerArriving(uint32_t aHandle, const Location& aPlace)
@@ -93,11 +104,14 @@ void ActorCopies::ClearOverlaps()
     m_overlaps.store(nullptr);
 }
 
-void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
+void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget, RiderContact aLanding)
 {
     const auto previous = m_overlaps.load();
-    if (!m_chooseOverlaps || (!previous && !aArriving))
+    if (!m_chooseOverlaps || (!previous && !aArriving && !aLanding.registration))
         return;
+    const PlayerOverlaps empty;
+    const auto& current = previous ? *previous : empty;
+    std::vector<RiderContact> contacts;
     PlayerCapsules players;
     if (const auto* player = PlayerCharacter::Get(); player && player->parentCell)
     {
@@ -117,6 +131,15 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
             if (entry.key.registration == aArriving && apTarget)
                 capsule.place = *apTarget;
             players.emplace(entry.key.registration, capsule);
+
+            const auto registration = entry.key.registration;
+            const auto last = current.landings.find(registration);
+            if (registration != aLanding.registration && last == current.landings.end())
+                continue;
+            const auto horse = registration == aLanding.registration ? aLanding.horse : last->second;
+            const auto mount = ResolveBody(horse);
+            if (const auto* body = mount.Get(); body && body->parentCell && !actor->GetRiddenMount())
+                contacts.push_back({registration, horse, Capsule(*body)});
         }
     }
     for (const auto& [form, handle] : m_originalFollowers)
@@ -131,9 +154,8 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
             players.emplace(Original(handle), capsule);
         }
     }
-    const PlayerOverlaps empty;
-    auto next = m_chooseOverlaps(previous ? *previous : empty, players, aArriving);
-    if (next.spots.empty())
+    auto next = m_chooseOverlaps(current, players, aArriving, contacts);
+    if (next.spots.empty() && next.landings.empty())
         ClearOverlaps();
     else if (!previous || *previous != next)
     {
