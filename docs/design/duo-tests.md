@@ -443,8 +443,8 @@ prevents a visual judgment. Never infer a skipped animation from an empty trace.
 
 ## Watching together
 
-Keep the current live view. Add an opt-in review mode to the existing scenario command.
-Print a short cue before each action, while staging, and mark the same section in the trace.
+`scenario NAME --review` keeps the live view and records both games. The
+ride prints short cues before each action and marks the section in the trace.
 
 ```text
 M3  Guest gets off first     Watch the host screen. The host should keep steering.
@@ -452,14 +452,29 @@ M4  Host gets off alone      Watch the guest screen. Follow the host down to the
 M7  Guest ends both seats    Watch both screens. Do both riders come down smoothly?
 ```
 
-Use the same keys, timing and checks in both modes. When enabled, keep the existing two videos
-and mark the window for side-by-side replay. Attach a note such as `M7 / host view / guest popped
-above saddle` to the run, even after shutdown. Show visual findings next to the automatic result.
-A flagged run needs review even when its measured checks pass. Absence of a note means unreviewed.
+Use the same keys, timing and checks in both modes. Never pause a transition.
+[Release the duo](testing.md#the-duo-lock) before reviewing the saved clip.
 
-Never pause during a transition or keep the games open for discussion. At the end of a named
-scenario, save the evidence and [release the duo](testing.md#the-duo-lock) before reviewing the
-clip or deciding what to run next. For a closer look, replay the saved section first.
+Run the [offline viewer](../../scripts/coop_review.py) on the directory printed
+as `Review`. It works without a running Skyrim or a reserved pair.
+
+```sh
+python3 scripts/coop_review.py "$run" --movie
+python3 scripts/coop_review.py "$run" --timeline
+python3 scripts/coop_review.py "$run" --note "M4 / guest view / sign obscures the host's landing"
+```
+
+`comparison.mp4` plays the common part at half speed, host left and guest right.
+`comparison.txt` gives the revision when available, automatic verdict, review notes
+and film times for the inputs and checkpoints. The original videos and the frame
+traces remain the evidence for close calls. Each 30 fps capture can miss a short
+event. An absent or incomplete recording prevents a comparison.
+
+Use `--flag` instead of `--note` for a suspected problem. Include the section and
+screen. Both append to `visual.txt`. Running the command with just the directory
+shows the notes alongside the automatic result. No notes means unreviewed.
+A later note cannot clear a flag or change a verdict. When a movie contradicts
+a pass, identify the observation that missed it and add a check.
 
 ## Which tests actually run?
 
