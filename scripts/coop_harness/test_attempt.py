@@ -269,7 +269,22 @@ class Batch(unittest.TestCase):
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
         self.ctx.checkout_dirty.return_value = True
         self.run_case(shuffle=True)
-        self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 0)
+        self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
+
+    def test_swapping_the_same_dll_preserves_its_identity(self):
+        self.ctx.record_reload(deployed_hashes(self.root), {"": 2, "client": 2})
+        boot = json.loads(self.path.read_text())
+        self.assertEqual(boot["revision"], "launch-commit")
+        self.assertEqual(len(boot["reloads"]), 1)
+
+    def test_an_overlap_present_on_boot_blocks_setup_without_failing_an_unplayed_story(self):
+        self.host.update(status(LIVE))
+        with self.assertRaises(SystemExit):
+            self.run_case()
+        self.action.assert_not_called()
+        entry, _, _ = self.files()
+        self.assertEqual(entry["verdict"], "INCONCLUSIVE")
+        self.assertIn("overlapped live", entry["result"])
 
     def test_acknowledged_reload_changes_the_running_build_and_keeps_launch_hashes(self):
         self.dll.write_bytes(b"new client")

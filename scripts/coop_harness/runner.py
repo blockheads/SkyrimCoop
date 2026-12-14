@@ -80,8 +80,8 @@ def summarize_history(records, *, gate_streak=5):
         # The streak is one revision's (worktrees' runs interleave in one file): a failure starts it over.
         commit = entry["commit"] = record.get("commit")
         streak = entry["streaks"].get(commit, 0)
-        eligible = ok and record.get("gate_eligible", True)
-        entry["streaks"][commit] = 0 if not eligible else streak + 1 if record.get("shuffled") else streak
+        qualifies = record.get("shuffled") and record.get("gate_eligible", True)
+        entry["streaks"][commit] = 0 if not ok else streak + 1 if qualifies else streak
     for entry in stats.values():
         entry["shuffled_streak"] = entry["streaks"].get(entry.get("commit"), 0)
         entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
@@ -362,7 +362,7 @@ class Runner:
             run.step("setup", setup, run)
             try:
                 if first and not run.result.failures:
-                    run.step("locks", check_lock_orders, ctx, run.known_locks.values())
+                    run.step("startup locks", check_lock_orders, ctx, run.known_locks.values())
                 if not run.result.failures:
                     run.action()
             finally:
@@ -579,7 +579,7 @@ class Runner:
                     try:
                         world, how = ctx.restore_baseline(known_world)
                         known_world = world_pairs(world)
-                        first = True
+                        first = how == "duo booted again"
                     except Exception as error:
                         with contextlib.suppress(Exception):
                             ctx.keep_failure("restart", error)

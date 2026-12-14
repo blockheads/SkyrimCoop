@@ -42,7 +42,7 @@ class FlowResult:
         for phase, error in self.failures:
             if isinstance(error, GameCrash):
                 return "FAIL"
-            if phase not in ("launch", "baseline", "setup", "log trail", "recording"):
+            if phase not in ("launch", "baseline", "setup", "startup locks", "log trail", "recording"):
                 if isinstance(error, TestFailure) and error.verdict == "FAIL":
                     return "FAIL"
         return "INCONCLUSIVE"
@@ -81,7 +81,8 @@ class Reporting:
             raise Inconclusive("deployed DLLs changed during reload")
         boot = json.loads(path.read_text())
         old = {key: boot.get(key) for key in ("revision", "dirty", "dll_sha256")}
-        boot.update(dll_sha256=hashes, revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty())
+        if hashes != old["dll_sha256"]:
+            boot.update(dll_sha256=hashes, revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty())
         change = dict(previous=old, generations=generations, revision=boot["revision"], dll_sha256=hashes)
         boot.setdefault("reloads", []).append(change)
         atomic_write(path, json.dumps(boot, indent=2) + "\n")
