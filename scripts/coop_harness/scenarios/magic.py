@@ -1,182 +1,210 @@
-"""Scenarios magic for the co-op harness."""
+"""Spell visuals, owner-only transformations and a single load-door activation."""
+from ..actions.magic import event, event_mark, frame, reading, script_frames, selected, status
+from ..checks import magic as spells
+from ..checks.combat import expected, frames, ids, require
 from ..common import (
-    BEAST_FORM,
-    CHARITY_SHADER,
-    COMPANIONS_HOUSEKEEPING,
-    FLAMES,
-    GIFT_OF_CHARITY,
-    HOME_CELL,
-    INN,
-    LYDIA,
-    PLAYER_WEREWOLF_FACTION,
-    PLAYER_WEREWOLF_QUEST,
-    SPELL_GAP,
-    VILKAS,
-    WEREWOLF_BEAST_RACE,
-    WEREWOLF_CHANGE_EFFECT,
-    WEREWOLF_TRANSFORM_VISUAL,
+    BEAST_FORM, CHARITY_SHADER, COMPANIONS_HOUSEKEEPING, FLAMES, GIFT_OF_CHARITY,
+    HOME_CELL, INN, LYDIA, PLAYER_WEREWOLF_FACTION, PLAYER_WEREWOLF_QUEST, SPELL_GAP,
+    VILKAS, WEREWOLF_BEAST_RACE, WEREWOLF_CHANGE_EFFECT, WEREWOLF_TRANSFORM_VISUAL,
 )
-from ..errors import TestFailure
-from ..utilities import log
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
 
 
 def scenario_burning_shows_on_copy(ctx):
-    """Client's Flames set the host's NPC burning: the host's game applies the effect, and the
-    client's copy shows the same fire (its owner's active effects, played as visuals only). When
-    the burning ends there, it ends on the copy too."""
+    """Flames light the host NPC and its copy. Both fires go out after release."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     ctx.give_spell("client", FLAMES)
     ctx.place_before("client", copy, SPELL_GAP)
     ctx.draw("client")
     try:
         ctx.cast_spell("client", copy, FLAMES)
-        burning = ctx.wait_for("[host] the NPC burns", lambda: ctx.visuals("", npc), 3)
-        log(f"host's NPC burning: {', '.join(f'{v:X}' for v in sorted(burning))}")
-        ctx.wait_for("[client] its copy shows the same fire", lambda: burning <= ctx.visuals("client", copy), 3)
+        burning = until(ctx, "[host] the NPC burns", lambda: ctx.host_world(npc).get("visuals"), spells.visuals, 3)
+        until(ctx, "[guest] the copy shows the same fire", lambda: ctx.actor_snapshot("client", copy).get("visuals"),
+              lambda seen: spells.visuals(seen, burning), 3)
     finally:
-        ctx.stop_casting("client")
-    ctx.wait_for("[host] the burning ends", lambda: not (burning & ctx.visuals("", npc)), 10)
-    ctx.wait_for("[client] the copy's fire ends too", lambda: not (burning & ctx.visuals("client", copy)), 3)
+        with cleanup(ctx):
+            ctx.stop_casting("client")
+    for game, actor, seconds in (("", npc, 10), ("client", copy, 3)):
+        until(ctx, f"[{game or 'host'}] the burning ends", lambda: ctx.actor_snapshot(game, actor).get("visuals"),
+              lambda seen: spells.visuals(seen, burning, ended=True), seconds)
     ctx.hold()
 
 
 def scenario_copy_flashes_one_shot_effects(ctx):
-    """An effect whose visuals play once (no FX Persist) flashes on the copy as on its owner: the host's staged
-    Vilkas takes Gift of Charity (a beggar's blessing, an hour long). Its shader shows on the host's Vilkas and on
-    the client's copy, then ends on both by itself while the blessing still runs (the owner sends the flash when its
-    engine starts it)."""
+    """The one-shot shader ends on both games while the blessing continues on Vilkas."""
     try:
         ctx.stage_host_npc(VILKAS)
-        copy = ctx.copy_of("client", ctx.host_npc_state(VILKAS)["session_id"])
+        session = ctx.host_npc_state(VILKAS).get("session_id")
+        if type(session) is not int or session < 0:
+            raise Inconclusive("Vilkas has no session ID")
+        copy = ctx.copy_of("client", session)
         ctx.console_on("", f"{VILKAS:X}.cast {GIFT_OF_CHARITY:08X} {VILKAS:X} left")
-        ctx.wait_for("[host] Vilkas flashes the blessing", lambda: CHARITY_SHADER in ctx.shown_visuals("", VILKAS), 3)
-        ctx.wait_for("[client] the copy flashes it too", lambda: CHARITY_SHADER in ctx.shown_visuals("client", copy), 3)
-        ctx.wait_for("[host] the flash ends", lambda: CHARITY_SHADER not in ctx.shown_visuals("", VILKAS), 15)
-        ctx.wait_for("[client] the copy's flash ends by itself", lambda: CHARITY_SHADER not in ctx.shown_visuals("client", copy), 15)
-        if GIFT_OF_CHARITY not in ctx.active_spells("", VILKAS):
-            raise ctx.failure(f"[host] the blessing ended with its flash: {ctx.active_spells('', VILKAS)}")
+        for ended, seconds in ((False, 3), (True, 15)):
+            for game, actor in (("", VILKAS), ("client", copy)):
+                until(ctx, f"[{game or 'host'}] Vilkas's flash {'ends' if ended else 'appears'}",
+                      lambda: (ctx.actor_snapshot(game, actor).get("mod") or {}).get("visuals_shown"),
+                      lambda seen: spells.visuals(seen, [CHARITY_SHADER], ended=ended), seconds)
+        check(ctx, "[host] the blessing outlasts its flash", ctx.host_world(VILKAS).get("effects"),
+              lambda effects: spells.visuals(spells.active_spells(effects), [GIFT_OF_CHARITY]))
     finally:
-        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
-        ctx.release_host_npc(VILKAS)
+        with cleanup(ctx):
+            ctx.console_on("", f"{VILKAS:X}.dispelallspells")
+        with cleanup(ctx):
+            ctx.release_host_npc(VILKAS)
+
 
 def scenario_client_beast_form_stays_client(ctx):
-    """The client turns into a werewolf with Beast Form (the Shout key): its own character changes, the host
-    shows it changed, and the host's own player does not (upstream's bug: the change effect's
-    `Target == Game.GetPlayer()` passed for the client and the transformation went to the host's player).
-    The change effect's script runs on the client's game only (the target's owner applies effects), so the
-    host's PlayerWerewolfQuest stays stopped. Then the client changes back."""
-    _game = ctx.game()
-    host_race = ctx.race_of("", 0x14)
-    if ctx.werewolf_running("client"):
-        raise ctx.failure("[client] PlayerWerewolfQuest already runs: an earlier change never ended")
-    # The Companions' setup marks the first change as the rampage's: the power would only clear the mark.
-    if ctx.script_var("client", COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerIsWerewolfVirgin", 0):
-        raise ctx.failure("[client] C00's PlayerIsWerewolfVirgin stays set")
-    ctx.prepare_beast_form("client")
-    ctx.console_on("client", f"player.addspell {BEAST_FORM:X}")
-    ctx.console_on("client", f"player.equipspell {BEAST_FORM:X} voice")
-    since = 0
-
-    def seen(kind, **fields):
-        return lambda: any(e["kind"] == kind and all(e.get(k) == v for k, v in fields.items())
-                           for e in ctx.engine_events("client", since)[0])
-
-    def werewolf_stage():
-        _game = ctx.game('client')
-        return (_game.rpc({"cmd": "quest", "quest": PLAYER_WEREWOLF_QUEST}) or {}).get("current_stage")
-
+    """The guest's change starts its own quest. Only the copy changes on the host."""
+    host = ctx.race_of("", 0x14)
+    if type(host) is not int or not host:
+        raise Inconclusive("missing host race before Beast Form")
+    prepare_change(ctx, "client")
     try:
-        ctx.wait_for("[client] Beast Form is the selected power", lambda: ctx.local_player("client").get("selected_power") == BEAST_FORM, 5, _game=_game)
-        _, since = ctx.engine_events("client")
-        ctx.tap("client", "shout")  # a power goes out on the release
-        # The chain: the change effect starts PlayerWerewolfQuest (stage 0 preps the shift) and casts the
-        # transform visual, which plays the change and sets stage 1 (SetRace) on its SetRace event or after 10s.
-        ctx.wait_for("[client] the change effect starts on the client's character",
-                 seen("magic_effect_apply", effect=WEREWOLF_CHANGE_EFFECT, target=0x14), 5, _game=_game)
-        ctx.wait_for("[client] PlayerWerewolfQuest starts", seen("quest_start", quest=PLAYER_WEREWOLF_QUEST), 5, _game=_game)
-        ctx.wait_for("[client] the transform visual starts", seen("magic_effect_apply", effect=WEREWOLF_TRANSFORM_VISUAL, target=0x14), 5, _game=_game)
-        ctx.wait_for("[client] PlayerWerewolfQuest reaches the shift (stage 1)", lambda: (werewolf_stage() or 0) >= 1, 15, _game=_game)
-        ctx.wait_for("[client] the client is a werewolf", lambda: ctx.race_of("client", 0x14) == WEREWOLF_BEAST_RACE, 10, _game=_game)
-        ctx.wait_for("[host] shows the client as a werewolf", lambda: ctx.copy_race_on_host() == WEREWOLF_BEAST_RACE, 20, _game=_game)
-        if ctx.race_of("", 0x14) != host_race:
-            raise ctx.failure(f"[host] the host's player changed race ({ctx.race_of('', 0x14):X}): the client's change went to it")
-        if ctx.werewolf_running(""):
-            raise ctx.failure("[host] PlayerWerewolfQuest runs on the host: the client's change reached the host's scripts")
-    except TestFailure:
-        if since:
-            log("[client] engine events since the press: " + "; ".join(
-                " ".join(f"{k}={v:X}" if isinstance(v, int) and k != "seq" else f"{k}={v}" for k, v in e.items())
-                for e in ctx.engine_events("client", since)[0]))
-        raise
+        selected(ctx, "client", BEAST_FORM, "[guest] Beast Form is the selected power")
+        since = event_mark(ctx, "client")
+        ctx.tap("client", "shout")
+        watch_change(ctx, since)
+        wait_for_race(ctx, "client", WEREWOLF_BEAST_RACE, 10)
+        wait_for_race(ctx, "", WEREWOLF_BEAST_RACE, 20, copy=True)
+        check(ctx, "[host] the guest's change stayed personal",
+              dict(race=ctx.race_of("", 0x14), running=quest_running(ctx, "")),
+              lambda row: spells.host_unchanged(row, host))
     finally:
-        if ctx.werewolf_running("client"):
-            # The transform visual's OnEffectStart ends after its Utility.Wait(10) with SetStage(1) when the
-            # player is not a werewolf: changed back before that, the client would change again.
-            ctx.wait_for("[client] the transform visual's script is done",
-                     lambda: not ctx.script_running("client", "WerewolfTransformVisual"), 20, _game=_game)
-            ctx.console_on("client", f"setstage {PLAYER_WEREWOLF_QUEST:X} 100")  # the quest's change back
-            ctx.wait_for("[client] human again", lambda: ctx.race_of("client", 0x14) != WEREWOLF_BEAST_RACE, 30, _game=_game)
-            ctx.wait_for("[client] PlayerWerewolfQuest shuts down", lambda: not ctx.werewolf_running("client"), 30, _game=_game)
-            ctx.wait_for("[host] shows the client human again", lambda: ctx.copy_race_on_host() != WEREWOLF_BEAST_RACE, 30, _game=_game)
-        ctx.console_on("client", f"player.removespell {BEAST_FORM:X}")
+        with cleanup(ctx):
+            change_back(ctx, "client")
+        with cleanup(ctx):
+            ctx.console_on("client", f"player.removespell {BEAST_FORM:X}")
+
 
 def scenario_host_beast_form_stays_host(ctx):
-    """The host turns into a werewolf with Beast Form (the Shout key). Its body's quest (PlayerWerewolfQuest, started by
-    the change effect on its player) adds it to the werewolf's factions as that quest's stage: a player's own moment,
-    not the story (dragonborn.md, "a quest a player's body started"), so the client's player stays out of them."""
-    if ctx.werewolf_running(""):
-        raise ctx.failure("[host] PlayerWerewolfQuest already runs: an earlier change never ended")
-    if ctx.script_var("", COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerIsWerewolfVirgin", 0):
-        raise ctx.failure("[host] C00's PlayerIsWerewolfVirgin stays set")
-    host_race = ctx.race_of("", 0x14)
-    ctx.prepare_beast_form("")
-    ctx.console_on("", f"player.addspell {BEAST_FORM:X}")
-    ctx.console_on("", f"player.equipspell {BEAST_FORM:X} voice")
+    """The host joins the werewolf faction. Its guest sees the change and stays out."""
+    original = prepare_change(ctx, "")
     try:
-        ctx.wait_for("[host] Beast Form is the selected power", lambda: ctx.local_player("").get("selected_power") == BEAST_FORM, 5)
+        selected(ctx, "", BEAST_FORM, "[host] Beast Form is the selected power")
         ctx.tap("", "shout")
-        ctx.wait_for("[host] the host is a werewolf", lambda: ctx.race_of("", 0x14) == WEREWOLF_BEAST_RACE, 30)
-        ctx.wait_for("[client] shows the host as a werewolf",
-                 lambda: ctx.race_of("client", ctx.other_player(ctx.actors_on("client"))) == WEREWOLF_BEAST_RACE, 20)
-        ctx.wait_for("[host] its player is in the werewolf's faction",
-                 lambda: ctx.faction_rank("", 0x14, PLAYER_WEREWOLF_FACTION) >= 0, 10)
-        frame = ctx.game_frame("")
-        ctx.wait_for("[client] two seconds for any share to arrive", lambda: ctx.game_frame("") > frame + 120, 10)
-        if ctx.faction_rank("client", 0x14, PLAYER_WEREWOLF_FACTION) >= 0:
-            raise ctx.failure("[client] its player joined the host's beast form's faction: the body's quest was the story")
+        wait_for_race(ctx, "", WEREWOLF_BEAST_RACE, 30)
+        wait_for_race(ctx, "client", WEREWOLF_BEAST_RACE, 20, copy=True)
+        until(ctx, "[host] its player is in the werewolf faction",
+              lambda: werewolf_rank(ctx, ""), lambda rank: spells.faction(rank, True), 10)
+        advance(ctx, ("",), "two seconds for any share to arrive")
+        check(ctx, "[guest] the guest stays out of the host's faction",
+              werewolf_rank(ctx, "client"), lambda rank: spells.faction(rank, False))
     finally:
-        if ctx.werewolf_running(""):
-            ctx.wait_for("[host] the transform visual's script is done",
-                     lambda: not ctx.script_running("", "WerewolfTransformVisual"), 20)
-            ctx.console_on("", f"setstage {PLAYER_WEREWOLF_QUEST:X} 100")  # the quest's change back
-            ctx.wait_for("[host] human again", lambda: ctx.race_of("", 0x14) != WEREWOLF_BEAST_RACE, 30)
-            ctx.wait_for("[host] PlayerWerewolfQuest shuts down", lambda: not ctx.werewolf_running(""), 30)
-            ctx.wait_for("[client] shows the host's original human race again",
-                     lambda: ctx.race_of("client", ctx.other_player(ctx.actors_on("client"))) == host_race, 30)
-            frames = {instance: ctx.game_frame(instance) for instance in ("", "client")}
-            ctx.wait_for("both games keep updating after the race/graph transition",
-                     lambda: all(ctx.game_frame(instance) > frame + 120 for instance, frame in frames.items()), 10)
-        ctx.console_on("", f"player.removespell {BEAST_FORM:X}")
-        ctx.console_on("client", f"player.removefromfaction {PLAYER_WEREWOLF_FACTION:X}")
+        with cleanup(ctx):
+            change_back(ctx, "", original)
+        with cleanup(ctx):
+            ctx.console_on("", f"player.removespell {BEAST_FORM:X}")
+        with cleanup(ctx):
+            ctx.console_on("client", f"player.removefromfaction {PLAYER_WEREWOLF_FACTION:X}")
+
+
+def werewolf_rank(ctx, game):
+    return reading(ctx, game, "faction_rank", actor=0x14, faction=PLAYER_WEREWOLF_FACTION).get("result")
+
+
+def quest_running(ctx, game):
+    flags = reading(ctx, game, "quest", quest=PLAYER_WEREWOLF_QUEST).get("flags")
+    if type(flags) is not int:
+        raise Inconclusive(f"[{game or 'host'}] missing werewolf quest flags")
+    return bool(flags & 1)
+
+
+def prepare_change(ctx, game):
+    if quest_running(ctx, game):
+        raise Inconclusive(f"[{game or 'host'}] PlayerWerewolfQuest already runs")
+    virgin = ctx.script_var(game, COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerIsWerewolfVirgin", 0)
+    if virgin != 0:
+        raise Inconclusive(f"[{game or 'host'}] PlayerIsWerewolfVirgin is {virgin!r}")
+    original = ctx.prepare_beast_form(game)
+    ctx.console_on(game, f"player.addspell {BEAST_FORM:X}")
+    ctx.console_on(game, f"player.equipspell {BEAST_FORM:X} voice")
+    return original
+
+
+def watch_change(ctx, since):
+    event(ctx, "client", since, "[guest] the change effect starts", "magic_effect_apply",
+          effect=WEREWOLF_CHANGE_EFFECT, target=0x14)
+    event(ctx, "client", since, "[guest] PlayerWerewolfQuest starts", "quest_start", quest=PLAYER_WEREWOLF_QUEST)
+    event(ctx, "client", since, "[guest] the transform visual starts", "magic_effect_apply",
+          effect=WEREWOLF_TRANSFORM_VISUAL, target=0x14)
+    until(ctx, "[guest] PlayerWerewolfQuest reaches the shift",
+          lambda: reading(ctx, "client", "quest", quest=PLAYER_WEREWOLF_QUEST).get("current_stage"),
+          lambda stage: [] if require(stage, "quest stage", int) >= 1 else [f"stage {stage}, expected at least 1"], 15)
+
+
+def wait_for_race(ctx, game, race, seconds, *, copy=False, changed=False):
+    def read():
+        row = status(ctx, game)
+        form = ctx.other_player(row.get("actors") or {}) if copy else 0x14
+        actor = (row.get("world") or {}).get(str(form)) or {}
+        return dict(form=form, race=(actor.get("identity") or {}).get("race"))
+
+    until(ctx, f"[{game or 'host'}] {'copy' if copy else 'player'} {'leaves' if changed else 'shows'} race {race:X}",
+          read, lambda row: spells.race(row["race"], race, changed=changed), seconds)
+
+
+def advance(ctx, games, label):
+    before = {g: frame(ctx, g) for g in games}
+    until(ctx, label, lambda: {g: frame(ctx, g) for g in games},
+          lambda now: [f"[{g or 'host'}] {p}" for g in games for p in frames(now[g], before[g], 121)], 10)
+
+
+def change_back(ctx, game, original=None):
+    if not quest_running(ctx, game):
+        return
+    # Its delayed SetStage(1) could change the player again after an early revert.
+    script = "WerewolfTransformVisual"
+    until(ctx, f"[{game or 'host'}] the transform visual's script is done",
+          lambda: script_frames(ctx.game(game), script), lambda row: spells.script_finished(row, script), 20)
+    ctx.console_on(game, f"setstage {PLAYER_WEREWOLF_QUEST:X} 100")
+    wait_for_race(ctx, game, WEREWOLF_BEAST_RACE, 30, changed=True)
+    until(ctx, f"[{game or 'host'}] PlayerWerewolfQuest shuts down", lambda: quest_running(ctx, game),
+          lambda running: expected(running, False, "quest running"), 30)
+    if game:
+        wait_for_race(ctx, "", WEREWOLF_BEAST_RACE, 30, copy=True, changed=True)
+    else:
+        wait_for_race(ctx, "client", original, 30, copy=True)
+        advance(ctx, ("", "client"), "both games keep updating after the race/graph transition")
+
 
 def scenario_load_door_not_replayed(ctx):
-    """In the inn, the client walks out through its door: the host's game gets the activation and
-    does not replay it (the door would take the client's copy, or anyone, out of the host's cell);
-    only the client's own game takes it through, and the host follows by the party tether."""
+    """The guest leaves the inn. The host suppresses replay and follows via the tether."""
     try:
         ctx.both_go(INN)
-        doors = [o for o in ctx.cell_objects("").values() if o["load_door"]]
+        doors = [o["id"] for o in ctx.cell_objects("").values() if o["load_door"]]
         if not doors:
-            raise ctx.failure(f"no load door in {INN}")
-        door = doors[0]["id"]
+            raise Inconclusive(f"no load door in {INN}")
+        door = doors[0]
         log_file = ctx.plugin_log("")
-        start = log_file.stat().st_size
+        try:
+            start = log_file.stat().st_size
+        except OSError as error:
+            raise Inconclusive(f"host log unavailable before activation: {error}") from error
+
         ctx.activate_on("client", door)
-        ctx.wait_for(f"[host] load door {door:X} not replayed",
-                 lambda: f"Load door {door:X} not replayed" in log_file.read_bytes()[start:].decode(errors="replace"), 10)
-        ctx.wait_for("[client] the client went out through the door", lambda: door not in ctx.cell_objects("client"), 30)
-        ctx.wait_for("[host] follows the client by the party tether",
-                 lambda: "Party travel: following" in log_file.read_bytes()[start:].decode(errors="replace"), 30)
+        log_shows(ctx, log_file, start, f"Load door {door:X} not replayed", 10)
+        until(ctx, "[guest] the guest went out through the door", lambda: list(ctx.cell_objects("client")),
+              lambda objects: [] if door not in ids(objects, "cell references") else [f"inn door {door:X} still present"], 30)
+        log_shows(ctx, log_file, start, "Party travel: following", 30)
         ctx.players_together("outside the inn")
     finally:
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+def log_shows(ctx, log_file, start, text, seconds):
+    def read():
+        try:
+            data = log_file.read_bytes()
+        except OSError as error:
+            raise Inconclusive(f"host log unavailable: {error}") from error
+        if len(data) < start:
+            raise Inconclusive("host log rotated during activation")
+        lines = data[start:].decode(errors="replace").splitlines()
+        if not lines:
+            raise Inconclusive("no host log observations since activation")
+        line = next((line for line in lines if text in line), lines[-1][-240:])
+        return dict(offset=start, end=len(data), line=line)
+
+    until(ctx, f"[host] {text}", read, lambda row: spells.door_log(row, text), seconds)

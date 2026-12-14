@@ -1,37 +1,14 @@
 """Load one dead guest checkpoint after a wipe and again during ordinary play."""
-import math
 from contextlib import ExitStack
 from time import monotonic
 
 from . import arrival, native_save, party_save
+from ..checks import Missing, death
+from ..checks.combat import elapsed, expected
 from ..common import FIREBOLT, INN_DOOR_INSIDE
-from ..utilities import log
+from ..evidence import check, until
 
-
-def observe(ctx, label, check, timeout=15):
-    last = {}
-
-    def read():
-        for who in native_save.PLAYERS:
-            last[who] = ctx.game(who).rpc({"cmd": "death_status"}) or {}
-        if all(row.get("ok") for row in last.values()) and check(last["host"], last["guest"]):
-            return last
-        return None  # The native player can be absent during a cell change.
-
-    rows = ctx.wait_for(label, read, timeout, explain=lambda: last)
-    log(f"{label} {rows}")
-    return rows
-
-
-def counting(host, guest):
-    return (host["native_dead"] is False and guest["native_dead"] and guest["stage"] == "counting"
-            and 0 < guest["seconds"] <= 10)
-
-
-def standing(host, guest):
-    return all(row["native_dead"] is False and row["bleedout"] is False and not row["watching"]
-               and row["stage"] == "hidden" and row.get("process_level") == 0
-               and row.get("vertical_input") is False and row.get("health", 0) > 0 for row in (host, guest))
+BLESSING = 0xFB99A
 
 
 def run(ctx):
@@ -44,73 +21,97 @@ def run(ctx):
                                      for who in native_save.PLAYERS})
     party_save.check_folder(ctx, host, {})
     party_save.check_folder(ctx, guest, {})
-    # The inn guest learned this spell on arrival. Compare actual hands, not selected spells.
-    ctx.console_on("guest", f"player.equipspell {FIREBOLT:X} right")
-    ctx.console_on("guest", "player.cast FB99A player left")
-    ready = observe(ctx, "The guest has a readied right hand and the timed blessing",
-                    lambda _, g: g.get("abilities") and g["hands"][1] == FIREBOLT and 0xFB99A in g["active"])
-    equipped = ready["guest"]["hands"]
-    abilities = sorted(ready["guest"]["abilities"])
+    equipment = bless_guest(ctx)
     ctx.console_on("guest", "player.kill")
-    observe(ctx, "The guest falls and the host starts the countdown", counting)
+    observe(ctx, "The guest falls and the host starts the countdown", death.counting)
     native_save.expect_counts(ctx, {"guest": {"alive": False}}, archive=True)
 
     with ExitStack() as files:
         checkpoint = ctx.journal_new_save("")
         owned = party_save.own(ctx, files, host, checkpoint, "Save", {})
-        observe(ctx, "The host saved during the guest's death", counting, 2)
+        observe(ctx, "The host saved during the guest's death", death.counting, 2)
         ctx.console_on("host", "player.kill")
+        observe(ctx, "Both players see the wipe", death.wiped)
+        hold_wipe(ctx, world)
 
-        def wiped(first, second):
-            return all(row["native_dead"] and row["stage"] == "wiped" for row in (first, second))
-
-        observe(ctx, "Both players see the wipe", wiped)
-        until = monotonic() + 12
-
-        def held(first, second):
-            if not wiped(first, second):
-                raise ctx.failure(f"The wipe ended before the host chose a save {first} {second}")
-            return monotonic() >= until
-
-        observe(ctx, "No automatic reload while the party waits", held, 20)
-        if native_save.wait_world(ctx) != world:
-            raise ctx.failure("The world changed before the host chose a save")
         party_save.check_folder(ctx, host, owned)
         ctx.load_latest_from_menu("")
         world = native_save.wait_world(ctx, world)
-        observe(ctx, "Loading from a wipe restores both players alive", standing)
-        party_save.ready(ctx)
-        party_save.confirm(ctx, saved)
-        arrival.healthy(ctx)
+        observe(ctx, "Loading from a wipe restores both players alive", death.standing)
+        confirm_party(ctx, saved)
 
         party_save.advance(ctx, saved, 3)
         party_save.check_folder(ctx, host, owned)
         ctx.load_latest_from_menu("")
         native_save.wait_world(ctx, world)
-        before = observe(ctx, "An ordinary reload restores the fallen guest and its countdown", counting)
-        inn = before["host"]["cell"]
-        if not inn or before["guest"]["cell"] != inn:
-            raise ctx.failure(f"Expected both players in the inn before the door {before}")
-        ctx.player_command("host", {"cmd": "activate", "object": INN_DOOR_INSIDE})
-
-        def outside(first, second):
-            return first["cell"] and first["cell"] != inn and second["cell"] == first["cell"]
-
-        observe(ctx, "The dead guest follows the host outside",
-                lambda first, second: outside(first, second) and second["native_dead"], 45)
-
-        def returned(first, second):
-            return (outside(first, second) and standing(first, second)
-                    and math.dist(first["position"], second["position"]) <= 32)
-
-        observe(ctx, "The guest stands with the host and leaves the death camera", returned, 30)
-        observe(ctx, "Hands and active abilities return without the timed blessing",
-                lambda _, g: g.get("hands") == equipped and 0xFB99A not in g["active"]
-                and sorted(g["abilities"]) == abilities)
-        party_save.ready(ctx)
-        party_save.confirm(ctx, saved)
-        arrival.healthy(ctx)
+        follow_while_dead(ctx, equipment)
+        confirm_party(ctx, saved)
         if auto := next(host.glob("Autosave*.ess"), None):
             owned = party_save.own(ctx, files, host, auto, "Autosave", owned)
         party_save.check_folder(ctx, host, owned)
         party_save.check_folder(ctx, guest, {})
+
+
+def bless_guest(ctx):
+    # The inn guest learned this spell on arrival. Compare actual hands, not selected spells.
+    ctx.console_on("guest", f"player.equipspell {FIREBOLT:X} right")
+    ctx.console_on("guest", f"player.cast {BLESSING:X} player left")
+    ready = observe(ctx, "The guest has a readied right hand and the timed blessing",
+                    lambda rows: death.prepared(rows, FIREBOLT, BLESSING), setup=True)["guest"]
+    return ready["hands"], sorted(ready["abilities"])
+
+
+def follow_while_dead(ctx, equipment):
+    hands, abilities = equipment
+    before = observe(ctx, "An ordinary reload restores the fallen guest and its countdown", death.counting)
+    check(ctx, "both players in the inn before the door", before, death.together)
+    inn = before["host"]["cell"]
+    ctx.player_command("host", {"cmd": "activate", "object": INN_DOOR_INSIDE})
+    observe(ctx, "The dead guest follows the host outside", lambda rows: death.outside(rows, inn), 45)
+    observe(ctx, "The guest stands with the host and leaves the death camera",
+            lambda rows: death.outside(rows, inn, revived=True), 30)
+    observe(ctx, "Hands and active abilities return without the timed blessing",
+            lambda rows: death.restored(rows, hands, abilities, BLESSING))
+
+
+def confirm_party(ctx, saved):
+    party_save.ready(ctx)
+    party_save.confirm(ctx, saved)
+    arrival.healthy(ctx)
+
+
+def read_deaths(ctx):
+    return {who: ctx.game(who).rpc({"cmd": "death_status"}) for who in native_save.PLAYERS}
+
+
+def observe(ctx, label, problems, timeout=15, *, setup=False):
+    def compare(rows):
+        for who, row in rows.items():
+            if not isinstance(row, dict) or row.get("ok") is not True:
+                raise Missing(f"[{who}] no death_status")
+        return problems(rows)
+
+    return until(ctx, label, lambda: read_deaths(ctx), compare, timeout, setup=setup)
+
+
+def counting(host, guest):
+    return not death.counting(dict(host=host, guest=guest))
+
+
+def standing(host, guest):
+    return not death.standing(dict(host=host, guest=guest))
+
+
+def hold_wipe(ctx, world):
+    start = monotonic()
+
+    def read():
+        rows = read_deaths(ctx)
+        # A revival is final even if another wipe is visible at the deadline.
+        if differences := death.wiped(rows):
+            check(ctx, "The wipe ended before the host chose a save", rows, lambda _: differences)
+        return dict(rows=rows, elapsed=monotonic() - start)
+
+    until(ctx, "No automatic reload while the party waits", read, lambda row: elapsed(row["elapsed"], 12), 20)
+    check(ctx, "The world stays put until the host chooses a save", native_save.wait_world(ctx),
+          lambda now: expected(now, world, "world"))

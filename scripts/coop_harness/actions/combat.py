@@ -1,14 +1,18 @@
 """Actions for the co-op harness."""
-import contextlib
 import json
 import math
 import re
 import time
 from pathlib import Path
 from .. import probes
-from ..comparisons import is_close
-from ..checks.pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
+from ..checks import Missing, combat, death, magic
+from ..evidence import check, sample, until
+from ..game import player_loaded
+from .magic import counters, frame, reading, selected, status, three_words
+from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
+    CAMERA_STATES,
+    CHARACTER_LAYER,
     FIREBOLT,
     HOME_CELL,
     IRON_ARROW,
@@ -30,7 +34,7 @@ from ..common import (
     TURN_UN_DISINTEGRATE,
     WOLF,
 )
-from ..errors import TestFailure
+from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..comparisons import body_problems, distance
 from ..utilities import log
 from ..objects import AnimTrace, DYNAMIC_MOTIONS, GodMode, RagdollTrace
@@ -80,44 +84,9 @@ def ragdoll_fall(bodies, game, actor, blow):
 
 
 def kill_move_apart(trace, attacker, other):
-    """How differently the other game shows the pair than the attacker's: through each game's own clip (from its
-    attacker's kill move start, past the slide to the mark, to its victim's KillActor), the largest difference in the attacker-to-victim gap,
-    in the victim's height above the attacker and in the victim's turn from the attacker's (units, degrees)."""
-    def start(game):
-        return next((e["time"] for e in trace.entries if e["game"] == game and e["who"] == "attacker" and e["kind"] == "state"
-                     and e["state"].get("kill_move")), None)
-    def samples(game):
-        t0 = start(game)
-        if t0 is None:
-            return []
-        blow = kill_blow(trace, game)
-        end = min(blow["time"] if blow else t0 + KILL_MOVE_ALIGN_S, t0 + KILL_MOVE_ALIGN_S)
-        out = []
-        poses = {who: [e for e in trace.entries if e["game"] == game and e["who"] == who and e["kind"] == "pos" and e["time"] >= t0]
-                 for who in ("attacker", "victim")}
-        for mine in poses["attacker"]:
-            if mine["time"] > end:
-                break
-            theirs = min(poses["victim"], key=lambda e: abs(e["time"] - mine["time"]), default=None)
-            if theirs is None or abs(theirs["time"] - mine["time"]) > 0.05:
-                continue
-            gap = math.hypot(theirs["pos"][0] - mine["pos"][0], theirs["pos"][1] - mine["pos"][1])
-            turn = (math.degrees(theirs["yaw"] - mine["yaw"]) + 180) % 360 - 180
-            out.append((mine["time"] - t0, gap, theirs["pos"][2] - mine["pos"][2], turn))
-        return out
-    own, seen = samples(attacker), samples(other)
-    worst = {"gap": 0.0, "height": 0.0, "turn": 0.0, "at": {}}  # at: when each was worst
-    for t, gap, height, turn in seen:
-        if t < KILL_MOVE_SETTLE_S:
-            continue
-        near = min(own, key=lambda s: abs(s[0] - t), default=None)
-        if near is None or abs(near[0] - t) > 0.05:
-            continue
-        for key, value in (("gap", abs(gap - near[1])), ("height", abs(height - near[2])), ("turn", abs((turn - near[3] + 180) % 360 - 180))):
-            if value > worst[key]:
-                worst[key] = round(value, 1)
-                worst["at"][key] = round(t, 2)
-    return worst
+    """Compare simultaneous poses by each game's own clip time, after the initial slide."""
+    blows = {g: kill_blow(trace, g) for g in (attacker, other)}
+    return combat.separation(trace.entries, blows, attacker, other, KILL_MOVE_ALIGN_S, KILL_MOVE_SETTLE_S)
 
 
 class CombatActions:
@@ -127,249 +96,86 @@ class CombatActions:
         if item:
             ctx.equip_in_hand(instance, [f"player.additem {item:08X} 1", f"player.equipitem {item:08X}"], item, "holds the weapon")
             return
-        hands = lambda: (ctx.player_snapshot(instance).get("state") or {}).get("hands")
-        if not isinstance(held := hands(), list) or len(held) != 2:
-            raise ctx.failure(f"[{instance or 'host'}] no hands in its snapshot: {held}")
-        if any(held) and not ctx.game(instance).rpc({"cmd": "lower_hands"}).get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] lower_hands refused")
-        ctx.wait_for(f"[{instance or 'host'}] both hands are empty", lambda: hands() == [0, 0], 5)
+        def hands():
+            return (ctx.player_snapshot(instance).get("state") or {}).get("hands")
+
+        held = hands()
+        if not isinstance(held, list) or len(held) != 2:
+            raise Inconclusive(f"[{instance or 'host'}] no hands in snapshot: {held}")
+        if any(held) and not (ctx.game(instance).rpc({"cmd": "lower_hands"}) or {}).get("ok"):
+            raise Inconclusive(f"[{instance or 'host'}] lower_hands refused")
+        until(ctx, f"[{instance or 'host'}] both hands are empty", hands,
+              lambda pair: combat.expected(combat.ids(pair, "hands", 2), [0, 0], "hands"), 5, setup=True)
 
 
     def kill_move_exchange(ctx, copies, first=None):
-        """Both players, one hit from death and moving, swing at each other at once. Returns whether the two games' pairs
-        crossed; crossed, the first swing must win: one player down, the other standing. `copies`: each game's copy of the other player.
-        `first` ("" the host, "client"): that game swings, and the other only once its pair has started there."""
-        games = ("", "client")
-        ctx.wait_for("both players are up", lambda: not any(ctx.death_state(game).get("down") for game in games), 40)
-        for game in games:
+        """Run both swings. Report an uncrossed exchange separately from a broken pair."""
+        until(ctx, "both players are up", lambda: down_states(ctx), death.both_up, 40, setup=True)
+        for game in GAMES:
             ctx.console_on(game, "player.restoreav health 10000")
             ctx.draw(game)
         ctx.place_before("", copies[""], MELEE_GAP + 40)
-        for game in games:
-            ctx.console_on(game, f"player.damageav health {(ctx.player_health(game) or 100) - 3:.3f}")
-        for game in games:
-            other = copies[game]
-            ctx.wait_on(game, "the other player shows one hit from death", lambda a, c=other: (a.get(str(c), {}).get("health") or 100) <= 10, 5)
-        trace = AnimTrace(ctx, "kill-moves-cross", {game: {0x14: "player", copies[game]: "other"} for game in games}, video=False)
-        with trace:
-            def own_pair(game):
-                return any(e["game"] == game and e["who"] == "player" and e["kind"] == "action" and e["event"].startswith("pa_")
-                           for e in trace.entries)
-            def own_pairs():
-                trace.take()
-                return all(own_pair(game) for game in games)
-            held = []
-            def hold(game, button):
-                ctx.player_command(game, {"cmd": "input", "button": button, "down": True})
-                held.append((game, button))
-            try:
-                hold("", "forward")
-                hold("client", "strafe_left")
-                order = games if first is None else (first, next(game for game in games if game != first))
-                for game in order:
-                    ctx.face(game, copies[game])
-                    hold(game, "right")
-                    if game == first:
-                        ctx.wait_for(f"[{first or 'host'}] its pair starts first", lambda: trace.take() or own_pair(first), 1)
-                ctx.wait_for("each game started its own pair", own_pairs, 1)
-                crossed = True
-            except TestFailure:
-                crossed = False
-            finally:
-                for game, button in held:
-                    with contextlib.suppress(TestFailure):
-                        ctx.player_command(game, {"cmd": "input", "button": button, "down": False})
-            if crossed:
-                # The first swing wins: one player dies, the other stands through the whole window.
-                down = {game: False for game in games}
-                watched = time.monotonic()
-                while time.monotonic() - watched < KILL_MOVE_BLOW_WINDOW:
-                    down = {game: bool(ctx.death_state(game).get("down")) for game in games}
-                    if all(down.values()):
-                        raise ctx.failure(f"both players died {time.monotonic() - watched:.1f} s after the kill moves crossed")
-                if not any(down.values()):
-                    raise ctx.failure("nobody died: the first swing should have won")
-                for game in games:
-                    if down[game]:
-                        trace.wait_state(game, "player", "kill_move", True, 1, after=trace.start)
-                # How it ended: the winner's copy on the loser's game stands where the winner does.
-                winner = next(game for game in games if not down[game])
-                loser = next(game for game in games if game != winner)
-                places = {}
-                def together():
-                    places["own"] = ctx.player_snapshot(winner)["placement"]["position"]
-                    places["shown"] = ctx.actor_snapshot(loser, copies[loser])["placement"]["position"]
-                    return distance(places["own"], places["shown"]) <= KILL_MOVE_APART
-                try:
-                    ctx.wait_for("the winner's copy stands where the winner does", together, 3)
-                except TestFailure:
-                    raise ctx.failure(f"[{loser or 'host'}] the winner's copy stands {distance(places['own'], places['shown']):.0f} units "
-                                      f"from its owner after the crossed kill moves: {[round(v) for v in places['shown']]} vs "
-                                      f"{[round(v) for v in places['own']]}") from None
-                for game in games:
-                    if problems := body_problems(ctx.actor_snapshot(game, copies[game])):
-                        raise ctx.failure(f"[{game or 'host'}] the other player's copy after the crossed kill moves: {'; '.join(problems)}")
-        return crossed
+        for game in GAMES:
+            ctx.console_on(game, f"player.damageav health {player_health(ctx, game) - 3:.3f}")
+        for game in GAMES:
+            copy_near_death(ctx, game, copies[game], 10, 5)
+        actors = {g: {0x14: "player", copies[g]: "other"} for g in GAMES}
+        with AnimTrace(ctx, "kill-moves-cross", actors, video=False) as trace:
+            if not cross_swings(ctx, trace, copies, first):
+                return False
+            down = watch_exchange(ctx)
+            winner, loser = sorted(GAMES, key=down.get)
+            trace.wait_state(loser, "player", "kill_move", True, 1, after=trace.start)
+            until(ctx, "the winner's copy stands where the winner does",
+                  lambda: winner_positions(ctx, winner, loser, copies),
+                  lambda row: combat.together(row, KILL_MOVE_APART), 3)
+            check_bodies(ctx, "copy after crossed kill moves", copies)
+        return True
 
 
     def kill_move_on(ctx, attacker, base, weapon, behind=False, watch=6.0, strict=False, rest=True, at=None, bearing=None, perks=(), fighting=False):
-        """`attacker`'s player ("" the host, "client") strikes a restrained host NPC of `base`, one hit from death, with
-        `weapon` (a form id; 0 bare hands) from its front or from `behind`. Returns what played (`action`; None: a plain
-        swing), each game's time from the action to the death, and `problems`: what a player would see wrong `watch`
-        seconds after it (someone still in a kill move or its pair, the victim alive or its kill held, its ragdoll
-        missing, keyframed or awake, the two games' bodies apart, an attacker that cannot walk). `strict`: fails on any
-        problem, or when no kill move played. `rest` False leaves the lying bodies unread (bugs.md, "A kill move's dead
-        copy awake or lying apart"). `at`: the victim's spot (default the stage); `bearing`: the attacker's side of the
-        victim (0 north, 90 east) instead of its front or back. `perks`: form ids the attacker holds for the swing (the
-        decapitations need SavageStrike or DevastatingBlow). `fighting`: the victim is not restrained but fights the
-        attacker (its AI on, the attacker invulnerable), as in a real fight. `height`: the attacker's feet above the victim's, what
-        the kill move idles' GetTargetHeight window reads (kill-moves.md, "Slopes")."""
-        games = ("", "client")
+        """One swing from the kill move table. Preserve measurements even for a plain swing."""
         other = "client" if attacker == "" else ""
-        said = lambda game: game or "host"
         npc, _, copy = ctx.spawn_host_npc(base, restrained=not fighting, goal=at)
-        if fighting:
-            ctx.god_mode(attacker, True)
-            ctx.console_on("", f"{npc:08X}.startcombat {0x14 if attacker == '' else ctx.client_on_host():X}")
-        victim = {"": npc, "client": copy}
-        killer = {attacker: 0x14, other: ctx.other_player(ctx.actors_on(other))}
-        report = {"attacker": said(attacker), "weapon": f"{weapon:X}", "behind": behind, "action": None, "problems": []}
-        for perk in perks:
-            ctx.console_on(attacker, f"player.addperk {perk}")
+        victims = {"": npc, "client": copy}
+        report = dict(attacker=attacker or "host", weapon=f"{weapon:X}", behind=behind, action=None, problems=[])
+        added, armed = [], False
         try:
-            ctx.sheathe(attacker)  # an equip into hands left raised by the last kill move plays no counted animation
+            if fighting:
+                ctx.god_mode(attacker, True)
+                ctx.console_on("", f"{npc:08X}.startcombat {0x14 if attacker == '' else ctx.client_on_host():X}")
+            killers = {attacker: 0x14, other: player_copy(ctx, other)}
+            for perk in perks:
+                ctx.console_on(attacker, f"player.addperk {perk}")
+                added.append(perk)
+            ctx.sheathe(attacker)
             ctx.equip_weapon(attacker, weapon)
+            armed = bool(weapon)
             ctx.draw(attacker)
-            ctx.console_on("", f"{npc:08X}.damageav health {ctx.host_world(npc)['values']['health'] - 3:.0f}")
-            ctx.wait_on("client", "the victim's copy shows it one hit from death",
-                        lambda actors: (actors.get(str(copy), {}).get("health") or 100) < 5, 3)
-            front = math.degrees(ctx.actors_on("client")[str(copy)]["rotation"][2])
-            side = bearing if bearing is not None else front + (180 if behind else 0)
-            ctx.place_before(attacker, victim[attacker], MELEE_GAP, side)
-            ctx.place_before(other, victim[other], 300, side + 90)
-            report["height"] = round(ctx.player_snapshot(attacker)["placement"]["position"][2]
-                                     - ctx.actor_snapshot(attacker, victim[attacker])["placement"]["position"][2], 1)
-            check = {}
-            def will_kill():
-                check.update(ctx.player_command(attacker, {"cmd": "kill_move_check", "victim": victim[attacker]}))
-                return check.get("should_attack_kill") and check.get("attack_target") == victim[attacker]
-            try:
-                ctx.wait_for(f"[{said(attacker)}] a blow now is a kill move", will_kill, 3)
-            except TestFailure:
-                pass
-            report["check"] = {key: check.get(key) for key in ("should_attack_kill", "killable", "attack_target")}
-            report["check"]["victim"] = victim[attacker]
-            trace = AnimTrace(ctx, "kill-move-on", {game: {killer[game]: "attacker", victim[game]: "victim"} for game in games}, video=False)
-            with trace:
-                ctx.press(attacker, "right")
-                try:
-                    started = trace.wait_state(attacker, "attacker", "kill_move", True, 3)
-                except TestFailure:
-                    started = None
-                finally:
-                    ctx.release(attacker, "right")
-                if started:
-                    action = trace.action_before(started)
-                    report["action"] = action and action["event"]
-                dead = lambda game: ctx.is_dead(ctx.actor_snapshot(game, victim[game]))
-                try:
-                    ctx.wait_for("the victim dies on both games", lambda: all(dead(game) for game in games), 10)
-                except TestFailure:
-                    report["problems"] += [f"[{said(game)}] the victim is alive 10 s after the blow" for game in games if not dead(game)]
-                def last_states():
-                    trace.take()
-                    return {(game, who): next((e["state"] for e in reversed(trace.entries) if e["game"] == game and e["who"] == who
-                                               and e["kind"] == "state"), {}) for game in games for who in ("attacker", "victim")}
-                try:
-                    ctx.wait_for("everyone has left the pair on both games",
-                                 lambda: not any(state.get("kill_move") or state.get("bIsSynced") for state in last_states().values()), watch)
-                except TestFailure:
-                    pass  # said below: who, on which game, in what state
-                trace.take()
-                deaths = {}
-                for game in games:
-                    for who in ("attacker", "victim"):
-                        states = [e for e in trace.entries if e["game"] == game and e["who"] == who and e["kind"] == "state"]
-                        last = states[-1]["state"] if states else {}
-                        if last.get("kill_move") or last.get("bIsSynced"):
-                            report["problems"].append(f"[{said(game)}] the {who} is still in the kill move (kill_move {last.get('kill_move')}, bIsSynced {last.get('bIsSynced')})")
-                        # One pair on every game: the other game's copies are in the kill move too (bugs.md, "The
-                        # attacker's copy not in its kill move").
-                        if started and not any(e["state"].get("kill_move") for e in states):
-                            report["problems"].append(f"[{said(game)}] the {who} never entered the kill move")
-                        died = next((e for e in states if e["state"].get("life") in (1, 2)), None)  # dying, dead (6: restrained)
-                        blow = kill_blow(trace, game, who)
-                        if who == "victim" and died and started:
-                            report[f"{said(game)}_death_s"] = round(died["time"] - started["time"], 2)
-                        # A pair that played is measured on each game: its blow, then its death. The holder's game
-                        # (the attacker's) kills at its own clip's blow; every other game's victim dies by its word,
-                        # which may come before that game's own blow (kill-moves.md, "The holder kills").
-                        by_word = game != attacker
-                        if who == "victim" and died and started:
-                            deaths[game] = died["time"]
-                        if who == "victim" and started and not (died and (blow or by_word)):
-                            report["problems"].append(f"[{said(game)}] the victim's {'blow (KillActor, KillMoveEnd)' if not blow else 'death'} was never seen in the trace")
-                        if who == "victim" and died and blow and not by_word and died["time"] < blow["time"] - 0.1:
-                            report["problems"].append(f"[{said(game)}] the victim died {blow['time'] - died['time']:.2f} s before its clip's KillActor")
-                        if who == "victim" and died and blow:
-                            report[f"{said(game)}_blow_to_death_s"] = round(died["time"] - blow["time"], 2)
-                            # Its clip's KillActor is the blow: it drops then, not a pose hold later (kill-moves.md).
-                            if died["time"] - blow["time"] > KILL_MOVE_DROP:
-                                report["problems"].append(f"[{said(game)}] the victim stood {died['time'] - blow['time']:.2f} s after its clip's KillActor before it died")
-                    state = ctx.actor_snapshot(game, victim[game]).get("state") or {}
-                    if game != attacker and len(deaths) == len(games):
-                        report["deaths_apart_s"] = round(abs(deaths[game] - deaths[attacker]), 2)
-                        if report["deaths_apart_s"] > KILL_MOVE_DEATHS_APART:
-                            report["problems"].append(f"[{said(game)}] the victim died {report['deaths_apart_s']:.2f} s apart from the {said(attacker)}'s")
-                    if state.get("deferred_kill") or state.get("kill_queued"):
-                        report["problems"].append(f"[{said(game)}] the victim's kill is still held (deferred {state.get('deferred_kill')}, queued {state.get('kill_queued')})")
-            if started:
-                report["apart"] = kill_move_apart(trace, attacker, other)
-                if report["apart"]["gap"] > KILL_MOVE_APART or report["apart"]["height"] > KILL_MOVE_APART:
-                    report["problems"].append(f"[{said(other)}] the pair stands apart from the {said(attacker)}'s: {report['apart']}")
-            def lying():
-                return {game: ctx.ragdoll_of(game, victim[game]) if rest and dead(game) else [] for game in games}
-            def settled():
-                bodies = lying()
-                return (not any(body["awake"] for game_bodies in bodies.values() for body in game_bodies)
-                        and not ctx.ragdoll_apart(bodies[""], bodies["client"], units=1.0, turn=0.05))
-            try:
-                # The host's body settles in its own time; its copy is put exactly at that rest and sleeps
-                # (physics-sync.md). The copy's own fall can sleep near it first, before that rest arrives, and is woken.
-                ctx.wait_for("both games' bodies of the victim come to rest, the copy at the owner's", settled, 30)
-            except TestFailure:
-                pass  # said below, body by body
-            bodies = lying()
-            for game in games:
-                out = [i for i, body in enumerate(bodies[game]) if not body["in_world"]]
-                held = [i for i, body in enumerate(bodies[game]) if body["motion"] == 4]
-                awake = [i for i, body in enumerate(bodies[game]) if body["awake"]]
-                for what, which in (("out of the world", out), ("keyframed", held), ("awake", awake)):
-                    if which:
-                        report["problems"].append(f"[{said(game)}] the dead victim's ragdoll: bodies {which} {what}")
-            if apart := ctx.ragdoll_apart(bodies[""], bodies["client"], units=1.0, turn=0.05):
-                report["problems"].append(f"the victim's body lies differently: {apart}")
-            # The attacker walks: a kill move or a held pair leaves its controls dead.
-            at = ctx.player_snapshot(attacker)["placement"]["position"]
-            ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": True})
-            try:
-                ctx.wait_for(f"[{said(attacker)}] the attacker walks", lambda: distance(ctx.player_snapshot(attacker)["placement"]["position"], at) > 30, 3)
-            except TestFailure:
-                report["problems"].append(f"[{said(attacker)}] the attacker cannot walk after its kill move")
-            finally:
-                ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": False})
+            stage_pair(ctx, report, attacker, other, victims, bearing, behind)
+            trace_pair(ctx, report, attacker, other, killers, victims, watch)
+            if rest:
+                survey_ragdolls(ctx, report, victims)
+            walk_after_pair(ctx, report, attacker)
+        except (Missing, Inconclusive) as error:
+            if report["problems"]:
+                raise ctx.failure(" | ".join(report["problems"] + [str(error)])) from error
+            raise Inconclusive(f"kill move {report['action']}: {error}") from error
         finally:
             if fighting:
-                ctx.god_mode(attacker, False)
-            for perk in perks:
-                ctx.console_on(attacker, f"player.removeperk {perk}")
-            if weapon:  # the one it was given: a second of its kind would take the hand when one is unequipped
-                ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
-            ctx.console_on("", f"{npc:08X}.disable")
-            ctx.console_on("", f"{npc:08X}.markfordelete")
-        # strict: a scenario's check. A kill move must have played, with nothing wrong after it.
-        if strict and (not report["action"] or report["problems"]):
-            raise ctx.failure(f"kill move {report['action'] or '(none: a plain swing)'} with {weapon:X}: " + ("; ".join(report["problems"]) or "no pair started"))
+                with cleanup(ctx):
+                    ctx.god_mode(attacker, False)
+            for perk in added:
+                with cleanup(ctx):
+                    ctx.console_on(attacker, f"player.removeperk {perk}")
+            if armed:
+                with cleanup(ctx):
+                    ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
+            for command in ("disable", "markfordelete"):
+                with cleanup(ctx):
+                    ctx.console_on("", f"{npc:08X}.{command}")
+        if strict:
+            check(ctx, f"kill move with {weapon:X}", report, combat.strict_pair)
         return report
 
 
@@ -382,10 +188,7 @@ class CombatActions:
         stray, rest_s and travel (pelvis, blow to rest)."""
         games = ("",) if alone else ("", "client")
         if alone:
-            before = set((ctx.game("").read_status() or {}).get("world") or {})
-            ctx.console_on("", f"player.placeatme {base} 1")
-            npc = int(next(iter(ctx.wait_for("[host] the NPC loads", lambda: {key for key in (ctx.game("").read_status() or {}).get("world") or {}
-                                                                              if key not in before}, 10))))
+            npc = spawn_alone(ctx, base)
             ctx.console_on("", f"{npc:08X}.setrestrained 1")
             victim = {"": npc}
         else:
@@ -396,17 +199,23 @@ class CombatActions:
             ctx.sheathe(attacker)
             ctx.equip_weapon(attacker, weapon)
             ctx.draw(attacker)
-            health = ctx.actor_snapshot("", npc)["values"]["health"]
+            health = measured((ctx.actor_snapshot("", npc).get("values") or {}).get("health"), "victim health")
             ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
-            ctx.wait_for("the victim is one hit from death on the attacker's game",
-                         lambda: ((ctx.actor_snapshot(attacker, victim[attacker]).get("values") or {}).get("health") or 100) < 5, 5)
-            facing = math.degrees(ctx.actor_snapshot(attacker, victim[attacker])["placement"]["rotation"][2])
+            def wounded():
+                actor = ctx.actor_snapshot(attacker, victim[attacker])
+                return dict(health=(actor.get("values") or {}).get("health"),
+                            rotation=(actor.get("placement") or {}).get("rotation"))
+
+            victim_row = until(ctx, "the victim is one hit from death on the attacker's game", wounded,
+                               lambda row: combat.nearly_dead(row["health"], 5, strict=True), 5, setup=True)
+            facing = heading(victim_row)
+
             ctx.place_before(attacker, victim[attacker], MELEE_GAP, facing + (180 if behind else 0))
             if not alone:
                 ctx.place_before("client" if attacker == "" else "", victim["client" if attacker == "" else ""], 300, 90)
-            ctx.wait_for("a blow now is a kill move", lambda: (check := ctx.player_command(
-                attacker, {"cmd": "kill_move_check", "victim": victim[attacker]})).get("should_attack_kill")
-                and check.get("attack_target") == victim[attacker], 5)
+            until(ctx, "a blow now is a kill move", lambda: kill_opportunity(ctx, attacker, victim[attacker]),
+                  combat.ready_to_kill, 5, setup=True)
+
             watched = {game: {victim[game]: "victim"} for game in games}
             watched[attacker][0x14] = "attacker"
             with AnimTrace(ctx, "kill-move-ragdoll", watched, video=False) as trace, \
@@ -415,10 +224,13 @@ class CombatActions:
                 try:
                     started = trace.wait_state(attacker, "attacker", "kill_move", True, 3)
                 finally:
-                    ctx.release(attacker, "right")
+                    with cleanup(ctx):
+                        ctx.release(attacker, "right")
                 action = trace.action_before(started)
                 report["action"] = action and action["event"]
-                ctx.wait_for("the victim dies on every game", lambda: all(ctx.is_dead(ctx.actor_snapshot(g, victim[g])) for g in games), 12)
+                until(ctx, "the victim dies on every game",
+                      lambda: {g: (ctx.actor_snapshot(g, victim[g]).get("state") or {}).get("dead") for g in games},
+                      combat.both_dead, 12)
                 end = time.monotonic() + seconds
                 while time.monotonic() < end:
                     bodies.take()
@@ -433,9 +245,11 @@ class CombatActions:
             return report
         finally:
             if weapon:
-                ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
-            ctx.console_on("", f"{npc:08X}.disable")
-            ctx.console_on("", f"{npc:08X}.markfordelete")
+                with cleanup(ctx):
+                    ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
+            for command in ("disable", "markfordelete"):
+                with cleanup(ctx):
+                    ctx.console_on("", f"{npc:08X}.{command}")
 
     def kill_move_table(ctx, attacker, victims=(), tries=2):
         """`attacker`'s player ("" the host, "client") swings through the kill move table (kill_moves.json, made by
@@ -455,6 +269,8 @@ class CombatActions:
                 try:
                     report = ctx.kill_move_on(attacker=attacker, base=row["base"], weapon=KILL_MOVE_WEAPONS[row["weapon"]],
                                               behind=row["behind"], perks=row["perks"])
+                except (Inconclusive, GameCrash):
+                    raise
                 except TestFailure as failure:  # one row's stop is said with the rest, not the table's end
                     unpaired.append(f"{what}: {failure}")
                     ctx.unstage()
@@ -480,40 +296,26 @@ class CombatActions:
         rows = []
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            read = ctx.player_command("", {"cmd": "combat_targets", "actor": actor})
-            place = ctx.actor_snapshot("", actor).get("placement", {}).get("position") or [0, 0, 0]
-            at = read.get("target_position") or [0, 0, 0]
-            close = next((node for node in read.get("behavior", []) if "CloseMovement" in node), "")
-            rows.append({"t": round(seconds - (end - time.monotonic()), 1), "target": f"{read.get('controller_target', 0):X}",
-                         "gap": round(math.dist(place[:2], at[:2])),
-                         "predicted_off": round(math.dist(at[:2], (read.get("target_predicted") or at)[:2])),
-                         "range": round(read.get("close_range", 0) + read.get("margin", 0)),
-                         "path_state": read.get("target_path_state"), "path_points": read.get("target_path_points"),
-                         "branch": close.rsplit(" > ", 2)[-2:], "state": read.get("combat_state"),
-                         "lost": read.get("target_lost"), "detected": read.get("detected"),
-                         "candidates": [(f"{c['actor']:X}", c["detection"], c["flags"], round(c.get("light", 0)),
-                                         round(c.get("raw_light", 0)), c.get("line_of_sight")) for c in read.get("candidates", [])]})
+            world = status(ctx, "").get("world") or {}
+            place = (world.get(str(actor), {}).get("placement") or {}).get("position")
+            rows.append(combat_sample(ctx, actor, place, end - seconds))
             if sight is not None:
-                seen = ctx.player_command("", {"cmd": "sight", "actor": actor, "target": ctx.resolve(sight, "host")})
-                rows[-1]["sight"] = (round(seen.get("angle", 0)), seen.get("los"), seen.get("level"))
+                seen = reading(ctx, "", "sight", actor=actor, target=ctx.resolve(sight, "host"))
+                rows[-1]["sight"] = (round(seen["angle"]), seen.get("los"), seen.get("level"))
             time.sleep(every)
         return rows
 
     def expect_heard(ctx, npc, target, within=5.0):
-        """The host's NPC hears the target by its noise: while the target makes one, CalculateDetection's (37774) sound
-        term is over HEARD_SOUND (stealth.md, "A player's noise": 187 at noise 100; a still player without one is
-        judged by sight alone)."""
+        """Require CalculateDetection's sound term and the target's own noise together."""
         actor, aim = ctx.resolve(npc, "host"), ctx.resolve(target, "host")
-        seen = {}
-        def heard():
-            seen.update(ctx.player_command("", {"cmd": "sight", "actor": actor, "target": aim}))
-            return (seen.get("target_noise") or 0) > 0 and seen.get("sound", 0) > HEARD_SOUND
-        try:
-            ctx.wait_for(f"[host] {npc} hears {target}'s noise", heard, within)
-        except TestFailure:
-            raise ctx.failure(f"[host] {npc} does not hear {target}: noise {seen.get('target_noise')}, sound term "
-                              f"{seen.get('sound', 0):.1f} (over {HEARD_SOUND} wanted), level {seen.get('level')}")
-        return {"sound": round(seen["sound"], 1), "noise": seen.get("target_noise"), "level": seen.get("level")}
+
+        def sound():
+            row = reading(ctx, "", "sight", actor=actor, target=aim)
+            return {key: row.get(key) for key in ("target_noise", "sound", "level")}
+
+        seen = until(ctx, f"[host] {npc} hears {target}'s noise", sound, lambda row: combat.heard(row, HEARD_SOUND), within)
+        return dict(sound=round(seen["sound"], 1), noise=seen["target_noise"], level=seen["level"])
+
 
     def sight_watch(ctx, npc, target=0x14, seconds=5.0, every=0.5):
         """An NPC of the host's sight of a target over time (harness `sight`, stealth.md "Line of sight"): its combat
@@ -548,27 +350,30 @@ class CombatActions:
         the comparison: the host's player is the one left standing."""
         npc = ctx.resolve(npc, "host")
         copy = ctx.client_on_host()
-        combat = lambda: ctx.player_command("", {"cmd": "combat_targets", "actor": npc})
+        targets = lambda: reading(ctx, "", "combat_targets", actor=npc)
         ctx.console_on("", f"{npc:X}.resurrect")
         ctx.god_mode("client", True)
         ctx.god_mode("", True)
         ctx.console_on("", f"player.moveto {npc:X} 80 0 0")
         ctx.console_on("client", f"player.moveto {npc:X} {guest_offset} 0 0")
         ctx.console_on("", f"{npc:X}.startcombat 14")
-        ctx.wait_for("the NPC fights the host", lambda: combat().get("controller_target") == 0x14, 15)
+        until(ctx, "the NPC fights the host", lambda: targets().get("controller_target"),
+              lambda value: combat.expected(value, 0x14, "controller target"), 15, setup=True)
         ctx.console_on("", f"{npc:X}.startcombat {copy:X}")
-        ctx.wait_for("both players are the NPC's targets",
-                     lambda: {0x14, copy} <= {c["actor"] for c in combat().get("candidates", [])}, 15)
+        until(ctx, "both players are the NPC's targets", lambda: targets().get("candidates"),
+              lambda rows: combat.candidates(rows, copy), 15, setup=True)
         dying, left = ("", "client") if dies == "host" else ("client", "")
         ctx.god_mode(dying, False)
         ctx.console_on(dying, "player.kill")
-        ctx.wait_for(f"the {dies} is down", lambda: ctx.death_state(dying).get("down"), 15)
+        wait_down(ctx, dying, f"the {dies} is down", 15)
+
         guest_at = [round(v) for v in (ctx.actor_snapshot("", copy).get("placement", {}).get("position") or [])]
         rows = ctx.combat_watch(npc, seconds=seconds, every=0.5, sight=copy if dies == "host" else 0x14)
         ctx.god_mode(left, False)
         stall, run, last = 0, 0, None
         for row in rows:
-            held = row["state"] == 1 and row["gap"] > row["range"] and row["gap"] == last
+            held = (row["state"] == 1 and row["gap"] is not None and row["range"] is not None
+                    and row["gap"] > row["range"] and row["gap"] == last)
             run = run + 1 if held else 0
             stall = max(stall, run)
             last = row["gap"]
@@ -601,16 +406,18 @@ class CombatActions:
         guest = ctx.client_on_host()
         ctx.act("client", {"name": f"walks back from {npc} {back_seconds:g} s", "ready": ["takes_input"], "buttons": ["back"],
                            "until": [{"for": back_seconds}], "seconds": back_seconds + 2})
-        seen = []
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            seen += ctx.combat_watch(npc, seconds=0.1)
-            here = ctx.actor_snapshot("", ctx.resolve(npc, "host")).get("placement", {}).get("position")
-            there = ctx.actor_snapshot("", guest).get("placement", {}).get("position")
-            if seen[-1]["target"] == f"{guest:X}" and here and there and math.dist(here[:2], there[:2]) <= within:
-                return seen[-1]
-        raise ctx.failure(f"{npc} never came within {within:g} of the guest's copy {guest:X} while fighting it in "
-                          f"{seconds:g} s: {seen[:3]} ... {seen[-2:]}")
+        actor = ctx.resolve(npc, "host")
+
+        def read():
+            world = status(ctx, "").get("world") or {}
+            here = (world.get(str(actor), {}).get("placement") or {}).get("position")
+            there = (world.get(str(guest), {}).get("placement") or {}).get("position")
+            return dict(combat_sample(ctx, actor, here, time.monotonic()), npc=here, guest=there)
+
+        row = until(ctx, f"{npc} closes to {within:g} while fighting the guest's copy {guest:X}",
+                    read, lambda row: combat.closing(row, guest, within), seconds)
+        return {k: v for k, v in row.items() if k not in ("npc", "guest")}
+
 
     def actor_snapshot(ctx, instance, actor):
         _game = ctx.game(instance)
@@ -629,15 +436,14 @@ class CombatActions:
         scan = ctx.terrain_scan(instance, radius=900.0, cell=20.0)
         reached, _ = terrain_views.walk(scan)
         here = ctx.my_position(instance)
-        def ray(start, end):
-            return (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+
         def flat(row, col, z):
             return all(abs(reached.get((row + r, col + c), 1e9) - z) < 4 for r in (-1, 0, 1) for c in (-2, -1, 0, 1))
         def outer_wall(x, y, z):
-            wall = ray([x, y, z + 60], [x + east, y, z + 60])
+            wall = layer_ray(ctx, instance, [x, y, z + 60], [x + east, y, z + 60])
             if not wall.get("hit") or wall["point"][0] - x < 40:
                 return None
-            under = ray([x + east, y, z + 150], [x + east, y, z - 3000])
+            under = layer_ray(ctx, instance, [x + east, y, z + 150], [x + east, y, z - 3000])
             if under.get("hit") and abs(under["point"][2] - z) < 150:
                 return None
             return {"wall": [round(v) for v in wall["point"]], "under": under.get("point") and [round(v) for v in under["point"]]}
@@ -652,320 +458,166 @@ class CombatActions:
                 continue
             ctx.put_player(instance, [x, y, z])
             # Placed against a wall, its capsule may be pushed out: where it comes to rest must still qualify.
-            rest = ctx.wait_for(f"[{instance or 'host'}] comes to rest", ctx.comes_to_rest(lambda: ctx.my_position(instance), still=1.5), 10)
+            rest = comes_to_rest(ctx, f"[{instance or 'host'}] comes to rest", lambda: ctx.my_position(instance), 1.5, setup=True)
             if found := outer_wall(*rest):
                 found.update({"at": [round(v) for v in rest], "tried": tried})
                 log(f"[{instance or 'host'}] stands west of an outer wall: {found}")
                 return found
-        raise ctx.failure(f"[{instance or 'host'}] no flat floor ({tried} tried) with an outer wall less than {east:g} east")
+        raise Inconclusive(f"[{instance or 'host'}] no flat floor ({tried} tried) with an outer wall less than {east:g} east")
 
 
     def respawns_on_floor(ctx, victim="client", seconds=3.0):
-        """The victim dies with no enemy about (player.kill), respawns beside the standing player after ten clear seconds
-        and stands on a floor the whole of `seconds`: at each look its feet are on or above the floor a ray down from
-        60 units over them finds, never inside it nor under it."""
+        """Check the line of sight at respawn, the deepest dip and the final footing."""
         survivor = "" if victim else "client"
-        log(f"[{victim or 'host'}] dies at {[round(v) for v in ctx.my_position(victim)]}, the standing player at "
-            f"{[round(v) for v in ctx.my_position(survivor)]}")
+        sample(ctx, "positions before death", dict(victim=ctx.my_position(victim), survivor=ctx.my_position(survivor)))
         ctx.console_on(victim, "player.kill")
-        ctx.wait_for(f"[{victim or 'host'}] is down", lambda: ctx.death_state(victim).get("down"), 10)
-        ctx.wait_for(f"[{victim or 'host'}] respawns after ten clear seconds", lambda: not ctx.death_state(victim).get("down"), 40)
-        anchor = ctx.my_position(survivor)
-        start = ctx.my_position(victim)
-        report = {"start": [round(v) for v in start], "anchor": [round(v) for v in anchor], "gap": round(distance(start, anchor))}
-        # The line between them at chest height, started past the standing player's copy's capsule.
-        way = [b - a for a, b in zip(anchor[:2], start[:2])]
-        length = math.hypot(*way) or 1.0
-        origin = [anchor[0] + way[0] / length * 40, anchor[1] + way[1] / length * 40, anchor[2] + 100]
-        sight = (ctx.player_command(victim, {"cmd": "ray", "from": origin, "to": [start[0], start[1], start[2] + 100],
-                                              "layer": 30}) or {}).get("ray") or {}
-        if report["gap"] > 40 and sight.get("hit") and sight.get("ref") != 0x14:
-            raise ctx.failure(f"[{victim or 'host'}] respawned behind a wall from the standing player: {report} (ray {sight})")
-        if report["gap"] > 300:
-            raise ctx.failure(f"[{victim or 'host'}] respawned {report['gap']} units from the standing player: {report}")
-        worst, until = None, time.time() + seconds
-        while time.time() < until:
+        wait_down(ctx, victim, f"[{victim or 'host'}] is down", 10)
+        wait_down(ctx, victim, "respawns after ten clear seconds", 40, False)
+        anchor, start = ctx.my_position(survivor), ctx.my_position(victim)
+        origin, end = chest_ray(anchor, start)
+        sight = layer_ray(ctx, victim, origin, end)
+        report = dict(start=[round(v) for v in start], anchor=[round(v) for v in anchor], gap=round(distance(start, anchor)))
+        check(ctx, "respawns on the standing player's side of the wall", dict(report, ray=sight), death.wall)
+        worst, end_time = None, time.monotonic() + seconds
+        while time.monotonic() < end_time:
             here = ctx.my_position(victim)
+            if here is None:
+                raise Inconclusive("no position while measuring footing")
             floor = ctx.floor_under(victim, here, above=60.0, below=3000.0)
-            if worst is None or here[2] - floor[2] < worst[0]:
-                worst = (here[2] - floor[2], [round(v) for v in here], round(floor[2]))
+            gap = measured(here[2] - floor[2], "floor gap")
+            if worst is None or gap < worst[0]:
+                worst = gap, here, floor[2]
+        if worst is None:
+            raise Inconclusive("no floor samples after revival")
         footing = ctx.local_player(victim).get("character_state")
-        report.update({"deepest": round(worst[0]), "at": worst[1], "floor": worst[2], "end_gap": round(here[2] - floor[2]),
-                       "state": footing})
+        check(ctx, "stands on the floor after revival",
+              dict(deepest=worst[0], at=worst[1], floor=worst[2], end_gap=gap, state=footing),
+              lambda row: death.floor(row, ON_GROUND))
+        report.update(deepest=round(worst[0]), at=[round(v) for v in worst[1]], floor=round(worst[2]),
+                      end_gap=round(gap), state=footing)
         log(f"[{victim or 'host'}] after its respawn: {report}")
-        if worst[0] < -20:
-            raise ctx.failure(f"[{victim or 'host'}] stood {-worst[0]:.0f} units inside or under the floor after its respawn: {report}")
-        if footing != ON_GROUND or here[2] - floor[2] > 20:
-            raise ctx.failure(f"[{victim or 'host'}] is not standing on the floor after its respawn: {report}")
         return report
 
 
     def is_dead(ctx, snapshot):
-        return bool((snapshot.get("state") or {}).get("dead"))
+        dead = (snapshot.get("state") or {}).get("dead")
+        if type(dead) is not bool:
+            raise Inconclusive("missing actor death state")
+        return dead
 
 
     def effect_spells(ctx, instance):
-        return sorted(e["spell"] for e in (ctx.player_snapshot(instance).get("effects") or []))
+        return effect_ids(ctx.player_snapshot(instance))
 
 
     def death_spectate_respawn(ctx, victim, travel_down=False, drawn=False):
-        """An enemy kills the player; they spectate through combat (their game never reloads) and are revived beside the
-        standing party with every ability back. `drawn`: it dies with its sword out, and nothing falls on either game
-        (DropHeldItemsOnDeath 37320 is skipped for a player in a session)."""
+        """An enemy kills one player. Spectate through combat, fight back, then check revival."""
         survivor = "client" if victim == "" else ""
-        for instance in ("", "client"):
-            ctx.console_on(instance, "player.restoreav health 10000")
+        for game in GAMES:
+            ctx.console_on(game, "player.restoreav health 10000")
         ctx.give_sword(survivor)
         ctx.give_sword(victim)
         ctx.sheathe(survivor)
         if drawn:
             ctx.draw(victim)
-            loose = {game: set(ctx.loose_swords(game)) for game in ("", "client")}
-            carried = ctx.item_count(victim, 0x14, IRON_SWORD) or 0
-        # The host's enemy picks its own target among those it detects, and the host's player stands beside the stage: it
-        # stays unseen (Invisibility) from before the enemy comes until its turn, or the enemy never reaches the guest.
+            swords = sword_inventory(ctx, victim)
         hidden_host = survivor == ""
-        if hidden_host:
-            ctx.console_on("", "player.setav invisibility 1")
-        npc, _, copy = ctx.spawn_host_npc(WOLF)
-        target = 0x14 if victim == "" else ctx.client_on_host()
-        observer_target = ctx.client_on_host() if survivor == "client" else 0x14
-        old_magicka = (ctx.player_snapshot(victim).get("values") or {}).get("magicka")
-        abilities = ctx.effect_spells(victim)
-        hands = (ctx.player_snapshot(victim).get("state") or {}).get("hands")
+        npc = None
         try:
-            ctx.place_before(victim, npc if victim == "" else copy, MELEE_GAP)
-            if not victim:
-                # The party's NPCs hit the nearest player: the guest stands off while its host is the target.
-                ctx.place_before(survivor, copy, SURVIVOR_GAP)
-            if victim:
-                ctx.wait_for("the host sees the victim beside the staged enemy", lambda:
-                         distance((ctx.actor_snapshot("", target).get("placement") or {}).get("position"), ctx.my_position(victim)) < 4, 10)
-            health = (ctx.player_snapshot(victim).get("values") or {}).get("health", 100)
-            if health > 5:
-                ctx.console_on(victim, f"player.damageav health {health - 5:.6f}")
-            ctx.console_on("", f"{npc:X}.startcombat {target:X}")
-            def fight():
-                wolf = ctx.actor_snapshot("", npc)
-                seen = ctx.actor_snapshot(victim, npc if victim == "" else copy)
-                seen_at = (seen.get("placement") or {}).get("position")
-                gap = distance(seen_at, ctx.my_position(victim)) if seen_at else -1
-                return (f"the host's enemy targets {(wolf.get('ai') or {}).get('combat_target', 0):X}, last event "
-                        f"{(wolf.get('animation') or {}).get('event')!r}; on the victim's game it stands {gap:.0f} units off, "
-                        f"last event {(seen.get('animation') or {}).get('event')!r}; the victim's health "
-                        f"{(ctx.player_snapshot(victim).get('values') or {}).get('health')}")
-            try:
-                ctx.wait_for("the enemy's hit kills the player", lambda: ctx.death_state(victim).get("down"), 15)
-            except TestFailure as failure:
-                raise ctx.failure(f"{failure} ({fight()})") from None
-            # It turns on the standing player before it is frozen: a frozen actor has no AI to take a new target (it
-            # kept or dropped one by timing, B5 in docs/v1-open-issues-2026-10-29.md).
             if hidden_host:
-                ctx.console_on("", "player.setav invisibility 0")
-            ctx.console_on("", f"{npc:X}.startcombat {observer_target:X}")
-            ctx.wait_for("the enemy turns on the standing player",
-                     lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == observer_target, 5)
-            ctx.freeze("", npc)
-            if not ctx.is_dead(ctx.player_snapshot(victim)):
-                raise ctx.failure("the downed player is not dead (essential, or bleeding out)")
-            ctx.camera_sees_followed(victim, "the death camera")
-            def copy_of_victim():
-                return ctx.actor_snapshot(survivor, ctx.other_player(ctx.actors_on(survivor)))
-            ctx.wait_for("the other game's copy dies with its owner", lambda: ctx.is_dead(copy_of_victim()), 5)
-            if drawn:
-                for game in ("", "client"):
-                    if swords := set(ctx.loose_swords(game)) - loose[game]:
-                        raise ctx.failure(f"[{game or 'host'}] the dead player's sword fell: {sorted(f'{ref:X}' for ref in swords)}")
-                if (ctx.item_count(victim, 0x14, IRON_SWORD) or 0) != carried:
-                    raise ctx.failure("the dead player no longer carries its sword")
-            # Its ragdoll is its game's (physics sync's owners): the copy lies as it does. Traced: what moves the copy's
-            # bodies after they are put at the owner's rest (bugs.md, "A dead player's copy a little off its owner's body").
-            if not travel_down:
-                victim_copy = ctx.other_player(ctx.actors_on(survivor))
-                trace = RagdollTrace(ctx, "death-spectate", {victim: {0x14: "the dead player"}, survivor: {victim_copy: "its copy"}})
-                try:
-                    with trace:
-                        ctx.ragdoll_lies_as_owner(victim, 0x14, survivor, victim_copy, trace)
-                except TestFailure:
-                    log(f"the dead player's bodies: {trace.report()}; samples {trace.folder}")
-                    raise
-            ctx.wait_for("spectator camera has a standing player once the player is dead",
-                     lambda: ctx.death_state(victim).get("spectating"), 10)
-            ctx.camera_sees_followed(victim, "spectating")
-            ctx.spectating_stays_third_person(victim)
-            try:
-                ctx.wait_for("the host counts combat against the standing player",
-                         lambda: ctx.death_state(victim).get("status") == "Party in combat", 5)
-            except TestFailure as failure:
-                raise ctx.failure(f"{failure} (status {ctx.death_state(victim).get('status')!r}, the wolf's target "
-                                  f"{ctx.host_world(npc).get('ai', {}).get('combat_target')})") from None
-            started = time.monotonic()
-            def still_down_in_combat():
-                if not ctx.game_state(victim).get("online") or not ctx.death_state(victim).get("down"):
-                    raise ctx.failure("the player respawned, or its game reloaded, while the party was fighting")
-                if not ctx.is_dead(ctx.player_snapshot(victim)):
-                    raise ctx.failure("the dead player came back alive")
-                if not ctx.is_dead(copy_of_victim()):
-                    raise ctx.failure("the other game's copy came back alive")
-                return time.monotonic() - started >= 6
-            ctx.wait_for("the vanilla five-second death reload never fires", still_down_in_combat, 8)
+                ctx.console_on("", "player.setav invisibility 1")
+            npc, _, copy = ctx.spawn_host_npc(WOLF)
+            guest = ctx.client_on_host()
+            before = possessions(ctx.player_snapshot(victim))
+            fight_player(ctx, victim, survivor, npc, copy, guest)
+            witness_death(ctx, victim, survivor, swords if drawn else None, travel_down)
+            hold_death(ctx, victim, survivor, npc)
             if travel_down:
-                ctx.both_go(INN)
-                if not ctx.is_dead(ctx.player_snapshot(victim)) or not ctx.death_state(victim).get("down"):
-                    raise ctx.failure("party travel revived the dead follower")
-                ctx.camera_sees_followed(victim, "the dead follower after party travel")
-                ctx.both_go(HOME_CELL)
-                # An unloaded NPC gets a new session and copy on return; its host reference survives.
-                ctx.wait_for("the enemy is assigned after travel", lambda:
-                             ctx.host_npc_state(npc).get("session_id", -1) >= 0, 10)
-                copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
-            # Drive spectator controls as player input; with a duo the sole standing target stays selected.
-            watched = ctx.death_state(victim)["spectating"]
-            ctx.tap_key(victim, 0xCD)
-            ctx.player_command(victim, {"cmd": "mouse", "button": 0, "down": True})
-            ctx.player_command(victim, {"cmd": "mouse", "button": 0, "down": False})
-            if ctx.death_state(victim).get("spectating") != watched:
-                raise ctx.failure("cycling lost the only standing player")
-            # The surviving player ends the fight by actually swinging their weapon.
-            ctx.console_on("", f"{npc:X}.forceav health 1")
-            ctx.freeze("", npc, False)
-            ctx.console_on("", f"{npc:X}.setrestrained 1")
-            ctx.place_before(survivor, copy if survivor == "client" else npc, MELEE_GAP)
-            # Drawn only now: a standing player with a weapon out draws the enemy off the victim while it is staged.
-            ctx.draw(survivor)
-            ctx.attack(survivor)
-            ctx.wait_for("the standing player's blow kills the enemy", lambda: ctx.host_npc_state(npc).get("dead"), 8)
-            ctx.wait_on("client", "the enemy's copy dies too", lambda actors: actors.get(str(copy), {}).get("dead"), 5)
-            ctx.wait_for("the party leaves combat",
-                     lambda: ctx.death_state(victim).get("status", "").startswith("Respawning in"), 10)
-            clear_since = time.monotonic()
-            ctx.wait_for("the player respawns beside the standing party", lambda: not ctx.death_state(victim).get("down"), 14)
-            if not ctx.host_npc_state(npc).get("dead") or not ctx.actor_snapshot("client", copy).get("state", {}).get("dead"):
-                raise ctx.failure(f"after the respawn the enemy is dead on the host: {bool(ctx.host_npc_state(npc).get('dead'))}, "
-                                  f"its copy on the client: {bool(ctx.actor_snapshot('client', copy).get('state', {}).get('dead'))}")
-            # Standing too: the respawn drops it into place, and the engine refuses Ready Weapon mid-fall.
-            ctx.wait_for("the living player stands with its engine state and controls back",
-                     lambda: not ctx.is_dead(ctx.player_snapshot(victim))
-                     and (ctx.player_snapshot(victim).get("values") or {}).get("health", 0) > 0
-                     and (ctx.player_snapshot(victim).get("state") or {}).get("knock") == 0
-                     and ctx.local_player(victim).get("character_state") == ON_GROUND
-                     and ctx.takes_input(victim), 8)
-            if not travel_down and time.monotonic() - clear_since < 9:
-                raise ctx.failure("respawn did not wait ten continuous seconds out of combat")
-            if distance(ctx.my_position(victim), ctx.my_position(survivor)) > 250:
-                raise ctx.failure("the player did not respawn beside the standing party")
-            if ctx.death_state(victim).get("spectating"):
-                raise ctx.failure("the camera did not return to the respawned player")
-            ctx.camera_sees_followed(victim, "after the respawn")
-            start = ctx.my_position(victim)
-            ctx.press(victim, "forward")
-            try:
-                ctx.wait_for("the respawned player can walk again", lambda: distance(ctx.my_position(victim)[:2], start[:2]) > 12, 5)
-            finally:
-                ctx.release(victim, "forward")
-            ctx.wait_for("the revived player holds what it held", lambda: (ctx.player_snapshot(victim).get("state") or {}).get("hands") == hands, 3)
-            # Its behavior graph runs again (KillImpl stops it: no draw or swing would ever play out).
-            ctx.draw(victim)
-            ctx.attack(victim)
-            ctx.sheathe(victim)
-            if ctx.effect_spells(victim) != abilities:
-                raise ctx.failure(f"the revived player's effects {ctx.effect_spells(victim)} are not its abilities before {abilities}")
-            observer = "client" if victim == "" else ""
-            if ctx.is_dead(ctx.actor_snapshot(observer, ctx.other_player(ctx.actors_on(observer)))):
-                raise ctx.failure("the other game still shows the revived player dead")
-            ctx.wait_for("the copy retains its owner's magicka after respawn",
-                     lambda: is_close((ctx.actor_snapshot(observer, ctx.other_player(ctx.actors_on(observer))).get("values") or {}).get("magicka"), old_magicka, 1), 5)
+                copy = travel_while_dead(ctx, victim, npc)
+            cycle_target(ctx, victim)
+            end_fight(ctx, survivor, npc, copy)
+            recover(ctx, victim, survivor, npc, copy, before, travel_down)
         finally:
             if hidden_host:
-                ctx.console_on("", "player.setav invisibility 0")
-            ctx.console_on(victim, "player.restoreav health 10000")
-            ctx.remove_host_npc(npc)
+                with cleanup(ctx):
+                    ctx.console_on("", "player.setav invisibility 0")
+            with cleanup(ctx):
+                ctx.console_on(victim, "player.restoreav health 10000")
+            if npc is not None:
+                with cleanup(ctx):
+                    ctx.remove_host_npc(npc)
 
+
+    def hit_lands(ctx, npc, before, what, timeout=2.0):
+        """The host's real NPC loses health within `timeout`: the hit landed and its owner applied it."""
+        return until(ctx, f"[host] {what} lands", lambda: ctx.host_npc_health(npc), lambda h: combat.hit(h, before), timeout)
+
+    def copy_health_matches(ctx, npc, copy):
+        def pair():
+            guest = ctx.actors_on("client").get(str(copy)) or {}
+            return dict(copy=guest.get("health"), owner=ctx.host_npc_health(npc))
+
+        until(ctx, f"[guest] {copy:X} shows {npc:X}'s health", pair, combat.health_matches, 5)
 
     def player_health(ctx, instance):
         return (ctx.player_snapshot(instance).get("values") or {}).get("health")
 
 
     def friendly_fire(ctx, attacker, weapon):
-        """The attacker's player hits the other player's copy with `weapon` ("sword", "arrow" or "firebolt"): the
-        victim's own player loses health once on its game (by the hit the attacker's game asked for, for a weapon), the
-        attacker's copy of it shows that value, and the victim's game runs no NPC's reaction to its player."""
+        """One hit on the other player's copy, measured on the victim's game."""
         victim = "client" if attacker == "" else ""
-        for instance in ("", "client"):
-            ctx.console_on(instance, "player.restoreav health 10000")
-        copy = ctx.other_player(ctx.actors_on(attacker))
-        if copy is None:
-            raise ctx.failure(f"[{attacker or 'host'}] no copy of the other player")
-        if weapon == "sword":
-            ctx.give_sword(attacker)
-            ctx.place_before(attacker, copy, MELEE_GAP)
-        elif weapon == "arrow":
-            arrows = {game: ctx.item_count(game, 0x14, IRON_ARROW) or 0 for game in ("", "client")}
-            ctx.give_bow(attacker)
-            ctx.place_before(attacker, copy, SPELL_GAP)
-        else:
-            ctx.give_spell(attacker, FIREBOLT)
-            ctx.place_before(attacker, copy, SPELL_GAP)
-        ctx.draw(attacker)
-        before = ctx.player_health(victim)
-        initial = probes.value(ctx, attacker, "health asked", "sum")
-        if weapon == "sword":
-            ctx.attack(attacker)
-        elif weapon == "arrow":
-            ctx.shoot(attacker, copy)
-        else:
-            ctx.cast_spell(attacker, copy, FIREBOLT)
-        ctx.wait_for(f"[{victim or 'host'}] the victim's own player takes the {weapon}",
-                     lambda: (h := ctx.player_health(victim)) is not None and h < before - 0.5, 3)
-        ctx.wait_on(attacker, "the attacker's copy of the victim shows its health",
-                lambda actors: is_close(actors.get(str(copy), {}).get("health"), ctx.player_health(victim)), 5)
-        settled = time.monotonic()
-        after = ctx.player_health(victim)
-        ctx.wait_for(f"[{victim or 'host'}] one second with no second hit",
-                     lambda: ctx.player_health(victim) < after - 0.5 or time.monotonic() - settled >= 1, 2)
-        after = ctx.player_health(victim)
-        asked = (probes.value(ctx, attacker, "health asked", "sum") - initial) / 100
-        log(f"[{victim or 'host'}] player health {before:.1f} -> {after:.1f}; the attacker's game asked {asked:.1f}")
-        # Once, not twice: the two games reckon one hit a little apart (the duo: 6.1 asked, 5.3 taken).
-        if weapon != "firebolt" and not (asked > 0 and 0.5 * asked < before - after < 1.5 * asked):
-            raise ctx.failure(f"[{victim or 'host'}] the {weapon} took {before - after:.1f}, not the one hit of {asked:.1f} "
-                              "the attacker's game asked for")
-        if (ctx.player_snapshot(victim).get("ai") or {}).get("combat_target"):
-            raise ctx.failure(f"[{victim or 'host'}] the victim's player went into combat with its teammate")
-        ctx.sheathe(attacker)
-        if weapon == "arrow":  # an arrow that hits a player lands in its inventory
+        for game in GAMES:
+            ctx.console_on(game, "player.restoreav health 10000")
+        copy = player_copy(ctx, attacker)
+        arrows = {g: count_item(ctx, g, IRON_ARROW) for g in GAMES} if weapon == "arrow" else {}
+        try:
+            if weapon == "sword":
+                ctx.give_sword(attacker)
+            elif weapon == "arrow":
+                ctx.give_bow(attacker)
+            else:
+                ctx.give_spell(attacker, FIREBOLT)
+            ctx.place_before(attacker, copy, MELEE_GAP if weapon == "sword" else SPELL_GAP)
+            ctx.draw(attacker)
+            before = player_health(ctx, victim)
+            initial = asked_damage(ctx, attacker)
+            if weapon == "sword":
+                ctx.attack(attacker)
+            elif weapon == "arrow":
+                ctx.shoot(attacker, copy)
+            else:
+                ctx.cast_spell(attacker, copy, FIREBOLT)
+            observe_hit(ctx, attacker, victim, copy, weapon, before, initial)
+        finally:
+            with cleanup(ctx):
+                ctx.sheathe(attacker)
             for game, count in arrows.items():
-                ctx.take_back(game, IRON_ARROW, count)
-        ctx.console_on(victim, "player.restoreav health 10000")
+                with cleanup(ctx):
+                    ctx.take_back(game, IRON_ARROW, count)
+            with cleanup(ctx):
+                ctx.console_on(victim, "player.restoreav health 10000")
         ctx.hold()
 
 
     def kill_player(ctx, attacker):
-        """Kill the other player with a sword swing. Require the victim and the attacker's copy to die.
-        Return the attacker's copy of the victim."""
+        """Stage an open floor for the subsequent drag. Both bodies must die."""
         victim = "client" if attacker == "" else ""
-        copy = ctx.other_player(ctx.actors_on(attacker))
-        if copy is None:
-            raise ctx.failure(f"[{attacker or 'host'}] no copy of the other player")
-        # On open floor in the hall, off the stage (hold_respawn's wolf stands on it): a body fallen against a wall or
-        # a table barely drags (duo 2026-12-05: 33 contacts with walls and tables, moved 0 units).
+        copy = player_copy(ctx, attacker)
         stage = ctx.stage_spot()
         spot = ctx.open_spot(victim, stage, away=[stage])
         ctx.put_player(victim, spot)
-        ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim stands in the hall",
-                     lambda: math.dist((ctx.actor_place(attacker, copy) or {}).get("position", [0, 0, 0])[:2], spot[:2]) < 40, 5)
+        until(ctx, f"[{attacker or 'host'}] the copy of the victim stands in the hall",
+              lambda: (ctx.actor_place(attacker, copy) or {}).get("position"),
+              lambda at: [] if math.dist(combat.point(at)[:2], spot[:2]) < 40 else [f"copy at {at}, expected near {spot}"],
+              5, setup=True)
         ctx.give_sword(attacker)
-        health = ctx.player_health(victim) or 100
-        if health > 3:
-            ctx.console_on(victim, f"player.damageav health {health - 3:.6f}")
-        ctx.wait_on(attacker, "the attacker's copy shows the victim nearly dead",
-                    lambda actors: (actors.get(str(copy), {}).get("health") or 100) <= 3.5, 5)
+        wound_player(ctx, victim)
+        copy_near_death(ctx, attacker, copy, 3.5, 5)
         ctx.place_before(attacker, copy, MELEE_GAP)
         ctx.draw(attacker)
         ctx.attack(attacker)
-        ctx.wait_for(f"[{victim or 'host'}] the blow kills the victim", lambda: ctx.is_dead(ctx.player_snapshot(victim)), 5)
-        ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim dies with it",
-                     lambda: ctx.is_dead(ctx.actor_snapshot(attacker, copy)), 5)
+        actor_dead(ctx, victim, 0x14, f"[{victim or 'host'}] the blow kills the victim", 5)
+        actor_dead(ctx, attacker, copy, f"[{attacker or 'host'}] the copy dies with it", 5)
         ctx.sheathe(attacker)
         return copy
 
@@ -985,21 +637,21 @@ class CombatActions:
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
             ctx.console_on("", f"{npc:X}.stopcombat")
             ctx.console_on("", f"{npc:X}.startcombat {target:X}")
-            ctx.wait_for("the wolf fights the standing player",
-                         lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == target, 5,
-                         explain=lambda: {"ai": ctx.host_world(npc).get("ai"), "target": f"{target:X}"})
+            until(ctx, "the wolf fights the standing player", lambda: (ctx.host_world(npc).get("ai") or {}).get("combat_target"),
+                  lambda actual: combat.expected(actual, target, "wolf target"), 5, setup=True)
             ctx.freeze("", npc)
             return npc
+
         except BaseException:
             if npc is not None:
-                with contextlib.suppress(TestFailure):
-                    ctx.console_on("", f"{npc:X}.disable")
-                    ctx.console_on("", f"{npc:X}.markfordelete")
-                    ctx.console_on("", "player.stopcombat")
+                for line in (f"{npc:X}.disable", f"{npc:X}.markfordelete", "player.stopcombat"):
+                    with cleanup(ctx):
+                        ctx.console_on("", line)
             raise
         finally:
             if hidden_host:
-                ctx.console_on("", f"player.setav invisibility {invisible}")
+                with cleanup(ctx):
+                    ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
     def floor_beneath(ctx, instance, x, y, near_z, span=150.0):
@@ -1007,8 +659,7 @@ class CombatActions:
         (layer 30) and bodies (32); None when there is none."""
         top = near_z + span
         for _ in range(16):  # a lying ragdoll's bones overlap: 6 units past each
-            hit = (ctx.player_command(instance, {"cmd": "ray", "from": [x, y, top], "to": [x, y, near_z - span], "layer": 30})
-                   or {}).get("ray") or {}
+            hit = layer_ray(ctx, instance, [x, y, top], [x, y, near_z - span])
             if not hit.get("hit") or hit.get("layer") not in (30, 32):
                 return hit["point"][2] if hit.get("hit") else None
             top = hit["point"][2] - 6
@@ -1024,7 +675,7 @@ class CombatActions:
             return cached
         level = ctx.floor_beneath(instance, around[0], around[1], around[2] + 40)
         if level is None:
-            raise ctx.failure(f"[{instance or 'host'}] no floor under {[round(v) for v in around]}")
+            raise Inconclusive(f"[{instance or 'host'}] no floor under {[round(v) for v in around]}")
         best, best_clear = None, -1.0
         n = int(radius // step)
         for i in range(-n, n + 1):
@@ -1041,7 +692,7 @@ class CombatActions:
                     for lift in (15.0, 60.0):
                         start = [x, y, floor + lift]
                         end = [x + way[0] * (need + 40), y + way[1] * (need + 40), floor + lift]
-                        hit = (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+                        hit = layer_ray(ctx, instance, start, end)
                         if hit.get("hit") and hit.get("layer") not in (30, 32):
                             clear = min(clear, math.dist(start, hit["point"]))
                     if clear < need:
@@ -1049,7 +700,7 @@ class CombatActions:
                 if clear >= need and clear > best_clear:
                     best, best_clear = [x, y, floor], clear
         if best is None:
-            raise ctx.failure(f"[{instance or 'host'}] no floor within {radius:.0f} of {[round(v) for v in around]} "
+            raise Inconclusive(f"[{instance or 'host'}] no floor within {radius:.0f} of {[round(v) for v in around]} "
                               f"with {need:.0f} units clear all round")
         log(f"[{instance or 'host'}] open spot {[round(v) for v in best]} ({best_clear:.0f} units clear)")
         ctx._open_spot = best
@@ -1066,7 +717,7 @@ class CombatActions:
             for lift in (15.0, 60.0):
                 start = [at[0], at[1], at[2] + lift]
                 end = [at[0] + way[0] * reach, at[1] + way[1] * reach, at[2] + lift]
-                hit = (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+                hit = layer_ray(ctx, instance, start, end)
                 if hit.get("hit"):
                     clear = min(clear, math.dist(start, hit["point"]))
             if clear > best[1]:
@@ -1079,18 +730,15 @@ class CombatActions:
         seconds, then lets go: the dead player's own body (on its game) moved with the drag, and every copy lies as
         it does once it rests."""
         victim = "client" if dragger == "" else ""
-        copy = ctx.other_player(ctx.actors_on(dragger))
-        if not ctx.death_state(victim).get("down"):
-            raise ctx.failure(f"[{victim or 'host'}] the victim is not down")
-        # Where it lies once its fall settled, so only the drag counts.
+        copy = player_copy(ctx, dragger)
+        check(ctx, "the victim is down before dragging", ctx.death_state(victim).get("down"),
+              lambda down: combat.expected(down, True, "victim down"), setup=True)
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
-        before = ctx.ragdoll_of(victim, 0x14)[0]["position"]
-        held_from = ctx.ragdoll_of(dragger, copy)[0]["position"]
-        # The dragger walks back into open floor: a body pulled against a wall barely moves (its bones pair with the
-        # wall's geometry, harness ragdoll_contacts; duo 2026-12-04).
-        # Across the body from its pelvis: looked at along it, the crosshair ray meets the chest or legs before the
-        # trunk (duo 2026-12-05: the host on the head side picked spine bone 6). Its long axis by its bones' spread.
-        lying = [b["position"] for b in ctx.ragdoll_of(dragger, copy)]
+        before = pelvis(ctx, victim, 0x14)
+        lying = [body["position"] for body in body_parts(ctx, dragger, copy)]
+        held_from = lying[0]
+        # Sight across the trunk, on the same floor, to avoid grabbing a limb past the pelvis.
+
         mx, my = (sum(p[0] for p in lying) / len(lying), sum(p[1] for p in lying) / len(lying))
         sxx = sum((p[0] - mx) ** 2 for p in lying)
         syy = sum((p[1] - my) ** 2 for p in lying)
@@ -1106,7 +754,7 @@ class CombatActions:
             if level is not None and (floor := floor_at(x, y)) is not None and abs(floor - level) < 20:
                 spots[side] = [x, y, floor + 2]
         if not spots:
-            raise ctx.failure(f"[{dragger or 'host'}] no spot beside the body's trunk on its floor (bearings {across:.0f}, "
+            raise Inconclusive(f"[{dragger or 'host'}] no spot beside the body's trunk on its floor (bearings {across:.0f}, "
                               f"{(across + 180) % 360:.0f})")
         # Its ends last, pulled along its length: past the head or the feet when its arms hide the trunk from the sides.
         ends = {}
@@ -1120,7 +768,15 @@ class CombatActions:
         # it, and on the pelvis the body pivots (physics.md, "Dragging a corpse").
         # Aimed from the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).
         camera = lambda: ctx.player_command(dragger, {"cmd": "camera"})
-        picked_index = lambda: ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
+        def pick(indices, seconds):
+            def read():
+                ragdoll = reading(ctx, dragger, "ragdoll", actor=copy)
+                return dict(picked=(ragdoll.get("picked") or {}).get("ragdoll_index"))
+
+            last, _ = observe_window(ctx, f"[{dragger or 'host'}] crosshair on a trunk bone", read,
+                                     lambda row: [] if row["picked"] in indices else [f"picked {row['picked']}"], seconds)
+            return last["picked"]
+
         picked = None
         spine = TRUNK_BONES[:-1]
         # Standing, then crouched: the lower eye's ray passes under an arm lying across the trunk.
@@ -1132,17 +788,19 @@ class CombatActions:
             ctx.place_before(dragger, copy, math.dist(spot[:2], held_from[:2]), position=spot)
             if camera().get("state") in (8, 9):
                 ctx.hold_key(dragger, "f", 0.1)
-                ctx.wait_for(f"[{dragger or 'host'}] first person", lambda: camera().get("state") == 0, 5)
+                until(ctx, f"[{dragger or 'host'}] first person", lambda: camera().get("state"),
+                      lambda value: combat.expected(value, 0, "camera"), 5, setup=True)
             # Nudged around each bone, as a player moves the crosshair: an arm across the trunk takes the ray (bone 14).
             ax, ay = math.cos(math.radians(along)), math.sin(math.radians(along))
             nudges = [(0, 0, 0), (0, 0, -8), (0, 0, 8), (8 * ax, 8 * ay, 0), (-8 * ax, -8 * ay, 0)]
             for trunk in spine:
                 for dx, dy, dz in nudges:
-                    at = ctx.ragdoll_of(dragger, copy)[trunk]["position"]
+                    parts = body_parts(ctx, dragger, copy)
+                    if trunk >= len(parts):
+                        raise Inconclusive(f"missing trunk bone {trunk}")
+                    at = parts[trunk]["position"]
                     ctx.turn_to(instance=dragger, face=[at[0] + dx, at[1] + dy, at[2] + dz])
-                    with contextlib.suppress(TestFailure):
-                        ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks a spine bone", lambda: picked_index() in spine, 0.5)
-                    picked = picked_index()
+                    picked = pick(spine, 0.5)
                     picks.append(picked)
                     if picked in spine:
                         break
@@ -1152,45 +810,38 @@ class CombatActions:
                 break
         else:
             # Neither side shows the spine: its pelvis, from the last side.
-            ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[0]["position"])
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks bone 0", lambda: picked_index() == 0, 1)
-            picked = picked_index()
-        if picked not in TRUNK_BONES:
-            seen = camera()
-            looking = seen.get("looking") or {}
-            hit = f"{looking.get('ref') or 0:X} at {looking.get('distance', 0):.0f} units" if looking.get("hit") else "nothing"
-            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} from its sides or ends "
-                              f"(picked {sorted(set(picks), key=str)}; camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, "
-                              f"the view ray meets {hit})")
+            ctx.turn_to(instance=dragger, face=pelvis(ctx, dragger, copy))
+            picked = pick([0], 1)
+        check(ctx, "the crosshair finds a trunk bone", dict(picked=picked, attempts=picks),
+              lambda row: [] if row["picked"] in TRUNK_BONES else [f"last pick {row['picked']}, prior picks {row['attempts']}"],
+              setup=True)
+
         ctx.grab(instance=dragger, target=copy)
-        stood = ctx.player_snapshot(dragger)["placement"]["position"]
-        trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
         try:
-            with trace:
-                ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
-        except TestFailure:
-            log(f"the dragged bodies: {trace.report()}; samples {trace.folder}")
-            raise
-        walked = math.dist(stood, ctx.player_snapshot(dragger)["placement"]["position"])
-        held = ctx.local_player(dragger).get("grabbed") == copy
-        dragged = math.dist(held_from, ctx.ragdoll_of(dragger, copy)[0]["position"])
-        log(f"[{dragger or 'host'}] dragged {dragged:.0f} units by bone {picked}")
-        # Read while still held: what the bones are paired with (a pin shows as a partner they grind on).
-        contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
-        ctx.hold_key(dragger, "e", 0.1)
-        ctx.sneak(dragger, False)
-        if dragged < 5:
-            raise ctx.failure(f"[{dragger or 'host'}] the drag moved its copy only {dragged:.0f} units on its own game "
-                              f"(by bone {picked}; the dragger walked {walked:.0f}, still holding it {held}; "
-                              f"its bones paired with {contacts})")
+            stood = position(ctx.player_snapshot(dragger))
+            trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
+            try:
+                with trace:
+                    ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
+            except TestFailure:
+                log(f"the dragged bodies: {trace.report()}; samples {trace.folder}")
+                raise
+            local = status(ctx, dragger)
+            walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
+            held = (local.get("player") or {}).get("grabbed") == copy
+            dragged = math.dist(held_from, pelvis(ctx, dragger, copy))
+            contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
+        finally:
+            with cleanup(ctx):
+                ctx.hold_key(dragger, "e", 0.1)
+            with cleanup(ctx):
+                ctx.sneak(dragger, False)
+        check(ctx, f"[{dragger or 'host'}] the dragged copy moved",
+              dict(dragged=dragged, walked=walked, held=held, picked=picked, contacts=contacts), combat.drag_started)
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
-        moved = math.dist(before, ctx.ragdoll_of(victim, 0x14)[0]["position"])
-        if moved < dragged / 2:
-            raise ctx.failure(f"[{victim or 'host'}] the dead player's own body lies {moved:.0f} units from where it fell, "
-                              f"the dragger's copy moved {dragged:.0f}: the drag never reached its game")
-        if not ctx.death_state(victim).get("down"):
-            raise ctx.failure(f"[{victim or 'host'}] the victim respawned during the drag (the party left combat)")
+        moved = math.dist(before, pelvis(ctx, victim, 0x14))
+        check(ctx, f"[{victim or 'host'}] the dead player's own body moved",
+              dict(moved=moved, dragged=dragged, down=ctx.death_state(victim).get("down")), combat.dragged)
         return moved
 
 
@@ -1204,11 +855,15 @@ class CombatActions:
                 ctx.turn_to(instance=instance, pitch=-20, rate=20, keep=[{"holding": body}])
                 ctx.act(instance, {"name": "holds it up", "ready": ["takes_input"], "until": [{"for": seconds}],
                                    "seconds": seconds + 2, "keep": [{"holding": body}]})
-            except TestFailure:
+            except (Inconclusive, GameCrash):
+                raise
+            except TestFailure as error:
+                if "holding broke" not in str(error):
+                    raise
                 held = False
         frames = trace.frames(instance, body)
-        if not frames:
-            return {"held": held, "rose": 0.0}
+        if not frames or not frames[0].get("bodies"):
+            raise Inconclusive("lift trace has no bodies")
         start = [b["position"][2] for b in frames[0]["bodies"]]
         rose = max(b["position"][2] - start[i] for f in frames for i, b in enumerate(f["bodies"]) if i < len(start))
         return {"held": held, "rose": round(rose, 1)}
@@ -1219,33 +874,30 @@ class CombatActions:
         body by the pelvis and walks back for `back` s, traced: how far the dragged copy's pelvis moved and for how long
         the grab held (the respawn 10 s after is left to come)."""
         victim = "client" if dragger == "" else ""
-        copy = ctx.other_player(ctx.actors_on(dragger))
+        copy = player_copy(ctx, dragger)
         ctx.place_before(dragger, copy, MELEE_GAP)
         ctx.console_on(victim, "player.damageav health 100000")
         # Its death makes a new copy: found again once dead.
         def dead_copy():
-            found = ctx.other_player(ctx.actors_on(dragger))
-            return found if found and ctx.is_dead(ctx.actor_snapshot(dragger, found)) else None
-        copy = ctx.wait_for(f"[{dragger or 'host'}] the copy dies", dead_copy, 5)
-        ctx.wait_for(f"[{victim or 'host'}] its own body lies still", lambda: not any(b["awake"] for b in ctx.ragdoll_of(victim, 0x14)), 8)
-        ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[0]["position"])
+            row = status(ctx, dragger)
+            form = ctx.other_player(row.get("actors") or {})
+            actor = (row.get("world") or {}).get(str(form)) or {}
+            return dict(form=form, dead=(actor.get("state") or {}).get("dead"))
+
+        copy = until(ctx, f"[{dragger or 'host'}] the copy dies", dead_copy,
+                     lambda row: combat.expected(row["dead"], True, "copy dead"), 5)["form"]
+        body_asleep(ctx, victim, 0x14, 8)
+
+        ctx.turn_to(instance=dragger, face=pelvis(ctx, dragger, copy))
         ctx.grab(instance=dragger, target=copy)
-        if lift:
-            result = ctx.lift_measure(dragger, copy)
-            ctx.hold_key(dragger, "e", 0.1)
-            return result
-        trace = RagdollTrace(ctx, "drag-once", {dragger: {copy: "the dragged copy"}})
-        held = back
-        with trace:
-            try:
-                ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
-            except TestFailure as failure:
-                found = re.search(r"\(([0-9.]+) s\): holding broke", str(failure))
-                held = float(found.group(1)) if found else 0.0
-        ctx.hold_key(dragger, "e", 0.1)
-        frames = trace.frames(dragger, copy)
-        moved = math.dist(frames[0]["bodies"][0]["position"], frames[-1]["bodies"][0]["position"]) if frames else 0.0
-        return {"held": held, "pelvis_moved": round(moved, 1)}
+        try:
+            if lift:
+                return ctx.lift_measure(dragger, copy)
+            held, frames = carry_body(ctx, dragger, copy, back, "drag-once", "the dragged copy")
+        finally:
+            with cleanup(ctx):
+                ctx.hold_key(dragger, "e", 0.1)
+        return {"held": held, "pelvis_moved": round(pelvis_travel(frames), 1)}
 
 
     def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False, alone=False, strip=False):
@@ -1254,43 +906,38 @@ class CombatActions:
         back for `back` s, traced: how far the pelvis moved and for how long the grab held. `alone`: the same in one game
         with no session (vanilla_start(plugin=true)). `strip`: its armor and weapons taken first."""
         if alone:
-            before = set((ctx.game("").read_status() or {}).get("world") or {})
-            ctx.console_on("", f"player.placeatme {base} 1")
-            npc = int(next(iter(ctx.wait_for("[host] the NPC loads", lambda: {key for key in (ctx.game("").read_status() or {}).get("world") or {}
-                                                                              if key not in before}, 10))))
+            npc = spawn_alone(ctx, base)
         else:
             npc = ctx.spawn_host_npc(base, restrained=True)[0]
-        if strip:
-            ctx.console_on("", f"{npc:X}.removeallitems")
-        ctx.console_on("", f"{npc:X}.kill")
-        ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.is_dead(ctx.actor_snapshot("", npc)), 5)
-        body = npc if dragger == "" else ctx.copy_of(dragger, ctx.host_npc_state(npc)["session_id"])
-        ctx.wait_for(f"[{dragger or 'host'}] its body is dead", lambda: ctx.is_dead(ctx.actor_snapshot(dragger, body)), 5)
-        ctx.wait_for(f"[{dragger or 'host'}] its body lies still", lambda: not any(b["awake"] for b in ctx.ragdoll_of(dragger, body)), 15)
-        ctx.place_before(dragger, body, MELEE_GAP)
-        ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, body)[0]["position"])
-        ctx.grab(instance=dragger, target=body)
-        if lift:
-            result = ctx.lift_measure(dragger, body)
-            ctx.hold_key(dragger, "e", 0.1)
-            ctx.console_on("", f"{npc:X}.disable")
-            return result
-        trace = RagdollTrace(ctx, "drag-npc", {dragger: {body: "the dragged corpse"}})
-        held = back
-        with trace:
+        try:
+            if strip:
+                ctx.console_on("", f"{npc:X}.removeallitems")
+            ctx.console_on("", f"{npc:X}.kill")
+            actor_dead(ctx, "", npc, f"[host] {npc:X} dies", 5)
+            body = npc if dragger == "" else ctx.copy_of(dragger, ctx.host_npc_state(npc)["session_id"])
+            actor_dead(ctx, dragger, body, f"[{dragger or 'host'}] its body is dead", 5)
+            body_asleep(ctx, dragger, body, 15)
+            ctx.place_before(dragger, body, MELEE_GAP)
+            ctx.turn_to(instance=dragger, face=pelvis(ctx, dragger, body))
+            ctx.grab(instance=dragger, target=body)
             try:
-                ctx.carry(instance=dragger, held=body, buttons=["back"], seconds=back)
-            except TestFailure as failure:
-                found = re.search(r"\(([0-9.]+) s\): holding broke", str(failure))
-                held = float(found.group(1)) if found else 0.0
-        frames = trace.frames(dragger, body)
-        moved = math.dist(frames[0]["bodies"][0]["position"], frames[-1]["bodies"][0]["position"]) if frames else 0.0
-        result = {"held": held, "pelvis_moved": round(moved, 1), "mass": ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": body}).get("mass")}
-        if moved < 5:  # still held: what its bones meet
-            result["contacts"] = ctx.ragdoll_contacts(dragger, body)
-        ctx.hold_key(dragger, "e", 0.1)
-        ctx.console_on("", f"{npc:X}.disable")
-        return result
+                if lift:
+                    return ctx.lift_measure(dragger, body)
+                held, frames = carry_body(ctx, dragger, body, back, "drag-npc", "the dragged corpse")
+                moved = pelvis_travel(frames)
+                mass = reading(ctx, dragger, "ragdoll", actor=body).get("mass")
+                if not isinstance(mass, dict):
+                    raise Inconclusive("missing corpse mass")
+                result = dict(held=held, pelvis_moved=round(moved, 1), mass=mass)
+                if moved < 5:  # still held: what its bones meet
+                    result["contacts"] = ctx.ragdoll_contacts(dragger, body)
+                return result
+            finally:
+                with cleanup(ctx):
+                    ctx.hold_key(dragger, "e", 0.1)
+        finally:
+            with cleanup(ctx):
+                ctx.console_on("", f"{npc:X}.disable")
 
 
     def drag_rounds(ctx, dragger="", rounds=3, back=1.0, lift=False):
@@ -1298,93 +945,55 @@ class CombatActions:
         victim = "client" if dragger == "" else ""
         results = []
         for _ in range(rounds):
-            ctx.wait_for(f"[{victim or 'host'}] the victim is up", lambda: not ctx.death_state(victim).get("down"), 30)
+            wait_down(ctx, victim, f"[{victim or 'host'}] the victim is up", 30, False)
             results.append(ctx.drag_once(dragger=dragger, back=back, lift=lift))
         return results
 
 
     def shout_at_lying_player(ctx, attacker, health=0, respawn=True):
-        """The other player is pushed down on its own game, then the attacker's three-word shout hits it lying.
-        `health` > 0 leaves it that much health first: Dragonborn.esm's disintegrate effect (its ash pile script,
-        TurnUnDisintegrate01FXS) kills it, and its game runs on, its player respawning with its body, opaque
-        (docs/re/systems/death-disintegrate.md)."""
+        """Push first. A low-health victim with the Black Book reward must disintegrate and return opaque."""
         victim = "client" if attacker == "" else ""
-        copy = ctx.other_player(ctx.actors_on(attacker))
-        if copy is None:
-            raise ctx.failure(f"[{attacker or 'host'}] no copy of the victim")
-        recovery = ctx.actor_value(attacker, 0x14, 86)  # kShoutRecoveryMult
-        words = {(instance, word): ctx.word_state(instance, word)
-                 for instance in ("", "client") for word in UNRELENTING_FORCE_WORDS}
-        def knock(instance, actor):
-            return (ctx.actor_snapshot(instance, actor).get("state") or {}).get("knock", 0)
-        # The disintegrate effect also asks for the Black Book reward (DLC2BlackBookReward3 == 1) and for its caster to
-        # be the Player (GetIsID, judged for the casting player's copy: conditions.md); the guest follows the host's.
-        had_reward = any("= 1" in line for line in ctx.console_on("", "show DLC2BlackBookReward3") or [])
+        copy = player_copy(ctx, attacker)
+        saved = shout_settings(ctx, attacker)
+        had_reward = black_book(ctx, "")
         try:
             if health > 0:
                 ctx.console_on("", "set DLC2BlackBookReward3 to 1")
-                ctx.wait_for("the guest holds the Black Book reward",
-                             lambda: any("= 1" in line for line in ctx.console_on("client", "show DLC2BlackBookReward3") or []), 5)
-            for word in UNRELENTING_FORCE_WORDS:
-                ctx.console_on(attacker, f"player.teachword {word:X}")
-                ctx.console_on(attacker, f"player.unlockword {word:X}")
-            ctx.console_on(attacker, f"player.addshout {UNRELENTING_FORCE:X}")
-            ctx.console_on(attacker, f"player.equipshout {UNRELENTING_FORCE:X}")
-            ctx.console_on(attacker, "player.setav shoutrecoverymult 0")
+                until(ctx, "the guest holds the Black Book reward", lambda: black_book(ctx, "client"),
+                      lambda seen: combat.expected(seen, True, "reward"), 5, setup=True)
+            learn_force(ctx, attacker)
             ctx.console_on(victim, "player.restoreav health 10000")
             ctx.place_before(attacker, copy, 300, bearing=90)
-            ctx.wait_for("the three-word Unrelenting Force shout is equipped",
-                     lambda: ctx.local_player(attacker).get("selected_power") == UNRELENTING_FORCE, 5)
-            ctx.wait_for(f"[{victim or 'host'}] the victim stands before its push", lambda: not knock(victim, 0x14), 25)
+            selected(ctx, attacker, UNRELENTING_FORCE, "the three-word Unrelenting Force shout is equipped")
+            knock_state(ctx, victim, 0x14, "the victim stands before its push", 25, lying=False, setup=True)
             ctx.console_on(victim, "player.pushactoraway player 5")
-            ctx.wait_for(f"[{victim or 'host'}] the victim lies in its ragdoll", lambda: 0 < knock(victim, 0x14) <= 4, 5)
-            ctx.wait_for(f"[{attacker or 'host'}] the victim's copy lies", lambda: 0 < knock(attacker, copy) <= 4, 5)
-            # Hidden by its own camera in first person: after the respawn it is as it was.
-            hidden_before = (ctx.player_snapshot(victim).get("mod") or {}).get("body_hidden")
+            knock_state(ctx, victim, 0x14, "the victim lies in its ragdoll", 5, setup=True)
+            knock_state(ctx, attacker, copy, "the victim's copy lies", 5)
             if health > 0:
-                ctx.console_on(victim, f"player.damageav health {max(0.0, ctx.player_health(victim) - health):g}")
-            before = ctx.player_health(victim)
-            _, since = ctx.engine_events(attacker)
-            frame = ctx.game_frame(attacker)
-            ctx.press(attacker, "shout")
-            try:
-                ctx.wait_for("the shout button is held through a full three-word charge",
-                         lambda: ctx.game_frame(attacker) >= frame + 120, 5)
-            finally:
-                ctx.release(attacker, "shout")
-            ctx.wait_for("the native three-word shout is cast",
-                     lambda: any(e["kind"] == "spell_cast" and e.get("caster") == 0x14 and
-                                 e.get("spell") == UNRELENTING_FORCE_THREE
-                                 for e in ctx.engine_events(attacker, since)[0]), 5)
+                initial = ctx.player_snapshot(victim)
+                hidden = (initial.get("mod") or {}).get("body_hidden")
+                if type(hidden) is not bool:
+                    raise Inconclusive("missing body visibility before the shout")
+                current = measured((initial.get("values") or {}).get("health"), "victim health")
+                ctx.console_on(victim, f"player.damageav health {max(0.0, current - health):g}")
+            before = player_health(ctx, victim)
+            three_words(ctx, attacker, UNRELENTING_FORCE_THREE, "the native three-word shout is cast")
             if health > 0:
-                ctx.wait_for(f"[{victim or 'host'}] the disintegrate effect's script plays its shader on the victim",
-                             lambda: TURN_UN_DISINTEGRATE in (ctx.player_snapshot(victim).get("visuals") or []), 5)
-                ctx.wait_for(f"[{victim or 'host'}] the shout kills the lying victim",
-                             lambda: ctx.is_dead(ctx.player_snapshot(victim)), 5)
-                # Its ash script's end hides its body on its own game, as the shader leaves its copy unseen.
-                ctx.wait_for(f"[{victim or 'host'}] the dead victim's body is hidden, not left lying",
-                             lambda: (ctx.player_snapshot(victim).get("mod") or {}).get("body_hidden"), 10)
+                disintegrates(ctx, victim)
             else:
-                ctx.wait_for(f"[{victim or 'host'}] the shout hits the lying victim",
-                             lambda: (h := ctx.player_health(victim)) is not None and h < before - 1, 5)
-            frame = ctx.game_frame(victim)
-            ctx.wait_for(f"[{victim or 'host'}] the victim's game keeps running",
-                         lambda: ctx.game_frame(victim) >= frame + 120, 10)
+                until(ctx, "the shout hits the lying victim", lambda: ctx.player_health(victim),
+                      lambda now: combat.hit(now, before, 1), 5)
+            start = frame(ctx, victim)
+            until(ctx, "the victim's game keeps running", lambda: frame(ctx, victim),
+                  lambda now: combat.frames(now, start, 120), 10)
             if health > 0 and respawn:
-                def respawned():
-                    snapshot = ctx.player_snapshot(victim)
-                    state = snapshot.get("state") or {}
-                    return (not ctx.is_dead(snapshot) and (snapshot.get("placement") or {}).get("has_3d")
-                            and state.get("alpha", 0) >= 0.99
-                            and (snapshot.get("mod") or {}).get("body_hidden") == hidden_before)
-                ctx.wait_for(f"[{victim or 'host'}] the victim respawns with its body, opaque, shown as before", respawned, 40,
-                             explain=lambda: str(ctx.player_snapshot(victim).get("state")))
+                until(ctx, "the victim respawns with its body, opaque, shown as before",
+                      lambda: visibility(ctx.player_snapshot(victim)), lambda row: magic.opaque(row, hidden), 40)
         finally:
             if health > 0 and not had_reward:
-                ctx.console_on("", "set DLC2BlackBookReward3 to 0")
-            ctx.console_on(attacker, f"player.setav shoutrecoverymult {recovery:g}")
-            for (instance, word), (known, unlocked) in words.items():
-                ctx.player_command(instance, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
+                with cleanup(ctx):
+                    ctx.console_on("", "set DLC2BlackBookReward3 to 0")
+            restore_force(ctx, attacker, saved)
 
 
     def body_report(ctx, instance):
@@ -1394,13 +1003,12 @@ class CombatActions:
         def part(snapshot):
             return {"position": (snapshot.get("placement") or {}).get("position"), "pose": snapshot.get("pose"),
                     "ragdoll": snapshot.get("ragdoll"), "knock": (snapshot.get("state") or {}).get("knock"),
-                    "dead": ctx.is_dead(snapshot), "alpha": (snapshot.get("state") or {}).get("alpha"),
+                    "dead": (snapshot.get("state") or {}).get("dead"), "alpha": (snapshot.get("state") or {}).get("alpha"),
                     "body_hidden": (snapshot.get("mod") or {}).get("body_hidden"),
                     "visuals": snapshot.get("visuals"), "has_3d": (snapshot.get("placement") or {}).get("has_3d"),
                     "shown": {k: (snapshot.get("mod") or {}).get(k)
-                              for k in ("visuals_shown", "fade_state", "pose_visibility", "components")}}
-        copy = ctx.other_player(ctx.actors_on(other))
-        return {"own": part(ctx.player_snapshot(instance)), "copy": part(ctx.actor_snapshot(other, copy) if copy else {})}
+                              for k in ("visuals_shown", "fade_state", "pose_visibility")}}
+        return {"own": part(ctx.player_snapshot(instance)), "copy": part(copy_snapshot(ctx, other))}
 
 
     def alpha_trace(ctx, victim, seconds=30.0):
@@ -1410,9 +1018,8 @@ class CombatActions:
         lines, last, end = [], None, time.time() + seconds
         while time.time() < end:
             own = ctx.player_snapshot(victim)
-            copy = ctx.other_player(ctx.actors_on(other))
-            mirror = ctx.actor_snapshot(other, copy) if copy else {}
-            now = ((own.get("state") or {}).get("alpha"), ctx.is_dead(own), (mirror.get("state") or {}).get("alpha"))
+            mirror = copy_snapshot(ctx, other)
+            now = ((own.get("state") or {}).get("alpha"), (own.get("state") or {}).get("dead"), (mirror.get("state") or {}).get("alpha"))
             if now != last:
                 lines.append(f"{seconds - (end - time.time()):5.1f}s own alpha {now[0]} dead {now[1]}, copy alpha {now[2]}")
                 last = now
@@ -1421,115 +1028,59 @@ class CombatActions:
 
 
     def fus_ro_dah_player(ctx, attacker):
-        """Use the real three-word shout on the other player; both games see the fall and recovery."""
-        recovery = ctx.actor_value(attacker, 0x14, 86)  # kShoutRecoveryMult
-        words = {(instance, word): ctx.word_state(instance, word)
-                 for instance in ("", "client") for word in UNRELENTING_FORCE_WORDS}
+        """Both games see the fall and recovery after the full three-word shout."""
+        saved = shout_settings(ctx, attacker)
         try:
             victim = "client" if attacker == "" else ""
-            copy = ctx.other_player(ctx.actors_on(attacker))
-            if copy is None:
-                raise ctx.failure(f"[{attacker or 'host'}] no copy of the victim")
-            for word in UNRELENTING_FORCE_WORDS:
-                ctx.console_on(attacker, f"player.teachword {word:X}")
-                ctx.console_on(attacker, f"player.unlockword {word:X}")
-            ctx.console_on(attacker, f"player.addshout {UNRELENTING_FORCE:X}")
-            ctx.console_on(attacker, f"player.equipshout {UNRELENTING_FORCE:X}")
-            ctx.console_on(attacker, "player.setav shoutrecoverymult 0")
+            copy = player_copy(ctx, attacker)
+            learn_force(ctx, attacker)
             ctx.console_on(attacker, "player.restoreav health 10000")
             ctx.console_on(victim, "player.restoreav health 10000")
-            if ctx.player_cell(victim) == 0x32AE7:
-                moved = ctx.game_frame(victim)
-                stage_xy = [700.0, 2048.0]
-                ctx.player_command(victim, {"cmd": "place", "position": [stage_xy[0], stage_xy[1], 6978.0]})
-                def victim_staged():
-                    if ctx.game_frame(victim) < moved + 3:
-                        return False
-                    if ctx.local_player(victim).get("character_state") != ON_GROUND:
-                        return False
-                    if ctx.graph_bools(victim, "bInJumpState")["bInJumpState"]:
-                        return False
-                    copy_pos = (ctx.actor_snapshot(attacker, copy).get("placement") or {}).get("position")
-                    return bool(copy_pos) and distance(copy_pos[:2], stage_xy) < 15
-                ctx.wait_for(f"[{victim or 'host'}] stands on QASmoke's clear hall floor", victim_staged, 5)
-                ctx.place_before(attacker, copy, 300, bearing=270)  # shout east down the obstacle-free hall
-            else:
-                ctx.place_before(attacker, copy, 300)
-            ctx.wait_for("the three-word Unrelenting Force shout is equipped",
-                     lambda: ctx.local_player(attacker).get("selected_power") == UNRELENTING_FORCE, 5)
+            stage_shout(ctx, attacker, victim, copy)
+            selected(ctx, attacker, UNRELENTING_FORCE, "the three-word Unrelenting Force shout is equipped")
             start = ctx.my_position(victim)
-            _, since = ctx.engine_events(attacker)
-            def knock(instance, actor):
-                return (ctx.actor_snapshot(instance, actor).get("state") or {}).get("knock", 0)
-            frame = ctx.game_frame(attacker)
-            ctx.press(attacker, "shout")
-            try:
-                ctx.wait_for("the shout button is held through a full three-word charge",
-                         lambda: ctx.game_frame(attacker) >= frame + 120, 5)
-            finally:
-                ctx.release(attacker, "shout")
-            ctx.wait_for("the native three-word shout is cast, rather than its weaker versions",
-                     lambda: any(e["kind"] == "spell_cast" and e.get("caster") == 0x14 and
-                                 e.get("spell") == UNRELENTING_FORCE_THREE
-                                 for e in ctx.engine_events(attacker, since)[0]), 5)
-            ctx.wait_for(f"[{victim or 'host'}] the victim's own player is knocked down",
-                     lambda: 0 < knock(victim, 0x14) <= 4, 5)
-            ctx.wait_for(f"[{attacker or 'host'}] the victim's copy is knocked down",
-                     lambda: 0 < knock(attacker, copy) <= 4, 5)
-            ctx.wait_for(f"[{victim or 'host'}] the shout displaces the victim",
-                     lambda: distance(ctx.my_position(victim)[:2], start[:2]) > 30, 5)
-            ctx.wait_for(f"[{victim or 'host'}] the victim gets up alive",
-                     lambda: not knock(victim, 0x14) and not ctx.is_dead(ctx.player_snapshot(victim)), 25)
-            ctx.wait_for("the copy gets up with its owner", lambda: not knock(attacker, copy), 5)
-            ctx.face(victim, ctx.other_player(ctx.actors_on(victim)))
-            before_walk = ctx.my_position(victim)
-            ctx.press(victim, "forward")
-            try:
-                ctx.wait_for("the recovered player can walk again",
-                         lambda: distance(ctx.my_position(victim)[:2], before_walk[:2]) > 30, 5)
-            finally:
-                ctx.release(victim, "forward")
+            three_words(ctx, attacker, UNRELENTING_FORCE_THREE, "the native three-word shout is cast")
+            knock_state(ctx, victim, 0x14, "the victim is knocked down", 5)
+            knock_state(ctx, attacker, copy, "the victim's copy is knocked down", 5)
+            until(ctx, "the shout displaces the victim", lambda: ctx.my_position(victim),
+                  lambda at: combat.moved(at, start, 30, horizontal=True), 5)
+            knock_state(ctx, victim, 0x14, "the victim gets up alive", 25, lying=False, alive=True)
+            knock_state(ctx, attacker, copy, "the copy gets up with its owner", 5, lying=False)
+            ctx.face(victim, player_copy(ctx, victim))
+            walk(ctx, victim, "the recovered player can walk again", 30)
         finally:
-            ctx.console_on(attacker, f"player.setav shoutrecoverymult {recovery:g}")
-            for (instance, word), (known, unlocked) in words.items():
-                ctx.player_command(instance, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
+            restore_force(ctx, attacker, saved)
 
 
     def spell_hits_host_npc(ctx, spell, name):
-        """Client casts `spell` at the host's NPC. The host's real NPC must take the damage, and the
-        client's copy must only ever show the host's value: a copy that drops below its owner applied
-        the effect itself (two games simulating one actor)."""
+        """The copy must never take the spell independently of the host."""
         npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
         ctx.give_spell("client", spell)
         ctx.place_before("client", copy, SPELL_GAP)
         ctx.draw("client")
-        before = ctx.host_npc_health(npc)
-        worst_gap = 0.0
-        def landed():
-            nonlocal worst_gap
-            owner, mirror = ctx.host_npc_health(npc), ctx.actors_on("client").get(str(copy), {}).get("health")
-            if owner is not None and mirror is not None:
-                worst_gap = max(worst_gap, owner - mirror)
-            return owner is not None and owner < before - 1 and owner
+        before = npc_health(ctx, npc)
+
+        def read():
+            row = dict(before=before, owner=ctx.host_npc_health(npc),
+                       copy=ctx.actors_on("client").get(str(copy), {}).get("health"))
+            if differences := combat.spell_damage(row):
+                check(ctx, "the copy applied the spell itself", row, lambda _: differences)
+            return row
+
         try:
             ctx.cast_spell("client", copy, spell)
-            after = ctx.wait_for(f"[host] the client's {name} lands", landed, 3)
+            until(ctx, f"[host] the guest's {name} lands", read, combat.spell_landed, 3)
         finally:
-            ctx.stop_casting("client")
-        log(f"host's NPC health {before:.0f} -> {after:.0f}")
-        if worst_gap > 5:
-            raise ctx.failure(f"the client's copy dropped {worst_gap:.0f} below the host's real NPC: the client applied the spell itself")
-        ctx.copy_health_matches(npc, copy)
-        ctx.health_bar_shows("client", copy)
+            with cleanup(ctx):
+                ctx.stop_casting("client")
+        health_feedback(ctx, npc, copy)
         ctx.hold()
 
-
     def kill_credit(ctx, weapon):
+        """The guest attacks through the final blow. The host must credit that character."""
         npc, _, copy = ctx.spawn_host_npc(WOLF, restrained=True)
-        client_on_host = ctx.other_player(ctx.actors_on(""))
-        dead = lambda: ctx.host_world(npc).get("state", {}).get("dead")
-        # In front of its head, as a player would face it (its heading: 0 north, clockwise).
-        front = math.degrees(ctx.actors_on("client")[str(copy)]["rotation"][2])
+        guest = player_copy(ctx, "")
+        front = heading(ctx.actors_on("client").get(str(copy), {}))
         with GodMode(ctx):
             if weapon == "spell":
                 ctx.give_spell("client", FIREBOLT)
@@ -1538,62 +1089,47 @@ class CombatActions:
                 ctx.give_sword("client")
                 ctx.place_before("client", copy, MELEE_GAP, front)
             ctx.draw("client")
-            # A killing blow can start a kill move instead. Wait for the final blow in that case.
-            in_kill_move = lambda: ctx.player_command("", {"cmd": "kill_move_check", "attacker": npc, "victim": npc})["in_kill_move"]
             for hit in range(1, 16):
-                before = ctx.host_npc_health(npc)
-                if weapon == "spell":
-                    ctx.cast_spell("client", copy, FIREBOLT)
-                    ctx.hit_lands(npc, before, f"hit {hit}", 3)
-                else:
-                    ctx.attack("client")
-                    ctx.wait_for(f"[host] hit {hit} lands or starts a kill move",
-                             lambda: (h := ctx.host_npc_health(npc)) is not None and h < before - 0.5 or in_kill_move(), 3)
-                if dead() or in_kill_move():
+                if strike_wolf(ctx, npc, copy, guest, weapon, hit):
                     break
-                if hit == 1 and weapon == "melee":  # the copy shows the host's health, the guest's HUD its bar
-                    ctx.copy_health_matches(npc, copy)
-                    ctx.health_bar_shows("client", copy)
-            ctx.wait_for("[host] the wolf dies", dead, 8)
-        killer = ctx.wait_for("[host] killer recorded", lambda: ctx.host_world(npc).get("ai", {}).get("killer"), 5)
-        if killer != client_on_host:
-            raise ctx.failure(f"host records killer {killer:08X}, expected the client's character {client_on_host:08X}")
-        log(f"host's wolf killed by the client's character {killer:08X} after {hit} hits")
-        ctx.wait_on("client", "the wolf's copy dies too", lambda actors: actors.get(str(copy), {}).get("dead"), 5)
-        # The death plays out: the copy's body comes to rest where its owner's lies.
-        rest = ctx.wait_for("[host] the wolf's body comes to rest",
-                        ctx.comes_to_rest(lambda: ctx.host_world(npc)["placement"]["position"]), 10)
-        ctx.wait_on("client", "the copy's body lies with it",
-                lambda actors: distance((actors.get(str(copy)) or {}).get("actual") or [1e9] * 3, rest) <= POSITION_TOLERANCE, 3)
+                if hit == 1 and weapon == "melee":
+                    health_feedback(ctx, npc, copy)
+            actor_dead(ctx, "", npc, "[host] the wolf dies", 8)
+        killer = until(ctx, "[host] killer recorded", lambda: (ctx.host_world(npc).get("ai") or {}).get("killer"),
+                       lambda value: [] if combat.require(value, "killer", int) else ["no killer yet"], 5)
+        check(ctx, f"[host] guest credited after {hit} hits", killer,
+              lambda value: combat.expected(value, guest, "killer"))
+        until(ctx, "[guest] the wolf's copy dies too", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+              lambda dead: combat.expected(dead, True, "copy dead"), 5)
+        body_at_rest(ctx, npc, copy)
         ctx.hold()
 
 
     def active_spells(ctx, instance, actor):
         """The spells of the actor's active effects in that game."""
-        _game = ctx.game(instance)
-        effects = (((_game.read_status() or {}).get("world") or {}).get(str(actor)) or {}).get("effects") or []
-        return {e.get("spell") for e in effects}
-
+        return set(effect_ids(ctx.actor_snapshot(instance, actor)))
 
     def shown_visuals(ctx, instance, form_id):
-        """The shaders and art in that game's list on the actor, the finished ones still fading out too: a one-shot
-        hit shader is finished from its start ("visuals" leaves those out)."""
-        _game = ctx.game(instance)
-        return set(((((_game.read_status() or {}).get("world") or {}).get(str(form_id)) or {}).get("mod") or {}).get("visuals_shown") or [])
-
+        """Include the one-shot shaders that are already fading out."""
+        shown = (ctx.actor_snapshot(instance, form_id).get("mod") or {}).get("visuals_shown")
+        if not isinstance(shown, list):
+            raise Inconclusive(f"missing visuals for {form_id:X}")
+        return set(shown)
 
     def cell_objects(ctx, instance):
-        """The doors and containers in that game's cell, by reference id ({"cmd": "objects"})."""
-        _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "objects"}) or {}
-        return {o["id"]: o for o in response.get("objects", [])}
+        """An unavailable cell is different from a cell with no doors."""
+        objects = reading(ctx, instance, "objects").get("objects")
+        if not isinstance(objects, list) or any(not isinstance(o, dict) or type(o.get("id")) is not int
+                                               or type(o.get("load_door")) is not bool for o in objects):
+            raise Inconclusive(f"[{instance or 'host'}] invalid cell references")
+        return {o["id"]: o for o in objects}
 
 
     def inner_door(ctx):
         """A door in the host's cell that is not a load door (QASmoke has two), closed."""
         doors = [o for o in ctx.cell_objects("").values() if o["door"] and not o["load_door"]]
         if not doors:
-            raise ctx.failure("no door in the host's cell that stays in it")
+            raise Inconclusive("no door in the host's cell that stays in it")
         return min(doors, key=lambda o: o["id"])["id"]
 
 
@@ -1619,3 +1155,779 @@ class CombatActions:
         o = ctx.cell_objects(instance).get(door, {})
         return (o.get("locked"), o.get("lock_level")) if o.get("has_lock") else (False, None)
 
+
+GAMES = ("", "client")
+
+
+def combat_sample(ctx, actor, place, start):
+    read = reading(ctx, "", "combat_targets", actor=actor)
+    target, at = read.get("controller_target"), read.get("target_position")
+    if type(target) is not int:
+        raise Inconclusive(f"missing controller target for {actor:X}")
+    predicted = read.get("target_predicted")
+    reach, margin = read.get("close_range"), read.get("margin")
+    close = next((node for node in read.get("behavior", []) if "CloseMovement" in node), "")
+    candidates = [(f"{c['actor']:X}", c["detection"], c["flags"], round(c["light"]) if "light" in c else None,
+                   round(c["raw_light"]) if "raw_light" in c else None, c.get("line_of_sight")) for c in read["candidates"]]
+    return dict(t=round(time.monotonic() - start, 1), target=f"{target:X}",
+                gap=round(math.dist(place[:2], at[:2])) if place and at else None,
+                predicted_off=round(math.dist(at[:2], predicted[:2])) if at and predicted else None,
+                range=round(reach + margin) if reach is not None and margin is not None else None,
+                path_state=read.get("target_path_state"), path_points=read.get("target_path_points"),
+                branch=close.rsplit(" > ", 2)[-2:], state=read.get("combat_state"),
+                lost=read.get("target_lost"), detected=read.get("detected"), candidates=candidates)
+
+
+def measured(value, label):
+    if type(value) not in (float, int) or not math.isfinite(value):
+        raise Inconclusive(f"missing or invalid {label}: {value!r}")
+    return value
+
+
+def count_item(ctx, game, form):
+    count = ctx.item_count(game, 0x14, form)
+    if type(count) is not int:
+        raise Inconclusive(f"[{game or 'host'}] missing item count for {form:X}")
+    return count
+
+
+def player_copy(ctx, game):
+    copy = ctx.other_player(ctx.actors_on(game))
+    if not copy:
+        raise Inconclusive(f"[{game or 'host'}] no copy of the other player")
+    return copy
+
+
+def player_health(ctx, game):
+    return measured(ctx.player_health(game), f"[{game or 'host'}] health")
+
+
+def npc_health(ctx, npc):
+    return measured(ctx.host_npc_health(npc), f"host NPC {npc:X} health")
+
+
+def position(row):
+    value = (row.get("placement") or {}).get("position")
+    try:
+        return combat.point(value)
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+
+
+def heading(row):
+    values = row.get("rotation")
+    if not isinstance(values, list) or len(values) != 3:
+        raise Inconclusive(f"missing rotation: {values}")
+    return math.degrees(measured(values[2], "heading"))
+
+
+def copy_near_death(ctx, game, copy, limit, seconds, *, strict=False):
+    def read():
+        actor = ctx.actors_on(game).get(str(copy)) or {}
+        return dict(health=actor.get("health"), rotation=actor.get("rotation"))
+
+    return until(ctx, f"[{game or 'host'}] copy {copy:X} is one hit from death", read,
+                 lambda actor: combat.nearly_dead(actor["health"], limit, strict=strict), seconds, setup=True)
+
+
+def wound_player(ctx, victim, remaining=3):
+    health = player_health(ctx, victim)
+    if health > remaining:
+        ctx.console_on(victim, f"player.damageav health {health - remaining:.6f}")
+
+
+def wait_down(ctx, game, label, seconds, down=True):
+    return until(ctx, label, lambda: ctx.death_state(game).get("down"),
+                 lambda value: combat.expected(value, down, f"[{game or 'host'}] down"), seconds)
+
+
+def actor_dead(ctx, game, actor, label, seconds):
+    return until(ctx, label, lambda: (ctx.actor_snapshot(game, actor).get("state") or {}).get("dead"),
+                 lambda value: combat.expected(value, True, f"{actor:X} dead"), seconds)
+
+
+def graph_flag(ctx, game, name):
+    reply = reading(ctx, game, "graph_bool", actor=0x14, names=[name])
+    value = (reply.get("values") or {}).get(name)
+    if reply.get("missing") != [] or type(value) is not bool:
+        raise Inconclusive(f"[{game or 'host'}] missing graph variable {name}")
+    return value
+
+
+def walk(ctx, game, label, minimum):
+    start = ctx.my_position(game)
+    ctx.press(game, "forward")
+    try:
+        until(ctx, label, lambda: ctx.my_position(game),
+              lambda now: combat.moved(now, start, minimum, horizontal=True), 5)
+    finally:
+        with cleanup(ctx):
+            ctx.release(game, "forward")
+
+
+def camera(ctx, game, label, *, third=False):
+    mode = CAMERA_STATES.index("third person") if third else None
+    return check(ctx, f"[{game or 'host'}] {label}", reading(ctx, game, "camera"),
+                 lambda view: death.camera(view, CHARACTER_LAYER, mode))
+
+
+def spectate(ctx, game):
+    until(ctx, "spectator camera has a standing player", lambda: ctx.death_state(game).get("spectating"),
+          lambda who: [] if combat.require(who, "spectating", int) else ["no spectator target"], 10)
+    camera(ctx, game, "spectating")
+    ctx.player_command(game, {"cmd": "first_person"})
+    third = CAMERA_STATES.index("third person")
+    view = until(ctx, f"[{game or 'host'}] spectator returns to third person", lambda: reading(ctx, game, "camera"),
+                 lambda row: combat.expected(row.get("state"), third, "camera state"), 3)
+    check(ctx, "spectating after the POV key", view, lambda row: death.camera(row, CHARACTER_LAYER, third))
+
+
+def health_feedback(ctx, npc, copy):
+    ctx.copy_health_matches(npc, copy)
+    ctx.health_bar_shows("client", copy)
+
+
+def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
+    anchor = None
+    since = None
+
+    def read():
+        nonlocal anchor, since
+        at = combat.point(position_of())
+        now = time.monotonic()
+        if anchor is None or math.dist(at, anchor) > 2:
+            anchor, since = at, now
+        return dict(position=at, anchor=anchor, still=now - since)
+
+    return until(ctx, label, read, lambda row: combat.elapsed(row["still"], seconds), 10, setup=setup)["position"]
+
+
+def body_at_rest(ctx, npc, copy):
+    rest = comes_to_rest(ctx, "[host] the wolf's body comes to rest",
+                         lambda: (ctx.host_world(npc).get("placement") or {}).get("position"), 0.5)
+    until(ctx, "[guest] the copy's body lies with it",
+          lambda: dict(owner=rest, copy=ctx.actors_on("client").get(str(copy), {}).get("actual")),
+          lambda row: combat.together(row, POSITION_TOLERANCE), 3)
+
+
+def kill_opportunity(ctx, game, victim):
+    reply = reading(ctx, game, "kill_move_check", victim=victim)
+    return dict(victim=victim, **{k: reply.get(k) for k in ("should_attack_kill", "attack_target", "killable")})
+
+
+def asked_damage(ctx, game):
+    value = (counters(ctx, game).get("health asked") or {}).get("sum")
+    if type(value) is not int:
+        raise Inconclusive(f"[{game or 'host'}] missing requested damage counter")
+    return value
+
+
+def victim_health(ctx, attacker, victim, copy):
+    return dict(owner=ctx.player_health(victim), copy=ctx.actors_on(attacker).get(str(copy), {}).get("health"))
+
+
+def observe_hit(ctx, attacker, victim, copy, weapon, before, initial):
+    label = f"[{victim or 'host'}]"
+    until(ctx, f"{label} the victim takes the {weapon}", lambda: ctx.player_health(victim),
+          lambda health: combat.hit(health, before), 3)
+    matched = until(ctx, "the attacker's copy shows the victim's health",
+                    lambda: victim_health(ctx, attacker, victim, copy), combat.health_matches, 5)
+    start = time.monotonic()
+
+    def read():
+        snapshot = ctx.player_snapshot(victim)
+        return dict(after=(snapshot.get("values") or {}).get("health"), target=(snapshot.get("ai") or {}).get("combat_target"),
+                    settled=matched["owner"], elapsed=time.monotonic() - start)
+
+    def observed(row):
+        if combat.number(row["after"], "victim health") < row["settled"] - 0.5:
+            return []  # Stop immediately and judge the second drop with the hit counter.
+        return combat.elapsed(row["elapsed"], 1)
+
+    final = until(ctx, f"{label} one second with no second hit", read, observed, 2)
+    asked = (asked_damage(ctx, attacker) - initial) / 100
+    check(ctx, f"{label} one {weapon} hit", dict(final, weapon=weapon, before=before, asked=asked), combat.single_hit)
+
+
+def effect_ids(snapshot):
+    try:
+        return sorted(magic.active_spells(snapshot.get("effects")))
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+
+
+def strike_wolf(ctx, npc, copy, guest, weapon, hit):
+    before = npc_health(ctx, npc)
+
+    def outcome():
+        wolf = ctx.host_world(npc)
+        dead = (wolf.get("state") or {}).get("dead")
+        # KillMove reports the lead's flag and requires two distinct loaded actors.
+        paired = None if dead is True else reading(ctx, "", "kill_move_check", attacker=npc, victim=guest).get("in_kill_move")
+        return dict(health=(wolf.get("values") or {}).get("health"), dead=dead, paired=paired)
+
+    if weapon == "spell":
+        ctx.cast_spell("client", copy, FIREBOLT)
+    else:
+        ctx.attack("client")
+    row = until(ctx, f"[host] {weapon} hit {hit} lands" + (" or starts a kill move" if weapon == "melee" else ""),
+                outcome, lambda state: combat.wolf_hit(state, before, spell=weapon == "spell"), 3)
+    return row["dead"] or row["paired"]
+
+
+def shout_settings(ctx, attacker):
+    recovery = measured(ctx.actor_value(attacker, 0x14, 86), "shout recovery")
+    words = {(game, word): ctx.word_state(game, word) for game in GAMES for word in UNRELENTING_FORCE_WORDS}
+    return recovery, words
+
+
+def learn_force(ctx, attacker):
+    for word in UNRELENTING_FORCE_WORDS:
+        ctx.console_on(attacker, f"player.teachword {word:X}")
+        ctx.console_on(attacker, f"player.unlockword {word:X}")
+    ctx.console_on(attacker, f"player.addshout {UNRELENTING_FORCE:X}")
+    ctx.console_on(attacker, f"player.equipshout {UNRELENTING_FORCE:X}")
+    ctx.console_on(attacker, "player.setav shoutrecoverymult 0")
+
+
+def restore_force(ctx, attacker, saved):
+    recovery, words = saved
+    with cleanup(ctx):
+        ctx.console_on(attacker, f"player.setav shoutrecoverymult {recovery:g}")
+    for (game, word), (known, unlocked) in words.items():
+        with cleanup(ctx):
+            ctx.player_command(game, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
+
+
+def black_book(ctx, game):
+    lines = ctx.console_on(game, "show DLC2BlackBookReward3")
+    if not lines or not any("=" in line for line in lines):
+        raise Inconclusive("Black Book reward not reported")
+    return any("= 1" in line for line in lines)
+
+
+def stage_shout(ctx, attacker, victim, copy):
+    cell = ctx.player_cell(victim)
+    if not cell:
+        raise Inconclusive("missing victim cell")
+    if cell != 0x32AE7:
+        ctx.place_before(attacker, copy, 300)
+        return
+    start = frame(ctx, victim)
+    spot = [700.0, 2048.0, 6978.0]
+    ctx.player_command(victim, {"cmd": "place", "position": spot})
+
+    def read():
+        row = status(ctx, victim)
+        return dict(frame=(row.get("frames") or {}).get("frames"), footing=(row.get("player") or {}).get("character_state"),
+                    jumping=graph_flag(ctx, victim, "bInJumpState"), copy=position(ctx.actor_snapshot(attacker, copy)))
+
+    until(ctx, "the victim stands on QASmoke's clear hall floor", read,
+          lambda row: magic.staged(row, start, spot, ON_GROUND), 5, setup=True)
+    ctx.place_before(attacker, copy, 300, bearing=270)
+
+
+def knock_state(ctx, game, actor, label, seconds, *, lying=True, alive=False, setup=False):
+    def read():
+        state = ctx.actor_snapshot(game, actor).get("state") or {}
+        return dict(knock=state.get("knock"), dead=state.get("dead"))
+
+    until(ctx, f"[{game or 'host'}] {label}", read,
+          lambda row: magic.knocked(row, lying=lying, alive=alive), seconds, setup=setup)
+
+
+def visibility(actor):
+    state = actor.get("state") or {}
+    return dict(dead=state.get("dead"), alpha=state.get("alpha"), hidden=(actor.get("mod") or {}).get("body_hidden"),
+                has_3d=(actor.get("placement") or {}).get("has_3d"))
+
+
+def disintegrates(ctx, victim):
+    until(ctx, "the disintegration shader plays on the victim", lambda: ctx.player_snapshot(victim).get("visuals"),
+          lambda seen: magic.visuals(seen, [TURN_UN_DISINTEGRATE]), 5)
+    actor_dead(ctx, victim, 0x14, "the shout kills the lying victim", 5)
+    until(ctx, "the dead victim's body is hidden", lambda: visibility(ctx.player_snapshot(victim)),
+          lambda row: combat.expected(row["hidden"], True, "body hidden"), 10)
+
+
+def layer_ray(ctx, game, start, end):
+    ray = reading(ctx, game, "ray", **{"from": start, "to": end, "layer": 30}).get("ray")
+    if not isinstance(ray, dict) or type(ray.get("hit")) is not bool:
+        raise Inconclusive(f"no ray from {start} to {end}")
+    if ray["hit"]:
+        try:
+            combat.point(ray.get("point"), "hit point")
+            combat.require(ray.get("layer"), "hit layer", int)
+        except Missing as error:
+            raise Inconclusive(str(error)) from error
+    return ray
+
+
+def chest_ray(anchor, start):
+    try:
+        a, b = combat.point(anchor), combat.point(start)
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+    way = [b[i] - a[i] for i in range(2)]
+    length = math.hypot(*way) or 1.0
+    # Start past the standing player's capsule.
+    return [a[0] + way[0] / length * 40, a[1] + way[1] / length * 40, a[2] + 100], [*b[:2], b[2] + 100]
+
+
+def sword_inventory(ctx, victim):
+    return dict(loose={game: sorted(ctx.loose_swords(game)) for game in GAMES},
+                carried=count_item(ctx, victim, IRON_SWORD))
+
+
+def possessions(actor):
+    try:
+        hands = combat.ids((actor.get("state") or {}).get("hands"), "hands", 2)
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+    return dict(magicka=measured((actor.get("values") or {}).get("magicka"), "magicka"),
+                effects=effect_ids(actor), hands=hands)
+
+
+def copy_snapshot(ctx, game):
+    row = ctx.game(game).read_status(live=True) or {}
+    copy = ctx.other_player(row.get("actors") or {})
+    return (row.get("world") or {}).get(str(copy)) or {}
+
+
+def fight_player(ctx, victim, survivor, npc, copy, guest):
+    ctx.place_before(victim, copy if victim else npc, MELEE_GAP)
+    if not victim:
+        ctx.place_before(survivor, copy, SURVIVOR_GAP)
+    else:
+        until(ctx, "the host sees the victim beside the staged enemy",
+              lambda: dict(owner=ctx.my_position(victim), copy=position(ctx.actor_snapshot("", guest))),
+              lambda pair: combat.together(pair, 4, strict=True), 10, setup=True)
+    wound_player(ctx, victim, 5)
+    target, observer = (guest, 0x14) if victim else (0x14, guest)
+    ctx.console_on("", f"{npc:X}.startcombat {target:X}")
+
+    def attack():
+        host = status(ctx, "")
+        local = status(ctx, victim) if victim else host
+        wolf = (host.get("world") or {}).get(str(npc)) or {}
+        seen = (local.get("world") or {}).get(str(copy if victim else npc)) or {}
+        player = local.get("player") or {}
+        return dict(down=((local.get("game") or {}).get("death") or {}).get("down"),
+                    target=(wolf.get("ai") or {}).get("combat_target"), health=player.get("health"),
+                    player=player.get("position"), wolf=(seen.get("placement") or {}).get("position"),
+                    visibility=(seen.get("mod") or {}).get("pose_visibility"))
+
+    until(ctx, "the enemy's hit kills the player", attack, lambda row: combat.expected(row["down"], True, "down"), 15)
+    if survivor == "":
+        ctx.console_on("", "player.setav invisibility 0")
+    # A frozen actor cannot take a new target.
+    ctx.console_on("", f"{npc:X}.startcombat {observer:X}")
+    until(ctx, "the enemy turns on the standing player", lambda: (ctx.host_world(npc).get("ai") or {}).get("combat_target"),
+          lambda current: combat.expected(current, observer, "wolf target"), 5)
+    ctx.freeze("", npc)
+
+
+def witness_death(ctx, victim, survivor, swords, travel):
+    check(ctx, "the downed player is dead", (ctx.player_snapshot(victim).get("state") or {}).get("dead"),
+          lambda value: combat.expected(value, True, "dead"))
+    camera(ctx, victim, "the death camera")
+    until(ctx, "the other game's copy dies with its owner",
+          lambda: (copy_snapshot(ctx, survivor).get("state") or {}).get("dead"),
+          lambda value: combat.expected(value, True, "copy dead"), 5)
+    if swords is not None:
+        check(ctx, "the dead player keeps its sword", sword_inventory(ctx, victim),
+              lambda row: death.retained(row, swords))
+    if not travel:
+        form = player_copy(ctx, survivor)
+        trace = RagdollTrace(ctx, "death-spectate", {victim: {0x14: "the dead player"}, survivor: {form: "its copy"}})
+        try:
+            with trace:
+                ctx.ragdoll_lies_as_owner(victim, 0x14, survivor, form, trace)
+        except TestFailure:
+            log(f"the dead player's bodies: {trace.report()}; samples {trace.folder}")
+            raise
+    spectate(ctx, victim)
+
+
+def hold_death(ctx, victim, survivor, npc):
+    def fighting():
+        local = status(ctx, victim)
+        host = status(ctx, "") if victim else local
+        wolf = (host.get("world") or {}).get(str(npc)) or {}
+        return dict(status=((local.get("game") or {}).get("death") or {}).get("status"),
+                    target=(wolf.get("ai") or {}).get("combat_target"))
+
+    until(ctx, "the host counts combat against the standing player", fighting,
+          lambda row: combat.expected(row["status"], "You have fallen. The party is still fighting.", "death status"), 5)
+    started = time.monotonic()
+
+    def read():
+        local = status(ctx, victim)
+        own = (local.get("world") or {}).get("20") or {}
+        row = dict(online=(local.get("line") or {}).get("online"),
+                   down=((local.get("game") or {}).get("death") or {}).get("down"),
+                   dead=(own.get("state") or {}).get("dead"),
+                   copy_dead=(copy_snapshot(ctx, survivor).get("state") or {}).get("dead"),
+                   elapsed=time.monotonic() - started)
+        if differences := death.during_combat(row):
+            check(ctx, "death persists through combat", row, lambda _: differences)
+        return row
+
+    until(ctx, "the vanilla five-second death reload never fires", read, death.held, 8)
+
+
+def travel_while_dead(ctx, victim, npc):
+    ctx.both_go(INN)
+    row = status(ctx, victim)
+    actor = (row.get("world") or {}).get("20") or {}
+    check(ctx, "party travel keeps the follower dead",
+          dict(dead=(actor.get("state") or {}).get("dead"), down=((row.get("game") or {}).get("death") or {}).get("down")),
+          lambda values: [p for k, v in values.items() for p in combat.expected(v, True, k)])
+    camera(ctx, victim, "the dead follower after party travel")
+    ctx.both_go(HOME_CELL)
+    session = until(ctx, "the enemy is assigned after travel", lambda: ctx.host_npc_state(npc).get("session_id"),
+                    lambda value: [] if combat.require(value, "session", int) >= 0 else ["unassigned"], 10)
+    return ctx.copy_of("client", session)
+
+
+def cycle_target(ctx, victim):
+    watched = ctx.death_state(victim).get("spectating")
+    if not watched:
+        raise Inconclusive("no spectator target before cycling")
+    ctx.tap_key(victim, 0xCD)
+    ctx.player_command(victim, {"cmd": "mouse", "button": 0, "down": True})
+    ctx.player_command(victim, {"cmd": "mouse", "button": 0, "down": False})
+    check(ctx, "cycling keeps the sole standing player", ctx.death_state(victim).get("spectating"),
+          lambda value: combat.expected(value, watched, "spectator target"))
+
+
+def end_fight(ctx, survivor, npc, copy):
+    ctx.console_on("", f"{npc:X}.forceav health 1")
+    ctx.freeze("", npc, False)
+    ctx.console_on("", f"{npc:X}.setrestrained 1")
+    ctx.place_before(survivor, copy if survivor else npc, MELEE_GAP)
+    ctx.draw(survivor)
+    ctx.attack(survivor)
+    until(ctx, "the standing player's blow kills the enemy", lambda: ctx.host_npc_state(npc).get("dead"),
+          lambda dead: combat.expected(dead, True, "wolf dead"), 8)
+    until(ctx, "the enemy's copy dies too", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+          lambda dead: combat.expected(dead, True, "copy dead"), 5)
+
+
+def life(actor):
+    return dict(dead=(actor.get("state") or {}).get("dead"), health=(actor.get("values") or {}).get("health"))
+
+
+def recovered_player(ctx, game):
+    row = status(ctx, game)
+    own = (row.get("world") or {}).get("20") or {}
+    menus = row.get("menus")
+    if not isinstance(menus, list) or type(row.get("kill_camera")) is not bool:
+        raise Inconclusive("missing menus or kill camera")
+    ready = player_loaded(row) and not row["kill_camera"] and set(menus) <= {"HUD Menu", "LoadWaitSpinner"}
+    return dict(life(own), knock=(own.get("state") or {}).get("knock"),
+                footing=(row.get("player") or {}).get("character_state"), input=ready)
+
+
+def recover(ctx, victim, survivor, npc, copy, before, travel):
+    until(ctx, "the party leaves combat", lambda: ctx.death_state(victim).get("status"), death.countdown, 10)
+    clear = time.monotonic()
+    wait_down(ctx, victim, "the player respawns beside the standing party", 14, False)
+    check(ctx, "both games still show the enemy dead",
+          dict(host=ctx.host_npc_state(npc).get("dead"), guest=(ctx.actor_snapshot("client", copy).get("state") or {}).get("dead")),
+          lambda row: [p for who, dead in row.items() for p in combat.expected(dead, True, who)])
+    until(ctx, "the living player stands with its engine state and controls back", lambda: recovered_player(ctx, victim),
+          lambda row: death.controls(row, ON_GROUND), 8)
+    elapsed = time.monotonic() - clear
+    local = status(ctx, victim)
+    check(ctx, "revival beside the standing player after combat",
+          dict(elapsed=elapsed, victim=(local.get("player") or {}).get("position"), survivor=ctx.my_position(survivor),
+               spectating=((local.get("game") or {}).get("death") or {}).get("spectating")),
+          lambda row: death.revival(row, travel))
+    camera(ctx, victim, "after the respawn")
+    walk(ctx, victim, "the respawned player can walk again", 12)
+    until(ctx, "the revived player holds what it held", lambda: (ctx.player_snapshot(victim).get("state") or {}).get("hands"),
+          lambda hands: combat.expected(combat.ids(hands, "hands", 2), before["hands"], "hands"), 3)
+    ctx.draw(victim)
+    ctx.attack(victim)
+    ctx.sheathe(victim)
+    check(ctx, "the revived player retains its effects", ctx.effect_spells(victim),
+          lambda effects: combat.expected(effects, before["effects"], "effects"))
+    check(ctx, "the revived player's copy is alive", (copy_snapshot(ctx, survivor).get("state") or {}).get("dead"),
+          lambda value: combat.expected(value, False, "copy dead"))
+    until(ctx, "the copy retains its owner's magicka after respawn",
+          lambda: (copy_snapshot(ctx, survivor).get("values") or {}).get("magicka"),
+          lambda value: death.magicka(value, before["magicka"]), 5)
+
+
+def down_states(ctx):
+    return {game: ctx.death_state(game).get("down") for game in GAMES}
+
+
+def winner_positions(ctx, winner, loser, copies):
+    return dict(owner=position(ctx.player_snapshot(winner)), copy=position(ctx.actor_snapshot(loser, copies[loser])))
+
+
+def cross_swings(ctx, trace, copies, first):
+    held = []
+
+    def hold(game, button):
+        ctx.player_command(game, {"cmd": "input", "button": button, "down": True})
+        held.append((game, button))
+
+    def actions():
+        trace.take()
+        return {game: next((e["event"] for e in trace.entries if e["game"] == game and e["who"] == "player"
+                            and e["kind"] == "action" and e["event"].startswith("pa_")), None) for game in GAMES}
+
+    try:
+        hold("", "forward")
+        hold("client", "strafe_left")
+        order = GAMES if first is None else (first, next(game for game in GAMES if game != first))
+        for game in order:
+            try:
+                ctx.face(game, copies[game])
+            except (GameCrash, Inconclusive):
+                raise
+            except TestFailure as error:
+                raise Inconclusive(f"[{game or 'host'}] could not aim the crossing swing: {error}") from error
+            hold(game, "right")
+            if game == first:
+                _, missing = observe_window(ctx, f"[{first or 'host'}] its pair starts first", actions,
+                                            lambda row: [] if row[first] else ["no paired action"], 1)
+                if missing:
+                    return False
+        _, missing = observe_window(ctx, "each game started its own pair", actions,
+                                    lambda row: [f"[{g or 'host'}] no paired action" for g in GAMES if not row[g]], 1)
+        return not missing
+    finally:
+        for game, button in held:
+            with cleanup(ctx):
+                ctx.player_command(game, {"cmd": "input", "button": button, "down": False})
+
+
+def watch_exchange(ctx):
+    start = time.monotonic()
+    down = None
+    # Keep the full-rate watch: two simultaneous deaths cannot settle into a win.
+    while time.monotonic() - start < KILL_MOVE_BLOW_WINDOW:
+        down = down_states(ctx)
+        if all(value is True for value in down.values()):
+            sample(ctx, "both players died", down, death.one_winner(down), elapsed=time.monotonic() - start)
+            raise ctx.failure(f"both players died {time.monotonic() - start:.1f}s after the kill moves crossed")
+    return check(ctx, "one player dies during the crossed kill moves", down, death.one_winner)
+
+
+def observe_window(ctx, label, read, problems, seconds):
+    """For a survey, a full window without a match is a result to report, not a failed wait."""
+    class EndOfWindow(Exception):
+        pass
+
+    last, differences, gap = None, [], None
+
+    def measured():
+        nonlocal last, differences, gap
+        row = None
+        try:
+            row = read()
+            if row is None:
+                raise Missing("no measurement")
+            found = problems(row)
+        except (Missing, Inconclusive) as error:
+            gap = dict(row=row, reason=str(error))
+            return False
+        last, differences, gap = row, found, None
+        return not differences
+
+    def deadline():
+        raise EndOfWindow
+
+    try:
+        ctx.wait_for(label, measured, seconds, explain=deadline)
+    except EndOfWindow:
+        if gap or last is None:
+            raise Inconclusive(f"{label}: {gap['reason'] if gap else 'no measurement'}") from None
+    finally:
+        sample(ctx, label, last, differences, gap=gap)
+    return last, differences
+
+
+def stage_pair(ctx, report, attacker, other, victims, bearing, behind):
+    npc, copy = victims[""], victims["client"]
+    health = measured((ctx.host_world(npc).get("values") or {}).get("health"), "victim health")
+    ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
+    front = heading(copy_near_death(ctx, "client", copy, 5, 3, strict=True))
+    side = bearing if bearing is not None else front + (180 if behind else 0)
+    ctx.place_before(attacker, victims[attacker], MELEE_GAP, side)
+    ctx.place_before(other, victims[other], 300, side + 90)
+    world = status(ctx, attacker).get("world") or {}
+    report["height"] = round(position(world.get("20", {}))[2] - position(world.get(str(victims[attacker]), {}))[2], 1)
+    # The survey also records a plain swing when the engine does not predict a pair.
+    report["check"], _ = observe_window(ctx, f"[{attacker or 'host'}] a blow now is a kill move",
+                                        lambda: kill_opportunity(ctx, attacker, victims[attacker]), combat.ready_to_kill, 3)
+
+
+def trace_pair(ctx, report, attacker, other, killers, victims, watch):
+    actors = {g: {killers[g]: "attacker", victims[g]: "victim"} for g in GAMES}
+    with AnimTrace(ctx, "kill-move-on", actors, video=False) as trace:
+        def start():
+            trace.take()
+            return next((e for e in trace.entries if e["game"] == attacker and e["who"] == "attacker"
+                         and e["kind"] == "state" and e["state"].get("kill_move")), {})
+
+        ctx.press(attacker, "right")
+        try:
+            started, _ = observe_window(ctx, "the attacker enters the kill move", start,
+                                        lambda row: [] if row else ["plain swing"], 3)
+        finally:
+            with cleanup(ctx):
+                ctx.release(attacker, "right")
+        if started:
+            action = trace.action_before(started)
+            report["action"] = action and action["event"]
+
+        def dead():
+            return {g: (ctx.actor_snapshot(g, victims[g]).get("state") or {}).get("dead") for g in GAMES}
+
+        _, alive = observe_window(ctx, "the victim dies on both games", dead, combat.both_dead, 10)
+        report["problems"].extend(alive)
+
+        def states():
+            trace.take()
+            return {g: {who: combat.pair_states(trace.entries, g, who) for who in ("attacker", "victim")} for g in GAMES}
+
+        last, _ = observe_window(ctx, "everyone has left the pair on both games", states, combat.pair_exit, watch)
+        rows = {game: dict(state) for game, state in last.items()}
+        for game, row in rows.items():
+            blow = kill_blow(trace, game)
+            state = ctx.actor_snapshot(game, victims[game]).get("state") or {}
+            row.update(blow=blow and blow["time"], deferred_kill=state.get("deferred_kill"), kill_queued=state.get("kill_queued"))
+        times, findings = combat.pair_deaths(rows, attacker, started.get("time"))
+        sample(ctx, "pair deaths and held kills", dict(games=rows, attacker=attacker, start=started.get("time")), findings)
+        report.update(times)
+        report["problems"].extend(findings)
+    if started:
+        try:
+            report["apart"] = kill_move_apart(trace, attacker, other)
+        except Missing as error:
+            if not report["problems"]:
+                raise
+            report["problems"].append(str(error))
+        else:
+            report["problems"].extend(combat.alignment(report["apart"]))
+
+
+def survey_ragdolls(ctx, report, victims):
+    def bodies():
+        rows = {}
+        for game, victim in victims.items():
+            dead = (ctx.actor_snapshot(game, victim).get("state") or {}).get("dead")
+            if combat.require(dead, "victim dead", bool):
+                parts = reading(ctx, game, "ragdoll", actor=victim).get("bodies")
+                if not isinstance(parts, list) or not all(isinstance(b, dict) for b in parts):
+                    raise Missing(f"[{game or 'host'}] invalid bodies")
+                rows[game] = [{k: b.get(k) for k in ("position", "rotation", "motion", "in_world", "awake")} for b in parts]
+            else:
+                rows[game] = []
+        return rows
+
+    rows, _ = observe_window(ctx, "the victim's bodies settle together", bodies, combat.ragdoll_problems, 30)
+    report["problems"].extend(combat.ragdoll_problems(rows, settled=True))
+
+
+def walk_after_pair(ctx, report, attacker):
+    at = position(ctx.player_snapshot(attacker))
+    ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": True})
+    try:
+        _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks",
+                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 30), 3)
+        report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
+    finally:
+        with cleanup(ctx):
+            ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": False})
+
+
+def check_bodies(ctx, label, actors, findings=(), gaps=()):
+    findings, gaps = list(findings), list(gaps)
+    for game, actor in actors.items():
+        row = ctx.actor_snapshot(game, actor)
+        state, pose = row.get("state") or {}, row.get("pose")
+        name = f"[{game or 'host'}] {label}"
+        try:
+            if row.get("player") is not True:
+                raise Missing(f"no player {actor:X}")
+            combat.require(state.get("dead"), "dead", bool)
+            if not state["dead"]:
+                combat.require(pose, "player pose", dict)
+                for key in ("floor_gap", "pelvis"):
+                    combat.number(pose.get(key), key)
+        except Missing as error:
+            gaps.append(f"{name}: {error}")
+            sample(ctx, name, dict(state=state, pose=pose), gap=str(error))
+            continue
+        problems = body_problems(row)
+        sample(ctx, name, dict(state=state, pose=pose), problems)
+        findings.extend(f"{name}: {p}" for p in problems)
+    if findings:
+        raise ctx.failure(" | ".join(findings + gaps))
+    if gaps:
+        raise Inconclusive(" | ".join(gaps))
+
+
+def spawn_alone(ctx, base):
+    def forms():
+        actors = status(ctx, "").get("world")
+        if not isinstance(actors, dict) or "20" not in actors:
+            raise Inconclusive("missing solo player")
+        return set(actors)
+
+    before = forms()
+    ctx.console_on("", f"player.placeatme {base} 1")
+    new = until(ctx, "[host] the NPC loads", lambda: sorted(forms() - before),
+                lambda ids: [] if len(ids) == 1 else [f"expected one new actor, saw {ids}"], 10, setup=True)
+    return int(new[0])
+
+
+def body_parts(ctx, game, form):
+    parts = reading(ctx, game, "ragdoll", actor=form).get("bodies")
+    if not isinstance(parts, list) or not parts or not all(isinstance(part, dict) for part in parts):
+        raise Inconclusive(f"[{game or 'host'}] missing ragdoll for {form:X}")
+    try:
+        for bone in parts:
+            combat.point(bone.get("position"), "ragdoll position")
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+    return parts
+
+
+def pelvis(ctx, game, form):
+    return body_parts(ctx, game, form)[0]["position"]
+
+
+def carry_body(ctx, dragger, body, back, label, name):
+    held = back
+    with RagdollTrace(ctx, label, {dragger: {body: name}}) as trace:
+        try:
+            ctx.carry(instance=dragger, held=body, buttons=["back"], seconds=back)
+        except (Inconclusive, GameCrash):
+            raise
+        except TestFailure as failure:
+            found = re.search(r"\(([0-9.]+) s\): holding broke", str(failure))
+            if not found:
+                raise
+            held = float(found.group(1))
+    return held, trace.frames(dragger, body)
+
+
+def pelvis_travel(frames):
+    if not frames or not frames[0].get("bodies") or not frames[-1].get("bodies"):
+        raise Inconclusive("drag trace missing pelvis")
+    try:
+        return math.dist(*(combat.point((frame["bodies"][0] or {}).get("position")) for frame in (frames[0], frames[-1])))
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+
+
+def body_asleep(ctx, game, form, seconds):
+    until(ctx, f"[{game or 'host'}] {form:X} lies still",
+          lambda: {game: [body.get("awake") for body in body_parts(ctx, game, form)]}, death.asleep, seconds)

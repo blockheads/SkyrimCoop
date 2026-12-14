@@ -3,7 +3,6 @@ import contextlib
 import math
 import os
 import time
-from ..comparisons import is_close
 from ..common import CREATED_ID, STAGE_DEPTH
 from ..errors import TestFailure
 from ..evidence import until
@@ -329,17 +328,6 @@ class ActorsActions:
 
     def host_npc_health(ctx, npc):
         return ctx.host_npc_state(npc).get("health")
-
-
-    def hit_lands(ctx, npc, before, what, timeout=2.0):
-        """The host's real NPC loses health within `timeout`: the hit landed and its owner applied it."""
-        return ctx.wait_for(f"[host] {what} lands", lambda: (h := ctx.host_npc_health(npc)) is not None and h < before - 0.5 and h,
-                        timeout)
-
-
-    def copy_health_matches(ctx, npc, copy):
-        ctx.wait_on("client", "the copy shows the host NPC's health",
-                lambda actors: is_close(actors.get(str(copy), {}).get("health"), ctx.host_npc_health(npc)), 5)
 
 
     def health_bar_shows(ctx, instance, target):

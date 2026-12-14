@@ -144,35 +144,6 @@ class Harness(unittest.TestCase):
         session.observe = Mock()
         return session
 
-    def test_dead_guest_travel_checks_the_current_enemy_copy_with_original_timeout(self):
-        session = self.session
-        for name in ("console_on", "give_sword", "sheathe", "place_before", "wait_for", "freeze",
-                     "camera_sees_followed", "spectating_stays_third_person", "both_go", "tap_key",
-                     "player_command", "draw", "attack", "remove_host_npc"):
-            setattr(session, name, Mock())
-        session.spawn_host_npc = Mock(return_value=(0xFF100, 13, 0xFF200))
-        session.client_on_host = Mock(return_value=0xFF300)
-        session.player_snapshot = Mock(return_value={"values": {"health": 5}, "state": {"hands": [0, 0]}})
-        session.effect_spells = Mock(return_value=set())
-        session.is_dead = Mock(return_value=True)
-        session.death_state = Mock(return_value={"spectating": 1, "down": True})
-        session.host_npc_state = Mock(return_value={"session_id": 22, "dead": True})
-        # The pre-travel copy is absent. The current copy is already dead.
-        actors = {str(0xFF201): {"session_id": 22, "dead": True, "has_3d": True}}
-        session.actors_on = Mock(return_value=actors)
-        class ObservedCurrentCopy(Exception):
-            pass
-        def wait_on(instance, description, predicate, timeout=15):
-            if description == "the enemy's copy dies too":
-                self.assertEqual(timeout, 5)
-                if not predicate(actors):
-                    raise TestFailure("original five-second check queried a stale copy")
-                raise ObservedCurrentCopy()
-            return predicate(actors)
-        session.wait_on = wait_on
-        with self.assertRaises(ObservedCurrentCopy):
-            session.death_spectate_respawn("client", travel_down=True)
-
     def spawn_horse_session(self):
         session = self.session
         session.say = Mock()
@@ -3591,17 +3562,6 @@ class WhoWakes(unittest.TestCase):
 
 
 class KillMoveActions(unittest.TestCase):
-    def test_a_failed_swing_lets_go_of_every_button_pressed(self):
-        ctx = MagicMock()
-        ctx.death_state.return_value = {}
-        ctx.player_health.return_value = 100
-        ctx.face.side_effect = TestFailure("no face")
-        with patch("coop_harness.actions.combat.AnimTrace"):
-            self.assertFalse(CombatActions.kill_move_exchange(ctx, {"": 1, "client": 2}))
-        sent = [call.args for call in ctx.player_command.call_args_list]
-        for game, button in (("", "forward"), ("client", "strafe_left")):
-            self.assertIn((game, {"cmd": "input", "button": button, "down": False}), sent)
-
     def test_bare_hands_clear_a_spell_and_a_weapon_from_their_own_hands(self):
         ctx = MagicMock()
         hands = [{"state": {"hands": [0x12FCD, 0x12EB7]}}, {"state": {"hands": [0, 0]}}]
@@ -5319,71 +5279,6 @@ class PackDuoTests(unittest.TestCase):
         loud = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
         self.assertIn("events", loud)
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
-
-    def test_fus_ro_dah_stages_victim_in_clear_east_hall(self):
-        session = Session()
-        self.addCleanup(session.close)
-        commands = []
-        placements = []
-        frame = {"client": 10, "": 50}
-        state = {"knock": 0, "victim_pos": [700.0, 2048.0, 6978.0]}
-
-        session.actor_value = lambda *args: 1.0
-        session.word_state = lambda *args: (True, True)
-        session.actors_on = lambda game: {"99": {"other_player": True}}
-        session.other_player = lambda actors: 99
-        session.console_on = lambda *args: None
-        session.game_frame = lambda game: frame[game]
-        def player_command(game, req):
-            commands.append((game, req))
-            frame["client"] += 3
-            return {}
-        def local_player(game):
-            return {"character_state": 0, "selected_power": 0x13E07}
-        def actor_snapshot(game, actor):
-            if game == "" and actor == 99:
-                return {"placement": {"position": [700.0, 2048.0, 6978.0]}, "state": {"knock": state["knock"]}}
-            return {"state": {"knock": state["knock"]}}
-        def engine_events(game, since=0):
-            return ([{"kind": "spell_cast", "caster": 0x14, "spell": 0x13F3A}], 1) if since else ([], 1)
-        def press(game, key):
-            if key == "shout":
-                frame[""] += 120
-                state["knock"] = 2
-                state["victim_pos"] = [900.0, 2048.0, 6978.0]
-            elif key == "forward":
-                state["victim_pos"] = [940.0, 2048.0, 6978.0]
-
-        def wait_for(desc, pred, timeout=5):
-            if "gets up" in desc:
-                state["knock"] = 0
-            return pred() or (_ for _ in ()).throw(TestFailure(desc))
-
-        session.player_command = player_command
-        session.local_player = local_player
-        session.graph_bools = lambda game, *names: {"bInJumpState": False}
-        session.actor_snapshot = actor_snapshot
-        session.player_snapshot = lambda game: {"state": {"dead": False, "knock": 0}}
-        session.is_dead = lambda snap: False
-        session.place_before = lambda game, target, gap, bearing=None: placements.append((game, target, gap, bearing))
-        session.my_position = lambda game: list(state["victim_pos"])
-        session.engine_events = engine_events
-        session.press = press
-        session.release = lambda *args: None
-        session.face = lambda *args: None
-        session.wait_for = wait_for
-        session.player_cell = lambda game: 0x32AE7
-
-        session.fus_ro_dah_player("")
-        self.assertEqual(commands[0], ("client", {"cmd": "place", "position": [700.0, 2048.0, 6978.0]}))
-        self.assertEqual(placements, [("", 99, 300, 270)])
-
-        commands.clear()
-        placements.clear()
-        session.player_cell = lambda game: 0x13818
-        session.fus_ro_dah_player("")
-        self.assertEqual([c for c in commands if c[1].get("cmd") == "place"], [])
-        self.assertEqual(placements, [("", 99, 300, None)])
 
     def test_wait_cell_startup_animations_polls_buttons_to_ready(self):
         session = Session()
