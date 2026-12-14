@@ -655,6 +655,11 @@ the host took the resting body. The guest walked away and sheathed. This closes 
 missing guest death event from `20261212-210141-duo`. See `native-pairs.log` and
 [the engine sequence](../re/systems/rewrite-pairs.md).
 
+The [recorded pair](duo-tests.md#one-paired-animation-through-the-next-inputs) in
+`20261214-041209-review` also checks the order of the two clips, control recovery
+and movement on the host after the guest walks away. Add `--review` to the
+scenario command to keep both screens and the timeline.
+
 With the [duo lock](#the-duo-lock) and the harness build under test, start isolated loaded
 games and run the [registered scenario](../../scripts/coop_harness/scenarios/native_pairs.py).
 

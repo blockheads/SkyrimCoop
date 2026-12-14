@@ -121,6 +121,11 @@ def driver_gets_off(ride, driver, stopped):
                            dismounted)
         if driver == "guest":
             ride.failures.extend(f"M7 {issue}" for issue in contact_problems(free, "host"))
+            # First person faces away from the passenger. Turn only after both have landed.
+            guest = free["guest"]
+            log("M7  Guest looks back at the host after landing.")
+            look_at(ride.ctx, "guest", guest["eye"], guest["riders"][PLAYERS["host"]]["position"], 70)
+            ride.ctx.held_a_frame("guest")
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
 
 
@@ -326,7 +331,11 @@ def watch_from_flank(ride, who):
 def aim_at_horse(ctx, subject, who, height):
     ctx.held_a_frame(who)  # The camera can still report the eye from before placement.
     row = read(ctx, who, subject)
-    yaw, pitch = aim_angles(row["eye"], row["horse"]["position"], height)
+    look_at(ctx, who, row["eye"], row["horse"]["position"], height)
+
+
+def look_at(ctx, who, eye, position, height):
+    yaw, pitch = aim_angles(eye, position, height)
     ctx.console_on(who, f"player.setangle z {yaw:.3f}")
     ctx.console_on(who, f"player.setangle x {pitch:.3f}")
 

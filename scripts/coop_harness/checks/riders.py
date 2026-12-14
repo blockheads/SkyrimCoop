@@ -7,6 +7,8 @@ from statistics import median
 from .mounts import MAX_SIDEWAYS, PLAYERS
 
 STEP_FLOOR = 40.0
+SEAT_RISE_LIMIT = 10.0  # Same allowance as a stopped horse's total displacement.
+MIN_STANDING_HEIGHT = 40.0  # Pelvis above root. Riverwood measured 0 seated and 68–71 standing.
 FIRST_PERSON, RETURN_TO_PLAYER = 0, 6  # TESCameraState
 
 
@@ -186,22 +188,55 @@ def check_visibility(report, label, track, pressed, end, *, boarding, owner, bot
             report.failures.append(f"{label} actor step {step:.1f} at {(b['t']-pressed)/1e6:+.3f}s, limit {limit:.1f}")
 
 
-def check_passenger_rise(report, label, visible, pressed):
+def check_passenger_rise(report, label, track, pressed):
     """A passenger standing up on a stopped horse can look identical on both screens."""
-    seat = next((row for row in reversed(visible) if row["t"] < pressed), None)
+    seat = next((row for row in reversed(track) if row["t"] < pressed and drawn(row)), None)
     if not seat:
         report.missing.append(f"{label} no visible passenger seat before E")
         return
-    peak = max((row for row in visible if row["t"] >= pressed), key=lambda row: row["pelvis"][2], default=None)
+    after = [row for row in track if row["t"] >= pressed]
+    for row in after:
+        if not drawn(row):
+            report.missing.append(f"{label} passenger hidden near seat at {(row['t']-pressed)/1e6:+.3f}s")
+            break
+        if seat["pelvis"][2] - row["pelvis"][2] >= STEP_FLOOR:
+            break
+    peak = max((row for row in after if drawn(row)), key=lambda row: row["pelvis"][2], default=None)
     if not peak:
-        report.missing.append(f"{label} no visible passenger after E")
         return
     rise = max(0.0, peak["pelvis"][2] - seat["pelvis"][2])
     detail = f"{label} passenger rose {rise:.1f} above seat at {(peak['t']-pressed)/1e6:+.3f}s"
-    if rise > STEP_FLOOR:
-        report.failures.append(f"{detail}, limit {STEP_FLOOR:.1f}")
+    if rise >= SEAT_RISE_LIMIT:
+        report.failures.append(f"{detail}, expected <{SEAT_RISE_LIMIT:.1f}")
     else:
         report.notes.append(detail)
+
+
+def check_passenger_landing(report, label, track, standing, owner):
+    last = track[-1]
+    if not drawn(last):
+        report.missing.append(f"{label} final passenger pose hidden")
+    elif not last.get("position_3d"):
+        report.missing.append(f"{label} no root at landing")
+    else:
+        height = last["pelvis"][2] - last["position_3d"][2]
+        if height < MIN_STANDING_HEIGHT:
+            report.failures.append(f"{label} pelvis still at seat height, {height:.1f} above root")
+    if not owner or not standing:
+        return
+    after = [row for row in track if row["t"] >= standing]
+    if any(row.get("camera") is None for row in after):
+        report.missing.append(f"{label} camera samples missing after standing")
+        return
+    restored = next((r["t"] for r in after if r["camera"] == FIRST_PERSON), None)
+    if restored is None and last["t"] - standing < 1_000_000:
+        report.missing.append(f"{label} camera return unobserved")
+    elif restored is None or restored - standing > 1_000_000:
+        report.failures.append(f"{label} camera did not return to first person within 1s")
+    elif any(r["camera"] != FIRST_PERSON for r in after if r["t"] > restored):
+        report.failures.append(f"{label} camera left first person again after standing")
+    else:
+        report.notes.append(f"{label} camera returned {(restored-standing)/1e6:.3f}s after standing")
 
 
 def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None, both_exit=False):
@@ -225,11 +260,12 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, bo
         return None
     check_visibility(report, label, track, pressed, end, boarding=boarding, owner=screen == player, both_exit=both_exit)
     check_steps(report, label, track, pressed, passenger_boarding=boarding == "passenger", mark=mark)
+    if not boarding and rider["handle"] != before["horse"]["driver"]:
+        check_passenger_rise(report, label, track, pressed)
+        check_passenger_landing(report, label, track, end, screen == player)
     last = track[-1]
     visible = [(i, row["t"]) for i, row in enumerate(track) if drawn(row)]
     track = [row for row in track if drawn(row)]
-    if not boarding and rider["handle"] != before["horse"]["driver"]:
-        check_passenger_rise(report, label, track, pressed)
     if not track:
         return None
     roots = [(math.dist(row["position"], row["position_3d"]), row["t"]) for row in track

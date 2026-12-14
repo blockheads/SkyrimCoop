@@ -188,6 +188,23 @@ class NativeSeats(unittest.TestCase):
                          [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x -2.454")])
         ctx.hold_key.assert_not_called()
 
+    def test_guest_looks_back_at_the_landed_host_without_repositioning_either_player(self):
+        ctx = Mock(failure=Failure)
+        ride = Mock(ctx=ctx)
+        free = views()
+        guest = free["guest"]
+        guest["eye"] = [-125, 20, 205]
+        guest["riders"]["1"]["position"] = [10, 20, 0]
+        ride.landed.return_value = free
+        with (patch.object(mounts, "watch_ride"), patch.object(mounts, "ready_to_exit"),
+              patch.object(mounts, "key", return_value=1000) as press,
+              patch.object(mounts, "contact_problems", return_value=[])):
+            mounts.driver_gets_off(ride, "guest", views("2", True))
+        press.assert_called_once_with(ctx, "guest", "e", 0.12)
+        ctx.place_before.assert_not_called()
+        self.assertEqual(ctx.console_on.call_args_list,
+                         [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x 45.000")])
+
     def test_driver_swap_keeps_the_same_climbing_side_in_view(self):
         ctx = Mock(failure=Failure)
         ride = mounts.Ride(ctx, 7)
@@ -457,7 +474,8 @@ def exit_samples(before, paths):
         rider = row["riders"]["2"]
         form = rider["form"]
         bodies[who] = [dict(t=10000 + 16000 * i, id=form, owner=2, subject=42, actor_life=rider["life"],
-                            world=row["world"], flags_3d=0, pelvis=[10, 20, z]) for i, z in enumerate(paths[who])]
+                            world=row["world"], flags_3d=0, pelvis=[10, 20, z], camera=10 if not i else 0,
+                            position_3d=[10, 20, z - (71 if i else 0)]) for i, z in enumerate(paths[who])]
         events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0,
                             pos=[10, 20, 0 if i < 3 else -72], controller={"filter": 30 | (1 << 15) if i < 3 else 30})
                        for i, b in enumerate(bodies[who])]
@@ -528,6 +546,7 @@ class DismountChecks(unittest.TestCase):
             self.assertIn("collides over the saddle", " ".join(self.review().failures))
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
+        self.before = views("2")
         for copy, jump, extra in (([110, 110] + self.path, False, 0),
                                   ([110, 105, 49, 48, 43], True, 0),
                                   ([110, 125, 145, 121, 95, 71, 43], False, 35)):
@@ -575,6 +594,39 @@ class DismountChecks(unittest.TestCase):
     def test_a_hidden_seat_cannot_establish_the_passengers_starting_height(self):
         self.bodies["guest"][0]["flags_3d"] = 1 << 20
         self.assertIn("no visible passenger seat", " ".join(self.review().missing))
+
+    def test_a_half_rise_is_smaller_than_a_single_jump(self):
+        for who in checks.PLAYERS:
+            self.bodies[who][1]["pelvis"][2] = 125
+        report = self.review()
+        self.assertEqual(len(report.failures), 2)
+        self.assertIn("passenger rose 15.0", report.failures[0])
+
+    def test_passenger_cannot_land_still_crouched_or_in_the_mount_camera(self):
+        self.bodies["host"][-1]["position_3d"] = self.bodies["host"][-1]["pelvis"].copy()
+        for row in self.bodies["guest"]:
+            row["camera"] = 10
+        self.bodies["guest"][-1]["t"] += 1_000_000
+        report = self.review()
+        self.assertIn("[host] guest pelvis still at seat height", " ".join(report.failures))
+        self.assertIn("[guest] guest camera", " ".join(report.failures))
+
+    def test_a_camera_switch_back_to_the_horse_is_different_from_missing_camera_data(self):
+        frame = self.bodies["guest"][-2]
+        frame["camera"] = 10
+        self.assertIn("camera", " ".join(self.review().failures))
+        del frame["camera"]
+        result = self.review()
+        self.assertFalse(result.failures)
+        self.assertIn("camera", " ".join(result.missing))
+
+    def test_hidden_passenger_at_the_start_of_the_slide_cannot_prove_a_clean_release(self):
+        self.bodies["guest"][2]["flags_3d"] = 1 << 20
+        self.assertIn("passenger hidden near seat", " ".join(self.review().missing))
+        self.both_get_off()
+        self.bodies["host"][2].update(flags_3d=1 << 20, camera=6)
+        report = rider_motion(self.before, ["host", "guest"], self.bodies, self.events, 20000)
+        self.assertIn("[host] guest passenger hidden near seat", " ".join(report.missing))
 
     def test_missing_subject_leaves_the_other_screen_measurable(self):
         del self.bodies["host"][2]["subject"]
@@ -639,7 +691,9 @@ class DismountChecks(unittest.TestCase):
         with patch.dict(self.bodies["host"][1], flags_3d=1 << 20, camera=0):
             self.assertIn("off screen", " ".join(review().missing))
         with patch.dict(self.bodies["host"][6], flags_3d=1 << 20, position=[10, 20, 58]):
-            self.assertIn("hidden landing 15.0", " ".join(review().failures))
+            hidden = review()
+            self.assertIn("hidden landing 15.0", " ".join(hidden.failures))
+            self.assertIn("final passenger pose hidden", " ".join(hidden.missing))
         horse = self.before["guest"]["horse"]["form"]
         next(e for e in self.events["guest"] if e["actor"] == horse and e["t"] > 20000)["pos"] = [10, 47, 0]
         self.assertIn("[guest] horse moved", " ".join(review().failures))

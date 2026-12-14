@@ -194,34 +194,26 @@ zero can mean there was no matching [playback record](../../Code/harness/TestHar
 
 Keep `run(ctx)` as the entry point for the [registry](../../scripts/coop_harness/registry.py), CLI
 and [MCP recordings](repro-mcp.md). Give the story a small feature-specific set of operations.
-Keep the order and the expected outcomes visible. Use plain Python functions.
+Keep the order and the expected outcomes visible. The
+[road ride](../../scripts/coop_harness/scenarios/native_mounts.py) reads like this.
 
 ```python
 def run(ctx):
-    ride = prepare_riverwood(ctx)      # fresh games, connect, both copies animating, one free horse
-
-    ride_together(ride, driver=HOST, passenger=GUEST)
-    passenger_gets_off(ride, GUEST)    # host keeps the original seat and steering
-    driver_gets_off(ride, HOST)
-
-    ride_together(ride, driver=GUEST, passenger=HOST)
-    driver_gets_off(ride, GUEST)       # both still aboard at the press
+    with checked_ride(ctx, spawn(ctx, ROAD_HEADING)) as ride:
+        stopped = both_drives(ride)
+        driver_gets_off(ride, "guest", stopped)
 
 
-def ride_together(ride, driver, passenger):
-    ride.board(driver)
-    solo = ride.until("driver seated", lambda pair: only_driver(pair, driver))
-    ride.board(passenger)
-    both = ride.until("same driver and passenger", lambda pair: sharing(pair, solo, passenger))
-    ride.drive_and_stop(driver, both)  # watch the other screen during W, including hoof motion
+def both_drives(ride):
+    ride.until("both games see a free horse", seat_problems)
+    host = board_driver(ride, "host")
+    stopped = ride_together(ride, "host", "guest", host)
+    passenger_gets_off(ride, stopped)
+    walk_clear(ride)
+    driver_gets_off(ride, "host", stopped)
 
-
-def driver_gets_off(ride, driver):
-    before = ride.ready_to_exit(driver)
-    with ride.watch_exit(before, driver, check=exit_motion):
-        ride.tap_activate(driver)
-        free = ride.until("players standing and horse free", released)
-        ride.until("horse playing again", lambda pair: resumed(free, pair))
+    guest = board_driver(ride, "guest")
+    return ride_together(ride, "guest", "host", guest)
 ```
 
 `board` stages the approach, checks the actual Ride prompt on the intended horse, then presses E
@@ -235,6 +227,8 @@ identity, slot and steering. Keep the adopted solo seat in `native-mounted-join`
 | Home under [coop_harness](../../scripts/coop_harness/) | Owns |
 | --- | --- |
 | `scenarios/native_mounts.py` | Story first. Local setup, action and read functions below it. A small `Ride` binds the horse and the needed controls. |
+| [mount_trace.py](../../scripts/coop_harness/scenarios/mount_trace.py) | Start and drain both games' traces, then save the evidence even if the action failed. |
+| [riders.py](../../scripts/coop_harness/checks/riders.py) | Compare motion, clip, camera and contact observations across a transition. |
 | `checks/mounts.py` | Plain values and pure functions over them. No game, session, RPC, waits, logging or time reads. |
 | [test_native_mounts.py](../../scripts/coop_harness/test_native_mounts.py) | Offline cases and small samples of captured evidence. Keep the existing tests discoverable. |
 | Existing runner, controls and trace code | Deadlines, evidence, input cleanup, reporting and ownership of the two games. |
@@ -360,7 +354,9 @@ the guest's final count was zero. Replaying the checks still catches it.
 In `20261214-041024-review` a bad population lookup stopped setup before the swing.
 The run was **inconclusive**. An offline test now goes through that lookup.
 In `20261214-041209-review` on `9d554ce68` the scenario **passed**. Host playback
-started 120 ms after the guest. Each game recorded one death, the host's 2.03 s
+started 120 ms after the guest. The host clip reached `KillActor` 64 ms before
+the guest's. Both dying events waited until the guest's blow.
+Each game recorded one death, the host's 2.03 s
 after its exit. The guest received one reward. Both games ended with the body
 in the same position. The host saw the guest walk back and sheathe. The guest's
 first-person camera was against the wolf during the swing and hid part of it.
@@ -397,10 +393,20 @@ either game. Report rider, screen, elapsed time, distance, vertical change and l
 apply the instant passenger boarding exception to an exit.
 
 **Passenger height.** On each screen separately, compare the highest visible
-pelvis after E with the last visible seat before E. On a stopped horse a passenger
-must not rise by more than the 40-unit step allowance over the whole exit.
-Missing either observation leaves the check inconclusive. The driver swings a leg
-over the saddle and has a different path.
+pelvis after E with the last visible seat before E. Require less than 10 units
+of rise, the same allowance as a stopped horse's total movement. A half rise
+of 35 would pass the step check. The voluntary exits on the road and bank
+rose at most 0.2. Missing the seat or losing sight of the passenger before
+a 40-unit drop leaves the measurement incomplete. A driver swings a leg over
+the saddle and has a different path.
+
+In M7, after both land, aim the guest's camera at the former passenger without
+moving either player. Require a drawn final pose, with the pelvis at least 40
+units above the root. The road passengers measured 0 while seated and 68–71
+standing. A hidden final pose is inconclusive even if the actor and graph
+checks pass. The passenger approaches in first person. Require that view again
+within one second of sit state 0 and through the end. M3 and M7 took
+0.52–0.53 s on the road.
 
 **Landing.** A passenger can fall for half a second after the graph shows standing.
 Keep the exit open until each departing owner is on the ground and the seat, collision
