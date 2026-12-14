@@ -1,135 +1,165 @@
 """A late guest inherits a running effect and a held fade exactly once."""
-import math
-
 from . import pickup, population
-from .. import probes
+from ..checks import Missing, images as rules
+from ..checks.images import HOLD, SEQUENCE, age as age
+from ..checks.session import differences, field
 from ..common import FADE_TO_BLACK_IMOD, HOME_CELL
+from ..errors import Inconclusive
+from ..evidence import check, sample, until
 from ..utilities import log
 
-
-SEQUENCE = 0x613A4  # TG05SequenceImod, animated for 165 seconds.
-HOLD = 0xF756E  # FadeToBlackHoldImod has no timer.
 STAGED = {FADE_TO_BLACK_IMOD, SEQUENCE, HOLD}
 
 
+def run(ctx):
+    """Join mid-sequence, replace the held fade during transfer and remove each survivor once."""
+    population.fresh(ctx, HOME_CELL)
+    session = ctx.start_session("", _game=ctx.host)
+    initial = start_effects(ctx)
+    before, start = replace_during_transfer(ctx, session["port"])
+    enter_party(ctx, before, start)
+    watch_clocks(ctx, initial)
+    for form in (HOLD, SEQUENCE):
+        ctx.script_call("host", "ImageSpaceModifier", "Remove", on=form)
+    cleared = until(ctx, "one Remove per form clears both games", lambda: both_screens(ctx), rules.cleared, 5)
+    log(f"Images after removal {cleared}")
+
+
+def staged(screen):
+    rows = field(screen, "images", list)
+    return [row for row in rows if field(row, "form", int) in STAGED]
+
+
 def images(ctx, who):
-    return [image for image in ctx.screen(who)["images"] if image["form"] in STAGED]
+    try:
+        return staged(ctx.screen(who))
+    except Missing as error:
+        raise Inconclusive(f"[{who}] unreadable image effects: {error}") from error
 
 
-def age(rows, held_strength):
-    if len(rows) != 2 or {row["form"] for row in rows} != {SEQUENCE, HOLD}:
-        return None
-    sequence = next(row for row in rows if row["form"] == SEQUENCE)
-    hold = next(row for row in rows if row["form"] == HOLD)
-    if not (math.isclose(hold["strength"], held_strength, abs_tol=1e-5)
-            and math.isclose(sequence["strength"], 0.1, abs_tol=1e-5)):
-        return None
-    value = sequence["elapsed"]
-    if sequence["animated"] and not hold["animated"] and 0 < value < sequence["duration"]:
-        return value
-    return None
+def both_screens(ctx, *, after_entry=False):
+    pair = {}
+    for who in pickup.PLAYERS:
+        try:
+            pair[who] = images(ctx, who)
+        except Inconclusive as error:
+            pair[who] = None
+            pair[f"{who}_gap"] = str(error)
+        else:
+            if after_entry:
+                reject_replay(ctx, who, pair[who])
+    return pair
+
+
+def start_effects(ctx):
+    check(ctx, "host starts without the staged effects", images(ctx, "host"),
+          lambda rows: [f"already active {form:X}" for form in rules.forms(rows)], setup=True)
+    for form in (HOLD, SEQUENCE, FADE_TO_BLACK_IMOD):
+        ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.1], on=form)
+    until(ctx, "three distinct effects before the fade ends", lambda: images(ctx, "host"),
+          lambda rows: rules.staged(rows, STAGED), 5, setup=True)
+    rows = until(ctx, "short fade ended while the other two stayed active", lambda: images(ctx, "host"),
+                 lambda rows: rules.playback(rows, 0.1, minimum=4), 10, setup=True)
+    log(f"Images before arrival {rows}")
+    return rules.elapsed(rows)
+
+
+def sent(ctx):
+    reply = ctx.player_command("host", {"cmd": "counters", "reset": False})
+    try:
+        return rules.sent(reply)
+    except Missing as error:
+        raise Inconclusive(f"host image transfer counters: {error}") from error
+
+
+def transfer_counts(ctx, start):
+    entries, chunks = sent(ctx)
+    return dict(entries=entries - start[0], chunks=chunks - start[1])
+
+
+def transferring(ctx, start):
+    row = transfer_counts(ctx, start)
+    if row["chunks"] <= 0:
+        return False
+    check(ctx, "save transfer before guest admission", row, rules.transfer)
+    return True
+
+
+def replace_during_transfer(ctx, port):
+    start = sent(ctx)
+    try:
+        previous = field(field(ctx.screen("guest"), "last_load", dict), "number", int)
+    except Missing as error:
+        raise Inconclusive(f"guest load number before transfer: {error}") from error
+    ctx.start_session(f"join {port}", _game=ctx.guest, until="joining")
+
+    # The first chunk fixes the save. Never allow Ready to turn this into ordinary live playback.
+    def read():
+        row = transfer_counts(ctx, start)
+        if row["chunks"] > 0 and row["entries"] != 2:
+            check(ctx, "save transfer before guest admission", row, rules.transfer)
+        return row
+
+    until(ctx, "host sending the save with the original fade", read, rules.transfer, 60)
+    ctx.script_call("host", "ImageSpaceModifier", "Remove", on=HOLD)
+    ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.25], on=HOLD)
+    until(ctx, "host playback at the new strength", lambda: images(ctx, "host"),
+          lambda rows: rules.playback(rows, 0.25), 5)
+    if not transferring(ctx, start):
+        raise Inconclusive("host transfer counters reset before the new fade appeared")
+    log("Host replaced the fade after transfer began and before guest admission")
+    return previous, start
 
 
 def reject_replay(ctx, who, rows):
-    if any(row["form"] == FADE_TO_BLACK_IMOD for row in rows):
-        raise ctx.failure(f"[{who}] replayed the expired fade after entry {rows}")
+    if FADE_TO_BLACK_IMOD in rules.forms(rows):
+        check(ctx, f"[{who}] expired fade stays absent", rows, lambda r: rules.replay(r, FADE_TO_BLACK_IMOD))
 
 
 def restored(ctx, before):
     screen = ctx.screen("guest")
-    reject_replay(ctx, "guest", screen["images"])
-    snapshot = screen["last_load"]
-    effects = [row for row in snapshot["images"] if row["form"] in STAGED]
-    if (snapshot["number"] <= before or len(effects) != 2
-            or {row["form"] for row in effects} != {SEQUENCE, HOLD}
-            or not all(math.isclose(row["strength"], 0.1, abs_tol=1e-5) for row in effects)):
-        raise ctx.failure(f"Guest did not restore both original effects from the save: {snapshot}")
-    return effects
+    try:
+        reject_replay(ctx, "guest", staged(screen))
+        snapshot = field(screen, "last_load", dict)
+        row = dict(before=before, number=snapshot.get("number"), images=staged(snapshot))
+    except Missing as error:
+        raise Inconclusive(f"guest effects at admission: {error}") from error
+    check(ctx, "guest restored both original effects from the save", row, rules.restored)
+    return row["images"]
 
 
-def sent(ctx):
-    counts = probes.read(ctx, "host")["counters"]
-    return (counts.get("sent NotifyEntry bytes", {}).get("count", 0),
-            counts.get("sent NotifySaveChunk bytes", {}).get("count", 0))
-
-
-def transferring(ctx, start):
-    entries, chunks = sent(ctx)
-    if chunks <= start[1]:
-        return False
-    # This clean join has Waiting and Transfer. Ready would let ordinary live playback pass the check.
-    if entries - start[0] != 2:
-        raise ctx.failure(f"Missed the image transfer window after {entries - start[0]} entry notifications")
-    return True
-
-
-def run(ctx):
-    """Observe a short fade expiring, then join mid-sequence and remove each survivor on both games."""
-    population.fresh(ctx, HOME_CELL)
-    session = ctx.start_session("", _game=ctx.host)
-    if images(ctx, "host"):
-        raise ctx.failure("The host already has an effect needed by the image check")
-    last = {}
-
-    def sample(who):
-        last[who] = images(ctx, who)
-        return last[who]
-
-    for form in (HOLD, SEQUENCE, FADE_TO_BLACK_IMOD):
-        ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.1], on=form)
-    ctx.wait_for("three distinct effects before the fade ends",
-                 lambda: {row["form"] for row in sample("host")} == STAGED, 5, explain=lambda: str(last))
-    ctx.wait_for("short fade ended while the other two stayed active",
-                 lambda: (age(sample("host"), 0.1) or 0) >= 4, 10, explain=lambda: str(last))
-    initial = age(last["host"], 0.1)
-    log(f"Images before arrival {last}")
-
-    # The first chunk proves that the file is fixed. Change the same form while the guest loads it.
-    start = sent(ctx)
-    before = ctx.screen("guest")["last_load"]["number"]
-    ctx.start_session(f"join {session['port']}", _game=ctx.guest, until="joining")
-    ctx.wait_for("host sending the save with the original fade", lambda: transferring(ctx, start), 60)
-    ctx.script_call("host", "ImageSpaceModifier", "Remove", on=HOLD)
-    ctx.script_call("host", "ImageSpaceModifier", "Apply", [0.25], on=HOLD)
-    ctx.wait_for("host playback at the new strength", lambda: age(sample("host"), 0.25), 5,
-                 explain=lambda: str(last))
-
-    if not transferring(ctx, start):
-        raise ctx.failure("Host transfer counters reset before the new fade appeared")
-    log("Host replaced the fade after transfer began and before guest admission")
-
-    def installed():
-        state = (ctx.guest.read_status() or {}).get("session", {})
+def enter_party(ctx, before, start):
+    def admission():
+        state = (ctx.guest.read_status(live=True) or {}).get("session") or {}
         if state.get("state") == "failed":
-            raise ctx.failure(f"Image transfer failed: {state}")
-        return state.get("state") == "ready"
+            check(ctx, "Image transfer failed", state, lambda row: differences(row, dict(state="ready")))
+        return dict(state=state.get("state"))
 
-    ctx.wait_for("guest entered the party", installed, 195, _game=ctx.guest)
+    until(ctx, "guest entered the party", admission, lambda row: differences(row, dict(state="ready")), 195)
     log(f"Guest image list on load {restored(ctx, before)}")
     pickup.connect(ctx)
-    if sent(ctx)[0] - start[0] != 3:
-        raise ctx.failure("Expected one Ready after the replacement fade")
+    check(ctx, "one Ready after the replacement fade", transfer_counts(ctx, start),
+          lambda row: differences(row, dict(entries=3)))
 
+
+def watch_clocks(ctx, initial):
     first = None
 
-    def aligned():
+    def read():
         nonlocal first
-        for who in pickup.PLAYERS:
-            reject_replay(ctx, who, sample(who))
-        host, guest = (age(last[who], 0.25) for who in pickup.PLAYERS)
-        if host is None or guest is None or min(host, guest) < initial or abs(host - guest) >= 1:
-            if first is not None:
-                raise ctx.failure(f"Images fell out of sync after alignment: {last}")
-            return False
-        if first is None:
-            first = min(host, guest)
-        return min(host, guest) >= first + 2
+        pair = dict(both_screens(ctx, after_entry=True), initial=initial, first=first)
+        try:
+            problems = rules.alignment(pair)
+        except Missing:
+            return pair  # Keep this incomplete pair in the deadline evidence.
+        if first is None and not problems:
+            first = pair["first"] = min(rules.elapsed(pair[who]) for who in pickup.PLAYERS)
+            sample(ctx, "first aligned image clocks", pair)
+        elif first is not None and problems:
+            sample(ctx, "Images fell out of sync after alignment", pair, problems)
+            raise ctx.failure("Images fell out of sync after alignment: " + " | ".join(problems))
+        return pair
 
-    ctx.wait_for("the replacement strength and clocks stay aligned for two game seconds", aligned, 10,
-                 explain=lambda: str(last))
-    log(f"Images after arrival {last}")
-    for form in (HOLD, SEQUENCE):
-        ctx.script_call("host", "ImageSpaceModifier", "Remove", on=form)
-    ctx.wait_for("one Remove per form clears both games",
-                 lambda: not any(sample(who) for who in pickup.PLAYERS), 5, explain=lambda: str(last))
-    log(f"Images after removal {last}")
+    pair = until(ctx, "the replacement strength and clocks stay aligned for two game seconds",
+                 read, rules.progress, 10)
+    log(f"Images after arrival {pair}")

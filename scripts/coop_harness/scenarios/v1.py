@@ -1,17 +1,28 @@
-"""Scenarios v1 for the co-op harness."""
+"""Native quit, inventory, death and save controls from the first playtest."""
 import argparse
-import functools
 import time
 from contextlib import ExitStack
 
 from . import followers, solo_save
 from .combat import scenario_death_wipe_host_loads
+from ..actions.dialogue import frame, input_state
+from ..actions.interface import wait_menu
+from ..actions.inventory import count_now, open_menus
+from ..actions.magic import event, event_mark, reading, status
+from ..actions.travel import starting_cell
+from ..checks import Missing, death, join, v1 as rules
+from ..checks.actors import guest_copy
+from ..checks.dialogue import expect, input_problems
+from ..checks.followers import same_cell
+from ..checks.inventory import counts, equals
+from ..checks.session import differences, field
 from ..common import (
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     ACTIVATE_KEY,
     BLUE_MOUNTAIN_FLOWER,
     DOWN_KEY,
+    ESCAPE_KEY,
     FIRE_DAMAGE_ENCHANTMENT,
     HEIRLOOM,
     INN,
@@ -21,7 +32,6 @@ from ..common import (
     JOURNAL_ROOT,
     JOURNAL_SYSTEM,
     MENU_RIGHT_KEY,
-    RACE_MENU,
     SMALL_CHEST,
     TAB_KEY,
     UP_KEY,
@@ -30,8 +40,25 @@ from ..common import (
     WINDOWS,
     WINDOW_SIZE,
 )
-from ..errors import TestFailure
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, sample, until
+from ..observations import check_lock_orders
 from ..utilities import log
+
+
+def guest_quits(ctx):
+    """Quit through System, leave the host running and join again."""
+    quit_to_menu(ctx, "client")
+
+    def roster():
+        host = ctx.game_state("")
+        return dict(players=host.get("players"), hosting=host.get("hosting"),
+                    guest_online=ctx.game_state("client").get("online"))
+
+    left = until(ctx, "the host removes the guest", roster, lambda row: differences(row, dict(players=[])), 15)
+    check(ctx, "the guest is offline and the host keeps hosting", left,
+          lambda row: differences(row, dict(hosting=True, guest_online=False)))
+    ctx.joins_with_world("joins after quitting")
 
 
 def move_quit_cursor(ctx, instance, point):
@@ -40,224 +67,289 @@ def move_quit_cursor(ctx, instance, point):
 
 
 def open_quit_panel(ctx, instance):
-    value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
-    ctx.tap_key(instance, 0x01)
-    ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
+    def value(path):
+        return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + path)
+
+    ctx.tap_key(instance, ESCAPE_KEY)
+    wait_menu(ctx, instance, "Journal Menu", True, 5)
     move_quit_cursor(ctx, instance, (910, 100))
     ctx.click(instance)
-    ctx.wait_for("the system tab opens",
-                lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
+    until(ctx, "the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab"),
+          lambda tab: expect("journal tab", tab, 2), 5)
     move_quit_cursor(ctx, instance, (700, 300))
+    selected = value("CategoryList.selectedIndex")
     for _ in range(12):
-        selected = value("CategoryList.selectedIndex")
-        if value(f"CategoryList.entryList.{int(selected)}.text") == "$QUIT":
+        if not join.index(selected):
+            raise Inconclusive(f"unreadable Journal category {selected}")
+        text = value(f"CategoryList.entryList.{int(selected)}.text")
+        if not isinstance(text, str):
+            raise Inconclusive(f"unreadable Journal category label at {selected}")
+        if text == "$QUIT":
             break
         ctx.tap_key(instance, DOWN_KEY)
-        ctx.wait_for("the category highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
+        selected = until(ctx, "the category highlight moves", lambda: value("CategoryList.selectedIndex"),
+                         lambda now: join.highlight_problems(now, selected), 5)
     else:
         raise ctx.failure("Quit is absent from the system menu")
     ctx.tap_key(instance, ACTIVATE_KEY)
-    ctx.wait_for("the quit list opens", lambda: value("iCurrentState") == 8, 5)
+    until(ctx, "the quit list opens", lambda: value("iCurrentState"), lambda page: expect("page", page, 8), 5)
+
 
 def quit_to_menu(ctx, instance):
+    def selection():
+        return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "PCQuitList.selectedIndex")
+
     open_quit_panel(ctx, instance)
-    value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
     move_quit_cursor(ctx, instance, (700, 150))
-    if value("PCQuitList.selectedIndex") != 0:
+    selected = selection()
+    if not join.index(selected):
+        raise Inconclusive(f"unreadable Quit selection {selected}")
+    if selected != 0:
         ctx.tap_key(instance, UP_KEY)
-        ctx.wait_for("Main Menu is selected", lambda: value("PCQuitList.selectedIndex") == 0, 5)
+        until(ctx, "Main Menu is selected", selection, lambda index: expect("Quit selection", index, 0), 5)
     ctx.tap_key(instance, ACTIVATE_KEY)
-    ctx.wait_for("the quit confirmation opens", lambda: value("iCurrentState") == 9, 5)
+    until(ctx, "the quit confirmation opens",
+          lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "iCurrentState"),
+          lambda page: expect("page", page, 9), 5)
     move_quit_cursor(ctx, instance, (700, 560))
     ctx.click(instance)
-    ctx.wait_for("the game returns to the main menu", lambda: ctx.game_state(instance).get("main_menu"), 30)
-
-def guest_quits(ctx):
-    """A guest uses System > Quit > Main Menu, leaves its host running, and joins again."""
-    quit_to_menu(ctx, "client")
-    ctx.wait_for("the host removes the guest", lambda: not ctx.session_players(""), 15)
-    if not ctx.game_state("").get("hosting") or ctx.game_state("client").get("online"):
-        raise ctx.failure("Quit did not leave the guest offline and the host hosting")
-    ctx.joins_with_world("joins after quitting")
+    until(ctx, "the game returns to the main menu", lambda: ctx.game_state(instance).get("main_menu"),
+          lambda shown: equals(shown, True, "main menu"), 30)
 
 
 def guest_takes_extra_stack(ctx):
-    """A native chest-menu take retains the exact tempered, enchanted, named stack."""
+    """Take a tempered, enchanted, named sword through the guest's chest menu."""
     chest = SMALL_CHEST
     swords, held, carried = ctx.heirloom_start()
     stored = ctx.heirlooms("", chest)
     try:
         ctx.player_command("", {"cmd": "give_item", **HEIRLOOM})
         ctx.player_command("", {"cmd": "store", "item": IRON_SWORD, "container": chest})
-        ctx.wait_for("the guest sees the stored heirloom", lambda: ctx.heirlooms("client", chest) == stored + 1, 10)
-        ctx.place_before("client", chest, 110)
-        ctx.activate_on("client", chest)
-        ctx.wait_for("the chest's item list takes input",
-                    lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState") == 2, 5)
-        ctx.select_entry("client", "ContainerMenu", ITEM_LISTS + ".ItemsList", HEIRLOOM["name"])
-        ctx.tap_key("client", ACTIVATE_KEY)
-        ctx.wait_for("the guest receives the exact stack",
-                    lambda: ctx.heirlooms("client") == carried["client"] + 1 and ctx.heirlooms("", chest) == stored, 10)
-        ctx.wait_for("the host's copy carries the exact stack",
-                    lambda: ctx.heirlooms("", ctx.client_on_host()) == carried["client"] + 1, 10)
+        until(ctx, "the guest sees the stored heirloom", lambda: ctx.heirlooms("client", chest),
+              lambda n: equals(n, stored + 1, "guest chest"), 10)
+        take_heirloom(ctx, chest)
+        expected = carried["client"] + 1
+        until(ctx, "the guest receives the exact stack",
+              lambda: dict(guest=ctx.heirlooms("client"), chest=ctx.heirlooms("", chest)),
+              lambda row: counts(row, dict(guest=expected, chest=stored)), 10)
+        until(ctx, "the host's copy carries the exact stack", lambda: copied_heirlooms(ctx),
+              lambda row: rules.copy_has(row, heirlooms=expected), 10)
     finally:
-        if "ContainerMenu" in ctx.menus("client"):
-            ctx.tap_key("client", TAB_KEY)
-            ctx.wait_for("the container menu closes", lambda: "ContainerMenu" not in ctx.menus("client"), 5)
-        extra = ctx.heirlooms("", chest) - stored
-        if extra > 0:
-            ctx.console_on("", f"{chest:X}.removeitem {IRON_SWORD:X} {extra}")
-        ctx.put_back_heirlooms(swords, held, carried)
+        with cleanup(ctx):
+            if "ContainerMenu" in ctx.menus("client", required=True):
+                ctx.tap_key("client", TAB_KEY)
+                wait_menu(ctx, "client", "ContainerMenu", False, 5)
+        with cleanup(ctx):
+            extra = ctx.heirlooms("", chest) - stored
+            if extra > 0:
+                ctx.console_on("", f"{chest:X}.removeitem {IRON_SWORD:X} {extra}")
+        with cleanup(ctx):
+            ctx.put_back_heirlooms(swords, held, carried)
+
+
+def take_heirloom(ctx, chest):
+    ctx.place_before("client", chest, 110)
+    ctx.activate_on("client", chest)
+    until(ctx, "the chest's item list takes input",
+          lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState"),
+          lambda state: expect("ContainerMenu state", state, 2), 5)
+    ctx.select_entry("client", "ContainerMenu", ITEM_LISTS + ".ItemsList", HEIRLOOM["name"])
+    ctx.tap_key("client", ACTIVATE_KEY)
+
+
+def copied_heirlooms(ctx):
+    actors = field(status(ctx, ""), "actors", dict)
+    copy = ctx.other_player(actors)
+    return dict(copy=copy or 0, heirlooms=ctx.heirlooms("", copy) if copy else None)
 
 
 def host_cannot_loot_guest(ctx):
-    """Players can't loot each other: the guest dies, the host activates its body and no loot menu opens (it once
-    crashed the host taking the body's clothes, the 2026-10-31 playtest C1). The guest keeps its items.
-    The duo's guest is unnamed and Skyrim activates nothing nameless (ActivateRef 19796), so it names its character in
-    the race menu first, as a new player does. The client's game then starts again as the duo's."""
-    _game = ctx.game('client')
-    load_order = ctx.load_order_file(_game=_game).read_bytes()
+    """Activate the named guest's body and watch for loot until more than 60 frames have passed."""
+    load_order = ctx.load_order_file(_game=ctx.game("client")).read_bytes()
     try:
-        ctx.console_on("client", "showracemenu")
-        ctx.wait_for("[client] the race menu opens", lambda: ctx.race_panel("_SubList2.selectedIndex") is not None, 30, _game=_game)
-        ctx.finishes_race_menu("names the character", "Fallen")
-        ctx.wait_for("[client] plays on, the race menu closed",
-                     lambda: RACE_MENU not in ctx.menus("client") and ctx.takes_input("client"), 30, _game=_game)
-        ctx.wait_for("[host] its copy of the guest carries the name",
-                     lambda: (c := ctx.player_copy("")) and ctx.actor_snapshot("", c).get("identity", {}).get("name") == "Fallen", 30)
+        name_guest(ctx)
         ctx.give_sword("client")
-        carried = ctx.item_count("client", 0x14, IRON_SWORD)
-        # Keep HostDeath's 10 s recovery timer held while the ragdoll settles and the host tests activation.
+        carried = count_now(ctx, "client", 0x14, IRON_SWORD)
+        if carried <= 0:
+            raise Inconclusive("guest has no iron sword to check after activation")
+        # Combat holds the recovery timer while the ragdoll settles and the host tries to loot it.
         holder = ctx.hold_respawn(standing="")
         try:
-            ctx.console_on("client", "player.kill")
-            # Its body can be activated once dead, not while dying (ACTOR_LIFE_STATE 2).
-            ctx.wait_for("[host] its copy of the guest is dead, not dying",
-                         lambda: (c := ctx.player_copy("")) and
-                         ctx.actor_snapshot("", c).get("mod", {}).get("runtime", {}).get("life_state") == 2, 10)
-            copy = ctx.player_copy("")
-            # A body in its ragdoll can't be activated yet (TESNPC::Activate 24715): a player waits for it to settle.
-            ctx.wait_for("[host] the guest's body comes to rest",
-                         lambda: (bodies := ctx.ragdoll_of("", copy)) and not any(b["awake"] for b in bodies), 9.5)
-            ctx.place_before("", copy, 100)
-            _, since = ctx.engine_events("")
-            ctx.activate_on("", copy)
-            ctx.wait_for("[host] the player activates the guest's body",
-                         lambda: any(e.get("kind") == "activate" and e.get("object") == copy
-                                     for e in ctx.engine_events("", since)[0]), 5)
-            frame = ctx.game_frame("")
-            def stays_closed():
-                if "ContainerMenu" in ctx.menus(""):
-                    raise ctx.failure("[host] the guest's body opened as loot")
-                return ctx.game_frame("") > frame + 60
-            ctx.wait_for("[host] no loot menu opens", stays_closed, 10)
-            if ctx.item_count("client", 0x14, IRON_SWORD) != carried:
-                raise ctx.failure("[client] the guest's items changed")
+            copy = down_guest(ctx)
+            activate_body(ctx, copy)
+            check(ctx, "the guest keeps its swords", ctx.item_count("client", 0x14, IRON_SWORD),
+                  lambda n: equals(n, carried, "guest iron swords"))
         finally:
-            ctx.console_on("", f"{holder:X}.disable")
-            ctx.console_on("", f"{holder:X}.markfordelete")
-            ctx.console_on("", "player.stopcombat")
-        ctx.wait_for("[client] the guest respawns beside the host", lambda: not ctx.death_state("client").get("down"), 30)
-    finally:  # the duo's character again, in QASmoke, joined
-        if "ContainerMenu" in ctx.menus(""):
-            ctx.tap_key("", TAB_KEY)
-        ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
-        ctx.rejoin_client()
+            for command in (f"{holder:X}.disable", f"{holder:X}.markfordelete", "player.stopcombat"):
+                with cleanup(ctx):
+                    ctx.console_on("", command)
+        until(ctx, "[guest] respawns beside the host", lambda: ctx.death_state("client").get("down"),
+              lambda down: equals(down, False, "down"), 30)
+    finally:
+        with cleanup(ctx):
+            if "ContainerMenu" in ctx.menus("", required=True):
+                ctx.tap_key("", TAB_KEY)
+        with cleanup(ctx):
+            ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
+            ctx.rejoin_client()
 
 
-def knowledge(ctx, form):
-    return ctx.player_command("host", {"cmd": "knowledge", "form": form})
+def guest_on_host(ctx):
+    copy, actor = guest_copy(status(ctx, "").get("world"))
+    return dict(copy=copy, name=(actor.get("identity") or {}).get("name"),
+                life_state=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"))
 
 
-def learn_ingredient(ctx):
-    """Eat an ingredient whose first effect the player has not learned yet."""
-    for form in (BLUE_MOUNTAIN_FLOWER, WHEAT, 0x727E0, 0x59B86):
-        before = knowledge(ctx, form)
-        if not before["effects"] & 1:
-            break
-    else:
-        raise ctx.failure("The fixture needs an ingredient with an unknown first effect")
-    ctx.player_command("host", {"cmd": "give_item", "item": form, "count": 1})
-    ctx.open_inventory("host", "$Ingredients")
-    ctx.select_entry("host", "InventoryMenu", ITEM_LISTS + ".ItemsList", before["name"])
-    ctx.tap_key("host", ACTIVATE_KEY)
-
-    def discovered():
-        effects = knowledge(ctx, form)["effects"]
-        return effects if effects & 1 else None
-
-    eaten = ctx.wait_for("eating teaches the first ingredient effect", discovered, 10)
-    ctx.tap_key("host", TAB_KEY)
-    ctx.wait_for("Inventory closes", lambda: "InventoryMenu" not in ctx.menus("host"), 5)
-    learned = knowledge(ctx, form)["effects"]
-    required = before["effects"] | eaten
-    if learned & required != required:
-        raise ctx.failure(f"Ingredient {form:X} lost effects on closing Inventory, expected {required:#x}, got {learned:#x}")
-    return form, learned
+def name_guest(ctx):
+    # ActivateRef 19796 ignores a nameless character.
+    ctx.console_on("client", "showracemenu")
+    until(ctx, "[guest] the race menu opens", lambda: ctx.race_panel("_SubList2.selectedIndex"),
+          lambda index: [] if type(index) in (int, float) else [f"slider selection {index}"], 30, setup=True)
+    ctx.finishes_race_menu("names the character", "Fallen")
+    until(ctx, "[guest] plays on with the race menu closed", lambda: input_state(ctx, "client"),
+          input_problems, 30, setup=True)
+    until(ctx, "[host] its copy of the guest carries the name", lambda: guest_on_host(ctx),
+          lambda row: rules.copy_has(row, name="Fallen"), 30)
 
 
-def knowledge_slot(ctx):
-    if WINDOWS:
-        raise ctx.failure("The host knowledge controls need isolated Proton saves. Windows shares Documents.")
-    return solo_save.console_slot(ctx, "host").stem
+def down_guest(ctx):
+    ctx.console_on("client", "player.kill")
+    # TESNPC::Activate 24715 needs a dead actor whose ragdoll has settled.
+    dead = until(ctx, "[host] the guest's body is dead, past dying", lambda: guest_on_host(ctx),
+                 lambda row: rules.copy_has(row, life_state=2), 10)
+    copy = dead["copy"]
+    until(ctx, "[host] the guest's body comes to rest",
+          lambda: {"host": [body.get("awake") for body in ctx.ragdoll_of("", copy)]}, death.asleep, 9.5)
+    return copy
+
+
+def activate_body(ctx, copy):
+    ctx.place_before("", copy, 100)
+    since = event_mark(ctx, "")
+    ctx.activate_on("", copy)
+    event(ctx, "", since, "[host] the player activates the guest's body", "activate", object=copy)
+
+    def watch(start):
+        seen = status(ctx, "")
+        row = dict(start=start, frame=(seen.get("frames") or {}).get("frames"), menus=seen.get("menus"))
+        if isinstance(row["menus"], list) and "ContainerMenu" in row["menus"]:
+            check(ctx, "[host] no loot menu opens", row, rules.no_loot)
+        return row
+
+    first = watch(None)
+    if type(first["frame"]) is not int or not isinstance(first["menus"], list):
+        raise Inconclusive("missing host frame or menus at body activation")
+    until(ctx, "[host] no loot menu opens", lambda: watch(first["frame"]), rules.no_loot, 10)
 
 
 def ingredient_host_control(ctx):
-    """The same native ingredient knowledge survives the host's own save/load."""
+    """Compare the learned mask on fresh load and again after the guest returns."""
     name = knowledge_slot(ctx)
     form, learned = learn_ingredient(ctx)
-    for when, row in reload_host_save(ctx, form, name):
-        if row["effects"] & learned != learned:
-            raise ctx.failure(f"Host ingredient {form:X} lost effects {when}, {learned:#x} -> {row['effects']:#x}")
+    rows = dict(reload_host_save(ctx, form, name))
+    check(ctx, f"host keeps ingredient {form:X} effects {learned:#x}", rows,
+          lambda data: rules.retained(data, lambda row: rules.ingredient(row, learned)))
+
+
+def enchantment_host_control(ctx):
+    """Follow the base enchantment learned by disenchanting across the host's own save/load."""
+    name = knowledge_slot(ctx)
+    form, base = learn_enchantment(ctx)
+    rows = dict(reload_host_save(ctx, form, name))
+    check(ctx, f"host keeps Fire Damage {base:X}", rows,
+          lambda data: rules.retained(data, lambda row: rules.fire_damage(row, base)))
+
+
+def knowledge(ctx, form):
+    return reading(ctx, "host", "knowledge", form=form)
+
+
+def learn_ingredient(ctx):
+    """Eat the first available ingredient with an unknown first effect."""
+    for form in (BLUE_MOUNTAIN_FLOWER, WHEAT, 0x727E0, 0x59B86):
+        before = knowledge(ctx, form)
+        try:
+            if not rules.effects(before) & 1:
+                name = field(before, "name", str)
+                break
+        except Missing as error:
+            raise Inconclusive(f"ingredient {form:X}: {error}") from error
+    else:
+        raise Inconclusive("the fixture needs an ingredient with an unknown first effect")
+    if not name:
+        raise Inconclusive(f"ingredient {form:X} has no selectable name")
+    sample(ctx, f"ingredient {form:X} before eating", before)
+    ctx.player_command("host", {"cmd": "give_item", "item": form, "count": 1})
+    ctx.open_inventory("host", "$Ingredients")
+    ctx.select_entry("host", "InventoryMenu", ITEM_LISTS + ".ItemsList", name)
+    ctx.tap_key("host", ACTIVATE_KEY)
+    eaten = until(ctx, "eating teaches the first ingredient effect", lambda: knowledge(ctx, form),
+                  lambda row: rules.ingredient(row, 1), 10)
+    ctx.tap_key("host", TAB_KEY)
+    wait_menu(ctx, "host", "InventoryMenu", False, 5)
+    required = before["effects"] | eaten["effects"]
+    closed = check(ctx, f"ingredient {form:X} after closing Inventory", knowledge(ctx, form),
+                   lambda row: rules.ingredient(row, required))
+    return form, closed["effects"]
 
 
 def learn_enchantment(ctx):
     form = FIRE_DAMAGE_ENCHANTMENT
-    before = knowledge(ctx, form)
-    if before["known"] is not False:
-        raise ctx.failure("The fixture needs an unknown Fire Damage enchantment")
+    before = check(ctx, "the fixture needs unknown Fire Damage", knowledge(ctx, form),
+                   lambda row: differences(row, dict(known=False)), setup=True)
+    base = before.get("form")
+    if type(base) is not int or base <= 0:
+        raise Inconclusive(f"unreadable base enchantment {base}")
+    disenchant_sword(ctx, form)
+    until(ctx, "disenchanting teaches Fire Damage", lambda: knowledge(ctx, form),
+          lambda row: rules.fire_damage(row, base), 10)
+    leave_enchanter(ctx)
+    check(ctx, "host keeps Fire Damage after closing the enchanter", knowledge(ctx, form),
+          lambda row: rules.fire_damage(row, base))
+    return form, base
+
+
+def disenchant_sword(ctx, form):
     ctx.player_command("host", {"cmd": "give_item", "item": IRON_SWORD, "count": 1,
                                 "enchantment": form, "enchant_charge": 1000, "name": "V1 Fire Sword"})
     ctx.place_before("host", 0x101971, 110)
     ctx.activate_on("host", 0x101971)
-    ctx.wait_for("the enchanter opens", lambda: "Crafting Menu" in ctx.menus("host"), 10)
+    wait_menu(ctx, "host", "Crafting Menu", True, 10)
     root = "_root.Menu.InventoryLists"
-    ctx.wait_for("the enchanting categories take input",
-                lambda: ctx.menu_var("host", "Crafting Menu", root + ".currentState") == 1, 10)
+
+    def page():
+        return ctx.menu_var("host", "Crafting Menu", root + ".currentState")
+
+    until(ctx, "the enchanting categories take input", page, lambda state: expect("category state", state, 1), 10)
     ctx.select_entry("host", "Crafting Menu", root + ".CategoriesList", "$Disenchant")
     ctx.tap_key("host", MENU_RIGHT_KEY)
-    ctx.wait_for("the disenchantment items take input",
-                lambda: ctx.menu_var("host", "Crafting Menu", root + ".currentState") == 2, 5)
+    until(ctx, "the disenchantment items take input", page, lambda state: expect("item state", state, 2), 5)
     ctx.select_entry("host", "Crafting Menu", root + ".ItemsList", "V1 Fire Sword")
     ctx.tap_key("host", ACTIVATE_KEY)
-    ctx.wait_for("the disenchantment confirmation opens", lambda: "MessageBoxMenu" in ctx.menus("host"), 5)
+    wait_menu(ctx, "host", "MessageBoxMenu", True, 5)
     ctx.presses_box_button("host", 0)
 
-    def learned():
-        row = knowledge(ctx, form)
-        return row["form"] == before["form"] and row["known"] is True
 
-    ctx.wait_for("disenchanting teaches Fire Damage", learned, 10)
-    ctx.wait_for("the learned-enchantment notice opens",
-                lambda: "MessageBoxMenu" in ctx.menus("host") and
-                "You learned" in (ctx.menu_var("host", "MessageBoxMenu", "_root.MessageMenu.MessageText.text") or ""), 5)
+def leave_enchanter(ctx):
+    def notice():
+        menus = open_menus(ctx, "host")
+        text = (ctx.menu_var("host", "MessageBoxMenu", "_root.MessageMenu.MessageText.text")
+                if isinstance(menus, list) and "MessageBoxMenu" in menus else None)
+        return dict(menus=menus, text=text)
+
+    until(ctx, "the learned-enchantment notice opens", notice, rules.notice, 5)
     ctx.presses_box_button("host", 0)
-    ctx.wait_for("the learned-enchantment notice closes", lambda: "MessageBoxMenu" not in ctx.menus("host"), 5)
+    wait_menu(ctx, "host", "MessageBoxMenu", False, 5)
     ctx.tap_key("host", TAB_KEY)
-    ctx.wait_for("the enchanter closes", lambda: "Crafting Menu" not in ctx.menus("host"), 10)
-    ctx.wait_for("the player leaves the enchanter", lambda: ctx.sit_state("host", 0x14) == 0, 10)
-    if not learned():
-        raise ctx.failure("Host lost the learned base enchantment on closing the enchanter")
-    return form, before["form"]
+    wait_menu(ctx, "host", "Crafting Menu", False, 10)
+    until(ctx, "the player leaves the enchanter", lambda: ctx.sit_state("host", 0x14),
+          lambda state: equals(state, 0, "sit state"), 10)
 
 
-def enchantment_host_control(ctx):
-    """The host learns by disenchanting and retains that knowledge across its own save/load."""
-    name = knowledge_slot(ctx)
-    form, base = learn_enchantment(ctx)
-    for when, row in reload_host_save(ctx, form, name):
-        if row["form"] != base or row["known"] is not True:
-            raise ctx.failure(f"Expected the host to know Fire Damage {base:X} {when}, got {row}")
+def knowledge_slot(ctx):
+    if WINDOWS:
+        raise Inconclusive("the host knowledge controls need isolated Proton saves. Windows shares Documents.")
+    return solo_save.console_slot(ctx, "host").stem
 
 
 def reload_host_save(ctx, form, name):
@@ -265,10 +357,13 @@ def reload_host_save(ctx, form, name):
     with ExitStack() as files:
         # Check isolation and the unused name again immediately before the write.
         solo_save.console_save(ctx, files, "host", name)
-        if ctx.game_state("client").get("online"):
+        online = ctx.game_state("client").get("online")
+        if type(online) is not bool:
+            raise Inconclusive("guest connection unavailable before host restart")
+        if online:
             ctx.disconnect_client()
         if not ctx.stop_game(_game=ctx.host):
-            raise ctx.failure("Could not stop the host for the knowledge check")
+            raise Inconclusive("could not stop the host for the knowledge check")
         ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                    ctx.new_run_dir("knowledge-host-control"), _game=ctx.host)
         loaded = knowledge(ctx, form)
@@ -278,25 +373,42 @@ def reload_host_save(ctx, form, name):
 
 
 def save_does_not_update_frozen_world(ctx):
-    """Saving drains a frozen VM: that drain must not run the full co-op world update."""
-    before = ctx.player_command("", {"cmd": "memory_sites"})["updates"]
+    """A save drains the frozen VM without running a full world update."""
+    def counters():
+        reply = ctx.player_command("", {"cmd": "memory_sites"})
+        return reply.get("updates") if isinstance(reply, dict) else None
+
+    before = counters()
+    if not isinstance(before, dict):
+        raise Inconclusive("missing host update counters before saving")
     save = ctx.save_game("", "SkyrimCoopUpdateFreeze")
     ctx.wait_for("the host save and co-save are written", ctx.saves_written(save), 30)
-    after = ctx.player_command("", {"cmd": "memory_sites"})["updates"]
-    if after["total"] <= before["total"]:
-        raise ctx.failure("no between-frame session pump observed across the save")
-    if after["vm_missing"] != before["vm_missing"]:
-        raise ctx.failure("the VM was unavailable during the save measurement")
-    if after["frozen"] != before["frozen"]:
-        raise ctx.failure(f"the save ran {after['frozen'] - before['frozen']} full world updates while the VM was frozen")
-    if after["update_overlaps"] != before["update_overlaps"]:
-        raise ctx.failure("full co-op world updates overlapped during the save")
+    check(ctx, "world updates during the save", dict(before=before, after=counters()), rules.updates)
+
+
+def save_load_gate(ctx):
+    """Follow the guest through each kind of load, then play through a fight after each one."""
+    with followers.recruited(ctx) as (npc, _, _):
+        followers.follows(ctx, npc, "guest")
+        # Last comes the load door, so the final fight takes place outside the inn.
+        for how, load in (("quickload", lambda: ctx.host_loads_party(True)),
+                          ("Load menu", lambda: ctx.host_loads_party(False, menu=True)),
+                          ("named load", lambda: ctx.host_loads_party(False)),
+                          ("party wipe", lambda: scenario_death_wipe_host_loads(ctx)),
+                          ("door autosave", lambda: door_autosave_loads(ctx, npc))):
+            log(f"=== gate: {how}")
+            load()
+            follower_still_follows(ctx, npc, how)
+            plays_on(ctx, how)
+            follower_still_follows(ctx, npc, f"{how} and its fight", 30)
+
 
 def plays_on(ctx, after, seconds=60):
-    """The party plays on after a load: a wolf, spawned where the host stands, fights the guest's character on the
-    host's game while every ~10 s both games must still be advancing (no freeze; a crash fails any wait), with no
-    lock-order report of ours; then the copies agree with their owners and the players kept their items."""
-    items = {game: ctx.player_record(game)["items"] for game in ("", "client")}
+    """Keep both games advancing through combat, then compare actors and each player's belongings."""
+    def bags():
+        return {who: ctx.player_record(who).get("items") for who in ("host", "guest")}
+
+    items = bags()
     known = ctx.lock_order_reports()
     wolf = ctx.spawn_beside_host(WOLF)
     try:
@@ -305,81 +417,73 @@ def plays_on(ctx, after, seconds=60):
         while time.monotonic() < end:
             for game in ("", "client"):
                 ctx.console_on(game, "player.restoreav health 10000")
-            # Each round is 300 frames of both games (~5-10 s): a frozen game fails it.
-            frames = {game: ctx.game_frame(game) for game in ("", "client")}
-            ctx.wait_for(f"[both] keep playing after the {after}", lambda: all(ctx.game_frame(game) > frame + 300
-                                                                            for game, frame in frames.items()), 20)
-            ours = [f"{game}: {report}" for game, report, mine in ctx.new_lock_orders(known) if mine]
-            if ours:
-                raise ctx.failure(f"lock order after the {after} (our code on the stack): " + " | ".join(ours))
+            before = dict(host=frame(ctx, ""), guest=frame(ctx, "client"))
+            until(ctx, f"[both] keep playing after the {after}",
+                  lambda: dict(before=before, now=dict(host=frame(ctx, ""), guest=frame(ctx, "client"))),
+                  rules.progress, 20)
+            orders = ctx.new_lock_orders(known)
+            sample(ctx, f"new lock orders after the {after}", orders)
+            check_lock_orders(ctx, orders)
     finally:
-        ctx.console_on("", f"{wolf:X}.kill")
-        ctx.remove_host_npc(wolf)
+        with cleanup(ctx):
+            ctx.console_on("", f"{wolf:X}.kill")
+        with cleanup(ctx):
+            ctx.remove_host_npc(wolf)
     if problems := ctx.check_desync():
         raise ctx.failure(f"desync after the {after}: " + " | ".join(problems))
-    for game, before in items.items():
-        if ctx.player_record(game)["items"] != before:
-            raise ctx.failure(f"[{game or 'host'}] its items changed while playing on after the {after}")
+    check(ctx, f"players kept their items after the {after}", dict(before=items, after=bags()), rules.inventory)
 
-def goes_with_follower(ctx, cell, npc):
-    """The party goes to the cell (the harness's coc, which takes no follower along) and the follower is put beside it."""
-    ctx.both_go(cell)
-    ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": ctx.my_position("client")})
-    ctx.wait_for("the follower is beside the party", lambda: ctx.actor_place("", npc).get("cell") == ctx.player_cell(""), 15)
 
 def door_autosave_loads(ctx, npc):
-    """The party walks out of the inn with the follower: the host's game autosaves at the load door, and that
-    autosave, loaded from the Load menu, restores the party outside."""
-    guest_level = ctx.player_record("client")["level"]
+    """Take the inn's load door and reload its autosave through the Load menu."""
+    guest_level = ctx.player_record("client").get("level")
+    if type(guest_level) is not int:
+        raise Inconclusive("missing guest level before the door autosave")
     goes_with_follower(ctx, INN, npc)
     ctx.console_on("", "set gamehour to 12")
-    before, guest_cell = ctx.save_files(""), ctx.player_cell("client")
-    ctx.travel("", lambda: ctx.activate_on("", INN_DOOR_INSIDE), ctx.player_cell(""))
+    before, guest_cell = ctx.save_files(""), starting_cell(ctx, "client")
+    ctx.travel("", lambda: ctx.activate_on("", INN_DOOR_INSIDE), starting_cell(ctx, ""))
     ctx.follows("client", guest_cell)
-    autosave = ctx.wait_for("the load door autosaves the host's game",
-                           lambda: sorted(n for n in ctx.save_files("") - before if n.startswith("Autosave")), 30)[0]
-    ctx.wait_for("the autosave and its co-save are written", ctx.saves_written(ctx.save_file("", autosave[:-4])), 15)
-    outside = ctx.player_cell("")
+    saves = until(ctx, "the load door autosaves the host's game",
+                  lambda: sorted(n for n in ctx.save_files("") - before if n.startswith("Autosave")),
+                  lambda names: [] if names else ["no new autosave"], 30)
+    ctx.wait_for("the autosave and its co-save are written", ctx.saves_written(ctx.save_file("", saves[0][:-4])), 15)
+    outside = starting_cell(ctx, "")
     follower_still_follows(ctx, npc, "door, before the load")
     ctx.moves_past_save(guest_level)
     ctx.load_latest_from_menu("")
     ctx.party_restored(guest_level)
-    if {ctx.player_cell(game) for game in ("", "client")} != {outside}:
-        raise ctx.failure("the door's autosave did not restore the party outside the inn")
+    check(ctx, "the door's autosave restores the party outside the inn",
+          dict(host=ctx.player_cell(""), guest=ctx.player_cell("client")),
+          lambda pair: differences(pair, dict(host=outside, guest=outside)))
     follower_still_follows(ctx, npc, "door autosave, outside")
 
-def follower_still_follows(ctx, npc, after, timeout=15):
-    """The follower recruited before the loads is still the party's, following the guest's new copy. After a fight
-    the engine's follower first ends combat (its line, then the package's target resolves again: ~10 s)."""
-    log(f"=== gate: the follower after the {after}")
-    ctx.wait_for("the follower is still in the follower slot, not waiting",
-                lambda: ctx.follower_in_slot() == npc and ctx.actor_value("", npc, 95) == 0, 30)
-    try:
-        followers.follows(ctx, npc, lambda: ctx.player_copy(""), timeout)
-        copy = ctx.player_copy("")
-        ctx.wait_for("the follower is with its guest", lambda: ctx.actor_place("", npc).get("cell") ==
-                    ctx.actor_place("", copy).get("cell"), 30)
-    except TestFailure as failure:
-        place, ai = ctx.actor_place("", npc), ctx.actor_state("", npc).get("ai", {})
-        raise ctx.failure(f"{failure} (the follower in cell {place.get('cell')} at {place.get('position')}, "
-                             f"AI {ai}; the guest's copy {ctx.player_copy('')} in cell "
-                             f"{ctx.actor_place('', ctx.player_copy('')).get('cell')})") from None
 
-def save_load_gate(ctx):
-    """The reload-freeze gate (v1-playtest-todo.md): with a guest in and the follower it recruited, the host's game
-    saves and loads each way a player does (quicksave and quickload, a save loaded from the Load menu, the load door's
-    autosave, a named save loaded by name, a party wipe, then the host's load of its checkpoint), and after each the party plays on
-    through a fight, checked every ~10 s, with the follower still following its guest."""
-    with followers.recruited(ctx) as (npc, _, _):
-        followers.follows(ctx, npc, lambda: ctx.player_copy(""))
-        # The door last: the party ends outside the inn, and the fight after it is there.
-        for how, load in (("quickload", lambda: ctx.host_loads_party(True)),
-                          ("Load menu", lambda: ctx.host_loads_party(False, menu=True)),
-                          ("named load", lambda: ctx.host_loads_party(False)),
-                          ("party wipe", functools.partial(scenario_death_wipe_host_loads, ctx)),
-                          ("door autosave", lambda: door_autosave_loads(ctx, npc))):
-            log(f"=== gate: {how}")
-            load()
-            follower_still_follows(ctx, npc, how)
-            plays_on(ctx, how)
-            follower_still_follows(ctx, npc, f"{how} and its fight", 30)
+def goes_with_follower(ctx, cell, npc):
+    """The harness's coc leaves followers behind. Move this one beside the guest."""
+    ctx.both_go(cell)
+    ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": ctx.my_position("client")})
+
+    def placed():
+        actor = ctx.actor_place("", npc)
+        return dict(absent=not actor, follower_cell=actor.get("cell"), player_cell=ctx.player_cell(""))
+
+    until(ctx, "the follower is beside the party", placed, same_cell, 15, setup=True)
+
+
+def follower_still_follows(ctx, npc, after, timeout=15):
+    """The native package may take longer to resolve its target after combat."""
+    log(f"=== gate: the follower after the {after}")
+    until(ctx, "the follower is still in the follower slot, not waiting",
+          lambda: dict(slot=followers.alias(ctx), wait=ctx.actor_value("", npc, 95)),
+          lambda row: differences(row, dict(slot=npc, wait=0.0)), 30)
+    followers.follows(ctx, npc, "guest", timeout)
+
+    def locations():
+        world = status(ctx, "").get("world")
+        copy, _ = guest_copy(world)
+        ai = (world.get(str(npc)) or {}).get("ai")
+        return dict(copy=copy, ai=ai, follower=ctx.actor_place("", npc),
+                    guest=ctx.actor_place("", copy) if copy else {})
+
+    until(ctx, "the follower is with its guest", locations, rules.beside_guest, 30)
