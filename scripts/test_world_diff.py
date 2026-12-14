@@ -4,6 +4,8 @@ import unittest
 import copy
 
 from coop_harness.common import log_time
+from coop_harness.checks import Missing
+from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
 from coop_harness.comparisons import add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
@@ -231,17 +233,60 @@ class DialogueDifferences(unittest.TestCase):
                                               int(5e6)), [])
 
 
+class CurrentActorLinks(unittest.TestCase):
+    # Native-barter, run 20261214-055756. Keep Skyrim form numbers separate from network subjects.
+    def setUp(self):
+        def player(role, number):
+            return {"player": True, "role": role, "identity": {"name": "Prisoner"},
+                    "mod": {"session_id": (1 << 32) + number, "life": 1}}
+
+        self.worlds = {"host": {"20": player("own", 1), "4278192186": player("copy", 2)},
+                       "client": {"20": player("own", 2), "4278192190": player("copy", 1)}}
+
+    def problems(self):
+        return " | ".join(detail for _, detail in compare_actors(self.worlds))
+
+    def test_matches_owners_by_subject_instead_of_native_reference_number(self):
+        self.assertEqual(self.problems(), "")
+
+    def test_empty_or_partial_world_is_no_comparison(self):
+        actor = self.worlds["host"]["20"]
+        actor["placement"] = dict(position=[0, 0, 0], rotation=[0, 0, 0])
+        self.assertIs(actor_world("host", {"world": {"20": actor}})["20"], actor)
+        for malformed in (None, {}, {"world": {}}, {"world": {"20": actor | dict(mod={})}},
+                          {"world": {"20": actor | dict(role="")}}, {"world": {"20": actor | dict(placement={})}}):
+            with self.subTest(malformed=malformed), self.assertRaises(Missing):
+                actor_world("host", malformed)
+
+    def test_a_copy_without_a_subject_is_reported_even_if_the_expected_pair_exists(self):
+        stray = copy.deepcopy(self.worlds["host"]["4278192186"])
+        stray["mod"].update(session_id=-1, life=0)
+        self.worlds["host"]["33"] = stray
+        self.assertIn("copy without a party subject", self.problems())
+
+    def test_a_new_life_cannot_be_paired_to_the_previous_copy(self):
+        self.worlds["host"]["20"]["mod"]["life"] = 2
+        self.assertIn("life", self.problems())
+
+    def test_an_extra_copy_cannot_disappear_in_the_subject_lookup(self):
+        self.worlds["client"]["90"] = copy.deepcopy(self.worlds["client"]["4278192190"])
+        self.assertIn("duplicate", self.problems())
+
+    def test_a_second_owner_does_not_replace_the_required_copy(self):
+        self.worlds["client"]["4278192190"]["role"] = "own"
+        self.assertIn("no copy", self.problems())
+
+
 class PoseVisibility(unittest.TestCase):
     def worlds(self, owner_visible=True, copy_visible=True, player=False):
         actor = {"role": "own", "player": player, "identity": {"name": "Lydia"},
                  "animation": {"idle": 0xA8524},
                  "pose": {"head": 88.0, "pelvis": 70.0, "floor_gap": 0.0, "skeleton": 0.0},
-                 "mod": {"session_id": 3, "components": ["Local"],
+                 "mod": {"session_id": 3, "life": 1,
                          "pose_visibility": {"was_in_frustum": owner_visible}}}
         duplicate = copy.deepcopy(actor)
         duplicate["role"] = "copy"
         duplicate["pose"]["head"] = 122.0
-        duplicate["mod"]["components"] = ["Remote", "Interpolation"]
         duplicate["mod"]["pose_visibility"]["was_in_frustum"] = copy_visible
         return {"host": {"100": actor}, "client": {"200": duplicate}}
 
@@ -294,10 +339,9 @@ class CopyOnOwnersTrail(unittest.TestCase):
     units behind, 1-8 units off a place his owner passed)."""
     def worlds(self, owner_at, copy_at):
         owner = {"role": "own", "player": False, "identity": {"name": "Stump"}, "placement": {"position": owner_at},
-                 "mod": {"session_id": 14, "components": ["Local"]}}
+                 "mod": {"session_id": 14, "life": 1}}
         duplicate = copy.deepcopy(owner)
         duplicate["role"], duplicate["placement"]["position"] = "copy", copy_at
-        duplicate["mod"]["components"] = ["Remote", "Interpolation"]
         return {"host": {"124459": owner}, "client": {"124459": duplicate}}
 
     def test_a_copy_where_its_owner_was_is_behind_not_apart(self):

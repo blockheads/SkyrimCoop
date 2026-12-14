@@ -6,6 +6,8 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from .checks import Missing
+from .evidence import sample
 from .common import (
     CRASH_REGISTER,
     DESYNC_INTERVAL,
@@ -19,7 +21,7 @@ from .common import (
     SYNCED_QUEST_FLAGS,
 )
 from .errors import Inconclusive, TestFailure
-from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
+from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
                           sliding_actors, unwatched_games)
 from .utilities import log
 
@@ -251,16 +253,17 @@ class Observations:
     def find_desyncs(ctx, trails=None):
         """Compares both games once. Returns a list of (key, message). `trails` (lasting_desyncs) gathers each owner's
         positions as it goes."""
-        _game = ctx.game()
-        worlds = {}
-        for instance, game in (("", "host"), ("client", "client")):
-            _game = ctx.game(instance)
-            status = _game.read_status() or {}
-            if "world" not in status:
-                raise ctx.failure(f"{game} game reports no world snapshot (old DLL or not running)")
-            worlds[game] = status["world"]
+        try:
+            worlds = {game.name or "host": actor_world(game.name or "host", game.read_status(live=True))
+                      for game in ctx.games}
+        except Missing as error:
+            raise Inconclusive(str(error)) from error
         recent = add_to_trails(trails, worlds, time.monotonic()) if trails is not None else None
-        return compare_actors(worlds, recent)
+        problems = compare_actors(worlds, recent)
+        links = {game: {form: (row["role"], row["mod"]["session_id"], row["mod"]["life"])
+                        for form, row in world.items()} for game, world in worlds.items()}
+        sample(ctx, "owners and copies", links, [detail for _, detail in problems])
+        return problems
 
     def lasting_desyncs(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
         """{key: message}: only differences seen in every sample count (copies legitimately lag for a moment), without

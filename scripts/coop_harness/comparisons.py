@@ -3,6 +3,7 @@ import collections
 import math
 import re
 import time
+from .checks import Missing
 from .common import (
     DIALOGUE_FIELDS,
     DIALOGUE_GRACE,
@@ -511,14 +512,48 @@ class GraphApart:
         return self.runs
 
 
-def mod_problems(snapshot, role):
-    """The mod's bookkeeping must match the actor's role."""
-    components = set((snapshot.get("mod") or {}).get("components") or [])
-    need = {"Local"} if role == "own" else {"Remote", "Interpolation"}
-    problems = [f"mod: missing {name}Component" for name in sorted(need - components)]
-    if role == "copy" and "Local" in components:
-        problems.append("mod: copy also has LocalComponent (two owners)")
-    return problems
+def index_copies(worlds):
+    """ActorIndex publishes a subject and a life per actor. Form numbers are local to each game."""
+    copies, problems = {}, []
+    for game, world in worlds.items():
+        seen = {}
+        copies[game] = {}
+        for form, actor in world.items():
+            subject = actor["mod"]["session_id"]
+            if subject <= 0:
+                if actor["role"] == "copy":
+                    who = describe_actor(actor, form, game)
+                    problems.append((f"{who} unlinked", f"{who}: copy without a party subject"))
+                continue
+            if subject in seen:
+                who = describe_actor(actor, form, game)
+                problems.append((f"{who} duplicate", f"{who}: duplicate subject on {game}, also {int(seen[subject]):08X}"))
+            else:
+                seen[subject] = form
+            if actor["role"] == "copy":
+                copies[game][subject] = form, actor
+    return copies, problems
+
+
+def actor_world(game, status):
+    """The live snapshot has an entry for the local player even in an empty room."""
+    world = status.get("world") if isinstance(status, dict) else None
+    if not isinstance(world, dict) or "20" not in world:
+        raise Missing(f"{game} has no local player in the world reading")
+    for form, actor in world.items():
+        if not isinstance(actor, dict) or actor.get("role") not in ("own", "copy"):
+            raise Missing(f"{game} actor {form} has no readable role")
+        link = actor.get("mod")
+        if (not isinstance(link, dict) or type(link.get("session_id")) is not int or type(link.get("life")) is not int
+                or type(actor.get("player")) is not bool or not isinstance(actor.get("identity"), dict)):
+            raise Missing(f"{game} actor {form} has incomplete identity or subject and life")
+        placement = actor.get("placement")
+        for key in ("position", "rotation"):
+            vector = placement.get(key) if isinstance(placement, dict) else None
+            if (not isinstance(vector, list) or len(vector) != 3
+                    or any(type(n) not in (float, int) or not math.isfinite(n) for n in vector)):
+                raise Missing(f"{game} actor {form} has invalid {key}: {vector!r}")
+    return world
 
 
 def body_problems(snapshot, bones=True):
@@ -601,28 +636,32 @@ def add_to_trails(trails, worlds, now, window=TRAIL_WINDOW):
 def compare_actors(worlds, trails=None):
     """Compare already sampled actor worlds, without I/O or waits. `trails`: {(owner's game, session id): positions}
     the owner stood at earlier in the window; a copy that close to one is behind its owner (interpolation), not apart."""
-    problems = []
-    copies = {game: {s["mod"]["session_id"]: (fid, s) for fid, s in world.items() if s["role"] == "copy"}
-              for game, world in worlds.items()}
+    copies, problems = index_copies(worlds)
     paired = {game: set() for game in worlds}
     for game, world in worlds.items():
         other = "client" if game == "host" else "host"
+        if "20" in world and (world["20"]["role"] != "own" or not world["20"]["player"]):
+            problems.append((f"{game} local player", f"{game} does not own its player"))
         for form_id, owned in world.items():
             if owned["role"] != "own":
                 continue
             who = describe_actor(owned, form_id, game)
-            for problem in mod_problems(owned, "own") + body_problems(owned):
+            for problem in body_problems(owned):
                 problems.append((f"{who} {problem_kind(problem)}", f"{who} (owned by {game}): {problem}"))
             sid = owned["mod"]["session_id"]
-            if sid < 0:
-                problems.append((f"{who} unlinked", f"{who}: owned by {game} but never registered with the server"))
+            if sid <= 0:
+                problems.append((f"{who} unlinked", f"{who}: owned by {game} but missing a party subject"))
                 continue
             if sid not in copies[other]:
                 problems.append((f"{who} missing", f"{who}: owned by {game}, but {other} has no copy"))
                 continue
             copy_id, copy = copies[other][sid]
             paired[other].add(sid)
-            for problem in mod_problems(copy, "copy") + body_problems(copy, bones=drawn(copy)):
+            life, other_life = owned["mod"]["life"], copy["mod"]["life"]
+            if life <= 0 or other_life != life:
+                problems.append((f"{who} life", f"{who}: owner life {life}, {other} copy life {other_life}"))
+                continue
+            for problem in body_problems(copy, bones=drawn(copy)):
                 problems.append((f"{who} copy {problem_kind(problem)}", f"{who}: {other}'s copy {int(copy_id):08X} {problem}"))
             mine, theirs = flatten(owned), flatten(copy)
             for field in sorted(set(mine) | set(theirs)):
