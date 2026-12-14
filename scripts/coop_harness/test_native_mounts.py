@@ -402,14 +402,19 @@ class NativeSeats(unittest.TestCase):
         clear["guest"]["riders"]["1"]["passes_horse"] = True
         self.assertIn("passes_horse=True", " ".join(checks.walk_clear_problems(ride.last, clear, "host")))
         clear["guest"]["riders"]["1"]["passes_horse"] = False
+        for row in clear.values():
+            row["horse"].update(position=[16, 28, 0], root=[16, 28, 0])
         later = dict(clear, guest=dict(clear["guest"], horse=dict(clear["guest"]["horse"], played=12)))
         ctx.wait_for.side_effect = lambda label, observe, *a, **kw: observe() or sample(label, observe, *a, **kw)
         with (patch.object(mounts, "spawn", return_value=7), patch.object(mounts, "both_drives"),
               patch.object(mounts, "driver_gets_off"), patch.object(mounts, "Ride", return_value=ride),
               patch.object(mounts, "read", side_effect=[*clear.values(), *later.values(), *later.values()]),
-              patch.object(mounts, "monotonic", side_effect=[0, 0.4]), patch.object(mounts, "key") as press):
+              patch.object(mounts, "monotonic", side_effect=[0, 0.4]), patch.object(mounts, "log") as log,
+              patch.object(mounts, "key") as press):
             mounts.run(ctx)
         press.assert_called_once_with(ctx, "host", "s", 0.75)
+        for who in mounts.PLAYERS:
+            log.assert_any_call(f"[{who}] horse moved 10.0 units in 3D as the host walked clear")
         ctx.place_before.assert_not_called()
         self.assertEqual(ctx.console_on.call_args_list[0], call("guest", "player.setangle z 270.000"))
 
@@ -539,6 +544,7 @@ class DismountChecks(unittest.TestCase):
         return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000)
 
     def test_release_note_keeps_the_horse_filter_and_passenger_velocity_on_the_same_frames(self):
+        self.assertIn("[guest] passenger release details unavailable", self.review().notes)
         rider, horse = self.before["guest"]["riders"]["2"], self.before["guest"]["horse"]
         for row in self.events["guest"]:
             if row["kind"] != "pos":
@@ -757,8 +763,9 @@ class DismountChecks(unittest.TestCase):
 
     def test_a_driver_needs_an_exit_clip_on_the_copy_too(self):
         self.before = views("2", True)
-        self.events["host"][-1]["clips"] = ["Idle"]
-        self.assertIn("[host] guest driver exit", " ".join(self.review().missing))
+        for clip in ("Idle", "FurnitureExit", "HorseDismountInstant"):
+            self.events["host"][-1]["clips"] = [clip]
+            self.assertIn("[host] guest driver exit", " ".join(self.review().missing))
         self.before = views("1", True)
         self.assertFalse(self.review().missing)
 

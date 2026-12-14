@@ -101,6 +101,9 @@ def walk_clear(ride, passenger, direction, filename):
     key(ride.ctx, passenger, direction, 0.75)
     clear = ride.until(f"{passenger} clear of the horse, both capsules solid again",
                        lambda rows: walk_clear_problems(before, rows, passenger))
+    for who, row in clear.items():
+        moved = math.dist(before[who]["horse"]["position"], row["horse"]["position"])
+        log(f"[{who}] horse moved {moved:.1f} units in 3D as the {passenger} walked clear")
     if folder := vars(ride.ctx).get("run_dir"):
         (folder / filename).write_text(json.dumps(dict(before=before, after=clear), indent=2) + "\n")
     return clear

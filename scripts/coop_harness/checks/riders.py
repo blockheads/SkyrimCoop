@@ -310,7 +310,7 @@ def check_clips(report, label, entries, pressed, *, boarding=None, driver=False)
         report.notes.append(f"{label} entry clips: {', '.join(sorted(played)) or 'none observed'}")
     else:
         exits = sorted(name for name in played if "exit" in name.lower() or "dismount" in name.lower())
-        if driver and not exits:
+        if driver and not played & {"HorseExit", "pa_HorseExit"}:
             report.missing.append(f"{label} driver exit clip not observed")
         report.notes.append(f"{label} exit clip names: {', '.join(exits) or 'none observed'}")
     return end
@@ -364,11 +364,13 @@ def note_passenger_release(report, screen, rider, horse_frames, pressed):
     poses = {row["f"]: row for row in rider if row["kind"] == "pos"}
     off = next((row for row in poses.values() if row["t"] >= pressed and row["sit"] == 0), None)
     if not off:
+        report.notes.append(f"[{screen}] passenger release frame unavailable")
         return
     frame = off["f"]
     first = off.get("controller") or {}
     second = poses.get(frame + 1, {}).get("controller") or {}
-    if "flags" not in first or not first.get("step") or not second.get("step"):
+    if "flags" not in first or any(len(c.get("step") or ()) < 3 for c in (first, second)):
+        report.notes.append(f"[{screen}] passenger release details unavailable")
         return
     names = {True: "on", False: "off", None: "unknown"}
     before, after = (names[capsule_solid(horse_frames.get(i, {}))] for i in (frame - 1, frame))
