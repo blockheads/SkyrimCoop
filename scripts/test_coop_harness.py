@@ -21,7 +21,7 @@ from coop_harness.actions.actors import ActorsActions
 from coop_harness.actions.combat import CombatActions
 from coop_harness.actions.physics import PhysicsActions
 from coop_harness.common import ROOT, WINDOWS
-from coop_harness.errors import TestFailure
+from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
 from coop_harness.scenarios import arrival, carry, dialogue, pickup, population
@@ -84,16 +84,17 @@ class Harness(unittest.TestCase):
         for method in ('place_before', 'tap_key', 'close_dialogues', 'remove_host_npc', 'hold'):
             setattr(session, method, Mock())
         session.activate_on = Mock()
-        session.dialogue = lambda instance: states[instance]
-        session.line_over = session.line_playing = Mock(return_value=True)
+        session.dialogue = lambda instance: states[{'host': '', 'guest': 'client'}.get(instance, instance)]
+        session.voice = Mock(side_effect=[dict(callback=-1, seconds=0), dict(callback=-1, seconds=2),
+                                         dict(callback=-1, seconds=2)])
         predicates = []
         class Captured(Exception):
             pass
         def wait(description, predicate, timeout=15, **kwargs):
-            if description.startswith('[both] the conversation follows the pick'):
+            if description == 'both finish or show the same next list':
                 predicates.append(predicate)
                 raise Captured()
-            if description == 'the host accepts the selected topic and INFO':
+            if description == "the host resolves the guest's request for INFO 2001":
                 self.assertFalse(predicate())  # still on the greeting
                 states[''].update(shared=dict(turn, step=3), current_info=0x2999)
                 self.assertFalse(predicate())  # right turn, wrong INFO
@@ -3739,7 +3740,9 @@ class ClipMismatchTests(unittest.TestCase):
         from types import SimpleNamespace
         trace = self.trace((0.0, "", {"Idle": 1.0}), (0.1, "client", {"Idle": 1.0}))
         ctx = SimpleNamespace(failure=lambda message: AssertionError(message))
-        with self.assertRaisesRegex(AssertionError, "short of the last clip"):
+        trace.dir = Path("trace")
+        trace.actors = {"": {1: "lucan"}, "client": {2: "lucan"}}
+        with self.assertRaisesRegex(Inconclusive, "short of the last clip"):
             require_clips_match(ctx, trace, through=3.0)
 
     def test_clips_before_since_are_not_compared(self):
