@@ -1,90 +1,59 @@
 """One placed reference in two independently loaded games."""
+from ..checks import pickup
+from ..checks.pickup import (
+    PLAYERS as PLAYERS,
+    available as available,
+    matches_stack as matches_stack,
+    readable as readable,
+    taken as taken,
+)
+from ..errors import Inconclusive
+from ..evidence import check, until
 from ..game import player_loaded, playing_as
 from ..utilities import log
 
 
-PLAYERS = ("host", "guest")
+def run(ctx, *, ref, taker="guest", quantity=1):
+    """Activate one placed stack. Both games lose the reference and only the taker gains its full count."""
+    connect(ctx)
+
+    def read():
+        return {who: ctx.player_command(who, {"cmd": "pickup_status", "object": ref}) for who in PLAYERS}
+
+    before = until(ctx, f"[both] {ref:08X} is present, unheld and countable", read,
+                   lambda rows: pickup.available_problems(rows, quantity), 10, setup=True)
+    ctx.activate_on(taker, ref)
+    until(ctx, f"[both] {ref:08X} is gone and only the {taker} gained {quantity}", read,
+          lambda rows: pickup.taken_problems(before, rows, taker, quantity), 10)
+
+
+def sessions(ctx):
+    games = {}
+    for who in PLAYERS:
+        status = ctx.game(who).read_status() or {}
+        session, line = status.get("session"), status.get("line")
+        if not isinstance(session, dict) or not isinstance(line, dict):
+            raise Inconclusive(f"[{who}] session or connection unreadable")
+        games[who] = dict(state=session.get("state"), port=session.get("port"), player=status.get("player_id"),
+                          loaded=player_loaded(status), playing=playing_as(status, guest=who == "guest"),
+                          solo=status.get("player_id") == 0 and line.get("online") is False,
+                          sent=line.get("sent"), received=line.get("received"))
+    return games
 
 
 def connect(ctx):
-    games = {who: ctx.game(who).read_status() or {} for who in PLAYERS}
-    for who, status in games.items():
-        session = status.get("session", {})
-        if not player_loaded(status):
-            raise ctx.failure(f"[{who}] load both local games first (duo --load-only --keep-running)")
-        if session.get("state") not in ("idle", "disconnected", "failed", "ready"):
-            raise ctx.failure(f"[{who}] session already in progress: {session}")
-        ready = session["state"] == "ready"
-        if ready:
-            consistent = playing_as(status, guest=who == "guest")
-        else:
-            consistent = status["player_id"] == 0 and status.get("line", {}).get("online") is False
-        if not consistent:
-            raise ctx.failure(f"[{who}] inconsistent session and connection: {status}")
-
+    games = check(ctx, "both local games are loaded", sessions(ctx), pickup.session_problems, setup=True)
     # A running pair can take another fresh reference. Never replace an existing session.
-    host = games["host"]["session"]
+    host = games["host"]
     if host["state"] != "ready":
-        if games["guest"]["session"]["state"] == "ready":
-            raise ctx.failure("The guest is already connected to another host")
         host = ctx.start_session("", _game=ctx.host)
-    port = host.get("port")
-    if type(port) is not int or not 0 < port <= 65535:
-        raise ctx.failure(f"Invalid host port: {port}")
-    if games["guest"]["session"]["state"] != "ready":
+    port = check(ctx, "host session port", host.get("port"), pickup.port_problems, setup=True)
+    if games["guest"]["state"] != "ready":
         ctx.start_session(f"join {port}", _game=ctx.guest)
 
-    for who in PLAYERS:
-        status = ctx.game(who).read_status() or {}
-        session, line = status.get("session", {}), status.get("line", {})
-        if session.get("port") != port or not playing_as(status, guest=who == "guest"):
-            raise ctx.failure(f"[{who}] expected a live local session on port {port}, got {status}")
-        log(f"[{who}] player {status['player_id']} on port {port}, "
-            f"sent {line.get('sent')}, received {line.get('received')}")
-
-
-def readable(row):
-    # An item menu can block both native counts. Zero is a valid count.
-    return (row.get("held") is False
-            and all(type(row.get(key)) is int for key in ("expected", "expected_base", "carried", "carried_base"))
-            and row["expected"] == row["carried"] and row["expected_base"] == row["carried_base"]
-            and 0 <= row["carried"] <= row["carried_base"])
-
-
-def matches_stack(row, base, quantity):
-    return (row.get("known") is True and type(row.get("item")) is int and row["item"] == base
-            and type(row.get("quantity")) is int and row["quantity"] == quantity)
-
-
-def available(rows, quantity):
-    base = rows.get("host", {}).get("native_item")
-    if type(base) is not int or not 0 < base < 0xFF000000:
-        return False
-    for who in PLAYERS:
-        row = rows.get(who, {})
-        if (not readable(row) or row.get("native_present") is not True
-                or type(row.get("native_quantity")) is not int or row["native_quantity"] != quantity
-                or type(row.get("native_item")) is not int or row["native_item"] != base):
-            return False
-        # The first activation can be the host's first sight of the reference.
-        if row.get("known") is False:
-            continue
-        if row.get("present") is not True or not matches_stack(row, base, quantity):
-            return False
-    return True
-
-
-def taken(before, after, taker, quantity):
-    for who in PLAYERS:
-        old, row = before[who], after.get(who, {})
-        if (not readable(row) or row.get("present") is not False or row.get("native_present") is not False
-                or not matches_stack(row, old["native_item"], quantity)):
-            return False
-        # Theft or auto-equip can move the new items to a different stack of the same base.
-        gain = quantity if who == taker else 0
-        if row["carried_base"] - old["carried_base"] != gain or not 0 <= row["carried"] - old["carried"] <= gain:
-            return False
-    return True
+    live = check(ctx, "both games connected", sessions(ctx), lambda row: pickup.session_problems(row, port), setup=True)
+    for who, row in live.items():
+        log(f"[{who}] player {row['player']} on port {port}, sent {row['sent']}, received {row['received']}")
 
 
 def validate_stack(ctx, ref, quantity):
@@ -92,24 +61,3 @@ def validate_stack(ctx, ref, quantity):
         raise ctx.failure("Specify --object with a nonzero, placed reference form ID in hex")
     if type(quantity) is not int or not 0 < quantity <= 0x7FFFFFFF:
         raise ctx.failure("--quantity must be a positive stack count")
-
-
-def run(ctx, *, ref, taker="guest", quantity=1):
-    """Activate one placed stack. Both games lose the reference and only the taker gains its full count."""
-    connect(ctx)
-
-    def observe(step, check):
-        rows = {}
-
-        def matches():
-            for who in PLAYERS:
-                rows[who] = ctx.player_command(who, {"cmd": "pickup_status", "object": ref})
-            return check(rows)
-
-        ctx.wait_for(f"[both] {ref:08X} {step}", matches, 10, explain=lambda: f"last observations {rows}")
-        log(f"{step}: {rows}")
-        return rows
-
-    before = observe("is present, unheld and countable", lambda rows: available(rows, quantity))
-    ctx.activate_on(taker, ref)
-    observe(f"is gone and only the {taker} gained {quantity}", lambda rows: taken(before, rows, taker, quantity))

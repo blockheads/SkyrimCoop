@@ -6,8 +6,13 @@ import math
 import time
 
 from .. import collision_metrics
-from ..common import ROOT, TRACES
-from ..comparisons import first_body, near
+from ..checks import Missing, bodies, collisions
+from ..checks.inventory import equals
+from ..common import ROOT
+from ..comparisons import first_body
+from ..errors import GameCrash, Inconclusive, TestFailure
+from ..evidence import check, sample, until
+from .physics import place_before, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
@@ -64,6 +69,130 @@ TRIALS = {
 }
 
 
+def walk_trial(ctx, walker, kind, objects, mine):
+    trial = TRIALS[kind]
+    first = objects[0][mine]
+    if trial.get("carry"):
+        ctx.grab(walker, first)
+    if "grab" in trial:
+        held = objects[trial["grab"]][mine]
+        ctx.grab(walker, held)
+
+        def lift():
+            pitch = ctx.camera_view(walker)[2]
+            ctx.turn_to(walker, pitch=pitch - trial.get("raise", 12), rate=30, keep=[{"holding": held}], name="lifts it")
+
+        if trial.get("lift_first"):
+            lift()
+        for buttons, seconds in trial.get("moves", []):
+            ctx.carry(walker, held, buttons, seconds)
+        if not trial.get("lift_first"):
+            lift()
+        ctx.carry(walker, held, [], trial["hold"])
+        let_go = check(ctx, "position before release", ctx.body_of(walker, held), bodies.located)
+        release(ctx, walker)
+        return dict(position=let_go["position"])
+    if trial["walk"]:
+        ready = ["takes_input"] if trial.get("carry") else ["takes_input", "on_ground"]
+        ctx.act(walker, {"name": f"walks into the {kind} objects", "ready": ready,
+                         "buttons": ["forward"], "until": [{"for": trial["walk"]}], "seconds": trial["walk"] + 2})
+    if trial.get("carry"):
+        grabbed = check(ctx, "carried the bucket into the pile", ctx.local_player(walker).get("grabbed"),
+                        lambda value: equals(value, first, "grabbed"))
+        release(ctx, walker)
+        return dict(held_to_the_end=grabbed == first)
+    return {}
+
+
+def release(ctx, walker):
+    ctx.tap(walker, "activate")
+    until(ctx, f"[{walker or 'host'}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
+          lambda value: equals(value, 0, "grabbed"), 4)
+
+
+def wait_for_pile(ctx, games, objects, drain):
+    # A body leaning on the player can stay awake. Compare half-unit bins for a full second.
+    anchor = since = None
+
+    def read():
+        nonlocal anchor, since
+        drain()
+        positions = {}
+        try:
+            for game in games:
+                ids = [o[game] for o in objects]
+                rows = ctx.world_state(game, ids)
+                positions[game] = [bodies.position(first_body(rows.get(i)), f"[{game or 'host'}] {i:X}") for i in ids]
+        except (Missing, Inconclusive):
+            anchor = None
+            raise
+        bins = [[round(x * 2) for x in p] for group in positions.values() for p in group]
+        now = time.monotonic()
+        if bins != anchor:
+            anchor, since = bins, now
+        return dict(positions=positions, seconds=now - since)
+
+    return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
+
+
+def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
+    trial = TRIALS[kind]
+    result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
+              "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
+    distances = {}
+    if trial.get("carry"):
+        result["held_to_the_end"] = action["held_to_the_end"]
+    if "grab" in trial:
+        result["fell"] = round(action["position"][2] - rest[trial["grab"]][2], 1)
+    for game, entries in samples.items():
+        label = game or "host"
+        try:
+            collisions.paths(entries, [o[game] for o in objects], label)
+        except Missing as error:
+            raise Inconclusive(f"{kind} ({folder}): {error}") from error
+        each = {str(n): collision_metrics.measure(collision_metrics.path_of(entries, o[game])) for n, o in enumerate(objects)}
+        distances[label] = [m["moved"] for m in each.values()]
+        result[label] = {"all": collision_metrics.measure_group(list(each.values()))} if trial.get("group") else dict(each)
+        if trial.get("carry"):
+            result[label]["carried"] = {k: v for k, v in each["0"].items() if k != "rest"}
+        if "grab" in trial:
+            released = each[str(trial["grab"])]
+            result[label]["released"] = {**{k: v for k, v in released.items() if k != "rest"},
+                                          "fell": action["position"][2] - released["rest"][2]}
+            result.setdefault("slept_moving", {})[label] = collision_metrics.slept_moving(entries, objects[trial["grab"]][game])
+        result["rests"][label] = [m["rest"] for m in each.values()]
+    check(ctx, f"{kind} moved objects", distances, collisions.movement)
+    return result
+
+
+def vanilla_problems(row):
+    """Replay the same per-round limits and median checks used to judge the lane."""
+    runs, trial = row["runs"], TRIALS[row["kind"]]
+    wrong, gaps = [], []
+    if not runs or len(runs) != row["rounds"]:
+        gaps.append(f"measured {len(runs)} of {row['rounds']} rounds")
+    count = len(trial["items"])
+    for n, run in enumerate(runs, 1):
+        try:
+            findings = collisions.round_problems(run, count, REST_APART, "grab" in trial, trial.get("carry"))
+            wrong += [f"round {n}: {p}" for p in findings]
+        except Missing as error:
+            gaps.append(f"round {n}: {error}")
+    for game in ("host", "client"):
+        for key, bounds in row["ranges"].items():
+            values, missing = collisions.measurements(runs, game, key, bounds)
+            gaps += missing
+            # A jump or shake is decisive even when a lost round makes a median impossible.
+            ranges = bounds if len(values) == row["rounds"] else {}
+            if values and (off := collision_metrics.compare(values, ranges, row["limits"])):
+                objects = runs[0].get("objects") or []
+                what = collision_metrics.object_name(key, objects) if len(objects) == count else key
+                wrong.append(f"[{game}] {what}: " + ", ".join(off))
+    if gaps and not wrong:
+        raise Missing(" | ".join(gaps))
+    return wrong + gaps
+
+
 class CollisionActions:
 
     def collision_objects(ctx, kind, alone=False):
@@ -87,11 +216,12 @@ class CollisionActions:
             return made[kind]
         # One trial's objects on the lane at a time: another's left lying there would be staged into.
         if made:
-            from ..errors import TestFailure
             try:
                 ctx.unstage()
-            except TestFailure:  # staged in games that are gone (an earlier duo): nothing left to remove
-                ctx.staged().clear()
+            except GameCrash:
+                raise
+            except TestFailure as error:
+                raise Inconclusive(f"could not clear previous collision trial: {error}") from error
             made.clear()
         objects = []
         for base, *_ in TRIALS[kind]["items"]:
@@ -132,118 +262,39 @@ class CollisionActions:
             ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
         for ids, spot in zip(objects, spots):
             ref = ids[""]
-            def rests_there(ref=ref, spot=spot):
-                # Asleep where it fell to, not in the air exactly where setpos left it.
-                body = ctx.body_of("", ref)
-                return not body["awake"] and math.dist(body["position"][:2], spot[:2]) < 120 and math.dist(body["position"], spot) > 0.05
-            ctx.wait_for(f"[host] {ref:X} rests on the lane", rests_there, 20, explain=lambda ref=ref: f"its body: {ctx.body_of('', ref)}")
+            rest = until(ctx, f"[host] {ref:X} rests on the lane", lambda: ctx.body_of("", ref),
+                         lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
             for game in games[1:]:
-                rest = ctx.body_of("", ref)["position"]
-                ctx.wait_for(f"[client] shows {ids[game]:X} there",
-                             lambda ids=ids, rest=rest, game=game: (body := ctx.body_of(game, ids[game])) and near(body["position"], rest, 2), 8,
-                             explain=lambda ids=ids, rest=rest, game=game: f"the host's {ids[''] :X} rests at {[round(x, 1) for x in rest]}; "
-                                                                           f"the guest's: {ctx.body_of(game, ids[game])}")
+                until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
+                      lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)
 
     def collision_trial(ctx, walker="", kind="push_line", alone=False):
-        """One trial: `walker`'s player walks along the lane into the trial's objects (TRIALS[kind]). Returns each
-        game's metrics ({"host": {"0": {...}, ...}, "client": ...}; a group trial's as one, "all"), and the trace's
-        folder. `alone`: one game, no guest (the vanilla baseline)."""
+        """Stage one lane, perform the recorded input once and follow every item to rest."""
         trial = TRIALS[kind]
         games = [""] if alone else ["", "client"]
         mine = "client" if walker in ("client", "guest") else ""
-        # Both players off the objects' spots while they drop: the walker at the lane's start, the other behind it.
-        # Before new objects are made (at the host's feet), so the guest never stands among them.
         start, away = LANE["from"], LANE["along"]
         ctx.player_command(walker, {"cmd": "place", "position": start})
         if not alone:
             ctx.player_command("" if mine else "client", {"cmd": "place", "position": [start[0] - away[0] * 150, start[1] - away[1] * 150, start[2]]})
         objects = ctx.collision_objects(kind, alone)
+        if len(objects) != len(trial["items"]) or any(len({o.get(game) for o in objects} - {None}) != len(objects) for game in games):
+            raise Inconclusive(f"{kind} missing or duplicate staged objects: {objects}")
         ctx.stage_objects(kind, objects, games)
-        # Behind the first row, looking along the lane.
-        away, first = LANE["along"], objects[0]
-        ctx.place_before(walker, first[mine], trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
-        me, at = ctx.my_position(walker), ctx.body_of(walker, first[mine])["position"]
-        along = ((at[0] - me[0]) * away[0] + (at[1] - me[1]) * away[1]) / (math.dist(me[:2], at[:2]) or 1.0)
-        if along < 0.9 and not trial.get("carry") and "grab" not in trial:
-            raise ctx.failure(f"[{walker or 'host'}] no clear spot behind the lane's objects: the player stands "
-                              f"{math.degrees(math.acos(max(-1.0, min(1.0, along)))):.0f} degrees off it")
-        for game in games:
-            # Its own player too (0x14): where the walker was when an object first moved.
-            if not (ctx.game(game).rpc({"cmd": "body_trace", "refs": sorted(o[game] for o in objects) + [0x14]}) or {}).get("ok"):
-                raise ctx.failure(f"[{game or 'host'}] the body trace did not start")
+        first = objects[0][mine]
+        place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
+        if not trial.get("carry") and "grab" not in trial:
+            check(ctx, "walker behind the lane", dict(player=ctx.my_position(walker), first=ctx.body_of(walker, first)),
+                  lambda row: collisions.lane(row, away), setup=True)
+
+        refs = {game: sorted(o[game] for o in objects) + [0x14] for game in games}
         samples = {game: [] for game in games}
-        try:
-            if trial.get("carry"):
-                # Looking at it from the placement: held, it hangs before the player and meets the pile first.
-                ctx.grab(walker, first[mine])
-            if "grab" in trial:
-                held_id = objects[trial["grab"]][mine]
-                ctx.grab(walker, held_id)
-                # Lifted by looking up (the hand holds it on the crosshair's line), before or after the walk, then held still.
-                def lifts():
-                    pitch = ctx.camera_view(walker)[2]
-                    ctx.turn_to(walker, pitch=pitch - trial.get("raise", 12), rate=30, keep=[{"holding": held_id}], name="lifts it")
-                if trial.get("lift_first"):
-                    lifts()
-                for buttons, seconds in trial.get("moves", []):
-                    ctx.carry(walker, held_id, buttons, seconds)
-                if not trial.get("lift_first"):
-                    lifts()
-                ctx.carry(walker, held_id, [], trial["hold"])
-                let_go = ctx.body_of(walker, held_id)["position"]
-                ctx.tap(walker, "activate")
-                ctx.wait_for(f"[{walker or 'host'}] lets go of it", lambda: not ctx.local_player(walker).get("grabbed"), 4)
-            if trial["walk"]:
-                ctx.act(walker, {"name": f"walks into the {kind} objects", "ready": ["takes_input"] if trial.get("carry") else ["takes_input", "on_ground"],
-                                 "buttons": ["forward"], "until": [{"for": trial["walk"]}], "seconds": trial["walk"] + 2})
-            if trial.get("carry"):
-                held = ctx.local_player(walker).get("grabbed") == first[mine]
-                if held:
-                    ctx.tap(walker, "activate")
-                    ctx.wait_for(f"[{walker or 'host'}] lets go of it", lambda: not ctx.local_player(walker).get("grabbed"), 4)
+        with record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects, items=trial["items"]) as (folder, drain):
+            action = walk_trial(ctx, walker, kind, objects, mine)
             if probe := ctx.__dict__.get("COLLISION_PROBE"):
                 probe(walker, [o[mine] for o in objects])
-            still = {}
-            def all_rest():
-                for game in games:
-                    samples[game].extend((ctx.game(game).rpc({"cmd": "body_trace"}, timeout=10) or {}).get("entries", []))
-                # In one place for a second in every game (a rest placed from another game has landed too). Not
-                # "asleep": what leans on the player's body stays awake without moving.
-                bodies = [ctx.body_of(game, o[game]) for game in games for o in objects]
-                # A body not readable for a moment (its 3D being moved between nodes) is not at rest.
-                now = None if any(b is None for b in bodies) else [[round(x * 2) for x in b["position"]] for b in bodies]
-                if now is None or still.get("at") != now:
-                    still.update(at=now, since=time.monotonic())
-                    return False
-                return time.monotonic() - still["since"] >= 1.0
-            ctx.wait_for("every object rests in every game", all_rest, 45)
-        finally:
-            for game in games:
-                samples[game].extend((ctx.game(game).rpc({"cmd": "body_trace", "stop": True}, timeout=10) or {}).get("entries", []))
-        folder = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-collision-{kind}"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "bodies.json").write_text(json.dumps({"objects": objects, "items": trial["items"], "samples": samples}))
-        result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
-                  "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
-        if "grab" in trial:
-            # How far the let go one fell: frozen in the air, about nothing.
-            rest = ctx.body_of(walker, objects[trial["grab"]][mine])["position"]
-            result["fell"] = round(let_go[2] - rest[2], 1)
-        for game in games:
-            each = {str(n): collision_metrics.measure(collision_metrics.path_of(samples[game], o[game])) for n, o in enumerate(objects)}
-            result[game or "host"] = {"all": collision_metrics.measure_group(list(each.values()))} if trial.get("group") else dict(each)
-            if trial.get("carry"):
-                result[game or "host"]["carried"] = {k: v for k, v in each["0"].items() if k != "rest"}
-                result["held_to_the_end"] = held
-            if "grab" in trial and (released := each[str(trial["grab"])]):
-                # Each game's let go object, and how far below where it was let go it rests in that game.
-                result[game or "host"]["released"] = {**{k: v for k, v in released.items() if k != "rest"},
-                                                      "fell": let_go[2] - released["rest"][2]}
-                result.setdefault("slept_moving", {})[game or "host"] = collision_metrics.slept_moving(samples[game], objects[trial["grab"]][game])
-            result["rests"][game or "host"] = [m["rest"] if m else None for m in each.values()]
-            if not any(m and m["moved"] >= 1 for m in each.values()):
-                raise ctx.failure(f"[{game or 'host'}] the walker moved none of the {kind} objects")
-        return result
+            rest = wait_for_pile(ctx, games, objects, drain)
+        return measure_trial(ctx, kind, walker, objects, samples, folder, action, rest[mine])
 
     def collision_restless(ctx, walker="client", kind="drop_wheel_on_wheels", rounds=6, seconds=4.0, after=4.5):
         """Trials until one leaves `walker`'s game creeping: `after` seconds past the let go its objects still move a
@@ -302,40 +353,50 @@ class CollisionActions:
         ever jumps or shakes beyond vanilla's, the middle round moves within vanilla's ranges (how far, how long, how
         fast), and both games rest each object at one place every round. Fails naming every game, object and metric
         outside."""
-        if not BASELINE.exists() or kind not in (baseline := json.loads(BASELINE.read_text())):
-            raise ctx.failure(f"no vanilla baseline of {kind}: collision_baseline in a game with no session first")
-        ranges = baseline[kind]["ranges"]
-        limit = collision_metrics.limits(ranges, baseline)
-        runs, wrong = [], []
+        if rounds <= 0:
+            raise Inconclusive("collision trial needs at least one round")
+        trial = TRIALS[kind]
+        keys = {"all"} if trial.get("group") else {str(i) for i in range(len(trial["items"]))}
+        if trial.get("carry"):
+            keys.add("carried")
+        if "grab" in trial:
+            keys.add("released")
+        try:
+            baseline = json.loads(BASELINE.read_text())
+            collisions.baseline(baseline.get(kind), keys, [item[0] for item in trial["items"]])
+            ranges = baseline[kind]["ranges"]
+            limit = collision_metrics.limits(ranges, baseline)
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            raise Inconclusive(f"no usable vanilla baseline of {kind}: {error}") from error
+
+        runs = []
+        row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
         for n in range(rounds):
-            run = ctx.collision_trial(walker, kind)
+            try:
+                run = ctx.collision_trial(walker, kind)
+            except Inconclusive as error:
+                if runs:
+                    row["interrupted"] = str(error)
+                    check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)
+                raise
             runs.append(run)
-            for i, (host, guest) in enumerate(zip(run["rests"]["host"], run["rests"]["client"])):
-                if host and guest and (apart := math.dist(host, guest)) > REST_APART:
-                    wrong.append(f"round {n + 1}: object {i} ({run['objects'][i]}) rests {apart:.1f} units apart on the two games")
-            for game, count in run.get("slept_moving", {}).items():
-                if count:
-                    wrong.append(f"round {n + 1}: [{game}] the let go object was put to sleep {count} times while it moved")
-        for game in ("host", "client"):
-            for i, r in ranges.items():
-                if off := collision_metrics.compare([run[game].get(i) for run in runs], r, limit):
-                    what = collision_metrics.object_name(i, runs[0]["objects"])
-                    wrong.append(f"[{game}] {what}: " + ", ".join(off))
+            sample(ctx, f"{kind} round {n + 1}", run)
         traces = ", ".join(run["trace"].rsplit("/", 1)[-1] for run in runs)
-        log(f"collision {kind}, {walker or 'host'} walks, {rounds} rounds: " + ("as vanilla" if not wrong else "; ".join(wrong)) + f" ({traces})")
-        if wrong:
-            raise ctx.failure(f"{walker or 'host'}'s {kind} is not as vanilla's: " + "; ".join(wrong) + f" ({traces})")
+        label = f"collision {kind}, {walker or 'host'} walks, {rounds} rounds ({traces})"
+        check(ctx, label, row, vanilla_problems)
+        log(f"{label}: as vanilla")
         return {"rounds": [{g: run[g] for g in ("host", "client")} for run in runs], "traces": traces}
 
     def collision_suite(ctx, kinds=None, walkers=("guest", "host")):
         """Every trial with each walker against the vanilla baseline: one line each, "as vanilla" or what is outside."""
-        from ..errors import TestFailure
         lines = {}
         for kind in kinds or list(TRIALS):
             for walker in walkers:
                 try:
                     ctx.expect_collision_like_vanilla("client" if walker == "guest" else "", kind)
                     lines[f"{walker} {kind}"] = "as vanilla"
+                except GameCrash:
+                    raise
                 except TestFailure as failure:
                     lines[f"{walker} {kind}"] = str(failure).rsplit(" (", 1)[0]
                     ctx.FAILING = False

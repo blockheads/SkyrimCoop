@@ -1,7 +1,11 @@
-"""Scenarios physics for the co-op harness."""
-import contextlib
+"""Shared world changes, loose objects and ragdolls."""
 import math
 import time
+
+from ..actions.inventory import chest_list
+from ..actions.physics import GAMES, compare_worlds, describe_fields, place_before, player_position, record_bodies, ref_row
+from ..checks import Missing, bodies, chest
+from ..checks.inventory import equals, integer, point, ready
 from ..common import (
     BASE_PICKED,
     CREATED_ID,
@@ -9,239 +13,258 @@ from ..common import (
     FORM_DISABLED,
     HOME_CELL,
     INN,
-    ITEM_LISTS,
-    LISTS_SHOWN,
     LYDIA,
     SINKHOLE,
     TAKE_ALL_KEY,
     WOLF,
     WORLD_CHANGES,
 )
-from ..errors import TestFailure
-from ..comparisons import (
-    describe_world_differences,
-    distance,
-    first_body,
-    near,
-    world_differences,
-)
+from ..comparisons import first_body, near
+from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..evidence import check, sample, until
+from ..objects import AnimTrace, RagdollTrace
 from ..utilities import log
-from ..objects import (
-    AnimTrace,
-    RagdollTrace,
-)
 
 
 def scenario_guest_bump_moves_host(ctx):
-    """Physics sync's step 5 (docs/design/physics-sync.md, "A guest's own actions"): the client's player walks into a
-    ladle on the floor. Its character pushes the client's ladle, which is the client's until it rests there
-    (physics-sync.md, "The mover's until its rest"): the host's follows its frames and lies where the client's lies."""
+    """Walk the guest into a ladle. Its own physics decides where the ladle comes to rest."""
     refs, guest_refs = ctx.world_state(""), ctx.world_state("client")
     target = ctx.pick_reference(refs, "MISC", 0, ctx.resting_clutter_on_both(refs, guest_refs))
     starts = ctx.where_now([target])
-    start = ctx.stage_on_floor_before("client", target)
-    ctx.place_before("client", target, 120)
+    try:
+        start = ctx.stage_on_floor_before("client", target)
+        place_before(ctx, "client", target, 120)
+        bump(ctx, target, start)
+        ctx.guest_own_lies_as_host(target, start, "is pushed")
+    finally:
+        with cleanup(ctx):
+            ctx.put_back(starts)
+
+
+def bump(ctx, target, start):
     walked_from = ctx.my_position("client")
-    seen = {"closest": float("inf")}
+    closest = None
+
+    def read():
+        nonlocal closest
+        copy = ctx.other_player_position("")
+        if copy is not None:
+            gap = math.dist(copy[:2], start[:2])
+            closest = gap if closest is None else min(closest, gap)
+        here = ctx.my_position("client")
+        return dict(start=start, body=ctx.body_of("", target), closest=closest,
+                    walked=math.dist(here[:2], walked_from[:2]) if here and walked_from else None)
+
     ctx.press("client", "forward")
     try:
-        def pushed():
-            # How close the client's copy came to it on the host: a miss and a copy that pushes nothing read apart.
-            if (copy := ctx.other_player_position("")) is not None:
-                seen["closest"] = min(seen["closest"], math.dist(copy[:2], start[:2]))
-            return not near(ctx.body_of("", target)["position"], start, 5)
-        try:
-            ctx.wait_for(f"[host] the client's character pushes {target:X}", pushed, 6)
-        except TestFailure:
-            raise ctx.failure(f"[host] the client's character does not push {target:X}: the client walked "
-                              f"{math.dist(ctx.my_position('client')[:2], walked_from[:2]):.0f} units, its copy came "
-                              f"within {seen['closest']:.0f} of it on the host")
+        until(ctx, f"[host] the guest pushes {target:X}", read,
+              lambda row: bodies.displaced(row["body"], row["start"], 5), 6)
     finally:
-        ctx.release("client", "forward")
-    ctx.guest_own_lies_as_host(target, start, "is pushed")
-    ctx.put_back(starts)
+        with cleanup(ctx):
+            ctx.release("client", "forward")
 
 
 BUCKET = "000747FB"
-NPC_HEAD = 124  # a human's head top above its feet (the duo's player and copy read 124)
+NPC_HEAD = 124  # A human's head top above its feet.
+
+
+def delete_bucket(ctx, ref):
+    for line in ("disable", "markfordelete"):
+        with cleanup(ctx):
+            ctx.console_on("", f"{ref:X}.{line}")
 
 
 def spawn_shared_bucket(ctx, base=BUCKET, upside_down=False):
-    """The host spawns a bucket (a created reference, each game its own id) halfway to the stage and lets it rest;
-    returns ({"": host id, "client": guest id}) once the client has it where it rests."""
+    """Move the newly spawned bucket clear of the host's feet. Identify its twin after it rests."""
     before = set(ctx.world_state(""))
     ctx.console_on("", f"player.placeatme {base} 1")
-    host_id = ctx.wait_for("[host] the bucket is in the world", lambda: next(
-        (i for i, r in ctx.world_state("").items() if i not in before and r["base"] == int(base, 16) and first_body(r)), None), 5)
-    # placeatme drops it at the host's feet, where its character controller keeps nudging it: set down halfway to
-    # the stage instead, then found on the client where it rests.
-    home, stage = ctx.load_home("")["position"], ctx.stage_spot()
-    spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
-    ctx.place("", f"{host_id:X}", spot, ctx.world_state("", [host_id])[host_id]["position"])
-    if upside_down:
-        ctx.console_on("", f"{host_id:X}.setangle x 180")
+
+    def new_bucket():
+        return next((dict(id=i, position=r["position"]) for i, r in ctx.world_state("").items()
+                     if i not in before and r["base"] == int(base, 16) and first_body(r)), None)
+
+    bucket = until(ctx, "[host] bucket is in the world", new_bucket, bodies.located, 5, setup=True)
+    ref = bucket["id"]
     try:
-        ctx.wait_for("[host] the bucket rests", lambda: not ctx.body_of("", host_id)["awake"], 15)
-    except TestFailure:
-        body = ctx.body_of("", host_id)
-        raise ctx.failure(f"[host] the bucket does not rest at {[round(x) for x in spot]}: at "
-                          f"{[round(x) for x in body['position']]}, awake {body['awake']}, velocity {body.get('velocity')}, "
-                          f"motion {body['motion']}") from None
-    def twin():
-        at = ctx.world_state("", [host_id])[host_id]["position"]
-        return next((i for i, r in ctx.world_state("client").items()
-                     if r["base"] == int(base, 16) and first_body(r) and near(r["position"], at, 10)), None)
-    guest_id = ctx.wait_for("[client] has the host's bucket where it rests", twin, 10)
-    log(f"bucket: host {host_id:X}, client {guest_id:X}")
-    return {"": host_id, "client": guest_id}
+        home, stage = ctx.load_home("")["position"], ctx.stage_spot()
+        spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
+        ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"])
+        if upside_down:
+            ctx.console_on("", f"{ref:X}.setangle x 180")
+        until(ctx, f"[host] bucket rests near {spot}", lambda: ctx.body_of("", ref), bodies.asleep, 15, setup=True)
+
+        def twins():
+            at = ref_row(ctx, "", ref)["position"]
+            candidates = [dict(id=i, position=r["position"]) for i, r in ctx.world_state("client").items()
+                          if r["base"] == int(base, 16) and first_body(r)]
+            return dict(at=at, candidates=candidates)
+
+        def matching(row):
+            return next((b["id"] for b in row["candidates"] if near(b["position"], row["at"], 10)), None)
+
+        pair = until(ctx, "[guest] shows the host's bucket where it rests", twins,
+                     lambda row: [] if matching(row) else [f"no {base} near {row['at']}"], 10)
+        return {"": ref, "client": matching(pair)}
+    except BaseException:
+        delete_bucket(ctx, ref)
+        raise
 
 
-def bucket_on_npc_head(ctx, carrier, base=BUCKET, upside_down=False, stays=False):
-    """`carrier`'s player grabs a bucket (spawned by the host: a created reference, each game its own id), looks up
-    to lift it over head height, a restrained Lydia is stood under it, then the player looks down a degree at a time
-    until it rests on her head, and lets go. It never sinks into her head while held, and it stays on her head
-    afterwards, where the host's physics puts it, every game shows (an upright bucket rolls off her rounded head, as
-    in a game without co-op). Upside down (the bucket trick) it may go over her head; `stays`: it must stay on her.
-    Both players look at her; video and strips in the trace folder."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    host_id = None
-    trace = None
-    seen = {g: {"lowest": 1e9, "nearest": 1e9, "motions": set()} for g in ("", "client")}
-    off, ended = {}, {}
-    lowered_to = None
+def grab_bucket(ctx, game, target):
+    place_before(ctx, game, target, 90)
+    ctx.face(game, target)
+    ctx.press(game, "activate")
     try:
-        ids = spawn_shared_bucket(ctx, base, upside_down)
-        host_id = ids[""]
-        target = ids[carrier]
-        ctx.place_before(carrier, target, 90)
-        ctx.face(carrier, target)
-        ctx.press(carrier, "activate")
-        try:
-            ctx.wait_for(f"[{carrier or 'host'}] grabs the bucket", lambda: ctx.local_player(carrier).get("grabbed") == target, 3)
-        finally:
-            ctx.release(carrier, "activate")
-        feet = ctx.my_position(carrier)[2]
-        # Look up a little at a time (a sudden turn drops a held object) until it is well over a head.
-        pitch = 20
-        while ctx.body_of(carrier, target)["position"][2] < feet + NPC_HEAD + 50 and pitch > -60:
-            pitch -= 3
-            ctx.console_on(carrier, f"player.setangle x {pitch}")
-            time.sleep(0.1)
-        if ctx.local_player(carrier).get("grabbed") != target:
-            raise ctx.failure(f"[{carrier or 'host'}] dropped the bucket lifting it (pitch {pitch})")
-        if stays:
-            # Set down as a careful player does: lowered to just over a head first, then she stands right under it.
-            while (pitch < 45 and ctx.local_player(carrier).get("grabbed") == target
-                   and ctx.body_of(carrier, target)["position"][2] - feet > NPC_HEAD + 45):
-                pitch += 1
-                ctx.console_on(carrier, f"player.setangle x {pitch}")
-                time.sleep(0.1)
-            time.sleep(0.5)
-        held = ctx.body_of(carrier, target)["position"]
-        log(f"bucket held at {[round(x) for x in held]}, {held[2] - feet:.0f} over the feet, pitch {pitch}")
-        spot = [held[0], held[1], feet]
-        under = 5 if stays else 20
-        ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": spot})
-        ctx.wait_for("[host] Lydia stands under it", lambda: distance(ctx.host_npc_state(npc)["position"][:2], spot[:2]) < under, 5)
-        ctx.wait_on("client", "her copy stands under it",
-                    lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], spot[:2]) < under, 5)
-        # The other game's player looks at her from her side (not past the carrier): both videos show the bucket.
-        watcher = "client" if carrier == "" else ""
-        me = ctx.my_position(carrier)
-        side_bearing = math.degrees(math.atan2(me[0] - spot[0], me[1] - spot[1])) + 90
-        ctx.place_before(watcher, copy if watcher == "client" else npc, 220, bearing=side_bearing)
-        trace = AnimTrace(ctx, f"bucket-on-head-{carrier or 'host'}", {"": {npc: "lydia"}, "client": {copy: "lydia"}}).__enter__()
-        def where(game):
-            body = ctx.body_of(game, ids[game])
-            at = (ctx.host_npc_state(npc).get("position") if game == ""
-                  else ctx.actors_on("client").get(str(copy), {}).get("actual"))
-            return body, at
-        def sample():
-            for game in ("", "client"):
-                body, at = where(game)
-                if not body or not at:
-                    continue
-                side = math.dist(body["position"][:2], at[:2])
-                seen[game]["motions"].add(body["motion"])
-                seen[game]["nearest"] = min(seen[game]["nearest"], side)
-                if side < 20:
-                    seen[game]["lowest"] = min(seen[game]["lowest"], body["position"][2] - at[2])
-        # Lowered a degree at a time until it is just over her head, then let go (looking further down drags it toward
-        # the player and off): where the host's own grab of it settles on her, 149 to 170 over her feet.
-        while not stays and pitch < 45 and ctx.local_player(carrier).get("grabbed") == target:
+        until(ctx, f"[{game or 'host'}] grabs the bucket", lambda: ctx.local_player(game).get("grabbed"),
+              lambda held: equals(held, target, "grabbed"), 3)
+    finally:
+        with cleanup(ctx):
+            ctx.release(game, "activate")
+
+
+def release_bucket(ctx, game):
+    ctx.tap(game, "activate")
+    until(ctx, f"[{game or 'host'}] lets go of the bucket", lambda: ctx.local_player(game).get("grabbed"),
+          lambda held: equals(held, 0, "grabbed"), 3)
+
+
+def empty_hand(ctx, game):
+    with cleanup(ctx):
+        if ctx.local_player(game).get("grabbed"):
+            ctx.tap(game, "activate")
+
+
+def lift_bucket(ctx, carrier, target, feet, stays):
+    # Three degrees at a time on the way up. Lower the inverted one before Lydia steps under it.
+    pitch = 20
+    while bucket_position(ctx, carrier, target)[2] < feet + NPC_HEAD + 50 and pitch > -60:
+        pitch -= 3
+        ctx.console_on(carrier, f"player.setangle x {pitch}")
+        time.sleep(0.1)
+    check(ctx, f"still holding the bucket at pitch {pitch}", ctx.local_player(carrier).get("grabbed"),
+          lambda held: equals(held, target, "grabbed"))
+    if stays:
+        while (pitch < 45 and ctx.local_player(carrier).get("grabbed") == target
+               and bucket_position(ctx, carrier, target)[2] - feet > NPC_HEAD + 45):
             pitch += 1
             ctx.console_on(carrier, f"player.setangle x {pitch}")
             time.sleep(0.1)
-            sample()
-            body, at = where(carrier)
-            if body and at and math.dist(body["position"][:2], at[:2]) < 20 and body["position"][2] - at[2] < NPC_HEAD + 45:
-                break
-        if stays:
-            time.sleep(0.5)
-            sample()
-            body, at = where(carrier)
-            log(f"let go {math.dist(body['position'][:2], at[:2]):.1f} off her axis, {body['position'][2] - at[2]:.0f} over her feet")
-        lowered_to = pitch
-        trace.mark("set on her head")
-        if ctx.local_player(carrier).get("grabbed") == target:
-            ctx.tap(carrier, "activate")
-        ctx.wait_for(f"[{carrier or 'host'}] lets go of the bucket", lambda: not ctx.local_player(carrier).get("grabbed"), 3)
-        time.sleep(1)
-        # Where the host's physics puts it, every game shows: the host's rest, then the client's there too.
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and ctx.body_of("", ids[""])["awake"]:
-            sample()
-            if stays:
-                for game in ("", "client"):
-                    body, at = where(game)
-                    if body and at and not (math.dist(body["position"][:2], at[:2]) < 30 and body["position"][2] - at[2] > 60):
-                        off.setdefault(game, f"{math.dist(body['position'][:2], at[:2]):.0f} off her axis, "
-                                             f"{body['position'][2] - at[2]:.0f} over her feet")
-            time.sleep(0.2)
-        if ctx.body_of("", ids[""])["awake"]:
-            raise ctx.failure("[host] the bucket does not come to rest after the let go")
-        if stays:
-            time.sleep(1)
-            for game in ("", "client"):
-                body, at = where(game)
-                if body and at and not (math.dist(body["position"][:2], at[:2]) < 30 and body["position"][2] - at[2] > 60):
-                    off.setdefault(game, f"{math.dist(body['position'][:2], at[:2]):.0f} off her axis, "
-                                         f"{body['position'][2] - at[2]:.0f} over her feet at rest")
-        def lies_as_host():
-            host, guest = ctx.body_of("", ids[""]), ctx.body_of("client", ids["client"])
-            return near(guest["position"], host["position"], 2)
+        time.sleep(0.5)
+    return pitch
+
+
+def bucket_position(ctx, game, target):
+    try:
+        return bodies.position(ctx.body_of(game, target), f"[{game or 'host'}] bucket {target:X}")
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+
+
+def lydia_at(ctx, game, actor):
+    if not game:
+        return ctx.host_npc_state(actor).get("position")
+    return ctx.actors_on(game).get(str(actor), {}).get("actual")
+
+
+def move_lydia(ctx, actors, spot, within):
+    ctx.player_command("", {"cmd": "move_actor", "actor": actors[""], "position": spot})
+    for game, actor in actors.items():
+        until(ctx, f"[{game or 'host'}] Lydia stands at {spot}", lambda: lydia_at(ctx, game, actor),
+              lambda at: bodies.stood(at, spot, within), 5, setup=True)
+
+
+def head_reading(ctx, ids, actors, phase):
+    frame = {"phase": phase}
+    for game, who in zip(GAMES, ("host", "guest")):
+        body = ctx.body_of(game, ids[game])
+        frame[who] = dict(bucket={k: body.get(k) for k in ("position", "motion", "awake")} if body else None,
+                          feet=lydia_at(ctx, game, actors[game]))
+    return frame
+
+
+def lower_bucket(ctx, ids, actors, carrier, pitch, stays, frames):
+    if stays:
+        time.sleep(0.5)
+        frames.append(head_reading(ctx, ids, actors, "held"))
+    while not stays and pitch < 45 and ctx.local_player(carrier).get("grabbed") == ids[carrier]:
+        pitch += 1
+        ctx.console_on(carrier, f"player.setangle x {pitch}")
+        time.sleep(0.1)
+        frame = head_reading(ctx, ids, actors, "held")
+        frames.append(frame)
         try:
-            ctx.wait_for("[client] the bucket lies where the host's rests", lies_as_host, 5)
-        except TestFailure:
-            host, guest = ctx.body_of("", ids[""]), ctx.body_of("client", ids["client"])
-            raise ctx.failure(f"[client] the bucket lies at {[round(x) for x in guest['position']]}, the host's at "
-                              f"{[round(x) for x in host['position']]}") from None
-        for game in ("", "client"):
-            body, at = where(game)
-            if body and at:
-                ended[game] = (f"{math.dist(body['position'][:2], at[:2]):.0f} off her axis, "
-                               f"{body['position'][2] - at[2]:.0f} over her feet, awake {body['awake']}")
+            side, height = bodies.on_head(frame["guest" if carrier else "host"])
+        except Missing as error:
+            raise Inconclusive(str(error)) from error
+        if side < 20 and height < NPC_HEAD + 45:
+            break
+    check(ctx, "held until set on Lydia", ctx.local_player(carrier).get("grabbed"),
+          lambda held: equals(held, ids[carrier], "grabbed"))
+    return pitch
+
+
+def watch_bucket(ctx, ids, actors, frames, stays, upside_down, pitch):
+    time.sleep(1)
+    deadline = time.monotonic() + 30
+    while True:
+        frame = head_reading(ctx, ids, actors, "fall")
+        bucket = frame["host"]["bucket"]
+        if bucket and bucket["awake"] is False:
+            break
+        frames.append(frame)
+        if time.monotonic() >= deadline:
+            check(ctx, "[host] bucket comes to rest after release", bucket, bodies.asleep)
+        time.sleep(0.2)
+    if stays:
+        time.sleep(1)
+        frames.append(head_reading(ctx, ids, actors, "rest"))
+    check(ctx, "bucket clears Lydia's head", dict(frames=frames, pitch=pitch),
+          lambda row: bodies.head_clearance(row, NPC_HEAD, upside_down, stays))
+
+    def together(pair):
+        return bodies.nearby(bodies.position(pair["guest"]["bucket"]), bodies.position(pair["host"]["bucket"]), 2)
+
+    until(ctx, "[guest] bucket lies where the host's rests",
+          lambda: head_reading(ctx, ids, actors, "end"), together, 5)
+
+
+def bucket_on_npc_head(ctx, carrier, base=BUCKET, upside_down=False, stays=False):
+    """Lower an upright bucket onto Lydia, or leave the inverted wide bucket on her head."""
+    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
+    actors = {"": npc, "client": copy}
+    ids = trace = None
+    try:
+        ids = spawn_shared_bucket(ctx, base, upside_down)
+        grab_bucket(ctx, carrier, ids[carrier])
+        feet = player_position(ctx, carrier)[2]
+        pitch = lift_bucket(ctx, carrier, ids[carrier], feet, stays)
+        held = bucket_position(ctx, carrier, ids[carrier])
+        spot = [held[0], held[1], feet]
+        move_lydia(ctx, actors, spot, 5 if stays else 20)
+        watcher = "" if carrier else "client"
+        me = player_position(ctx, carrier)
+        bearing = math.degrees(math.atan2(me[0] - spot[0], me[1] - spot[1])) + 90
+        place_before(ctx, watcher, actors[watcher], 220, bearing=bearing)
+
+        trace = AnimTrace(ctx, f"bucket-on-head-{carrier or 'host'}", {"": {npc: "lydia"}, "client": {copy: "lydia"}}).__enter__()
+        frames = []
+        pitch = lower_bucket(ctx, ids, actors, carrier, pitch, stays, frames)
+        trace.mark("set on her head")
+        release_bucket(ctx, carrier)
+        watch_bucket(ctx, ids, actors, frames, stays, upside_down, pitch)
         trace.mark("after letting go")
     finally:
-        if ctx.local_player(carrier).get("grabbed"):
-            ctx.tap(carrier, "activate")
-        ctx.console_on(carrier, "player.setangle x 0")
+        empty_hand(ctx, carrier)
+        with cleanup(ctx):
+            ctx.console_on(carrier, "player.setangle x 0")
         if trace:
-            trace.__exit__(None, None, None)
-        if host_id:
-            ctx.console_on("", f"{host_id:X}.disable")
-            ctx.console_on("", f"{host_id:X}.markfordelete")
-        ctx.remove_host_npc(npc)
-    report = "; ".join(f"[{g or 'host'}] {'Lydia' if g == '' else 'her copy'}: lowest over her feet {seen[g]['lowest']:.0f} "
-                       f"(head {NPC_HEAD}), nearest {seen[g]['nearest']:.0f}, ends {ended.get(g, '?')}"
-                       for g in ("", "client"))
-    log(f"bucket-on-head ({carrier or 'host'} carries, set down at pitch {lowered_to}): {report}")
-    into = [] if upside_down else [g or "host" for g in ("", "client") if seen[g]["lowest"] < NPC_HEAD - 20]
-    if into:
-        raise ctx.failure(f"the bucket sank into Lydia's head in {', '.join(into)}'s game: {report}")
-    if off:
-        raise ctx.failure("the bucket did not stay on her head: " + "; ".join(
-            f"[{g or 'host'}] first seen {text}" for g, text in off.items()) + f" ({report})")
+            with cleanup(ctx):
+                trace.__exit__(None, None, None)
+        if ids:
+            delete_bucket(ctx, ids[""])
+        with cleanup(ctx):
+            ctx.remove_host_npc(npc)
+
 
 def scenario_guest_bucket_on_npc_head(ctx):
     """S1 (the 2026-10-31 playtest): the client's player puts a bucket on a host NPC's head."""
@@ -257,9 +280,20 @@ INTO_CAPSULE = 15  # a held bucket's centre this near an NPC's axis, under her c
 
 def controller_of(ctx, game, actor):
     """An actor's character controller readout (harness `controller`), with how far its capsule is from the actor."""
-    read = ctx.player_command(game, {"cmd": "controller", "actor": actor})
-    read["gap"] = math.dist(read["position"][:2], read["actor_position"][:2])
-    read["rise"] = read["position"][2] - read["actor_position"][2]
+    try:
+        read = ctx.player_command(game, {"cmd": "controller", "actor": actor})
+        capsule = point(read.get("position"), "capsule")
+        at = point(read.get("actor_position"), "actor")
+        for key in ("velocity", "step_velocity"):
+            point(read.get(key), key)
+        for key in ("flags", "state"):
+            integer(read.get(key), key)
+    except GameCrash:
+        raise
+    except (Missing, TestFailure) as error:
+        raise Inconclusive(f"[{game or 'host'}] controller {actor:X}: {error}") from error
+    read["gap"] = math.dist(capsule[:2], at[:2])
+    read["rise"] = capsule[2] - at[2]
     return read
 
 
@@ -268,102 +302,82 @@ def describe_controller(read):
             f"{[round(v) for v in read['velocity']]}, last step {[round(v) for v in read['step_velocity']]}")
 
 
+def check_controllers(ctx, actors, when):
+    for game, actor in actors.items():
+        read = controller_of(ctx, game, actor)
+        log(f"[{game or 'host'}] Lydia's controller {when}: {describe_controller(read)}")
+        sample(ctx, f"[{game or 'host'}] Lydia's controller {when}", read)
+
+
+def beside_bucket(ctx, carrier, target, actors):
+    me, held = player_position(ctx, carrier), bucket_position(ctx, carrier, target)
+    reach = math.dist(me[:2], held[:2])
+    yaw = math.degrees(math.atan2(held[0] - me[0], held[1] - me[1]))
+    side = math.radians(yaw + 50)
+    spot = [me[0] + reach * math.sin(side), me[1] + reach * math.cos(side), me[2]]
+    move_lydia(ctx, actors, spot, 10)
+    return yaw
+
+
+def action_summary(outcome):
+    return {k: v for k, v in outcome.items() if k != "series"} if isinstance(outcome, dict) else None
+
+
+def swing_into_lydia(ctx, carrier, ids, actors, yaw, press_for):
+    target = ids[carrier]
+    other = "" if carrier else "client"
+    against = [{"name": "off", "distance_xy": [target, actors[carrier]]},
+               {"name": "over", "z_between": [target, actors[carrier]]}]
+    holding = [{"holding": target}]
+    swing = ctx.act(carrier, {"name": "swings the bucket into her", "ready": ["takes_input"],
+                              "turn": {"yaw": yaw + (50 if press_for else 79.5), "rate": 30},
+                              "until": ["aimed"], "keep": holding, "watch": against, "series": True, "seconds": 10}, expect=None)
+    check(ctx, "keeps the bucket through the swing", action_summary(swing), bodies.action_done)
+    check_controllers(ctx, actors, "pushed")
+    pressed = shown = None
+    if press_for:
+        outcomes = ctx.act_both({
+            carrier: {"name": f"holds the bucket against her for {press_for} s", "ready": ["takes_input"],
+                      "until": [{"for": press_for}], "keep": holding, "series": True, "seconds": press_for + 2,
+                      "watch": [*against, {"name": "z", "z": target}]},
+            other: {"name": "watches its bucket", "until": [{"for": press_for}], "series": True,
+                    "seconds": press_for + 2, "watch": [{"name": "z", "z": ids[other]}], "allow_menus": True}}, expect=None)
+        check(ctx, "keeps the bucket against Lydia while watched",
+              dict(host=action_summary(outcomes.get("")), guest=action_summary(outcomes.get("client"))), bodies.exclusive)
+        pressed, shown = outcomes[carrier], outcomes[other]
+    measured = bodies.swing_measurements(swing, pressed, shown, CAPSULE_TOP)
+    check(ctx, f"[{carrier or 'host'}] bucket stays outside Lydia and in hand", measured,
+          lambda row: bodies.outside_capsule(row, INTO_CAPSULE))
+    if press_for:
+        check_controllers(ctx, actors, "after pressing")
+
+
 def drags_into_npc(ctx, carrier, press_for=0):
-    """`carrier`'s player grabs a bucket, a restrained Lydia stands beside it as far off as the bucket, and it turns
-    toward her, swinging the bucket into her at chest height. Her capsule must stop the bucket, in the carrier's game,
-    as in a game without co-op: it never comes within INTO_CAPSULE of her axis below her capsule's top. Logs her
-    character controller in both games (a copy's capsule only pushes bodies when the engine integrates it,
-    docs/re/systems/actor-movement.md). With `press_for` seconds, the player first carries the bucket about, then stops
-    turning once it aims at her and holds it against her that long (the 2026-11-02 playtest: it sank in slowly), and the
-    other game must show the bucket in the carrier's hand, never falling (it fell and was put back, over and over).
-    Every step is a checked action: it fails on the frame the bucket leaves the player's hands."""
+    """Swing a bucket at chest height. For the long hold, first carry it forward and back."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    her = {"": npc, "client": copy}
-    other = "client" if carrier == "" else ""
+    actors = {"": npc, "client": copy}
     ids = None
-    nearest = {"side": 1e9, "over": None}
     try:
         ids = spawn_shared_bucket(ctx)
         target = ids[carrier]
-        ctx.place_before(carrier, target, 90)
+        place_before(ctx, carrier, target, 90)
         ctx.face(carrier, target)
         ctx.grab(carrier, target)
-        holding = {"holding": target}
-        ctx.turn_to(carrier, pitch=10, rate=30, keep=[holding], name="lifts the bucket to chest height")
+        ctx.turn_to(carrier, pitch=10, rate=30, keep=[{"holding": target}], name="lifts the bucket to chest height")
         if press_for:
             for button in ("forward", "back"):
                 ctx.carry(carrier, target, [button], 1.5)
-        # She stands as far off as the bucket is held, 50 degrees to the right: turning toward her swings the bucket
-        # into her while the carrier stays clear of her.
-        me, held = ctx.my_position(carrier), ctx.body_of(carrier, target)["position"]
-        reach = math.dist(me[:2], held[:2])
-        yaw = math.degrees(math.atan2(held[0] - me[0], held[1] - me[1]))
-        side = math.radians(yaw + 50)
-        spot = [me[0] + reach * math.sin(side), me[1] + reach * math.cos(side), me[2]]
-        ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": spot})
-        ctx.wait_for("[host] Lydia stands beside", lambda: distance(ctx.host_npc_state(npc)["position"][:2], spot[:2]) < 10, 5)
-        ctx.wait_on("client", "her copy stands beside",
-                    lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], spot[:2]) < 10, 5)
-        for game in ("", "client"):
-            log(f"[{game or 'host'}] Lydia's controller before: {describe_controller(controller_of(ctx, game, her[game]))}")
-        log(f"[{carrier or 'host'}] holds the bucket {reach:.0f} out, turns from {yaw:.0f} toward her at {yaw + 50:.0f}")
-        # Off her axis and over her feet, every frame: the nearest while the bucket is level with her capsule.
-        against = [{"name": "off", "distance_xy": [target, her[carrier]]}, {"name": "over", "z_between": [target, her[carrier]]}]
-
-        def nearest_in(outcome):
-            for row in outcome.get("series") or []:
-                off, over = row[1], row[2]
-                if off is not None and over is not None and 0 < over < CAPSULE_TOP and off < nearest["side"]:
-                    nearest.update(side=off, over=over)
-
-        # 30 degrees a second (a sudden turn drops a held object), up to her to press, else on past her.
-        swing = ctx.act(carrier, {"name": "swings the bucket into her", "ready": ["takes_input"],
-                                  "turn": {"yaw": yaw + (50 if press_for else 79.5), "rate": 30},
-                                  "until": ["aimed"], "keep": [holding], "watch": against, "series": True, "seconds": 10})
-        nearest_in(swing)
-        for game in ("", "client"):
-            log(f"[{game or 'host'}] Lydia's controller pushed: {describe_controller(controller_of(ctx, game, her[game]))}")
-        if press_for:
-            # Pressed against her; the other game watches its own bucket at the same time (the wall clock lines them up).
-            shown = [{"name": "z", "z": ids[other]}]
-            outcomes = ctx.act_both({
-                carrier: {"name": f"holds the bucket against her for {press_for} s", "ready": ["takes_input"],
-                          "until": [{"for": press_for}], "keep": [holding], "series": True, "seconds": press_for + 2,
-                          "watch": [*against, {"name": "z", "z": target}]},
-                other: {"name": "watches its bucket", "until": [{"for": press_for}], "series": True,
-                        "seconds": press_for + 2, "watch": shown, "allow_menus": True}})
-            pressed = outcomes[carrier]
-            nearest_in(pressed)
-            trail = [round(min(r[1] for r in pressed["series"][i:i + 60] if r[1] is not None), 1)
-                     for i in range(0, len(pressed["series"]), 60)]
-            log(f"[{carrier or 'host'}] pressed against her, nearest off her axis each second: {trail}")
-            fell = {"most": 0.0, "times": 0, "falling": False}
-            for row in pressed["series"]:
-                shown_z = ctx.series_at(outcomes[other], 0, row[0])
-                if row[3] is None or shown_z is None:
-                    continue
-                below = row[3] - shown_z
-                fell["most"] = max(fell["most"], below)
-                fell["times"] += below > 10 and not fell["falling"]
-                fell["falling"] = below > 10
-            log(f"[{other or 'host'}] its bucket fell below the held one {fell['times']} times, up to {fell['most']:.0f} units")
-            if fell["times"]:
-                raise ctx.failure(f"[{other or 'host'}] the bucket {carrier or 'host'} holds against her falls in its game "
-                                  f"and is put back: {fell['times']} times in {press_for} s, up to {fell['most']:.0f} units below")
-            for game in ("", "client"):
-                log(f"[{game or 'host'}] Lydia's controller after pressing: {describe_controller(controller_of(ctx, game, her[game]))}")
+        yaw = beside_bucket(ctx, carrier, target, actors)
+        check_controllers(ctx, actors, "before")
+        swing_into_lydia(ctx, carrier, ids, actors, yaw, press_for)
     finally:
-        if ctx.local_player(carrier).get("grabbed"):
-            ctx.tap(carrier, "activate")
-        ctx.console_on(carrier, "player.setangle x 0")
+        empty_hand(ctx, carrier)
+        with cleanup(ctx):
+            ctx.console_on(carrier, "player.setangle x 0")
         if ids:
-            ctx.console_on("", f"{ids['']:X}.disable")
-            ctx.console_on("", f"{ids['']:X}.markfordelete")
-        ctx.remove_host_npc(npc)
-    report = f"nearest {nearest['side']:.1f} off her axis at {nearest['over'] or 0:.0f} over her feet, held throughout"
-    log(f"drags-into-npc ({carrier or 'host'} carries): {report}")
-    if nearest["side"] < INTO_CAPSULE:
-        raise ctx.failure(f"[{carrier or 'host'}] the held bucket went into Lydia: {report}")
+            delete_bucket(ctx, ids[""])
+        with cleanup(ctx):
+            ctx.remove_host_npc(npc)
 
 
 def scenario_host_drags_into_npc(ctx):
@@ -382,55 +396,37 @@ def scenario_host_holds_into_npc(ctx):
     drags_into_npc(ctx, "", press_for=30)
 
 
+def watch_rest(ctx, ids, placer, other, rest):
+    watch = []
+    start = time.monotonic()
+    while time.monotonic() - start < 10:
+        body = ctx.body_of(other, ids[other]) or {}
+        watch.append(dict(seconds=time.monotonic() - start, position=body.get("position"), awake=body.get("awake")))
+        time.sleep(0.1)
+    still = ctx.body_of(placer, ids[placer]) or {}
+    row = dict(rest=rest, watch=watch, placer=still.get("position"))
+    check(ctx, f"[{other or 'host'}] bucket stays put for ten seconds", row, bodies.stayed_put)
+    wakes = sum(now["awake"] and not before["awake"] for before, now in zip([{"awake": False}, *watch], watch))
+    log(f"bucket woke {wakes} times, placer's moved {math.dist(row['placer'], rest):.1f}")
+
+
 def sets_down_and_watches(ctx, placer):
-    """`placer`'s player grabs a bucket, holds it beside itself and lets go: it rests in the placer's game, and every
-    other game shows it resting there for 10 s, never falling on its own and snapped back (the user's 2026-11-02
-    report: the host's item stayed put, the guest's kept falling, then came back where the host had it)."""
-    other = "client" if placer == "" else ""
+    """A late correction cannot hide a fall on the other game."""
+    other = "" if placer else "client"
     ids = spawn_shared_bucket(ctx)
     try:
-        mine, theirs = ids[placer], ids[other]
-        ctx.place_before(placer, mine, 90)
-        ctx.face(placer, mine)
-        ctx.press(placer, "activate")
-        try:
-            ctx.wait_for(f"[{placer or 'host'}] grabs the bucket", lambda: ctx.local_player(placer).get("grabbed") == mine, 3)
-        finally:
-            ctx.release(placer, "activate")
+        grab_bucket(ctx, placer, ids[placer])
         time.sleep(1.0)
-        ctx.tap(placer, "activate")
-        ctx.wait_for(f"[{placer or 'host'}] lets go", lambda: not ctx.local_player(placer).get("grabbed"), 3)
-        ctx.wait_for(f"[{placer or 'host'}] the bucket rests", lambda: not ctx.body_of(placer, mine)["awake"], 10)
-        rest = ctx.body_of(placer, mine)["position"]
-        ctx.wait_for(f"[{other or 'host'}] shows it where it rests",
-                     lambda: math.dist(ctx.body_of(other, theirs)["position"], rest) < 5, 5)
-        log(f"[{placer or 'host'}] the bucket rests at {[round(x) for x in rest]}")
-        # Watched: how far below its rest the other game's falls, and how often it wakes on its own.
-        lowest, wakes, awake, worst = 0.0, 0, False, None
-        start = time.monotonic()
-        while time.monotonic() - start < 10:
-            body = ctx.body_of(other, theirs)
-            drop = rest[2] - body["position"][2]
-            off = math.dist(body["position"], rest)
-            if drop > lowest:
-                lowest = drop
-            if off > (worst or (0, 0))[0]:
-                worst = (off, round(time.monotonic() - start, 1))
-            if body["awake"] and not awake:
-                wakes += 1
-            awake = body["awake"]
-            time.sleep(0.1)
-        still = ctx.body_of(placer, mine)["position"]
-        report = (f"{other or 'host'}'s fell up to {lowest:.1f} below its rest, woke {wakes} times, farthest "
-                  f"{(worst or (0, 0))[0]:.1f} off at {(worst or (0, 0))[1]} s; the placer's moved {math.dist(still, rest):.1f}")
-        log(f"sets-down ({placer or 'host'} places): {report}")
-        if lowest > 5 or (worst and worst[0] > 5):
-            raise ctx.failure(f"[{other or 'host'}] the bucket {placer or 'host'} set down does not stay put: {report}")
+        release_bucket(ctx, placer)
+        body = until(ctx, f"[{placer or 'host'}] bucket rests", lambda: ctx.body_of(placer, ids[placer]),
+                     lambda row: bodies.located(row) + bodies.asleep(row), 10)
+        rest = body["position"]
+        until(ctx, f"[{other or 'host'}] shows it where it rests", lambda: ctx.body_of(other, ids[other]),
+              lambda row: [] if math.dist(bodies.position(row), rest) < 5 else [f"expected within 5 of {rest}"], 5)
+        watch_rest(ctx, ids, placer, other, rest)
     finally:
-        if ctx.local_player(placer).get("grabbed"):
-            ctx.tap(placer, "activate")
-        ctx.console_on("", f"{ids['']:X}.disable")
-        ctx.console_on("", f"{ids['']:X}.markfordelete")
+        empty_hand(ctx, placer)
+        delete_bucket(ctx, ids[""])
 
 
 def scenario_host_sets_down_item(ctx):
@@ -446,29 +442,26 @@ def cannot_take_hold(ctx, holder):
     ids = spawn_shared_bucket(ctx)
     try:
         mine, theirs = ids[holder], ids[taker]
-        ctx.place_before(holder, mine, 90)
+        place_before(ctx, holder, mine, 90)
         ctx.face(holder, mine)
         ctx.grab(holder, mine)
         ctx.turn_to(holder, pitch=-10, rate=30, keep=[{"holding": mine}], name="lifts the bucket")
         # The taker stands beside the bucket, 90 degrees round from the holder, and looks at it.
-        ctx.place_before(taker, theirs, 80, bearing=(ctx.bearing_of(holder, mine) + 90) % 360)
+        place_before(ctx, taker, theirs, 80, bearing=(ctx.bearing_of(holder, mine) + 90) % 360)
         ctx.turn_to(taker, face=theirs, rate=60, name="looks at the held bucket")
         both = ctx.act_both({
             holder: {"name": "keeps holding it", "until": [{"for": 3}], "keep": [{"holding": mine}], "seconds": 4,
                      "allow_menus": True},
             taker: {"name": "tries to grab it", "ready": ["takes_input"], "buttons": ["activate"],
                     "until": [{"for": 3}], "keep": [{"holding": 0}], "seconds": 4}}, expect=None)
-        for game, outcome in both.items():
-            if outcome["status"] != "done":
-                raise ctx.failure(f"[{game or 'host'}] the bucket {holder or 'host'} holds is not its alone: "
-                                  f"{outcome['status']}, {outcome.get('reason')}")
+        check(ctx, f"{holder or 'host'} alone keeps the bucket", dict(host=both.get(""), guest=both.get("client")),
+              bodies.exclusive)
     finally:
-        for game in ("", "client"):
-            if ctx.local_player(game).get("grabbed"):
-                ctx.tap(game, "activate")
-        ctx.console_on(holder, "player.setangle x 0")
-        ctx.console_on("", f"{ids['']:X}.disable")
-        ctx.console_on("", f"{ids['']:X}.markfordelete")
+        for game in GAMES:
+            empty_hand(ctx, game)
+        with cleanup(ctx):
+            ctx.console_on(holder, "player.setangle x 0")
+        delete_bucket(ctx, ids[""])
 
 
 def scenario_host_cannot_take_guest_hold(ctx):
@@ -488,161 +481,202 @@ def scenario_host_bucket_trick(ctx):
     bucket_on_npc_head(ctx, "", base=WIDE_BUCKET, upside_down=True, stays=True)
 
 def scenario_ragdoll_lies_as_host(ctx):
-    """Physics sync's ragdolls (docs/design/physics-sync.md): the host's player kills a wolf with fireballs. Its copy
-    dies by the host's death action, then its ragdoll's bodies are the host's frames, and the body lies where the
-    host's lies, bone by bone."""
+    """The wolf dies on both games and the copy follows its owner's fall and rest."""
     npc, _, copy = ctx.spawn_host_npc(WOLF, restrained=True)
     ctx.give_spell("", FIREBALL)
-    ctx.place_before("", npc, 400)
-    trace = RagdollTrace(ctx, "ragdoll-lies-as-host", {"": {npc: "the host's wolf"}, "client": {copy: "the client's copy"}})
+    place_before(ctx, "", npc, 400)
+    trace = RagdollTrace(ctx, "ragdoll-lies-as-host", {"": {npc: "the host's wolf"}, "client": {copy: "the guest's copy"}})
+    refs = {game: sorted(ids) for game, ids in trace.actors.items()}
     try:
-        trace.__enter__()
-        ctx.draw("")
-        for _ in range(4):
-            if ctx.host_npc_state(npc).get("dead"):
-                break
-            ctx.cast_spell("", npc, FIREBALL)
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for("[host] the wolf dies", lambda: ctx.host_npc_state(npc).get("dead"), 3)
-        ctx.wait_for("[host] the wolf is dead", lambda: ctx.host_npc_state(npc).get("dead"), 1)
-        ctx.wait_on("client", f"its copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
-        ctx.ragdoll_lies_as_owner("", npc, "client", copy)
+        with record_bodies(ctx, trace.name, refs, trace.samples, filename="ragdoll.json") as (trace.folder, _):
+            ctx.draw("")
+            kill_wolf(ctx, npc)
+            until(ctx, f"[guest] copy {copy:08X} dies", lambda: ctx.actors_on("client").get(str(copy), {}).get("dead"),
+                  lambda dead: equals(dead, True, "copy dead"), 15)
+            ctx.ragdoll_lies_as_owner("", npc, "client", copy)
     finally:
-        trace.__exit__(None, None, None)
-        ctx.sheathe("")
+        with cleanup(ctx):
+            ctx.sheathe("")
+    check_fall(ctx, trace, npc, copy)
+
+
+def kill_wolf(ctx, npc):
+    def dead():
+        return ctx.host_npc_state(npc).get("dead")
+
+    # Up to four fireballs are part of the fight. Only continue after seeing the wolf alive.
+    for shot in range(4):
+        state = dead()
+        if state is True:
+            break
+        if state is not False:
+            raise Inconclusive("cannot see the wolf before the next fireball")
+        ctx.cast_spell("", npc, FIREBALL)
+        try:
+            until(ctx, f"[host] wolf dies after fireball {shot + 1}", dead, ready, 3)
+        except (Inconclusive, GameCrash):
+            raise
+        except TestFailure as error:
+            if not str(error).startswith("Timed out after "):
+                raise
+    until(ctx, "[host] wolf is dead", dead, ready, 1)
+
+
+def check_fall(ctx, trace, npc, copy, *, knockdown=False):
+    pair = ("", npc, "client", copy)
+    row = dict(trace=str(trace.folder), changed=[])
+    try:
+        owner = bodies.fall_frames(trace.samples[""], npc)
+        shown = bodies.fall_frames(trace.samples["client"], copy)
+    except Missing as error:
+        sample(ctx, "ragdoll frames", row, gap=str(error))
+        raise Inconclusive(f"{trace.folder}: {error}") from error
+    for who, frames in (("owner", owner), ("copy", shown)):
+        row[who] = dict(frames=len(frames), bodies=sum(any(f["bodies"]) for f in frames))
+        for field in ("world", "subject", "actor_life", "registration"):
+            seen = {f[field] for f in frames if field in f}
+            if len(seen) > 1:
+                row["changed"].append(f"{who} changed {field}: {sorted(seen)}")
     log("ragdoll: " + trace.report())
-    # Against its owner's: a wolf blown about by a second fireball shakes and flickers on the host too.
-    trace.check_as_owner("", npc, "client", copy)
+    row["jitter"] = trace.beyond_owner(*pair)
+    if knockdown:
+        row.update(motion=trace.compare(*pair), snaps=trace.copy_snaps(*pair),
+                   **bodies.skeleton(owner, shown, trace.DELAY_RANGE))
+        check(ctx, "fall, facing, visible skeleton and get-up", row,
+              lambda r: bodies.trace_problems(r, getup=trace.GETUP_APART, stray=trace.MAX_STRAY))
+    else:
+        check(ctx, "wolf copy follows its owner's ragdoll", row, bodies.trace_problems)
+
+
+def push_lydia(ctx, npc, copy, index, offset):
+    place_before(ctx, "", npc, 250, bearing=0)
+    place_before(ctx, "client", copy, 300, bearing=90)
+    try:
+        yaw = point(ctx.local_player("").get("rotation"), "host facing")[2] + offset
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+    ctx.console_on("", f"{npc:X}.setangle z {math.degrees(yaw) % 360:.3f}")
+    until(ctx, "copy faces the same way before the push",
+          lambda: (ctx.actor_snapshot("client", copy).get("placement") or {}).get("rotation"),
+          lambda rotation: bodies.faces(rotation, yaw), 5, setup=True)
+
+    name = f"knockdown-front-and-back-{index}"
+    trace = RagdollTrace(ctx, name, {"": {npc: "the host's Lydia"}, "client": {copy: "the copy"}})
+    refs = {"": [npc], "client": [copy]}
+    with record_bodies(ctx, name, refs, trace.samples, filename="ragdoll.json") as (trace.folder, _):
+        animation = AnimTrace(ctx, name, {"": {npc: "lydia"}, "client": {copy: "lydia"}}, video=False)
+        animation.__enter__()
+        try:
+            ctx.knocked_down_together("", npc, "client", copy, lambda: ctx.console_on("", f"player.pushactoraway {npc:X} 5"))
+        finally:
+            with cleanup(ctx):
+                animation.__exit__(None, None, None)
+    check_fall(ctx, trace, npc, copy, knockdown=True)
+
 
 def scenario_knockdown_front_and_back(ctx):
-    """Push a living NPC from the front and behind; each whole fall and get-up follows its owner."""
+    """Push a living NPC from the front and behind. Follow each fall and get-up."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA)
     try:
-        for index, offset in enumerate((math.pi, 0, math.pi)):
-            ctx.place_before("", npc, 250, bearing=0)
-            ctx.place_before("client", copy, 300, bearing=90)
-            yaw = ctx.local_player("")["rotation"][2] + offset
-            ctx.console_on("", f"{npc:X}.setangle z {math.degrees(yaw) % 360:.3f}")
-            ctx.wait_for("the copy faces the same way before the push",
-                     lambda: abs((ctx.actor_snapshot("client", copy)["placement"]["rotation"][2] - yaw + math.pi)
-                                 % (2 * math.pi) - math.pi) < 0.1, 5)
-            name = f"knockdown-front-and-back-{index + 1}"
-            trace = RagdollTrace(ctx, name, {"": {npc: "the host's Lydia"}, "client": {copy: "the copy"}})
-            with trace, AnimTrace(ctx, name, {"": {npc: "lydia"}, "client": {copy: "lydia"}}, video=False):
-                ctx.knocked_down_together("", npc, "client", copy, lambda: ctx.console_on("", f"player.pushactoraway {npc:X} 5"))
-            log("ragdoll: " + trace.report())
-            log("copy vs owner: " + trace.compare_report("", npc, "client", copy))
-            trace.check_copy("", npc, "client", copy)
-            trace.check_copy_skeleton("", npc, "client", copy)
-            if trace.copy_snaps("", npc, "client", copy):
-                raise ctx.failure(trace.snaps_report("", npc, "client", copy) + f" (samples: {trace.folder.name})")
+        for index, offset in enumerate((math.pi, 0, math.pi), 1):
+            push_lydia(ctx, npc, copy, index, offset)
     finally:
-        ctx.remove_host_npc(npc)
+        with cleanup(ctx):
+            ctx.remove_host_npc(npc)
 
 
 def scenario_world_changes_reach_guest(ctx):
-    """World-state sync's check: every kind of change to a reference the host can make, one at a time, each put
-    back after. Reports every kind the client's world does not follow, then what still differs in the whole
-    loaded world, rather than stopping at the first."""
+    """Report every change and the world before and after the host puts things back."""
     refs = ctx.world_state("")
-    problems = []
-    if before := world_differences(*ctx.sample_worlds()):
-        problems += ["before any change:"] + ["  " + line for line in describe_world_differences(before, 20)]
+    problems = [f"before any change: {line}" for line in compare_worlds(ctx, "before any change")]
+    gaps = []
     for name, pick, stage, change, undo in WORLD_CHANGES:
-        if differences := ctx.world_change_reaches_guest(name, pick, stage, change, undo, refs):
-            problems.append(f"{name}: " + "; ".join(f"{f} {t}" for f, t in differences.items()))
-            log(f"NOT SYNCED {problems[-1]}")
-        else:
-            log(f"synced: {name}")
-    misc = ctx.pick_reference(refs, "MISC")
-    if differences := ctx.created_reaches_guest(refs, refs[misc]["base"]):
-        problems.append("create: " + "; ".join(f"{label} {text}" for label, text in differences.items()))
-        log(f"NOT SYNCED {problems[-1]}")
-    else:
-        log("synced: create")
-    if after := world_differences(*ctx.sample_worlds()):
-        problems += ["after putting everything back:"] + ["  " + line for line in describe_world_differences(after, 20)]
-    if problems:
-        raise ctx.failure("the client's world does not follow the host's:\n  " + "\n  ".join(problems))
+        try:
+            fields = ctx.world_change_reaches_guest(name, pick, stage, change, undo, refs)
+        except Inconclusive as error:
+            gaps.append(f"{name}: {error}")
+            continue
+        for key, text in fields.items():
+            target = gaps if key in ("stage", "test", "gap") else problems
+            target.append(f"{name}: {key} {text}")
+        sample(ctx, f"world change: {name}", dict(fields=fields), [describe_fields(fields)] if fields else [])
+    try:
+        misc = ctx.pick_reference(refs, "MISC")
+        fields = ctx.created_reaches_guest(refs, refs[misc]["base"])
+        if fields:
+            problems.append(f"create: {describe_fields(fields)}")
+    except Inconclusive as error:
+        gaps.append(f"create: {error}")
+    try:
+        problems += [f"after restoration: {line}" for line in compare_worlds(ctx, "after putting everything back")]
+    except Inconclusive as error:
+        gaps.append(f"after restoration: {error}")
+    if problems or gaps:
+        message = "shared world: " + " | ".join(problems + gaps)
+        raise ctx.failure(message) if problems else Inconclusive(message)
+
+
+def reachable_roll(ctx):
+    candidates = [r for r in ctx.world_state("").values()
+                  if r.get("leveled") and r["has_3d"] and not r["flags"] & FORM_DISABLED and r.get("items")]
+    unreachable = []
+    for candidate in sorted(candidates, key=lambda r: (-r["leveled"], r["id"])):
+        try:
+            place_before(ctx, "client", candidate["id"], 100)
+        except Inconclusive as error:
+            unreachable.append(str(error))
+            continue
+        return candidate["id"]
+    raise Inconclusive(f"no reachable container with a leveled roll in the inn: {unreachable}")
 
 
 def scenario_guest_loots_hosts_roll(ctx, *, _game=None):
-    """A container's leveled entries are the host's roll (world sync step 2b): in the inn, the client opens the
-    container with the most leveled entries that a player can reach (an open is what rolls them): it holds what the
-    host's does, and taking it all (the 2026-10-31 playtest S5) gives the guest the host's roll and empties the host's."""
-    _game = ctx.game(_game)
+    """Take All from the reachable chest with the most leveled entries."""
     try:
         ctx.both_go(INN)
-        refs = ctx.world_state("")
-        found = [r for r in refs.values() if r.get("leveled") and r["has_3d"] and not r["flags"] & FORM_DISABLED and r.get("items")]
-        if not found:
-            raise ctx.failure("[host] no container in the inn holds a leveled roll: the test shows nothing")
-        chest, unreachable = None, []
-        for candidate in sorted(found, key=lambda r: (-r["leveled"], r["id"])):
-            try:
-                ctx.place_before("client", candidate["id"], 100)
-            except TestFailure as error:
-                unreachable.append(f"{candidate['id']:X} ({error})")
-                continue
-            chest = candidate["id"]
-            break
-        if chest is None:
-            raise ctx.failure("[client] no container with a leveled roll it can stand before: " + "; ".join(unreachable))
-        if unreachable:
-            log(f"[client] not reachable: {', '.join(u.split(' ')[0] for u in unreachable)}")
-        host = ctx.container_items("", chest)
-        ctx.activate_on("client", chest)
-        ctx.wait_for(f"[client] {chest:X}'s menu shows its lists",
-                 lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5, _game=_game)
-        if (theirs := ctx.container_items("client", chest)) != host:
-            raise ctx.failure(f"[client] opened {chest:X} holding its own roll: " + ctx.item_differences(host, theirs, "host", "client"))
-        carried = {item: ctx.item_count("client", 0x14, item) or 0 for item in host}
+        ref = reachable_roll(ctx)
+        roll = check(ctx, f"[host] {ref:X} leveled roll", ctx.container_items("", ref), bodies.roll, setup=True)
+        ctx.activate_on("client", ref)
+        chest_list(ctx, "client")
+        check(ctx, f"[guest] {ref:X} opened with host roll",
+              dict(host=roll, guest=ctx.container_items("client", ref)), chest.agreement)
+
+        def counts():
+            return {item: ctx.item_count("client", 0x14, item) for item in roll}
+
+        carried = check(ctx, "[guest] bag before Take All", counts(), bodies.bag_counts)
         ctx.tap_key("client", TAKE_ALL_KEY)
-        ctx.wait_for("[client] the menu closed", lambda: ctx.takes_input("client"), 5, _game=_game)
-        got = lambda: {item: (ctx.item_count("client", 0x14, item) or 0) - carried[item] for item in host}
-        try:
-            ctx.wait_for(f"[client] the guest gets the host's roll {host}", lambda: got() == host, 10, _game=_game)
-            ctx.wait_for(f"[host] {chest:X} is empty", lambda: not ctx.container_items("", chest), 10, _game=_game)
-        finally:
-            log(f"  [client] got {got()}, its {chest:X} holds {ctx.container_items('client', chest)}; "
-                f"[host] {chest:X} holds {ctx.container_items('', chest)}")
+        until(ctx, "[guest] menu closes", lambda: ctx.takes_input("client"), ready, 5)
+        until(ctx, "[guest] gains the host roll", lambda: dict(before=carried, after=counts(), roll=roll), bodies.looted, 10)
+        until(ctx, f"[host] {ref:X} is empty",
+              lambda: dict(host=ctx.container_items("", ref), guest=ctx.container_items("client", ref)),
+              lambda row: chest.item_differences(row["host"], {}, "host", "expected"), 10)
     finally:
-        ctx.both_go(HOME_CELL)
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+def model(ref):
+    if ref is None:
+        return None
+    return dict(base=ref.get("base"), has_3d=ref.get("has_3d"), hidden=ref.get("hidden"),
+                nodes=sorted(ref.get("pose", {})))
+
 
 def scenario_placed_leveled_items_are_hosts(ctx):
-    """A reference placed with a leveled base picks it when its cell first loads (Soljund's Sinkhole's clutter book:
-    `DummyBook` with XLIB `LItemBookClutter`, 124 books): the client's is the host's pick, its 3D the new base's.
-    Where it rests is step 5's (physics), not checked here."""
+    """Compare the actual chosen bases, visibility and node names in Soljund's Sinkhole."""
     try:
         ctx.both_go(SINKHOLE)
         refs = ctx.world_state("")
         picked = sorted(i for i, r in refs.items() if (r.get("changes") or 0) & BASE_PICKED and i < CREATED_ID)
         if not picked:
-            raise ctx.failure(f"[host] nothing in {SINKHOLE} picked its base: the test shows nothing")
-        def differences():
-            host, guest = ctx.world_state("", picked), ctx.world_state("client", picked)
-            found = {}
-            for ref in picked:
-                a, b = host[ref], guest.get(ref)
-                if b is None:
-                    found[ref] = "client lacks it"
-                elif a["base"] != b["base"]:
-                    found[ref] = f"base {a['base']:X} vs {b['base']:X}"
-                elif (a["has_3d"], a.get("hidden")) != (b["has_3d"], b.get("hidden")):
-                    found[ref] = f"3D {a['has_3d']}/{a.get('hidden')} vs {b['has_3d']}/{b.get('hidden')}"
-                elif sorted(a.get("pose") or {}) != sorted(b.get("pose") or {}):
-                    found[ref] = f"model nodes {sorted(a.get('pose') or {})} vs {sorted(b.get('pose') or {})}"
-            return found
-        left = {}
-        def matches():
-            left.clear()
-            left.update(differences())
-            return not left
-        with contextlib.suppress(TestFailure):
-            ctx.wait_for(f"[client] {len(picked)} picked bases as the host's", matches, 5)
-        if left:
-            raise ctx.failure("[client] picked its own: " + "; ".join(f"{ref:X} {text}" for ref, text in left.items()))
+            raise Inconclusive(f"[host] nothing in {SINKHOLE} picked its base")
+
+        def read():
+            host, guest = (ctx.world_state(game, picked) for game in GAMES)
+            return {f"{ref:X}": dict(host=model(host.get(ref)), guest=model(guest.get(ref))) for ref in picked}
+
+        until(ctx, f"[guest] {len(picked)} picked bases as the host's", read, bodies.picked_bases, 5)
     finally:
-        ctx.both_go(HOME_CELL)
-
-
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)

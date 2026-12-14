@@ -1,58 +1,48 @@
 """Drop a guest-held tankard on both games using the normal keyboard handler."""
-import math
 import time
 
 from . import carry, pickup
-from ..utilities import log
-
-
-def released(rows, writer):
-    tracks = [rows[who].get("physics", {}) for who in pickup.PLAYERS]
-    return (pickup.available(rows, 1)
-            and all(rows[who].get("holder") == 0 for who in pickup.PLAYERS)
-            and all(t.get("writer") == writer and t.get("rest") is False for t in tracks)
-            and tracks[0].get("action") and tracks[0]["action"] == tracks[1].get("action"))
-
-
-def resting(rows, flight, high):
-    host, guest = (rows[who] for who in pickup.PLAYERS)
-    # Once its own body sleeps at the accepted pose, the host can discard the
-    # track. The guest still has the reliable rest issued by that host.
-    track = guest.get("physics", {})
-    if (not pickup.available(rows, 1) or not track.get("rest") or track.get("writer") != 1
-            or track.get("action", 0) <= flight or host.get("physics", track) != track):
-        return False
-    for row in (host, guest):
-        if (row.get("holder") != 0 or not row.get("body") or not row.get("rotation")
-                or row.get("speed", math.inf) >= 2 or row.get("turn_speed", math.inf) >= 0.1
-                or high - row["body"][2] < 10):
-            return False
-    dot = sum(a * b for a, b in zip(host["rotation"], guest["rotation"]))
-    return math.dist(host["body"], guest["body"]) <= 2 and abs(dot) >= math.cos(0.05 / 2)
+from ..checks import bodies
+from ..checks.carry import carrying_problems, grip
+from ..checks.inventory import ready
+from ..checks.pickup import matches
+from ..errors import GameCrash, Inconclusive, TestFailure
+from ..evidence import check, sample, until
 
 
 def run(ctx):
-    """Use fresh RiverwoodSleepingGiantInn games. Hold E to grab, lift, then tap E to drop."""
+    """Hold E to grab, lift, then tap E to drop in the Sleeping Giant Inn."""
     pickup.connect(ctx)
-    player = ctx.game("guest").read_status()["player_id"]
-    rows = {}
+    player = (ctx.game("guest").read_status() or {}).get("player_id")
+    if type(player) is not int or player <= 1:
+        raise Inconclusive(f"missing guest player number ({player!r})")
+    carry.place_at_tankard(ctx)
 
     def read():
-        rows.update({who: carry.read(ctx, who) for who in pickup.PLAYERS})
-        return rows
+        try:
+            return carry.both(ctx)
+        except GameCrash:
+            raise
+        except TestFailure as error:
+            raise Inconclusive(f"tankard reading unavailable: {error}") from error
 
-    def wait(reason, predicate, seconds=10):
-        ctx.wait_for(reason, lambda: predicate(read()), seconds, explain=lambda: f"last observations {rows}")
-        log(f"{reason} {rows}")
+    before = until(ctx, "Both games see the same loose tankard", read, bodies.loose, 10, setup=True)
+    until(ctx, "guest takes input before the lift", lambda: bool(ctx.takes_input("guest")), ready, 10, setup=True)
+    carry.press_at_tankard(ctx, "guest", 1.0)
+    until(ctx, "Guest holds the tankard", read, lambda r: carrying_problems(r, before, player), 10)
+    high = lift(ctx, read, before, player)
 
-    carry.place_at_tankard(ctx)
-    wait("Both games see the same loose tankard", lambda r: pickup.available(r, 1)
-         and all(row.get("body") for row in r.values()))
-    before = dict(rows)
-    ctx.wait_for("guest takes input before the lift", lambda: ctx.takes_input("guest"), 10)
-    carry.aim(ctx, "guest")
-    carry.key(ctx, "guest", "e", 1.0)
-    wait("Guest holds the tankard", lambda r: carry.carrying(r, before, player))
+    carry.key(ctx, "guest", "e", 0.12)
+    flying = until(ctx, "Guest writes the released flight", read, lambda r: bodies.flight(r, player), 4)
+    flight = flying["guest"]["physics"]["action"]
+    rest = until(ctx, "Host confirms one quiet orientation and position", read,
+                 lambda r: bodies.reliable_rest(r, flight, high), 10)
+    time.sleep(1)
+    check(ctx, "Tankard stays at the reliable rest", read(),
+          lambda r: bodies.reliable_rest(r, flight, high, rest["guest"]["physics"]["action"]))
+
+
+def lift(ctx, read, before, player):
     # A sudden turn can break the grip. Share the lift deadline with the two-game readback.
     deadline = time.monotonic() + 10
     action = ctx.act_start("guest", {
@@ -60,19 +50,23 @@ def run(ctx):
         "keep": [{"holding": carry.TANKARD}], "until": ["aimed"], "seconds": 10,
     })
     outcome = ctx.act_finish("guest", action, max(0, deadline - time.monotonic()))
-    if outcome["status"] != "done":
-        raise ctx.failure(f"Guest tankard lift failed {outcome}")
-    wait("Both bodies lift", lambda r: carry.carrying(r, before, player)
-         and r["guest"]["body"][2] > before["guest"]["body"][2] + 20,
-         seconds=max(0, deadline - time.monotonic()))
-    high = rows["guest"]["body"][2]
-    # Releasing the grab key leaves the item in hand. The next activation lets it go.
-    carry.key(ctx, "guest", "e", 0.12)
+    check(ctx, "Guest keeps hold through the lift", outcome, bodies.action_done)
 
-    wait("Guest writes the released flight", lambda r: released(r, player), 4)
-    flight = rows["guest"]["physics"]["action"]
-    wait("Host confirms one quiet orientation and position", lambda r: resting(r, flight, high))
-    final = rows["guest"]["physics"]["action"]
-    time.sleep(1)
-    if not resting(read(), flight, high) or rows["guest"]["physics"]["action"] != final:
-        raise ctx.failure(f"Tankard moved again after the reliable rest {rows}")
+    def held():
+        rows = read()
+        if lost := grip(rows, before, player):
+            sample(ctx, "Guest retains the tankard", rows, lost)
+            raise ctx.failure("Tankard grip interrupted: " + " | ".join(lost))
+        return rows
+
+    raised = until(ctx, "Both bodies lift", held, lambda r: bodies.lifted(r, before, player),
+                   max(0, deadline - time.monotonic()))
+    return raised["guest"]["body"][2]
+
+
+def released(rows, writer):
+    return matches(bodies.flight, rows, writer)
+
+
+def resting(rows, flight, high):
+    return matches(bodies.reliable_rest, rows, flight, high)
