@@ -2076,8 +2076,10 @@ class Scenes(unittest.TestCase):
 
     def expect_ctx(self):
         from coop_harness.actions.repro import ReproActions
+        from coop_harness.runtime import Runtime
         ctx = Mock()
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.expect_actor = lambda *args: ReproActions.expect_actor(ctx, *args)  # the real check, through ctx
         return ctx, ReproActions
 

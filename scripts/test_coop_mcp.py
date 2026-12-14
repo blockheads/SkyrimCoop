@@ -264,7 +264,9 @@ class Handles(unittest.TestCase):
 
 class Stays(unittest.TestCase):
     def ctx(self, rows):
+        from coop_harness.runtime import Runtime
         ctx = unittest.mock.MagicMock()
+        ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.failure.side_effect = lambda text: TestFailure(text)
         ctx.actor_row.side_effect = lambda instance, ref: rows.pop(0) if len(rows) > 1 else rows[0]
         return ctx

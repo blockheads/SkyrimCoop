@@ -1,0 +1,125 @@
+"""Recorded inputs are unchanged. Judge their replies without a second, different read."""
+import unittest
+from unittest.mock import Mock
+
+from .actions.repro import ReproActions
+from .checks import Missing, recorded
+from .errors import Inconclusive, TestFailure
+from .session import Session
+
+
+def twice(description, read, timeout, *, explain):
+    if not read() and not read():
+        raise TestFailure(f"{description} after {timeout}s: {explain()}")
+
+
+class RecordedChecks(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        self.ctx.observe = Mock()
+        self.ctx.wait_for = twice
+        self.ctx.resolve = Mock(return_value=42)
+        self.ctx.refresh_handles = Mock()
+        self.ctx.actor_row = Mock()
+        self.ctx.handles = Mock(return_value={})
+
+    def test_bounty_needs_a_single_matching_pair_and_returns_it(self):
+        mismatch = {"host": {"2A": [0, 30]}, "guest": {"2A": [0, 0]}}
+        equal = {"host": {"2A": [0, 40]}, "guest": {"2A": [20, 20]}}
+        self.ctx.party_bounty = Mock(side_effect=[mismatch, equal, mismatch])
+        self.assertEqual(self.ctx.expect("2a", "bounty", value=[30]), {"bounty": {"host": 40, "guest": 40}})
+        self.assertEqual(self.ctx.party_bounty.call_count, 2)
+        self.assertEqual(len(recorded.bounty(dict(host=0, guest=20), 30)), 2)
+
+    def test_comparing_two_missing_fields_does_not_pass(self):
+        self.ctx.actor_row.return_value = {"state": {}}
+        with self.assertRaisesRegex(Inconclusive, "missing state.dead"):
+            self.ctx.expect("wolf", "actor", field="state.dead")
+        self.ctx.actor_row.return_value = {"state": {"dead": False}}
+        self.assertEqual(self.ctx.expect("wolf", "actor", field="state.dead"),
+                         {"state.dead": {"host": False, "guest": False}})
+
+    def test_equipment_order_is_free_but_hands_and_boolean_types_matter(self):
+        rows = {"host": [1, 2], "guest": [2, 1]}
+        self.assertFalse(recorded.actor(rows, "equipment", None, {}))
+        self.assertTrue(recorded.actor(rows, "state.hands", None, {}))
+        self.assertTrue(recorded.actor({"guest": 0}, "state.dead", False, {}))
+        self.assertTrue(recorded.actor({"guest": float("nan")}, "rate", 0.5, {}))
+        self.assertFalse(recorded.actor({"guest": 2.4999998}, "rate", 2.5, {}))
+
+    def test_zero_party_count_needs_four_real_counts(self):
+        self.ctx.party_carry = Mock(return_value={role: {"all": 0} for role in ("h", "g", "hc", "gc")})
+        self.assertEqual(len(self.ctx.expect("747fb", "party_carry", value=[0])["party_carry"]), 4)
+        self.ctx.party_carry.return_value["gc"]["all"] = None
+        with self.assertRaises(Inconclusive):
+            self.ctx.expect("747fb", "party_carry", value=[0])
+
+    def test_one_plain_stack_prevents_a_party_tag_pass(self):
+        tagged = {"item": 41, "count": 2, "name": "[Q] Claw"}
+        for game in self.ctx.games:
+            game.rpc = Mock(return_value={"ok": True, "stacks": [tagged]})
+        self.ctx.item_count = Mock(return_value=2)
+        self.assertEqual(self.ctx.expect("29", "party_tag")["party_tag"]["guest"], ["[Q] Claw"])
+        self.ctx.item_count.return_value = 3
+        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+            self.ctx.expect("29", "party_tag")
+        self.ctx.item_count.return_value = None
+        with self.assertRaises(Inconclusive):
+            self.ctx.expect("29", "party_tag")
+
+    def test_missing_ownership_is_not_a_rejected_theft(self):
+        stack = {"item": 41, "count": 2, "name": "Claw"}
+        for game in self.ctx.games:
+            game.rpc = Mock(return_value={"ok": True, "stacks": [stack]})
+        with self.assertRaises(Inconclusive):
+            self.ctx.expect("29", "stolen", game="guest", of="A")
+        stack["owner"] = 10
+        self.assertEqual(self.ctx.expect("29", "stolen", game="guest", of="A"), {"stolen": 2})
+
+    def test_a_confirmed_failure_during_a_read_is_never_retried(self):
+        self.ctx.container_items = Mock(side_effect=TestFailure("guest crashed"))
+        with self.assertRaisesRegex(TestFailure, "guest crashed"):
+            self.ctx.expect("chest", "items", seconds=5)
+        self.ctx.container_items.assert_called_once()
+
+    def test_crosshair_does_not_repeat_the_aim_or_reread_a_match(self):
+        self.ctx.act = Mock()
+        self.ctx.player_command = Mock(side_effect=[dict(state=0), dict(crosshair=5), dict(crosshair=42)])
+        self.assertEqual(self.ctx.expect("horse", "crosshair", game="guest"), {"crosshair": {"guest": "2A"}})
+        self.ctx.act.assert_called_once()
+        self.assertEqual(self.ctx.player_command.call_count, 3)
+
+    def test_graph_and_position_need_actual_replies_and_valid_coordinates(self):
+        with self.assertRaises(Missing):
+            recorded.graphs({"host": {}, "guest": {}}, "", None)
+        with self.assertRaises(Missing):
+            recorded.position([0, float("nan"), 2], [0, 1, 2], 3)
+        self.assertEqual(recorded.position([0, 0, 0], [0, 3, 4], 5), [])
+        self.assertTrue(recorded.position([0, 0, 0], [0, 3, 4], 4.9))
+        self.assertTrue(recorded.graphs({"host": {"a": False}, "guest": {"a": 0}}, "", None))
+
+    def test_no_guest_npcs_needs_a_loaded_guest_world(self):
+        self.ctx.guest.read_status = Mock(return_value={"world": {}})
+        with self.assertRaisesRegex(Inconclusive, "no local player"):
+            self.ctx.expect("all", "guest_npcs")
+
+    def test_no_agreement_for_an_unknown_handle(self):
+        with self.assertRaisesRegex(Inconclusive, "no reference"):
+            self.ctx.expect("missing", "agree")
+
+    def test_watching_one_busy_actor_cannot_cover_a_named_actor_that_never_played(self):
+        result = dict(by_owner={42: 40}, owner_updates={42: 40}, copies={}, coverage={"wolf": (40, 40)})
+        self.assertEqual(recorded.stream(result, 42, 1, 10), [])
+        self.assertTrue(recorded.stream(result, 43, 1, 10))
+        self.assertTrue(recorded.stream(result, 42, 2, 10))
+        self.assertTrue(recorded.stream(result, 42, 1, 11))
+
+    def test_one_weather_sample_must_show_both_the_destination_and_the_transition(self):
+        weather = dict(want=1, guest=dict(override=1, weather=1, last=2, pct=0.9, allowed=True, region=3))
+        self.assertFalse(recorded.weather(weather, fading=True, previous=2))
+        self.assertTrue(recorded.weather(weather, shown=True))
+        self.assertTrue(recorded.weather(weather, fading=True, previous=3))
+        self.ctx.weather_given = Mock(return_value=weather)
+        self.assertIs(ReproActions.expect(self.ctx, "", "weather_fading", value=["2"]), weather)
+        self.ctx.weather_given.assert_called_once()
