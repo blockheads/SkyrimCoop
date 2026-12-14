@@ -88,6 +88,22 @@ TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]"
     CHECK(ClockOrigin{{202000}, {2000}}.Local({UINT64_MAX}).value == UINT64_MAX);
 }
 
+TEST_CASE("A resting horse still follows the last moving sample before settling", "[mounts][bank][copy-step]")
+{
+    const ActorLife rider{SubjectId{7}, LifeId{1}};
+    const Location bank{SubjectId{8}, 2, 3, 4};
+    MotionState track{{{}, {}, 300, bank}, PlayerId{2}, true, rider};
+    auto approaching = bank;
+    approaching.x += 0.01f;
+    CHECK_FALSE(DriveToward(track, approaching).stoppedMount);
+    CHECK(DriveToward(track, bank).stoppedMount);
+    track.resting = false;
+    CHECK_FALSE(DriveToward(track, bank).stoppedMount);
+    track.resting = true;
+    track.driver = {};
+    CHECK_FALSE(DriveToward(track, bank).stoppedMount);
+}
+
 TEST_CASE("The ground at the saddle is not the passenger's landing", "[mounts][slide][copy-step]")
 {
     const ActorLife body{SubjectId{14}, LifeId{1}};

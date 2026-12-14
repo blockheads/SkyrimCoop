@@ -81,6 +81,9 @@ TEST_CASE_METHOD(RideGames, "A guest stops on a slope with the saddle at the sam
     cyGame.playback.floor[bay.actor] = -269.f;
     benGame.playback.locations[benGame.playback.sources.back().handle] = bank;
     Frame(6);
+    // The horse is still moving. Crossing the half-unit line must not lift or drop the saddle.
+    REQUIRE_FALSE(host.Movement().Current(bay.actor)->resting);
+    CHECK(home.playback.positions.at(bay.actor).z == -241.52f);
     now += 200;
     Frame(8);
     const auto* track = host.Movement().Current(bay.actor);
@@ -92,6 +95,12 @@ TEST_CASE_METHOD(RideGames, "A guest stops on a slope with the saddle at the sam
         REQUIRE(view->playback.targets.at(bay.actor).place == bank);
         CHECK(view->playback.positions.at(bay.actor).z == bank.z);
     }
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(host.Movement().Current(bay.actor)->driver == ActorLife{});
+    CHECK(home.playback.positions.at(bay.actor).z == bank.z);
+    CHECK_FALSE(home.playback.targets.contains(bay.actor));
+    CHECK_FALSE(cyGame.playback.targets.at(bay.actor).stoppedMount);
 }
 
 TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back the pose between movement samples",

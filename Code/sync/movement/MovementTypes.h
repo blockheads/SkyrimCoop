@@ -39,7 +39,7 @@ struct LocalStep
 struct DriveGoal
 {
     Location place;
-    bool ridden{};
+    bool stoppedMount{};
     bool operator==(const DriveGoal&) const = default;
 };
 [[nodiscard]] float CopyHeight(float aX, float aY, float aZ, const DriveGoal& aGoal);
