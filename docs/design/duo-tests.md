@@ -1,7 +1,8 @@
 # Duo test design
 
-**Proposal for review, based on `rewrite/handlers` at `5613e0b84`.** The Python examples are sketches.
-[Testing](testing.md) describes the commands that work today.
+**Mounts pilot implemented.** The examples below sketch the wider design. The working
+[scenario](../../scripts/coop_harness/scenarios/native_mounts.py) uses the existing runner.
+See [testing](testing.md) for the commands and [the pilot results](#watched-ride) for its limits.
 
 Keep the existing runner, Skyrim probes and recorded scenarios. Rewrite the hand-written tests one
 feature at a time. Start with one question a player can answer by watching the other screen.
@@ -13,7 +14,48 @@ ended up. Use an ordinary before/after check for a purchase. Record the interven
 a dismount. Keep ordering, conflicts and exhaustive variations in [GameTests](testing.md#in-process-game-flows).
 Spend live time on behavior Skyrim alone can establish.
 
-## What the last ride tells us
+## Watched ride
+
+The Riverwood run `20261213-164040-duo` on `6e1dd1290` **failed**. Both drivers had
+`HorseExit` in the clip list on both games. Watch the driver’s body as well as the clip.
+
+| Exit | What the recordings show |
+| --- | --- |
+| M3 · Guest leaves first | The host kept steering. Neither view crossed the jump limit. The passenger had no named exit clip. |
+| M4 · Host leaves alone | Inconclusive on the guest. A tree obscured the camera and Skyrim stopped drawing the driver at +1.035 s. The later steps came from a hidden skeleton. |
+| M7 · Guest leaves with the host aboard | On the host, both riders rose 76 units together and dropped back. The guest then stayed above the saddle on the host while stepping down on the guest. At 2.2 seconds the driver’s pelvis was 197 units above the horse’s starting position on the host and 61 on the guest. |
+
+At the M7 deadline both riders stood. The host horse was still paired, the guest had no
+horse playback record, and the host rider’s positions differed by 11.3 units against a
+limit of 10. These are separate from the earlier jumps. A clip name alone cannot explain
+the body motion. The passenger and driver have different exit paths.
+
+The live summary kept the worst step per track. Replaying the same frames at `0eca27d9f`
+kept each step over the limit, exposing the initial lift as well as the larger correction.
+The subsequent visibility check uses the same frame's `flags_3d` and reports hidden steps
+separately. In M7 the copy was above the owner's peak for 2.266 seconds, with a median
+excess of 61 units. On one frame its 3D was 1,003 units from its reference.
+
+## Record a whole ride
+
+On a freshly loaded Riverwood duo, run `scripts/coop_test.py scenario native-mounts --review`.
+The runner prints the review directory. Keep the duo only for the live test. Inspect the
+files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fails review.
+
+- `host.mp4` and `guest.mp4` cover the scenario from setup through the last wait.
+  `review.json` gives the first video frames in wall-clock seconds, the input requests
+  and checkpoints in microseconds, control counts and any failure. Subtract each movie's
+  start from the event time in seconds to find that moment on the two screens.
+- Each transition has its own folder. Check `trace.json` for graph events, `entry.json`
+  or `exit.json` for identities and body samples, and `findings.json` for the
+  [motion checks](../../scripts/coop_harness/checks/riders.py). Times in findings are
+  relative to the request to press E. A 30 fps movie can miss a single game frame.
+- M1 and M5 are normal driver climbs. M2 and M6 are instant passenger seats under
+  [mounts R2](../requirements/features/mounts.md). Check the copy on the other screen.
+  M3, M4 and M7 exercise the three exits above. The last observations on a wait failure
+  go to `last.json`. A timeout can occur after an earlier motion failure.
+
+## Before the pilot
 
 In `20261213-160728-duo`, each player drove the other at least 300 units in Riverwood. The guest
 pressed E to end the second ride with the host aboard. The final check timed out. A viewer also
@@ -32,8 +74,8 @@ FAIL   native-mounts / guest drives / driver gets off with a passenger
        Rider exit clip and visible jump    not measured
 ```
 
-[The current check](../../scripts/coop_harness/scenarios/native_mounts.py) stops at the first false
-condition. Replaying the last sample offline and clearing only the host's `paired` flag makes
+The check at `5613e0b84` stopped at the first false condition. Replaying the last sample
+offline and clearing only the host's `paired` flag makes
 `agree` pass. `free_horse` still fails on guest playback. These are observations at the deadline.
 They do not establish why the horse was paired or what the rider looked like. A playback tick of
 zero can mean there was no matching [playback record](../../Code/harness/TestHarness/Play/MountStatus.cpp).

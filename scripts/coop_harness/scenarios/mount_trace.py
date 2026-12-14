@@ -3,13 +3,13 @@ import json
 import time
 from contextlib import ExitStack, contextmanager
 
-from ..checks.dismount import exit_motion
+from ..checks.riders import rider_motion
 from ..checks.mounts import PLAYERS
 from ..objects import AnimTrace
 from ..utilities import log
 
 
-class ExitCapture:
+class RideCapture:
     """One reader for each native buffer. Each read consumes its rows."""
 
     def __init__(self, ctx):
@@ -42,23 +42,27 @@ class ExitCapture:
             self.last_drain = time.monotonic()
 
 
-def save_exit(ride, section, before, departing, capture, animation):
+def save_transition(ride, section, before, players, boarding, capture, animation):
     events = {who: [e for e in animation.entries if e["game"] == ride.ctx.game(who).name] for who in PLAYERS}
     folder = animation.dir
     pressed = capture.pressed
     evidence = dict(section=section, pressed_us=pressed, before=before, last=ride.last,
-                    departing=departing, frames=capture.rows, gaps=capture.gaps)
-    (folder / "exit.json").write_text(json.dumps(evidence) + "\n")
+                    frames=capture.rows, gaps=capture.gaps)
+    if boarding:
+        evidence.update(boarding=boarding, riders=players)
+    else:
+        evidence.update(departing=players)
+    (folder / ("entry.json" if boarding else "exit.json")).write_text(json.dumps(evidence) + "\n")
     if pressed is None:
         log(f"{section} interrupted before E completed")
         return
-    report = exit_motion(before, departing, capture.rows, events, pressed)
+    report = rider_motion(before, players, capture.rows, events, pressed, boarding=boarding)
     report.missing.extend(capture.gaps)
     for who, (process, path, start) in animation.captures.items():
         if process.returncode or start is None or not path.is_file():
             report.missing.append(f"[{who or 'host'}] video unavailable")
         else:
-            report.notes.append(f"[{who or 'host'}] E at {pressed / 1e6 - start:.3f}s in {path.name}")
+            report.notes.append(f"[{who or 'host'}] E requested at {pressed / 1e6 - start:.3f}s in {path.name}")
     (folder / "findings.json").write_text(json.dumps(vars(report), indent=2) + "\n")
     for line in report.notes:
         log(f"{section} {line}")
@@ -69,21 +73,21 @@ def save_exit(ride, section, before, departing, capture, animation):
 
 
 @contextmanager
-def watch_exit(ride, section, *departing):
+def watch_ride(ride, section, *players, boarding=None):
     if ride.recording:
         raise ride.ctx.failure("Cannot share a live rider body trace")
     ctx, before = ride.ctx, ride.last
     actors = {}
     for screen, row in before.items():
-        riders = {row["riders"][PLAYERS[player]]["form"]: player for player in departing}
+        riders = {row["riders"][PLAYERS[player]]["form"]: player for player in players}
         actors[ctx.game(screen).name] = {**riders, row["horse"]["form"]: "horse"}
 
-    capture = ExitCapture(ctx)
+    capture = RideCapture(ctx)
     animation = AnimTrace(ctx, section, actors, video=False)
     try:
         with animation, ExitStack() as cleanup:
             for who, row in before.items():
-                forms = [row["riders"][PLAYERS[player]]["form"] for player in departing]
+                forms = [row["riders"][PLAYERS[player]]["form"] for player in players]
                 capture.start(cleanup, who, forms)
             for who in PLAYERS:
                 ctx.held_a_frame(who)
@@ -94,9 +98,9 @@ def watch_exit(ride, section, *departing):
         ride.recording = None
         if active:
             try:
-                save_exit(ride, section, before, departing, capture, animation)
+                save_transition(ride, section, before, players, boarding, capture, animation)
             except Exception as error:
                 # Keep the live failure (or interruption) and surface a second failure to collect evidence.
-                message = f"{section} INCONCLUSIVE exit evidence: {error}"
+                message = f"{section} INCONCLUSIVE ride evidence: {error}"
                 ride.findings.append(message)
                 log(message)

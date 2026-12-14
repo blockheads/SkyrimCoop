@@ -5,10 +5,11 @@ import math
 from time import monotonic
 
 from . import pickup, population
-from .mount_trace import watch_exit
+from .mount_trace import watch_ride
 from ..actions.input import aim_angles, key
 from ..checks.mounts import (
-    PLAYERS, identities, release_problems, replacements, screen_problems, seat_problems, stop_problems, strides,
+    PLAYERS, approach_problems, identities, release_problems, replacements, screen_problems, seat_problems,
+    stop_problems, strides,
 )
 from ..common import CREATED_ID
 from ..utilities import log
@@ -30,28 +31,41 @@ def run(ctx):
     guest = board_driver(ride, "guest")
     stopped = ride_together(ride, "guest", "host", guest)
     driver_gets_off(ride, "guest", stopped)
-    ride.check_exits()
+    ride.check_transitions()
 
 
 def board_driver(ride, driver):
-    mount(ride.ctx, ride.subject, driver)
-    return ride.until(f"{driver} controls the horse and the entry pair has ended",
-                      lambda rows: seat_problems(rows, PLAYERS[driver]))
+    watch_from_flank(ride, "guest" if driver == "host" else "host")
+    return board(ride, driver, driver)
 
 
 def ride_together(ride, driver, passenger, solo, *, adopted=False):
     number = PLAYERS[driver]
-    mount(ride.ctx, ride.subject, passenger)
-    both = ride.until(f"{passenger} joins the same driver on both games",
-                      lambda rows: seat_problems(rows, number, True, adopted=adopted))
+    both = board(ride, passenger, driver, adopted=adopted)
     ride.check_link(solo, both, number)
     return drive(ride, driver, both, adopted=adopted)
+
+
+def board(ride, who, driver, *, adopted=False):
+    passenger = who != driver
+    if passenger:
+        section = "M2-passenger" if driver == "host" else "M6-passenger"
+        label = f"{who} joins the same driver on both games"
+    else:
+        section = "M1-driver" if driver == "host" else "M5-driver"
+        label = f"{who} controls the horse and the entry pair has ended"
+    log(f"{section}  {who} {'takes the passenger seat' if passenger else 'climbs into the saddle'}.")
+    approach(ride.ctx, ride.subject, who)
+    ride.until(f"both games see {who} beside the saddle", lambda rows: approach_problems(rows, who))
+    with watch_ride(ride, section, who, boarding="passenger" if passenger else "driver") as capture:
+        capture.pressed = key(ride.ctx, who, "e", 0.12)
+        return ride.until(label, lambda rows: seat_problems(rows, PLAYERS[driver], passenger, adopted=adopted))
 
 
 def passenger_gets_off(ride, stopped, *, adopted=False):
     log("M3  Watch host view. Guest gets off first. Host keeps steering.")
     ready_to_exit(ride, "guest")
-    with watch_exit(ride, "M3-passenger", "guest") as capture:
+    with watch_ride(ride, "M3-passenger", "guest") as capture:
         capture.pressed = key(ride.ctx, "guest", "e", 0.12)
         alone = ride.until("guest exit restores the original driver's slot and steering",
                            lambda rows: seat_problems(rows, "1", adopted=adopted))
@@ -62,6 +76,7 @@ def driver_gets_off(ride, driver, stopped):
     if driver == "host":
         section, departing = "M4-driver", ("host",)
         log("M4  Watch guest view. Host gets off alone.")
+        watch_from_flank(ride, "guest")
     else:
         section, departing = "M7-both", ("guest", "host")
         log("M7  Watch both screens. Guest gets off with the host still aboard.")
@@ -72,7 +87,7 @@ def driver_gets_off(ride, driver, stopped):
         return release_problems(rows)
 
     ready_to_exit(ride, driver)
-    with watch_exit(ride, section, *departing) as capture:
+    with watch_ride(ride, section, *departing) as capture:
         capture.pressed = key(ride.ctx, driver, "e", 0.12)
         free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
@@ -89,7 +104,7 @@ class Ride:
         self.recording = None
         self.findings = []
 
-    def check_exits(self):
+    def check_transitions(self):
         # A measured jump must fail the run, even if it was safe to keep riding.
         if self.findings:
             raise self.ctx.failure(" | ".join(self.findings))
@@ -111,7 +126,8 @@ class Ride:
         except Exception:
             if self.last:
                 try:
-                    path = self.ctx.new_run_dir("mounts") / "last.json"
+                    folder = vars(self.ctx).get("review_dir") or self.ctx.new_run_dir("mounts")
+                    path = folder / "last.json"
                     path.write_text(json.dumps(self.last, indent=2) + "\n")
                     log(f"Last mount observations: {path}")
                 except OSError as error:
@@ -172,7 +188,7 @@ def mounted_join(ctx):
     stopped = ride_together(ride, "host", "guest", solo, adopted=True)
     passenger_gets_off(ride, stopped, adopted=True)
     driver_gets_off(ride, "host", stopped)
-    ride.check_exits()
+    ride.check_transitions()
 
 
 def connect(ctx):
@@ -226,7 +242,16 @@ def flank(ctx, who, horse, other=None):
     ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360)
 
 
-def mount(ctx, subject, who):
+def watch_from_flank(ride, who):
+    # The previous rider's first-person camera can end up inside the horse or a tree.
+    row = ride.last[who]
+    if row["riders"][PLAYERS[who]]["interaction"]:
+        raise ride.ctx.failure(f"[{who}] still mounted before observation")
+    horse = row["horse"]
+    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) + 90) % 360)
+
+
+def approach(ctx, subject, who):
     # Only stage the unmounted player. A flank shot below the saddle avoids selecting the driver.
     def here():
         return read(ctx, who, subject)
@@ -255,7 +280,6 @@ def mount(ctx, subject, who):
         return row["target"] == row["horse"]["form"] and row["ride_prompt"]
 
     ctx.wait_for(f"[{who}] crosshair offers Ride on this horse", offered, 5, explain=lambda: str(here()))
-    key(ctx, who, "e", 0.12)
 
 
 def drive(ride, driver, start, *, adopted=False):

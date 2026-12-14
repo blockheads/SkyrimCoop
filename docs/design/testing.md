@@ -619,7 +619,7 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | Scenario | Native evidence still needed |
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
-| `native-mounts` | Complete the guest-driven return ride and verify passenger cleanup on departure. |
+| `native-mounts` | The [watched ride](duo-tests.md#watched-ride) caught a floating driver on the other screen and a timeout after both players stood. Verify driver motion on both screens, passenger cleanup and horse playback after release. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |

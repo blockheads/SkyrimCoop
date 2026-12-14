@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .checks import mounts as checks
-from .checks.dismount import exit_motion, range_excess
+from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
 from .errors import TestFailure as Failure
@@ -24,7 +24,7 @@ def views(driver=None, passenger=False):
     for who, number in mounts.PLAYERS.items():
         base = int(number) * 100
         body = dict(life=5, root=[10, 20, 0], position=[10, 20, 0], changing=False, paired=False, dead=False)
-        horse = dict(body, form=base, handle=base, interaction=bool(driver), driver=base + int(driver) if driver else 0,
+        horse = dict(body, form=base, handle=base, yaw=0, interaction=bool(driver), driver=base + int(driver) if driver else 0,
                      target=base if driver else 0, steering=number == driver)
         riders = {}
         for player in mounts.PLAYERS.values():
@@ -71,7 +71,7 @@ class NativeSeats(unittest.TestCase):
                 else:
                     continue
                 for module in modules:
-                    self.assertIn(module, {"math", "itertools", "dataclasses", "collections"}, path)
+                    self.assertIn(module, {"math", "statistics", "itertools", "dataclasses", "collections"}, path)
 
     def test_mounted_join_requires_explicit_selection(self):
         runner = Runner()
@@ -124,22 +124,24 @@ class NativeSeats(unittest.TestCase):
             rows["host"]["riders"]["1"].update(adopted=True, installed=False, controller=False, graph=False)
         both["guest"]["horse"]["form"] = 42
         both["guest"]["target"] = solo["host"]["target"] = 0
+        solo["guest"].update(target=solo["guest"]["horse"]["form"], ride_prompt=True)
         free, later = views(), views()
         free["guest"]["horse"].update(graph=8, played=120)
         later["guest"]["horse"].update(graph=8, played=150)
         # Each E press needs a clear local crosshair, followed by observations from both games.
-        reads = [*solo.values(), *both.values(), both["guest"], *solo.values(),
+        reads = [*solo.values(), *solo.values(), *both.values(), both["guest"], *solo.values(),
                  solo["host"], *free.values(), *later.values()]
         with (patch.object(mounts.population, "fresh"), patch.object(mounts, "connect"),
-              patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "mount"),
+              patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "approach"),
               patch.object(mounts, "drive", return_value=both), patch.object(mounts, "read", side_effect=reads) as read,
-              patch.object(mounts, "watch_exit", return_value=nullcontext(Mock())) as record,
+              patch.object(mounts, "watch_ride", return_value=nullcontext(Mock())) as record,
               patch.object(mounts, "log"), patch("coop_harness.actions.input.log")):
             mounts.mounted_join(ctx)
-        self.assertEqual(ctx.hold_key.call_args_list, [call("guest", "e", 0.12), call("host", "e", 0.12)])
+        self.assertEqual(ctx.hold_key.call_args_list,
+                         [call("guest", "e", 0.12), call("guest", "e", 0.12), call("host", "e", 0.12)])
         self.assertEqual(read.call_count, len(reads))
         self.assertEqual([entry.args[1:] for entry in record.call_args_list],
-                         [("M3-passenger", "guest"), ("M4-driver", "host")])
+                         [("M2-passenger", "guest"), ("M3-passenger", "guest"), ("M4-driver", "host")])
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
@@ -157,10 +159,19 @@ class NativeSeats(unittest.TestCase):
         row["riders"]["2"]["position"] = [*point, z]
         row["eye"] = [*point, -60]
         with patch.object(mounts, "read", return_value=row), patch.object(mounts, "key") as key:
-            mounts.mount(ctx, 7, "guest")
+            mounts.approach(ctx, 7, "guest")
         ctx.place_before.assert_called_once_with("guest", 99, 130, bearing=bearing)
         self.assertFalse(any(".setpos" in command for (_, command), _ in ctx.console_on.call_args_list))
-        key.assert_called_once_with(ctx, "guest", "e", 0.12)
+        key.assert_not_called()
+
+    def test_before_recording_boarding_the_copy_must_finish_staging(self):
+        rows = views()
+        rows["guest"].update(target=rows["guest"]["horse"]["form"], ride_prompt=True)
+        self.assertFalse(checks.approach_problems(rows, "guest"))
+        rows["host"]["riders"]["2"]["root"] = [420, 20, 0]
+        self.assertIn("root", checks.approach_problems(rows, "guest")[0])
+        rows["guest"]["ride_prompt"] = False
+        self.assertEqual(len(checks.approach_problems(rows, "guest")), 2)
 
     def test_each_game_uses_its_own_handles(self):
         for driver in ("1", "2"):
@@ -322,7 +333,7 @@ def exit_samples(before, paths):
         rider = row["riders"]["2"]
         form = rider["form"]
         bodies[who] = [dict(t=10000 + 16000 * i, id=form, owner=2, subject=42, actor_life=rider["life"],
-                            world=row["world"], pelvis=[10, 20, z]) for i, z in enumerate(paths[who])]
+                            world=row["world"], flags_3d=0, pelvis=[10, 20, z]) for i, z in enumerate(paths[who])]
         events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0)
                        for i, b in enumerate(bodies[who])]
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
@@ -336,7 +347,7 @@ class DismountChecks(unittest.TestCase):
         self.bodies, self.events = exit_samples(self.before, dict.fromkeys(checks.PLAYERS, self.path))
 
     def review(self):
-        return exit_motion(self.before, ["guest"], self.bodies, self.events, 20000)
+        return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000)
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         for copy, jump, extra in (([110, 110] + self.path, False, 0),
@@ -377,6 +388,38 @@ class DismountChecks(unittest.TestCase):
         result = self.review()
         self.assertIn("[host] guest body identity", result.missing[0])
         self.assertIn("[guest] guest pelvis step", result.failures[0])
+
+    def test_a_culled_skeleton_cannot_prove_a_visible_jump(self):
+        frame = self.bodies["host"][1]
+        frame.update(flags_3d=1 << 20, pelvis=[490, 50, 0])
+        report = self.review()
+        self.assertFalse(report.failures)
+        self.assertIn("off screen", report.missing[0])
+        self.assertIn("unverified", " ".join(report.notes))
+
+    def test_a_gap_breaks_the_lift_and_a_flash_cannot_hide_its_typical_height(self):
+        visible = [(0, 10), (1, 20), (4, 40), (5, 60), (6, 70)]
+        self.assertEqual(above_saddle(visible, [100, 200, 165, 170, 1000], 100, 15), (40, 70, 70))
+        self.assertIsNone(above_saddle(visible, [100, 200, 165, 100, 80], 100, 15))
+
+    def test_instant_seat_allowance_is_only_for_a_passenger_getting_on(self):
+        for screen in checks.PLAYERS:
+            self.bodies[screen][0]["pelvis"][2] -= 170
+            entries = self.events[screen]
+            for row in entries[:-1]:
+                row["sit"] = 0 if row["f"] == 0 else 3
+            entries[-1]["clips"] = ["HorseEnterInstant"]
+
+        def board(role):
+            return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding=role)
+
+        self.assertFalse(board("passenger").failures or board("passenger").missing)
+        self.assertIn("pelvis step", board("driver").failures[0])
+        self.assertIn("climb", board("driver").missing[0])
+        self.events["host"][-1]["clips"] = ["HorseEnter"]
+        self.assertIn("climbing", board("passenger").failures[0])
+        self.bodies["guest"][4]["pelvis"][2] += 150
+        self.assertIn("[guest] guest pelvis step", " ".join(board("passenger").failures))
 
     def test_mismatched_life_replacement_and_gap_are_not_clean(self):
         frame = self.bodies["host"][2]
@@ -438,7 +481,7 @@ class ExitCapture(unittest.TestCase):
 
         self.ctx.host.rpc.side_effect = broken
         with self.assertRaisesRegex(Failure, "original timeout"):
-            with mounts.watch_exit(self.ride, "M3", "guest") as capture:
+            with mounts.watch_ride(self.ride, "M3", "guest") as capture:
                 capture.pressed = 20000
                 raise Failure("original timeout")
         self.assertIn(("guest", "body_trace"), self.stops)
@@ -456,7 +499,7 @@ class ExitCapture(unittest.TestCase):
 
         self.ctx.guest.rpc.side_effect = refused
         with self.assertRaisesRegex(Failure, "unavailable"):
-            with mounts.watch_exit(self.ride, "M3", "guest"):
+            with mounts.watch_ride(self.ride, "M3", "guest"):
                 self.fail("input must not run")
         self.assertIn(("host", "body_trace"), self.stops)
         self.assertIn(("host", "anim_trace"), self.stops)
@@ -464,14 +507,14 @@ class ExitCapture(unittest.TestCase):
         self.assertFalse(self.ctx.OPEN_TRACES)
 
     def test_success_records_both_games_and_an_interruption_releases_them(self):
-        with mounts.watch_exit(self.ride, "M3", "guest") as capture:
+        with mounts.watch_ride(self.ride, "M3", "guest") as capture:
             capture.pressed = 20000
         self.assertFalse(self.ride.findings)
         self.assertEqual(len(self.stops), 4)
         saved = json.loads(next(self.folder.rglob("exit.json")).read_text())
         self.assertEqual(saved["frames"], self.bodies)
         with self.assertRaises(KeyboardInterrupt):
-            with mounts.watch_exit(self.ride, "M4", "guest"):
+            with mounts.watch_ride(self.ride, "M4", "guest"):
                 raise KeyboardInterrupt
         self.assertEqual(len(self.stops), 8)
         self.assertIsNone(self.ride.recording)

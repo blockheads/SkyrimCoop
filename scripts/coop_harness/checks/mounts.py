@@ -108,6 +108,19 @@ def position_problems(label, first, second, *, owner_position=False):
     return problems
 
 
+def approach_problems(rows, player):
+    """Exclude the fixture's move to the flank from the actual boarding measurement."""
+    observer = "guest" if player == "host" else "host"
+    number = PLAYERS[player]
+    owner = rows[player]
+    if number not in rows[observer]["riders"] or number not in owner["riders"]:
+        return [f"{player} is missing on approach"]
+    problems = position_problems(player, owner["riders"][number], rows[observer]["riders"][number])
+    if owner["target"] != owner["horse"]["form"] or not owner["ride_prompt"]:
+        problems.append(f"[{player}] no Ride prompt on the horse")
+    return problems
+
+
 def seat_problems(rows, driver=None, passenger=False, *, adopted=False):
     host, guest = rows["host"], rows["guest"]
     problems = []

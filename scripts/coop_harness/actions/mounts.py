@@ -11,7 +11,7 @@ from ..common import (
     PLAYER_HORSE_FACTION,
     RIVER_CELL,
 )
-from ..checks.dismount import bad_clip_spans, step_limit
+from ..checks.riders import bad_clip_spans, step_limit
 from ..errors import TestFailure
 from ..comparisons import distance
 from ..utilities import log
