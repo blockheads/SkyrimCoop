@@ -2,7 +2,7 @@
 import math
 from collections import Counter
 
-from . import Missing
+from . import Missing, compare_each, recorded
 from .session import differences, field
 from .visits import ready_problems
 
@@ -209,6 +209,19 @@ def restored_problems(pair):
     return problems
 
 
+def saved_settings(row, expected):
+    """Health starts regenerating when the party reloads the host's save."""
+    def compare(key):
+        if key == "damage":
+            damage = field(row, key, list)
+            if len(damage) != 3 or not all(map(recorded.number, damage)):
+                raise Missing(f"unreadable guest damage {damage!r}")
+            return recorded.player({"guest": damage}, key, expected[key], 20)
+        return differences(row, {key: expected[key]})
+
+    return compare_each(expected, compare)
+
+
 def frame_problems(row):
     return [f"{who} advanced from {before} to {row['now'][who]}, expected more than 180 frames"
             for who, before in row["before"].items() if field(row["now"], who, int) <= before + 180]
@@ -360,22 +373,25 @@ def guest_listing(row):
 
 
 def catalogue_problems(row, expected):
-    problems = []
-    if type(row.get("saves")) is not int or row["saves"] < 1:
-        problems.append(f"expected at least one save, got {row.get('saves')}")
-    missing = sorted(set(expected).difference(field(row, "rows", list)))
-    if missing:
-        problems.append(f"missing playthroughs {missing}")
-    return problems
+    def compare(key):
+        if key == "saves":
+            if "saves" in row and row["saves"] is None:
+                return ["Journal skipped the active character's saves"]
+            count = field(row, "saves", int)
+            return [] if count > 0 else [f"expected at least one save, got {count}"]
+        missing = sorted(set(expected).difference(field(row, "rows", list)))
+        return [f"missing playthroughs {missing}"] if missing else []
+
+    return compare_each(("saves", "rows"), compare)
 
 
 def quicksave_problems(row):
-    parts = row["stem"].split("_")
-    expected = row["character"]
+    parts = field(row, "stem", str).split("_")
+    expected = field(row, "character", dict)
     problems = []
     if not parts[0].lower().startswith("quicksave"):
         problems.append("expected a quicksave filename")
-    if parts[1:3] != [expected["character"], str(int(expected["modded"]))]:
+    if parts[1:3] != [field(expected, "character", str), str(int(field(expected, "modded", bool)))]:
         problems.append(f"{row['stem']} does not match the loaded character {expected}")
     return problems
 

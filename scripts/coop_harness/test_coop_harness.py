@@ -376,11 +376,10 @@ class NativeSave(unittest.TestCase):
             with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
                 native_save.save_path(self.ctx, "host", "sample")
             with patch.object(v1, "WINDOWS", False):
-                for scenario in (v1.ingredient_host_control, v1.enchantment_host_control):
-                    self.ctx.player_command.reset_mock()
-                    with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
-                        scenario(self.ctx)
-                    self.ctx.player_command.assert_called_once_with("host", {"cmd": "save_folder"})
+                self.ctx.player_command.reset_mock()
+                with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
+                    v1.host_knowledge_after_restart(self.ctx)
+                self.ctx.player_command.assert_called_once_with("host", {"cmd": "save_folder"})
 
     def test_either_existing_half_in_either_folder_blocks_the_save(self):
         with tempfile.TemporaryDirectory() as root, ExitStack() as files:

@@ -51,7 +51,7 @@ a guest never loaded), `"[travel]"`, `"[wait][world]"`, `HostAuthorityTests "[Ch
 `"[death][values]"`, `"[ai][copies][furniture]"`, on the duo `ability-stays-on-copy`; for a player standing up again
 `GameTests "[death]"`, `"[death][items]"`, `"[death][physics]"`, on the duo `revived-guest-gets-up`; for the host's
 load `GameTests "[load][join]"`, `"[traps][motion][load]"`, `"[names]"`, `"[records][load][join]"`,
-`"[records][load][join][magic]"`, `"[join][pick][load]"`, `"[death][join]"`, on the duo `host-quickloads-party`,
+`"[records][load][join][magic]"`, `"[join][pick][load]"`, `"[death][join]"`, on the duo
 `host-menu-loads-party`, `host-loads-active-summon`, `guest_keeps_own_state_on_reload`, `death-wipe-host-loads`; for
 a guest that comes back after its connection dropped `GameTests "[session]"` (each game has the other's player
 again), `"[crime]"` (the reconnecting flow: the bounty); both have the guest come back by itself, today's opposite of
@@ -132,7 +132,7 @@ stated in a note that does not say how. Only what makes arriving differ from hav
   `SetOpenState` 14287 running without 3D — re-enabling it (`Enable` 19800) loads a new 3D whose lid stays partly open
   even though its open state is closed, until `SetOpenState` 14287 is called with snap after 3D returns
   (`QueuedReference::Finish` 13022 does not fire for that re-enable job). *Read (IDA, 1.7.104, 2026-11-18,
-  `guest-world-events.md`, "A lid after a disable"). Measured 2026-11-18 (`guest-chest-lid-after-disable`): the new
+  `guest-world-events.md`, "A lid after a disable"). Measured 2026-11-18 (`guest-chest-lid-after-disable`, now part of `guest-menus-close-when-target-goes`): the new
   3D's lid came up at 0.116 of the 0.128 rad open angle every run.*
 - **E5. Skyrim's own restore of an animation graph does not put it back mid-clip.** `SaveDataRestoreFunctor` 65149
   ends every running transition of a machine it has data for and starts the machine again; a machine without data

@@ -162,6 +162,38 @@ class CrimeEvidence(unittest.TestCase):
         ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
         self.assertEqual(ctx.activate_on.call_count, 3)
 
+    def test_guest_take_all_separates_orgnars_split_stacks_from_the_legitimate_roll(self):
+        ctx = self.ctx
+        ctx.place_before, ctx.activate_ref, ctx.console_on, ctx.tap_key = Mock(), Mock(), Mock(), Mock()
+        ctx.crime_command = Mock(return_value=dict(owner=story.ORGNAR, level=1))
+        ctx.menu_var = Mock(return_value=2)
+        ctx.container_items = Mock(return_value={story.SWEETROLL: 3})
+        ctx.item_count = Mock(side_effect=[3, 1])
+        ctx.guest.read_status.side_effect = [dict(session=dict(world_ready=True), player=dict(has_3d=True),
+                                                  player_id=2, menus=[], kill_camera=False)]
+        plain = dict(item=story.SWEETROLL, count=1, owner=0)
+        stolen = dict(plain, owner=story.ORGNAR)
+        ctx.item_stacks = Mock(side_effect=[[plain], [plain, stolen, dict(stolen, count=2)], [stolen]])
+        with patch.object(story, "face_guest"):
+            story.loot_chest(ctx, 99, 42, 0)
+        ctx.activate_ref.assert_called_once_with("client", story.SMALL_CHEST, "chest")
+        ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
+        self.assertEqual(ctx.item_stacks.call_args_list, [call("client", 0x14)] * 2)
+        row = json.loads(json.dumps(ctx.observe.call_args.kwargs["row"]))
+        self.assertFalse(crime.sweetrolls(row, 1, story.ORGNAR, 3))
+        row[-1]["owner"] = 0xABCD
+        self.assertIn("ABCD", " ".join(crime.sweetrolls(row, 1, story.ORGNAR, 3)))
+        del row[-1]["owner"]
+        with self.assertRaisesRegex(Missing, "owner"):
+            crime.sweetrolls(row, 1, story.ORGNAR, 3)
+        ctx.party_gold, ctx.set_party_gold, ctx.player_command = Mock(return_value=100), Mock(), Mock()
+        ctx.party_bounty = Mock(return_value=dict(host={}, guest={}))
+        with self.assertRaisesRegex(TestFailure, "only unowned.*13479") as caught:
+            story.pay_for_loot(ctx, {"267EA": [0, 25]}, 0)
+        self.assertEqual(caught.exception.verdict, "FAIL")
+        ctx.player_command.assert_called_once_with("client", dict(cmd="crime", action="pay", faction=story.WHITERUN,
+                                                                   stolen=True))
+
     def test_lock_wait_never_reissues_the_attempt_and_a_transient_second_charge_fails(self):
         ctx = self.ctx
         ctx.lock_on, ctx.place_before, ctx.activate_on = Mock(), Mock(), Mock()

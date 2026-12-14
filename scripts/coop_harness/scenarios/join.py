@@ -33,10 +33,10 @@ from ..common import (
     TRACES,
     UP_KEY,
 )
-from ..checks import Missing, join, session, visits
+from ..checks import Missing, join, magic, session, visits
 from ..checks.session import differences, field
 from ..errors import Inconclusive, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 from ..game import between_visits, main_menu_ready, player_loaded
 from ..utilities import log
 from ..comparisons import world_differences
@@ -297,11 +297,6 @@ def scenario_host_menu_loads_party(ctx):
     """The host selects a save from the System Load menu, a newer one above it: both games load the chosen one and
     keep their saved characters and places."""
     ctx.host_loads_party(False, menu=True)
-
-
-def scenario_host_quickloads_party(ctx):
-    """The host presses quicksave then quickload: both games load it and rejoin as their saved characters."""
-    ctx.host_loads_party(True)
 
 
 def scenario_guest_arrival_leaves_host_in_place(ctx):
@@ -643,7 +638,9 @@ def _save_name(number, character, modded):
 
 
 def _guest_join(ctx):
-    return ctx.player_command("client", {"cmd": "status"}).get("game", {}).get("join", {})
+    with observing("guest save verification"):
+        status = ctx.player_command("client", {"cmd": "status"})
+        return field(field(status, "game", dict), "join", dict)
 
 
 def _require_reused(ctx, world):
@@ -657,7 +654,9 @@ def _verify_checkpoint(ctx, before):
     def advanced():
         nonlocal last
         last = _guest_join(ctx).get("ahead")
-        return type(last) is int and last > before
+        if type(last) is not int or last < 0:
+            raise Inconclusive(f"Guest has no verified save count after saving: {last}")
+        return last > before
 
     label = "the guest verifies the host's new save"
     try:
@@ -671,7 +670,8 @@ def _verify_checkpoint(ctx, before):
 def host_playthrough(ctx):
     """A real console load changes the catalogue pair. Keep an identical checkpoint under the original pair."""
     previous = _party_visit(ctx)
-    original = ctx.current_character("")
+    with observing("original host playthrough"):
+        original = ctx.current_character("")
     before = _guest_join(ctx).get("ahead")
     if type(before) is not int or before < 0:
         raise Inconclusive(f"Guest has no verified save count: {before}")
@@ -684,7 +684,8 @@ def host_playthrough(ctx):
         visit = _party_visit(ctx, previous)
         try:
             _require_reused(ctx, visit[0])
-            loaded = ctx.current_character("")
+            with observing("host playthrough after the unflagged load"):
+                loaded = ctx.current_character("")
             # Check before F5. A mismatched nonzero pair can invalidate the catalogue pointer in Save_Impl.
             check(ctx, f"Unsafe save character after loading {chosen.name}", loaded,
                   lambda r: differences(r, dict(character="0BADF00D", modded=field(r, "game_modded", bool))))
@@ -697,13 +698,19 @@ def host_playthrough(ctx):
                       join.original_playthrough)
 
 
-def check_host_catalogue(ctx):
-    """R3 permits the host to load other playthroughs. The guest still gets an empty Journal."""
+# recorded: 20261127-183227-load-lists-only-playthrough.jsonl, 6 calls (scripts/check_scenarios.py)
+# hand-written: R3 allows other playthroughs. Populate the second from the same F5 used to check Save_Impl.
+def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
+    """After loading an unflagged save, F5 uses the loaded character and the game's modded flag (35749).
+    The host's Journal shows that character's saves, then both playthroughs and Show all saves."""
     with host_playthrough(ctx) as (loaded, files):
+        if not loaded["game_modded"]:
+            raise Inconclusive("The unflagged-load regression requires a modded game")
         other = native_save.save_path(ctx, "host", _save_name(900, "0C0FFEE0", False))
-        native_save.unused(ctx, other)
+        native_save.unused(ctx, other, setup=True)
         quick = ctx.make_host_quicksave()
-        for source in solo_save.own(ctx, files, quick):
+        pair = _check_quicksave(ctx, files, loaded, quick)
+        for source in pair:
             target = other.with_suffix(source.suffix)
             with source.open("rb") as src, target.open("xb") as dest:
                 try:
@@ -712,26 +719,18 @@ def check_host_catalogue(ctx):
                 finally:
                     files.callback(native_save.remove_created, target, os.fstat(dest.fileno()))
         expected = {loaded["character"], "0C0FFEE0"}
-        check(ctx, "host scan contains both playthroughs", ctx.scan_saves("")["characters"],
+        with observing("host catalogue scan"):
+            characters = ctx.scan_saves("").get("characters")
+        check(ctx, "host scan contains both playthroughs", characters,
               lambda seen: [f"missing {c}" for c in sorted(expected.difference(seen))])
         check(ctx, "Host Load needs active saves, both characters and Show all saves", ctx.journal_character_rows(""),
               lambda r: join.catalogue_problems(r, expected | {"FFFFFFFF"}))
 
 
 def _check_quicksave(ctx, files, loaded, quick):
+    pair = solo_save.own(ctx, files, quick)
     check(ctx, "quicksave names the loaded character", dict(stem=quick.stem, character=loaded), join.quicksave_problems)
-    solo_save.own(ctx, files, quick)
-
-
-def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
-    """The host loads a save whose name says unmodded (`_0_`) in this modded game, then quicksaves: the quicksave is
-    written under that save's character. The engine's name builder moves the character to the game's flag (35749);
-    a pair set with the name's flag made that add a catalogue entry under Save_Impl's pointer, a use after free
-    (crash 2026-11-28-05-55-26, save-game.md, The modded flag is half the character)."""
-    with host_playthrough(ctx) as (loaded, files):
-        if not loaded["game_modded"]:
-            raise Inconclusive("The unflagged-load regression requires a modded game")
-        _check_quicksave(ctx, files, loaded, ctx.make_host_quicksave())
+    return pair
 
 
 def scenario_guest_quicksaves_after_loading_unflagged_save(ctx):
@@ -798,8 +797,11 @@ def _visit_and_restore(ctx, loaded, solo, key):
                  lambda r: differences(r, dict(loaded, modded=True)))
 
 
+# recorded: 20261121-011548-guest-summons-familiar.jsonl, 6 calls, the commander's check and the players' names added (PR #88 review) (scripts/check_scenarios.py)
+# hand-written: watch the same familiar before the host saves and loads with its effect active.
 def scenario_host_loads_active_summon(ctx):
-    """The saved summon must disappear and the instant caster must be free in the new world."""
+    """Both games show the spectral familiar commanded by the guest. Only the host runs it.
+    Saving while it is active and reloading clears the summon effect and frees the guest's instant caster."""
     summon = 0x640B6
     with _summon_active(ctx, summon):
         ctx.host_loads_party(False)
@@ -819,6 +821,7 @@ def _summon_active(ctx, summon):
     had_spell = ctx.has_spell("client", 0x14, summon)
     cast_started = added_lockpick = False
     try:
+        ctx.name_players()
         ctx.give_spell("client", summon)
         cast_started = True
         ctx.cast_spell("client", None, summon)
@@ -826,11 +829,21 @@ def _summon_active(ctx, summon):
         def active(spells):
             return [] if summon in spells else [f"Conjure Familiar {summon:X} inactive"]
 
+        ctx.find("Familiar", "familiar")
+        ctx.expect("familiar", "agree")
+        for who in ("host", "guest"):
+            actor = ctx.resolve("familiar", who)
+            check(ctx, f"[{who}] the familiar shows its spectral shader", ctx.actor_snapshot(who, actor).get("visuals"),
+                  lambda seen: magic.visuals(seen, [0x3B6CB]))
+        ctx.expect_commanded("familiar", "guest_player")
+        ctx.expect("familiar", "guest_npcs", seconds=5)
         until(ctx, "[guest] Conjure Familiar is active before saving", lambda: ctx.effect_spells("client"),
               active, 10, setup=True)
-        record = ctx.player_record("client")
-        key = record["key"]
-        lockpicks = record["items"].get("0:A", 0) + 1
+        with observing("guest record before adding a lockpick"):
+            record = ctx.player_record("client")
+            key = field(record, "key", str)
+            items = field(record, "items", dict)
+            lockpicks = field(items, "0:A", int) + 1 if "0:A" in items else 1
         ctx.console_on("client", "player.additem a 1")
         added_lockpick = True
         until(ctx, "[host] keeps a post-cast guest record", lambda: _kept(ctx, key),

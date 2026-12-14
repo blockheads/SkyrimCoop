@@ -133,7 +133,7 @@ stated in a note that does not say how.
   (`guest-picks-character-at-join`, `guest-swaps-armor-after-join`): a door opened before a guest joined stood 0.65
   degrees apart on the two games; single player shows the same after a cell's reload.* A lid whose open state flips
   while it has no 3D (a disabled chest) comes up part open on its next 3D (0.116 of the open 0.128 rad, every run);
-  why was not read. *Measured 2026-11-18 (`guest-chest-lid-after-disable`; `guest-world-events.md`, "A lid after a
+  why was not read. *Measured 2026-11-18 (`guest-chest-lid-after-disable`, now part of `guest-menus-close-when-target-goes`; `guest-world-events.md`, "A lid after a
   disable").*
 - **E13. Moving an object by `MoveTo` takes it out of the world and puts it back.** `MoveTo_Impl` 56626 disables the
   reference, sets its position, angle, 3D and collision, moves it to its cell (`MoveRefToNewSpace`) and enables it;

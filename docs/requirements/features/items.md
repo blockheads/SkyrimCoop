@@ -35,7 +35,7 @@ Checked by: the same on every game `GameTests "[container-transfer]"`, `"[items-
 one of two gets it `GameTests "[container-transfer]"` (the last-item flows); R1 `GameTests "[item-menu]"`, on the duo
 `chest-take-all`, `guest-loot-menu-follows-corpse`,
 `guest-barter-follows-merchant-stock`; R2 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
-`guest-container-take-keeps-extra-data`, `guest-container-theft-is-stolen`. Nothing checks a merchant's gold, two
+`guest-container-take-keeps-extra-data`, `guest-container-theft-and-fine`. Nothing checks a merchant's gold, two
 players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2). Today a guest's
 purchase or sale of an ordinary item does not reach the host's merchant, and nothing watches the enchanter's rename
 (51415, E3).
@@ -54,7 +54,7 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
 - **E2. Stolen is an owner written on the stack as it moves.** `InventoryChanges::RemoveItem` 16059, moving a count
   to a target for the reason steal, stamps `ExtraOwnership` with the source's owner on the list that arrives, never
   on gold; with no target the count only drops, and no crime is reported there. *Read 2026-11-19 (IDA, 1.7.104).
-  Measured (`guest-container-theft-is-stolen`).*
+  Measured (`guest-container-theft-is-stolen`, now part of `guest-container-theft-and-fine`).*
 - **E3. Tempering and enchanting change a stack where it lies.** 16145 and `InventoryChanges::EnchantObject` 16146
   split one off a counted stack and set its health or enchantment; the enchanter's rename (51415) sets a custom
   name. Nothing is removed or added. *Read 2026-10-30 (IDA, 1.6.1170).* A custom name's display string

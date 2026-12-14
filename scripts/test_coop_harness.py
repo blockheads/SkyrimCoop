@@ -4259,7 +4259,7 @@ class SourceTags(unittest.TestCase):
             ("Code/hooks/Intercepts/FormIds.cpp", "host-menu-loads-party"),
             ("Code/hooks/Intercepts/Pairs.cpp", "kill-moves-cross"),
             ("Code/hooks/Intercepts/Stealth.h", "guest-eye-is-hosts"),
-            ("Code/encoding/Messages/SorceryMessages.h", "guest-summons-familiar"),
+            ("Code/encoding/Messages/SorceryMessages.h", "host-loads-active-summon"),
             ("Code/encoding/Values/GraphPlayback.h", "copy-poses-every-frame-guest"),
             ("Code/plugin/Play/Storage.cpp", "guest_keeps_own_state_on_reload"),
             ("Code/harness/TestHarness/Play/MenuProbe.cpp", "guest-journal-keeps-world-running"),

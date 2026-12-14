@@ -170,10 +170,10 @@ def register_flows(registry):
     registry.add('steam-join-sends-save-fast', ['join', 'save', 'session', 'steam', 'two-accounts'], lambda ctx: join.scenario_steam_join_sends_save_fast(ctx), doc="A friend with no save held joins through a Steam invite: the whole save crosses Steam in under 4 s (Steam's fixed send rate, SteamPacing.h).")  # hand-written: PR #110's Steam send-rate measurement, kept; the cause is understood (SteamPacing.h)
     registry.add('guest-cannot-save', ['save', 'session'], lambda ctx: join.scenario_guest_cannot_save(ctx), doc="A guest's game refuses every save while it is in the host's session (Save_Impl's hook, SaveService) and its chat\n    says why: the console's `save`, the quicksave key (F5) and the engine's autosave at a load door write nothing (the\n    autosave says so once a session). The host's game saves.")
     registry.add('guest-cannot-load', ['join', 'save', 'session'], lambda ctx: join.scenario_guest_cannot_load(ctx), doc="A guest's load does nothing and explains why in chat, even when a real save exists.")
-    registry.add('host-loads-active-summon', ['join', 'save', 'session', 'magic', 'summon'], lambda ctx: join.scenario_host_loads_active_summon(ctx), doc="The guest casts Conjure Familiar before the host saves and loads: the reload skips the summon and leaves no stuck instant caster.")  # hand-written: the engine path is understood (PlayerSaveState::ApplyEffects -> CastSpellImmediate 34404 -> FinishCast 34435, player-save-state.md)
-    registry.add('host-quicksaves-after-loading-unflagged-save', ['join', 'save', 'session'], lambda ctx: join.scenario_host_quicksaves_after_loading_unflagged_save(ctx), doc="The host loads a save named unmodded in this modded game, then quicksaves: the quicksave is written under that save's character (Save_Impl 35727, MakeSaveName 35749).")  # hand-written: Save_Impl/MakeSaveName read in IDA and the crash measured first (save-game.md)
+    registry.add("host-loads-active-summon", ["join", "magic", "save", "session", "summon"], join.scenario_host_loads_active_summon)
+    registry.add("host-quicksaves-after-loading-unflagged-save", ["join", "load", "save", "saves", "session"],
+                 join.scenario_host_quicksaves_after_loading_unflagged_save)
     registry.add('guest-quicksaves-after-loading-unflagged-save', ['join', 'save', 'session'], join.scenario_guest_quicksaves_after_loading_unflagged_save, doc="A guest joins from an unflagged save and leaves with the original inventory, Journal character and a safe quicksave.")  # hand-written: guest backup and return must match the host's 35749 check before F5
-    registry.add('host-quickloads-party', ['join', 'save', 'session'], lambda ctx: join.scenario_host_quickloads_party(ctx), doc='The host presses quicksave then quickload: both games load it and rejoin as their saved characters.')
     registry.add('host-menu-loads-party', ['join', 'save', 'session'], lambda ctx: join.scenario_host_menu_loads_party(ctx), doc='The host selects a save from the System Load menu, a newer one above it: both games load the chosen one and keep their saved characters.')
     registry.add('guest-brings-character-into-hosts-world', ['join', 'save', 'session'], lambda ctx: join.scenario_guest_brings_character_into_hosts_world(ctx), doc="A friend new to the host's save joins from a game of its own (a direct connection): its game takes its\n    character (level 9, Armsman, Firebolt, an iron sword), receives the host's save and loads it, and plays that\n    character in the host's world, which the host's game then keeps (JoinService, HostSaveTransfer, JoinBridge).")
     registry.add('guest-makes-character-then-joins', ['join', 'save', 'session'], lambda ctx: join.scenario_guest_makes_character_then_joins(ctx), doc="An unknown friend joins first, then creates and names Rinara and arrives automatically. The host's\n    copy matches her chosen appearance, spells and inventory; another invite uses the kept character.")
@@ -312,8 +312,8 @@ def register_flows(registry):
     registry.add('guest-quits-to-main-menu', ['restart', 'session'], lambda ctx: v1.guest_quits(ctx), doc='A guest uses System > Quit > Main Menu, leaves its host running, and joins again.')
     registry.add('guest-container-take-keeps-extra-data', ['inventory', 'objects'], lambda ctx: v1.guest_takes_extra_stack(ctx), doc='A native chest-menu take retains the exact tempered, enchanted, named stack.')
     registry.add('host-cannot-loot-guest', ['death', 'inventory', 'restart'], lambda ctx: v1.host_cannot_loot_guest(ctx), doc="Players can't loot each other: the host activates the dead guest's body and no loot menu opens.")
-    registry.add('host-ingredient-knowledge-control', ['inventory', 'restart', 'save', 'heavy'], lambda ctx: v1.ingredient_host_control(ctx), doc="The same native ingredient knowledge survives the host's own save/load.")
-    registry.add('host-enchantment-knowledge-control', ['inventory', 'restart', 'save', 'heavy'], lambda ctx: v1.enchantment_host_control(ctx), doc='The host learns by disenchanting and retains that knowledge across its own save/load.')
+    registry.add("host-knowledge-after-restart", ["inventory", "restart", "save", "heavy"],  # hand-written: two menu discoveries through one native restart
+                 v1.host_knowledge_after_restart)
     registry.add('follower-guest-recruits', ['dialogue', 'followers', 'npc'], lambda ctx: followers.guest_recruits(ctx), doc="The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it; the goodbye ends the conversation on every game.")
     registry.add('follower-switches-anchor', ['dialogue', 'followers', 'npc'], lambda ctx: followers.switches_anchor(ctx), doc='Anyone can ask the shared follower to wait; the next Follow command changes its physical anchor.')
     registry.add('follower-anchor-saved', ['dialogue', 'followers', 'npc'], lambda ctx: followers.saved_anchor(ctx), doc="The host save restores the guest's desired anchor and rebinds the follower to the new player copy.")
@@ -323,7 +323,8 @@ def register_flows(registry):
     registry.add('follower-dog', ['dialogue', 'followers', 'npc'], lambda ctx: followers.dog_recruits(ctx), doc='A guest recruits the wandering dog into the separate animal slot and becomes its pathing anchor.')
     registry.add('follower-travels-with-anchor', ['dialogue', 'followers', 'npc'], lambda ctx: followers.travels_with_anchor(ctx), doc='A guest-anchored follower walks through a real load door with the party without a second recruitment.')
     registry.add('follower-lands-on-guest', ['followers', 'npc', 'cells'], lambda ctx: followers.arrives_on_spot(ctx, recruiter="", onto_guest=True), doc="The guest leads the party and the host's follower out of the inn and back in, and the follower lands on the\n    guest's spot (a cramped arrival): the guest stays on it on both games, nobody shoved off it.")
-    registry.add('guest-container-theft-and-fine', ['crime', 'items', 'world'], lambda ctx: crime.guest_container_fine(ctx), doc='A guest loots a real owned container, earns host bounty and pays with personal confiscation.')
+    registry.add("guest-container-theft-and-fine", ["crime", "items", "world"], crime.guest_container_fine,
+                 doc="A guest takes Orgnar’s rolls and pays a fine. The stolen stack is confiscated, the legal roll stays.")
     registry.add('guest-lockpick-party-alarm', ['crime', 'items', 'world'], lambda ctx: crime.guest_lockpick_alarm(ctx), doc="The guest's real lock menu uses host witnesses and cannot charge a caught attempt twice.")
     registry.add('guest-trespass-state', ['crime', 'items', 'world'], lambda ctx: crime.guest_trespass_state(ctx), doc="Host ownership refreshes the guest copy's trespass state while copy AI stays suppressed.")
     registry.add('guest-crime-flags', ['crime', 'items', 'world'], lambda ctx: crime.guest_crime_flags(ctx), doc='Native bounty/hostility flags include guests; an NPC reacts to the visible guest and a fine ends it.')
@@ -340,7 +341,9 @@ def register_flows(registry):
     registry.add("host-menus-keep-world-running", ["menus", "ui", "world"], menus.host_menus_run)  # hand-written: five host menus share the clock and stamina checks
     registry.add('journals-keep-npcs-simulating', ['menus', 'physics', 'ui', 'world'], lambda ctx: menus.npcs_keep_simulating(ctx), doc=None)
     registry.add('host-journal-save', ['menus', 'save', 'ui'], menus.journal_saves, doc="Choose New Save through the journal: the host's saves, the guest's is refused through the same callback.")
-    registry.add('guest-menus-close-when-target-goes', ['menus', 'ui', 'v1'], lambda ctx: menus.menus_close_when_target_goes(ctx, 'client'), doc="A menu on something that goes closes (Skyrim Souls' auto-close): barter with a merchant who walks off or dies,\n    a chest that is disabled. The host's game makes each change; the player's menu closes on its own.")
+    registry.add("guest-menus-close-when-target-goes", ["menus", "physics", "ui", "v1"],
+                 lambda ctx: menus.menus_close_when_target_goes(ctx, "client"),
+                 doc="The guest’s menus close when their targets disappear. The chest comes back with its lid shut on both games.")
     registry.add('host-saves-with-guest-menu-open', ['menus', 'save', 'ui', 'v1'], lambda ctx: menus.save_with_menu_open(ctx, 'client'), doc="The host saves (console) while the guest's chest menu is open: the save is written, and the open menu still runs\n    and closes as usual. (A host's own save comes from the journal, a menu of its own: host-journal-save.)")
     registry.add('melee-bash-staggers-hosts-victim', ['animation', 'combat', 'inventory'], lambda ctx: combat.melee_bash(ctx, ''), doc="A real shield bash on the other player's copy staggers its owner once and drops its health once (one bash's damage).")
     registry.add('quest-skills-turn-in-guest', ['dialogue', 'quest', 'rewards', 'scripts', 'spawn'], lambda ctx: rewards.lute_turn_in(ctx, 'client'), doc="Finn's Lute: picker returns it through Inge's real dialogue; all six skills rise on both games once.")
@@ -359,12 +362,10 @@ def register_flows(registry):
     registry.add("guest-items-reach-quest-count", ["party-items", "inventory", "quest"],  # hand-written: driven through the MCP first
                  lambda ctx: party_items.scenario_guest_items_reach_quest_count(ctx),
                  doc="The guest picks up Nightshade during Ingun's quest: the host's quest counts the guest's, and its drop counts down.")
-    registry.add("arvels-journal-guest-loots", ["party-items", "inventory", "quest", "late-save"],  # hand-written: the review's case, read first
-                 lambda ctx: party_items.scenario_arvels_journal_guest_loots(ctx), save="LateOutsideHelgen",
-                 doc="The guest loots Arvel's body: his journal is the party's, the host's player holding the real one.")
+    registry.add("arvels-journal-guest-loots", ["party-items", "inventory", "quest", "quests", "container-transfer", "late-save"],  # hand-written: the review's case, read first
+                 party_items.scenario_arvels_journal_guest_loots, save="LateOutsideHelgen")
     registry.add("alias-item-guest-drops", ["party-items", "inventory", "quest", "drops"],  # hand-written: the bug was played first (inventory-changes.md)
-                 lambda ctx: party_items.scenario_alias_item_guest_drops(ctx),
-                 doc="The guest picks up, drops and picks up again an item a quest alias holds: the alias goes with it.")
+                 party_items.scenario_alias_item_guest_drops)
     registry.add("dropped-item-guest-takes", ["party-items", "inventory", "quest", "drops"],  # hand-written: played through the MCP first
                  lambda ctx: party_items.scenario_dropped_item_guest_takes(ctx),
                  doc="The guest picks up the host's drop a bystander's drop quest took: the guest's own, no party item.")

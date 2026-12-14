@@ -66,9 +66,9 @@ Checked by: R1 is [world](../features/world.md)'s list, `GameTests "[world][ques
 `guest-reads-word-wall`, `dragon-soul-reaches-party`; R4 `GameTests "[party-items]"`,
 `"[container-transfer][party-items]"`, `HostAuthorityTests "[PartyItems]"`, `UnitTests "[StoryGifts]"`, on the duo
 for a quest's item
-`party-quest-item-host` and `-guest`, `golden-claw-party-tag`, `arvels-journal-guest-loots`,
+`party-quest-item-host` and `-guest`, `arvels-journal-guest-loots`,
 `alias-item-guest-drops`, `alias-key-taken-guest`, `party-item-sold-host` and `-guest`,
-`party-item-bought-back-guest`, `party-item-removed-by-script`, for a key or a gift `party-item-moves-host` and
+`party-item-bought-back-guest`, for a key or a gift `party-item-moves-host` and
 `-guest`, `party-reward-reaches-everyone`, `quest-dresses-every-player`, for a drop `dropped-item-guest-takes`,
 `dropped-item-handed-back`; R5 `GameTests "[purse]"`, `"[party-items][purse]"`, `"[container-transfer]"` (the
 gold flow), `HostAuthorityTests "[Purse]"`, on the duo `income-shared-spend-own`, `quest-gold-turn-in-guest`; R6

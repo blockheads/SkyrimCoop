@@ -2,19 +2,37 @@
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261123-204109-guest-keeps-own-state-on-reload.jsonl, 42 calls (scripts/check_scenarios.py)
-# Trimmed by hand: the session's searches for a long timed effect and its bare readouts; the spell key check, the
-# post-review checks (damage, Always Run, the key pressed, the record's stack, the hands after the rejoin) and the cleanup added.
-from ...common import FLAMES, HEALING, IRON_SWORD, TAB_KEY, TYPED_KEYS, WINDOWS
+# hand-written: host-quickloads-party uses the same F5 and F9. Check each player's settings together.
 from ...actions.play_verbs import CAPS_LOCK
+from ...checks import join
+from ...checks.combat import ids
+from ...checks.session import differences, field
+from ...common import FLAMES, HEALING, IRON_SWORD, TAB_KEY, TYPED_KEYS, WINDOWS
+from ...errors import cleanup
+from ...evidence import check, observing, sample, until
 
 NAME = 'guest_keeps_own_state_on_reload'
-TAGS = ['join', 'load', 'records']
-DOC = 'A guest keeps its own favorites (spells, items and their keys), timed effects and camera view over a party reload and a rejoin, and the host keeps its own (bug 17).'
+TAGS = ['join', 'load', 'records', 'save', 'session']
+DOC = ("The host quicksaves and quickloads both characters. Each keeps its own favorites. The guest keeps its "
+       "view, damage and Always Run setting, uses its restored key and rejoins with its blessing and equipment.")
+
+SWORD = f"0:{IRON_SWORD:X}"
+GUEST = dict(favorite_spells=[f"0:{FLAMES:X}"], spell_hotkeys=[f"0:{FLAMES:X}"],
+             favorite_items=[dict(hotkey=2, item=SWORD)], effect_spells=["0:FB99A"])
+HOST = dict(favorite_spells=[f"0:{HEALING:X}"], spell_hotkeys=["", f"0:{HEALING:X}"])
+VIEW = dict(first_person=False, always_run=False)
+HANDS = [FLAMES, 0x13790]
+
+
+def player_state(ctx, game):
+    with observing(f"[{game}] personal settings"):
+        return ctx.player_command(game, {"cmd": "player_state"})
 
 
 def guest_key(ctx, key):
     """Keep the recorded device check on Linux. Windows test games ignore physical devices by default."""
-    ctx.wait_for("the guest takes keyboard input", lambda: ctx.takes_input("client"), 10)
+    with observing(f"guest input before pressing {key}"):
+        ctx.wait_for("the guest takes keyboard input", lambda: ctx.takes_input("client"), 10)
     if WINDOWS:
         ctx.tap_key("client", CAPS_LOCK if key == "Caps_Lock" else TYPED_KEYS[key][0])
     else:
@@ -34,63 +52,93 @@ def stage_favorites(ctx, game, bindings):
 
 def use_restored_key(ctx):
     def hands():
-        return ctx.player_command("client", {"cmd": "actor", "actor": 0x14})["actor"]["state"]["hands"]
-    if hands()[0] == FLAMES:
-        raise ctx.failure("Flames already equipped before pressing the restored key")
+        with observing("guest's equipped hands"):
+            reply = ctx.player_command("client", {"cmd": "actor", "actor": 0x14})
+            state = field(field(reply, "actor", dict), "state", dict)
+            return ids(state.get("hands"), "hands", 2)
+
+    check(ctx, "guest hands before pressing the restored key", hands(),
+          lambda held: ["Flames already equipped"] if held[0] == FLAMES else [], setup=True)
     guest_key(ctx, "1")
-    ctx.wait_for("key 1 equips Flames in the left hand and leaves the axe in the right",
-                 lambda: hands() == [FLAMES, 0x13790], 5)
+
+    def equipped():
+        row = dict(hands=hands())
+        problems = differences(row, dict(hands=HANDS))
+        sample(ctx, "guest hands after pressing 1", row, problems)
+        return not problems
+
+    ctx.wait_for("key 1 equips Flames in the left hand and leaves the axe in the right", equipped, 5)
+
+
+def guest_settings(ctx, when, expected):
+    state = until(ctx, f"[guest] favorite spells after {when}", lambda: player_state(ctx, "guest"),
+                  lambda row: differences(row, {"favorite_spells": GUEST["favorite_spells"]}), 5)
+    check(ctx, f"[guest] own settings after {when}", state, lambda row: join.saved_settings(row, expected))
+
+
+def kept_favorite(ctx):
+    with observing("guest sword before the quicksave"):
+        guest = ctx.player_record("client")
+        key = field(guest, "key", str)
+        count = field(field(guest, "items", dict), SWORD, int)
+    check(ctx, "[guest] has the favorite sword", count,
+          lambda n: [] if n > 0 else [f"expected at least one iron sword, saw {n}"], setup=True)
+
+    def read():
+        with observing("host's saved guest favorites"):
+            record = ctx.kept_records("").get(key)
+            if record is None:
+                return dict(kept=False)
+            items = record.get("items")
+            return dict(kept=True, swords=items.get(SWORD, 0) if isinstance(items, dict) else None,
+                        favorite_items=(record.get("own") or {}).get("favorite_items"))
+
+    expected = dict(kept=True, swords=count, favorite_items=GUEST["favorite_items"])
+    until(ctx, f"[host] keeps guest {key}'s sword and its hotkey together", read,
+          lambda row: differences(row, expected), 10)
 
 
 def run(ctx):
     try:
         ctx.name_players()
-        guest_key(ctx, 'f')
-        guest_key(ctx, 'Caps_Lock')
-        ctx.expect_player('first_person', 'guest', False, seconds=5)
-        ctx.expect_player('always_run', 'guest', False, seconds=5)
-        ctx.console_on('client', 'player.cast FB99A player left')
-        ctx.console_on('client', 'player.setav healrate 0')
-        ctx.console_on('client', 'player.damageav health 40')
-        ctx.console_on('client', 'player.additem 12EB7 1')
-        stage_favorites(ctx, 'client', [(FLAMES, 0), (IRON_SWORD, 2)])
-        stage_favorites(ctx, '', [(HEALING, 1)])
-        ctx.expect_player('spell_hotkeys', 'guest', ['0:12FCD'])
-        ctx.expect_player('favorite_items', 'guest', [{'hotkey': 2, 'item': '0:12EB7'}])
-        ctx.expect_player('spell_hotkeys', 'host', ['', '0:12FCC'])
-        # Hand-written (2026-12-04): the record holds the stack too: the last run's leave record keeps its favorite without it.
-        held = ctx.player_record('client')['items'].get('0:12EB7')
-        if not held:
-            raise ctx.failure("the guest has no iron sword to keep")
-        ctx.expect('guest record item', 'kept', within=5.0, value=held, field='items.0:12EB7', seconds=10.0)
-        ctx.expect('guest record', 'kept', within=5.0, value=[{'hotkey': 2, 'item': '0:12EB7'}], field='own.favorite_items', seconds=10.0)
+        guest_key(ctx, "f")
+        guest_key(ctx, "Caps_Lock")
+        until(ctx, "[guest] third person and walking before the save", lambda: player_state(ctx, "guest"),
+              lambda row: differences(row, VIEW), 5, setup=True)
+        ctx.console_on("client", "player.cast FB99A player left")
+        ctx.console_on("client", "player.setav healrate 0")
+        ctx.console_on("client", "player.damageav health 40")
+        ctx.console_on("client", f"player.additem {IRON_SWORD:X} 1")
+        with observing("staging the players' favorites"):
+            stage_favorites(ctx, "client", [(FLAMES, 0), (IRON_SWORD, 2)])
+            stage_favorites(ctx, "", [(HEALING, 1)])
+
+        # The save restores the heal rate, so allow some recovery after loading.
+        expected = dict(GUEST, **VIEW, damage=[-40.0, 0.0, 0.0])
+        check(ctx, "[guest] personal state before F5", player_state(ctx, "guest"),
+              lambda row: join.saved_settings(row, expected), setup=True)
+        check(ctx, "[host] Healing bound to 2 before F5", player_state(ctx, "host"),
+              lambda row: differences(row, HOST), setup=True)
+        kept_favorite(ctx)
+
         ctx.host_loads_party(quick=True)
-        ctx.expect('guest favorites', 'player', within=5.0, game='guest', value=['0:12FCD'], field='favorite_spells', seconds=5.0)
-        ctx.expect('guest spell key', 'player', within=5.0, game='guest', value=['0:12FCD'], field='spell_hotkeys', seconds=0.0)
-        ctx.expect('guest item favorites', 'player', within=5.0, game='guest', value=[{'hotkey': 2, 'item': '0:12EB7'}], field='favorite_items', seconds=0.0)
-        ctx.expect('guest blessing', 'player', within=5.0, game='guest', value=['0:FB99A'], field='effect_spells', seconds=0.0)
-        ctx.expect('guest third person', 'player', within=5.0, game='guest', value=False, field='first_person', seconds=0.0)
-        ctx.expect('host favorites', 'player', within=5.0, game='host', value=['0:12FCC'], field='favorite_spells', seconds=0.0)
-        # Hand-written after review: its damage (regenerating again: the heal rate is the save's), Always Run, and the
-        # restored key as the player uses it.
-        ctx.expect('guest damage', 'player', within=20.0, game='guest', value=[-40.0, 0.0, 0.0], field='damage', seconds=0.0)
-        ctx.expect('guest always run', 'player', game='guest', value=False, field='always_run', seconds=0.0)
-        ctx.expect_player('spell_hotkeys', 'host', ['', '0:12FCC'])
+        guest_settings(ctx, "quickload", expected)
+        check(ctx, "[host] keeps Healing bound to 2 after quickload", player_state(ctx, "host"),
+              lambda row: differences(row, HOST))
         use_restored_key(ctx)
-        ctx.expect('guest_player', 'actor', game='guest', value=[0x12FCD, 0x13790], field='state.hands', seconds=5.0)
+        ctx.expect("guest_player", "actor", game="guest", value=HANDS, field="state.hands", seconds=5)
+
         ctx.disconnect_client()
-        ctx.joins_with_world(what='with its own favorites and effects')
-        ctx.expect('guest favorites after rejoin', 'player', within=5.0, game='guest', value=['0:12FCD'], field='favorite_spells', seconds=5.0)
-        ctx.expect_player('spell_hotkeys', 'guest', ['0:12FCD'])
-        ctx.expect('guest item favorites after rejoin', 'player', within=5.0, game='guest', value=[{'hotkey': 2, 'item': '0:12EB7'}], field='favorite_items', seconds=0.0)
-        ctx.expect('guest blessing after rejoin', 'player', within=5.0, game='guest', value=['0:FB99A'], field='effect_spells', seconds=0.0)
-        # Hand-written (2026-12-04): its hands hold what they held, not the blessing its cast only selected.
-        ctx.expect('guest_player', 'actor', game='guest', value=[0x12FCD, 0x13790], field='state.hands', seconds=5.0)
+        ctx.joins_with_world(what="with its own favorites and effects")
+        guest_settings(ctx, "rejoin", GUEST)
+        # The hands must hold Flames and the axe, even though the console cast selected a blessing.
+        ctx.expect("guest_player", "actor", game="guest", value=HANDS, field="state.hands", seconds=5)
     finally:
-        # The guest's view and Always Run back to the baseline's (first person, running).
-        state = ctx.player_command('client', {'cmd': 'player_state'})
-        if not state.get('first_person', True):
-            guest_key(ctx, 'f')
-        if not state.get('always_run', True):
-            guest_key(ctx, 'Caps_Lock')
-        ctx.unstage()
+        with cleanup(ctx):
+            state = player_state(ctx, "guest")
+            for setting, key in (("first_person", "f"), ("always_run", "Caps_Lock")):
+                with cleanup(ctx), observing(f"restore guest {setting}"):
+                    if not field(state, setting, bool):
+                        guest_key(ctx, key)
+        with cleanup(ctx):
+            ctx.unstage()

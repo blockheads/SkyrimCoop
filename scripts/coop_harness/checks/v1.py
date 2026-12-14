@@ -1,5 +1,5 @@
 """Readings from the original inventory, quit, death and save scenarios."""
-from . import Missing
+from . import Missing, findings
 from .dialogue import after_frames
 from .inventory import equals, menu_state
 from .session import differences, field
@@ -41,17 +41,19 @@ def notice(row):
     return [] if "You learned" in text else [f"expected learned-enchantment notice, saw {text!r}"]
 
 
-def retained(rows, problems):
+def retained(rows, learned, base):
     """A later rejoin cannot hide knowledge missing in the newly loaded process."""
     lost, gaps = [], []
     for when in ("on load", "after rejoin"):
-        try:
-            lost += [f"{when}: {p}" for p in problems(rows.get(when))]
-        except Missing as error:
-            gaps.append(f"{when}: {error}")
-    if gaps and not lost:
-        raise Missing(" | ".join(gaps))
-    return lost + gaps
+        for kind, compare, expected in (("ingredient", ingredient, learned), ("enchantment", fire_damage, base)):
+            try:
+                row = field(rows.get(when), kind, dict)
+                if "gap" in row:
+                    raise Missing(row["gap"])
+                lost += [f"{when}: {p}" for p in compare(row, expected)]
+            except Missing as error:
+                gaps.append(f"{when} {kind}: {error}")
+    return findings(lost, gaps)
 
 
 def updates(row):

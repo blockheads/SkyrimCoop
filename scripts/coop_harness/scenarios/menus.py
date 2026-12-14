@@ -5,12 +5,14 @@ from ..actions.physics import place_before
 from ..checks import Missing, dialogue, menus as rules
 from ..checks.inventory import menu_state, equals
 from ..checks.menus import PAUSE_FLAGS as PAUSE_FLAGS
+from ..comparisons import pose_difference, reference_differences
 from ..errors import Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 from ..common import (
     ACTIVATE_KEY,
     AMREN,
     COOKING_SPIT,
+    DOOR_CLOSED,
     ESCAPE_KEY,
     HOME_CELL,
     IN_FURNITURE,
@@ -554,7 +556,7 @@ def wait_closed(ctx, game, menu, reason):
 
 
 def menus_close_when_target_goes(ctx, game):
-    """Walk the merchant away, kill the next merchant, then disable an open chest."""
+    """Lose two merchants, then disable an open chest and compare its lid after enabling it."""
     def barter(what, change):
         npc, _, copy = ctx.spawn_host_npc("00013BA1", restrained=True)
         try:
@@ -573,16 +575,38 @@ def menus_close_when_target_goes(ctx, game):
     trader = "player" if not game else f"{ctx.client_on_host():X}"
     barter("moves away", lambda npc: ctx.console_on("", f"{npc:X}.moveto {trader} 700 0 0"))
     barter("dies", lambda npc: ctx.console_on("", f"{npc:X}.kill"))
+    disable_open_chest(ctx, game)
+
+
+def disable_open_chest(ctx, game):
+    # hand-written: let the menu close while C2CE8 has no model, as in the recorded lid regression.
     chest = SMALL_CHEST
+
+    def models():
+        return {who: ctx.world_state(side, [chest]).get(chest, {"absent": True})
+                for who, side in (("host", ""), ("guest", "client"))}
+
+    disabled = False
     try:
-        open_chest(ctx, game, chest)
+        place_before(ctx, game, chest, 100)
+        with observing(f"aiming at chest {chest:X}"):
+            ctx.activate_ref(game, chest, "chest")
+        chest_list(ctx, game)
+        disabled = True
         ctx.console_on("", f"{chest:X}.disable")
         wait_closed(ctx, game, "ContainerMenu", "when the chest is disabled")
+        until(ctx, f"[{game or 'host'}] chest {chest:X} is disabled", lambda: ctx.ref_enabled(game, chest),
+              lambda enabled: equals(enabled, False, "enabled"), 5)
+        ctx.console_on("", f"{chest:X}.enable")
+        disabled = False
+        until(ctx, f"chest {chest:X} returns with the same closed lid in both games", models,
+              lambda row: rules.chest_lid(row, DOOR_CLOSED, reference_differences, pose_difference), 5)
     finally:
         with cleanup(ctx):
             close(ctx, game, "ContainerMenu")
-        with cleanup(ctx):
-            ctx.console_on("", f"{chest:X}.enable")
+        if disabled:
+            with cleanup(ctx):
+                ctx.console_on("", f"{chest:X}.enable")
 
 
 def save_with_menu_open(ctx, game):

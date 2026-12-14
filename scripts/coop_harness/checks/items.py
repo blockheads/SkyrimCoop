@@ -1,5 +1,5 @@
 """Replay quest bindings, per-holder counts, shop choices and bystander transfers."""
-from . import Missing
+from . import Missing, compare_each
 from .inventory import balances, counts, equals, gained, integer, number
 from .menus import price
 
@@ -41,17 +41,17 @@ def reward(row, before):
 
 
 def journal(row):
-    problems = []
-    for game in ("host", "guest"):
+    def held(game):
         bag = row.get(game)
         if not isinstance(bag, dict):
             raise Missing(f"{game} journal unreadable")
-        problems += equals(bag.get("count"), 1, f"{game} journal count")
+        problems = equals(bag.get("count"), 1, f"{game} journal count")
         stacks = bag.get("stacks")
         stack_count(stacks, lambda s: True)
         names = [[s["count"], s["name"]] for s in stacks]
-        problems += equals(names, [[1, "[Q] Arvel's Journal"]], f"{game} journal stacks")
-    return problems
+        return problems + equals(names, [[1, "[Q] Arvel's Journal"]], f"{game} journal stacks")
+
+    return compare_each(("host", "guest"), held)
 
 
 def running(flags):

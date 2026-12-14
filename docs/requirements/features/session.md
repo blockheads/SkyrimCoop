@@ -59,7 +59,7 @@ Checked by: the same on every game on the duo `party-panel`; arriving later `Gam
 `"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, `"[join][saves]"` (a join after the host loaded a
 save that lacks the joiner's character, then one that has it), on the duo `guest-makes-character-then-joins`,
 `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
-`guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`, `host-menu-loads-party`; R4 `GameTests
+`guest-cannot-save`, `guest-cannot-load`, `guest_keeps_own_state_on_reload`, `host-menu-loads-party`; R4 `GameTests
 "[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
 R5 `GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
 `join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed,

@@ -242,22 +242,20 @@ def activate_body(ctx, copy):
     until(ctx, "[host] no loot menu opens", lambda: watch(first["frame"]), rules.no_loot, 10)
 
 
-def ingredient_host_control(ctx):
-    """Compare the learned mask on fresh load and again after the guest returns."""
+# hand-written: both host knowledge controls use the same isolated save, restart and guest return.
+def host_knowledge_after_restart(ctx):
+    """Eat an ingredient and disenchant a sword, then follow both discoveries through a fresh load and rejoin."""
     name = knowledge_slot(ctx)
-    form, learned = learn_ingredient(ctx)
-    rows = dict(reload_host_save(ctx, form, name))
-    check(ctx, f"host keeps ingredient {form:X} effects {learned:#x}", rows,
-          lambda data: rules.retained(data, lambda row: rules.ingredient(row, learned)))
-
-
-def enchantment_host_control(ctx):
-    """Follow the base enchantment learned by disenchanting across the host's own save/load."""
-    name = knowledge_slot(ctx)
-    form, base = learn_enchantment(ctx)
-    rows = dict(reload_host_save(ctx, form, name))
-    check(ctx, f"host keeps Fire Damage {base:X}", rows,
-          lambda data: rules.retained(data, lambda row: rules.fire_damage(row, base)))
+    before = check(ctx, "the fixture needs unknown Fire Damage", knowledge(ctx, FIRE_DAMAGE_ENCHANTMENT),
+                   lambda row: differences(row, dict(known=False)), setup=True)
+    base = before.get("form")
+    if type(base) is not int or base <= 0:
+        raise Inconclusive(f"unreadable base enchantment {base}")
+    ingredient, learned = learn_ingredient(ctx)
+    learn_enchantment(ctx, base)
+    rows = reload_host_save(ctx, ingredient, name)
+    check(ctx, f"host keeps ingredient {ingredient:X} effects {learned:#x} and Fire Damage {base:X}", rows,
+          lambda data: rules.retained(data, learned, base))
 
 
 def knowledge(ctx, form):
@@ -293,20 +291,14 @@ def learn_ingredient(ctx):
     return form, closed["effects"]
 
 
-def learn_enchantment(ctx):
+def learn_enchantment(ctx, base):
     form = FIRE_DAMAGE_ENCHANTMENT
-    before = check(ctx, "the fixture needs unknown Fire Damage", knowledge(ctx, form),
-                   lambda row: differences(row, dict(known=False)), setup=True)
-    base = before.get("form")
-    if type(base) is not int or base <= 0:
-        raise Inconclusive(f"unreadable base enchantment {base}")
     disenchant_sword(ctx, form)
     until(ctx, "disenchanting teaches Fire Damage", lambda: knowledge(ctx, form),
           lambda row: rules.fire_damage(row, base), 10)
     leave_enchanter(ctx)
     check(ctx, "host keeps Fire Damage after closing the enchanter", knowledge(ctx, form),
           lambda row: rules.fire_damage(row, base))
-    return form, base
 
 
 def disenchant_sword(ctx, form):
@@ -352,8 +344,17 @@ def knowledge_slot(ctx):
     return solo_save.console_slot(ctx, "host").stem
 
 
-def reload_host_save(ctx, form, name):
+def reload_host_save(ctx, ingredient, name):
     """Observe the fresh process before hosting as well as after the guest returns."""
+    def read():
+        rows = {}
+        for kind, form in (("ingredient", ingredient), ("enchantment", FIRE_DAMAGE_ENCHANTMENT)):
+            try:
+                rows[kind] = knowledge(ctx, form)
+            except Inconclusive as error:
+                rows[kind] = dict(gap=str(error))
+        return rows
+
     with ExitStack() as files:
         # Check isolation and the unused name again immediately before the write.
         solo_save.console_save(ctx, files, "host", name)
@@ -366,10 +367,10 @@ def reload_host_save(ctx, form, name):
             raise Inconclusive("could not stop the host for the knowledge check")
         ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                    ctx.new_run_dir("knowledge-host-control"), _game=ctx.host)
-        loaded = knowledge(ctx, form)
+        loaded = read()
         ctx.start_session("", _game=ctx.host)
         ctx.joins_with_world("rejoins the host's saved control world")
-        return ("on load", loaded), ("after rejoin", knowledge(ctx, form))
+        return {"on load": loaded, "after rejoin": read()}
 
 
 def save_does_not_update_frozen_world(ctx):

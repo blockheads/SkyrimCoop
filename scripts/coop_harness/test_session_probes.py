@@ -114,7 +114,7 @@ class SaveProbes(unittest.TestCase):
         ctx.scan_saves.return_value = dict(characters=ids)
         ctx.saves_written.side_effect = lambda path: path.exists
         with tempfile.TemporaryDirectory() as folder:
-            quick = Path(folder, "Quicksave0.ess")
+            quick = Path(folder, "Quicksave0_0BADF00D_1_QASmoke.ess")
             other = Path(folder, "Save900.ess")
             unrelated = Path(folder, "Autosave1.ess")
             unrelated.write_bytes(b"keep")
@@ -130,7 +130,7 @@ class SaveProbes(unittest.TestCase):
                     files.enter_context(patch.object(join.native_save, "save_path", return_value=other))
                     if listing != complete:
                         files.enter_context(self.assertRaisesRegex(AssertionError, "Host Load"))
-                    join.check_host_catalogue(ctx)
+                    join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
                 self.assertEqual(list(Path(folder).iterdir()), [unrelated])
                 self.assertEqual(unrelated.read_bytes(), b"keep")
 

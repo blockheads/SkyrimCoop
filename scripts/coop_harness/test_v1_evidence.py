@@ -1,6 +1,5 @@
 """Quit, player loot, heirloom and save evidence with no game processes."""
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .checks import Missing, v1 as rules
@@ -163,31 +162,20 @@ class Knowledge(unittest.TestCase):
                 v1.learn_ingredient(ctx)
             ctx.open_inventory.assert_not_called()
 
-    def test_real_confirmation_notice_and_base_survive_both_restart_observations(self):
-        ctx = offline()
-        learned = dict(ok=True, form=42, known=True)
-        ctx.game.return_value.rpc.side_effect = [dict(learned, known=False), learned, learned, learned, learned]
-        ctx.menu_var.side_effect = [1, 2, "You learned Fire Damage"]
-        ctx.game.return_value.read_status.side_effect = [dict(menus=["Crafting Menu"]), dict(menus=["MessageBoxMenu"]),
-                                                         dict(menus=["MessageBoxMenu"]), dict(menus=[]), dict(menus=[])]
-        ctx.sit_state.return_value = 0
-        ctx.game_state.return_value = dict(online=True)
-        ctx.stop_game.return_value = True
-        with (patch.object(v1, "WINDOWS", False), patch.object(v1.solo_save, "console_slot", return_value=Path("Trial.ess")),
-              patch.object(v1.solo_save, "console_save")):
-            v1.enchantment_host_control(ctx)
-        self.assertEqual(ctx.presses_box_button.call_args_list, [call("host", 0)] * 2)
-        self.assertEqual(ctx.launch.call_args.args[0].save, "Trial")
-        self.assertEqual(ctx.samples[-1]["row"], {"on load": learned, "after rejoin": learned})
+    def test_confirmation_alone_is_not_the_learned_enchantment_notice(self):
         self.assertTrue(rules.notice(dict(menus=["MessageBoxMenu"], text="Confirm?")))
 
     def test_load_and_rejoin_cannot_repair_or_hide_one_another(self):
-        rows = {"on load": dict(known=False, form=42), "after rejoin": dict(known=True, form=43)}
-        self.assertEqual(len(rules.retained(rows, lambda row: rules.fire_damage(row, 42))), 2)
-        rows = {"on load": dict(effects=1), "after rejoin": dict(effects=5)}
-        self.assertIn("on load", rules.retained(rows, lambda row: rules.ingredient(row, 5))[0])
-        with self.assertRaises(Missing):
-            rules.retained({"on load": rows["after rejoin"]}, lambda row: rules.ingredient(row, 5))
+        good = dict(ingredient=dict(effects=5), enchantment=dict(known=True, form=42))
+        for when in ("on load", "after rejoin"):
+            rows = {"on load": good, "after rejoin": good}
+            rows[when] = dict(ingredient=dict(effects=1), enchantment=dict(known=False, form=42))
+            problems = rules.retained(rows, 5, 42)
+            self.assertEqual(len(problems), 2)
+            self.assertTrue(all(when in problem for problem in problems))
+            rows[when] = dict(good, enchantment=dict(form=42))
+            with self.assertRaisesRegex(Missing, f"{when}.*known"):
+                rules.retained(rows, 5, 42)
 
 
 class SaveGate(unittest.TestCase):

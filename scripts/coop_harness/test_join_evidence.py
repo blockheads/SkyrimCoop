@@ -2,15 +2,17 @@
 import json
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .actions.join import JoinActions, _party_visit
-from .checks import join as checks
+from .actions.repro import ReproActions
+from .checks import Missing, join as checks
 from .common import ARMSMAN, BODY_CATEGORY, DOWN_KEY, FIREBOLT_SPELL, IRON_SWORD, NEW_CHARACTER_NAME, NORD_VAMPIRE_RACE, UP_KEY
 from .errors import Inconclusive, TestFailure
 from .scenarios import join
+from .scenarios.recorded import guest_keeps_own_state_on_reload as reload
 from .test_join_reload import status
 from .test_join_world import KEPT, heartbeat
 from .test_session_probes import steam_games
@@ -118,23 +120,72 @@ class LocalVisits(unittest.TestCase):
             JoinActions.party_restored(ctx, 9)
         ctx.spawn_beside_host.assert_called_once()
 
-    def test_summon_and_instant_caster_are_checked_on_the_first_complete_frame(self):
+    def familiar(self):
+        ctx = offline()
+        ctx.has_spell.return_value = False
+        ctx.player_copy.return_value = 41
+        actors = {"familiar": {"host": 81, "guest": 92}, "guest_player": {"host": 41, "guest": 20}}
+        ctx.resolve.side_effect = lambda name, who: actors[name][who]
+        ctx.expect_commanded.side_effect = lambda *args: ReproActions.expect_commanded(ctx, *args)
+        ctx.player_command.side_effect = lambda game, command: dict(commander={81: 41, 92: 20}[command["actor"]])
+        ctx.actor_snapshot.return_value = dict(visuals=[0x3B6CB])
+        ctx.player_record.return_value = dict(key="guest", items={})
+        ctx.kept_records.return_value = {"guest": {"items": {"0:A": 1}}}
+        ctx.effect_spells.return_value = [0x640B6]
+        return ctx
+
+    def test_one_shared_familiar_before_saving_and_the_first_complete_caster_reading_after_load(self):
         for spell, caster in ((0, 0), (0x640B6, 0x640B6)):
             with self.subTest(spell=spell):
-                ctx = offline()
-                ctx.player_record.return_value = dict(key="guest", items={})
-                ctx.kept_records.return_value = {"guest": {"items": {"0:A": 1}}}
-                ctx.effect_spells.return_value = [0x640B6]
+                ctx = self.familiar()
                 ctx.player_snapshot.side_effect = [{}, dict(state=dict(casting=[0, 0, 0, caster]), effects=[dict(spell=spell)])]
                 if caster:
                     with self.assertRaisesRegex(TestFailure, "instant caster.*summon effect"):
                         join.scenario_host_loads_active_summon(ctx)
                 else:
                     join.scenario_host_loads_active_summon(ctx)
+                before = ctx.method_calls[:ctx.method_calls.index(call.host_loads_party(False))]
+                self.assertIn(call.name_players(), before)
+                self.assertIn(call.find("Familiar", "familiar"), before)
+                self.assertIn(call.expect("familiar", "agree"), before)
+                self.assertIn(call.player_command("", {"cmd": "commanded", "actor": 81}), before)
+                self.assertIn(call.player_command("client", {"cmd": "commanded", "actor": 92}), before)
+                self.assertIn(call.expect("familiar", "guest_npcs", seconds=5), before)
+                self.assertEqual(before[-1], call.effect_spells("client"))
+                ctx.cast_spell.assert_called_once_with("client", None, 0x640B6)
                 ctx.host_loads_party.assert_called_once_with(False)
-                ctx.cast_spell.assert_called_once()
                 ctx.unstage.assert_called_once()
                 self.assertEqual(ctx.player_snapshot.call_count, 2)
+
+    def test_a_missing_shader_fails_but_an_unreadable_one_is_inconclusive(self):
+        for visuals, verdict in (([], TestFailure), (None, Inconclusive)):
+            ctx = self.familiar()
+            ctx.actor_snapshot.side_effect = [dict(visuals=[0x3B6CB]), dict(visuals=visuals)]
+            with self.subTest(visuals=visuals), self.assertRaisesRegex(verdict, "guest.*shader") as error:
+                join.scenario_host_loads_active_summon(ctx)
+            self.assertIs(type(error.exception), verdict)
+            ctx.host_loads_party.assert_not_called()
+            ctx.unstage.assert_called_once()
+
+    def test_a_familiar_commanded_by_the_host_never_reaches_the_save(self):
+        ctx = self.familiar()
+        ctx.player_command.side_effect = lambda game, command: dict(commander=20)
+        with self.assertRaisesRegex(TestFailure, "host.*commander 20, expected 41") as failure:
+            join.scenario_host_loads_active_summon(ctx)
+        self.assertNotIsInstance(failure.exception, Inconclusive)
+        ctx.cast_spell.assert_called_once()
+        ctx.host_loads_party.assert_not_called()
+
+    def test_expiry_during_the_pre_save_checks_cannot_prove_the_load_cleared_the_summon(self):
+        ctx = self.familiar()
+        ctx.effect_spells.side_effect = [[0x640B6], []]
+        with self.assertRaisesRegex(Inconclusive, "still summoning at save"):
+            join.scenario_host_loads_active_summon(ctx)
+        ctx.host_loads_party.assert_not_called()
+        self.assertEqual(ctx.console_on.call_args_list[-4:], [
+            call("client", "player.removeitem a 1"), call("client", "player.dispel 640B6"),
+            call("", "29.dispel 640B6"), call("client", "player.removespell 640B6")])
+        ctx.unstage.assert_called_once()
 
     def test_elsewhere_resolves_the_dead_copy_again_and_repeats_only_the_read_on_a_gap(self):
         ctx = offline()
@@ -151,6 +202,84 @@ class LocalVisits(unittest.TestCase):
         ctx.rejoin_client.assert_called_once()
         ctx.remove_host_npc.assert_called_once_with(40)
         self.assertEqual(ctx.check_desync.call_count, 2)
+
+
+class PartySaves(unittest.TestCase):
+    def test_only_a_correctly_named_f5_pair_can_populate_the_second_playthrough(self):
+        loaded = dict(character="0BADF00D", modded=True, game_modded=True)
+        ids = [loaded["character"], "0C0FFEE0"]
+        for stem, correct in (("Quicksave0_0BADF00D_1_Test", True), ("Quicksave0_0BADF00D_0_Test", False),
+                              ("Quicksave0_0C0FFEE0_1_Test", False)):
+            with self.subTest(stem=stem), tempfile.TemporaryDirectory() as folder:
+                ctx = offline()
+                quick, other = Path(folder, stem + ".ess"), Path(folder, "Save900.ess")
+                quick.write_bytes(b"TESV_SAVEGAME")
+                quick.with_suffix(".skse").write_bytes(b"SKSE")
+                ctx.make_host_quicksave.return_value = quick
+                ctx.saves_written.side_effect = lambda path: path.exists
+                ctx.scan_saves.return_value = dict(characters=ids)
+                ctx.journal_character_rows.return_value = dict(saves=1, rows=ids + ["FFFFFFFF"])
+                with (ExitStack() as files, patch.object(join, "host_playthrough", return_value=nullcontext((loaded, files))),
+                      patch.object(join.native_save, "save_path", return_value=other)):
+                    if correct:
+                        join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
+                        self.assertEqual(other.read_bytes(), quick.read_bytes())
+                        self.assertEqual(other.with_suffix(".skse").read_bytes(), b"SKSE")
+                        ctx.journal_character_rows.assert_called_once_with("")
+                    else:
+                        with self.assertRaisesRegex(TestFailure, stem):
+                            join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
+                        self.assertFalse(other.exists())
+                        ctx.scan_saves.assert_not_called()
+                ctx.make_host_quicksave.assert_called_once()
+                self.assertFalse(list(Path(folder).iterdir()))
+
+    def test_unmodded_game_stops_before_f5_and_a_missing_list_reading_is_not_an_empty_list(self):
+        ctx = offline()
+        visit = nullcontext((dict(game_modded=False), None))
+        with patch.object(join, "host_playthrough", return_value=visit), self.assertRaisesRegex(Inconclusive, "modded"):
+            join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
+        ctx.make_host_quicksave.assert_not_called()
+        with self.assertRaisesRegex(Missing, "saves"):
+            checks.catalogue_problems(dict(rows=["FFFFFFFF"]), ["FFFFFFFF"])
+        self.assertTrue(checks.catalogue_problems(dict(saves=None, rows=["FFFFFFFF"]), ["FFFFFFFF"]))
+
+    def test_quickload_preserves_distinct_settings_then_the_guest_uses_the_key_and_rejoins(self):
+        ctx = offline()
+        guest = dict(reload.GUEST, **reload.VIEW, damage=[-40.0, 0, 0])
+        ctx.player_record.return_value = dict(key="guest", items={reload.SWORD: 2})
+        ctx.kept_records.return_value = {"guest": dict(items={reload.SWORD: 2}, own=guest)}
+        ctx.player_command.side_effect = [guest, guest, reload.HOST, dict(guest, damage=[-20.0, 0, 0]), reload.HOST,
+                                           dict(actor=dict(state=dict(hands=[0, 0x13790]))),
+                                           dict(actor=dict(state=dict(hands=reload.HANDS))), guest, guest]
+        ctx.takes_input.return_value = True
+        with patch.object(reload, "stage_favorites"), patch.object(reload, "WINDOWS", False):
+            reload.run(ctx)
+        ctx.host_loads_party.assert_called_once_with(quick=True)
+        ctx.hold_key.assert_any_call("client", "1", 0.1)
+        hands = call.expect("guest_player", "actor", game="guest", value=reload.HANDS, field="state.hands", seconds=5)
+        self.assertEqual([c for c in ctx.method_calls if c[0] in ("expect", "disconnect_client", "joins_with_world")],
+                         [hands, call.disconnect_client(), call.joins_with_world(what="with its own favorites and effects"), hands])
+        ctx.unstage.assert_called_once()
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_a_missing_setting_cannot_hide_a_wrong_key_or_lost_health_damage(self):
+        expected = dict(reload.GUEST, **reload.VIEW, damage=[-40.0, 0, 0])
+        row = dict(expected, first_person=None)
+        with self.assertRaisesRegex(Missing, "first_person"):
+            checks.saved_settings(row, expected)
+        row.update(spell_hotkeys=reload.HOST["spell_hotkeys"], damage=[0, 0, 0])
+        self.assertRegex(" ".join(checks.saved_settings(row, expected)), "spell_hotkeys.*damage.*first_person")
+
+    def test_a_favorite_without_its_sword_stack_is_not_a_saveable_record(self):
+        ctx = offline()
+        ctx.player_record.return_value = dict(key="guest", items={reload.SWORD: 2})
+        sword = dict(items={reload.SWORD: 2}, own=dict(favorite_items=[]))
+        favorite = dict(items={}, own=reload.GUEST)
+        ctx.kept_records.side_effect = [{"guest": row} for row in (sword, favorite, favorite)]
+        with self.assertRaisesRegex(TestFailure, "swords was 0, expected 2") as failure:
+            reload.kept_favorite(ctx)
+        self.assertNotIsInstance(failure.exception, Inconclusive)
 
 
 class SteamVisits(unittest.TestCase):

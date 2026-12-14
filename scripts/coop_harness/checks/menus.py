@@ -1,5 +1,5 @@
 """Menu state, live simulation and the effects visible on each game."""
-from . import Missing
+from . import Missing, compare_each
 from .barter import difference
 from .dialogue import field, number, options, position, skill
 from .inventory import menu_state
@@ -80,6 +80,38 @@ def locks(rows, locked):
             problems += difference(f"{who} has lock", field(door, "has_lock", bool), True)
             problems += difference(f"{who} lock level", field(door, "lock_level"), 25)
     return problems
+
+
+def chest_lid(row, closed, compare, compare_pose):
+    """A closed flag alone cannot show a lid left partway through its animation."""
+    def visible_chest(who):
+        ref = field(row, who, dict)
+        if ref.get("absent"):
+            return [f"{who} chest absent after enable"]
+        if not field(ref, "has_3d", bool) or field(ref, "hidden", bool):
+            return [f"{who} chest has no visible model after enable"]
+        if field(ref, "open_state") != closed:
+            return [f"{who} chest open state {ref['open_state']}, expected closed ({closed})"]
+        pose = ref.get("pose")
+        if not isinstance(pose, dict) or not pose:
+            raise Missing(f"{who} chest pose unavailable")
+        for name, node in pose.items():
+            position(field(node, "position", list))
+            rotation = field(node, "rotate", list)
+            if len(rotation) != 9:
+                raise Missing(f"{who} chest node {name} needs a 3x3 rotation")
+            for value in rotation:
+                number(value, f"{who} chest node {name} rotation")
+        return []
+
+    if problems := compare_each(("host", "guest"), visible_chest):
+        return problems
+    host, guest = row["host"], row["guest"]
+    differences = compare(host, guest)
+    # The general world comparison can skip poses on unchanged references.
+    if "pose" not in differences and (moved := compare_pose(host["pose"], guest["pose"])):
+        differences["pose"] = moved
+    return [f"{key}: {detail}" for key, detail in differences.items()]
 
 
 def menu_stacks(row, menu, expected):

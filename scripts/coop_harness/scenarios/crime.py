@@ -46,7 +46,7 @@ def guest_theft(ctx, from_menu=False, alarm=None):
     with theft_fixture(ctx, from_menu, alarm) as (spawned, guest_before, picks):
         witness, copy = isolate_guest(ctx, spawned)
         if from_menu:
-            loot_chest(ctx, witness, copy)
+            loot_chest(ctx, witness, copy, guest_before[SWEETROLL])
         elif alarm == "lockpick":
             pick_lock(ctx, witness, copy, picks)
         elif alarm == "murder":
@@ -356,6 +356,9 @@ def theft_fixture(ctx, from_menu, alarm):
     try:
         yield spawned, guest_before, picks
     finally:
+        if from_menu:
+            with cleanup(ctx):
+                ctx.menu("client", "ContainerMenu", show=False)
         if lock:
             with cleanup(ctx):
                 if LOCK_MENU in ctx.menus("client", required=True):
@@ -412,7 +415,10 @@ def isolate_guest(ctx, spawned):
 
 def take_all(ctx, game, description):
     ctx.activate_on(game, SMALL_CHEST)
+    take_open_chest(ctx, game, description)
 
+
+def take_open_chest(ctx, game, description):
     def read():
         state = ctx.menu_var(game, "ContainerMenu", ITEM_LISTS + ".currentState")
         return dict(state=state, menus=open_menus(ctx, game) if state is None else None)
@@ -421,18 +427,33 @@ def take_all(ctx, game, description):
     ctx.tap_key(game, TAKE_ALL_KEY)
 
 
-def loot_chest(ctx, witness, copy):
+def guest_rolls(ctx):
+    return [s for s in ctx.item_stacks("client", 0x14) if s["item"] == SWEETROLL]
+
+
+def loot_chest(ctx, witness, copy, original_rolls):
+    # hand-written: the recorded ownership check and the fine share the guest's Take All.
+    until(ctx, "both games show Orgnar as the chest owner",
+          lambda: {who: ctx.crime_command(game, "owns", target=SMALL_CHEST).get("owner") for who, game in GAMES},
+          lambda row: counts(row, dict(host=ORGNAR, guest=ORGNAR)), 5, setup=True)
     ctx.console_on("client", f"player.additem {SWEETROLL:X} 1")
+    until(ctx, "the guest has one more legitimate sweetroll before the theft", lambda: guest_rolls(ctx),
+          lambda stacks: rules.sweetrolls(stacks, original_rolls + 1, ORGNAR, 0), 5, setup=True)
     ctx.console_on("", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} 3")
     ctx.console_on("", f"{SMALL_CHEST:X}.additem f 100")
+    wait_count(ctx, "the owned chest holds three sweetrolls", "", SMALL_CHEST, SWEETROLL, 3, 5, setup=True)
     until(ctx, "the guest sees the owned chest's contents",
           lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES}, chest.agreement, 10)
     place_before(ctx, "client", SMALL_CHEST, 100)
     face_guest(ctx, witness)
     detection(ctx, "the host witness sees the guest at the container", witness, copy)
-    take_all(ctx, "client", "the guest's actual container menu is ready")
+    with setup("aiming at the owned chest"):
+        ctx.activate_ref("client", SMALL_CHEST, "chest")
+    take_open_chest(ctx, "client", "the guest's actual container menu is ready")
     until(ctx, "the guest takes all and closes the menu", lambda: dialogue.input_state(ctx, "client"),
           talk.input_problems, 5)
+    until(ctx, "the guest carries Orgnar's three sweetrolls alongside the unowned rolls", lambda: guest_rolls(ctx),
+          lambda stacks: rules.sweetrolls(stacks, original_rolls + 1, ORGNAR, 3), 5)
 
 
 def pay_for_loot(ctx, rows, original_rolls):
@@ -444,6 +465,8 @@ def pay_for_loot(ctx, rows, original_rolls):
     shared(ctx, faction, (0, 0))
     wait_count(ctx, "the fine confiscates stolen rolls and keeps the unowned one", "client", 0x14,
                SWEETROLL, original_rolls + 1, 10)
+    check(ctx, "only unowned sweetrolls remain after the fine", guest_rolls(ctx),
+          lambda stacks: rules.sweetrolls(stacks, original_rolls + 1, ORGNAR, 0))
     ctx.wait_golds("only the guest pays the real container theft's fine, once", {"client": coins - fine, "": coins})
 
 

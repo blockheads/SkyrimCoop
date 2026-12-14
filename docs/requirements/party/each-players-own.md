@@ -63,7 +63,7 @@ Checked by: R1 `GameTests "[copy-looks]"`, `"[names]"`, `"[perks]"`, `"[copy-lev
 `guest-changes-looks-in-session`, `guest-makes-character-then-joins`, `party-panel`; R2 `GameTests
 "[records][knowledge]"`, `"[records][load][join]"`, `UnitTests "[records][own-state]"`, `"[records][knowledge]"`, on
 the duo `guest_keeps_own_state_on_reload` (favourites, effects and the view), and for the host alone
-`host-ingredient-knowledge-control`, `host-enchantment-knowledge-control`; R3 `GameTests "[party-items]"` (ordinary
+`host-knowledge-after-restart`; R3 `GameTests "[party-items]"` (ordinary
 loot), `"[records][potions]"`, on the duo `chest-take-all`, `journey-first-session`; R4 `GameTests "[purse]"`,
 `HostAuthorityTests "[Purse]"`, `GameTests "[dragonborn]"` (a soul spent), `"[join][dragonborn]"`, on the duo
 `income-shared-spend-own`, `dialogue-picker-trains`, `follower-hireling`; R5 `GameTests "[rewards]"` (a picked
@@ -73,7 +73,7 @@ line's Speech), `"[dialogue][barter]"`, `UnitTests "[rewards]"`, `GameTests "[co
 "[vampirism]"`, `"[dragonborn]"` (a beast form), `"[perks][values]"` (a standing stone), `"[rewards]"` (a body's
 buff), `"[magic][stamina]"` (a disease's effects), on the duo `vampirism-kept-across-rejoin`,
 `client-beast-form-stays-client`, `host-beast-form-stays-host`, `shrine-blesses-client`, `ability-stays-on-copy`; R7
-`GameTests "[magic][summon]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar` (whose the
+`GameTests "[magic][summon]"`, `HostAuthorityTests "[Summons]"`, on the duo `host-loads-active-summon` (whose the
 summon is, not the limit); R8 `GameTests "[dialogue][barter]"`, `"[messages]"`, `UnitTests
 "[party][route][barter]"`, on the duo `dialogue-picker-trains`, `chest-take-all`,
 `dialogue-guest-barter-return-accepts-choice`; R9 `UnitTests "[own]"`, `"[party][system-quests]"`, `GameTests

@@ -125,6 +125,20 @@ def chest_ready(row, shown):
     return lists(row["state"], shown)
 
 
+def sweetrolls(stacks, plain, owner, stolen):
+    """ExtraOwnership belongs to the guest's individual stacks, which Skyrim may split."""
+    if not isinstance(stacks, list):
+        raise Missing("guest sweetroll stacks unavailable")
+    amounts = {}
+    for stack in stacks:
+        key = f"{integer(field(stack, 'owner'), 'sweetroll owner'):X}"
+        amounts[key] = amounts.get(key, 0) + integer(field(stack, "count"), "stack count", 1)
+    expected = {"0": plain}
+    if stolen:
+        expected[f"{owner:X}"] = stolen
+    return difference("guest sweetrolls by owner", amounts, expected)
+
+
 def apart(places):
     gap = math.dist(point(places.get("host"), "host")[:2], point(places.get("guest"), "guest")[:2])
     return [] if gap > 70 else [f"only {gap:.1f} units apart in XY, need > 70"]

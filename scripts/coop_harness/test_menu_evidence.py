@@ -138,6 +138,40 @@ class ShopAndChest(unittest.TestCase):
     def actor(scene, process=0):
         return dict(ok=True, actor=dict(ai_state=dict(scene=scene), mod=dict(process_level=process)))
 
+    def test_guest_auto_close_precedes_enable_and_the_actual_lid_comparison(self):
+        ctx = self.ctx
+        ctx.menus.return_value = set()
+        ctx.menu_var.return_value = 2
+        ctx.ref_enabled.return_value = False
+        self.guest.read_status.return_value = dict(menus=[])
+        node = dict(position=[0, 0, 0], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])
+        chest = dict(has_3d=True, hidden=False, open_state=menus.DOOR_CLOSED, pose={"Lid": node})
+        ajar = dict(chest, pose={"Lid": dict(node, rotate=[1, 0, 0, 0, .99, -.116, 0, .116, .99])})
+        ctx.world_state.side_effect = [{menus.SMALL_CHEST: ref} for ref in (chest, ajar)]
+        with self.assertRaisesRegex(Failure, "lid turned") as caught:
+            menus.disable_open_chest(ctx, "client")
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        ctx.tap_key.assert_not_called()
+        ctx.assert_has_calls([call.console_on("", "C2CE8.enable"), call.world_state("", [menus.SMALL_CHEST]),
+                              call.world_state("client", [menus.SMALL_CHEST])])
+        saved = json.loads(json.dumps(ctx.observe.call_args.kwargs))
+        compare = lambda row: rules.chest_lid(row, menus.DOOR_CLOSED, menus.reference_differences, menus.pose_difference)
+        self.assertEqual(compare(saved["row"]), saved["differences"])
+        self.assertFalse(compare(dict(host=chest, guest=chest)))
+        self.assertIn("guest chest absent", " ".join(compare(dict(host=chest, guest={"absent": True}))))
+        with self.assertRaisesRegex(Missing, "guest chest pose"):
+            compare(dict(host=chest, guest=dict(chest, pose={})))
+
+    def test_chest_is_reenabled_even_when_the_guest_menu_does_not_close(self):
+        ctx = self.ctx
+        ctx.menus.return_value = set()
+        ctx.menu_var.return_value = 2
+        self.guest.read_status.return_value = dict(menus=["ContainerMenu"])
+        with self.assertRaisesRegex(Failure, "when the chest is disabled"):
+            menus.disable_open_chest(ctx, "client")
+        self.assertEqual(ctx.console_on.call_args_list, [call("", "C2CE8.disable"), call("", "C2CE8.enable")])
+        ctx.world_state.assert_not_called()
+
     def test_scene_uses_gameplay_on_owner_copy_and_original_once_per_form(self):
         self.host.rpc.return_value = self.actor(23)
         self.guest.rpc.side_effect = [self.actor(24), self.actor(25)]

@@ -8,7 +8,7 @@ from ..checks import Missing, chest as container, inventory, items, menus
 from ..checks.inventory import counts, equals, menu_state, message
 from ..common import ACTIVATE_KEY, BASELINE_SAVE, DOWN_KEY, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 from ..utilities import log
 
 GAMES = ("", "client")
@@ -282,7 +282,8 @@ def host_alias(ctx, holder, item):
 
 
 def scenario_alias_item_guest_drops(ctx):
-    """The guest picks up, drops and picks up the alias's own bucket again."""
+    """The guest drops and recovers the alias's bucket before a host script removes it."""
+    # hand-written: the second pickup restores the same MS13 alias for the recorded RemoveItem check.
     start_empty(ctx, BUCKET, "a bucket")
     lying = {game: set(loose_of(ctx, game, BUCKET)) for game in GAMES}
 
@@ -306,37 +307,47 @@ def scenario_alias_item_guest_drops(ctx):
         until(ctx, f"[host] the alias's own reference {ref:X} lies in its world", lambda: loose(""),
               lambda row: equals(row, [ref], "loose buckets"), 10)
         pickup("picks it up again")
+        ctx.console_on("", f"player.removeitem {BUCKET:X} 1")
+        until(ctx, "host RemoveItem clears the bucket from both players and copies", lambda: carry_count(ctx, BUCKET),
+              lambda row: counts(row, items.everyone(0)), 5)
     finally:
         alias_cleanup(ctx, BUCKET, lying)
 
 
 def scenario_arvels_journal_guest_loots(ctx):
-    """The guest loots Arvel's body: his journal (MS13's ArvelsJournal alias, not a quest object) is the party's, every
-    player carrying "[Q] Arvel's Journal" and the host's player the real one, alias and all (review of PR #118)."""
+    """Taking Arvel's journal and Golden Claw advances MS13 and tags both items for both players."""
+    # hand-written: one guest Take All moves both MS13 aliases in the recorded Golden Claw scene.
     ctx.needs_save("LateOutsideHelgen")
     journal = 0x39654
     start_empty(ctx, journal, "Arvel's Journal")
+    start_empty(ctx, CLAW, "the Golden Claw")
 
     def journals():
         return {label: dict(count=ctx.item_count(game, 0x14, journal), stacks=item_stacks(ctx, game, 0x14, journal))
                 for label, game in (("host", ""), ("guest", "client"))}
 
     try:
-        ctx.console_on("", f"setstage {CLAW_QUEST:X} 30")
+        for stage in (10, 30):
+            ctx.console_on("", f"setstage {CLAW_QUEST:X} {stage}")
+            with observing(f"preparing MS13 stage {stage}"):
+                ctx.expect(f"{CLAW_QUEST:X}", "stage", value=[stage], seconds=10)
         ctx.stage({"npcs": [{"name": "arvel", "ref": 0x39655, "frozen": False}],
                    "players": {"host": {"near": "arvel", "gap": 150}, "guest": {"near": "arvel", "gap": 150, "bearing": 90}}})
         ctx.console_on("", "39655.setghost 0")  # MS13's web package ghosts him (PF_MS13ArvelWebForcegreetPack)
         ctx.kill("arvel")
         ctx.take("client", "arvel")
+        ctx.expect(f"{CLAW_QUEST:X}", "stage", value=[40], seconds=10)
+        ctx.expect(f"{CLAW:X}", "party_tag", seconds=5)
         until(ctx, "both local players carry one [Q] Arvel's Journal", journals, items.journal, 10)
         host_alias(ctx, 0x14, journal)
     finally:
         with cleanup(ctx):
             ctx.unstage()
         for game in GAMES:
-            with cleanup(ctx):
-                if (held := count_now(ctx, game, 0x14, journal)) > 0:
-                    ctx.console_on(game, f"player.removeitem {journal:X} {held}")
+            for item in (journal, CLAW):
+                with cleanup(ctx):
+                    if (held := count_now(ctx, game, 0x14, item)) > 0:
+                        ctx.console_on(game, f"player.removeitem {item:X} {held}")
 
 
 def scenario_alias_key_taken(ctx, taker):
