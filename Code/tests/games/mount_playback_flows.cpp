@@ -70,37 +70,34 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
     CHECK(benGame.native.starts == 1);
 }
 
-TEST_CASE_METHOD(RideGames, "A guest stops on a slope with the saddle at the same height on every game",
-                 "[mounts][bank][req:general/close-enough:R1][req:features/mounts:R2]")
+TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
+                 "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {
     Drive(benGame);
     JoinSeat(home);
-    // Riverwood W2. The two games agree horizontally. The host's controller rests 14.65 units higher.
+    // A solo horse also bobs 15 units on the Riverwood bank. That is not a small controller offset.
     const Location bank{hall, 12, 0, -256.17f};
-    home.playback.floor[bay.actor] = -241.52f;
-    cyGame.playback.floor[bay.actor] = -269.f;
+    home.playback.floor[bay.actor] = bank.z + 1.f;
+    cyGame.playback.floor[bay.actor] = -241.52f;
     benGame.playback.locations[benGame.playback.sources.back().handle] = bank;
     Frame(6);
-    // The horse is still moving. Crossing the half-unit line must not lift or drop the saddle.
     REQUIRE_FALSE(host.Movement().Current(bay.actor)->resting);
-    CHECK(home.playback.positions.at(bay.actor).z == -241.52f);
+    CHECK(home.playback.positions.at(bay.actor).z == bank.z);
+    CHECK(cyGame.playback.positions.at(bay.actor).z == -241.52f);
     now += 200;
     Frame(8);
     const auto* track = host.Movement().Current(bay.actor);
     REQUIRE(track);
     REQUIRE(track->driver == second);
     REQUIRE(track->resting);
-    for (const auto* view : {&home, &cyGame})
-    {
-        REQUIRE(view->playback.targets.at(bay.actor).place == bank);
-        CHECK(view->playback.positions.at(bay.actor).z == bank.z);
-    }
+    CHECK(home.playback.positions.at(bay.actor).z == bank.z);
+    CHECK(cyGame.playback.positions.at(bay.actor).z == -241.52f);
     benGame.Dismount();
     Frame(8);
     REQUIRE(host.Movement().Current(bay.actor)->driver == ActorLife{});
     CHECK(home.playback.positions.at(bay.actor).z == bank.z);
     CHECK_FALSE(home.playback.targets.contains(bay.actor));
-    CHECK_FALSE(cyGame.playback.targets.at(bay.actor).stoppedMount);
+    CHECK(cyGame.playback.targets.contains(bay.actor));
 }
 
 TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back the pose between movement samples",

@@ -6,7 +6,6 @@
 
 namespace Coop
 {
-[[nodiscard]] DriveGoal DriveToward(const MotionState& aTrack, const Location& aTarget);
 [[nodiscard]] bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow);
 [[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
                                       std::span<const Location> aPlayers, bool aActive);

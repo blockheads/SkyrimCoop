@@ -295,23 +295,22 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     actor->SetPosition(Point(aPlace), true);
 }
 
-void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
+void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
 {
     bool changed{};
     const auto follow = [&](Entry& entry) {
-        std::optional<DriveGoal> goal;
+        std::optional<Location> goal;
         const auto target = std::ranges::lower_bound(aTargets, entry.key.body.actor, {},
-                                                     [](const DriveTarget& aGoal) { return aGoal.key.body.actor; });
+                                                     [](const Controller& aGoal) { return aGoal.key.body.actor; });
         if (target != aTargets.end() && target->key == entry.key)
         {
             const auto ref = entry.Resolve();
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = target->goal;
-                const auto& place = goal->place;
-                if (actor->rotation.z != place.yaw || actor->rotation.x != place.pitch)
-                    Turn(*actor, place);
+                goal = target->place;
+                if (actor->rotation.z != goal->yaw || actor->rotation.x != goal->pitch)
+                    Turn(*actor, *goal);
             }
         }
         if (entry.body.goal != goal)
@@ -338,7 +337,7 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
-    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != CellKey(*apActor->parentCell) ||
+    if (!body || !body->goal || !apActor->parentCell || body->goal->cell != CellKey(*apActor->parentCell) ||
         apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
         apActor->IsDead())
         return false;
@@ -366,7 +365,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
             return false;
         if (!body.goal || aDelta <= 0)
             return true;
-        const auto& goal = body.goal->place;
+        const auto& goal = *body.goal;
         // A native door or reattachment can move an actor between publication and the job.
         if (!apActor->parentCell || CellKey(*apActor->parentCell) != goal.cell)
             return true;

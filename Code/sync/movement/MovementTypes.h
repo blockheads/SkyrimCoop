@@ -35,20 +35,7 @@ struct LocalStep
     bool operator==(const LocalStep&) const = default;
 };
 [[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading);
-
-struct DriveGoal
-{
-    Location place;
-    bool stoppedMount{};
-    bool operator==(const DriveGoal&) const = default;
-};
-[[nodiscard]] float CopyHeight(float aX, float aY, float aZ, const DriveGoal& aGoal);
-
-struct DriveTarget
-{
-    ActorKey key;
-    DriveGoal goal;
-};
+[[nodiscard]] float CopyHeight(float aX, float aY, float aZ, const Location& aGoal);
 
 struct Controller
 {

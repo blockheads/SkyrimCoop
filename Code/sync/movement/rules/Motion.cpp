@@ -20,22 +20,13 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
     return {aX * c - aY * s, aX * s + aY * c, aZ};
 }
 
-DriveGoal DriveToward(const MotionState& aTrack, const Location& aTarget)
+float CopyHeight(float aX, float aY, float aZ, const Location& aGoal)
 {
-    // Wait for both the driver's stop and the end of playback. Crossing the
-    // horizontal tolerance during a stride must never lift the saddle.
-    return {aTarget, aTrack.resting && aTrack.driver != ActorLife{} && aTrack.latest.place == aTarget};
-}
-
-float CopyHeight(float aX, float aY, float aZ, const DriveGoal& aGoal)
-{
-    // A driven horse on a slope can rest well above the driver's saddle path.
-    // Follow that path only over the same spot. Walkers keep their own floor at a ledge.
-    const auto& at = aGoal.place;
-    const float band = aGoal.stoppedMount ? kPlaceDistance : 4.f;
-    const auto dx = at.x - aX;
-    const auto dy = at.y - aY;
-    return dx * dx + dy * dy < 0.25f && std::abs(at.z - aZ) < band ? at.z : aZ;
+    // 19790 writes the controller's result. Within half a unit horizontally
+    // the two controller types may still disagree about the floor.
+    const auto dx = aGoal.x - aX;
+    const auto dy = aGoal.y - aY;
+    return dx * dx + dy * dy < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ;
 }
 
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,

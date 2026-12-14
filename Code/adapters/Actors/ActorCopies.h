@@ -147,7 +147,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
-    void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
+    void SetDriveTargets(std::span<const Controller> aTargets) override;
 
     // In subject order for this world, including registrations waiting for 3D.
     [[nodiscard]] std::vector<RegisteredActor> Registrations(WorldId aWorld) const;
@@ -200,7 +200,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         const Actor* identity{};
         uint32_t form{};
         ActorKey key;
-        std::optional<DriveGoal> goal;
+        std::optional<Location> goal;
         uint16_t level{};
         bool player{}, reportedScene{};
         BGSScene* scene{};

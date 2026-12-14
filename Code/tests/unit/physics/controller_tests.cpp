@@ -8,7 +8,7 @@ using namespace Coop;
 TEST_CASE("A stepped copy keeps small height differences off the capsule",
           "[physics][copy-step][req:features/movement:E3]")
 {
-    const DriveGoal goal{{SubjectId{8}, 0, 0, 100}};
+    const Location goal{SubjectId{8}, 0, 0, 100};
     CHECK(CopyHeight(0, 0, 99, goal) == 100);
     CHECK(CopyHeight(0.04f, 0, 100.6f, goal) == 100);
     CHECK(CopyHeight(3, 0, 99, goal) == 99);
@@ -17,13 +17,13 @@ TEST_CASE("A stepped copy keeps small height differences off the capsule",
     CHECK(CopyHeight(0.5f, 0, 99, goal) == 99);
 }
 
-TEST_CASE("A ridden horse follows the saddle height only where its feet meet the driver's path",
-          "[mounts][bank][copy-step][req:general/close-enough:R1]")
+TEST_CASE("The Riverwood horse's vertical sway exceeds a controller floor correction",
+          "[mounts][bank][copy-step][req:features/movement:E3]")
 {
-    const DriveGoal goal{{SubjectId{8}, 0, 0, -256.17f}, true};
-    CHECK(CopyHeight(-0.06f, 0.07f, -241.52f, goal) == goal.place.z);
+    const Location goal{SubjectId{8}, 0, 0, -256.17f};
+    CHECK(CopyHeight(-0.06f, 0.07f, -241.52f, goal) == -241.52f);
     CHECK(CopyHeight(0.5f, 0, -241.52f, goal) == -241.52f);
-    CHECK(CopyHeight(0, 0, goal.place.z + 64, goal) == goal.place.z + 64);
+    CHECK(CopyHeight(0, 0, goal.z + 64, goal) == goal.z + 64);
 }
 
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",
