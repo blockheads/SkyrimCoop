@@ -380,11 +380,6 @@ def drags_into_npc(ctx, carrier, press_for=0):
             ctx.remove_host_npc(npc)
 
 
-def scenario_host_drags_into_npc(ctx):
-    """The reference: the host's player swings a held bucket into its own NPC; her capsule stops it."""
-    drags_into_npc(ctx, "")
-
-
 def scenario_guest_holds_into_npc(ctx):
     """The client's player carries a bucket about, then holds it against a host NPC for 30 s: her copy's capsule
     keeps it out the whole time."""
@@ -392,7 +387,8 @@ def scenario_guest_holds_into_npc(ctx):
 
 
 def scenario_host_holds_into_npc(ctx):
-    """guest-holds-into-npc's reference: the host's player holds a bucket against its own NPC for 30 s."""
+    """Check the host's wide swing, then carry and hold a bucket against Lydia for 30 seconds."""
+    drags_into_npc(ctx, "")
     drags_into_npc(ctx, "", press_for=30)
 
 

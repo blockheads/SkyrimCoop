@@ -6,13 +6,14 @@ import time
 from ..actions.inventory import count_now, equip_roundtrip, open_menus, purses, wait_count
 from ..actions.join import base_view
 from ..checks import Missing, chest, inventory as bag, join
-from ..checks.inventory import counts, equals, lines_since as lines_since, menu_state, ready
+from ..checks.inventory import counts, equals, menu_state, ready
 from ..common import (
     ACTIVATE_KEY, GOLD, HEIRLOOM, IRON_SWORD, ITEM_LISTS, LYDIA, MENU_RIGHT_KEY, REFR_LOCK,
     SMALL_CHEST, SWEETROLL, TAB_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
+from . import menus
 
 GAMES = ("", "client")
 IRON_ARMOR = 0x00012E49
@@ -60,7 +61,7 @@ def scenario_native_unequip(ctx):
 
 
 def scenario_chest_take_all(ctx):
-    """Guest and host take successive refills. Only the taker and its copy gain the rolls."""
+    """Refresh each open list on remote removal, then check each Take All and the taker's copy."""
     before = ctx.container_items("", SMALL_CHEST)
     check(ctx, "same starting chest without sweet rolls",
           dict(host=before, guest=ctx.container_items("client", SMALL_CHEST)),
@@ -69,6 +70,8 @@ def scenario_chest_take_all(ctx):
             for game in GAMES}
     gold = purses(ctx, setup=True)
     try:
+        for reader in GAMES:
+            menus.chest_list_follows(ctx, reader)
         guest_takes_rolls(ctx, held)
         host_takes_refill(ctx, held)
     finally:

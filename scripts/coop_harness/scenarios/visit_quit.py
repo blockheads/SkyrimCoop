@@ -3,7 +3,7 @@ import time
 from contextlib import ExitStack
 
 from . import native_save, population, quit, visit_exit
-from .inventory import lines_since
+from ..checks.inventory import lines_since
 from ..checks import session, visits
 from ..checks.session import differences
 from ..evidence import check, until

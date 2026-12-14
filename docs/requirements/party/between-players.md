@@ -47,7 +47,7 @@ explosion, a reflection), `"[magic][friendly-fire]"`, `"[friendly-fire][melee-st
 `"[death][friendly-fire][magic]"` (a shout that kills), `"[combat][friendly-fire][kill-move]"`, `UnitTests
 "[HitRules]"`, `"[EffectRules]"` (a heal with its caster's perks, the rule only), `HostAuthorityTests
 "[Values][Magic]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once` (a sword, an arrow
-and a Firebolt each way), `friendly-fire-host-firebolt`, `melee-bash-staggers-hosts-victim`,
+and a Firebolt each way), `melee-bash-staggers-hosts-victim`,
 `fus-ro-dah-host-hits-guest`, `fus-ro-dah-guest-hits-host`, `kill-move-kills-guest`, `kill-move-runs-full-length`;
 R2 for the riders `UnitTests "[HitRules]"`, `GameTests "[mounts][passengers][friendly-fire]"`, on the duo
 `riders-hit-through-each-other`, for the kill moves `GameTests "[combat][friendly-fire][kill-move]"`, on the duo

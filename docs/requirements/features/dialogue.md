@@ -63,7 +63,7 @@ party's list and a player says only its own options; one highlight moved on ever
 `"[dialogue-walk]"`, on the duo `dialogue-pick-reaches-host`, `dialogue-competing-picks-recover`,
 `dialogue-double-click-says-once`, `dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R6 on
 the duo `dialogue-host-in-background`; R7 `GameTests "[dialogue][ai][headtrack]"`, on the duo
-`npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`; R8 `GameTests "[force-greet]"`,
+`npc-looks-at-guest-talker`; R8 `GameTests "[force-greet]"`,
 `"[crime][dialogue]"`, on the duo `dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`,
 `guest-guard-arrest-resist`, and nothing for a courier. Nothing checks a forced dialogue with a player far from the
 NPC, or which player it goes to (R8: today the host's player, dead or alive); lip movement, a shout in a fight, two
@@ -94,7 +94,7 @@ stated in a note that does not say how. From `docs/re/systems/dialogue.md` unles
 - **E5. A speaker faces this game's player.** Every caller of `ActorProcess::SetDialogueHeadtrackSlot` 39465
   (37200, 37541, 37367) passes `g_thePlayer`, and in a conversation `Character::ShouldRotateToTrack` 38011 turns
   the body only toward it. *Read (IDA, 1.7.104, 2026-11-13). Measured the same day (Lydia stayed 178 degrees off a
-  guest talking from behind her; `npc-turns-body-to-guest-talker`).*
+  guest talking from behind her; `npc-looks-at-guest-talker`).*
 - **E6. A conversation ends by its speaker's update, with no distance rule, and not at all once the speaker is
   gone.** `Actor::UpdateInDialogue` 37541 ends it (35294) on a speaker with no process, a shut menu or a timer;
   travel ends it through the `PositionPlayerEvent` sink. With an invalid speaker 35294 does nothing, and that game

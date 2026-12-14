@@ -70,7 +70,7 @@ duo `guest-bump-moves-host`, `guest-swing-moves-host`, `guest-throw-lands-where-
 "[container-transfer]"`, `"[container-transfer][item-menu]"`, `"[items][loose]"`, `"[dialogue][dialogue-race]"`,
 `"[objects]"` (the scripted lever), `"[mounts][passengers]"`, `"[followers][items]"`, `"[wait]"`,
 `HostAuthorityTests "[Dialogue]"`, `"[Items]"`, `"[wait]"`, on the duo `dialogue-pick-reaches-host`,
-`chest-take-all`, `guest-chest-list-follows-changes`, `host-chest-list-follows-changes`; a refusal that says why, to
+`chest-take-all`; a refusal that says why, to
 the asker alone `HostAuthorityTests "[Dialogue]"`, `GameTests "[save]"`, `"[load]"`, on the duo
 `dialogue-refused-start`, `dialogue-question-answered-by-who-can`, `guest-cannot-save`, `guest-cannot-load`. R3 a
 player's own blow `UnitTests "[HitRules]"`, `GameTests "[combat]"`, `"[combat][friendly-fire]"`, on the duo

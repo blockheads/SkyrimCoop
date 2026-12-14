@@ -324,9 +324,12 @@ def offline_journal_pauses(ctx):
 
 
 def host_menus_run(ctx):
+    """The host keeps playing through books, training, barter, lockpicking and cooking."""
     book_runs(ctx)
     training_runs(ctx, "")
     barter_runs(ctx, "")
+    lock_runs(ctx, "")
+    crafting_runs(ctx, "")
 
 
 def book_runs(ctx):
@@ -533,7 +536,8 @@ def chest_list_follows(ctx, game):
         until(ctx, "the open list shows the sweetrolls", lambda: item_list(ctx, game, "ContainerMenu"),
               lambda row: rules.list_entry(row, "Sweet Roll", True), 5)
         ctx.console_on(other, f"{chest:X}.removeitem {SWEETROLL:X} 2")
-        wait_count(ctx, "the chest holds no sweetrolls", game, chest, SWEETROLL, 0, 5)
+        for name in ("", "client"):
+            wait_count(ctx, f"[{name or 'host'}] the chest holds no sweetrolls", name, chest, SWEETROLL, 0, 5)
         until(ctx, "the open list no longer shows sweetrolls", lambda: item_list(ctx, game, "ContainerMenu"),
               lambda row: rules.list_entry(row, "Sweet Roll", False), 5)
     finally:

@@ -35,7 +35,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[Magic]"`, on the duo
 `cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; arriving later `GameTests
 "[magic][join]"`; R1 `UnitTests "[EffectRules]"`, `GameTests "[magic][friendly-fire]"`, on the duo
-`flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
+`flames-client-hits-host-npc`, `friendly-fire-host-lands-once`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
 "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar`,
 `reanimated-npc-stands-on-copies`, `host-loads-active-summon`. Nothing checks a staff, a scroll, a rune, a cloak or
 an NPC's shout, a summon in a fight or one whose caster is dead or has left (R2), or Clear Skies and

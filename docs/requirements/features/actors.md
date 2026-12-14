@@ -38,7 +38,7 @@ Checked by: the same on every game `GameTests "[copies]"`, `"[names]"`, `"[equip
 `"[copy-looks]"`, `"[hand-spell]"`, `"[copy-level]"`, `"[perks]"`, `"[values]"`, `"[fortified-pools]"`,
 `"[factions]"`, `"[actor-state]"`, `"[copy-combat]"`, `"[instant-visuals]"`, `HostAuthorityTests "[Characters]"`,
 `"[Values]"`, `UnitTests "[OwnerEffects]"`, on the duo `names-in-every-case`, `guest-changes-looks-in-session`,
-`npc-equipment-lifecycle`, `player-equipment-guest`, `client-beast-form-stays-client`, `party-shows-levels`,
+`npc-equipment-lifecycle`, `player-equipment-guest`, `client-beast-form-stays-client`, `party-panel`,
 `enchanted-npc-pools-match-owner`, `copy-holds-owners-factions`, `guest-summons-familiar`, `ability-stays-on-copy`,
 `burning-shows-on-copy`, `copy-in-owners-combat`, `death-host-npc`, `reanimated-npc-stands-on-copies`; arriving
 later `GameTests "[equipment]"` (the two joining flows), `"[copies]"`, `"[names]"`, `"[reanimate][join]"`, on the

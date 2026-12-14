@@ -7,17 +7,23 @@ from ..common import GAME, MAIN_LIST, MAIN_MENU_STATE, TEST_PLUGIN
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..objects import StandInHost
-from .inventory import lines_since
+from ..checks.inventory import lines_since
 
 
 def scenario_party_panel(ctx):
+    """Check both names across a hot reload and both level changes on the existing copies."""
+    panel_across_reload(ctx)
+    panel_levels(ctx)
+
+
+def panel_across_reload(ctx):
     with _party_activity(ctx, "", "client"):
         ctx.party_panel_lists_the_other("now")
     ctx.reload_games()
     ctx.party_panel_lists_the_other("after a hot reload")
 
 
-def scenario_party_shows_levels(ctx):
+def panel_levels(ctx):
     levels = {who: ctx.game_state(who).get("level") for who in ("", "client")}
     for owner, viewer in (("client", ""), ("", "client")):
         _advance_level(ctx, owner, viewer, levels[owner])

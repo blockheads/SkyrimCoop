@@ -60,7 +60,7 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
 
 Checked by: R1 `GameTests "[copy-looks]"`, `"[names]"`, `"[perks]"`, `"[copy-level]"`, `HostAuthorityTests
 "[Player]"`, `"[Characters][perks]"` (each shows the others a player's own, and only its own), on the duo
-`guest-changes-looks-in-session`, `guest-makes-character-then-joins`, `party-shows-levels`; R2 `GameTests
+`guest-changes-looks-in-session`, `guest-makes-character-then-joins`, `party-panel`; R2 `GameTests
 "[records][knowledge]"`, `"[records][load][join]"`, `UnitTests "[records][own-state]"`, `"[records][knowledge]"`, on
 the duo `guest_keeps_own_state_on_reload` (favourites, effects and the view), and for the host alone
 `host-ingredient-knowledge-control`, `host-enchantment-knowledge-control`; R3 `GameTests "[party-items]"` (ordinary

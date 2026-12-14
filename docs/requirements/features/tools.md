@@ -80,7 +80,7 @@ the killer `GameTests "[death][friendly-fire]"`, `HostAuthorityTests "[Session]"
 `dialogue-options-are-the-hosts`; spending `GameTests "[purse]"`, `HostAuthorityTests "[Purse]"`, on the duo
 `income-shared-spend-own`; what the party got `HostAuthorityTests "[PartyItems]"`, on the duo
 `party-reward-reaches-everyone`, `party-item-moves-host` and `-guest`. R3 on the duo `party-panel`,
-`party-shows-levels`, `guest-joins-by-invite`. R4 `GameTests "[session][settings]"`, `HostAuthorityTests
+`guest-joins-by-invite`. R4 `GameTests "[session][settings]"`, `HostAuthorityTests
 "[Session]"`. R5 `GameTests "[party-markers][shared]"`, `"[party-markers][session]"`, `UnitTests
 "[party-markers]"` (the compass's bearing), on the duo `party-compass-markers`, `party-world-map-markers`. R6
 `UnitTests "[dev-commands]"`, `"[console-commands]"`, `GameTests "[dev-commands]"`, `"[world][console]"`,

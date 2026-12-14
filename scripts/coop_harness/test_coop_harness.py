@@ -191,7 +191,7 @@ class RenderedSession(unittest.TestCase):
         ctx.player_health.return_value = 100
         ctx.party_panel_lists_the_other.side_effect = AssertionError("no rendered row")
         with self.assertRaisesRegex(AssertionError, "no rendered row"):
-            session.scenario_party_panel(ctx)
+            session.panel_across_reload(ctx)
         for game in ("", "client"):
             self.assertEqual([c for c in ctx.console_on.call_args_list if c.args[0] == game],
                              [call(game, "player.damageav health 20"), call(game, "player.restoreav health 20")])
@@ -202,7 +202,7 @@ class RenderedSession(unittest.TestCase):
         ctx.game_state.return_value = dict(players=[dict(health=1)])
         ctx.player_health.return_value = 100
         with self.assertRaisesRegex(AssertionError, "health"):
-            session.scenario_party_panel(ctx)
+            session.panel_across_reload(ctx)
         ctx.party_panel_lists_the_other.assert_not_called()
         ctx.reload_games.assert_not_called()
 
@@ -218,7 +218,7 @@ class RenderedSession(unittest.TestCase):
 
         ctx.console_on.side_effect = advance
         with patch.object(session, "_party_activity"), self.assertRaisesRegex(AssertionError, "replaced"):
-            session.scenario_party_shows_levels(ctx)
+            session.panel_levels(ctx)
 
     def test_cancelled_chat_cannot_echo_only_on_the_typers_screen(self):
         ctx = self.ctx

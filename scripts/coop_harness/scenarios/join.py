@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import ExitStack, contextmanager
 
 from . import native_save, solo_save
-from .inventory import lines_since
+from ..checks.inventory import lines_since
 from ..actions.join import _party_visit, _save_sync, base_view, face_view, race_change
 from ..common import (
     ARMSMAN,

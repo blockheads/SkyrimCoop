@@ -52,7 +52,7 @@ class Panels(unittest.TestCase):
         ctx = offline()
         ctx.player_health.return_value = 100
         ctx.game_state.side_effect = [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
-        session.scenario_party_panel(ctx)
+        session.panel_across_reload(ctx)
         self.assertEqual(ctx.party_panel_lists_the_other.call_args_list, [call("now"), call("after a hot reload")])
         calls = ctx.method_calls
         for who in ("", "client"):
@@ -65,7 +65,7 @@ class Panels(unittest.TestCase):
         ctx.console_on.side_effect = [None, None, OSError("restore"), None]
         ctx.party_panel_lists_the_other.side_effect = TestFailure("bad label")
         with self.assertRaisesRegex(TestFailure, "bad label"):
-            session.scenario_party_panel(ctx)
+            session.panel_across_reload(ctx)
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["restore"])
         self.assertEqual(ctx.console_on.call_count, 4)
         ctx.reload_games.assert_not_called()
@@ -76,7 +76,7 @@ class Panels(unittest.TestCase):
         ctx.player_copy.side_effect = [41, 41, 52, 52]
         ctx.actor_state.side_effect = [dict(identity=dict(level=n)) for n in (18, 11)]
         with patch.object(session, "_party_activity"):
-            session.scenario_party_shows_levels(ctx)
+            session.panel_levels(ctx)
         self.assertEqual(ctx.actor_state.call_args_list, [call("", 41), call("client", 52)])
         self.assertEqual([c.args[1] for c in ctx.party_panel_shows_level.call_args_list], [17, 18, 10, 11])
 

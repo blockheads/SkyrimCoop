@@ -4379,20 +4379,14 @@ class TestSpeedAndTiers(unittest.TestCase):
         self.session = Session()
         self.addCleanup(self.session.close)
 
-    def test_tiers_and_deleted_flows(self):
-        reg = self.session.registry
-        for gone in (
-            "green-flash-ivarstead-host", "green-flash-ivarstead-guest",
-            "green-flash-ivarstead-handoff", "green-flash-ivarstead-wine",
-            "steady-state", "remove-host-npc", "host-wait-reaches-guest",
-            "npc-counter-matches", "knockdown-lies-as-host", "guest-ivarstead-fine-mouse",
-        ):
-            self.assertNotIn(gone, reg)
+    def test_heavy_flows_are_opt_in_and_gate_is_in_the_default_run(self):
+        from coop_harness.registrations import GATE_FLOWS
+
         default_names = set(self.session.scenario_names([], None))
         heavy_names = set(self.session.scenario_names([], "heavy"))
         gate_names = set(self.session.scenario_names([], "gate"))
-        self.assertEqual(len(heavy_names), 18)
-        self.assertEqual(len(gate_names), 42)
+        self.assertEqual(gate_names, GATE_FLOWS)
+        self.assertTrue(all("heavy" in self.session.registry[name].tags for name in heavy_names))
         self.assertFalse(default_names & heavy_names)
         self.assertTrue(gate_names <= default_names)
         self.assertIn("save-load-gate", heavy_names)

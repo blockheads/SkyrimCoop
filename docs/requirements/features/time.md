@@ -52,8 +52,8 @@ guest has the host's weather, date and hour) and `journey-first-session`; time p
 `UnitTests "[tags][wait][party-rest]"`, on the duo `guest-sleep-fires-host-script`. R1 `GameTests "[wait]"`,
 `"[wait][world]"`, `HostAuthorityTests "[wait]"`, on the duo `shared-wait-guest`, `shared-sleep-host`,
 `journey-town-visit`. R2 `UnitTests "[menus]"`, on the duo `host-map-keeps-world-running`,
-`guest-journal-keeps-world-running`, `host-lockpicking-keeps-world-running`, `host-book-keeps-world-running`,
-`host-crafting-keeps-world-running`, `journals-keep-npcs-simulating`. R3 `HostAuthorityTests "[TimeScale]"`,
+`guest-journal-keeps-world-running`, `host-menus-keep-world-running`,
+`journals-keep-npcs-simulating`. R3 `HostAuthorityTests "[TimeScale]"`,
 `GameTests "[shared]"` (the two slowed clock flows), on the duo only `host-kill-move` (the pair plays at the same
 pace on both games).
 

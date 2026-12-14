@@ -51,7 +51,7 @@ alone. R3 `GameTests "[dialogue][ai][headtrack]"` (the guest's game has the NPC 
 game at that player's character), on the duo `npc-looks-at-guest-talker`. R4 `GameTests "[dialogue][ai][headtrack]"`
 (the head through a start, two picks and the end; the player it faces leaving; the body, from behind), `UnitTests
 "[dialogue][headtrack]"`, `HostAuthorityTests "[Dialogue]"` (whom it faces when a player leaves), on the duo
-`npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`. R5 `GameTests "[stealth][copies][headtrack]"`,
+`npc-looks-at-guest-talker`. R5 `GameTests "[stealth][copies][headtrack]"`,
 `UnitTests "[detection-rules]"`, on the duo `guest-rides-host-horse` (its end comparison). Nothing checks: where a
 head points, on any game (every check names the target, none measures the turn); an NPC's idle glance at a player,
 or which player it takes (R1, R2); that an NPC does not look at a guest's player it has not detected (Skyrim's own
