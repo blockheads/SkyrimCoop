@@ -469,7 +469,7 @@ for any dismount flags on rider and horse to clear. The existing three-second
 bound on a stalled exit also bounds this wait. Then release the graph and
 controller, let readers finish and use the immediate finish from 40352
 without its action. A copy already uses this finish on a forced release.
-Shutdown, a lost horse and failed boarding retain their original cleanup.
+Shutdown, a lost horse and an incomplete seat retain their original cleanup.
 
 Watch only the released player's registration and graph for a lingering
 riding pose. The controller can report ground even at saddle height. Give
@@ -478,3 +478,22 @@ pose persists on the ground or in water, ask once for `IdleForceDefaultState`
 and log the result. Another interaction, a new graph or three seconds since
 release ends the watch. The ledge, swimming and late landing cases are
 [offline tests](../../../Code/tests/games/passenger_flows.cpp).
+
+## The first step after the driver gets off (1.7.104, 2026-12-14)
+
+In M7 of `20261214-050228-review` the passenger's pelvis stayed with the
+root after direct finish. Both games still saw a 17.4-unit rise. On the host
+4.7 units came while seated. On release at +2.686 s both capsule filters
+lost bit 0x8000 in the same frame. The passenger's vertical speed went from
+−18.5 to +110.6 and controller flag 0x200 appeared. The local copy of the
+driver finished getting off 77 ms later. By contrast in M3 the horse already
+had collision on, the passenger's speed went from −15.8 to −31.5 and the
+flag stayed clear.
+
+In 78553 the two layer 30 capsules can take the normal layer table path
+with different nonzero groups once both clear 0x8000. The trace cannot say
+which body pushed the passenger. Wait for the horse's collision to return
+before releasing the local passenger, even if the transition flags cleared
+first. The same three-second deadline covers both waits. If only collision
+is still missing at that point, finish directly. A missing controller does
+not extend the wait. Leave the player's own collision under Skyrim's control.

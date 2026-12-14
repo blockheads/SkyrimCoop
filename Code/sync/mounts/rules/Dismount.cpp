@@ -158,11 +158,13 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
         return {LinkStep::Keep, rebuilt};
     if (aRecord.phase == LinkPhase::Linked && SeatedPassenger(aSeen, apHorse))
     {
-        // Finishing the passenger clears the horse's flag too. Give the driver's exit time to clear it.
-        if (!aSeen.gettingOnOff && !aSeen.horseChanging)
-            return {LinkStep::LeaveSaddle, true};
+        // A remote driver's exit can still have the horse's collision off after the flags clear.
+        // Let that exit restore it before finishing the passenger on top of the horse.
         const auto wait = aRecord.exit.value_or(ExitProgress{aSeen.tick});
-        if (aSeen.tick >= wait.since && aSeen.tick - wait.since < kStalledExitMs)
+        const bool stalled = aSeen.tick < wait.since || aSeen.tick - wait.since >= kStalledExitMs;
+        if (!aSeen.gettingOnOff && !aSeen.horseChanging && (aSeen.horseCollides || stalled))
+            return {LinkStep::LeaveSaddle, true};
+        if (!stalled)
             return {LinkStep::WaitForExit, rebuilt, false, wait};
     }
     if (aSeen.Exiting() && aSeen.riderPairClip)

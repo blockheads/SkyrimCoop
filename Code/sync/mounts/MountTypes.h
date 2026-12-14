@@ -133,6 +133,7 @@ struct SeatView
     bool soloSeat{};
     bool gettingOnOff{};
     bool horseChanging{};
+    bool horseCollides{true};
     bool riderPairClip{};
     bool mounted{};
     int sitState{};

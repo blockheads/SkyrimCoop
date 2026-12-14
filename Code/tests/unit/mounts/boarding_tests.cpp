@@ -381,6 +381,24 @@ TEST_CASE("A seated passenger loses the driver without starting another action o
         CHECK_FALSE(ready.endHorsePair);
     }
     SECTION("The horse has gone") { CHECK(DecideCleanup(passenger, seen, nullptr, {}, {}).step == LinkStep::Stop); }
+    SECTION("The driver copy is still getting off with the horse's capsule disabled")
+    {
+        seen.horseCollides = false;
+        seen.tick = 1200;
+        const auto held = plan();
+        REQUIRE(held.step == LinkStep::WaitForExit);
+        CHECK_FALSE(held.releaseBindings);
+        auto waiting = passenger;
+        waiting.exit = held.exit;
+        seen.tick += 77;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::WaitForExit);
+        seen.horseCollides = true;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::LeaveSaddle);
+        // A missing collision update alone cannot strand the passenger or start a new horse action.
+        seen.horseCollides = false;
+        seen.tick = 4200;
+        CHECK(DecideCleanup(waiting, seen, &free, {}, {}).step == LinkStep::LeaveSaddle);
+    }
     SECTION("The horse is still finishing the driver's exit")
     {
         seen.horseChanging = true;

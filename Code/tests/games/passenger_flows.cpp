@@ -511,6 +511,29 @@ TEST_CASE_METHOD(RideGames, "The unseated player can land late, lose the horse o
     CHECK(home.native.defaultPoses == expected);
 }
 
+TEST_CASE_METHOD(RideGames, "The horse finishes the driver's exit before releasing the player on its back",
+                 "[mounts][passengers][slide][contact][req:features/mounts:R3][req:general/close-enough:R2]")
+{
+    Drive(benGame);
+    JoinSeat(home);
+    const auto passenger = home.native.links.at(first.actor);
+    // Riverwood M7. The host hears about the free horse before the driver's exit finishes here.
+    // The transition flag is clear, but the horse's capsule is still off for another 77 ms.
+    home.native.horseCollides = false;
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    REQUIRE(home.native.links.contains(first.actor));
+    CHECK(home.native.controllers.contains(first.actor));
+    CHECK(home.native.exits.empty());
+    home.native.tick += 77;
+    home.native.horseCollides = true;
+    Frame(3);
+    CHECK(home.native.exits == std::vector{passenger});
+    CHECK_FALSE(home.native.controllers.contains(first.actor));
+    CHECK(home.native.defaultPoses.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "A passenger waits for the driver's dismount flag and can outlast a stuck flag",
                  "[mounts][passengers][slide][req:features/mounts:R3]")
 {

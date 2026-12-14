@@ -322,6 +322,7 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
     view.steering = mount->movementDrivenControl && mount->movementDrivenControl->playerControl;
     ReadRider(view, *actor);
     view.horseChanging = (mount->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0;
+    view.horseCollides = mount->CapsuleCollides();
     return finish();
 }
 } // namespace Coop::Native

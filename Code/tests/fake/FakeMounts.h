@@ -25,7 +25,7 @@ struct FakeMounts final : MountPort
     uint64_t serial{}, tick{900};
     int starts{}, quick{}, attaches{}, drains{};
     bool startReturn{true}, attachStart{true}, gettingOnOff{}, riderPairClip{}, pending{}, quickReturn{true};
-    bool controller{true}, graph{true}, horseChanging{}, swimming{};
+    bool controller{true}, graph{true}, horseChanging{}, horseCollides{true}, swimming{};
     std::optional<Saddle> reading;
     std::function<void()> nested;
     std::function<void()> onSeat;
