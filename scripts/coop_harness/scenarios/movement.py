@@ -1,8 +1,19 @@
 """Scenarios movement for the co-op harness."""
 import json
-import math
 import time
+from ..actions.dialogue import frame
+from ..actions.magic import reading
+from ..checks import Missing, movement
+from ..checks.actors import positioned
+from ..checks.dialogue import after_frames
+from ..checks.inventory import equals
+from ..checks.movement import (
+    animation_lags as animation_lags, compare_strafe, frame_lengths as frame_lengths, frame_speeds as frame_speeds,
+    height_path, jump_reversals as jump_reversals, lateral_at as lateral_at, strafe_path, strafe_stutters as strafe_stutters,
+)
 from ..common import ON_GROUND
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
 from ..utilities import log
 from ..objects import AnimTrace
 
@@ -26,6 +37,7 @@ def scenario_quick_sheathe_client_player(ctx):
     """Client raises and at once lowers a spell; the host's copy must end with the hands down."""
     ctx.quick_sheathe("client", "", "client's character")
 
+
 def scenario_hands_survive_reload_host_player(ctx):
     """Host's hands up/down across hot reloads; the client's respawned copy must match."""
     ctx.hands_survive_reload("", "client", "host's character")
@@ -36,147 +48,62 @@ def scenario_other_player_looking_leaves_eye_hidden(ctx):
     out of the stealth eye (boolFlags kDoNotShowOnStealthMeter, which 41408 skips; docs/re/systems/stealth.md), whatever
     its detection holds, and the eye stays hidden. First both sneak facing each other, nobody else about: each game's
     stealth eye (41408) stays hidden (the 2026-10-31 playtest S6)."""
-    def copy_in(instance):
-        return ctx.other_player((ctx.game(instance).read_status() or {}).get("actors") or {})
-    def meter(instance):
-        return ctx.player_command(instance, {"cmd": "crime", "action": "stealth_meter"})
     try:
         ctx.show("", ctx.other_player)
         ctx.show("client", ctx.other_player)
         ctx.sneak("", True)
         ctx.sneak("client", True)
-        frame = ctx.game_frame("")
-        ctx.wait_for("both sneak for 120 frames", lambda: ctx.game_frame("") > frame + 120, 10)
-        for instance in ("", "client"):
-            if (eye := meter(instance))["level"] >= 0:
-                raise ctx.failure(f"[{instance or 'host'}] the sneaking player's eye shows detected: {eye}")
+        wait_frames(ctx, "", "both sneak for 120 frames", 120, 10)
+        for game in ("", "client"):
+            check(ctx, f"[{game or 'host'}] sneaking eye hidden", meter(ctx, game), movement.hidden_eye)
     finally:
-        ctx.sneak("", False)
-        ctx.sneak("client", False)
+        for game in ("", "client"):
+            with cleanup(ctx):
+                ctx.sneak(game, False)
     for sneaker, looker in (("", "client"), ("client", "")):
-        name = sneaker or "host"
-        copy, sneaker_copy = copy_in(sneaker), copy_in(looker)
-        if not copy or not sneaker_copy:
-            raise ctx.failure(f"[{name}] no copy of the other player to watch")
-        try:
-            ctx.sneak(sneaker, True)
-            ctx.sneak(looker, False)
-            ctx.face(looker, sneaker_copy)
-            known = {}
-            def watched():
-                # In the sneaker's game: the copy in high process (a 41408 candidate), near, turned to face the sneaker.
-                known.update(ctx.player_command(sneaker, {"cmd": "crime", "action": "knowledge", "actor": copy, "target": 0x14}))
-                at, me = ctx.actors_on(sneaker).get(str(copy)) or {}, ctx.my_position(sneaker)
-                if not known.get("high") or not at.get("actual") or not at.get("rotation") or not me:
-                    return False
-                dx, dy = me[0] - at["actual"][0], me[1] - at["actual"][1]
-                return math.hypot(dx, dy) < 400 and abs(math.remainder(at["rotation"][2] - math.atan2(dx, dy), math.tau)) < 0.5
-            ctx.wait_for(f"[{name}] the other player's copy, near and in high process, faces the sneaking player", watched, 10,
-                         explain=lambda: f"its knowledge: {known}, its status: {ctx.actors_on(sneaker).get(str(copy))}")
-            if not known.get("not_on_meter"):
-                raise ctx.failure(f"[{name}] the other player's copy counts on the stealth eye: {known}")
-            eye = meter(sneaker)
-            counted = [s for s in eye.get("sources", []) if s.get("other_player") and not s.get("not_on_meter")]
-            if eye["level"] >= 0 or counted:
-                raise ctx.failure(f"[{name}] the sneaking player's eye shows {eye['level']} with the other player "
-                                  f"looking: {eye.get('sources')}")
-        finally:
+        watched_sneaker(ctx, sneaker, looker)
+
+
+def wait_frames(ctx, game, description, count, seconds):
+    start = frame(ctx, game)
+    until(ctx, description, lambda: frame(ctx, game), lambda now: after_frames(now, start, count), seconds)
+
+
+def meter(ctx, game):
+    return reading(ctx, game, "crime", action="stealth_meter")
+
+
+def watched_sneaker(ctx, sneaker, looker):
+    name = sneaker or "host"
+    copy = ctx.other_player(ctx.actors_on(sneaker))
+    target = ctx.other_player(ctx.actors_on(looker))
+    if not copy or not target:
+        raise Inconclusive(f"[{name}] no copy of the other player to watch")
+
+    def sightline():
+        known = reading(ctx, sneaker, "crime", action="knowledge", actor=copy, target=0x14)
+        status = ctx.game(sneaker).read_status(live=True) or {}
+        actor = (status.get("actors") or {}).get(str(copy)) or {}
+        return dict(high=known.get("high"), excluded=known.get("not_on_meter"), copy=actor.get("actual"),
+                    rotation=actor.get("rotation"), player=(status.get("player") or {}).get("position"))
+
+    try:
+        ctx.sneak(sneaker, True)
+        ctx.sneak(looker, False)
+        ctx.face(looker, target)
+        seen = until(ctx, f"[{name}] nearby copy in high process faces the sneaker",
+                     sightline, movement.watching, 10, setup=True)
+        check(ctx, f"[{name}] observer excluded from the stealth eye", seen,
+              lambda row: equals(row["excluded"], True, "not_on_meter"))
+        check(ctx, f"[{name}] sneaker stays hidden while watched", meter(ctx, sneaker),
+              lambda row: movement.hidden_eye(row, watching=True))
+    finally:
+        with cleanup(ctx):
             ctx.sneak(sneaker, False)
 
 
 # The locomotion graph's floats: the synced ones (Master_Behavior's) and what the graph damps from them.
 LOCOMOTION = ("Direction", "DirectionDamped", "Speed", "SpeedSampled", "SpeedDamped", "TurnDelta")
-
-
-def strafe_path(entries, game, who, yaw=None):
-    """[(time, lateral)]: that actor's position along the strafer's right axis (its yaw at the start), per frame."""
-    points = [e for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == who]
-    if not points:
-        return [], yaw
-    yaw = points[0]["yaw"] if yaw is None else yaw
-    right = (math.cos(yaw), -math.sin(yaw))
-    return [(e["time"], e["pos"][0] * right[0] + e["pos"][1] * right[1]) for e in points], yaw
-
-
-def lateral_at(path, t):
-    """The path's lateral position at time t, linear between frames."""
-    for (t0, x0), (t1, x1) in zip(path, path[1:]):
-        if t0 <= t <= t1:
-            return x0 + (x1 - x0) * (t - t0) / (t1 - t0) if t1 > t0 else x0
-    return None
-
-
-def compare_strafe(owner, copy):
-    """How the copy's path follows the owner's: its delay (s), and after it the mean and worst error (units)."""
-    def errors(delay):
-        found = [(t, x, lateral_at(owner, t - delay)) for t, x in copy]
-        return [(t, x, o) for t, x, o in found if o is not None]
-    best = min((d / 100 for d in range(0, 80)), key=lambda d: (lambda e: sum(abs(x - o) for _, x, o in e) / max(len(e), 1))(errors(d)))
-    found = errors(best)
-    if not found:
-        return None
-    mean = sum(abs(x - o) for _, x, o in found) / len(found)
-    worst = max(found, key=lambda f: abs(f[1] - f[2]))
-    return {"delay": best, "mean": round(mean, 1), "worst": round(abs(worst[1] - worst[2]), 1), "frames": len(found)}
-
-
-def frame_lengths(entries, game, who):
-    """{time: seconds}: that actor's frames' engine lengths (the trace's dt), where recorded."""
-    return {e["time"]: e["dt"] / 1000 for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == who and e.get("dt")}
-
-
-def frame_speeds(path, lengths=None):
-    """[(time, speed)] between a path's frames: each frame's move over the engine frame that made it (the earlier
-    one's length: smoothness.frame_speeds), or at 60 frames a second without lengths (the harness's own stamps jitter
-    by up to a frame, so a game dropping to 40 fps read as a copy running fast)."""
-    lengths = lengths or {}
-    return [((t0 + t1) / 2, (x1 - x0) / lengths.get(t0, 1 / 60)) for (t0, x0), (t1, x1) in zip(path, path[1:]) if t1 > t0]
-
-
-def strafe_stutters(owner, copy, delay, tolerance=0.35, settle=0.1, owner_lengths=None, copy_lengths=None,
-                    max_frame=0.025, max_gap=0.030):
-    """The copy's frames that move more than `tolerance` faster or slower than its owner did then, where the owner
-    moved steadily for `settle` seconds either side (a turn blends over a snapshot interval) and the copy and its
-    neighbours ran evenly (`dt <= max_frame`, `gap <= max_gap`): ([(time, owner's speed, copy's speed)], frames judged)."""
-    copy_lengths = copy_lengths or {}
-    theirs, found, judged = frame_speeds(owner, owner_lengths), [], 0
-    steps = [(t0, t1, (x1 - x0) / copy_lengths.get(t0, 1 / 60), copy_lengths.get(t0, 1 / 60), t1 - t0)
-             for (t0, x0), (t1, x1) in zip(copy, copy[1:]) if t1 > t0]
-    for i, (t0, t1, speed, _, _) in enumerate(steps):
-        if any(dt > max_frame or gap > max_gap for _, _, _, dt, gap in steps[max(0, i - 1):i + 2]):
-            continue
-        at = (t0 + t1) / 2 - delay
-        near = [v for tt, v in theirs if abs(tt - at) <= settle]
-        if len(near) < 5:
-            continue
-        typical = sorted(near)[len(near) // 2]
-        if abs(typical) < 200 or max(near) - min(near) > 0.15 * abs(typical):
-            continue
-        judged += 1
-        if abs(speed - typical) > tolerance * abs(typical):
-            found.append((round((t0 + t1) / 2, 3), round(typical), round(speed)))
-    return found, judged
-
-
-def animation_lags(entries, game, who, yaw):
-    """For each strafe turn of that actor: ms from its movement turning to its graph's Direction flipping."""
-    right = (math.cos(yaw), -math.sin(yaw))
-    lateral = lambda e: e["pos"][0] * right[0] + e["pos"][1] * right[1]
-    frames = [e for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == who and "floats" in e]
-    lags = []
-    for before, after in zip(frames, frames[1:]):
-        if {before["floats"]["Direction"], after["floats"]["Direction"]} != {0.25, 0.75}:
-            continue
-        near = [e for e in frames if abs(e["time"] - after["time"]) < 0.15]
-        moves = [(b["time"], lateral(b) - lateral(a)) for a, b in zip(near, near[1:])]
-        settled = [m for t, m in moves if t > after["time"] + 0.08]
-        if not settled:
-            continue
-        way = 1 if sum(settled) > 0 else -1
-        turned = next((t for t, m in moves if m * way > 1.0), None)
-        if turned is not None:
-            lags.append(round((after["time"] - turned) * 1000))
-    return lags
 
 
 def scenario_copy_strafes_with_owner(ctx, strafer=""):
@@ -185,37 +112,27 @@ def scenario_copy_strafes_with_owner(ctx, strafer=""):
     watcher = "client" if strafer == "" else ""
     copy = ctx.player_copy(watcher)
     if copy is None:
-        raise ctx.failure(f"[{watcher or 'host'}] no copy of the other player")
+        raise Inconclusive(f"[{watcher or 'host'}] no copy of the other player")
     with AnimTrace(ctx, f"strafe-{strafer or 'host'}", {strafer: {0x14: "owner"}, watcher: {copy: "copy"}}, video=False,
                    floats=LOCOMOTION) as trace:
         for seconds, times in ((0.8, 3), (0.3, 6)):
             for _ in range(times):
                 ctx.hold_key(strafer, "d", seconds)
                 ctx.hold_key(strafer, "a", seconds)
-        frame = ctx.game_frame(watcher)
-        ctx.wait_for("the copy has a second to finish", lambda: ctx.game_frame(watcher) > frame + 60, 5)
-    owner, yaw = strafe_path(trace.entries, strafer, "owner")
-    theirs, _ = strafe_path(trace.entries, watcher, "copy", yaw)
-    result = compare_strafe(owner, theirs)
+        wait_frames(ctx, watcher, "the copy has a second to finish", 60, 5)
+    try:
+        owner, yaw = strafe_path(trace.entries, strafer, "owner")
+        theirs, _ = strafe_path(trace.entries, watcher, "copy", yaw)
+        result = compare_strafe(owner, theirs)
+        row = movement.strafe_summary(trace.entries, owner, theirs, watcher, strafer, yaw, result)
+    except Missing as error:
+        raise Inconclusive(f"strafe trace {trace.dir}: {error}") from error
+
     log(f"[{watcher or 'host'}] the copy against its owner: {result}; trace {trace.dir}")
     (trace.dir / "strafe.json").write_text(json.dumps({"owner": owner, "copy": theirs, "result": result,
                                                        "entries": [e for e in trace.entries if e["kind"] == "pos"]}))
-    if result is None:
-        raise ctx.failure("no overlapping frames between the owner's and the copy's paths")
-    lags = animation_lags(trace.entries, watcher, "copy", yaw)
-    log(f"[{watcher or 'host'}] the copy's strafe animation flips after its movement turns by (ms): {sorted(lags)}")
-    # The owner turns in two steps (a frame stopped, then the new way): its copy blends one frame between them.
-    if lags and (sum(lags) / len(lags) > 16 or max(lags) > 34):
-        raise ctx.failure(f"[{watcher or 'host'}] the copy slides the new way in its old strafe: its animation flips "
-                          f"{sorted(lags)} ms after its movement turns (a frame on average, two at most)")
-    stutters, judged = strafe_stutters(owner, theirs, result["delay"], owner_lengths=frame_lengths(trace.entries, strafer, "owner"),
-                                       copy_lengths=frame_lengths(trace.entries, watcher, "copy"))
-    if judged < 30:
-        raise ctx.failure(f"[{watcher or 'host'}] only {judged} of the copy's frames ran evenly beside a steady owner: "
-                          "too few to judge its strafe")
-    if stutters:
-        raise ctx.failure(f"[{watcher or 'host'}] the copy stutters: {len(stutters)} frames off its owner's steady speed by "
-                          f"over a third, e.g. (owner, copy) {[(o, c) for _, o, c in stutters[:5]]}")
+    check(ctx, f"[{watcher or 'host'}] steady strafe and timely Direction flips",
+          dict(row, trace=str(trace.dir)), movement.strafe)
 
 
 def scenario_copy_poses_every_frame(ctx, mover=""):
@@ -224,39 +141,11 @@ def scenario_copy_poses_every_frame(ctx, mover=""):
     jumping two (actor-movement.md, "A copy's pose between its owner's updates")."""
     from .. import smoothness
     result = smoothness.run_course(ctx, mover, AnimTrace)
-    pose = result["measures"]["pose"]
-    log(f"poses: {json.dumps(pose)}; trace {result['trace']}")
-    for name in ("walk", "run", "strafe", "curve"):
-        if not result["measures"][name]["owner"]:
-            raise ctx.failure(f"the mover's player never moved in the {name}")
-    if pose["copy"]["frames"] < 200:
-        raise ctx.failure(f"the copy was drawn and moving in {pose['copy']['frames']} frames: the watcher did not see it")
-    # Owners 0; copies 3.4 to 8.6 % before their poses were blended, 0 to 0.3 % after.
-    if pose["copy"]["held"] > 0.015:
-        raise ctx.failure(f"the copy's feet stood still in {pose['copy']['held']:.1%} of the frames it moved in (its owner's "
-                          f"{pose['owner']['held']:.1%}): its pose holds, then jumps")
-
-
-def height_path(entries, game, who):
-    """[(time, z)]: that actor's height per frame."""
-    return [(e["time"], e["pos"][2]) for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == who]
-
-
-def jump_reversals(path, rest, lift=8.0, still=0.3):
-    """The frames an airborne path (over `rest` + `lift`) turns back the way it came: a vanilla jump rises, then falls,
-    turning once; a stutter turns more. (time, z)."""
-    turns, way = [], 0
-    for (t0, z0), (t1, z1) in zip(path, path[1:]):
-        if min(z0, z1) < rest + lift:
-            way = 0  # landed: the next jump starts afresh
-            continue
-        if abs(z1 - z0) < still:
-            continue
-        now = 1 if z1 > z0 else -1
-        if way and now != way:
-            turns.append((round(t1, 3), round(z1, 1)))
-        way = now
-    return turns
+    measures = result.get("measures") or {}
+    log(f"poses: {json.dumps(measures.get('pose'))}; trace {result['trace']}")
+    row = {name: (measures.get(name) or {}).get("owner") for name in movement.COURSE}
+    check(ctx, "the copy poses on every moving frame", dict(row, pose=measures.get("pose"), trace=result["trace"]),
+          movement.poses)
 
 
 def scenario_copy_jumps_smoothly(ctx, jumper=""):
@@ -265,48 +154,42 @@ def scenario_copy_jumps_smoothly(ctx, jumper=""):
     watcher = "client" if jumper == "" else ""
     copy = ctx.player_copy(watcher)
     if copy is None:
-        raise ctx.failure(f"[{watcher or 'host'}] no copy of the other player")
+        raise Inconclusive(f"[{watcher or 'host'}] no copy of the other player")
     ctx.show(watcher, lambda actors: copy)
-    rest = ctx.local_player(jumper)["position"][2]
+    rest = check(ctx, "height before jumping", ctx.local_player(jumper).get("position"), positioned, setup=True)[2]
     with AnimTrace(ctx, f"jump-{jumper or 'host'}", {jumper: {0x14: "owner"}, watcher: {copy: "copy"}}, video=False,
                    bools=("bInJumpState",)) as trace:
-        def jumped(game, who, after):
-            """That actor's trace rose 20 units over the ground after `after`, then came back down."""
-            trace.take()
-            heights = [e["pos"][2] for e in trace.entries if e["kind"] == "pos" and e["game"] == game
-                       and e["who"] == who and e["time"] >= after]
-            up = next((i for i, z in enumerate(heights) if z > rest + 20), None)
-            return up is not None and any(z < rest + 3 for z in heights[up:])
-        for jump in range(3):
-            pressed = time.time()
-            ctx.hold_key(jumper, "space", 0.1)
-            ctx.wait_for(f"[{jumper or 'host'}] jump {jump + 1} rises and lands", lambda: jumped(jumper, "owner", pressed)
-                         and ctx.local_player(jumper).get("character_state") == ON_GROUND
-                         and not ctx.graph_bools(jumper, "bInJumpState")["bInJumpState"], 5)
-            ctx.wait_for(f"[{watcher or 'host'}] the copy rises and lands with jump {jump + 1}",
-                         lambda: jumped(watcher, "copy", pressed), 5)
-    owner = height_path(trace.entries, jumper, "owner")
-    theirs = height_path(trace.entries, watcher, "copy")
-    result = compare_strafe(owner, theirs)
-    peak = max((z for _, z in owner), default=rest) - rest
-    copy_peak = max((z for _, z in theirs), default=rest) - rest
-    log(f"[{watcher or 'host'}] the copy's height against its owner's: {result}; peaks {peak:.0f} / {copy_peak:.0f}; "
-        f"trace {trace.dir}")
+        for jump in range(1, 4):
+            press_jump(ctx, trace, jumper, watcher, rest, jump)
+
+    try:
+        owner = height_path(trace.entries, jumper, "owner")
+        theirs = height_path(trace.entries, watcher, "copy")
+        result = compare_strafe(owner, theirs)
+        row = movement.jump_summary(owner, theirs, rest, result)
+    except Missing as error:
+        raise Inconclusive(f"jump trace {trace.dir}: {error}") from error
+
+    log(f"[{watcher or 'host'}] jump heights and turns: {row}, trace {trace.dir}")
     (trace.dir / "jump.json").write_text(json.dumps({"owner": owner, "copy": theirs, "result": result}))
-    if result is None or peak < 20:
-        raise ctx.failure(f"[{jumper or 'host'}] the player did not jump (peak {peak:.0f} units)")
-    step = lambda path: max((abs(z1 - z0) for (_, z0), (_, z1) in zip(path, path[1:])), default=0)
-    if step(theirs) > 2 * step(owner) + 2:  # a warp up (the owner's frames: 6-7 units at most)
-        raise ctx.failure(f"[{watcher or 'host'}] the copy hops: {step(theirs):.0f} units in a frame, its owner "
-                          f"{step(owner):.0f} at most")
-    owner_turns, copy_turns = jump_reversals(owner, rest), jump_reversals(theirs, rest)
-    log(f"[{watcher or 'host'}] turns in the air: owner {owner_turns}, copy {copy_turns}")
-    if len(owner_turns) != 3:
-        raise ctx.failure(f"[{jumper or 'host'}] the trace holds {len(owner_turns)} jumps, not 3: {owner_turns}")
-    if len(copy_turns) > len(owner_turns):
-        raise ctx.failure(f"[{watcher or 'host'}] the copy stutters in the air: it turns {len(copy_turns)} times, its owner "
-                          f"{len(owner_turns)}, e.g. {copy_turns[:6]}")
-    # One delay fitted to the whole trace: a steered clock leaves up to ~20 units in a fall (the stutter left 73-77).
-    if copy_peak < peak - 10 or result["worst"] > 35:
-        raise ctx.failure(f"[{watcher or 'host'}] the copy's jump is off its owner's: peaks {peak:.0f} / {copy_peak:.0f}, "
-                          f"{result}")
+    check(ctx, f"[{watcher or 'host'}] three smooth jumps", dict(row, trace=str(trace.dir)), movement.jumps)
+
+
+def press_jump(ctx, trace, jumper, watcher, rest, jump):
+    pressed = time.time()
+    ctx.hold_key(jumper, "space", 0.1)
+
+    def progress(game, who):
+        trace.take()
+        row = movement.jump_progress(height_path(trace.entries, game, who), rest, pressed)
+        if who == "owner" and row["landed"]:
+            row["character_state"] = ctx.local_player(game).get("character_state")
+            graph = ctx.game(game).rpc({"cmd": "graph_bool", "actor": 0x14, "names": ["bInJumpState"]}) or {}
+            if graph.get("ok") and graph.get("missing") == []:
+                row["in_jump"] = (graph.get("values") or {}).get("bInJumpState")
+        return row
+
+    until(ctx, f"[{jumper or 'host'}] jump {jump} rises and lands", lambda: progress(jumper, "owner"),
+          lambda row: movement.landed(row, ON_GROUND if row["landed"] else None), 5)
+    until(ctx, f"[{watcher or 'host'}] copy rises and lands with jump {jump}",
+          lambda: progress(watcher, "copy"), movement.landed, 5)

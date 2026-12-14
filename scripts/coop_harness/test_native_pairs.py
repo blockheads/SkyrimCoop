@@ -49,7 +49,8 @@ class NativePairs(unittest.TestCase):
     def test_prepare_uses_the_hosts_new_wolf_and_its_guests_actual_copy(self):
         before, _ = observations()
         lead = before["guest"]["local"]
-        wolf = dict(before["host"]["victim"], subject=72, base=int(pairs.WOLF, 16), root=pairs.WOLF_SPOT, mode="local")
+        wolf = dict(before["host"]["victim"], subject=72, base=int(pairs.WOLF, 16), root=pairs.WOLF_SPOT,
+                    model=True, mode="local", graph_tick=120, sit=0, ready=False)
         copy = dict(wolf, form=before["guest"]["victim"]["form"], ready=True, mode="copy")
         initial = deepcopy(before)
         initial["host"]["victim"]["health"] = 24

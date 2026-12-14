@@ -1,117 +1,140 @@
-"""Scenarios ai for the co-op harness."""
-from ..common import (
-    POTENTIAL_MARRIAGE,
-    SANDBOX_1024,
-    SANDBOX_256,
-    VILKAS,
-)
-from ..errors import TestFailure
+"""What the guest and its player see when the host's Vilkas changes his AI."""
+from contextlib import contextmanager
+
+from ..checks import actors
+from ..checks.inventory import equals
+from ..checks.session import differences
+from ..common import POTENTIAL_MARRIAGE, SANDBOX_1024, SANDBOX_256, VILKAS
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
 
 
 def scenario_copy_runs_owners_package(ctx):
-    """The host's Vilkas runs one package, then another (staged: frozen, the package put in place as his evaluation
-    would). The client's copy runs the same one each time: its package field and the condition GetIsCurrentPackage,
-    which dialogue lines read on the speaker, answer as on the host, and its running slot, which plugins (Open
-    Animation Replacer) read inline, holds it (copy-contract.md, "AI state")."""
+    """Dialogue reads the condition. Plugins also read the running slot directly."""
     try:
         ctx.stage_host_npc(VILKAS)
         for package in (SANDBOX_256, SANDBOX_1024):
             ctx.player_command("", {"cmd": "put_package", "actor": VILKAS, "package": package})
-            if not ctx.is_current_package("", VILKAS, package):
-                raise ctx.failure(f"[host] Vilkas does not run {package:X} after it was put in place")
-            try:
-                ctx.wait_for(f"[client] its Vilkas runs {package:X}", lambda: ctx.ai_state("client", VILKAS).get("package") == package
-                         and ctx.is_current_package("client", VILKAS, package) and ctx.running_package("client", VILKAS) == package, 3)
-            except TestFailure:
-                raise ctx.failure(f"[client] its Vilkas does not run the host's {package:X}: package "
-                                  f"{ctx.ai_state('client', VILKAS).get('package', 0):X}, GetIsCurrentPackage "
-                                  f"{ctx.is_current_package('client', VILKAS, package)}, running slot "
-                                  f"{ctx.running_package('client', VILKAS):X}")
+            check(ctx, f"[host] Vilkas runs {package:X}", ctx.is_current_package("", VILKAS, package),
+                  lambda current: equals(current, True, "GetIsCurrentPackage"), setup=True)
+            until(ctx, f"[guest] Vilkas runs {package:X}", lambda: guest_package(ctx, package),
+                  lambda row: actors.package(row, package), 3)
     finally:
-        ctx.release_host_npc(VILKAS)
+        with cleanup(ctx):
+            ctx.release_host_npc(VILKAS)
+
+
+def guest_package(ctx, package):
+    # ai_state and ai belong to the same actor snapshot.
+    row = ctx.actor_state("client", VILKAS)
+    return dict(package=(row.get("ai_state") or {}).get("package"),
+                current=ctx.is_current_package("client", VILKAS, package),
+                running_package=(row.get("ai") or {}).get("running_package"))
+
 
 def scenario_copy_in_owners_combat(ctx):
-    """The host's Vilkas (staged, his AI on: combat needs it) starts combat with the host's player, then stops. On the client his copy, which has no combat controller, answers IsInCombat and GetCombatState
-    as the host's Vilkas does, including its persistent target handle (copy-contract.md, "AI state")."""
-    try:
-        ctx.stage_host_npc(VILKAS)
-        ctx.freeze("", VILKAS, False)  # combat needs his AI (restrained, he does not start it either)
+    """The copy must expose IsInCombat, GetCombatState and the persistent target handle."""
+    with fighting_vilkas(ctx):
         ctx.console_on("", f"{VILKAS:X}.startcombat player")
-        ctx.wait_for("[host] Vilkas is in combat", lambda: ctx.ai_state("", VILKAS).get("in_combat"), 5)
-        host_player = ctx.other_player(ctx.actors_on("client"))
-        try:
-            ctx.wait_for("[client] its Vilkas is in combat with the host's character",
-                     lambda: (s := ctx.ai_state("client", VILKAS)).get("in_combat") and s.get("combat") == ctx.ai_state("", VILKAS).get("combat") and s.get("combat_target") == host_player, 3)
-        except TestFailure:
-            raise ctx.failure(f"[client] its Vilkas is not in the host's combat: {ctx.ai_state('client', VILKAS)} "
-                              f"(host {ctx.ai_state('', VILKAS)}, the host's character here {host_player:X})")
+        wait_combat(ctx, "", VILKAS, True, 5, setup=True)
+        until(ctx, "[guest] Vilkas fights the host's character", lambda: combat_pair(ctx), actors.combat_copy, 3)
         ctx.console_on("", f"{VILKAS:X}.stopcombat")
-        ctx.wait_for("[host] Vilkas is out of combat", lambda: not ctx.ai_state("", VILKAS).get("in_combat"), 5)
-        ctx.wait_for("[client] its Vilkas is out of combat", lambda: not ctx.ai_state("client", VILKAS).get("in_combat"), 3)
-    finally:
-        ctx.freeze("", VILKAS)  # first: thawed, he takes up the fight with the host's player again after a stopcombat
-        for command in (f"{VILKAS:X}.stopcombat", "player.stopcombat"):
-            ctx.console_on("", command)
-        ctx.release_host_npc(VILKAS)
+        wait_combat(ctx, "", VILKAS, False, 5, setup=True)
+        wait_combat(ctx, "client", VILKAS, False, 3)
+
+
+def combat_pair(ctx):
+    guest = ctx.game("client").read_status(live=True) or {}
+    if not isinstance(guest.get("actors"), dict):
+        raise Inconclusive("no guest copy list")
+    vilkas = (guest.get("world") or {}).get(str(VILKAS)) or {}
+    return dict(host=combat_state(ctx, "", VILKAS), guest=vilkas.get("ai_state"),
+                host_player=ctx.other_player(guest["actors"]) or 0)
+
 
 def scenario_guest_player_in_switched_combat(ctx):
-    """The host's Vilkas (staged, his AI on) fights the host's player, then turns on the client's character without
-    leaving combat: both are his targets, and the host's player steps 1500 units away (the closer one wins). A switch
-    inside a fight sends no combat event (TESCombatEvent is a state change): the host's combat controller setting
-    its target (33235) says so. The client's player counts as in combat from then on. First he starts combat with the
-    client's character directly (a combat event) and stops: the client's player is in combat, then out (41238 counts
-    the copies' AI state, the client having no combat groups of the host's NPCs)."""
-    def in_combat(why):
-        try:
-            ctx.wait_for("[client] the player is in combat", lambda: ctx.ai_state("client", 0x14).get("in_combat"), 3)
-        except TestFailure:
-            raise ctx.failure(f"[client] the player is not in combat {why}: its Vilkas {ctx.ai_state('client', VILKAS)} "
-                              f"(host {ctx.ai_state('', VILKAS)})")
-        ctx.console_on("", f"{VILKAS:X}.stopcombat")
-        ctx.wait_for("[client] the player is out of combat", lambda: not ctx.ai_state("client", 0x14).get("in_combat"), 5)
+    """A direct fight sends a combat event. Changing the target mid-fight does not."""
+    with fighting_vilkas(ctx, guest=True):
+        guest = ctx.client_on_host()
+        ctx.console_on("", f"{VILKAS:X}.startcombat {guest:X}")
+        target(ctx, guest)
+        guest_fight(ctx, "when targeted directly")
+
+        ctx.console_on("", f"{VILKAS:X}.startcombat player")
+        target(ctx, 0x14)
+        wait_combat(ctx, "client", VILKAS, True, 3)
+        check(ctx, "[guest] player stays out while Vilkas fights the host", combat_state(ctx, "client", 0x14),
+              lambda row: actors.combat(row, False))
+
+        ctx.console_on("", f"{VILKAS:X}.startcombat {guest:X}")
+        # Both are targets. Move the host away so the closer guest wins.
+        position = ctx.actor_place("", 0x14).get("position")
+        check(ctx, "host position before the switch", position, actors.positioned, setup=True)
+        ctx.console_on("", f"player.setpos x {position[0] + 1500:.0f}")
+        target(ctx, guest)
+        guest_fight(ctx, "after the switch")
+
+
+@contextmanager
+def fighting_vilkas(ctx, *, guest=False):
     try:
         ctx.stage_host_npc(VILKAS)
         ctx.freeze("", VILKAS, False)
-        client_character = ctx.client_on_host()
-        ctx.console_on("", f"{VILKAS:X}.startcombat {client_character:X}")
-        ctx.wait_for("[host] Vilkas fights the client's character",
-                 lambda: ctx.ai_state("", VILKAS).get("combat_target") == client_character, 5)
-        in_combat("while Vilkas fights it")
-        ctx.console_on("", f"{VILKAS:X}.startcombat player")
-        ctx.wait_for("[host] Vilkas fights the host's player", lambda: ctx.ai_state("", VILKAS).get("combat_target") == 0x14, 5)
-        ctx.wait_for("[client] its Vilkas is in combat", lambda: ctx.ai_state("client", VILKAS).get("in_combat"), 3)
-        if ctx.ai_state("client", 0x14).get("in_combat"):
-            raise ctx.failure("[client] the player is in combat while Vilkas fights the host's player")
-        ctx.console_on("", f"{VILKAS:X}.startcombat {client_character:X}")  # his second target; he keeps the first
-        ctx.console_on("", f"player.setpos x {ctx.actor_place('', 0x14)['position'][0] + 1500:.0f}")
-        ctx.wait_for("[host] Vilkas turns on the client's character",
-                 lambda: ctx.ai_state("", VILKAS).get("combat_target") == client_character, 5)
-        in_combat("after the switch")
+        yield
     finally:
-        ctx.freeze("", VILKAS)  # first: thawed, he takes up the fight with the host's player again after a stopcombat
+        # Freeze first or Vilkas takes up the fight again after stopcombat.
+        with cleanup(ctx):
+            ctx.freeze("", VILKAS)
         for command in (f"{VILKAS:X}.stopcombat", "player.stopcombat"):
-            ctx.console_on("", command)
-        ctx.console_on("client", "player.stopcombat")
-        ctx.release_host_npc(VILKAS)
+            with cleanup(ctx):
+                ctx.console_on("", command)
+        if guest:
+            with cleanup(ctx):
+                ctx.console_on("client", "player.stopcombat")
+        with cleanup(ctx):
+            ctx.release_host_npc(VILKAS)
+
+
+def combat_state(ctx, game, actor):
+    state = ctx.ai_state(game, actor)
+    return {key: state.get(key) for key in ("in_combat", "combat", "combat_target")}
+
+
+def target(ctx, expected):
+    until(ctx, f"[host] Vilkas targets {expected:X}", lambda: combat_state(ctx, "", VILKAS),
+          lambda row: differences(row, dict(combat_target=expected)), 5, setup=True)
+
+
+def wait_combat(ctx, game, actor, active, seconds, why="", *, setup=False):
+    until(ctx, f"[{game or 'host'}] {actor:X} in combat={active} {why}".rstrip(),
+          lambda: combat_state(ctx, game, actor), lambda row: actors.combat(row, active), seconds, setup=setup)
+
+
+def guest_fight(ctx, why):
+    wait_combat(ctx, "client", 0x14, True, 3, why)
+    ctx.console_on("", f"{VILKAS:X}.stopcombat")
+    wait_combat(ctx, "client", 0x14, False, 5)
+
 
 def scenario_copy_holds_owners_factions(ctx):
-    """The host's Vilkas is given a rank in a faction, another, and leaves it (the console's AddToFaction, SetFactionRank,
-    RemoveFromFaction). The client's copy answers GetFactionRank as he does each time: the owner sends its factions
-    when the engine writes them, with no periodic check."""
+    """A removed base faction may have rank -2. The copy must return the exact host rank."""
+    faction = f"{POTENTIAL_MARRIAGE:X}"
     try:
         copy = ctx.stage_host_npc(VILKAS)
-        # He is in it from his base at rank 0; out of it, the condition answers below 0 (-2 for a base faction removed).
-        for command, member in ((f"addtofaction {POTENTIAL_MARRIAGE:X} 1", 1), (f"setfactionrank {POTENTIAL_MARRIAGE:X} 3", 3),
-                                (f"removefromfaction {POTENTIAL_MARRIAGE:X}", None)):
+        for command, expected in ((f"addtofaction {faction} 1", 1), (f"setfactionrank {faction} 3", 3),
+                                  (f"removefromfaction {faction}", None)):
             ctx.console_on("", f"{VILKAS:X}.{command}")
-            rank = ctx.faction_rank("", VILKAS, POTENTIAL_MARRIAGE)
-            if (rank != member) if member is not None else rank >= 0:
-                raise ctx.failure(f"[host] Vilkas's rank is {rank} after {command}")
-            try:
-                ctx.wait_for(f"[client] its Vilkas has rank {rank}", lambda: ctx.faction_rank("client", copy, POTENTIAL_MARRIAGE) == rank, 3)
-            except TestFailure:
-                raise ctx.failure(f"[client] its Vilkas has rank {ctx.faction_rank('client', copy, POTENTIAL_MARRIAGE)} after the "
-                                  f"host's {command}, not {rank}")
+            rank = check(ctx, f"[host] Vilkas after {command}", read_rank(ctx, "", VILKAS),
+                         lambda value: actors.faction(value, expected), setup=True)
+            until(ctx, f"[guest] Vilkas after {command}", lambda: read_rank(ctx, "client", copy),
+                  lambda value: actors.faction(value, rank), 3)
     finally:
-        ctx.console_on("", f"{VILKAS:X}.setfactionrank {POTENTIAL_MARRIAGE:X} 0")  # as his base has him
-        ctx.release_host_npc(VILKAS)
+        with cleanup(ctx):
+            ctx.console_on("", f"{VILKAS:X}.setfactionrank {faction} 0")
+        with cleanup(ctx):
+            ctx.release_host_npc(VILKAS)
+
+
+def read_rank(ctx, game, actor):
+    reply = ctx.game(game).rpc({"cmd": "faction_rank", "actor": actor, "faction": POTENTIAL_MARRIAGE})
+    return reply.get("result") if reply and reply.get("ok") else None

@@ -1,9 +1,21 @@
 """Compare a reading once and keep the same evidence that decided the check."""
+from contextlib import contextmanager
 from time import monotonic
 
 from .checks import Missing
-from .errors import Inconclusive
+from .errors import GameCrash, Inconclusive, TestFailure
 from .utilities import log
+
+
+@contextmanager
+def observing(what):
+    """A refused observation or unavailable graph variable is a gap. Crashes are final."""
+    try:
+        yield
+    except GameCrash:
+        raise
+    except (TestFailure, Missing, KeyError) as error:
+        raise Inconclusive(f"{what}: {error}") from error
 
 
 def sample(ctx, description, row, differences=(), **details):

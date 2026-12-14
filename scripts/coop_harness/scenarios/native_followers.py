@@ -1,78 +1,120 @@
 """Recruit two kinds of companion in fresh QASmoke games, then change the leader and trade."""
-import math
 from time import monotonic
 
 from . import pickup, population
+from ..actions.inventory import open_menus
+from ..checks import Missing, followers, population as actors
+from ..checks.dialogue import cursor
+from ..checks.followers import agreed as agreed, beside as beside
+from ..checks.inventory import menu_state
+from ..checks.session import differences, field
 from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
+from ..errors import Inconclusive, cleanup
+from ..evidence import check as judge, observing, until
 
 RECRUIT, FOLLOW, WAIT, DISMISS, TRADE = 0xB0EE6, 0x75083, 0x75084, 0x5C80C, 0x60020
 DOG = 0x109487
 
 
+def run(ctx):
+    human = recruit(ctx)
+    dog = spawn(ctx, DOG)
+    ctx.activate_on("guest", dog["guest"])
+    check(ctx, dog, "animal", "guest")
+
+    choose(ctx, "host", human, WAIT)
+    check(ctx, human, "human", waiting=True)
+    choose(ctx, "host", human, FOLLOW)
+    until(ctx, "the host order clears Wait", lambda: read(ctx, human)["host"],
+          lambda row: differences(row, dict(ready=True, wait_value=0.0)), 12)
+    close(ctx)
+    check(ctx, human, "human", "host")
+    check(ctx, dog, "animal", "guest")
+
+    trade(ctx, human)
+    choose(ctx, "guest", human, DISMISS)
+    check(ctx, human, "human", dismissed=True)
+    check(ctx, dog, "animal", "guest")
+    close(ctx)
+
+
+def recruit(ctx):
+    population.fresh(ctx, HOME_CELL)
+    pickup.connect(ctx)
+    human = spawn(ctx, int(LYDIA, 16))
+    judge(ctx, "both vanilla aliases start empty", read(ctx, human)["host"],
+          lambda row: differences(row, dict(human=0, animal=0)), setup=True)
+    choose(ctx, "guest", human, RECRUIT)
+    check(ctx, human, "human", "guest")
+    close(ctx)
+    return human
+
+
 def spawn(ctx, base):
-    before = {a["form"] for a in ctx.player_command("host", {"cmd": "population"})["actors"]}
+    with observing("host actors before recruitment"):
+        before = {a["form"] for a in ctx.player_command("host", {"cmd": "population"})["actors"]}
     ctx.console_on("host", f"player.placeatme {base:X} 1")
 
     def added(actors):
         return population.one([a for a in actors if a["form"] >= CREATED_ID and a["form"] not in before],
                               "base", base)
 
-    def ready(host, guest):
+    def problems(host, guest):
         actor = added(host)
-        return population.follows(actor, population.representative(host, guest, actor))
+        return actors.tracking(actor, population.representative(host, guest, actor), f"{base:X}")
 
-    rows = population.observe(ctx, f"{base:X} has one live guest copy", ready, timeout=20)
+    rows = population.census(ctx, f"{base:X} has one live guest copy", problems, timeout=20, setup=True)
     npc = added(rows["host"]["actors"])
     copy = population.one(rows["guest"]["actors"], "subject", npc["subject"])
     return {"host": npc["form"], "guest": copy["form"]}
 
 
 def read(ctx, forms):
-    return {who: ctx.player_command(who, {"cmd": "follower_status", "actor": form})
-            for who, form in forms.items()}
-
-
-def agreed(rows, forms, slot, leader, target, *, waiting=False, dismissed=False):
-    home, guest = (rows[who] for who in pickup.PLAYERS)
-    if not all(row["ready"] for row in rows.values()):
-        return False
-    if not home["subject"] or (home["subject"], home["life"]) != (guest["subject"], guest["life"]):
-        return False
-    expected = rows[leader]["player"] if leader else 0
-    if any((row["member"], row["leader"], row["waiting"]) != (not dismissed, expected, waiting)
-           for row in rows.values()):
-        return False
-    if dismissed:
-        return not home["teammate"] and not home[slot]
-    return (home[slot] == forms["host"] and home["teammate"] and bool(home["wait_value"]) == waiting
-            and (waiting or bool(target) and home["following"] == target))
+    with observing("follower status"):
+        return {who: ctx.player_command(who, {"cmd": "follower_status", "actor": form})
+                for who, form in forms.items()}
 
 
 def check(ctx, forms, slot, leader=None, **flags):
-    last = {}
-
-    def sample():
-        last.update(read(ctx, forms))
+    def pair():
+        rows = read(ctx, forms)
         target = 0x14
-        if leader == "guest" and last["guest"]["ready"]:
-            actors = ctx.player_command("host", {"cmd": "population"})["actors"]
-            player = population.one(actors, "subject", last["guest"]["player"])
-            target = player["form"] if player and player["mode"] == "copy" else None
-        return agreed(last, forms, slot, leader, target, **flags)
+        if leader == "guest" and field(rows["guest"], "ready", bool):
+            player = field(rows["guest"], "player", int)
+            with observing("host population"):
+                population = ctx.player_command("host", {"cmd": "population"})
+            target = followers.leader_form(field(population, "actors", list), player)
+        return dict(rows, target=target)
 
-    ctx.wait_for(f"{slot} follows {leader} {flags}", sample, 20, explain=lambda: str(last))
+    until(ctx, f"{slot} follows {leader} {flags}", pair,
+          lambda row: followers.agreement(row, forms, slot, leader, row["target"], **flags), 20)
+
+
+def trade(ctx, human):
+    choose(ctx, "guest", human, TRADE)
+    try:
+        rows = until(ctx, "the guest opens this follower's pack", lambda: read(ctx, human),
+                     lambda r: differences(r["guest"], dict(ready=True, trade=human["guest"])), 12)
+        judge(ctx, "trading keeps the host as leader and witness", dict(rows, menus=open_menus(ctx, "host")),
+              followers.trade)
+    finally:
+        with cleanup(ctx):
+            if "ContainerMenu" in ctx.menus("guest", required=True):
+                ctx.tap_key("guest", TAB_KEY)
+    until(ctx, "the trade menu releases input", lambda: open_menus(ctx, "guest"),
+          lambda menus: menu_state(menus, "ContainerMenu", False), 8)
 
 
 def dialog(ctx, who):
-    return ctx.player_command(who, {"cmd": "dialogue"})
+    return ctx.dialogue(who)
 
 
 def close(ctx):
     for who in pickup.PLAYERS:
-        if dialog(ctx, who)["menu"]:
+        if dialog(ctx, who).get("menu") is True:
             ctx.tap_key(who, TAB_KEY)
-    ctx.wait_for("both players leave the conversation",
-                 lambda: all(not dialog(ctx, who)["shared"]["id"] for who in pickup.PLAYERS), 12)
+    until(ctx, "both players leave the conversation",
+          lambda: {who: dialog(ctx, who) for who in pickup.PLAYERS}, followers.closed, 12)
 
 
 def choose(ctx, who, forms, topic):
@@ -83,103 +125,56 @@ def choose(ctx, who, forms, topic):
 
 def pick_line(ctx, who, speaker, topic, info=None):
     """Select an actual row by its keyboard highlight. A quest may reuse a topic for different speakers."""
-    def choices():
-        state = dialog(ctx, who)
-        movie = state["swf"]
-        if (state["menu"] and state["speaker"] == speaker and not state["speaker_talking"]
-                and movie["state"] == 1 and movie["allow_progress"] == 1 and movie["cursor_index"] >= 0):
-            # The previous list can still accept input while the NPC starts the next line.
-            for index, option in enumerate(state["options"]):
-                if option["topic"] == topic and (info is None or option["info"] == info):
-                    return index, len(state["options"])
-
-    index, count = ctx.wait_for(f"[{who}] dialogue offers topic {topic:X} (INFO {info})", choices, 15,
-                                explain=lambda: str(dialog(ctx, who)))
-    for _ in range(count + 1):
-        swf = dialog(ctx, who)["swf"]
-        if swf["cursor"] == topic and (info is None or swf["cursor_index"] == index):
+    choices = until(ctx, f"[{who}] dialogue offers topic {topic:X} (INFO {info})", lambda: dialog(ctx, who),
+                    lambda state: followers.offers(state, speaker, topic, info), 15)
+    index = followers.option_index(choices, topic, info)
+    state = dialog(ctx, who)
+    for _ in range(len(choices["options"]) + 1):
+        try:
+            old = cursor(state)
+            selected = field(state["swf"], "cursor", int)
+        except Missing as error:
+            raise Inconclusive(f"[{who}] highlight unreadable: {error}") from error
+        if selected == topic and (info is None or old == index):
+            judge(ctx, f"[{who}] confirms topic {topic:X}", state,
+                  lambda row: followers.highlighted(row, speaker, topic, info))
             ctx.tap_key(who, ACTIVATE_KEY)
             return
-        old = swf["cursor_index"]
         ctx.tap_key(who, DOWN_KEY if old < index else UP_KEY)
-        ctx.wait_for("the highlight moves", lambda: dialog(ctx, who)["swf"]["cursor_index"] != old, 5)
+        state = until(ctx, "the highlight moves", lambda: dialog(ctx, who),
+                      lambda row: [] if cursor(row) != old else [f"highlight stayed on row {old}"], 5)
     raise ctx.failure(f"[{who}] the highlight never reached {topic:X}")
-
-
-def recruit(ctx):
-    population.fresh(ctx, HOME_CELL)
-    pickup.connect(ctx)
-    human = spawn(ctx, int(LYDIA, 16))
-    initial = read(ctx, human)["host"]
-    if initial["human"] or initial["animal"]:
-        raise ctx.failure(f"Both vanilla aliases must start empty in this fixture: {initial}")
-    choose(ctx, "guest", human, RECRUIT)
-    check(ctx, human, "human", "guest")
-    close(ctx)
-    return human
-
-
-def run(ctx):
-    human = recruit(ctx)
-    dog = spawn(ctx, DOG)
-    ctx.activate_on("guest", dog["guest"])
-    check(ctx, dog, "animal", "guest")
-    choose(ctx, "host", human, WAIT)
-    check(ctx, human, "human", waiting=True)
-    choose(ctx, "host", human, FOLLOW)
-    ctx.wait_for("the host order clears Wait", lambda: not read(ctx, human)["host"]["wait_value"], 12)
-    close(ctx)
-    check(ctx, human, "human", "host")
-    check(ctx, dog, "animal", "guest")
-    choose(ctx, "guest", human, TRADE)
-    try:
-        ctx.wait_for("the guest opens this follower's pack",
-                     lambda: read(ctx, human)["guest"]["trade"] == human["guest"], 12)
-        if "ContainerMenu" in ctx.menus("host"):
-            raise ctx.failure("The witness opened the picker's inventory")
-        rows = read(ctx, human)
-        if any(row["leader"] != rows["host"]["player"] for row in rows.values()):
-            raise ctx.failure(f"Trading changed the leader: {rows}")
-    finally:
-        if "ContainerMenu" in ctx.menus("guest"):
-            ctx.tap_key("guest", TAB_KEY)
-    ctx.wait_for("the trade menu releases input", lambda: "ContainerMenu" not in ctx.menus("guest"), 8)
-    choose(ctx, "guest", human, DISMISS)
-    check(ctx, human, "human", dismissed=True)
-    check(ctx, dog, "animal", "guest")
-    close(ctx)
-
-
-def beside(actors, member, leader):
-    follower = population.one(actors, "subject", member)
-    player = population.one(actors, "subject", leader)
-    return (population.rendered(follower, "local") and population.rendered(player, "copy")
-            and math.dist(follower["position"], player["position"]) < 350)
 
 
 def idle(ctx):
     """A single teammate resting beside the guest can idle without repeated package resets."""
     human = recruit(ctx)
 
-    def sample():
-        status = ctx.player_command("host", {"cmd": "follower_status", "actor": human["host"]})
-        if status["ready"] and status["member"] and status["teammate"] and not status["waiting"]:
-            actors = ctx.player_command("host", {"cmd": "population"})["actors"]
-            if beside(actors, status["subject"], status["leader"]):
-                return status
+    def nearby():
+        status = read(ctx, {"host": human["host"]})["host"]
+        nearby = []
+        if status.get("ready"):
+            subjects = (status.get("subject"), status.get("leader"))
+            with observing("host population"):
+                population = ctx.player_command("host", {"cmd": "population"})
+            nearby = [a for a in field(population, "actors", list) if a.get("subject") in subjects]
+        return dict(status=status, actors=nearby)
 
-    initial = ctx.wait_for("the follower reaches its guest", sample, 20)
-    start = monotonic()
-    next_read = start
+    first = until(ctx, "the follower reaches its guest", nearby, followers.idle, 20)
+    start = next_read = monotonic()
 
     def quiet():
         nonlocal next_read
         if monotonic() < next_read:
             return False
-        current = sample()
-        if not current or any(initial[k] != current[k] for k in ("subject", "life", "leader", "restarts")):
-            raise ctx.failure(f"Follower moved away, changed leaders or restarted Follow. Before {initial}, now {current}")
-        next_read = monotonic() + 1
-        return monotonic() - start >= 30
+        try:
+            row = nearby()
+        except Missing as error:
+            raise Inconclusive(f"missing idle sample: {error}") from error
+        now = monotonic()
+        judge(ctx, "idle beside the guest", dict(row, seconds=now - start),
+              lambda current: followers.idle(current, first))
+        next_read = now + 1
+        return now - start >= 30
 
     ctx.wait_for("30 seconds beside the guest with zero Follow restarts", quiet, 40)
