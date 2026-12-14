@@ -99,3 +99,30 @@ class Review(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "No scenarios selected"):
             self.ctx.command_scenario(args)
         self.start_video.assert_not_called()
+
+
+class GameDisplay(unittest.TestCase):
+    def test_stale_socket_does_not_count_as_a_running_display(self):
+        # The X99 socket survived a stopped dummy server. Steam never got a working display.
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        ctx.allow_instance_user = Mock()
+        with (patch("coop_harness.runtime.Path.exists", return_value=True),
+              patch("coop_harness.runtime.Path.mkdir"),
+              patch("coop_harness.runtime.subprocess.run", side_effect=[Mock(returncode=1), Mock(returncode=0)]),
+              patch("coop_harness.runtime.subprocess.Popen") as launch):
+            ctx.ensure_virtual_display(_game=ctx.host)
+        launch.assert_called_once()
+        self.assertIn(ctx.host.display, launch.call_args.args[0])
+        ctx.allow_instance_user.assert_called_once_with(_game=ctx.host)
+
+    def test_a_live_display_is_reused(self):
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        ctx.allow_instance_user = Mock()
+        with (patch("coop_harness.runtime.Path.exists", return_value=True),
+              patch("coop_harness.runtime.subprocess.run", return_value=Mock(returncode=0)),
+              patch("coop_harness.runtime.subprocess.Popen") as launch):
+            ctx.ensure_virtual_display(_game=ctx.guest)
+        launch.assert_not_called()
+        ctx.allow_instance_user.assert_called_once_with(_game=ctx.guest)

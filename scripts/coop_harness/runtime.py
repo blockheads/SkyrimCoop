@@ -662,7 +662,18 @@ class Runtime:
         which reports a real 60 Hz mode: on Xvfb (0 Hz) DXVK divides by zero in Skyrim's renderer init."""
         _game = ctx.game(_game)
         socket = Path("/tmp/.X11-unix") / f"X{_game.display.lstrip(':')}"
-        if socket.exists():
+
+        def ready():
+            # A crashed Xorg can leave its socket behind. Let Xorg handle stale files itself.
+            if not socket.exists():
+                return False
+            try:
+                return subprocess.run(["xdpyinfo", "-display", _game.display], timeout=2,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            except subprocess.TimeoutExpired:
+                return False
+
+        if ready():
             ctx.allow_instance_user(_game=_game)
             return
         log_file = ROOT / "build/coop-test/xorg-display.log"
@@ -674,10 +685,10 @@ class Runtime:
         else:
             log("Using Xvfb (0 Hz, Skyrim will crash); run `coop_test.py setup-display` once for the dummy Xorg")
             command = ["Xvfb", _game.display, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"]
-        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         deadline = time.monotonic() + 10
-        while not socket.exists():
-            if time.monotonic() > deadline:
+        while not ready():
+            if server.poll() is not None or time.monotonic() > deadline:
                 raise ctx.failure(f"Off-screen X server did not start on {_game.display} (see {log_file})")
             time.sleep(0.1)
         ctx.allow_instance_user(_game=_game)
