@@ -8,6 +8,11 @@ from time import monotonic
 from . import pickup, population
 from .mount_trace import watch_drive, watch_ride
 from ..actions.input import aim_angles, key
+from ..actions.physics import place_before
+from ..checks import mounted_join as joining
+from ..checks.inventory import equals
+from ..checks.population import players
+from ..checks.session import field
 from ..checks.mounts import (
     PLAYERS, approach_problems, contact_problems, guest_can_turn, identities, release_problems, replacements,
     screen_problems, seat_problems, stop_problems, strides, walk_clear_problems,
@@ -15,6 +20,7 @@ from ..checks.mounts import (
 from ..checks.terrain import STOP_DISTANCE, STOP_SECONDS
 from ..common import CREATED_ID
 from ..errors import Inconclusive
+from ..evidence import check, observing, until
 from ..utilities import log
 
 HORSE = 0x109E3D
@@ -246,60 +252,70 @@ def mounted_join(ctx):
     """A solo Riverwood rider starts hosting. The guest rides along, then each player gets off with E."""
     population.fresh(ctx, "Riverwood")
     created = place_horse(ctx)
-
-    # Before hosting there is no mount port view or shared subject.
-    def actor(ref):
-        return ctx.player_command("host", {"cmd": "actor", "actor": ref})["actor"]
-
-    def rendered():
-        row = created(ctx.player_command("host", {"cmd": "population"})["actors"])
-        if population.rendered(row, "local") and actor(row["form"])["mod"]["fade_state"] == 0:
-            return row
-
-    horse = ctx.wait_for("the solo horse finishes fading in", rendered, 15)
-    form = horse["form"]
-    last = {}
-
-    def seated():
-        player = actor(0x14)
-        last.clear()
-        last.update(sit=player["state"]["sit_sleep"], riding=player["placement"]["riding"],
-                    changing=player["placement"]["getting_on_off"], ridden=actor(form)["placement"]["ridden"])
-        if last["sit"] != 3 or not last["riding"] or last["changing"] or not last["ridden"]:
-            return False
-        last.update(ctx.graph_bools("host", "bIsRiding", "bIsSynced"))
-        last["horse_synced"] = ctx.graph_bools("host", "bIsSynced", actor=form)["bIsSynced"]
-        return last["bIsRiding"] and not last["bIsSynced"] and not last["horse_synced"]
-
-    flank(ctx, "host", horse)
-    ctx.held_a_frame("host")
-    ctx.activate_ref("host", form, "horse")
-    ctx.wait_for("host seated before starting a session, both entry clips finished", seated, 15,
-                 explain=lambda: f"horse {form:X}, last solo readings {last}")
-    log(f"[host] solo seat on {form:X} handle {horse['handle']}, {last}")
+    horse = board_solo(ctx, created)
     connect(ctx)
     subject = shared_horse(ctx, created)
     with checked_ride(ctx, subject) as ride:
-        solo = ride.until("guest sees the host's adopted seat", lambda rows: seat_problems(rows, "1", adopted=True))
-        if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
-            raise ctx.failure("Hosting replaced the solo horse")
+        def adopted(rows):
+            current = rows["host"]["horse"]
+            if current.get("handle"):
+                check(ctx, "hosting kept the solo horse", current, lambda row: joining.original(row, horse))
+            return seat_problems(rows, "1", adopted=True)
+
+        solo = ride.until("guest sees the host's adopted seat", adopted)
         log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
         stopped = ride_together(ride, "host", "guest", solo, adopted=True)
         passenger_gets_off(ride, stopped, adopted=True)
         driver_gets_off(ride, "host", stopped)
 
 
+def board_solo(ctx, created):
+    # Before hosting there is no mount port view or shared subject.
+    def actor(form):
+        return field(ctx.player_command("host", {"cmd": "actor", "actor": form}), "actor", dict)
+
+    def placed():
+        with observing("solo horse"):
+            horse = created(ctx.player_command("host", {"cmd": "population"})["actors"])
+            fade = field(actor(horse["form"]), "mod", dict).get("fade_state") if horse else None
+            return dict(horse=horse, fade_state=fade)
+
+    horse = until(ctx, "the solo horse finishes fading in", placed, joining.ready, 15, setup=True)["horse"]
+    form = horse["form"]
+    flank(ctx, "host", horse)
+    ctx.held_a_frame("host")
+    ctx.activate_ref("host", form, "horse")
+
+    def seat():
+        with observing("solo seat"):
+            player, mount = actor(0x14), actor(form)
+            place = field(player, "placement", dict)
+            row = dict(form=form, sit=field(player, "state", dict).get("sit_sleep"), riding=place.get("riding"),
+                       changing=place.get("getting_on_off"), ridden=field(mount, "placement", dict).get("ridden"))
+            if not joining.link_problems(row):
+                row.update(ctx.graph_bools("host", "bIsRiding", "bIsSynced"))
+                row["horse_synced"] = ctx.graph_bools("host", "bIsSynced", actor=form).get("bIsSynced")
+            return row
+
+    last = until(ctx, "host seated before starting a session, both entry clips finished", seat, joining.seated,
+                 15, setup=True)
+    log(f"[host] solo seat on {form:X} handle {horse['handle']}, {last}")
+    return horse
+
+
 def connect(ctx):
     pickup.connect(ctx)
-    if ctx.player_command("guest", {"cmd": "status"})["session"].get("transfer") is not True:
-        raise ctx.failure("The guest did not install the host's world")
-    population.observe(ctx, "both player copies are animating before the ride",
-                       lambda h, g: population.player_ready(h, 2) and population.player_ready(g, 1), timeout=20)
+    with observing("guest transfer"):
+        transfer = field(ctx.player_command("guest", {"cmd": "status"}), "session", dict).get("transfer")
+    check(ctx, "guest installed the host's world", transfer, lambda value: equals(value, True, "transfer"))
+    population.census(ctx, "both player copies are animating before the ride",
+                      lambda h, g: players(h, g, 1, 2), timeout=20)
 
 
 def place_horse(ctx, heading=ROAD_HEADING):
-    before = ctx.player_command("host", {"cmd": "population"})["actors"]
-    existing = {row["form"] for row in before if row["base"] == HORSE}
+    with observing("horses before placement"):
+        before = ctx.player_command("host", {"cmd": "population"})["actors"]
+        existing = {row["form"] for row in before if row["base"] == HORSE}
     # The default Riverwood heading runs into trees, then a bank where even a solo horse bobs.
     # Set the heading before spawning. Both rides use the same unassisted W press.
     ctx.console_on("host", f"player.setangle z {heading}")
@@ -314,12 +330,8 @@ def place_horse(ctx, heading=ROAD_HEADING):
 
 
 def shared_horse(ctx, created):
-    def matched(host, guest):
-        owner = created(host)
-        copy = population.representative(host, guest, owner)
-        return population.follows(owner, copy) and copy["graph_tick"] > 0
-
-    rows = population.observe(ctx, "one new horse with a moving graph on the guest", matched, timeout=20)
+    rows = population.census(ctx, "one new horse with a moving graph on the guest",
+                             lambda h, g: joining.shared(h, g, created(h)), timeout=20)
     return created(rows["host"]["actors"])["subject"]
 
 
@@ -341,7 +353,7 @@ def flank(ctx, who, horse, other=None):
     # Dismount can leave the previous driver on the next player's usual approach.
     if other and not other["interaction"] and math.dist(near, other["position"][:2]) < 100:
         bearing += 180
-    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360)
+    place_before(ctx, who, horse["form"], FLANK_GAP, bearing=bearing % 360)
 
 
 def watch_from_flank(ride, who, *, swap=False):
@@ -380,9 +392,11 @@ def look_at(ctx, who, eye, position, height):
 def approach(ctx, subject, who):
     # Only stage the unmounted player. A flank shot below the saddle avoids selecting the driver.
     def here():
-        return read(ctx, who, subject)
+        nonlocal last
+        last = read(ctx, who, subject)
+        return last
 
-    before = here()
+    last = before = read(ctx, who, subject)
     if before["riders"][PLAYERS[who]]["interaction"]:
         raise ctx.failure(f"[{who}] still linked before staging: {before}")
     other = before["riders"]["1" if who == "guest" else "2"]
@@ -394,14 +408,14 @@ def approach(ctx, subject, who):
         gap = math.dist(row["riders"][PLAYERS[who]]["position"][:2], row["horse"]["position"][:2])
         return row.get("first_person") and abs(gap - FLANK_GAP) < 10
 
-    ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(here()))
+    ctx.wait_for(f"[{who}] beside the horse in first person", beside, 5, explain=lambda: str(last))
     aim_at_horse(ctx, subject, who, 75)
 
     def offered():
         row = here()
         return row["target"] == row["horse"]["form"] and row["ride_prompt"]
 
-    ctx.wait_for(f"[{who}] crosshair offers Ride on this horse", offered, 5, explain=lambda: str(here()))
+    ctx.wait_for(f"[{who}] crosshair offers Ride on this horse", offered, 5, explain=lambda: str(last))
 
 
 def drive(ride, driver, start, *, adopted=False):

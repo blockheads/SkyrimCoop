@@ -6,6 +6,9 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from ..checks.riders import RideReport, rider_motion
 from ..checks.terrain import bank_motion
 from ..checks.mounts import PLAYERS
+from ..checks.rides import smooth_riders
+from ..errors import GameCrash, Inconclusive, TestFailure
+from ..evidence import sample
 from ..objects import AnimTrace
 from ..utilities import log
 
@@ -135,3 +138,58 @@ def watch_ride(ride, section, *players, boarding=None, driver=None):
                 message = f"{section} INCONCLUSIVE ride evidence: {error}"
                 ride.missing.append(message)
                 log(message)
+
+
+def start_riders(ctx, rows):
+    """The recording has separate start and judge verbs. Keep one owner for the two draining buffers."""
+    if vars(ctx).get("_rider_watch"):
+        raise Inconclusive("rider recording already open")
+    forms = {who: [0x14, rows[who]["copy"]["form"]] for who in PLAYERS}
+    actors = {ctx.game(who).name: dict(zip(ids, ("player", "copy"))) for who, ids in forms.items()}
+    capture = RideCapture(ctx)
+    with ExitStack() as stack:
+        capture.animation = stack.enter_context(AnimTrace(ctx, "riders", actors, video=False))
+        capture.forms = forms
+        for who in PLAYERS:
+            capture.start(stack, who, forms[who])
+        capture.stack = stack.pop_all()
+        ctx._rider_watch = capture
+
+
+def stop_riders(ctx):
+    """Drain each buffer once even if the other game stopped answering."""
+    capture = vars(ctx).pop("_rider_watch", None)
+    if not capture:
+        return None
+    animation = capture.animation
+    try:
+        capture.stack.close()
+    except GameCrash:
+        raise
+    except (TestFailure, OSError) as error:
+        capture.gaps.append(f"animation trace: {error}")
+    events = {who: [e for e in animation.entries if e["game"] == ctx.game(who).name] for who in PLAYERS}
+    path = animation.dir / "riders.json"
+    try:
+        path.write_text(json.dumps(dict(forms=capture.forms, bodies=capture.rows, gaps=capture.gaps)) + "\n")
+    except OSError as error:
+        capture.gaps.append(f"cannot save {path}: {error}")
+    return capture, events, path
+
+
+def judge_riders(ctx, step, most, snap, forbid, pop):
+    recording = stop_riders(ctx)
+    if recording is None:
+        raise Inconclusive(f"{step}: watch_riders did not start")
+    capture, events, path = recording
+    report = smooth_riders(capture.forms, capture.rows, events, most, snap, forbid, pop)
+    report.missing.extend(capture.gaps)
+    for note in report.notes:
+        log(note)
+    row = dict(trace=str(path), most=most, snap=snap, forbid=list(forbid), pop=pop,
+               bodies={who: len(frames) for who, frames in capture.rows.items()}, notes=report.notes)
+    sample(ctx, step, row, report.failures, gaps=report.missing)
+    if report.failures:
+        raise ctx.failure(f"{step}: " + " | ".join(report.failures + report.missing))
+    if report.missing:
+        raise Inconclusive(f"{step}: " + " | ".join(report.missing))

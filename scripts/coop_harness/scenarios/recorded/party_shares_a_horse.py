@@ -2,6 +2,9 @@
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261117-175049-party-shares-a-horse.jsonl, 32 calls (scripts/check_scenarios.py)
+from ...errors import cleanup
+from ..mount_trace import stop_riders
+
 NAME = 'party-shares-a-horse'
 TAGS = ['mounts', 'movement', 'ownership', 'scene']
 DOC = 'The party shares a horse: the host drives, the guest boards it with Activate and rides along seated on both games, the host drives them both, then gets off and the guest is off with it.'
@@ -36,5 +39,9 @@ def run(ctx):
         ctx.horse_owned_by(horse='horse', owner='host')
         ctx.riders_smooth(step='the host gets off')
     finally:
-        ctx.remove('horse')
-        ctx.unstage()
+        with cleanup(ctx):
+            stop_riders(ctx)
+        with cleanup(ctx):
+            ctx.remove('horse')
+        with cleanup(ctx):
+            ctx.unstage()
