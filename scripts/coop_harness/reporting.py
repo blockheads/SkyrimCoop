@@ -1,4 +1,5 @@
 """Reporting for the co-op harness."""
+from dataclasses import dataclass, field
 import hashlib
 import json
 import sys
@@ -12,8 +13,31 @@ from .common import (
     VANILLA_HARNESS,
     duo_plugins,
 )
-from .errors import Inconclusive, TestFailure
+from .errors import TestFailure
 from .utilities import atomic_write
+
+
+@dataclass
+class FlowResult:
+    name: str
+    seconds: float
+    failures: list
+    restored: bool
+    checkpoint: dict
+    controls: dict = field(default_factory=dict)
+
+    @property
+    def verdict(self):
+        if not self.failures:
+            return "PASS"
+        if any(isinstance(error, TestFailure) and error.verdict == "FAIL" for _, error in self.failures):
+            return "FAIL"
+        return "INCONCLUSIVE"
+
+    @property
+    def text(self):
+        details = " | ".join(f"{phase}: {error}" for phase, error in self.failures)
+        return f"{self.verdict} ({details})" if details else self.verdict
 
 
 def deployed_hashes(install):
@@ -28,8 +52,6 @@ def deployed_hashes(install):
 
 class Reporting:
     def record_boot(ctx, args, folder, launch):
-        if launch["dll_sha256"] != deployed_hashes(ctx.host.install):
-            raise Inconclusive("the deployed DLLs changed while the duo was starting")
         boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
         boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
                     folder=str(folder), revision=ctx.git_head(ref="--verify"), runtime=str(SKYRIM_VERSION),

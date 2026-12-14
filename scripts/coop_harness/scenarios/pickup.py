@@ -87,12 +87,15 @@ def taken(before, after, taker, quantity):
     return True
 
 
-def run(ctx, *, ref=None, taker="guest", quantity=1):
-    """Activate one placed stack. Both games lose the reference and only the taker gains its full count."""
+def validate_stack(ctx, ref, quantity):
     if type(ref) is not int or not 0 < ref < 0xFF000000:
         raise ctx.failure("Specify --object with a nonzero, placed reference form ID in hex")
     if type(quantity) is not int or not 0 < quantity <= 0x7FFFFFFF:
         raise ctx.failure("--quantity must be a positive stack count")
+
+
+def run(ctx, *, ref, taker="guest", quantity=1):
+    """Activate one placed stack. Both games lose the reference and only the taker gains its full count."""
     connect(ctx)
 
     def observe(step, check):

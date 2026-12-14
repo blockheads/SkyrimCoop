@@ -27,6 +27,7 @@ from coop_harness.registry import Registry
 from coop_harness.scenarios import arrival, carry, dialogue, pickup, population
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
+from coop_harness.test_lock_orders import status as lock_status
 
 
 class Harness(unittest.TestCase):
@@ -1230,6 +1231,9 @@ class PlacedPickup(unittest.TestCase):
         self.addCleanup(self.ctx.close)
         controls = tempfile.TemporaryDirectory()
         self.addCleanup(controls.cleanup)
+        self.ctx.new_run_dir = Mock(return_value=Path(controls.name))
+        self.ctx.trail_marks = self.ctx.failure_digest = Mock()
+        self.ctx.collect_logs = self.ctx.record_flow_history = Mock()
         for game in self.ctx.games:
             game.control = Path(controls.name) / (game.name or "host")
             game.control.mkdir()
@@ -1240,7 +1244,7 @@ class PlacedPickup(unittest.TestCase):
 
     @staticmethod
     def status(player_id=0, request=""):
-        return dict(ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"timeouts": 0},
+        return dict(lock_status(), ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"timeouts": 0},
                     player=dict(has_3d=True, position=[0, 10, 20], health=90),
                     session=dict(state="ready" if player_id else "idle", request=request, world_ready=True,
                                  port=4141 if player_id else 0),

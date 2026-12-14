@@ -31,14 +31,17 @@ def stop_video(process):
 
 
 @contextmanager
-def review(ctx, names):
+def review(ctx, names, folder=None):
     """Record continuously across setup, input, waits and cleanup. Keep the original failure."""
-    folder = ctx.new_run_dir("review")
+    folder = folder or ctx.new_run_dir("review")
     start = controls.mark(ctx)
     previous = ctx.observe
     events, videos, gaps = [], {}, []
 
     def observe(event, **data):
+        nonlocal failure
+        if event == "finding" and failure is None:
+            failure = data["error"]
         events.append(dict(t=data.pop("requested_us", time.time_ns() // 1000), event=event, **data))
         if event not in ("key", "mouse"):
             previous(event, **data)

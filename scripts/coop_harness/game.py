@@ -204,11 +204,13 @@ class Game:
             self.rpc_connections.pop(key, None)
             return None
 
-    def read_status(self):
+    def read_status(self, *, live=False):
         response = self.rpc({"cmd": "status"})
         if response and response.get("ok"):
             # The local harness returns the heartbeat directly. The full harness wraps it in "status".
             return response.get("status", response)
+        if live:
+            return None
         try:
             status = json.loads((self.control / "status.json").read_text())
         except (OSError, ValueError):

@@ -45,11 +45,7 @@ def run(ctx):
         ctx.wait_for(reason, lambda: predicate(read()), seconds, explain=lambda: f"last observations {rows}")
         log(f"{reason} {rows}")
 
-    for who, x, y in (("host", -290, -232), ("guest", -340, -337)):
-        if carry.read(ctx, who).get("cell") != carry.INN:
-            raise ctx.failure("Load both games with --cell RiverwoodSleepingGiantInn")
-        ctx.console_on(who, f"player.setpos x {x}")
-        ctx.console_on(who, f"player.setpos y {y}")
+    carry.place_at_tankard(ctx)
     wait("Both games see the same loose tankard", lambda r: pickup.available(r, 1)
          and all(row.get("body") for row in r.values()))
     before = dict(rows)

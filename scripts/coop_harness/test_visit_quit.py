@@ -12,6 +12,7 @@ from .errors import TestFailure
 from .registry import Registry
 from .scenarios import quit, visit_quit
 from .session import Session
+from .test_lock_orders import status
 
 
 def poll(label, predicate, timeout, **kwargs):
@@ -175,11 +176,20 @@ class VisitQuit(unittest.TestCase):
         steps = Mock()
         ctx.registry.add("native-arrival", ["session"], steps.enter, fixture="loaded")
         ctx.registry.add("solo-save", ["save"], steps.solo, fixture="loaded")
+        for game in ctx.games:
+            game.control = game.my_games
+            game.read_status = Mock(return_value=status())
+        ctx.new_run_dir = Mock(return_value=ctx.host.my_games)
+        ctx.record_flow_history = Mock()
+        ctx.collect_logs = Mock()
+        ctx.trail_marks = ctx.failure_digest = Mock()
         ctx.check_copy_waits = steps.counters
         args = SimpleNamespace(names=["native-arrival"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
         with patch.object(visit_quit, "run", steps.quit):
             ctx.command_scenario(args)
-            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters(), call.quit(ctx, "guest", steps.enter.return_value)])
+            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}),
+                                                 call.quit(ctx, "guest", steps.enter.return_value),
+                                                 call.counters({"": status()})])
             steps.reset_mock()
             steps.counters.side_effect = TestFailure("late copy")
             with self.assertRaisesRegex(TestFailure, "late copy"):

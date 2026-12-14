@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from .errors import Inconclusive, TestFailure as Failure
 from .session import Session
+from .test_lock_orders import status
 from .video import review
 
 
@@ -21,6 +22,12 @@ class Review(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.folder = Path(directory.name)
         self.ctx.new_run_dir = Mock(return_value=self.folder)
+        for game in self.ctx.games:
+            game.control = self.folder / (game.name or "host")
+            game.read_status = Mock(return_value=status())
+        self.ctx.record_flow_history = Mock()
+        self.ctx.collect_logs = Mock()
+        self.ctx.trail_marks = Mock()
         self.ctx.observe = self.observer = Mock()
         self.captures = []
         recording = patch("coop_harness.video.start_video", side_effect=self.start)
@@ -54,13 +61,16 @@ class Review(unittest.TestCase):
             self.ctx.command_scenario(args)
         report = self.report()
         self.assertEqual(report["videos"], {"host": 1777000000.25, "guest": 1777000000.25})
-        self.assertEqual([e["event"] for e in report["events"]], ["checkpoint", "key", "mouse", "mouse"])
-        self.assertEqual(report["events"][1]["screen"], "guest")
+        events = [e for e in report["events"] if e["event"] in ("checkpoint", "key", "mouse")]
+        self.assertEqual([e["event"] for e in events], ["checkpoint", "key", "mouse", "mouse"])
+        self.assertEqual(events[1]["screen"], "guest")
         self.assertEqual(report["controls"]["keyboard"], 1)
         self.assertEqual(report["controls"]["mouse"], 2)
         self.assertEqual(report["controls"]["input"], 0)
-        self.assertEqual(report["events"][1]["t"], self.request)
-        self.observer.assert_called_once_with("checkpoint", description="boarding")
+        self.assertEqual(events[1]["t"], self.request)
+        self.observer.assert_any_call("checkpoint", description="boarding")
+        self.assertEqual(self.observer.call_args.args, ("result",))
+        self.assertFalse(any(c.args[0] in ("key", "mouse") for c in self.observer.call_args_list))
         self.assertIs(self.ctx.observe, self.observer)
         self.assertFalse(hasattr(self.ctx, "review_dir"))
         for process in self.captures:

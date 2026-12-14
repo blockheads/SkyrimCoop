@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from . import arrival, native_save
 from ..common import ACTIVATE_KEY, DOWN_KEY, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
+from ..errors import Inconclusive
 from ..utilities import log
 
 
@@ -104,7 +105,7 @@ def run(ctx):
     """Journal new and overwrite, F5 and F9, a door autosave and Continue. Distinct gold proves each load."""
     folder = native_save.save_path(ctx, "", "probe").parent
     if save_entries(folder):
-        raise ctx.failure(f"solo-save requires an empty test Saves directory: {folder}")
+        raise Inconclusive(f"solo-save requires an empty test Saves directory: {folder}")
     refusals(ctx)
 
     def read():

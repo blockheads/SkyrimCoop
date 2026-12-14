@@ -18,7 +18,7 @@ from .common import (
     ROOT,
     SYNCED_QUEST_FLAGS,
 )
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
                           sliding_actors, unwatched_games)
 from .utilities import log
@@ -48,6 +48,19 @@ def lock_audit_problem(sample):
         return f"incomplete lock audit, received {len(reports)} of {sample['report_count']} reports"
     return None
 
+
+def check_lock_orders(ctx, new_locks):
+    """A live overlap is always fatal. An unreviewed order is fatal when our code is involved."""
+    for game, report, ours in new_locks:
+        if KEPT_APART in report and not ours:
+            log(f"lock order the frame keeps apart (not a failure; live overlaps still fail) on {game}: {report}")
+        elif not ours:
+            log(f"warning: engine-only lock-order pattern on {game}: {report}")
+    # Live: the two orders overlapped in this run (the deadlock's precondition), ours or the engine's.
+    if live_locks := [f"{game}: {report}" for game, report, _ in new_locks if "live lock order inversion" in report]:
+        raise ctx.failure("lock order overlapped live: " + " | ".join(live_locks))
+    if ours_locks := [f"{game}: {report}" for game, report, ours in new_locks if ours]:
+        raise ctx.failure("lock order (our code on the stack): " + " | ".join(ours_locks))
 
 class Observations:
     def check_dialogue_trace(ctx):
@@ -321,13 +334,14 @@ class Observations:
         # "A vs B" and "B vs A" are one pair: the checker names whichever thread it met first.
         return patterns | {" vs ".join(reversed(p.split(" vs "))) for p in patterns if " vs " in p}
 
-    def lock_order_reports(ctx):
+    def lock_order_reports(ctx, samples=None):
         """{sites: (game, report, ours)} over both games, without reviewed patterns."""
         known = ctx.known_lock_patterns()
         found = {}
-        for name in ("", "client"):
+        for name in (("", "client") if samples is None else samples):
             game = ctx.game(name)
-            sample = (game.read_status() or {}).get("lock_order")
+            status = game.read_status() if samples is None else samples[name]
+            sample = (status or {}).get("lock_order")
             # A worker may have reserved a report just before its text was published.
             if (isinstance(sample, dict) and isinstance(sample.get("reports"), list)
                     and type(sample.get("report_count")) is int and sample["report_count"] > len(sample["reports"])):
@@ -336,6 +350,8 @@ class Observations:
                 if lock_audit_disabled(sample):
                     log(f"[{name or 'host'}] {issue}")
                     continue
+                if samples is not None:
+                    raise Inconclusive(f"[{name or 'host'}] {issue}")
                 raise ctx.failure(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
             overlapped = sample["stretches_overlapped"]

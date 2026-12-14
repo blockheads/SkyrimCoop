@@ -35,7 +35,7 @@ from .common import (
 )
 from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
 from .reporting import deployed_hashes
@@ -174,7 +174,8 @@ class Commands:
         load_only = getattr(args, "load_only", False)
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
-        if args.keep_running:
+        keep = args.keep_running
+        if keep:
             launch = dict(started=time.time(), prior_crashes={
                 game.name: [path.name for path in ctx.crash_logs(game.name)] for game in ctx.games})
         passed = False
@@ -189,10 +190,14 @@ class Commands:
                 join_at_menu = args.save and name and not load_only
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
                 started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
-                if args.keep_running and not name:
+                if keep and not name:
                     # Only a replacement duo invalidates restart options. Some flows restart just the host.
                     (ctx.host.control / BOOT_FILE).unlink(missing_ok=True)
                     launch["dll_sha256"] = deployed_hashes(ctx.host.install)
+                elif keep and launch["dll_sha256"] != deployed_hashes(ctx.host.install):
+                    # Both launches succeeded. Never leave a pair of uncertain provenance for the next command.
+                    keep = False
+                    raise Inconclusive("the deployed DLLs changed while the duo was starting")
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
@@ -266,7 +271,7 @@ class Commands:
             for name in ("", "client"):
                 _game = ctx.game(name)
                 ctx.collect_logs(run_dir, _game=_game)
-            if args.keep_running:
+            if keep:
                 log(f"Both games keep running. Watch: `{sys.argv[0]} watch` (host) / `{sys.argv[0]} watch --instance client`; "
                     f"end with `{sys.argv[0]} stop`")
             else:
@@ -654,7 +659,7 @@ class Commands:
         return result
 
     def soak_facts(ctx, rounds):
-        crashes, locks, failures = set(), set(), set()
+        crashes, locks, failures, incomplete = set(), set(), set(), set()
         for round_ in rounds:
             crashes.update(crash["signature"] for crash in round_.get("crashes", []))
             for sample in [round_.get("before", {}), round_.get("after", {})] + [
@@ -666,13 +671,18 @@ class Commands:
                         match = LOCK_PATTERN.match(report)
                         sites = match.group(3) if match else report
                         locks.add(" vs ".join(sorted(sites.split(" vs "))))
-            failures.update(entry["name"] for entry in round_.get("scenarios", []) if entry.get("result", "").startswith("FAIL"))
-        return crashes, locks, failures
+            for entry in round_.get("scenarios", []):
+                result = entry.get("result", "")
+                if result.startswith("FAIL"):
+                    failures.add(entry["name"])
+                elif result.startswith("INCONCLUSIVE"):
+                    incomplete.add(entry["name"])
+        return crashes, locks, failures, incomplete
 
     def soak_summary(ctx, rounds, previous, memory_rounds=None):
         facts, old = ctx.soak_facts(rounds), ctx.soak_facts(previous)
         summary = {key: sorted(current - known) for key, current, known in zip(
-            ("new_crash_signatures", "new_lock_patterns", "first_failures"), facts, old)}
+            ("new_crash_signatures", "new_lock_patterns", "first_failures", "first_inconclusive"), facts, old)}
         growth = []
         for role in ("host", "guest"):
             values = []
@@ -692,11 +702,12 @@ class Commands:
     def soak_summary_line(ctx, summary):
         findings = [f"{len(summary[key])} {label[:-1] if len(summary[key]) == 1 else label}" for key, label in (
             ("new_crash_signatures", "new crash signatures"), ("new_lock_patterns", "new lock patterns"),
-            ("first_failures", "first failures"), ("memory_growth", "memory growth trends"),
+            ("first_failures", "first failures"), ("first_inconclusive", "new inconclusive results"),
+            ("memory_growth", "memory growth trends"),
             ("round_errors", "round errors")) if summary[key]]
         return ", ".join(findings) or "nothing new"
 
-    def soak_crashes(ctx, before, directory):
+    def collect_crashes(ctx, before, directory):
         found = []
         for name, role in (("", "host"), ("client", "guest")):
             for path in ctx.crash_logs(name):
@@ -832,7 +843,7 @@ class Commands:
                             entry["result"] = "FAIL (round aborted: " + round_.get("error", "interrupted") + ")"
                     round_["not_run"] = round_["order"][len(round_["attempted_order"]):]
                     round_["complete"] = not round_["not_run"] and len(round_["scenarios"]) == len(names)
-                    round_["crashes"] = ctx.soak_crashes(crash_before, round_dir)
+                    round_["crashes"] = ctx.collect_crashes(crash_before, round_dir)
                     for name in ("", "client"):
                         _game = ctx.game(name)
                         ctx.collect_logs(round_dir, _game=_game)

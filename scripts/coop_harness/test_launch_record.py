@@ -37,7 +37,7 @@ class LaunchRecord(unittest.TestCase):
         ctx.crash_logs = Mock(return_value=[])
         ctx.prefix_processes = Mock(return_value=[])
         ctx.shown = Mock(return_value=False)
-        for operation in ("check_prerequisites", "ensure_virtual_display", "deploy_dll", "deploy_crash_logger",
+        for operation in ("stop_game", "check_prerequisites", "ensure_virtual_display", "deploy_dll", "deploy_crash_logger",
                           "prepare_prefix", "start_game", "await_launch", "collect_logs", "check_for_crash"):
             setattr(ctx, operation, Mock())
 
@@ -94,3 +94,5 @@ class LaunchRecord(unittest.TestCase):
         self.assertEqual(aborted.exception.code, 1)
         self.assertIn("INCONCLUSIVE: the deployed DLLs changed", output.getvalue())
         self.assertFalse(self.record.exists())
+        self.assertEqual(self.ctx.stop_game.call_count, 2)
+        self.assertFalse(any(c.kwargs["_game"] is self.ctx.guest for c in self.ctx.await_launch.call_args_list))

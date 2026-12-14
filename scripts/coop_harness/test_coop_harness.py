@@ -30,6 +30,16 @@ def observe(label, predicate, timeout, **kwargs):
 
 
 class FlowVerdicts(unittest.TestCase):
+    def test_soak_distinguishes_new_inconclusive_runs_from_confirmed_failures(self):
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        cases = [dict(name="ride", result="INCONCLUSIVE (setup: no ride)"),
+                 dict(name="arrive", result="FAIL (missing copy)"), dict(name="take", result="PASS")]
+        summary = ctx.soak_summary([dict(index=1, scenarios=cases)], [])
+        self.assertEqual(summary["first_failures"], ["arrive"])
+        self.assertEqual(summary["first_inconclusive"], ["ride"])
+        self.assertIn("inconclusive", ctx.soak_summary_line(summary))
+
     def test_known_violation_takes_priority_over_missing_evidence_in_any_order(self):
         absent = ("setup", Inconclusive("wrong cell"))
         bug = ("postcheck", TestFailure("copy drifted"))

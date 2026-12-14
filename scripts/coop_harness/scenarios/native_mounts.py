@@ -143,7 +143,7 @@ class Ride:
         except Exception:
             if self.last:
                 try:
-                    folder = vars(self.ctx).get("review_dir") or self.ctx.new_run_dir("mounts")
+                    folder = vars(self.ctx).get("run_dir") or vars(self.ctx).get("review_dir") or self.ctx.new_run_dir("mounts")
                     path = folder / "last.json"
                     path.write_text(json.dumps(self.last, indent=2) + "\n")
                     log(f"Last mount observations: {path}")

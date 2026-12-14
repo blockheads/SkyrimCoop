@@ -73,6 +73,26 @@ files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fa
   M3, M4 and M7 exercise the three exits above. The last observations on a wait failure
   go to `last.json`. A timeout can occur after an earlier motion failure.
 
+## Fresh-world results
+
+`duo --load-only --keep-running` records the launch options, both processes, revision,
+installed DLL hashes, and pre-existing crash logs in `boot.json`. The revision identifies
+the checkout. Use the hashes to compare actual deployments. The
+[fresh-world runner](../../scripts/coop_harness/loaded.py) checks the record before
+the action. Start a new pair for each scenario. The placed pickup can use another
+reference in its existing session.
+
+Open the path printed as `Evidence`. Start with `result.json` and its [verdict](#which-tests-actually-run).
+The control totals separate keyboard and mouse requests from RPC inputs and staging.
+The final socket readings are in `final.json`. The copied status files can lag those
+readings. On failure, check `at-failure.json` for the first problem before later checks
+or cleanup. The folder also holds the launch record when available, game logs, crash
+reports, available traces and optional [recordings](#record-a-whole-ride). The original
+launch folder is named in `boot.json`. A manual launch without that file cannot establish
+which revision ran or which crashes predated startup.
+
+Fresh runs also append a history row. They never advance the shuffled gate streak.
+
 ## Before the pilot
 
 In `20261213-160728-duo`, each player drove the other at least 300 units in Riverwood. The guest

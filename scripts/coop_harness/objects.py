@@ -58,7 +58,7 @@ class AnimTrace:
     def __enter__(self):
         ctx = self.session
         _game = ctx.host
-        folder = getattr(ctx, "review_dir", TRACES)
+        folder = vars(ctx).get("run_dir") or getattr(ctx, "review_dir", TRACES)
         self.dir = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
         self.dir.mkdir(parents=True, exist_ok=True)
         if self.video:

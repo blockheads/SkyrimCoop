@@ -17,22 +17,21 @@ from .common import (
     BOOT_OPTIONS,
     CLIENT_USER,
     HISTORY_FILE,
-    KEPT_APART,
     ROOT,
     TEST_HOME,
     TEST_ITEMS,
 )
 from .errors import Inconclusive, TestFailure
+from .loaded import run_loaded
+from .observations import check_lock_orders
 from .registry import ScenarioPlan
+from .reporting import FlowResult
 from .video import review
 from .comparisons import (
     describe_world_differences,
     world_pairs,
 )
 from .utilities import log
-
-
-from dataclasses import dataclass, field
 
 
 def report_text(name, result):
@@ -87,29 +86,6 @@ def summarize_history(records, *, gate_streak=5):
         entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
         entry["gate_ready"] = entry["shuffled_streak"] >= gate_streak
     return stats
-
-
-@dataclass
-class FlowResult:
-    name: str
-    seconds: float
-    failures: list
-    restored: bool
-    checkpoint: dict
-    controls: dict = field(default_factory=dict)
-
-    @property
-    def verdict(self):
-        if not self.failures:
-            return "PASS"
-        if any(isinstance(error, TestFailure) and error.verdict == "FAIL" for _, error in self.failures):
-            return "FAIL"
-        return "INCONCLUSIVE"
-
-    @property
-    def text(self):
-        details = " | ".join(f"{phase}: {error}" for phase, error in self.failures)
-        return f"{self.verdict} ({details})" if details else self.verdict
 
 
 class Runner:
@@ -240,25 +216,33 @@ class Runner:
         coop_report.main([str(ctx.reports_folder("")), str(ctx.reports_folder("client")), "--id", folder.name, "--since", "30"])
         return folder.name
 
-    def check_copy_waits(ctx):
+    def check_copy_waits(ctx, samples=None):
         """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload."""
-        problems = []
-        for game in ctx.games:
-            name = game.name or "host"
-            status = game.read_status() or {}
+        if samples is None:
+            samples = {game.name: game.read_status() for game in ctx.games}
+        failures, gaps = [], []
+        for instance, status in samples.items():
+            name = instance or "host"
+            if not status:
+                failures.append(f"{name} did not answer the final status request")
+                continue
             unverified = status.get("unverified_callers")
-            if type(unverified) is not int or unverified != 0:
-                problems.append(f"{name} unverified_callers={unverified!r}")
-            report = status.get("copy_waits", {})
-            count = report.get("timeouts")
+            if type(unverified) is not int or unverified < 0:
+                gaps.append(f"{name} unverified_callers={unverified!r}")
+            elif unverified:
+                failures.append(f"{name} unverified_callers={unverified}")
+            report = status.get("copy_waits")
+            count = report.get("timeouts") if isinstance(report, dict) else None
             if type(count) is not int or count < 0:
-                problems.append(f"{name} missing final copy counters")
+                gaps.append(f"{name} missing final copy counters")
             elif count:
-                problems.append(f"{name} revealed {count} late (one-second copy deadline)")
+                failures.append(f"{name} revealed {count} late (one-second copy deadline)")
             else:
                 log(f"{name} copy_waits: {report}")
-        if problems:
-            raise ctx.failure("native checks: " + " | ".join(problems))
+        if failures:
+            raise ctx.failure("native checks: " + " | ".join(failures + gaps))
+        if gaps:
+            raise Inconclusive("native checks: " + " | ".join(gaps))
 
     def comparison_checks(ctx, known_world, known_locks, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
@@ -277,30 +261,22 @@ class Runner:
                 raise ctx.failure(described)
             log(described + " (outside this flow's own checks)")
         ctx.check_copy_waits()
-        new_locks = ctx.new_lock_orders(known_locks)
-        for game, report, ours in new_locks:
-            if KEPT_APART in report and not ours:
-                log(f"lock order the frame keeps apart (not a failure; live overlaps still fail) on {game}: {report}")
-            elif not ours:
-                log(f"warning: engine-only lock-order pattern on {game}: {report}")
-        # Live: the two orders overlapped in this run (the deadlock's precondition), ours or the engine's.
-        if live_locks := [f"{game}: {report}" for game, report, _ in new_locks if "live lock order inversion" in report]:
-            raise ctx.failure("lock order overlapped live: " + " | ".join(live_locks))
-        if ours_locks := [f"{game}: {report}" for game, report, ours in new_locks if ours]:
-            raise ctx.failure("lock order (our code on the stack): " + " | ".join(ours_locks))
+        check_lock_orders(ctx, ctx.new_lock_orders(known_locks))
 
-    def keep_failure(ctx, name, error):
+    def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
         if not getattr(error, "status", None):
             error.status = {}
             for game in ctx.games:
                 with contextlib.suppress(Exception):
                     error.status[game.name] = game.read_status()
-        directory = TEST_HOME / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
-        directory.mkdir(parents=True)
+        if directory is None:
+            directory = TEST_HOME / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+            directory.mkdir(parents=True)
         path = directory / "at-failure.json"
         path.write_text(json.dumps({"name": name, "phase": getattr(error, "phase", None) or ctx.phase,
-                                    "checkpoint": getattr(error, "checkpoint", None), "error": str(error),
+                                    "checkpoint": getattr(error, "checkpoint", None) or ctx.CURRENT_STEP["description"],
+                                    "error": str(error),
                                     "controls": controls.evidence(ctx, ctx.control_start),
                                     "status": error.status}, indent=2) + "\n")
         log(f"Failure evidence: {path}")
@@ -443,7 +419,7 @@ class Runner:
         except SystemExit:
             raise ctx.failure("the duo did not boot again")
         if problems := ctx.settle_baseline():
-            raise ctx.failure("the booted duo is not at the baseline: " + " | ".join(problems))
+            raise Inconclusive("the booted duo is not at the baseline: " + " | ".join(problems))
         return ctx.check_world()
 
     def save_baseline(ctx):
@@ -494,28 +470,22 @@ class Runner:
             if quitter:
                 print(f"  then {quitter} quits to desktop")
             return
+        if names == ["placed-pickup"]:
+            from .scenarios.pickup import validate_stack
+            validate_stack(ctx, pickup.get("ref"), pickup.get("quantity", 1))
         ctx.control_start = controls.mark(ctx)
         previous = ctx.observe
         ctx.observe = getattr(args, "observe", previous)
         try:
-            with review(ctx, names) if getattr(args, "review", False) else contextlib.nullcontext():
-                ctx.run_selected(args, names, loaded, pickup, quitter)
+            recording = getattr(args, "review", False)
+            if loaded:
+                return run_loaded(ctx, names[0], pickup, quitter, recording)
+            with review(ctx, names) if recording else contextlib.nullcontext():
+                ctx.run_selected(args, names)
         finally:
             ctx.observe = previous
 
-    def run_selected(ctx, args, names, loaded, pickup, quitter):
-        if loaded:
-            # These games have no actor fixture, graph monitor or restorable save.
-            try:
-                entered = ctx.registry[names[0]].run(ctx, **pickup)
-                ctx.check_copy_waits()
-                if quitter:
-                    from .scenarios import visit_quit
-                    visit_quit.run(ctx, quitter, entered)
-            finally:
-                log(f"=== {names[0]} controls — {controls.describe(controls.evidence(ctx, ctx.control_start))}")
-            log(f"{names[0]}: PASS")
-            return
+    def run_selected(ctx, args, names):
         for game in ctx.games:
             if not game.read_status():
                 raise ctx.failure(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
@@ -545,7 +515,7 @@ class Runner:
                 baseline_world = ctx.check_world()
             elif problems := ctx.settle_baseline(timeout=20.0 if scene else 8.0):
                 if getattr(args, "no_restart", False):
-                    raise ctx.failure("cannot reach the baseline before the first scenario: " + " | ".join(problems))
+                    raise Inconclusive("cannot reach the baseline before the first scenario: " + " | ".join(problems))
                 log("the games are off the baseline before the first scenario (" + " | ".join(problems) + ")")
                 baseline_world = ctx.restart_duo()
             else:

@@ -182,9 +182,13 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   Check `harness.route` and `harness.staging`, the transcript and the resulting native state.
   For example, `store` can stage inventory directly. It cannot demonstrate that the menu works.
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
-  `copy_waits.timeouts` on both games. Missing counters or nonzero values fail this check.
-  A `loaded` fixture runs its own assertions and this final check, outside the normal batch's
-  graph monitor, baseline restoration and lock comparison.
+  `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
+  counter makes it inconclusive. Both outcomes exit nonzero.
+- A [loaded fixture](../../scripts/coop_harness/loaded.py) takes a fresh socket reading
+  on each game after the action, even when the action failed. It checks the counters and
+  the lock reports from startup onward. An intentional quit checks both games before
+  closing one and checks the survivor again. These games have no baseline to restore
+  and no batch graph monitor. See the [run files](duo-tests.md#fresh-world-results).
 
 #### Lock and freeze reports
 

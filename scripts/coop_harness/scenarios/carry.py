@@ -4,6 +4,7 @@ import time
 
 from . import pickup
 from ..actions.input import aim_angles, key
+from ..errors import Inconclusive
 from ..utilities import log
 
 TANKARD = 0x00060185
@@ -93,6 +94,15 @@ def aim(ctx, who):
     raise ctx.failure(f"[{who}] could not aim at {TANKARD:08X}: {row}")
 
 
+def place_at_tankard(ctx):
+    for who in pickup.PLAYERS:
+        if read(ctx, who).get("cell") != INN:
+            raise Inconclusive(f"[{who}] load both games with --cell RiverwoodSleepingGiantInn")
+    for who, x, y in (("host", -290, -232), ("guest", -340, -337)):
+        ctx.console_on(who, f"player.setpos x {x}")
+        ctx.console_on(who, f"player.setpos y {y}")
+
+
 def run(ctx):
     """Walk and turn with a tankard. Another player's hold fails and their next tap takes it."""
     pickup.connect(ctx)
@@ -110,11 +120,7 @@ def run(ctx):
         log(f"{label}: {rows}")
         return rows
 
-    for who, x, y in (("host", -290, -232), ("guest", -340, -337)):
-        if read(ctx, who).get("cell") != INN:
-            raise ctx.failure("Load both games with --cell RiverwoodSleepingGiantInn")
-        ctx.console_on(who, f"player.setpos x {x}")
-        ctx.console_on(who, f"player.setpos y {y}")
+    place_at_tankard(ctx)
 
     before = observe("one copy on each game and a loose tankard",
                      lambda r: pickup.available(r, 1) and all(row.get("body") for row in r.values())
