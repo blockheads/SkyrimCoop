@@ -199,7 +199,7 @@ def spawn(ctx):
         copy = population.representative(host, guest, owner)
         return population.follows(owner, copy)
 
-    rows = population.inspect_actors(ctx, "guest sees the host wolf on the hall floor", copied)
+    rows = population.observe(ctx, "guest sees the host wolf on the hall floor", copied)
     owner = population.one(rows["host"]["actors"], "form", form)
     copy = population.one(rows["guest"]["actors"], "subject", owner["subject"])
     return owner, copy
@@ -249,14 +249,14 @@ def prepare(ctx, attacker):
     if rows["guest"]["attacker"]["weapon_state"] == WEAPON_SHEATHED:
         ctx.key_on("guest", "r")
     rows = inspect_actors(ctx, "guest draws the sword", lambda r: equipped(r)
-                   and r["guest"]["attacker"]["weapon_state"] == WEAPON_DRAWN, **subjects)
+                          and r["guest"]["attacker"]["weapon_state"] == WEAPON_DRAWN, **subjects)
     wolf = rows["host"]["victim"]
     if (wolf["form"] != owner["form"] or rows["guest"]["victim"]["form"] != copy["form"]
             or rows["guest"]["attacker"]["form"] != 0x14 or wolf["health"] <= 3 or wolf["dead"]):
         raise ctx.failure(f"unexpected actors before staging the blow {rows}")
     ctx.console_on("host", f"{wolf['form']:08X}.damageav health {wolf['health'] - 3:.0f}")
     ready = inspect_actors(ctx, "active restrained wolf at 3 HP picked by the guest's killing swing",
-                    eligible, **subjects)
+                           eligible, **subjects)
     return subjects, ready
 
 

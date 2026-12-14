@@ -46,6 +46,26 @@ def observations():
 
 
 class NativePairs(unittest.TestCase):
+    def test_prepare_uses_the_hosts_new_wolf_and_its_guests_actual_copy(self):
+        before, _ = observations()
+        lead = before["guest"]["local"]
+        wolf = dict(before["host"]["victim"], subject=72, base=int(pairs.WOLF, 16), root=pairs.WOLF_SPOT, mode="local")
+        copy = dict(wolf, form=before["guest"]["victim"]["form"], ready=True, mode="copy")
+        initial = deepcopy(before)
+        initial["host"]["victim"]["health"] = 24
+        ctx = Mock(failure=Failure)
+        ctx.player_command.side_effect = [
+            {"actors": []}, {"actors": [wolf]}, {"actors": [wolf]}, {"actors": [copy]},
+            *initial.values(), *initial.values(), *before.values(),
+        ]
+        ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or self.fail(label)
+        subjects, ready = pairs.prepare(ctx, lead)
+        self.assertEqual(subjects, {"attacker": lead, "victim": 72})
+        self.assertTrue(pairs.eligible(ready))
+        ctx.place_before.assert_called_once_with("guest", copy["form"], pairs.MELEE_GAP, bearing=270)
+        self.assertIn(call("guest", {"cmd": "population"}), ctx.player_command.call_args_list)
+        ctx.mouse_on.assert_not_called()
+
     def test_staging_failure_leaves_vanilla_kill_move_settings_alone(self):
         ctx = Mock()
         before, _ = observations()
