@@ -1,8 +1,9 @@
 # Duo test design
 
-**Mounts pilot implemented.** The examples below sketch the wider design. The working
-[scenario](../../scripts/coop_harness/scenarios/native_mounts.py) uses the existing runner.
-See [testing](testing.md) for the commands and [the pilot results](#watched-ride) for its limits.
+Three scenarios use the existing runner and record both views. A [ride](#watched-ride)
+checks motion, [shopping](#a-purchase-with-both-shops-open) checks two live menus, and
+[a paired animation](#one-paired-animation-through-the-next-inputs) checks events in order.
+See [testing](testing.md) for the commands. The results below include failures and gaps.
 
 Keep the existing runner, Skyrim probes and recorded scenarios. Rewrite the hand-written tests one
 feature at a time. Start with one question a player can answer by watching the other screen.
@@ -232,8 +233,8 @@ identity, slot and steering. Keep the adopted solo seat in `native-mounted-join`
 | Existing runner, controls and trace code | Deadlines, evidence, input cleanup, reporting and ownership of the two games. |
 
 Leave short recordings alone. Share a function when a second feature needs it. For example,
-move [carry.key](../../scripts/coop_harness/scenarios/carry.py) to the input helpers so mounts
-can use it independently. Keep new verbs off `Session` and out of the generic `expect` switch.
+carry and mounts now share [key](../../scripts/coop_harness/actions/input.py).
+Keep new verbs off `Session` and out of the generic `expect` switch.
 If moving the Python tests later, move them together to a `tests/` package and verify discovery.
 
 Keep `ctx` at the edge. The feature reads each command once per sample, validates the fields it
@@ -348,6 +349,14 @@ recorded it 2.06 seconds after exit. The older log preserves the counts and
 times but lacks the final actor readings needed to repeat all the
 [checks](../../scripts/coop_harness/checks/pairs.py). In `20261212-210141-duo`
 the guest's final count was zero. Replaying the checks still catches it.
+
+In `20261214-041024-review` a bad population lookup stopped setup before the swing.
+The run was **inconclusive**. An offline test now goes through that lookup.
+In `20261214-041209-review` on `9d554ce68` the scenario **passed**. Host playback
+started 120 ms after the guest. Each game recorded one death, the host's 2.03 s
+after its exit. The guest received one reward. Both games ended with the body
+in the same position. The host saw the guest walk back and sheathe. The guest's
+first-person camera was against the wolf during the swing and hid part of it.
 
 ## Transition checks
 
@@ -520,11 +529,7 @@ A harness error always produces a nonzero exit. Never retry to turn a failed run
 
 ## Implementation order
 
-**Review after one watched ride.** Keep the existing `native-mounts` inputs and gameplay.
-Return named differences and record all three exits. Use the current live view and call out
-each exit. Save both perspectives. Review together before introducing any shared abstraction.
-
-The first change is ready for that ride when these checks work offline.
+Keep the first ride's offline checks as other scenarios move to this pattern.
 
 - The archived final readings produce both findings. Fixing either reading leaves the other.
 - With the same landing, catch a one-frame jump and a gradual rise outside the owner's path.
@@ -536,15 +541,11 @@ During review, match any observed pop to its screen, actor and sample. If it esc
 improve the measurement. If it never occurs, leave that question open. Keep the animation
 finding separate from any gameplay fix.
 
-**Then, in order**
-
-1. Report pass, fail or inconclusive. Prevent empty selections passing. Show excluded cases and
-   their fixtures. Add the review option and shared reporting after the first ride proves useful.
-2. Try `native-barter` for snapshots and [native-pairs](../../scripts/coop_harness/scenarios/native_pairs.py)
-   for ordered events. A duplicate late event must still fail. Share only the repeated parts.
-3. Convert other cases as they change. Keep names, tags, [record_export](repro-mcp.md) and origin
-   checks. Map each unique assertion and input path before removing superseded code. Keep the
-   older horse case until its prompt, passenger boarding and smoothness checks have a home.
+The three pilots share reporting and recording. Each keeps its own checks. Convert
+other cases as they change. Keep names, tags, [record_export](repro-mcp.md) and origin
+checks. Map each unique assertion and input path before removing superseded code.
+Keep the older horse case until its prompt, passenger boarding and smoothness checks
+have a home.
 
 **Gate promotion is separate.** Require good and failing offline examples. Retain the
 [five shuffled passes](testing.md#discover-and-select) on one revision. Fresh launches can
