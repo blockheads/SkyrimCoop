@@ -50,6 +50,15 @@ riverbank, so the last exit went untested. A [disconnected control](../re/system
 reproduced the bounce. The ride now spawns the horse facing along the road (80°).
 Keep both W holds, the travel distance, the stop window and the limits unchanged.
 
+On the road, `20261214-022211-review` on `b84daa89d` reached all seven transitions.
+Both driver climbs and both driver exits played. M3 **failed**. The [passenger's
+copy](../re/systems/player-mount.md#a-passenger-landing-inside-the-horse-17104-2026-12-14)
+landed against the horse, which moved 87.8 units. M7 was **inconclusive**. The cameras
+lost sight of the other rider after standing. The recording ended just 0.14 seconds
+after the last capsule recovered. It predates the per-frame camera record. Replaying
+M7 also found a smaller shove. On the guest's game the horse moved 7.8 units sideways
+one frame after the host copy resumed collision. That fails the sideways check below.
+
 ## Record a whole ride
 
 Linux off-screen launches use `xdpyinfo` (in `x11-utils` on Debian and Ubuntu) to check that
@@ -78,9 +87,11 @@ files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fa
 `duo --load-only --keep-running` records the launch options, both processes, revision,
 installed DLL hashes, and pre-existing crash logs in `boot.json`. The revision identifies
 the checkout. Use the hashes to compare actual deployments. The
-[fresh-world runner](../../scripts/coop_harness/loaded.py) checks the record before
-the action. Start a new pair for each scenario. The placed pickup can use another
-reference in its existing session.
+[fresh-world runner](../../scripts/coop_harness/loaded.py) checks the launch mode, cell,
+processes and deployed DLLs before the action. A wrong cell or a recorder that cannot
+start leaves the pair available. Once a scenario starts, use a new pair for the next
+one. Only a placed pickup can follow another placed pickup on the same games, using
+a fresh reference in the chosen cell.
 
 Open the path printed as `Evidence`. Start with `result.json` and its [verdict](#which-tests-actually-run).
 The control totals separate keyboard and mouse requests from RPC inputs and staging.
@@ -91,7 +102,11 @@ reports, available traces and optional [recordings](#record-a-whole-ride). The o
 launch folder is named in `boot.json`. A manual launch without that file cannot establish
 which revision ran or which crashes predated startup.
 
-Fresh runs also append a history row. They never advance the shuffled gate streak.
+Fresh runs append the same row to history. Use `commit` to find the revision.
+They have no baseline to restore and never advance the shuffled gate streak.
+The final status must come from a live request. If the game is busy the harness
+waits for an answer without repeating the action. After an intentional quit it checks
+the surviving game and collects the logs of both games, including shutdown.
 
 ## Before the pilot
 
@@ -247,6 +262,26 @@ Keep the existing dismount check for a 3D step above `max(40, 1500 × seconds)` 
 either game. Report rider, screen, elapsed time, distance, vertical change and limit. Never
 apply the instant passenger boarding exception to an exit.
 
+**Landing.** A passenger can fall for half a second after the graph shows standing.
+Keep the exit open until each departing owner is on the ground and the seat, collision
+and release checks hold for 0.3 seconds, the same window used for stopping. The road
+shove began on the first physics step and peaked within 0.2 seconds. Check every
+sample of the stationary horse, even if it moves back. Allow less than 5 units
+sideways and less than 10 in 3D. Measure M3 from E and M7 from the passenger's
+first standing sample, after the driver's exit clip begins. The horse can bob
+vertically at the start of that clip. On landing, only the passenger's copy
+may pass through the horse, and only while their footprints overlap. In M3 the
+guest then walks clear with D. Check that the horse stays put and normal collision
+returns. Keep the observations on both games in `walk-clear.json`.
+
+M3 and M4 each have a spectator. In M7 both players get off. Each copy must be drawn
+through standing. Only after standing, if the camera is returning to the player
+or in first person and finishes in first person, measure each hidden step by
+actor position and require the copy to end within 10 units of its owner.
+Flag the camera change in the notes.
+A hidden pelvis cannot establish how the character looked. Verify the passenger's
+visible drop in M3. A missing camera reading leaves the hidden transition inconclusive.
+
 **Boarding.** In M1 and M5 Skyrim moved the driver to the climbing mark by 193.5 and
 74.8 units. Only recognize a horizontal move on the owner's game through the first
 50 ms of sit state 2, using the existing 220-unit boarding bound. Each game may make
@@ -259,9 +294,8 @@ stationary horse, use its position at the start of the exit on each game as the 
 pelvis height and horizontal distance from that origin separately. Compare the copy with the
 range the owner actually covered, allowing each game to play the exit at its own time.
 
-Validate continuity and rider identity before comparing. A hidden copy during the action
-or the recorded half second after standing leaves visibility inconclusive. A hidden frame
-also breaks a continuous rise. Exclude impossible upward steps from the owner's reference
+Validate continuity and rider identity before comparing. Apply the visibility rules above.
+A hidden frame breaks a continuous rise. Exclude impossible upward steps from the owner's reference
 until the rider returns to a plausible height. In M7 the owner's spike lasted two frames.
 
 Fail an exit if the copy stays above that peak for at least 0.2 seconds and the median

@@ -1,6 +1,7 @@
 #include <Camera/PlayerCamera.h>
 #include <Forms/TESNPC.h>
 #include <Functions/Forms.h>
+#include <Havok/bhkCharacterController.h>
 #include <Interface/CrosshairPickData.h>
 #include <Memory.h>
 #include <Misc/BSFixedString.h>
@@ -10,6 +11,7 @@
 #include <Play/Runtime.h>
 #include <RTTI.h>
 #include <TES.h>
+#include <TestHarness/Play/BodyReads.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/MountStatus.h>
 #include <adapters/Mounts/NativeRide.h>
@@ -103,7 +105,7 @@ unsigned Controllers(NiAVObject* apRoot)
 }
 
 Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife aHorse, Coop::ActorLife aBody,
-           Actor& aActor, std::optional<Coop::Saddle>& aLast)
+           Actor& aActor, const Actor& aMount, std::optional<Coop::Saddle>& aLast)
 {
     const auto seen = aPort.Observe(aWorld, aBody, aHorse);
     const auto link = Coop::Native::HeldBy(&aActor);
@@ -114,6 +116,17 @@ Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife a
     row["target"] = link ? link->targetHandle : 0;
     row["sit"] = aActor.actorState.GetSitSleepState();
     row["collides"] = aActor.CapsuleCollides();
+    const auto* capsule = Bodies::Controller(aActor);
+    row["grounded"] = capsule && capsule->state == bhkCharacterController::kOnGround;
+    if (const auto* mount = Bodies::Controller(aMount); mount && capsule)
+    {
+        uint32_t first{}, second{};
+        capsule->GetCollisionFilterInfo(first);
+        mount->GetCollisionFilterInfo(second);
+        const auto* copies = static_cast<const Coop::Native::ActorCopies*>(Coop::Runtime::Ports().copies);
+        row["passes_horse"] = copies && copies->PassThrough(first, second);
+        row["combined_radii"] = (capsule->radius + mount->radius) * bhkCharacterController::kHavokToGame;
+    }
     row["pose"] = seen.seatedPose;
     row["pending"] = seen.pending;
     row["nodes"] = seen.nodes.has_value();
@@ -176,7 +189,7 @@ Json MountStatus(uint64_t aHorse)
     static std::optional<Coop::Saddle> s_copy;
     Json riders = Json::object();
     riders[std::to_string(static_cast<uint32_t>(view->here))] =
-        Rider(*port, view->world, body, view->local, *player, s_local);
+        Rider(*port, view->world, body, view->local, *player, *horse, s_local);
     for (const auto& [id, row] : view->actors)
     {
         if (!row.record.player || row.record.owner == view->here)
@@ -184,7 +197,7 @@ Json MountStatus(uint64_t aHorse)
         const auto copy = Resolve(*view, row);
         if (auto* actor = copy.Get())
             riders[std::to_string(static_cast<uint32_t>(row.record.owner))] =
-                Rider(*port, view->world, body, row.record.actor.body, *actor, s_copy);
+                Rider(*port, view->world, body, row.record.actor.body, *actor, *horse, s_copy);
     }
     const auto* pick = CrosshairPickData::Get();
     const auto target = pick && pick->targetHandle ? TESObjectREFR::FormIdByHandle(pick->targetHandle) : 0;

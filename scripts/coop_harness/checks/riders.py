@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from statistics import median
 
-from .mounts import PLAYERS
+from .mounts import MAX_SIDEWAYS, PLAYERS
 
 STEP_FLOOR = 40.0
+FIRST_PERSON, RETURN_TO_PLAYER = 0, 6  # TESCameraState
 
 
 @dataclass
@@ -108,6 +109,11 @@ def range_excess(owner, copy):
 def compare_paths(report, player, tracks, pressed, *, boarding):
     other = "guest" if player == "host" else "host"
     owner, copy = tracks[player], tracks[other]
+    if copy["hidden_landing"]:
+        if not owner["last"] or not copy["last"]:
+            report.missing.append(f"[{other}] {player} missing final actor position")
+        elif (gap := math.dist(owner["last"], copy["last"])) >= 10:
+            report.failures.append(f"[{other}] {player} hidden landing {gap:.1f} units from owner, expected <10")
     for axis in ("height", "distance"):
         offsets = range_excess(owner[axis], copy[axis])
         index = max(range(len(offsets)), key=lambda i: abs(offsets[i]))
@@ -152,7 +158,35 @@ def stable_peak(track):
     return peak
 
 
-def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None):
+def check_visibility(report, label, track, pressed, end, *, boarding, owner, both_exit):
+    # M7 has no stationary spectator. Each game can switch back to first person after standing.
+    # Keep measuring the actor across that change. A culled pelvis can no longer show the landing.
+    until = end if boarding and end else track[-1]["t"]
+    hidden = [row for row in track if not drawn(row) and pressed <= row["t"] <= until]
+    if not hidden:
+        return
+    offscreen = f"{label} off screen for {len(hidden)} samples, first at {(hidden[0]['t']-pressed)/1e6:+.3f}s"
+    if owner:
+        report.notes.append(offscreen)
+        return
+    if not (both_exit and end and track[-1].get("camera") == FIRST_PERSON and
+            all(row["t"] > end and row.get("camera") in (RETURN_TO_PLAYER, FIRST_PERSON) for row in hidden)):
+        report.missing.append(offscreen)
+        return
+    report.notes.append(f"{offscreen} after returning to first person")
+    for a, b in pairwise(track):
+        if b["t"] <= end or (drawn(a) and drawn(b)):
+            continue
+        if not a.get("position") or not b.get("position"):
+            report.missing.append(f"{label} missing actor position after the camera change")
+            return
+        step = math.dist(a["position"], b["position"])
+        limit = step_limit((b["t"] - a["t"]) / 1e6)
+        if step > limit:
+            report.failures.append(f"{label} actor step {step:.1f} at {(b['t']-pressed)/1e6:+.3f}s, limit {limit:.1f}")
+
+
+def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None, both_exit=False):
     label = f"[{screen}] {player}"
     rider = before["riders"][PLAYERS[player]]
     track = [row for row in frames if row["id"] == rider["form"]]
@@ -171,15 +205,9 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, bo
             or {row["t"] for row in track} != {row["t"] for row in frames}):
         report.missing.append(f"{label} incomplete pelvis track")
         return None
-    # The first unseated update can move the model a frame after the graph shows standing.
-    until = end or track[-1]["t"]
-    if not boarding:
-        until += 500_000
-    hidden = [row["t"] for row in track if not drawn(row) and pressed <= row["t"] <= until]
-    if hidden:
-        target = report.notes if screen == player else report.missing
-        target.append(f"{label} off screen for {len(hidden)} samples, first at {(hidden[0]-pressed)/1e6:+.3f}s")
+    check_visibility(report, label, track, pressed, end, boarding=boarding, owner=screen == player, both_exit=both_exit)
     check_steps(report, label, track, pressed, passenger_boarding=boarding == "passenger", mark=mark)
+    last = track[-1]
     visible = [(i, row["t"]) for i, row in enumerate(track) if drawn(row)]
     track = [row for row in track if drawn(row)]
     if not track:
@@ -191,6 +219,7 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, bo
         report.notes.append(f"{label} largest root to actor gap {distance:.1f} at {(at-pressed)/1e6:+.3f}s")
     x, y, z = before["horse"]["position"]
     return {"frames": visible,
+            "last": last.get("position"), "hidden_landing": both_exit and not drawn(last),
             "peak": stable_peak(track) - z,
             "height": [row["pelvis"][2] - z for row in track],
             "distance": [math.dist(row["pelvis"][:2], (x, y)) for row in track]}
@@ -255,24 +284,29 @@ def check_passenger_capsule(report, label, entries, pressed):
                 return
 
 
-def check_stopped_horse(report, screen, horse, events, rider, pressed):
-    """The passenger leaves alone. The driver stays seated with no movement input."""
-    frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= pressed}
+def check_stopped_horse(report, screen, horse, events, rider, pressed, *, standing=None):
+    """Neither player steers while the passenger drops beside the horse, even when both get off."""
+    # With two departures the horse plays the driver's exit before the passenger falls.
+    start = standing or pressed
+    frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= start}
     poses = [row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"
-             and row["t"] >= pressed and row.get("pos")]
+             and row["t"] >= start and row.get("pos")]
     if not poses or not frames.issubset(row["f"] for row in poses):
         report.missing.append(f"[{screen}] horse position missing during passenger exit")
     if poses:
-        distance, at = max((math.dist(row["pos"], horse["position"]), row["t"]) for row in poses)
-        message = f"[{screen}] horse moved {distance:.1f} units during passenger exit at {(at-pressed)/1e6:+.3f}s"
-        if distance >= 10:
-            report.failures.append(f"{message}, expected <10")
-        else:
-            report.notes.append(message)
+        origin = poses[0]["pos"] if standing else horse["position"]
+        for axes, name, limit in ((2, "sideways", MAX_SIDEWAYS), (3, "in 3D", 10)):
+            distance, at = max((math.dist(row["pos"][:axes], origin[:axes]), row["t"]) for row in poses)
+            message = f"[{screen}] horse moved {distance:.1f} units {name} during passenger exit at {(at-pressed)/1e6:+.3f}s"
+            if distance >= limit:
+                report.failures.append(f"{message}, expected <{limit}")
+            else:
+                report.notes.append(message)
 
 
 def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
     report = RideReport()
+    both_exit = not boarding and len(riders) == 2
     for player in riders:
         tracks = {}
         mark = None
@@ -286,10 +320,11 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
             end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding, driver=driver)
             if not boarding and not driver and screen != player:
                 check_passenger_capsule(report, f"[{screen}] {player}", entries, pressed)
-            if not boarding and not driver and len(riders) == 1:
-                check_stopped_horse(report, screen, before[screen]["horse"], events[screen], entries, pressed)
+            if not boarding and not driver:
+                check_stopped_horse(report, screen, before[screen]["horse"], events[screen], entries, pressed,
+                                    standing=end if both_exit else None)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
-                                         boarding=boarding, mark=mark)
+                                         boarding=boarding, mark=mark, both_exit=both_exit)
         if boarding != "passenger" and all(tracks.values()):
             compare_paths(report, player, tracks, pressed, boarding=boarding)
     return report

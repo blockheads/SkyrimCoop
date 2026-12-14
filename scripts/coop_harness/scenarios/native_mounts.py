@@ -9,8 +9,8 @@ from . import pickup, population
 from .mount_trace import watch_drive, watch_ride
 from ..actions.input import aim_angles, key
 from ..checks.mounts import (
-    PLAYERS, approach_problems, identities, release_problems, replacements, screen_problems, seat_problems,
-    stop_problems, strides,
+    PLAYERS, approach_problems, contact_problems, identities, release_problems, replacements, screen_problems, seat_problems,
+    stop_problems, strides, walk_clear_problems,
 )
 from ..common import CREATED_ID
 from ..errors import Inconclusive
@@ -28,6 +28,7 @@ def run(ctx):
         host = board_driver(ride, "host")
         stopped = ride_together(ride, "host", "guest", host)
         passenger_gets_off(ride, stopped)
+        walk_clear(ride)
         driver_gets_off(ride, "host", stopped)
 
         guest = board_driver(ride, "guest")
@@ -68,9 +69,23 @@ def passenger_gets_off(ride, stopped, *, adopted=False):
     ready_to_exit(ride, "guest")
     with watch_ride(ride, "M3-passenger", "guest") as capture:
         capture.pressed = key(ride.ctx, "guest", "e", 0.12)
-        alone = ride.until("guest exit restores the original driver's slot and steering",
-                           lambda rows: seat_problems(rows, "1", adopted=adopted))
+        alone = ride.landed("guest exit restores the original driver's slot and steering", ("guest",),
+                            lambda rows: seat_problems(rows, "1", adopted=adopted))
         ride.check_link(stopped, alone, "1")
+        ride.failures.extend(f"M3 {issue}" for issue in contact_problems(alone, "guest"))
+
+
+def walk_clear(ride):
+    """Walk away before moving the spectator into place for M4."""
+    before = ride.last
+    rider = before["host"]["riders"]["2"]
+    log(f"M3  Guest steps right. Passing through horse on landing: {rider.get('passes_horse')}")
+    key(ride.ctx, "guest", "d", 0.75)
+    clear = ride.until("guest clear of the horse, both capsules solid again",
+                       lambda rows: walk_clear_problems(before, rows))
+    ride.check_link(before, clear, "1")
+    if folder := vars(ride.ctx).get("run_dir"):
+        (folder / "walk-clear.json").write_text(json.dumps(dict(before=before, after=clear), indent=2) + "\n")
 
 
 def driver_gets_off(ride, driver, stopped):
@@ -90,7 +105,10 @@ def driver_gets_off(ride, driver, stopped):
     ready_to_exit(ride, driver)
     with watch_ride(ride, section, *departing) as capture:
         capture.pressed = key(ride.ctx, driver, "e", 0.12)
-        free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
+        free = ride.landed(f"{driver} exits, both games show two standing players and a free horse", departing,
+                           dismounted)
+        if driver == "guest":
+            ride.failures.extend(f"M7 {issue}" for issue in contact_problems(free, "host"))
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
 
 
@@ -158,6 +176,26 @@ class Ride:
         for who in PLAYERS:
             if before[who]["riders"][number]["serial"] != after[who]["riders"][number]["serial"]:
                 raise self.ctx.failure(f"[{who}] rider {number} seat replaced")
+
+    def landed(self, label, departing, check):
+        """Standing in the graph can precede the drop. Watch through the first steps with collision back on."""
+        since = None
+
+        def settled(rows):
+            nonlocal since
+            problems = check(rows)
+            for player in departing:
+                if not rows[player]["riders"].get(PLAYERS[player], {}).get("grounded"):
+                    problems.append(f"[{player}] still off the ground")
+            if problems:
+                since = None
+                return problems
+            now = monotonic()
+            if since is None:
+                since = now
+            return [] if now - since >= 0.3 else ["waiting for 0.3s on the ground with collision"]
+
+        return self.until(label, settled)
 
 
 def mounted_join(ctx):

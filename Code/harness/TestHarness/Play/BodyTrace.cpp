@@ -1,3 +1,4 @@
+#include <Camera/PlayerCamera.h>
 #include <Havok/Ragdoll.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/BSFixedString.h>
@@ -45,6 +46,7 @@ struct Frame
     float angle{};
     std::optional<Point> pelvis, head;
     std::optional<int32_t> controller;
+    std::optional<uint32_t> camera;
     Point stepVelocity{};
 
     Coop::BodyId id;
@@ -82,6 +84,8 @@ Json Frame::Write() const
         row["ragdolled"] = ragdolled;
         row["knock"] = knock;
         row["life"] = life;
+        if (camera)
+            row["camera"] = *camera;
         if (controller)
             row["controller"] = {{"state", *controller}, {"step_velocity", stepVelocity}};
     }
@@ -147,6 +151,8 @@ void ReadActor(Frame& aFrame, Actor& aActor, NiNode& aRoot, const Coop::CopyView
     aFrame.ragdolled = aActor.IsInRagdollState();
     aFrame.knock = aActor.actorState.GetKnockState();
     aFrame.life = ActorState::LifeStateOf(aActor.actorState.flags1);
+    if (auto* camera = PlayerCamera::Get(); camera && camera->state)
+        aFrame.camera = camera->state->id;
     if (const auto* capsule = Controller(aActor))
     {
         aFrame.controller = capsule->state;

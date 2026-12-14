@@ -3,6 +3,7 @@ import math
 from itertools import combinations
 
 PLAYERS = {"host": "1", "guest": "2"}
+MAX_SIDEWAYS = 5
 
 
 def identities(rows):
@@ -167,6 +168,36 @@ def stop_problems(stopped, rows):
         end = stopped[who]["horse"]["position"]
         if not horse["interaction"] and math.dist(horse["position"], end) > 100:
             problems.append(f"[{who}] horse moved on dismount from {end} to {horse['position']}")
+    return problems
+
+
+def contact_problems(rows, passenger, *, clear=False):
+    """Only the passenger's copy can pass through its horse, and only until they separate."""
+    problems = []
+    for who, row in rows.items():
+        rider = row["riders"].get(PLAYERS[passenger])
+        if not rider:
+            problems.append(f"[{who}] missing {passenger} on foot")
+            continue
+        gap = math.dist(rider["position"][:2], row["horse"]["position"][:2])
+        limit = rider.get("combined_radii")
+        if not limit:
+            problems.append(f"[{who}] missing capsule radii for {passenger} and horse")
+            continue
+        if clear and gap <= limit:
+            problems.append(f"[{who}] passenger {gap:.1f} units from horse, need more than {limit}")
+        passes = who != passenger and not clear and gap <= limit
+        problems += differences(f"[{who}] {passenger} at {gap:.1f}/{limit:.1f}", rider, passes_horse=passes)
+    return problems
+
+
+def walk_clear_problems(before, rows):
+    """The guest is on foot. Even a correct final pose can leave the two capsules passing through."""
+    problems = seat_problems(rows, "1") + contact_problems(rows, "guest", clear=True)
+    for who, row in rows.items():
+        moved = math.dist(row["horse"]["position"][:2], before[who]["horse"]["position"][:2])
+        if moved >= MAX_SIDEWAYS:
+            problems.append(f"[{who}] horse moved {moved:.1f} units as the guest walked clear")
     return problems
 
 
