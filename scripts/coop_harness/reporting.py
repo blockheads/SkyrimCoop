@@ -22,7 +22,7 @@ class FlowResult:
     name: str
     seconds: float
     failures: list
-    restored: bool
+    restored: bool | None
     checkpoint: dict
     controls: dict = field(default_factory=dict)
 

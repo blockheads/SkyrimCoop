@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from unittest.mock import MagicMock, Mock, patch
 
 from .commands import Commands
+from .errors import Inconclusive
 from .game import Game
 from .observations import Observations
 from .runner import Runner
@@ -74,7 +75,7 @@ class LockOrderTests(unittest.TestCase):
         with patch("coop_harness.game.time.time", return_value=10):
             self.assertEqual(self.ctx.lock_order_reports(), {SITES: ("host", ORDER, False),
                                                             sites: ("client", deadlock, True)})
-        with patch("coop_harness.game.time.time", return_value=14), self.assertRaisesRegex(AssertionError, "client"):
+        with patch("coop_harness.game.time.time", return_value=14), self.assertRaisesRegex(Inconclusive, "client"):
             self.ctx.lock_order_reports()
 
     def test_a_reviewed_order_never_suppresses_a_live_overlap(self):
@@ -95,12 +96,17 @@ class LockOrderTests(unittest.TestCase):
             Runner.comparison_checks(self.ctx, set(), baseline, own_checks=True)
 
     def test_an_absent_or_partial_tracker_is_not_a_clean_sample(self):
-        for broken in (None, {}, status(enabled=False), status(enabled=1), status(reports=None),
+        for broken in (None, {}, status(enabled=1), status(reports=None),
                        status(reports=["[ours] unreadable"]), status(report_count=False),
                        status(stretches_overlapped=None), status(unmeasured_hooks=-1)):
-            with self.subTest(broken=broken), self.assertRaisesRegex(AssertionError, "client"):
+            with self.subTest(broken=broken), self.assertRaisesRegex(Inconclusive, "client"):
                 self.guest.read_status.return_value = broken
                 self.ctx.lock_order_reports()
+
+    def test_a_tracker_that_failed_to_start_is_a_measured_failure(self):
+        self.guest.read_status.return_value = status(enabled=False)
+        with self.assertRaisesRegex(AssertionError, "client.*lock tracker unavailable"):
+            self.ctx.lock_order_reports()
 
     def test_deliberately_disabled_tracking_is_visible_and_does_not_skip_the_other_game(self):
         self.host.read_status.return_value = status(enabled=False, disabled_by_request=True)
@@ -116,7 +122,7 @@ class LockOrderTests(unittest.TestCase):
         self.assertEqual(self.guest.read_status.call_count, 1)
         truncated = status(*([ORDER] * 64), report_count=65)
         self.host.read_status.side_effect = [truncated, truncated]
-        with self.assertRaisesRegex(AssertionError, "64 of 65 reports"):
+        with self.assertRaisesRegex(Inconclusive, "64 of 65 reports"):
             self.ctx.lock_order_reports()
 
     def test_locks_command_prints_real_counters_reports_and_overlap_text(self):

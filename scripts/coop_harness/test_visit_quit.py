@@ -181,7 +181,7 @@ class VisitQuit(unittest.TestCase):
             game.read_status = Mock(return_value=status())
         ctx.new_run_dir = Mock(return_value=ctx.host.my_games)
         ctx.record_flow_history = Mock()
-        ctx.collect_logs = Mock()
+        ctx.collect_logs = steps.logs
         ctx.trail_marks = ctx.failure_digest = Mock()
         ctx.check_copy_waits = steps.counters
         args = SimpleNamespace(names=["native-arrival"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
@@ -189,7 +189,9 @@ class VisitQuit(unittest.TestCase):
             ctx.command_scenario(args)
             self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}),
                                                  call.quit(ctx, "guest", steps.enter.return_value),
-                                                 call.counters({"": status()})])
+                                                 call.counters({"": status()}),
+                                                 call.logs(ctx.host.my_games, _game=ctx.host),
+                                                 call.logs(ctx.host.my_games, _game=ctx.guest)])
             steps.reset_mock()
             steps.counters.side_effect = TestFailure("late copy")
             with self.assertRaisesRegex(TestFailure, "late copy"):

@@ -12,6 +12,8 @@ from .reporting import FlowResult, deployed_hashes
 from .utilities import atomic_write, log
 from .video import review
 
+STATUS_WAIT = 12
+
 
 def check_crashes(ctx, before):
     # The periodic check may have already reported one crash. Keep both games' files.
@@ -23,7 +25,7 @@ def load_launch(ctx, name, before):
     path = ctx.host.control / BOOT_FILE
     if not path.is_file():
         log("No duo launch record. Revision and pre-launch crash history are unknown.")
-        return ""
+        return {}
     boot = json.loads(path.read_text())
     atomic_write(ctx.run_dir / BOOT_FILE, json.dumps(boot, indent=2) + "\n")
     for instance, prior in boot.get("prior_crashes", {}).items():
@@ -35,12 +37,31 @@ def load_launch(ctx, name, before):
             raise Inconclusive(f"{instance or 'host'} process changed since launch")
     if "dll_sha256" in boot and deployed_hashes(ctx.host.install) != boot["dll_sha256"]:
         raise Inconclusive("deployed DLLs changed since the recorded launch")
-    if boot.get("load_only"):
-        if name != "placed-pickup" and boot.get("scenario"):
-            raise Inconclusive(f"start a fresh duo after {boot['scenario']}")
-        boot["scenario"] = name
-        atomic_write(path, json.dumps(boot, indent=2) + "\n")
-    return boot.get("revision", "")
+    if not boot.get("load_only"):
+        raise Inconclusive("start the duo with --load-only --keep-running before this scenario")
+    previous = boot.get("scenario")
+    if previous and not previous == name == "placed-pickup":
+        raise Inconclusive(f"start a fresh duo after {previous}")
+    cell = ctx.registry[name].cell
+    if name != "placed-pickup" and cell and (boot.get("cell") or "").casefold() != cell.casefold():
+        raise Inconclusive(f"{name} needs --cell {cell}, launched in {boot.get('cell')}")
+    return boot
+
+
+def final_status(ctx, game):
+    """A load can occupy the frame thread for longer than one status RPC."""
+    if status := game.read_status(live=True):
+        return status
+    label = game.name or "host"
+    pid = ctx.game_process(game.name)
+
+    def answer():
+        if ctx.game_exited(game.name, pid):
+            raise TestFailure(f"{label} exited before the final status request completed")
+        return game.read_status(live=True)
+
+    return ctx.wait_for(f"{label} final status", answer, STATUS_WAIT, _game=game,
+                        explain=lambda: f"{label} process {pid} is running but did not answer")
 
 
 def run_loaded(ctx, name, options, quitter, recording):
@@ -49,14 +70,14 @@ def run_loaded(ctx, name, options, quitter, recording):
     flow = ctx.registry[name]
     ctx.run_dir = folder = ctx.new_run_dir("review" if recording else name)
     log(f"=== {name}: {flow.doc}\nEvidence: {folder}")
-    result = FlowResult(name, 0, [], True, {})
+    result = FlowResult(name, 0, [], None, {})
     previous_capture = ctx.STATUS_AT_FAILURE
     ctx.STATUS_AT_FAILURE = True
     ctx.FAILING = False
     ctx.cleanup_errors = []
     started, wall_start = time.monotonic(), time.time()
     ctx.CURRENT_STEP.update(description=None, time=wall_start)
-    revision = ""
+    boot = {}
     marks = {}
     prior_crashes = {name: set(paths) for name, paths in ctx.KNOWN_CRASHES.items()}
 
@@ -81,14 +102,13 @@ def run_loaded(ctx, name, options, quitter, recording):
             finding(phase, error)
 
     def inspect(games):
-        # Read each final heartbeat once. A missing counter on one screen must not hide a live overlap on the other.
-        samples = {g.name: step("status", g.read_status, live=True) for g in games}
-        step("copies", ctx.check_copy_waits, samples)
-        for game in games:
-            sample = samples[game.name]
-            if sample:
-                step("locks", inspect_locks, game.name, sample)
-            step("logs", ctx.collect_logs, folder, _game=game)
+        # One missing sample must not hide a measured problem on the other game.
+        samples = {game.name: step("status", final_status, ctx, game) for game in games}
+        live = {instance: sample for instance, sample in samples.items() if sample}
+        if live:
+            step("copies", ctx.check_copy_waits, live)
+        for instance, sample in live.items():
+            step("locks", inspect_locks, instance, sample)
         step("crashes", check_crashes, ctx, prior_crashes)
         return samples
 
@@ -96,15 +116,21 @@ def run_loaded(ctx, name, options, quitter, recording):
         # A loaded launch owns the startup reports too.
         check_lock_orders(ctx, ctx.lock_order_reports({instance: sample}).values())
 
+    def start():
+        # Consume a fresh launch only when recording and preconditions have succeeded.
+        if boot:
+            atomic_write(ctx.host.control / BOOT_FILE, json.dumps(dict(boot, scenario=name), indent=2) + "\n")
+        return flow.run(ctx, **options)
+
     try:
         ctx.observe("start", name=name, index=0)
-        revision = step("launch", load_launch, ctx, name, prior_crashes) or ""
+        boot = step("launch", load_launch, ctx, name, prior_crashes) or {}
         if not result.failures:
             marks = step("log trail", ctx.trail_marks)
             try:
                 with review(ctx, [name], folder) if recording else nullcontext():
                     if not result.failures:
-                        entered = step("action", flow.run, ctx, **options)
+                        entered = step("action", start)
                     for error in ctx.cleanup_errors:
                         if not any(error is original for _, original in result.failures):
                             finding("cleanup", error)
@@ -115,9 +141,9 @@ def run_loaded(ctx, name, options, quitter, recording):
                     step("status file", atomic_write, folder / "final.json", json.dumps(final, indent=2) + "\n")
             except Exception as error:
                 finding("recording", error)
-        else:
-            for game in ctx.games:
-                step("logs", ctx.collect_logs, folder, _game=game)
+        # Keep shutdown lines from the quitter and both logs even if recording could not start.
+        for game in ctx.games:
+            step("logs", ctx.collect_logs, folder, _game=game)
         if result.failures and marks:
             error = result.failures[0][1]
             try:
@@ -132,13 +158,7 @@ def run_loaded(ctx, name, options, quitter, recording):
 
     result.seconds = time.monotonic() - started
     result.controls = controls.evidence(ctx, ctx.control_start)
-    row = dict(name=name, seconds=round(result.seconds, 2), result=result.text, verdict=result.verdict,
-               controls=result.controls, fixture=flow.fixture, revision=revision)
-    try:
-        atomic_write(folder / "result.json", json.dumps(row, indent=2) + "\n")
-    except OSError as error:
-        result.failures.append(("result file", error))
-    ctx.record_flow_history(result, commit=revision)
+    ctx.record_flow_history(result, commit=boot.get("revision", ""), directory=folder)
     ctx.observe("result", name=name, seconds=result.seconds, result=result.text, controls=result.controls)
     log(f"=== {name} controls — {controls.describe(result.controls)}")
     log(f"=== {name}: {result.text} ({result.seconds:.1f}s)")

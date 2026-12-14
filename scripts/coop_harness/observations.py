@@ -345,14 +345,14 @@ class Observations:
             # A worker may have reserved a report just before its text was published.
             if (isinstance(sample, dict) and isinstance(sample.get("reports"), list)
                     and type(sample.get("report_count")) is int and sample["report_count"] > len(sample["reports"])):
-                sample = (game.read_status() or {}).get("lock_order")
+                sample = (game.read_status(live=True) or {}).get("lock_order")
             if issue := lock_audit_problem(sample):
                 if lock_audit_disabled(sample):
                     log(f"[{name or 'host'}] {issue}")
                     continue
-                if samples is not None:
-                    raise Inconclusive(f"[{name or 'host'}] {issue}")
-                raise ctx.failure(f"[{name or 'host'}] {issue}")
+                if isinstance(sample, dict) and sample.get("enabled") is False:
+                    raise ctx.failure(f"[{name or 'host'}] {issue}")
+                raise Inconclusive(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
             overlapped = sample["stretches_overlapped"]
             if unmeasured := sample["unmeasured_hooks"]:

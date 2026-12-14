@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from .errors import Inconclusive, TestFailure
+from .registry import Registry
 from .reporting import deployed_hashes
 from .scenarios import carry
 from .session import Session
@@ -29,6 +30,7 @@ class LoadedRun(unittest.TestCase):
         ctx.git_head = Mock(return_value="branch")
         ctx.known_lock_patterns = Mock(return_value=set())
         ctx.game_process = Mock(return_value=22)
+        ctx.game_exited = Mock(return_value=False)
         ctx.crash_logs = Mock(return_value=[])
         ctx.crash_report = Mock(return_value="new crash")
         ctx.collect_logs = Mock()
@@ -65,6 +67,8 @@ class LoadedRun(unittest.TestCase):
         self.assertEqual(self.read()["verdict"], "PASS")
         self.assertEqual(self.read("boot.json"), self.boot)
         row = self.read("history.jsonl")
+        self.assertEqual(self.read(), row)
+        self.assertNotIn("restored", row)
         self.assertEqual(row["fixture"], "loaded")
         self.assertTrue(row["passed"])
         self.assertFalse(row["shuffled"])
@@ -102,6 +106,12 @@ class LoadedRun(unittest.TestCase):
             self.ctx.command_scenario(self.args)
         self.assertEqual(self.read()["verdict"], "FAIL")
         self.assertIn("wrong cell", self.read()["result"])
+
+    def test_failed_lock_hook_installation_is_not_a_gap_in_the_recording(self):
+        self.ctx.guest.rpc.return_value = {**self.sample(), **status(enabled=False)}
+        with self.assertRaisesRegex(TestFailure, "client.*lock tracker unavailable"):
+            self.ctx.command_scenario(self.args)
+        self.assertEqual(self.read()["verdict"], "FAIL")
 
     def test_missing_copy_counters_cannot_pass(self):
         self.ctx.guest.rpc.return_value = self.sample(copy_waits={})
@@ -148,12 +158,59 @@ class LoadedRun(unittest.TestCase):
             with self.assertRaisesRegex(Inconclusive, "no ffmpeg"):
                 ctx.command_scenario(self.args)
         self.action.assert_not_called()
+        self.assertNotIn("scenario", self.read("host/boot.json"))
+        self.assertEqual(ctx.collect_logs.call_count, 2)
         self.assertEqual(self.read()["verdict"], "INCONCLUSIVE")
         self.assertFalse(self.read("history.jsonl")["passed"])
 
+    def test_launch_preconditions_do_not_consume_the_pair(self):
+        path = self.ctx.host.control / "boot.json"
+        for change, reason in ((dict(cell="QASmoke"), "Riverwood"), (dict(load_only=False), "load-only")):
+            with self.subTest(reason=reason):
+                launch = self.boot | change
+                path.write_text(json.dumps(launch))
+                with self.assertRaisesRegex(Inconclusive, reason):
+                    self.ctx.command_scenario(self.args)
+                self.assertEqual(self.read("host/boot.json"), launch)
+                self.action.assert_not_called()
+        path.write_text(json.dumps(self.boot | dict(cell="riverwood")))
+        self.ctx.command_scenario(self.args)
+        self.assertEqual(self.read("host/boot.json")["scenario"], "observe")
+        self.action.assert_called_once()
+
+    def test_a_placed_pickup_can_repeat_only_after_another_placed_pickup(self):
+        ctx = self.ctx
+        ctx.registry = Registry()
+        ctx.registry.add("placed-pickup", {"test"}, self.action, fixture="loaded", cell="FortGreenwall01")
+        self.args.names = ["placed-pickup"]
+        self.args.ref, self.args.quantity, self.args.taker = 1, 1, "guest"
+        ctx.command_scenario(self.args)
+        ctx.command_scenario(self.args)
+        self.assertEqual(self.action.call_count, 2)
+        (ctx.host.control / "boot.json").write_text(json.dumps(self.boot | dict(scenario="observe")))
+        with self.assertRaisesRegex(Inconclusive, "fresh duo after observe"):
+            ctx.command_scenario(self.args)
+        self.assertEqual(self.action.call_count, 2)
+
+    def test_final_status_waits_for_a_busy_game_without_repeating_the_action(self):
+        ctx = self.ctx
+        ctx.guest.rpc.side_effect = [None, self.sample()]
+        ctx.command_scenario(self.args)
+        self.action.assert_called_once()
+        self.assertEqual(self.read()["verdict"], "PASS")
+        self.assertEqual(ctx.guest.rpc.call_count, 2)
+
     def test_a_dead_game_is_not_a_missing_sample(self):
         self.ctx.guest.rpc.return_value = None
-        with self.assertRaisesRegex(TestFailure, "did not answer"):
+        self.ctx.game_exited.return_value = True
+        with self.assertRaisesRegex(TestFailure, "exited"):
+            self.ctx.command_scenario(self.args)
+        self.assertEqual(self.read()["verdict"], "FAIL")
+
+    def test_a_silent_game_with_a_heartbeat_file_cannot_pass(self):
+        self.ctx.guest.rpc.return_value = None
+        (self.ctx.guest.control / "status.json").write_text(json.dumps(self.sample(heartbeat_ms=1234)))
+        with patch("coop_harness.loaded.STATUS_WAIT", 0), self.assertRaisesRegex(TestFailure, "did not answer"):
             self.ctx.command_scenario(self.args)
         self.assertEqual(self.read()["verdict"], "FAIL")
 

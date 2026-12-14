@@ -31,7 +31,7 @@ from .comparisons import (
     describe_world_differences,
     world_pairs,
 )
-from .utilities import log
+from .utilities import atomic_write, log
 
 
 def report_text(name, result):
@@ -167,7 +167,7 @@ class Runner:
         except OSError:
             return ""
 
-    def record_flow_history(ctx, result, *, shuffled=False, seed=None, commit=""):
+    def record_flow_history(ctx, result, *, shuffled=False, seed=None, commit="", directory=None):
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "name": result.name,
@@ -176,13 +176,20 @@ class Runner:
             "verdict": result.verdict,
             "fixture": getattr(ctx.registry.get(result.name), "fixture", None),
             "result": result.text,
-            "restored": result.restored,
             "controls": result.controls,
             "shuffled": bool(shuffled),
             "seed": seed,
             "commit": commit,
             "branch": ctx.git_head(ref="--abbrev-ref"),
         }
+        if result.restored is not None:
+            entry["restored"] = result.restored
+        if directory:
+            try:
+                atomic_write(directory / "result.json", json.dumps(entry, indent=2) + "\n")
+            except OSError as error:
+                result.failures.append(("result file", error))
+                entry.update(passed=False, verdict=result.verdict, result=result.text)
         try:
             ctx.fold_local_history()
             path = ctx.history_path()
