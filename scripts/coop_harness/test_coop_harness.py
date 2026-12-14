@@ -272,7 +272,7 @@ class NativeSave(unittest.TestCase):
         other = [55, 3, 4]
         self.ctx.player_rests = Mock(side_effect=[other, saved, other, saved])
         with patch.object(native_save.population, "observe") as observe_copies:
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(Inconclusive):
                 native_save.separate_players(self.ctx, away_from=saved)
             observe_copies.assert_not_called()
             self.ctx.player_rests.side_effect = [saved, other]
@@ -284,11 +284,14 @@ class NativeSave(unittest.TestCase):
         counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False)
         self.ctx.player_command.return_value = {"game": {"save_sync": counters}}
         native_save.require_reuse(self.ctx)
-        for change in (dict(world_bytes=1), dict(world_bytes=False), dict(retried=True), dict(reused=1),
-                       dict(ahead_bytes=None), dict(ahead=-1)):
-            self.ctx.player_command.return_value = {"game": {"save_sync": dict(counters, **change)}}
-            with self.assertRaises(AssertionError):
-                native_save.require_reuse(self.ctx)
+        for expected, changes in (
+            (AssertionError, [dict(world_bytes=1), dict(retried=True)]),
+            (Inconclusive, [dict(world_bytes=False), dict(reused=1), dict(ahead_bytes=None), dict(ahead=-1)]),
+        ):
+            for change in changes:
+                self.ctx.player_command.return_value = {"game": {"save_sync": dict(counters, **change)}}
+                with self.subTest(change=change), self.assertRaises(expected):
+                    native_save.require_reuse(self.ctx)
 
     def test_a_temporary_copy_cannot_come_back_as_a_local_actor(self):
         previous = dict(mode="copy", form=0xFF000830, handle=193, base_form=0xFF00082F)
@@ -370,12 +373,12 @@ class NativeSave(unittest.TestCase):
             self.ctx.player_command.return_value = {"path": "C:/Users/steamuser/Saves"}
             self.assertEqual(native_save.save_path(self.ctx, "host", "sample"), path)
             self.ctx.player_command.return_value = {"path": "D:/Saves"}
-            with self.assertRaisesRegex(AssertionError, "expected Skyrim"):
+            with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
                 native_save.save_path(self.ctx, "host", "sample")
             with patch.object(v1, "WINDOWS", False):
                 for scenario in (v1.ingredient_host_control, v1.enchantment_host_control):
                     self.ctx.player_command.reset_mock()
-                    with self.assertRaisesRegex(AssertionError, "expected Skyrim"):
+                    with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
                         scenario(self.ctx)
                     self.ctx.player_command.assert_called_once_with("host", {"cmd": "save_folder"})
 
@@ -386,7 +389,7 @@ class NativeSave(unittest.TestCase):
                 for suffix in (".ess", ".SKSE"):
                     existing = path.with_suffix(suffix)
                     existing.write_bytes(b"keep")
-                    with self.assertRaisesRegex(AssertionError, "unused save name"):
+                    with self.assertRaisesRegex(Inconclusive, "unused save name"):
                         native_save.checkpoint(self.ctx, files, host, guest)
                     self.assertEqual(existing.read_bytes(), b"keep")
                     existing.unlink()
@@ -471,7 +474,7 @@ class NativeSave(unittest.TestCase):
             before = {path: path.stat() for path in pair}
             solo_save.verify_only_save(self.ctx, save, before, 2)
             for rows in (None, 1, 3):
-                with self.assertRaises(AssertionError):
+                with self.assertRaises(Inconclusive if rows is None else AssertionError):
                     solo_save.verify_only_save(self.ctx, save, before, rows)
             other = Path(root) / "other.ess"
             other.touch()

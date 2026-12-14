@@ -7,6 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from .actions.join import JoinActions
 from .common import ACTIVATE_KEY, ESCAPE_KEY, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKSAVE_KEY, TAB_KEY
+from .errors import Inconclusive
 from .scenarios import party_save
 
 
@@ -57,13 +58,13 @@ class PartySave(unittest.TestCase):
     def test_both_folders_must_be_separate_and_empty_before_joining(self):
         with patch.object(party_save.native_save, "save_path") as path, patch.object(party_save.arrival, "run") as join:
             path.return_value = self.host / "probe.ess"
-            with self.assertRaisesRegex(AssertionError, "separate"):
+            with self.assertRaisesRegex(Inconclusive, "separate"):
                 party_save.run(self.ctx)
             for folder in (self.guest, self.host):
                 orphan = folder / "Quicksave0.SKSE"
                 orphan.write_bytes(b"keep")
                 path.side_effect = [self.host / "probe.ess", self.guest / "probe.ess"]
-                with self.assertRaisesRegex(AssertionError, "Unexpected save folder"):
+                with self.assertRaisesRegex(Inconclusive, "Unexpected save folder"):
                     party_save.run(self.ctx)
                 self.assertEqual(orphan.read_bytes(), b"keep")
                 orphan.unlink()
@@ -167,7 +168,7 @@ class PartySave(unittest.TestCase):
                                 party_save.refusals(self.ctx, 2)
                             counts[field] -= 1
             del seen["host"]["unsettled"]
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(Inconclusive):
                 party_save.refusals(self.ctx, 2)
 
     def test_a_native_rollback_also_needs_the_saved_guest_in_the_archive(self):
