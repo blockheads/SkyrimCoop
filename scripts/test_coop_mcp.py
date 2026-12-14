@@ -273,7 +273,7 @@ class Stays(unittest.TestCase):
         ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.failure.side_effect = lambda text: TestFailure(text)
         ctx.resolve.return_value = 20
-        ctx.worlds.side_effect = lambda **kw: ({"20": rows.pop(0) if len(rows) > 1 else rows[0]}, {})
+        ctx.worlds.side_effect = lambda **kw: ({"20": rows.pop(0) if len(rows) > 1 else rows[0]}, {"20": {}})
         return ctx
 
     def test_stays_fails_when_the_field_changes_inside_the_window_and_actor_does_not(self):
@@ -305,7 +305,7 @@ class StaysBoundaries(unittest.TestCase):
         clock, ctx = Clock(), unittest.mock.MagicMock()
         ctx.failure.side_effect = lambda text: TestFailure(text)
         ctx.resolve.return_value = 20
-        ctx.worlds.side_effect = lambda **kw: ({"20": {"state": {"dead": clock.now >= dead_from}}}, {})
+        ctx.worlds.side_effect = lambda **kw: ({"20": {"state": {"dead": clock.now >= dead_from}}}, {"20": {}})
         with patch("coop_harness.actions.repro.time", clock):
             return ReproActions.expect_actor(ctx, "p", "state.dead", "host", False, seconds, stays=True)
 

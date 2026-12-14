@@ -68,6 +68,14 @@ class RecordedChecks(unittest.TestCase):
         self.ctx.expect("wolf", "actor", game="host", field="ai.target", value="deer")
         self.ctx.worlds.assert_called_once_with(live=True)
 
+    def test_a_guest_only_check_cannot_use_an_old_form_without_its_host_mapping(self):
+        self.here.clear()
+        self.there["42"] = {"state": {"dead": True}}
+        self.ctx.handles.return_value = {"wolf": {"host": 400, "guest": 42}}
+        with self.assertRaisesRegex(Inconclusive, "host.*no local player"):
+            self.ctx.expect("wolf", "actor", game="guest", field="state.dead", value=True)
+        self.ctx.refresh_handles.assert_not_called()
+
     def test_equipment_order_is_free_but_hands_and_boolean_types_matter(self):
         rows = {"host": [1, 2], "guest": [2, 1]}
         self.assertFalse(recorded.actor(rows, "equipment", None, {}))

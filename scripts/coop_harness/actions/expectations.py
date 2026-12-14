@@ -21,8 +21,9 @@ def worlds(ctx, games):
     """Refresh copy handles and judge both actors against the same live world per screen."""
     pair = ctx.worlds(live=True)
     snapshots = dict(zip(("host", "guest"), pair))
-    for label, _ in games:
-        if not isinstance(snapshots[label].get("20"), dict):
+    # A guest-only assertion still maps the guest form through the host's session id.
+    for label, world in snapshots.items():
+        if not isinstance(world, dict) or not isinstance(world.get("20"), dict):
             raise Missing(f"[{label}] no local player in the live snapshot")
     ctx.refresh_handles(pair)
     return {label: snapshots[label] for label, _ in games}

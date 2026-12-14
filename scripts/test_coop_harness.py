@@ -2117,7 +2117,7 @@ class Scenes(unittest.TestCase):
                          ({**standing, "pose": None}, "no pose reading"),
                          (lifted, "skeleton lifted"),
                          ({**standing, "ragdoll": {"bodies": 18, "in_world": 18}}, "18 bodies still in the physics world")):
-            ctx.worlds.return_value = ({}, {"20": {}, "1": row})
+            ctx.worlds.return_value = ({"20": {}}, {"20": {}, "1": row})
             if why is None:
                 self.assertEqual(actions.expect(ctx, "guest_player", "stands", game="guest"), {"stands": ["guest"]})
             else:
@@ -2192,7 +2192,7 @@ class Scenes(unittest.TestCase):
     def test_expect_actor_waits_up_to_its_seconds(self):
         ctx, actions = self.expect_ctx()
         readings = iter([0, 0, 20])
-        ctx.worlds.side_effect = lambda **kw: ({}, {"20": {}, "1": {"ai": {"follow_target": next(readings)}}})
+        ctx.worlds.side_effect = lambda **kw: ({"20": {}}, {"20": {}, "1": {"ai": {"follow_target": next(readings)}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="guest", field="ai.follow_target", value="set", seconds=5),
                          {"ai.follow_target": {"guest": 20}})
 

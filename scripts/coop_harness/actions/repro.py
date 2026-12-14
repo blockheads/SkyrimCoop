@@ -400,7 +400,7 @@ class ReproActions:
         try:
             return int(value, 16)
         except (TypeError, ValueError):
-            raise ctx.failure(f"unknown handle {value!r} (known: {', '.join(ctx.handles()) or 'none'})") from None
+            raise Inconclusive(f"unknown handle {value!r} (known: {', '.join(ctx.handles()) or 'none'})") from None
 
     # --- Retrying from a checkpoint: the host's save, the party loads with it ---
 
