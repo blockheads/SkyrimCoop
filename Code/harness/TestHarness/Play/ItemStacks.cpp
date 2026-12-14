@@ -1,3 +1,4 @@
+#include <Actor.h>
 #include <Components/TESContainer.h>
 #include <ExtraData/ExtraContainerChanges.h>
 #include <ExtraData/ExtraCount.h>
@@ -7,10 +8,12 @@
 #include <Forms/AlchemyItem.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESFaction.h>
 #include <RTTI.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/ItemStacks.h>
 #include <TestHarness/Play/RecipeId.h>
+#include <Values/Identity.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <algorithm>
@@ -185,7 +188,24 @@ Json Inspect(std::string_view aCommand, const Json& aRequest)
         const auto row = Contents(*object, item)[item];
         if (aCommand == "stack_extras")
             return Extras(row);
-        return {{"ok", true}, {"count", row.held.Total()}};
+        Json result{{"ok", true}, {"count", row.held.Total()}};
+        if (aRequest.value("vendor", false))
+        {
+            // Read the holders behind the open menu. Never refill its list or restock a chest to observe a sale.
+            const auto* actor = Cast<Actor>(object);
+            const auto* faction = actor ? actor->currentVendorFaction : nullptr;
+            if (!faction)
+                return Failure("vendor faction unavailable");
+            const auto* chest = faction->merchantContainer;
+            auto* gold = TESForm::GetById(static_cast<uint32_t>(Coop::kGold));
+            if (!gold || (chest && (chest->IsDeleted() || !chest->GetContainer())))
+                return Failure("vendor inventory unavailable");
+            result["chest"] = chest ? chest->formID : 0;
+            result["stored"] = chest ? Contents(*chest, item)[item].held.Total() : 0;
+            result["gold"] = Contents(*object, gold)[gold].held.Total();
+            result["stored_gold"] = chest ? Contents(*chest, gold)[gold].held.Total() : 0;
+        }
+        return result;
     }
     else if (aCommand == "container_items")
     {

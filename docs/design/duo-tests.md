@@ -275,10 +275,26 @@ def released(pair):
   with `played=0` is a valid negative reading. Preserve the camera, slot, controller and reader
   checks. Report native cleanup separately from visible motion.
 
-**The same pattern works for a purchase.** Read the [barter counter](../../scripts/coop_harness/scenarios/native_barter.py)
-before the menu press. Wait for one extra roll, one less in both stock views, matching gold
-and till deltas, an unchanged other player and an accurate host record. Agreement alone would
-pass when neither game did anything. Opening the menu by script is setup. This case needs no video.
+### A purchase with both shops open
+
+Run [native-barter](../../scripts/coop_harness/scenarios/native_barter.py) on a fresh
+`WhiterunBelethorsGeneralGoods` pair. Place the players, add spending money and four
+sweet rolls, raise the host's Speech and open both shops by script. Keep the shops
+open for four purchases in order, guest, guest, host, guest. The scenario selects
+the named card in Food, reads the offered price and presses Buy once. An optional
+quantity prompt gets one confirmation. A missing observation can repeat only the read.
+
+The [checks](../../scripts/coop_harness/checks/barter.py) compare both open menus with
+the actual purses, the host's record of the guest, Belethor and his vendor chest.
+The harness reads the active faction without recalculating it, restocking the chest
+or borrowing the menu list. Check one roll moved at the customer's price, the other
+player unchanged and both tills current after every press. [The chest receives payment](../re/systems/rewrite-commerce.md)
+when present. Require a lower price on the higher-Speech player.
+
+Inspect `purchases.json` for each before and after reading, differences, price,
+quantity prompt and gold paid. Keep partial receipts on failure. An unexpectedly
+closed menu fails. A deadline with no complete reading is inconclusive. Report
+cleanup errors separately even when the purchase already failed.
 
 ## Transition checks
 

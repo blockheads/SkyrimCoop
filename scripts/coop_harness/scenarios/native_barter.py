@@ -1,121 +1,162 @@
-"""Check the gold Skyrim's next trade will actually use, without injecting a price."""
-from dataclasses import dataclass
+"""Keep both menus open as the two customers take turns at Belethor's counter."""
+import json
+from dataclasses import asdict
 
 from . import native_quests, pickup, population
-from ..common import ACTIVATE_KEY, GOLD, ITEM_LISTS, MENU_RIGHT_KEY, SWEETROLL, TAB_KEY
+from ..checks.barter import Counter, Menu, Purse, Stock, price_problems, purchase, ready
+from ..common import ACTIVATE_KEY, GOLD, ITEM_LISTS, MENU_RIGHT_KEY, SPEECH_SKILL, SWEETROLL, TAB_KEY
+from ..errors import Inconclusive, cleanup
+from ..utilities import atomic_write, log
 
 STORE = "WhiterunBelethorsGeneralGoods"
 VENDOR = 0x1A672  # Belethor
 MENU = "BarterMenu"
-
-
-@dataclass(frozen=True)
-class Purse:
-    rolls: int
-    gold: int
-
-
-@dataclass(frozen=True)
-class Counter:
-    host: Purse
-    guest: Purse
-    record: Purse
-    stock: int
-    copy: int
-    displayed: int
-    till: int
-
-    def agrees(self, who):
-        buyer = self.guest if who == "guest" else self.host
-        return (self.guest == self.record and self.displayed == buyer.gold and self.stock == self.copy
-                and self.till >= 0)
-
-    def bought_one(self, who, before):
-        if who == "guest":
-            buyer, previous = self.guest, before.guest
-            unchanged = self.host == before.host
-        else:
-            buyer, previous = self.host, before.host
-            unchanged = self.guest == before.guest
-        price = previous.gold - buyer.gold
-        return (self.agrees(who) and unchanged and buyer.rolls == previous.rolls + 1
-                and self.stock == before.stock - 1 and price > 0 and self.till == before.till + price)
-
-
-def read(ctx, who, copy):
-    flags = ctx.menu_flags(who, MENU)
-    if "merchant_gold" not in flags or "player_gold" not in flags:
-        return None
-    items = (SWEETROLL, GOLD)
-    players = [Purse(*(ctx.item_count(player, 0x14, form) for form in items)) for player in pickup.PLAYERS]
-    record = Purse(*(native_quests.guest_record(ctx, form) for form in items))
-    stock = ctx.item_count("host", VENDOR, SWEETROLL)
-    replica = ctx.item_count("guest", copy, SWEETROLL)
-    if stock is None or replica is None or any(None in (p.rolls, p.gold) for p in (*players, record)):
-        return None
-    return Counter(*players, record, stock, replica, flags["player_gold"], flags["merchant_gold"])
-
-
-def wait_for_counter(ctx, who, copy, label, check):
-    last = None
-
-    def ready():
-        nonlocal last
-        last = read(ctx, who, copy)
-        return last if last and check(last) else None
-
-    result = ctx.wait_for(f"[{who}] {label}", ready, 15, explain=lambda: f"last read {last}, menus {ctx.menus(who)}")
-    print(f"[{who}] {label} {result}")
-    return result
-
-
-def buy(ctx, who, copy, name, before):
-    ctx.select_entry(who, MENU, ITEM_LISTS + ".ItemsList", name)
-    card = "_root.Menu_mc.ItemCard_mc."
-    ctx.wait_for(f"[{who}] Skyrim shows a price", lambda:
-                 (ctx.menu_var(who, MENU, card + "itemInfo.value") or 0) > 0, 8)
-    ctx.tap_key(who, ACTIVATE_KEY)
-    ctx.held_a_frame(who)
-    if ctx.menu_var(who, MENU, card + "QuantityMenu_mc._visible"):
-        ctx.tap_key(who, 0x1C)  # Accept Skyrim's default quantity of one.
-    return wait_for_counter(ctx, who, copy, "one purchase, both purses and the updated till",
-                            lambda row: row.bought_one(who, before))
+BUYERS = ("guest", "guest", "host", "guest")
 
 
 def run(ctx):
-    """Both players open Belethor's stock. The guest buys twice, the host buys once, then the guest buys again."""
+    """Buy four sweet rolls at Skyrim's price without reopening either menu."""
+    copy, name, stock = prepare_shop(ctx)
+    receipts = []
+    try:
+        open_food(ctx, "host", VENDOR, 270)
+        open_food(ctx, "guest", copy, 90)
+        previous = None
+        for index, who in enumerate(BUYERS):
+            receipt = dict(number=index + 1, buyer=who)
+            receipts.append(receipt)
+            before = wait_for_counter(ctx, copy, receipt, "before", lambda row: ready(row, stock, previous))
+            price = buy_one(ctx, who, name, receipt)
+            after = wait_for_counter(ctx, copy, receipt, "after", lambda row: purchase(who, before, row, price))
+            receipt["paid"] = before.customer(who).gold - after.customer(who).gold
+            log(f"[{who}] paid {receipt['paid']} gold, till {before.stock.gold} -> {after.stock.gold}, "
+                f"stock {before.stock.rolls} -> {after.stock.rolls}")
+            previous = after
+        if issues := price_problems(receipts):
+            raise ctx.failure(" | ".join(issues))
+    finally:
+        with cleanup(ctx):
+            atomic_write(ctx.run_dir / "purchases.json", json.dumps(receipts, indent=2) + "\n")
+        for who in pickup.PLAYERS:
+            with cleanup(ctx):
+                close_menu(ctx, who)
+
+
+def prepare_shop(ctx):
     population.fresh(ctx, STORE)
     for who in pickup.PLAYERS:
         ctx.console_on(who, "player.additem f 500")
     copy = native_quests.guest_speaker(ctx, VENDOR)
+    ctx.console_on("host", "player.setav speechcraft 100")
+    ctx.wait_for("customers have different Speech", lambda:
+                 ctx.skill("host", SPEECH_SKILL)[0] > ctx.skill("guest", SPEECH_SKILL)[0], 5)
     start = ctx.item_count("host", VENDOR, SWEETROLL)
     if start is None:
-        raise ctx.failure("Cannot read Belethor's carried stock")
-    ctx.console_on("host", f"{VENDOR:X}.additem {SWEETROLL:X} 4")
-    stock = start + 4
+        raise Inconclusive("Cannot read Belethor's carried stock")
+    ctx.console_on("host", f"{VENDOR:X}.additem {SWEETROLL:X} {len(BUYERS)}")
+    stock = start + len(BUYERS)
     ctx.wait_for("Belethor carries four extra sweet rolls", lambda:
                  ctx.item_count("host", VENDOR, SWEETROLL) == stock, 10)
     name = ctx.player_command("host", {"cmd": "form", "form": SWEETROLL})["name"]
-    try:
-        for who, target, bearing in (("host", VENDOR, 270), ("guest", copy, 90)):
-            ctx.place_before(who, target, 120, bearing=bearing)
-            ctx.player_script_call(who, "Actor", "ShowBarterMenu", on=target)
-            ctx.wait_for(f"[{who}] trade categories", lambda:
-                         ctx.menu_var(who, MENU, ITEM_LISTS + ".currentState") == 1, 12)
-            ctx.select_entry(who, MENU, ITEM_LISTS + ".CategoriesList", "Food")
-            ctx.tap_key(who, MENU_RIGHT_KEY)
-            ctx.wait_for(f"[{who}] can select food", lambda:
-                         ctx.menu_var(who, MENU, ITEM_LISTS + ".currentState") == 2, 10)
-        before = wait_for_counter(ctx, "guest", copy, "both games show the host stock",
-                                  lambda row: row.stock == stock and row.agrees("guest"))
-        for who in ("guest", "guest", "host", "guest"):
-            before = wait_for_counter(ctx, who, copy, "ready for next press",
-                                      lambda row: row.agrees(who) and row.till == before.till
-                                      and row.host == before.host and row.guest == before.guest
-                                      and row.stock == before.stock)
-            before = buy(ctx, who, copy, name, before)
-    finally:
-        for who in pickup.PLAYERS:
-            if MENU in ctx.menus(who):
-                ctx.tap_key(who, TAB_KEY)
-                ctx.wait_for(f"[{who}] barter closes", lambda: MENU not in ctx.menus(who), 6)
+    return copy, name, stock
+
+
+def open_food(ctx, who, vendor, bearing):
+    ctx.place_before(who, vendor, 120, bearing=bearing)
+    ctx.player_script_call(who, "Actor", "ShowBarterMenu", on=vendor)
+    ctx.wait_for(f"[{who}] trade categories", lambda:
+                 ctx.menu_var(who, MENU, ITEM_LISTS + ".currentState") == 1, 12)
+    ctx.select_entry(who, MENU, ITEM_LISTS + ".CategoriesList", "Food")
+    ctx.tap_key(who, MENU_RIGHT_KEY)
+    ctx.wait_for(f"[{who}] can select food", lambda:
+                 ctx.menu_var(who, MENU, ITEM_LISTS + ".currentState") == 2, 10)
+
+
+def buy_one(ctx, who, name, receipt):
+    ctx.select_entry(who, MENU, ITEM_LISTS + ".ItemsList", name)
+    card = "_root.Menu_mc.ItemCard_mc."
+
+    def offer():
+        if name not in str(ctx.menu_var(who, MENU, card + "itemInfo.name") or ""):
+            return None
+        price = ctx.menu_var(who, MENU, card + "itemInfo.value")
+        return price if type(price) in (int, float) and price > 0 else None
+
+    price = ctx.wait_for(f"[{who}] Skyrim shows the price of {name}", offer, 8)
+    receipt["price"] = price
+    ctx.tap_key(who, ACTIVATE_KEY)
+    receipt["pressed"] = True
+    ctx.held_a_frame(who)
+    receipt["quantity_prompt"] = bool(ctx.menu_var(who, MENU, card + "QuantityMenu_mc._visible"))
+    if receipt["quantity_prompt"]:
+        ctx.tap_key(who, 0x1C)
+    return price
+
+
+def counts(*values):
+    if any(type(n) is not int for n in values):
+        raise Inconclusive(f"Missing or invalid counter reading {values}")
+    return values
+
+
+def probe(ctx, who, cmd, **args):
+    reply = ctx.game(who).rpc(dict(cmd=cmd, **args)) or {}
+    if not reply.get("ok"):
+        raise Inconclusive(f"[{who}] {cmd} unavailable ({reply.get('error', 'no answer')})")
+    return reply
+
+
+def vendor(ctx, who, merchant):
+    row = probe(ctx, who, "item_count", object=merchant, item=SWEETROLL, vendor=True)
+    rolls, gold, chest, stock, coins = counts(*(row.get(k) for k in ("count", "gold", "chest", "stored", "stored_gold")))
+    carried, stored = Purse(rolls, gold), Purse(stock, coins)
+    return Stock(carried, chest, stored)
+
+
+def menu(ctx, who):
+    flags = probe(ctx, who, "menu_flags", name=MENU)
+    if "flags" in flags and flags["flags"] is None:
+        raise ctx.failure(f"[{who}] barter closed during shopping")
+    return Menu(*counts(flags.get("player_gold"), flags.get("merchant_gold")))
+
+
+def read(ctx, copy):
+    def player(who):
+        return Purse(*counts(ctx.item_count(who, 0x14, SWEETROLL), ctx.item_count(who, 0x14, GOLD)))
+
+    def recorded(item):
+        return probe(ctx, "host", "guest_item_count", item=item).get("count")
+
+    host_menu, guest_menu = menu(ctx, "host"), menu(ctx, "guest")
+    host, guest = player("host"), player("guest")
+    record = Purse(*counts(recorded(SWEETROLL), recorded(GOLD)))
+    return Counter(host, guest, record, vendor(ctx, "host", VENDOR), vendor(ctx, "guest", copy), host_menu, guest_menu)
+
+
+def wait_for_counter(ctx, copy, receipt, phase, check):
+    """Keep the reading that produced the differences. Never buy again while waiting."""
+    label = f"Purchase {receipt['number']} [{receipt['buyer']}] {phase} pressing Buy"
+    sample = receipt[phase] = {}
+
+    def observed():
+        try:
+            row = read(ctx, copy)
+        except Inconclusive as missing:
+            sample["last_gap"] = str(missing)
+            return None
+        sample["reading"] = asdict(row)
+        sample["differences"] = check(row)
+        return None if sample["differences"] else row
+
+    def explain():
+        if "reading" not in sample:
+            raise Inconclusive(f"{label}, {sample['last_gap']}")
+        return " | ".join(sample["differences"])
+
+    return ctx.wait_for(label, observed, 15, explain=explain)
+
+
+def close_menu(ctx, who):
+    if MENU in ctx.menus(who):
+        ctx.tap_key(who, TAB_KEY)
+        ctx.wait_for(f"[{who}] barter closes", lambda: MENU not in ctx.menus(who), 6)
