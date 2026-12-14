@@ -158,7 +158,7 @@ class NativeSeats(unittest.TestCase):
                          [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x -2.454")])
         ctx.hold_key.assert_not_called()
 
-    def test_forest_shot_looks_from_behind_the_flank_on_both_games(self):
+    def test_driver_swap_keeps_the_same_climbing_side_in_view(self):
         ctx = Mock(failure=Failure)
         ride = mounts.Ride(ctx, 7)
         ride.last = views("1")
@@ -167,7 +167,27 @@ class NativeSeats(unittest.TestCase):
             ride.last = views()
             mounts.watch_from_flank(ride, "host")
         for name in checks.PLAYERS:
-            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 300, bearing=230)
+            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 350, bearing=270)
+
+    def test_spawn_faces_down_the_measured_road_before_either_player_mounts(self):
+        ctx = Mock()
+        ctx.player_command.return_value = dict(actors=[])
+        mounts.place_horse(ctx)
+        self.assertEqual(ctx.console_on.call_args_list,
+                         [call("host", "player.setangle z 80"), call("host", "player.placeatme 109E3D 1")])
+        ctx.hold_key.assert_not_called()
+
+    def test_measured_jump_survives_a_later_harness_error(self):
+        ctx = Mock(failure=Failure)
+        def interrupted(ride, who):
+            ride.failures.append("M1 jump")
+            raise OSError("trace lost")
+        with (patch.object(mounts, "spawn", return_value=1), patch.object(mounts.Ride, "until"),
+              patch.object(mounts, "board_driver", side_effect=interrupted),
+              self.assertRaisesRegex(Failure, "M1 jump.*trace lost") as caught):
+            mounts.run(ctx)
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        self.assertIsInstance(caught.exception.__cause__, OSError)
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.

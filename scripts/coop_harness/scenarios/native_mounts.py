@@ -2,6 +2,7 @@
 # hand-written: observe the actual single slot, each native installation and the copy's rendered gait.
 import json
 import math
+from contextlib import contextmanager
 from time import monotonic
 
 from . import pickup, population
@@ -21,18 +22,17 @@ FLANK_GAP = 130
 
 def run(ctx):
     """Ride together, restore the driver's slot on passenger exit, then swap drivers and leave as a pair."""
-    ride = Ride(ctx, spawn(ctx))
-    ride.until("both games see a free horse", seat_problems)
+    with checked_ride(ctx, spawn(ctx)) as ride:
+        ride.until("both games see a free horse", seat_problems)
 
-    host = board_driver(ride, "host")
-    stopped = ride_together(ride, "host", "guest", host)
-    passenger_gets_off(ride, stopped)
-    driver_gets_off(ride, "host", stopped)
+        host = board_driver(ride, "host")
+        stopped = ride_together(ride, "host", "guest", host)
+        passenger_gets_off(ride, stopped)
+        driver_gets_off(ride, "host", stopped)
 
-    guest = board_driver(ride, "guest")
-    stopped = ride_together(ride, "guest", "host", guest)
-    driver_gets_off(ride, "guest", stopped)
-    ride.check_transitions()
+        guest = board_driver(ride, "guest")
+        stopped = ride_together(ride, "guest", "host", guest)
+        driver_gets_off(ride, "guest", stopped)
 
 
 def board_driver(ride, driver):
@@ -92,6 +92,19 @@ def driver_gets_off(ride, driver, stopped):
         capture.pressed = key(ride.ctx, driver, "e", 0.12)
         free = ride.until(f"{driver} exits, both games show two standing players and a free horse", dismounted)
         ride.until("the free horse's graph advances again on the guest", lambda rows: release_problems(rows, free))
+
+
+@contextmanager
+def checked_ride(ctx, subject):
+    """Keep an earlier measured failure if the next section cannot finish."""
+    ride = Ride(ctx, subject)
+    try:
+        yield ride
+    except Exception as error:
+        if not ride.failures:
+            raise
+        raise ctx.failure(" | ".join([*ride.failures, *ride.missing, str(error)])) from error
+    ride.check_transitions()
 
 
 class Ride:
@@ -184,15 +197,14 @@ def mounted_join(ctx):
     log(f"[host] solo seat on {form:X} handle {horse['handle']}, {last}")
     connect(ctx)
     subject = shared_horse(ctx, created)
-    ride = Ride(ctx, subject)
-    solo = ride.until("guest sees the host's adopted seat", lambda rows: seat_problems(rows, "1", adopted=True))
-    if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
-        raise ctx.failure("Hosting replaced the solo horse")
-    log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
-    stopped = ride_together(ride, "host", "guest", solo, adopted=True)
-    passenger_gets_off(ride, stopped, adopted=True)
-    driver_gets_off(ride, "host", stopped)
-    ride.check_transitions()
+    with checked_ride(ctx, subject) as ride:
+        solo = ride.until("guest sees the host's adopted seat", lambda rows: seat_problems(rows, "1", adopted=True))
+        if any(solo["host"]["horse"][key] != horse[key] for key in ("form", "handle")):
+            raise ctx.failure("Hosting replaced the solo horse")
+        log(f"[host] adopted seat {solo['host']['riders']['1']['serial']} on horse subject {subject}")
+        stopped = ride_together(ride, "host", "guest", solo, adopted=True)
+        passenger_gets_off(ride, stopped, adopted=True)
+        driver_gets_off(ride, "host", stopped)
 
 
 def connect(ctx):
@@ -206,6 +218,10 @@ def connect(ctx):
 def place_horse(ctx):
     before = ctx.player_command("host", {"cmd": "population"})["actors"]
     existing = {row["form"] for row in before if row["base"] == HORSE}
+    # The default Riverwood heading runs into trees, then a bank where even a solo horse bobs.
+    # Set the heading before spawning. Both rides use the same unassisted W press.
+    ctx.console_on("host", "player.setangle z 80")
+    ctx.held_a_frame("host")
     ctx.console_on("host", f"player.placeatme {HORSE:X} 1")
 
     def created(host):
@@ -247,14 +263,12 @@ def flank(ctx, who, horse, other=None):
 
 
 def watch_from_flank(ride, who):
-    # The left side shows the climb. Further downriver a tree blocks the direct side view.
+    # Both drivers climb on the left.
     row = ride.last[who]
     if row["riders"][PLAYERS[who]]["interaction"]:
         raise ride.ctx.failure(f"[{who}] still mounted before observation")
     horse = row["horse"]
-    downriver = who == "host" or horse["interaction"]
-    gap, offset = (300, 130) if downriver else (350, 90)
-    ride.ctx.place_before(who, horse["form"], gap, bearing=(math.degrees(horse["yaw"]) - offset) % 360)
+    ride.ctx.place_before(who, horse["form"], 350, bearing=(math.degrees(horse["yaw"]) - 90) % 360)
     aim_at_horse(ride.ctx, ride.subject, who, 130)
 
 

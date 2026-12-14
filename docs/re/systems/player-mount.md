@@ -340,3 +340,35 @@ received the rise at +0.246 s and showed it under both riders. Separately the dr
 copy stayed above its owner's highest pose for 2.27 s, then its rendered root and actor
 were 1,007 units apart for one frame. Compare the horse's own position in `trace.json`
 with each rider's `position`, `position_3d` and `pelvis` in `exit.json`.
+
+## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
+
+In `20261214-011322-review` the passenger's copy climbed the driver's horse on its
+way down. The horse moved 26.8 units and the pelvis fell 44.4 units in one frame.
+The passenger's game reported ground contact on top of the horse, then a fall. During
+that short slide the copy now follows the passenger's path with its own collision off.
+In `20261214-015843-review` the host horse moved 6.9 units and the largest step was
+19.9. Both games restored collision. Neither recorded a passenger exit clip.
+
+The second drive in both runs ended on the riverbank. One frame suggested a fixed
+14.65-unit difference. In the second recording the driver kept changing height at
+fixed X and Y. Its motion record never reached rest. Both central terrain rays hit
+land at about Z = −258. The driver and the host had nearly the same controller height
+around −204. Compare the horse's `pos`, `root` and `controller.at` in `trace.json`
+with the movement records in `drive.json`.
+
+For the control `20261214-020221-review` on `699962620`, both games loaded Riverwood
+with the harness plugin. They stayed disconnected. Each spawned base `109E3D` at the
+starting point, mounted, held W twice for 2.5 seconds with a pause after each, then
+pressed E. Set the heading **before** `player.placeatme`.
+
+| Heading | End of second drive (X, Y) | Z range over last 60 frames | Largest Z step on exit |
+| --- | --- | --- | --- |
+| Default 58.73° | 19213.8, −46008.3 | 14.981 | 48.5 |
+| Road 80° | 19600.7, −46771.7 | 0.023 | 2.4 |
+
+The disconnected bank rider also climbed a rock during the first drive and rose
+135 units in one frame. The evidence rules out network playback as a necessary
+cause. It does not establish how an unmodified Skyrim executable would behave.
+Keep the small floor correction for a driven horse the same as for other actors.
+The wider correction tested on the bank required a stopped movement record.

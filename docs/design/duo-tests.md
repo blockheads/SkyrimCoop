@@ -41,7 +41,14 @@ game showed `HorseEnter` in M1 and M5. Both watching games missed the clip and t
 drivers dropped 71 units into the saddle. M4 and M7 showed the driver above the owner
 for 2.21 and 2.27 seconds. See the [frame measurements](../re/systems/player-mount.md#the-local-players-camera-during-a-ride-17104-2026-12-14)
 for the camera change and the horse's separate lift. The sign in M5 obscured the rider
-in the movie. The observer now faces the saddle from the side where the climb starts.
+in the movie.
+
+In `20261214-015843-review` both games played both driver climbs and the first
+driver exit. The guest saw the host climb and step down. Trees still hid much of
+the passenger exit and the guest's climb. The second drive never settled on the
+riverbank, so the last exit went untested. A [disconnected control](../re/systems/player-mount.md#stopping-on-the-bank-outside-riverwood-17104-2026-12-14)
+reproduced the bounce. The ride now spawns the horse facing along the road (80°).
+Keep both W holds, the travel distance, the stop window and the limits unchanged.
 
 ## Record a whole ride
 
@@ -59,6 +66,8 @@ files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fa
   or `exit.json` for identities and body samples, and `findings.json` for the
   [motion checks](../../scripts/coop_harness/checks/riders.py). Times in findings are
   relative to the request to press E. A 30 fps movie can miss a single game frame.
+- With `--review`, W1 and W2 also keep the horse's movement and body samples in
+  `drive.json` and the ground under each horse in the two terrain files.
 - M1 and M5 are normal driver climbs. M2 and M6 are instant passenger seats under
   [mounts R2](../requirements/features/mounts.md). Check the copy on the other screen.
   M3, M4 and M7 exercise the three exits above. The last observations on a wait failure
