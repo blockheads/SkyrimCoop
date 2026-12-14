@@ -845,6 +845,13 @@ second account or explicit selection. Request `late-save` and `heavy` by tag or 
 story, use the documented `duo --save NAME` fixture. Tag runs omit `restart` unless named or
 selected through `restart`, `gate`, `heavy` or `journey`.
 
+`scenario --dry-run --tag mounts` and `affected --files Code/sync/mounts/Seating.cpp`
+show separately launched scenarios and the reasons for exclusions. The commands under
+each launch are alternatives. Start fresh for each loaded scenario and change saves
+between groups. Only the names in the selected batch run automatically. The mounts tag
+alone currently needs five separate scenarios, so the dry run shows their commands and
+exits nonzero. An empty `affected --run` also exits nonzero.
+
 Name `scene` and `loaded` fixtures explicitly. Run one `loaded` scenario at a time without
 `--repeat` or `--until-fail`. Start from the game state it specifies, often
 `duo --load-only --keep-running`. Save its output separately. See [harness evidence](#reading-harness-evidence).

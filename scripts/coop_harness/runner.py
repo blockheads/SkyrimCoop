@@ -22,6 +22,7 @@ from .common import (
     TEST_ITEMS,
 )
 from .errors import TestFailure
+from .registry import ScenarioPlan
 from .video import review
 from .comparisons import (
     describe_world_differences,
@@ -112,31 +113,43 @@ class Runner:
         """Without a second Steam account (COOP_CLIENT_USER), the scenarios needing one only when named."""
         return names if CLIENT_USER else [n for n in names if "two-accounts" not in ctx.registry[n].tags or n in requested]
 
-    def scenario_names(ctx, requested, tag):
+    def scenario_plan(ctx, requested, tag):
         unknown = [name for name in requested if name not in ctx.registry]
         if unknown:
             raise ctx.failure(f"unknown scenario(s) {unknown}; known: {', '.join(ctx.registry)}")
-        names = list(dict.fromkeys(requested)) if requested else [name for name in ctx.registry if "input" not in ctx.registry[name].tags or tag]
-        names = ctx.with_accounts(names, requested or [])
         wanted = set(tag.split(",")) if tag else set()
-        # Late-save and heavy scenarios require explicit opt-in (`--tag late-save` / `--tag heavy`, or named directly).
-        # A scene goes somewhere real (minutes, and a boot if it cannot get home again): only when named.
-        for gated in ("late-save", "heavy"):
-            if gated not in wanted:
-                names = [name for name in names if gated not in ctx.registry[name].tags or name in (requested or [])]
-        names = [name for name in names if ctx.registry[name].fixture not in ("scene", "loaded") or name in (requested or [])]
         if wanted:
-            # Restarting a game takes minutes: only when named, or asked for by its tag (or via gate/heavy/journey tiers).
-            if not (wanted & {"restart", "gate", "heavy", "journey"}):
-                names = [name for name in names if "restart" not in ctx.registry[name].tags or name in (requested or [])]
             known = set().union(*(flow.tags for flow in ctx.registry.values()))
             if wanted - known:
                 raise ctx.failure(f"unknown tag(s) {sorted(wanted - known)}; known: {', '.join(sorted(known))}")
-            names = [name for name in names if ctx.registry[name].tags & wanted]
-        unknown = [name for name in names if name not in ctx.registry]
-        if unknown:
-            raise ctx.failure(f"unknown scenario(s) {unknown}; known: {', '.join(ctx.registry)}")
-        return names
+        plan = ScenarioPlan()
+        for name in dict.fromkeys(requested or ctx.registry):
+            plan.consider(ctx.registry[name], wanted, named=bool(requested), two_accounts=bool(CLIENT_USER))
+        return plan
+
+    def scenario_names(ctx, requested, tag):
+        return ctx.scenario_plan(requested, tag).selected
+
+    def describe_plan(ctx, plan):
+        def launches(flows):
+            groups = {}
+            for flow in flows:
+                groups.setdefault(flow.launch(), []).append(flow)
+            for command, group in groups.items():
+                print(f"  scripts/coop_test.py {command}")
+                for flow in group:
+                    print(f"    scripts/coop_test.py scenario {flow.name} {flow.example_args}".rstrip())
+
+        if plan.separate:
+            print(f"Run separately by name ({len(plan.separate)}). Start fresh for each loaded scenario.")
+            launches(plan.separate)
+        for reason, names in plan.excluded.items():
+            print(f"Excluded ({len(names)}) — {reason}")
+            print("  " + ", ".join(names))
+        special = [ctx.registry[n] for n in plan.selected if ctx.registry[n].fixture != "baseline"]
+        if special:
+            print("Starts for selected scenarios. Run different saves in separate launches.")
+            launches(special)
 
     def history_path(ctx):
         """The main checkout's, where every worktree's runs land (beside the duo lock)."""
@@ -445,7 +458,10 @@ class Runner:
 
     def command_scenario(ctx, args):
         ctx.HOLD = args.hold
-        names = ctx.scenario_names(args.names, args.tag)
+        plan = ctx.scenario_plan(args.names, args.tag)
+        names = plan.selected
+        if not names or getattr(args, "dry_run", False):
+            ctx.describe_plan(plan)
         if not names:
             raise ctx.failure("No scenarios selected. Check the requested tags and names. Loaded and scene fixtures need explicit names.")
         if args.repeat < 1 or getattr(args, "until_fail", 0) < 0:

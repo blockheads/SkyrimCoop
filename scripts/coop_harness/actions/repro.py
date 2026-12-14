@@ -1804,13 +1804,17 @@ def export_scenario(entries, name, doc, tags, recorded=None):
     if any(re.search(r"'(host|guest)_player'", line) for line in lines):  # named by scene_reset, which isn't recorded
         lines.insert(0, "ctx.name_players()")
     body = "\n".join("\n".join(f"        {part}" for part in line.split("\n")) for line in lines)
-    if any(entry["tool"] == "needs_save" for entry in entries):  # the runner's saved-story fixture
+    save = next((entry["args"]["save"] for entry in entries if entry["ok"] and
+                 entry["tool"] in ("needs_save", "scene") and entry["args"].get("save")), None)
+    if save:
         tags = [*tags, "late-save"]
-    if any(entry["tool"] == "scene" and (entry["args"].get("save") or entry["args"].get("at")) for entry in entries):
+    if any(entry["ok"] and entry["tool"] == "scene" and (entry["args"].get("save") or entry["args"].get("at"))
+           for entry in entries):
         tags = [*tags, "scene"]  # away from the baseline: the flow checks its own start (registry.py)
     stamp = f"# recorded: {recorded or 'unnamed session'}, {len(entries)} calls (scripts/check_scenarios.py)\n"
+    start = f"SAVE = {save!r}\n" if save else ""
     return (f'"""{doc}\n\nRecorded with the repro MCP (docs/design/repro-mcp.md)."""\n{stamp}'
-            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\nDOC = {doc!r}\n\n\n"
+            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\n{start}DOC = {doc!r}\n\n\n"
             f"def run(ctx):\n    try:\n{body}\n    finally:\n        ctx.unstage()\n")
 
 

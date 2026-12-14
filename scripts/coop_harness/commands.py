@@ -588,7 +588,10 @@ class Commands:
             if args.run:
                 print("The full suite was not run; --run selects only the other tags' scenarios.")
         tags = ",".join(sorted(set(reasons) - {'core'}))
-        names = ctx.scenario_names([], tags) if tags else []
+        plan = ctx.scenario_plan([], tags) if tags else None
+        names = plan.selected if plan else []
+        if plan and (not args.run or not args.dry_run or not names or uncovered):
+            ctx.describe_plan(plan)
         print(f"scenarios ({len(names)}):")
         for name in names:
             print(f"  {name}")
@@ -600,7 +603,9 @@ class Commands:
             ctx.command_scenario(argparse.Namespace(names=[], tag=tags, hold=0, repeat=1, shuffle=False,
                                                 seed=None, fail_fast=False, dry_run=args.dry_run))
         elif args.run:
-            print("No targeted scenarios to run.")
+            if not tags:
+                raise ctx.failure("No source tags select targeted scenarios. Check the changed files or run a named case.")
+            raise ctx.failure("No targeted scenarios can run together. Use the separate starts above.")
 
     def soak_snapshot(ctx):
         games = {}

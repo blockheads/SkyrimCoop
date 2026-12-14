@@ -3,12 +3,13 @@
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 NAME = 'faendal-letter'
 TAGS = ['late-save', 'quest', 'scene']
+SAVE = 'LateAfterDragonslayerBackinSkyrim'
 DOC = 'Recorded: the host starts A Lovely Letter by talking to Faendal in Riverwood (late save); both games have it at stage 10.'
 
 
 def run(ctx):
     try:
-        ctx.scene(save='LateAfterDragonslayerBackinSkyrim', at='coc Riverwood', pin=True)
+        ctx.scene(save=SAVE, at='coc Riverwood', pin=True)
         ctx.go_to('', 'faendal', 150.0, False)
         ctx.go_to('client', 'faendal', 250.0, False)
         ctx.talk('', 'faendal', ['problem with Sven', 'hope', 0])

@@ -48,6 +48,8 @@ from .scenarios import (
 
 from dataclasses import replace
 
+from .common import HOME_CELL, INN, OUTDOOR_CELL
+
 # One flow per engine seam the fake cannot show (testing.md), each 5 of 5 under --shuffle (2026-12-01, 2026-12-02).
 GATE_FLOWS = frozenset({
     "guest-rides-host-horse",
@@ -103,40 +105,40 @@ JOURNEY_FLOWS = frozenset({
 
 
 def register_flows(registry):
-    registry.add("native-arrival", ["session", "inventory"], arrival.run, fixture="loaded")  # hand-written: real host save and guest load
-    registry.add("solo-save", ["solo", "save"], solo_save.run, fixture="loaded")  # hand-written: Journal, quick save and load, auto, Continue
-    registry.add("create-guest", ["session", "save"], create_guest.run, fixture="loaded")  # hand-written: new character creation during join needs both games and an appearance check
-    registry.add("personal-scripts", ["session", "save", "magic", "scripts"], personal_scripts.run, fixture="loaded")  # hand-written: follow personal timers and cure through a return visit
-    registry.add("guest-vampire-lord", ["magic", "scripts", "animation", "copies"], vampire_lord.run, fixture="loaded")  # hand-written: compare the worn garment and drawn feet through Dawnguard's race switches
-    registry.add("visit-exit", ["session", "save"], visit_exit.run, fixture="loaded")  # hand-written: compare /leave and host exit with the original solo inn
-    registry.add("return-guest", ["session", "save"], visit_exit.return_guest, fixture="loaded")  # hand-written: select an existing host row on the second visit
-    registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")  # hand-written: combine both games’ Journal, keyboard and door save paths
-    registry.add("native-death", ["death", "save", "travel"], native_death.run, fixture="loaded")  # hand-written: compare the same checkpoint after a wipe and an ordinary load
-    registry.add("native-unequip", ["inventory", "hands"], inventory.scenario_native_unequip, fixture="loaded")  # hand-written: compare matching outfits before and after a guest removes one
-    registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
-    registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
-    registry.add("join-wait", ["join", "session"], join_wait.run, fixture="loaded")  # hand-written: test the cancel prompt while Orgnar's dialogue blocks a host save
-    registry.add("native-images", ["join", "scripts"], native_images.run, fixture="loaded")  # hand-written: measure actual modifier ages across a native world load
-    registry.add("native-barter", ["inventory", "barter", "menus"], native_barter.run, fixture="loaded")  # hand-written: compare the real till and personal balances across four presses without reopening
-    registry.add("native-tools", ["dev-commands", "time", "npc"], native_tools.run, fixture="loaded")  # hand-written: count rendered actors after chat commands return through the native console
-    registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
-    registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
-    registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")  # hand-written: witness movement needs physical input in parallel with a conversation
-    registry.add("native-quests", ["world", "quest"], native_quests.run, fixture="loaded")  # hand-written: read native journal roles and stage events in both games
-    registry.add("native-gift", ["dialogue", "quest", "inventory"], native_quests.gift, fixture="loaded")  # hand-written: recording cannot check a latent return against both journals and the host bag
-    registry.add("native-gift-interrupt", ["dialogue", "quest", "inventory"], native_quests.interrupt_gift, fixture="loaded")  # hand-written: follow a specific host VM stack through a forced greeting
-    registry.add("native-supplies", ["dialogue", "quest", "inventory"], native_quests.supplies, fixture="loaded")  # hand-written: compare the host NPC's stock with the gift list and both player bags
-    registry.add("native-story", ["world", "quest", "story", "travel"], native_quests.arrivals, fixture="loaded")  # hand-written: correlate story-manager results with player arrivals
-    registry.add("party-conditions", ["ai", "scripts"], party_conditions.run, fixture="loaded")  # hand-written: evaluate the installed package and its inverse at two player distances
-    registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded")  # hand-written: track recruitment, leadership and item transfers in both games
-    registry.add("native-follower-idle", ["followers", "dialogue"], native_followers.idle, fixture="loaded")  # hand-written: count native package resets during a timed idle
-    registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded")  # hand-written: E, steering, passenger and native bindings
-    registry.add("native-mounted-join", ["mounts", "join"], native_mounts.mounted_join, fixture="loaded")  # hand-written: follow a solo seat through the guest's transfer
-    registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
-    registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded")  # hand-written: leave at first registration
-    registry.add("npc-copies-exterior", ["npc", "copies", "movement"], population.exterior, fixture="loaded")  # hand-written: adoption and frame costs in Whiterun
-    registry.add("native-chest", ["inventory", "objects"], chest.run, fixture="loaded")  # hand-written: QASmoke chest menu, Take All and both native bags
-    registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded")  # hand-written: the local harness exposes activation and native item counts
+    registry.add("native-arrival", ["session", "inventory"], arrival.run, fixture="loaded", cell=INN)  # hand-written: real host save and guest load
+    registry.add("solo-save", ["solo", "save"], solo_save.run, fixture="loaded", cell=INN)  # hand-written: Journal, quick save and load, auto, Continue
+    registry.add("create-guest", ["session", "save"], create_guest.run, fixture="loaded", cell=INN)  # hand-written: new character creation during join needs both games and an appearance check
+    registry.add("personal-scripts", ["session", "save", "magic", "scripts"], personal_scripts.run, fixture="loaded", cell=INN)  # hand-written: follow personal timers and cure through a return visit
+    registry.add("guest-vampire-lord", ["magic", "scripts", "animation", "copies"], vampire_lord.run, fixture="loaded", cell=HOME_CELL)  # hand-written: compare the worn garment and drawn feet through Dawnguard's race switches
+    registry.add("visit-exit", ["session", "save"], visit_exit.run, fixture="loaded", cell=INN)  # hand-written: compare /leave and host exit with the original solo inn
+    registry.add("return-guest", ["session", "save"], visit_exit.return_guest, fixture="loaded", cell=INN)  # hand-written: select an existing host row on the second visit
+    registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded", cell=INN)  # hand-written: combine both games’ Journal, keyboard and door save paths
+    registry.add("native-death", ["death", "save", "travel"], native_death.run, fixture="loaded", cell=INN)  # hand-written: compare the same checkpoint after a wipe and an ordinary load
+    registry.add("native-unequip", ["inventory", "hands"], inventory.scenario_native_unequip, fixture="loaded", cell=INN)  # hand-written: compare matching outfits before and after a guest removes one
+    registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded", cell=HOME_CELL)  # hand-written: guest swing through native kill and recovery
+    registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded", cell=INN)  # hand-written: native console saves, refusals and party reload
+    registry.add("join-wait", ["join", "session"], join_wait.run, fixture="loaded", cell=INN)  # hand-written: test the cancel prompt while Orgnar's dialogue blocks a host save
+    registry.add("native-images", ["join", "scripts"], native_images.run, fixture="loaded", cell=HOME_CELL)  # hand-written: measure actual modifier ages across a native world load
+    registry.add("native-barter", ["inventory", "barter", "menus"], native_barter.run, fixture="loaded", cell=native_barter.STORE)  # hand-written: compare the real till and personal balances across four presses without reopening
+    registry.add("native-tools", ["dev-commands", "time", "npc"], native_tools.run, fixture="loaded", cell=HOME_CELL)  # hand-written: count rendered actors after chat commands return through the native console
+    registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded", cell=INN)  # hand-written: release through rest
+    registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded", cell=INN)  # hand-written: real keyboard, native root and Havok body
+    registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: witness movement needs physical input in parallel with a conversation
+    registry.add("native-quests", ["world", "quest"], native_quests.run, fixture="loaded", cell=HOME_CELL)  # hand-written: read native journal roles and stage events in both games
+    registry.add("native-gift", ["dialogue", "quest", "inventory"], native_quests.gift, fixture="loaded", cell=HOME_CELL)  # hand-written: recording cannot check a latent return against both journals and the host bag
+    registry.add("native-gift-interrupt", ["dialogue", "quest", "inventory"], native_quests.interrupt_gift, fixture="loaded", cell=HOME_CELL)  # hand-written: follow a specific host VM stack through a forced greeting
+    registry.add("native-supplies", ["dialogue", "quest", "inventory"], native_quests.supplies, fixture="loaded", cell=HOME_CELL)  # hand-written: compare the host NPC's stock with the gift list and both player bags
+    registry.add("native-story", ["world", "quest", "story", "travel"], native_quests.arrivals, fixture="loaded", cell=HOME_CELL)  # hand-written: correlate story-manager results with player arrivals
+    registry.add("party-conditions", ["ai", "scripts"], party_conditions.run, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: evaluate the installed package and its inverse at two player distances
+    registry.add("native-followers", ["followers", "dialogue", "inventory"], native_followers.run, fixture="loaded", cell=HOME_CELL)  # hand-written: track recruitment, leadership and item transfers in both games
+    registry.add("native-follower-idle", ["followers", "dialogue"], native_followers.idle, fixture="loaded", cell=HOME_CELL)  # hand-written: count native package resets during a timed idle
+    registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: E, steering, passenger and native bindings
+    registry.add("native-mounted-join", ["mounts", "join"], native_mounts.mounted_join, fixture="loaded", cell=OUTDOOR_CELL)  # hand-written: follow a solo seat through the guest's transfer
+    registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded", cell=INN)  # hand-written: native models before and after local admission
+    registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded", cell=INN)  # hand-written: leave at first registration
+    registry.add("npc-copies-exterior", ["npc", "copies", "movement"], population.exterior, fixture="loaded", cell=population.MARKET)  # hand-written: adoption and frame costs in Whiterun
+    registry.add("native-chest", ["inventory", "objects"], chest.run, fixture="loaded", cell=HOME_CELL)  # hand-written: QASmoke chest menu, Take All and both native bags
+    registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded", cell="FortGreenwall01", example_args="--object 000F83CC --taker guest")  # hand-written: the local harness exposes activation and native item counts
     from .scenarios import party_aggro
     registry.add("party-aggro-host-first", ["aggro", "combat"], party_aggro.late_damage, doc="After the host attacks first, the enemy can switch to the guest dealing more damage.")
     registry.add("party-aggro-guest-visible-control", ["aggro", "combat", "heavy"], lambda ctx: party_aggro.late_damage(ctx, "client", hide_host=True), doc="With the host initially invisible, check whether the enemy can select the guest at all.")
@@ -275,8 +277,8 @@ def register_flows(registry):
     registry.add('story-box-host-answers', ['scripts'], lambda ctx: story.scenario_story_box_host_answers(ctx), doc='A quest\'s message box with buttons (Message.Show, no player\'s action behind it) shows on every game; the host\'s\n    player answers it (Cancel), and the client\'s copy closes with the host\'s answer (party-calls.md, "A box\'s answer";\n    the user\'s choice, 2026-10-27: the host answers, the others see it).')
     registry.add('player-moment-stays-theirs', ['scripts'], lambda ctx: story.scenario_player_moment_stays_theirs(ctx), doc='A script one player\'s action started (a lever, fishing, the lute) takes that player\'s controls and fades their\n    screen: that game\'s alone, the other\'s controls and screen stay as they are (PartyNatives; docs/design/cutscenes.md,\n    "Whose moment"). The host\'s player first, then the client\'s.')
     registry.add('player-stage-cutscene-reaches-party', ['quests', 'scripts'], lambda ctx: story.scenario_player_stage_cutscene_reaches_party(ctx), doc="A player's own script shaking the camera shakes that game only; a quest stage that player's script sets is the\n    story, and its fragment's screen calls reach the client too (MG04MonkSceneQuest stage 200: its loop pops to its\n    outro, ImageSpaceModifier.PopTo).")
-    registry.add('elder-scroll-vision-reaches-party', ['late-save', 'quests', 'scripts', 'travel'], lambda ctx: story.scenario_elder_scroll_vision_reaches_party(ctx), doc="(duo --save LateAfterElderKnowledge) MQ206's stage sends Game.GetPlayer() into the Elder Scroll's vision\n    (moveTo its marker): the story's call on the player, so each game's own player goes there by its own MoveTo. The\n    client's mirrored move leads no one: the host's game gets no party travel from it.")
-    registry.add('greybeards-scene-casts-party', ['ai', 'late-save', 'quests', 'scripts'], lambda ctx: story.scenario_greybeards_scene_casts_party(ctx), doc="(duo --save LateAfterDragonRising) MQ105's stage 270 starts an engine scene that casts the host's player (a\n    package on its alias): each guest's own player runs the same package (GuestScene) while the scene holds the host's\n    player, and is its own again when the scene lets it go.")
+    registry.add('elder-scroll-vision-reaches-party', ['late-save', 'quests', 'scripts', 'travel'], lambda ctx: story.scenario_elder_scroll_vision_reaches_party(ctx), save="LateAfterElderKnowledge", doc="(duo --save LateAfterElderKnowledge) MQ206's stage sends Game.GetPlayer() into the Elder Scroll's vision\n    (moveTo its marker): the story's call on the player, so each game's own player goes there by its own MoveTo. The\n    client's mirrored move leads no one: the host's game gets no party travel from it.")
+    registry.add('greybeards-scene-casts-party', ['ai', 'late-save', 'quests', 'scripts'], lambda ctx: story.scenario_greybeards_scene_casts_party(ctx), save="LateAfterDragonRising", doc="(duo --save LateAfterDragonRising) MQ105's stage 270 starts an engine scene that casts the host's player (a\n    package on its alias): each guest's own player runs the same package (GuestScene) while the scene holds the host's\n    player, and is its own again when the scene lets it go.")
     registry.add('guest-script-stage-reaches-host', ['quests', 'scripts', 'world'], lambda ctx: story.scenario_guest_script_stage_reaches_host(ctx), doc="A script on the client's own game (an item's, as the Elder Scroll's MQ206.SetStage(20)) sets a quest's stage:\n    the host's game sets it, for the client (PlayerNatives::SendToHost), and runs its fragment; the client takes the\n    stage from the host, its fragment skipped.")
     registry.add('shrine-blesses-client', ['cells', 'magic', 'objects', 'scripts'], lambda ctx: story.scenario_shrine_blesses_client(ctx), doc="The host and the client each pray at a different temple shrine: each player gets only their own\n    shrine's blessing, though each game sees the other's character pray too (the host's script casts at\n    the client's character, which its owner's game applies; upstream's patch skipped other players).")
     registry.add('vilkas-counts-client-hits', ['combat', 'inventory', 'quests', 'scripts'], lambda ctx: story.scenario_vilkas_counts_client_hits(ctx), doc='The client spars with Vilkas for the Companions\' trial. On the host his trial script counts the\n    client\'s character as the player (rule 1): three hits pass the trial instead of ending it ("someone\n    else hit him"). Rule 1 only: nothing the hits start asks for the player.')
@@ -364,7 +366,7 @@ def register_flows(registry):
                  lambda ctx: party_items.scenario_guest_items_reach_quest_count(ctx),
                  doc="The guest picks up Nightshade during Ingun's quest: the host's quest counts the guest's, and its drop counts down.")
     registry.add("arvels-journal-guest-loots", ["party-items", "inventory", "quest", "late-save"],  # hand-written: the review's case, read first
-                 lambda ctx: party_items.scenario_arvels_journal_guest_loots(ctx),
+                 lambda ctx: party_items.scenario_arvels_journal_guest_loots(ctx), save="LateOutsideHelgen",
                  doc="The guest loots Arvel's body: his journal is the party's, the host's player holding the real one.")
     registry.add("alias-item-guest-drops", ["party-items", "inventory", "quest", "drops"],  # hand-written: the bug was played first (inventory-changes.md)
                  lambda ctx: party_items.scenario_alias_item_guest_drops(ctx),
@@ -408,7 +410,7 @@ def register_flows(registry):
     registry.add("story-animation-event-reaches-guest", ["cutscenes", "scripts"], story.scenario_story_animation_event_reaches_guest)  # hand-written: the shared spec of this name, as a scenario
     from .scenarios import recorded
     for module in recorded.modules():
-        registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)
+        registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC, save=getattr(module, "SAVE", ""))
     registry.add('journey-first-session', ['journey', 'join', 'save', 'session', 'inventory', 'restart'], journeys.scenario_journey_first_session, doc="Journey 1: a new friend joins from the main menu, makes a character, arrives beside the host, picks up an item, leaves, and rejoins as the kept character.")  # hand-written: end-to-end player journey
     registry.add('journey-dungeon-trip', ['journey', 'travel', 'cells', 'combat', 'magic', 'inventory', 'objects', 'quest'], journeys.scenario_journey_dungeon_trip, doc="Journey 2: party fast travels, enters a load door, trips a pressure plate, fights with melee and spell, loots corpse and chest, and advances a quest stage.")  # hand-written: end-to-end player journey
     registry.add('journey-town-visit', ['journey', 'dialogue', 'barter', 'crime', 'time', 'save', 'join'], journeys.scenario_journey_town_visit, doc="Journey 3: NPC dialogue, barter (the guest pays from its own gold), crime and fine, shared wait, and host save/load keeping the party together.")  # hand-written: end-to-end player journey
