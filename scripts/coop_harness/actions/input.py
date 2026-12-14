@@ -503,10 +503,17 @@ class InputActions:
         """mousedown/mouseup in an instance's game window (button 1 = attack/cast with the right hand).
         Wine's DirectInput mouse ignores synthetic per-window events: real (XTEST) input."""
         env, window = ctx.game_window(instance)
-        for command in (["windowfocus", window], ["mousemove", "--window", window, "640", "360"], [action, str(button)]):
+
+        def send(*command):
             subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
+
+        send("windowfocus", window)
+        send("mousemove", "--window", window, "640", "360")
+        requested_us = time.time_ns() // 1000
+        send(action, str(button))
         game = ctx.game(instance)
         game.controls.external("mouse")
         if hasattr(ctx, "review_dir"):
-            ctx.observe("mouse", screen="guest" if game.name else "host", action=action, button=button)
+            ctx.observe("mouse", requested_us=requested_us, screen="guest" if game.name else "host",
+                        action=action, button=button)
 

@@ -46,6 +46,30 @@ class Review(unittest.TestCase):
     def report(self):
         return json.loads((self.folder / "review.json").read_text())
 
+    def test_timestamp_mouse_and_menu_requests_before_dispatch_and_log_afterwards(self):
+        ctx = self.ctx
+        ctx.review_dir = self.folder
+        with (patch.object(ctx, "game_window", return_value=({}, "9")),
+              patch("coop_harness.actions.input.time") as clock,
+              patch("coop_harness.actions.input.subprocess.run") as send):
+            clock.time_ns.return_value = 1_000_000
+
+            def dispatch(argv, **options):
+                ctx.observe.assert_not_called()
+                clock.time_ns.return_value += 1000
+
+            send.side_effect = dispatch
+            ctx.mouse_on("host", "mousedown")
+            ctx.observe.assert_called_once_with("mouse", requested_us=1002, screen="host", action="mousedown", button=1)
+
+        ctx.observe.reset_mock()
+        with (patch.object(ctx, "key") as key, patch.object(ctx, "held_a_frame"),
+              patch("coop_harness.actions.interface.time") as clock):
+            clock.time_ns.return_value = 2_000_000
+            key.side_effect = lambda *args: ctx.observe.assert_not_called()
+            ctx.tap_key("guest", 0x12)
+            ctx.observe.assert_called_once_with("key", requested_us=2000, screen="guest", action="tap", button=18)
+
     def test_loaded_run_records_both_displays_and_external_controls(self):
         def press(ctx):
             self.assertEqual(ctx.review_dir, self.folder)

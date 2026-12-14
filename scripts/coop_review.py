@@ -8,30 +8,32 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 SCREENS = ("host", "guest")
+FPS = 30  # Both x11grab recordings use this constant rate.
 
 
-def first_frame(review):
-    """Start the comparison at the later first frame. Never invent one side of the recording."""
+def alignment(review):
+    """Round each offset to the nearest frame. A time seek discards even a 4 ms lead."""
     if review["gaps"]:
         raise ValueError(" | ".join(review["gaps"]))
     times = [review["videos"].get(who) for who in SCREENS]
     if not all(type(t) in (int, float) and math.isfinite(t) and t > 0 for t in times):
         raise ValueError("both video start times are required")
-    return max(times)
+    start = max(times)
+    return start, {screen: round((start - review["videos"][screen]) * FPS) for screen in SCREENS}
 
 
 def render(folder, review):
     folder = folder.resolve()
-    start = first_frame(review)
+    _, frames = alignment(review)
     args = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error"]
     filters = []
     for i, screen in enumerate(SCREENS):
-        delay = start - review["videos"][screen]
-        args += ["-ss", f"{delay:.6f}", "-i", str(folder / f"{screen}.mp4")]
-        filters.append(f"[{i}:v]setpts=PTS-STARTPTS,scale=960:540,pad=960:594:0:54:color=0x151c25,"
+        args += ["-i", str(folder / f"{screen}.mp4")]
+        filters.append(f"[{i}:v]trim=start_frame={frames[screen]},setpts=PTS-STARTPTS,"
+                       "scale=960:540,pad=960:594:0:54:color=0x151c25,"
                        f"drawtext=text={screen.upper()}:fontsize=22:fontcolor=white:x=20:y=16[{screen}]")
     filters.append("[host][guest]hstack=shortest=1,drawtext=text=0.5x:fontsize=21:fontcolor=white:x=w-70:y=16,"
-                   "setpts=2*(PTS-STARTPTS),fps=30")
+                   f"setpts=2*(PTS-STARTPTS),fps={FPS}")
     # Keep the raw recordings and any previous comparison even when encoding fails.
     with TemporaryDirectory(dir=folder) as temp:
         movie = Path(temp) / "comparison.mp4"
@@ -41,15 +43,17 @@ def render(folder, review):
 
 
 def timeline(review):
-    start = first_frame(review)
+    start, _ = alignment(review)
     for event in review["events"]:
         seconds = (event["t"] / 1e6 - start) * 2
         if seconds < 0:
             continue
-        if event["event"] in ("key", "mouse"):
+        if event.get("action") == "tap":
+            label = f"{event['screen']} tap scan {event['button']:#04x}"
+        elif event["event"] in ("key", "mouse"):
             label = " ".join(str(event[k]) for k in ("screen", "action", "button") if k in event)
         elif event["event"] == "checkpoint":
-            label = event["description"]
+            label = "[wait] " + event["description"]
         else:
             continue
         yield f"{seconds:8.2f}s  {label}"
@@ -88,7 +92,8 @@ def main():
             print(args.folder / "comparison.mp4")
         index = args.folder / "comparison.txt"
         if args.movie or (index.exists() and (args.note or args.flag)):
-            lines = [summary, "", "Seconds in comparison.mp4 at half speed", *timeline(review)]
+            lines = [summary, "", "Input requests and start of waits in comparison.mp4 (seconds, half speed)",
+                     *timeline(review)]
             index.write_text("\n".join(lines) + "\n", encoding="utf-8")
         if args.timeline:
             print("\n".join(timeline(review)))

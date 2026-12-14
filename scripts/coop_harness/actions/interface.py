@@ -36,11 +36,15 @@ class InterfaceActions:
         """A key pressed and let go, as the keyboard sends it (through the game's input dispatch), held a frame."""
         if shift:
             ctx.key(instance, SHIFT_KEY, True)
+        requested_us = time.time_ns() // 1000
         ctx.key(instance, code, True)
         ctx.held_a_frame(instance)
         ctx.key(instance, code, False)
         if shift:
             ctx.key(instance, SHIFT_KEY, False)
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
+                        action="tap", button=code)
 
 
     def type_text(ctx, instance, text):

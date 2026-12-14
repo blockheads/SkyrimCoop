@@ -308,9 +308,9 @@ The four checks spanned 0.11 to 0.20 seconds each from the start of
 post-confirmation observation to the next checkpoint. Allow two seconds
 for that refresh. Setup keeps its separate deadline. Each reading now records
 elapsed `seconds`. The receipt also records `press_to_agreement_s` starting at
-the Buy tap, including the frame and any prompt. A late answer cannot overwrite a stale till seen inside the
-window. If no complete reading arrived in time, keep the gap and report the
-check as inconclusive.
+the Buy tap, including the frame and any prompt. A late answer cannot overwrite
+an earlier reading. If the deadline ends in a gap, report an inconclusive result
+and keep both the gap and the earlier differences.
 
 ### One paired animation through the next inputs
 
@@ -320,6 +320,8 @@ Look at `pair.json`. The `steps` are the last readings at arming, entry, contact
 death, recovery, walking and the final action. Use `differences` for the same step.
 An unanswered read leaves the last complete pair intact. Check `gaps` for the
 last incomplete round. Only reads repeat. An explicit actor change fails at once.
+Each read waits up to 0.5 seconds for its reply. A timeout ending on a missing
+reply is inconclusive, even when an earlier poll showed a step still in progress.
 The gait reading belongs to the copy on the host. The walk needs both local
 displacement and new playback on the same model and graph.
 
@@ -465,10 +467,16 @@ python3 scripts/coop_review.py "$run" --note "M4 / guest view / sign obscures th
 ```
 
 `comparison.mp4` plays the common part at half speed, host left and guest right.
-`comparison.txt` gives the revision when available, automatic verdict, review notes
-and film times for the inputs and checkpoints. The original videos and the frame
-traces remain the evidence for close calls. Each 30 fps capture can miss a short
-event. An absent or incomplete recording prevents a comparison.
+The viewer aligns the nearest frames at the later start. For the road's 3.75 ms
+start difference, a time seek dropped an entire 33 ms frame from the guest.
+Both first frames now stay in the film. Use the native traces for one-frame
+questions. An absent or incomplete recording prevents a comparison.
+
+`comparison.txt` gives the revision when available, automatic verdict, review
+notes and film times. A `[wait]` mark is the start of a wait. Input times mark
+the request. The index distinguishes display keys, mouse buttons and plugin
+taps by scan code. Older recordings omit plugin taps and timestamp mouse events
+on return. Look for the effect in the movie and measurements.
 
 Use `--flag` instead of `--note` for a suspected problem. Include the section and
 screen. Both append to `visual.txt`. Running the command with just the directory
