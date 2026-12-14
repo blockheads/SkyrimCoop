@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <core/ProfileTypes.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -217,7 +218,10 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
     if (const auto* actor = ref.Get())
     {
         if (actor->parentCell)
-            return Controller{entry.key, Position(*actor)};
+        {
+            const auto& goal = entry.body.goal;
+            return Controller{entry.key, Position(*actor), goal && goal->ride && goal->ride->earlyClimb.load()};
+        }
         // 19468 can leave a persistent reference between exterior cells.
         if (entry.kind == CopyKind::Placed && actor->IsPersistent())
             return Controller{entry.key, {}};
@@ -266,6 +270,8 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         return;
     if (entry->body.goal)
     {
+        if (const auto& ride = entry->body.goal->ride; ride && ride->earlyClimb.load())
+            spdlog::debug("Horse {:08X} stepped up before its driver, restoring capsule", aKey.form);
         entry->body.goal.reset();
         Publish();
     }
@@ -295,27 +301,30 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     actor->SetPosition(Point(aPlace), true);
 }
 
-void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
+void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
 {
     bool changed{};
     const auto follow = [&](Entry& entry) {
-        std::optional<Location> goal;
+        std::optional<StepGoal> goal;
+        auto& current = entry.body.goal;
         const auto target = std::ranges::lower_bound(aTargets, entry.key.body.actor, {},
-                                                     [](const Controller& aGoal) { return aGoal.key.body.actor; });
+                                                     [](const DriveTarget& aGoal) { return aGoal.key.body.actor; });
         if (target != aTargets.end() && target->key == entry.key)
         {
             const auto ref = entry.Resolve();
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = target->place;
-                if (actor->rotation.z != goal->yaw || actor->rotation.x != goal->pitch)
-                    Turn(*actor, *goal);
+                goal = StepGoal{target->place, {}};
+                if (target->hasDriver)
+                    goal->ride = current && current->ride ? current->ride : std::make_shared<RideStep>();
+                if (actor->rotation.z != target->place.yaw || actor->rotation.x != target->place.pitch)
+                    Turn(*actor, target->place);
             }
         }
-        if (entry.body.goal != goal)
+        if (current != goal)
         {
-            entry.body.goal = goal;
+            current = std::move(goal);
             changed = true;
         }
     };
@@ -337,15 +346,19 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
-    if (!body || !body->goal || !apActor->parentCell || body->goal->cell != CellKey(*apActor->parentCell) ||
+    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != CellKey(*apActor->parentCell) ||
         apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
         apActor->IsDead())
         return false;
     auto at = aPosition;
-    at.z = CopyHeight(at.x, at.y, at.z, *body->goal);
+    const auto& goal = *body->goal;
+    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr);
+    at.z = result.height;
     if (at.z == aPosition.z)
         return false;
-    // As in the measured 19790 correction, leave the capsule on its own floor.
+    // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
+    if (result.earlyClimb)
+        goal.ride->earlyClimb.store(true);
     const Profile::ActorCalls::Measure timer(Profile::ActorCalls::heightCorrection);
     const ScopedSet guard(writing, true);
     apActor->SetPosition(at, false);
@@ -365,7 +378,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
             return false;
         if (!body.goal || aDelta <= 0)
             return true;
-        const auto& goal = *body.goal;
+        const auto& goal = body.goal->place;
         // A native door or reattachment can move an actor between publication and the job.
         if (!apActor->parentCell || CellKey(*apActor->parentCell) != goal.cell)
             return true;

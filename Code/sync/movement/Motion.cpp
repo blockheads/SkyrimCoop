@@ -295,7 +295,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
 {
     if (!m_pPort)
         return;
-    std::vector<Controller> targets;
+    std::vector<DriveTarget> targets;
     targets.reserve(m_tracks.size());
     for (auto& [id, track] : m_tracks)
     {
@@ -340,7 +340,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target));
             break;
         case TravelStep::Drive:
-            targets.push_back({seen->key, target});
+            targets.push_back({seen->key, target, track.state.driver != ActorLife{}});
             break;
         }
         if (track.jump && step == TravelStep::Place)

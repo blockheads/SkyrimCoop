@@ -9,21 +9,40 @@ TEST_CASE("A stepped copy keeps small height differences off the capsule",
           "[physics][copy-step][req:features/movement:E3]")
 {
     const Location goal{SubjectId{8}, 0, 0, 100};
-    CHECK(CopyHeight(0, 0, 99, goal) == 100);
-    CHECK(CopyHeight(0.04f, 0, 100.6f, goal) == 100);
-    CHECK(CopyHeight(3, 0, 99, goal) == 99);
-    CHECK(CopyHeight(0, 0, 80, goal) == 80);
-    CHECK(CopyHeight(0, 0, 96, goal) == 96);
-    CHECK(CopyHeight(0.5f, 0, 99, goal) == 99);
+    CHECK(StepHeight(0, 0, 99, goal).height == 100);
+    CHECK(StepHeight(0.04f, 0, 100.6f, goal).height == 100);
+    CHECK(StepHeight(3, 0, 99, goal).height == 99);
+    CHECK(StepHeight(0, 0, 80, goal).height == 80);
+    CHECK(StepHeight(0, 0, 96, goal).height == 96);
+    CHECK(StepHeight(0.5f, 0, 99, goal).height == 99);
 }
 
 TEST_CASE("The Riverwood horse's vertical sway exceeds a controller floor correction",
           "[mounts][bank][copy-step][req:features/movement:E3]")
 {
     const Location goal{SubjectId{8}, 0, 0, -256.17f};
-    CHECK(CopyHeight(-0.06f, 0.07f, -241.52f, goal) == -241.52f);
-    CHECK(CopyHeight(0.5f, 0, -241.52f, goal) == -241.52f);
-    CHECK(CopyHeight(0, 0, goal.z + 64, goal) == goal.z + 64);
+    CHECK(StepHeight(-0.06f, 0.07f, -241.52f, goal).height == -241.52f);
+    CHECK(StepHeight(0.5f, 0, -241.52f, goal).height == -241.52f);
+    CHECK(StepHeight(0, 0, goal.z + 64, goal, true).height == goal.z + 64);
+}
+
+TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playback",
+          "[mounts][bank][copy-step][req:general/close-enough:R2]")
+{
+    Location goal{SubjectId{8}, 18086, 0, -152};
+    const auto early = StepHeight(18090, 0, -36.5f, goal, true);
+    CHECK(early.height == goal.z);
+    CHECK(early.earlyClimb);
+    CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, false).earlyClimb);
+    CHECK(StepHeight(18090, 0, -36.5f, goal, false).height == -36.5f);
+    CHECK_FALSE(StepHeight(18090, 0, goal.z + 64, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(18090, 0, goal.z - 115, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(18170, 0, -36.5f, goal, true).earlyClimb);
+    const auto floor = StepHeight(18086, 0, goal.z + 1, goal, true);
+    CHECK(floor.height == goal.z);
+    CHECK_FALSE(floor.earlyClimb);
+    goal.grounded = false;
+    CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, true).earlyClimb);
 }
 
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",

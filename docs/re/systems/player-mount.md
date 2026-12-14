@@ -373,6 +373,31 @@ cause. It does not establish how an unmodified Skyrim executable would behave.
 Keep the small floor correction for a driven horse the same as for other actors.
 The wider correction tested on the bank required a stopped movement record.
 
+## Climbing the rock twice (1.7.104, 2026-12-14)
+
+Compare the horse's root in W1 of `20261214-050732-review` with its position
+in the same game's body trace. The driver climbed once at +2.938 s. On the
+guest the root rose from −147.1 to −36.5 at +2.875 s. Just over a millisecond
+later the reference was back at −152 while the root still read −36.5. The
+root dropped 97.8 units at +2.901 s and climbed 94.3 at +2.989 s, after the
+driver's higher target arrived. A check that allows 150 ms of network delay
+can accept both climbs. Count the extra reversal too.
+
+In IDA, the rigid body callback (79185) sends move-finish through 38322
+when flag 0x20000 is clear. The sink (37998) writes the controller position
+through 43691 and 19790 **before** it reads the landing flag for fall damage.
+`Actor::SetPosition` (37309) with its last argument true moves the controller
+and clears that flag (0x80). With false it can update the reference and local
+node without touching the controller.
+
+[StepHeight](../../../Code/sync/movement/rules/Motion.cpp) keeps the rendered
+horse at the driver's grounded height when a local step climbs more than 64
+units above the target within 64 units horizontally. An error that large
+already calls for placement. The [movement adapter](../../../Code/adapters/Actors/Movement.cpp)
+reports the climb on the current drive target and the main loop moves the
+capsule on its next visit. Retiring that goal retires the flag. The rule leaves
+drops, unmounted actors and steps of 4 through 64 units alone.
+
 ## A passenger landing inside the horse (1.7.104, 2026-12-14)
 
 Compare M3 of `20261214-022211-review` on `b84daa89d` with the bank above.

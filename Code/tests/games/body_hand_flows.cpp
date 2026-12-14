@@ -178,7 +178,7 @@ TEST_CASE("A standing guest copy keeps the owner's foot height across repeated c
         games.Frame();
         REQUIRE(games.home.playback.targets.contains(second.actor));
         const auto& goal = games.home.playback.targets.at(second.actor);
-        CHECK(CopyHeight(19.96f, 10, 272.07f, goal) == Approx(272.6f));
-        CHECK(CopyHeight(19.96f, 10, 260, goal) == 260);
+        CHECK(StepHeight(19.96f, 10, 272.07f, goal).height == Approx(272.6f));
+        CHECK(StepHeight(19.96f, 10, 260, goal).height == 260);
     }
 }

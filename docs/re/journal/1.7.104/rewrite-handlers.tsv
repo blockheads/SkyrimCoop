@@ -231,3 +231,15 @@ time	op	id	rva	item
 2026-12-14T10:23:01Z	read	41539	0x78d610	{"name": "RefrInteraction_Detach"}
 2026-12-14T10:23:07Z	read	50822	0x8f9bb0	{"name": "TESCamera::sub_50822"}
 2026-12-14T10:23:23Z	comment		0x75e040	{"addr": "0x14075e040", "comment": "Player tail of Actor::FinishDismount (38696). Updates the camera (50822 can pop the parent state), reloads stored controls and leaves WarHorseMode. Also runs on a direct finish with no exit clip."}
+2026-12-14T11:11:47Z	read	19790	0x2f0ef0	{"name": "TESObjectREFR::SetPosition"}
+2026-12-14T11:11:47Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-14T11:11:47Z	read	37507	0x689370	{"name": "Actor::Move"}
+2026-12-14T11:11:47Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
+2026-12-14T11:11:47Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
+2026-12-14T11:11:47Z	read	78553	0x107c870	{"name": "bhkCollisionFilter::sub_78553"}
+2026-12-14T11:12:26Z	read	79185	0x1099c20	{"name": "bhkCharRigidBodyController::postSimulationCallback"}
+2026-12-14T11:12:26Z	read	38322	0x6c0470	{"name": "BSTEventSource_bhkCharacterMoveFinishEvent::SendEvent"}
+2026-12-14T11:12:26Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-14T11:14:43Z	comment	37309	0x6770a0	{"addr": "0x1406770a0", "comment": "37309 always writes the reference (19790) and local node translation. If a3 is true it also sets the controller position and clears flag 0x80. The 37998 sink still reads that flag after 43691 returns, so keep controller placement out of the position callback."}
+2026-12-14T11:14:43Z	comment	37998	0x6b21b0	{"addr": "0x1406b21b0", "comment": "Move-finish sink 37998. Calls 43691 before reading the controller landing flag (0x80), handling fall damage and clearing it. See 79185 for the rigid body post-simulation source."}
+2026-12-14T11:14:43Z	comment	78553	0x107c870	{"addr": "0x14107c870", "comment": "78553. A rider and a horse can have different nonzero groups (high 16 bits) and both be layer 30. With 0x8000 clear on both, this path uses the normal layer table even on the first step after a dismount."}

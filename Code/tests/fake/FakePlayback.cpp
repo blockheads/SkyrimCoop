@@ -23,7 +23,11 @@ bool FakePlayback::Live(const ActorKey& aKey)
 std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBody) const
 {
     if (const auto key = Resolve(aBody.actor))
-        return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{}};
+    {
+        const auto it = earlyClimbs.find(aBody.actor);
+        return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{},
+                          it != earlyClimbs.end() && it->second == *key};
+    }
     return {};
 }
 
@@ -58,10 +62,11 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
     }
 }
 
-void FakePlayback::SetDriveTargets(std::span<const Controller> aTargets)
+void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
 {
     targets.clear();
-    for (const auto& [key, place] : aTargets)
+    earlyClimbs.clear();
+    for (const auto& [key, place, hasDriver] : aTargets)
     {
         if (!Live(key))
             continue;
@@ -70,7 +75,12 @@ void FakePlayback::SetDriveTargets(std::span<const Controller> aTargets)
         positions[key.body.actor] = place;
         // The controller writes back its own floor after a grounded step.
         if (const auto it = floor.find(key.body.actor); it != floor.end())
-            positions[key.body.actor].z = CopyHeight(place.x, place.y, it->second, place);
+        {
+            const auto step = StepHeight(place.x, place.y, it->second, place, hasDriver);
+            positions[key.body.actor].z = step.height;
+            if (step.earlyClimb)
+                earlyClimbs.emplace(key.body.actor, key);
+        }
     }
 }
 

@@ -70,6 +70,49 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
     CHECK(benGame.native.starts == 1);
 }
 
+TEST_CASE_METHOD(RideGames, "A ridden horse climbs a rock once even when the copy finds it first",
+                 "[mounts][bank][climb][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
+    now += 200;
+    Frame(4);
+    Drive(home);
+    JoinSeat(benGame);
+    const auto& sources = home.playback.sources;
+    const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+    REQUIRE(horse != sources.end());
+    auto& driver = home.playback.locations[horse->handle];
+    auto& passenger = benGame.playback;
+    driver = {hall, 12, 0, -152};
+    Frame(8);
+    REQUIRE(passenger.targets.contains(bay.actor));
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+
+    // W1 at Riverwood. The copy found the rock 63 ms before the driver climbed it.
+    passenger.floor[bay.actor] = -36.5f;
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        now += 15;
+        Frame();
+        CHECK(passenger.targets.contains(bay.actor));
+        CHECK(passenger.positions.at(bay.actor) == driver);
+        now += 15;
+        Frame();
+        CHECK_FALSE(passenger.targets.contains(bay.actor)); // Put the capsule back, too.
+        CHECK(passenger.positions.at(bay.actor) == driver);
+    }
+    passenger.floor.clear();
+    Frame();
+    CHECK(passenger.targets.contains(bay.actor));
+    CHECK(passenger.positions.at(bay.actor) == driver);
+
+    driver.z = -28.2f;
+    driver.grounded = false;
+    Frame(4);
+    CHECK(passenger.positions.at(bay.actor) == driver);
+    CHECK(cyGame.playback.positions.at(bay.actor) == driver);
+}
+
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {

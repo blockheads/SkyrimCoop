@@ -35,12 +35,26 @@ struct LocalStep
     bool operator==(const LocalStep&) const = default;
 };
 [[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading);
-[[nodiscard]] float CopyHeight(float aX, float aY, float aZ, const Location& aGoal);
+
+struct StepHeightResult
+{
+    float height;
+    bool earlyClimb{};
+};
+[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver = false);
 
 struct Controller
 {
     ActorKey key;
     Location place;
+    bool earlyClimb{};
+};
+
+struct DriveTarget
+{
+    ActorKey key;
+    Location place;
+    bool hasDriver;
 };
 enum class TravelStep : uint8_t
 {

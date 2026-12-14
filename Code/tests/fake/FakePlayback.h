@@ -48,6 +48,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, Location> positions;
     std::map<SubjectId, Location> targets;
     std::map<SubjectId, float> floor;
+    std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;
     std::vector<ActorKey> falls;
     bool waitingForRagdoll{};
@@ -111,7 +112,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
-    void SetDriveTargets(std::span<const Controller> aTargets) override;
+    void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     void RequestPoint(const ActorKey& aActor) override;
     // Pre-recorded inputs also let delivery tests supply a gap or an obsolete native registration.

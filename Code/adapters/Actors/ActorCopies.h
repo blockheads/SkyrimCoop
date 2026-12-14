@@ -148,7 +148,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
-    void SetDriveTargets(std::span<const Controller> aTargets) override;
+    void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
 
     // In subject order for this world, including registrations waiting for 3D.
     [[nodiscard]] std::vector<RegisteredActor> Registrations(WorldId aWorld) const;
@@ -197,12 +197,23 @@ class ActorCopies final : public CopyPort, public MovementPort
         const char* pooled{};
         bool operator==(const CustomName&) const = default;
     };
+    struct RideStep
+    {
+        std::atomic<bool> earlyClimb{};
+    };
+    struct StepGoal
+    {
+        Location place;
+        // Shared only while this horse keeps stepping for a remote driver. A late job cannot wake a new ride.
+        std::shared_ptr<RideStep> ride;
+        bool operator==(const StepGoal&) const = default;
+    };
     struct Body
     {
         const Actor* identity{};
         uint32_t form{};
         ActorKey key;
-        std::optional<Location> goal;
+        std::optional<StepGoal> goal;
         uint16_t level{};
         bool player{}, reportedScene{};
         BGSScene* scene{};

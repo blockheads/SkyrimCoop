@@ -20,13 +20,17 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
     return {aX * c - aY * s, aX * s + aY * c, aZ};
 }
 
-float CopyHeight(float aX, float aY, float aZ, const Location& aGoal)
+StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver)
 {
-    // 19790 writes the controller's result. Within half a unit horizontally
-    // the two controller types may still disagree about the floor.
     const auto dx = aGoal.x - aX;
     const auto dy = aGoal.y - aY;
-    return dx * dx + dy * dy < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ;
+    const auto distance2 = dx * dx + dy * dy;
+    // The horse's controller can clear a rock before the driver. A step this far off the path
+    // already requires placement. Keep it out of the picture until the main loop moves the capsule.
+    if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
+        return {aGoal.z, true};
+    // Within half a unit horizontally the two controller types can still disagree about the floor.
+    return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
 
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
@@ -293,7 +297,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    if (aJump || at.collides != aTarget.collides || ArrivesAt(at, aTarget))
+    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget))
         return TravelStep::Place;
     if (!aTarget.collides || !aTarget.grounded)
         return at == aTarget ? TravelStep::Hold : TravelStep::Place;
